@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 
+import { resolveCorsOrigin } from "./cors-origin";
 import { errorHandler } from "./middleware/error-handler";
 import { requestLogger } from "./middleware/logging";
 import { requestId } from "./middleware/request-id";
@@ -40,26 +41,10 @@ app.use("*", requestId());
 // See ./middleware/logging.ts.
 app.use("*", requestLogger());
 
-// Global middleware
 app.use(
   "*",
   cors({
-    origin: (origin) => {
-      if (!origin) return "*";
-      // Allow playaos.app subdomains, org-scoped Vercel previews, localhost for dev
-      if (
-        origin.endsWith(".playaos.app") ||
-        origin === "https://playaos.app" ||
-        origin.endsWith("-feeling-mindful.vercel.app") ||
-        origin.startsWith("http://localhost") ||
-        origin.startsWith("https://localhost") ||
-        origin.startsWith("http://127.0.0.1") ||
-        origin.startsWith("https://127.0.0.1")
-      ) {
-        return origin;
-      }
-      return "";
-    },
+    origin: resolveCorsOrigin,
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type", "Authorization", "x-org-host", "x-camp-key"],
     exposeHeaders: ["X-Request-Id"],
@@ -76,7 +61,6 @@ app.use(
   }),
 );
 
-// Global error handler
 app.onError(errorHandler);
 
 // Health / status checks (no auth)

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const clientMock = vi.hoisted(() => ({
   campaigns: {
@@ -7,14 +7,21 @@ const clientMock = vi.hoisted(() => ({
     tickets: { create: vi.fn() },
   },
 }));
+const createGivebutterClientMock = vi.hoisted(() => vi.fn(() => clientMock));
+const logErrorMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/portal-infra/integrations/givebutter/client", () => ({
-  createGivebutterClient: () => clientMock,
+  createGivebutterClient: createGivebutterClientMock,
 }));
 
-vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: logErrorMock }));
 
-import { createDiscountCodeForOrg, createTicketForOrg, listCampaignsForOrg } from "./campaigns";
+import {
+  createDiscountCodeForOrg,
+  createTicketForOrg,
+  listCampaignsForOrg,
+  listDiscountCodesForOrg,
+} from "./campaigns";
 
 function mockDb(apiKey: string | null, isActive = true) {
   return {
@@ -24,18 +31,32 @@ function mockDb(apiKey: string | null, isActive = true) {
   } as never;
 }
 
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
 describe("listCampaignsForOrg", () => {
   it("returns campaigns when integration is active", async () => {
     clientMock.campaigns.list.mockResolvedValue({ data: [{ id: 1, title: "Camp" }] });
     const result = await listCampaignsForOrg({ db: mockDb("k"), orgId: "org-1" });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value).toHaveLength(1);
+    expect(createGivebutterClientMock).toHaveBeenCalledWith({ apiKey: "k" });
   });
 
   it("returns not_found when integration is not set up", async () => {
     const result = await listCampaignsForOrg({ db: mockDb(null), orgId: "org-1" });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.code).toBe("not_found");
+  });
+
+  it("does not call Givebutter when the integration is inactive", async () => {
+    const result = await listCampaignsForOrg({ db: mockDb("k", false), orgId: "org-1" });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.code).toBe("not_found");
+    expect(createGivebutterClientMock).not.toHaveBeenCalled();
+    expect(clientMock.campaigns.list).not.toHaveBeenCalled();
   });
 });
 
@@ -55,6 +76,19 @@ describe("createDiscountCodeForOrg", () => {
   });
 });
 
+describe("listDiscountCodesForOrg", () => {
+  it("lists discount codes for the requested campaign with the org API key", async () => {
+    clientMock.campaigns.discountCodes.list.mockResolvedValue({ data: [{ id: 5, code: "EARLY25" }] });
+
+    const result = await listDiscountCodesForOrg({ db: mockDb("secret-key"), orgId: "org-1", campaignId: 123 });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value).toEqual([{ id: 5, code: "EARLY25" }]);
+    expect(createGivebutterClientMock).toHaveBeenCalledWith({ apiKey: "secret-key" });
+    expect(clientMock.campaigns.discountCodes.list).toHaveBeenCalledWith(123);
+  });
+});
+
 describe("createTicketForOrg", () => {
   it("creates a ticket", async () => {
     clientMock.campaigns.tickets.create.mockResolvedValue({ data: { id: 10, name: "Early Bird", price: 50 } });
@@ -66,5 +100,24 @@ describe("createTicketForOrg", () => {
       price: 50,
     });
     expect(result.ok).toBe(true);
+  });
+
+  it("maps Givebutter API failures to an internal result and logs action context", async () => {
+    const error = new Error("Givebutter unavailable");
+    clientMock.campaigns.tickets.create.mockRejectedValue(error);
+
+    const result = await createTicketForOrg({
+      db: mockDb("k"),
+      orgId: "org-1",
+      campaignId: 1,
+      name: "Early Bird",
+      price: 50,
+    });
+
+    expect(result).toEqual({ ok: false, code: "internal", error: "Givebutter API request failed" });
+    expect(logErrorMock).toHaveBeenCalledWith(error, {
+      action: "givebutter/createTicket",
+      extra: { orgId: "org-1" },
+    });
   });
 });

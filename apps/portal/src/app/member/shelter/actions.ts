@@ -102,7 +102,7 @@ export async function createShelter(formData: FormData) {
       // Recalculate fees if RV/trailer - RV fees are add-ons (not base dues)
       if (isRvType(shelterType as ShelterType) && rvAmperage) {
         const fees = await calculateMemberFees(userId, shelterType, rvAmperage, null, undefined, { orgId });
-        await updateMemberFees(userId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon", { orgId });
+        await updateMemberFees(userId, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
       }
 
       // Notify admins opted into logistics notifications
@@ -352,7 +352,7 @@ export async function updateShelter(
         // Recalculate fees if amperage changed - RV fees are add-ons
         if (data.rv_amperage) {
           const fees = await calculateMemberFees(userId, "rv", data.rv_amperage, null, undefined, { orgId });
-          await updateMemberFees(userId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon", { orgId });
+          await updateMemberFees(userId, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
         }
       }
 

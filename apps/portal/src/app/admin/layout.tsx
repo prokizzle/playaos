@@ -8,6 +8,7 @@ import { AdminShellLayout } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 
 import { AdminNav } from "@/components/admin-nav";
+import { redirectMissingProfileToNoAccess } from "@/lib/auth/no-access";
 
 import { AdminProviders } from "./admin-providers";
 
@@ -24,7 +25,17 @@ import { AdminProviders } from "./admin-providers";
  * the kit `SidebarNav`.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const { profileId, orgId, role } = await requireAdminContext();
+  let authContext: Awaited<ReturnType<typeof requireAdminContext>>;
+  try {
+    authContext = await requireAdminContext();
+  } catch (err) {
+    // Only handles AuthError("Profile not found") → redirect to /no-access.
+    // All other errors (ForbiddenError, unexpected) must propagate to the
+    // Next.js error boundary — do NOT remove this re-throw.
+    redirectMissingProfileToNoAccess(err);
+    throw err;
+  }
+  const { profileId, orgId, role } = authContext;
 
   const profile = await db.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),

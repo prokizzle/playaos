@@ -3,19 +3,10 @@ import { bookingLinks, interviewBookings, interviewerAvailability, interviewers 
 import { and, eq, not } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-export interface AvailableSlot {
-  startsAt: string;
-  endsAt: string;
-  interviewerName?: string;
-}
+import { buildSlotsForWindows, selectActiveAvailabilityWindows } from "./slot-selectors";
+import type { AvailableSlot, SlotParams } from "./slot-types";
 
-interface SlotParams {
-  durationMinutes: number;
-  bufferBeforeMinutes: number;
-  bufferAfterMinutes: number;
-  minNoticeHours: number;
-  maxDaysAhead: number;
-}
+export type { AvailableSlot } from "./slot-types";
 
 /** Load slot computation parameters from a booking link. */
 export async function getSlotParams(
@@ -54,11 +45,6 @@ export async function computeAvailableSlots(
   orgId: string,
   params: SlotParams,
 ): Promise<AvailableSlot[]> {
-  const now = new Date();
-  const minStart = new Date(now.getTime() + params.minNoticeHours * 60 * 60 * 1000);
-  const _maxEnd = new Date(now.getTime() + params.maxDaysAhead * 24 * 60 * 60 * 1000);
-
-  // Fetch active interviewers
   const activeInterviewers = await client
     .select({ id: interviewers.id, userId: interviewers.userId })
     .from(interviewers)
@@ -67,7 +53,6 @@ export async function computeAvailableSlots(
   const interviewerIds = activeInterviewers.map((i) => i.id);
   if (interviewerIds.length === 0) return [];
 
-  // Fetch availability windows
   const windows = await client
     .select({
       interviewerId: interviewerAvailability.interviewerId,
@@ -79,10 +64,9 @@ export async function computeAvailableSlots(
     .where(eq(interviewerAvailability.orgId, orgId))
     .orderBy(interviewerAvailability.dayOfWeek, interviewerAvailability.startTime);
 
-  const filteredWindows = windows.filter((w) => interviewerIds.some((id) => id === w.interviewerId));
+  const filteredWindows = selectActiveAvailabilityWindows(windows, interviewerIds);
   if (filteredWindows.length === 0) return [];
 
-  // Fetch existing bookings that overlap the range
   const existingBookings = await client
     .select({
       startsAt: interviewBookings.startsAt,
@@ -91,50 +75,5 @@ export async function computeAvailableSlots(
     .from(interviewBookings)
     .where(and(eq(interviewBookings.orgId, orgId), not(eq(interviewBookings.status, "cancelled"))));
 
-  const slots: AvailableSlot[] = [];
-  const slotMs = params.durationMinutes * 60 * 1000;
-  const bufferBeforeMs = params.bufferBeforeMinutes * 60 * 1000;
-  const bufferAfterMs = params.bufferAfterMinutes * 60 * 1000;
-
-  for (let day = 0; day < params.maxDaysAhead; day++) {
-    const date = new Date(now.getTime() + day * 24 * 60 * 60 * 1000);
-    if (date < minStart) continue;
-
-    const dayOfWeek = date.getDay();
-    const dayWindows = filteredWindows.filter((w) => w.dayOfWeek === dayOfWeek);
-
-    for (const w of dayWindows) {
-      const [startH, startM] = w.startTime.split(":").map(Number);
-      const [endH, endM] = w.endTime.split(":").map(Number);
-
-      const windowStart = new Date(date);
-      windowStart.setHours(startH, startM, 0, 0);
-      const windowEnd = new Date(date);
-      windowEnd.setHours(endH, endM, 0, 0);
-
-      let cursor = windowStart.getTime();
-      while (cursor + slotMs <= windowEnd.getTime()) {
-        const slotStart = cursor;
-        const slotEnd = cursor + slotMs;
-
-        // Check overlap with existing bookings (including buffers)
-        const blockedStart = slotStart - bufferBeforeMs;
-        const blockedEnd = slotEnd + bufferAfterMs;
-        const isBlocked = existingBookings.some(
-          (b) => new Date(b.startsAt).getTime() < blockedEnd && new Date(b.endsAt).getTime() > blockedStart,
-        );
-
-        if (!isBlocked) {
-          slots.push({
-            startsAt: new Date(slotStart).toISOString(),
-            endsAt: new Date(slotEnd).toISOString(),
-          });
-        }
-
-        cursor += slotMs;
-      }
-    }
-  }
-
-  return slots;
+  return buildSlotsForWindows({ now: new Date(), windows: filteredWindows, bookings: existingBookings, params });
 }

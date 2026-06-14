@@ -2,15 +2,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { emailTemplates } from "../../../../../packages/db/src/schema/schema";
+import { getEmailTemplateVariables } from "../lib/email-template-variables";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../trpc";
-
-// ── Template variable definitions (ported from admin/content/emails/actions.ts) ──
-const TEMPLATE_VARIABLES: Record<string, string[]> = {
-  member_approved: ["member_name", "camp_name", "portal_url"],
-  payment_received: ["member_name", "camp_name", "amount", "payment_date"],
-  shift_reminder: ["member_name", "shift_name", "shift_date", "shift_time"],
-  document_ready: ["member_name", "document_name", "sign_url"],
-};
 
 /**
  * Email router — admin email management, template sync, and CMS preview.
@@ -100,6 +93,6 @@ export const emailRouter = router({
 
   /** Get available template variables for a given template key. */
   getTemplateVariables: publicProcedure.input(z.object({ templateKey: z.string() })).query(async ({ input }) => {
-    return TEMPLATE_VARIABLES[input.templateKey] ?? [];
+    return getEmailTemplateVariables(input.templateKey);
   }),
 });

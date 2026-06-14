@@ -3,37 +3,9 @@ import { getProfileById, listProfiles } from "@playa-os/db";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
-
-const MemberSchema = z
-  .object({
-    id: z.string(),
-    firstName: z.string(),
-    lastName: z.string(),
-    name: z.string().nullable(),
-    email: z.string(),
-    phone: z.string().nullable().optional(),
-    role: z.string().nullable(),
-    status: z.string().nullable(),
-    orgId: z.string(),
-    createdAt: z.string().nullable(),
-    bio: z.string().nullable().optional(),
-    playaName: z.string().nullable().optional(),
-    socialMedia: z.record(z.string(), z.unknown()).nullable().optional(),
-    showSocialsInDirectory: z.boolean().optional(),
-    profilePhotoPath: z.string().nullable().optional(),
-    emergencyContactName: z.string().nullable().optional(),
-    emergencyContactRelationship: z.string().nullable().optional(),
-    emergencyContactPhone: z.string().nullable().optional(),
-    yearJoined: z.number().int().nullable().optional(),
-  })
-  .openapi("Member");
-
-const ErrorSchema = z
-  .object({
-    error: z.string(),
-    code: z.string(),
-  })
-  .openapi("MembersError");
+import { presentMember, presentMemberSummary } from "./member-presenter";
+import { MemberSchema, MembersErrorSchema } from "./members-schemas";
+import { rateLimit429 } from "./shared/rate-limit-response";
 
 const listRoute = createRoute({
   method: "get",
@@ -56,13 +28,9 @@ const listRoute = createRoute({
       content: { "application/json": { schema: z.array(MemberSchema) } },
       description: "List of members",
     },
-    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: {
-      content: { "application/json": { schema: ErrorSchema } },
-      description:
-        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
-    },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(MembersErrorSchema),
   },
 });
 
@@ -80,14 +48,10 @@ const getRoute = createRoute({
       content: { "application/json": { schema: MemberSchema } },
       description: "Member profile",
     },
-    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
-    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found" },
-    429: {
-      content: { "application/json": { schema: ErrorSchema } },
-      description:
-        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
-    },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Member not found" },
+    429: rateLimit429(MembersErrorSchema),
   },
 });
 
@@ -99,28 +63,7 @@ membersRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { role, status } = c.req.valid("query");
   const members = await listProfiles(orgId, { role, status });
-  return c.json(
-    members.map((m) => ({
-      id: m.id,
-      firstName: m.firstName,
-      lastName: m.lastName,
-      name: m.name,
-      email: m.email,
-      role: m.role,
-      status: m.status,
-      orgId: m.orgId,
-      createdAt: m.createdAt,
-      bio: m.bio,
-      playaName: m.playaName,
-      // Server-side enforcement: only expose socials when the member opted in.
-      // Drizzle jsonb types as JSONValue; API contract narrows to Record<string, unknown>|null.
-      socialMedia: m.showSocialsInDirectory ? (m.socialMedia as Record<string, unknown> | null) : null,
-      showSocialsInDirectory: m.showSocialsInDirectory ?? undefined,
-      profilePhotoPath: m.profilePhotoPath,
-      yearJoined: m.yearJoined,
-    })),
-    200,
-  );
+  return c.json(members.map(presentMemberSummary), 200);
 });
 
 membersRouter.openapi(getRoute, async (c) => {
@@ -130,28 +73,5 @@ membersRouter.openapi(getRoute, async (c) => {
   if (!m) {
     return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
   }
-  return c.json(
-    {
-      id: m.id,
-      firstName: m.firstName,
-      lastName: m.lastName,
-      name: m.name,
-      email: m.email,
-      phone: m.phone,
-      role: m.role,
-      status: m.status,
-      orgId: m.orgId,
-      createdAt: m.createdAt,
-      bio: m.bio,
-      playaName: m.playaName,
-      socialMedia: m.showSocialsInDirectory ? (m.socialMedia as Record<string, unknown> | null) : null,
-      showSocialsInDirectory: m.showSocialsInDirectory ?? undefined,
-      profilePhotoPath: m.profilePhotoPath,
-      emergencyContactName: m.emergencyContactName,
-      emergencyContactRelationship: m.emergencyContactRelationship,
-      emergencyContactPhone: m.emergencyContactPhone,
-      yearJoined: m.yearJoined,
-    },
-    200,
-  );
+  return c.json(presentMember(m), 200);
 });

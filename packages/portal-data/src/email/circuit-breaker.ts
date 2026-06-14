@@ -56,7 +56,13 @@ export function recordFailure(domain: string): void {
   c.failures++;
   c.lastFailure = Date.now();
 
-  if (shouldOpenCircuit(c.failures, c.successes)) {
+  // Re-open immediately on first failure while half-open (probe traffic),
+  // or when the failure threshold is crossed in closed state.
+  if (c.state === "half_open" || shouldOpenCircuit(c.failures, c.successes)) {
+    if (c.state === "half_open") {
+      // biome-ignore lint/suspicious/noConsole: observability for circuit breaker state transitions
+      console.warn("[circuit-breaker] re-opening after probe failure in half_open state:", domain);
+    }
     c.state = "open";
   }
   cache.set(domain, c);

@@ -1,9 +1,13 @@
 import { db } from "@playa-os/db/client";
-import { discountCodes, discountsApplied, feeAssignments, feeTiers, pricingWindows } from "@playa-os/db/schema";
+import { discountCodes, feeTiers, pricingWindows } from "@playa-os/db/schema";
 import { getDefaultOrgId } from "@playa-os/portal-auth/context";
-import { isRvType, type ShelterType } from "@playa-os/portal-data/contracts/shelters";
-import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { and, eq, gte, lte } from "drizzle-orm";
 
+import { updateUserFees } from "./fee-assignment-updater";
+import type { CalculatedMemberFees } from "./fee-calculator-types";
+import { calculateDiscountAmount, isDiscountCurrentlyValid, selectFeeTierName } from "./fee-calculator-utils";
+
+export { updateUserFees };
 export async function calculateMemberFees(
   _memberId: string,
   shelterType: string | null,
@@ -11,25 +15,12 @@ export async function calculateMemberFees(
   discountCode: string | null,
   paymentDate: Date = new Date(),
   options?: { orgId?: string },
-): Promise<{
-  feeTierId: string;
-  tierName: string;
-  baseAmount: number;
-  discountAmount: number;
-  finalAmount: number;
-  pricingWindow: string;
-  discountCodeId: string | null;
-}> {
+): Promise<CalculatedMemberFees> {
   const orgId = options?.orgId ?? (await getDefaultOrgId());
   const year = paymentDate.getFullYear();
 
-  // 1. Determine fee tier based on shelter type
-  let tierName = "base";
-  if (shelterType && isRvType(shelterType as ShelterType) && rvAmperage) {
-    tierName = rvAmperage >= 50 ? "rv_50amp" : "rv_30amp";
-  }
+  const tierName = selectFeeTierName(shelterType, rvAmperage);
 
-  // 2. Get fee tier
   const tier = await db.query.feeTiers.findFirst({
     where: and(
       eq(feeTiers.name, tierName),
@@ -43,7 +34,6 @@ export async function calculateMemberFees(
     throw new Error(`Fee tier not found: ${tierName} for year ${year}`);
   }
 
-  // 3. Get current pricing window
   const window = await db.query.pricingWindows.findFirst({
     where: and(
       eq(pricingWindows.feeTierId, tier.id),
@@ -61,7 +51,6 @@ export async function calculateMemberFees(
     pricingWindowName = window.name;
   }
 
-  // 4. Apply discount code if provided
   let discountAmount = 0;
   let discountCodeId: string | null = null;
 
@@ -76,32 +65,21 @@ export async function calculateMemberFees(
     });
 
     if (discount) {
-      // Check if discount applies to this tier
       const applies = discount.appliesTo === null || discount.appliesTo.includes(tierName);
-
-      // Check usage limits
       const underLimit = discount.maxUses === null || (discount.currentUses ?? 0) < discount.maxUses;
 
-      // Check date validity
-      const now = new Date();
-      const validFrom = discount.validFrom ? new Date(discount.validFrom) : null;
-      const validUntil = discount.validUntil ? new Date(discount.validUntil) : null;
-      const inDateRange = (!validFrom || now >= validFrom) && (!validUntil || now <= validUntil);
+      const inDateRange = isDiscountCurrentlyValid({
+        validFrom: discount.validFrom,
+        validUntil: discount.validUntil,
+      });
 
       if (applies && underLimit && inDateRange) {
         discountCodeId = discount.id;
-
-        switch (discount.discountType) {
-          case "fixed":
-            discountAmount = Number(discount.discountValue);
-            break;
-          case "percent":
-            discountAmount = baseAmount * (Number(discount.discountValue) / 100);
-            break;
-          case "set_price":
-            discountAmount = baseAmount - Number(discount.discountValue);
-            break;
-        }
+        discountAmount = calculateDiscountAmount({
+          baseAmount,
+          discountType: discount.discountType,
+          discountValue: discount.discountValue,
+        });
       }
     }
   }
@@ -119,61 +97,4 @@ export async function calculateMemberFees(
   };
 }
 
-export async function updateUserFees(
-  userId: string,
-  feeTierId: string,
-  _amountOwed: number, // Amount is now calculated from fee_assignments + discounts_applied
-  discountCodeId: string | null,
-  feeType: "base" | "addon" = "base",
-  options?: { orgId?: string },
-) {
-  const year = new Date().getFullYear();
-  const orgId = options?.orgId ?? (await getDefaultOrgId());
-
-  await db.transaction(async (tx) => {
-    // Upsert fee assignment — UNIQUE(user_id, fee_type, year) handles dedup
-    await tx
-      .insert(feeAssignments)
-      .values({
-        orgId,
-        userId,
-        year,
-        feeTierId,
-        feeType,
-        assignedAt: new Date().toISOString(),
-      })
-      .onConflictDoUpdate({
-        target: [feeAssignments.userId, feeAssignments.feeType, feeAssignments.year],
-        set: {
-          feeTierId,
-          assignedAt: new Date().toISOString(),
-        },
-      });
-
-    // Apply discount code if provided
-    if (discountCodeId) {
-      // ON CONFLICT DO NOTHING — idempotent, eliminates race condition
-      // If the row already exists, returning() returns empty array → skip increment
-      const inserted = await tx
-        .insert(discountsApplied)
-        .values({
-          orgId,
-          userId,
-          discountCodeId,
-          year,
-          appliedAt: new Date().toISOString(),
-        })
-        .onConflictDoNothing({
-          target: [discountsApplied.userId, discountsApplied.year, discountsApplied.discountCodeId],
-        })
-        .returning({ id: discountsApplied.id });
-
-      if (inserted.length > 0) {
-        await tx.execute(sql`UPDATE discount_codes SET current_uses = current_uses + 1 WHERE id = ${discountCodeId}`);
-      }
-    }
-  });
-}
-
-// Alias for backward compatibility
 export const updateMemberFees = updateUserFees;
