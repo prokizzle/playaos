@@ -7,9 +7,9 @@ External camps can embed the PlayaOS application form directly into their own we
 
 ## Prerequisites
 
-- A PlayaOS org with an API key. [Create one on the Developer page →](https://app.playaos.app)
-- An OAuth client secret for SDK session persistence. [Generate one on the Developer page →](https://app.playaos.app)
-- React 19+ in your frontend app (the embed widgets are React components).
+- A PlayaOS org with an API key. Create one in the platform console under **Developer → API Keys**.
+- An OAuth client secret for SDK session persistence. Generate one from **Developer → SDK setup**.
+- React 18+ in your frontend app (the embed widgets are React components).
 - A server-side environment to store the `PLAYAOS_CLIENT_SECRET` (never expose it to the browser).
 
 ## 1. Install the SDK
@@ -20,7 +20,7 @@ pnpm add @playaos/react @playaos/api-client @playaos/sdk @tanstack/react-query z
 
 ## 2. Add environment variables
 
-Copy these from your PlayaOS console under **Developer → SDK setup**:
+Copy these from your PlayaOS platform console under **Developer → SDK setup**:
 
 ```bash
 # Server-only — never expose to the browser

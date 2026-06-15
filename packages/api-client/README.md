@@ -15,7 +15,6 @@ import { createClient } from "@playaos/api-client";
 
 const client = createClient({
   baseUrl: "https://api.playaos.app",
-  embedBaseUrl: "https://your-camp.playaos.app",
   apiKey: "pk_live_...",
 });
 
@@ -68,11 +67,11 @@ If your deployment serves both route families from the same host, omit `embedBas
 - `embedBaseUrl` optionally overrides the host for `/api/embed/v1/*` routes.
 - When `embedBaseUrl` is omitted, embed requests default to `baseUrl`.
 
-This is useful when a deployment splits API-key-authenticated routes onto a dedicated API host (for example `https://api.playaos.app`) but keeps embed routes on a portal host (for example `https://your-camp.playaos.app`).
+This is useful when a deployment splits API-key-authenticated routes and embed routes onto different hosts. PlayaOS production serves both route families from `https://api.playaos.app`, so most integrations can omit `embedBaseUrl`.
 
 ## Authentication
 
-Generate an API key in **Admin → Settings → Developer**. Keys use the format `pk_live_*` and are scoped to specific resources.
+Generate an API key in the PlayaOS platform console under your org's **Developer → API Keys** page. Keys use the format `pk_live_*` and are scoped to specific resources.
 
 Required scopes per endpoint:
 

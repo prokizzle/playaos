@@ -7,14 +7,8 @@
   },
   "servers": [
     {
-      "url": "https://{camp}.playaos.app/api/v1",
-      "description": "PlayaOS camp API",
-      "variables": {
-        "camp": {
-          "default": "your-camp",
-          "description": "Your camp's subdomain slug"
-        }
-      }
+      "url": "https://api.playaos.app/api/v1",
+      "description": "PlayaOS REST API"
     }
   ],
   "components": {

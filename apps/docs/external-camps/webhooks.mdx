@@ -3,68 +3,70 @@ title: "Webhooks"
 description: "Receive real-time application events via webhooks."
 ---
 
-<Warning>
-Webhook delivery for external camps is planned but not yet available. The event types, payload format, and signature verification described below are the target design. Check the [PlayaOS changelog](https://playaos.app) for availability.
-</Warning>
+PlayaOS sends webhook events to external camp systems when subscribed events happen in your org. Configure endpoints in the platform console, store the signing secret, and treat deliveries as at-least-once.
 
-PlayaOS will send webhook events when applications are created, updated, or transitioned through the pipeline. External camps can configure webhook endpoints to receive these events in real time.
-
-## Planned events
+## Events
 
 | Event | Trigger | Payload |
 |-------|---------|---------|
-| `application.created` | New application submitted | `{ applicationId, status, timestamp }` |
-| `application.updated` | Application status changed | `{ applicationId, status, previousStatus, timestamp }` |
+| `application.status_changed` | An admin moves an application to a new status | `{ applicationId, userId, status, previousStatus, occurredAt }` |
 
 ## Setup
 
-1. Go to your PlayaOS admin dashboard → **Developer → Webhooks**.
-2. Add your webhook URL (e.g., `https://your-camp.com/api/playaos-webhook`).
-3. Select the events you want to receive.
-4. PlayaOS sends a verification ping — respond with 200 to confirm.
-5. Live events start flowing.
+1. Log into `https://app.playaos.app` and open your org.
+2. Go to **Integrations → Outbound webhooks**.
+3. Add your endpoint URL, for example `https://your-camp.com/api/playaos-webhook`.
+4. Select `application.status_changed`, or leave the event filter empty to receive all current and future events.
+5. Copy the signing secret immediately. It is shown once; rotate it from the same panel if it is exposed.
 
 ## Webhook payload format
 
 ```json
 {
-  "event": "application.created",
-  "timestamp": "2026-06-01T12:00:00Z",
+  "event": "application.status_changed",
+  "eventId": "appl_550e8400-e29b-41d4-a716-446655440000_accepted_2026-06-01T12:00:00.000Z",
+  "orgId": "00000000-0000-0000-0000-000000000000",
+  "createdAt": "2026-06-01T12:00:00.000Z",
   "data": {
     "applicationId": "550e8400-e29b-41d4-a716-446655440000",
-    "status": "pending",
-    "orgId": "00000000-0000-0000-0000-000000000000",
-    "customFields": {
-      "skill_level": "intermediate"
-    }
+    "userId": "11111111-1111-1111-1111-111111111111",
+    "status": "accepted",
+    "previousStatus": "pending",
+    "occurredAt": "2026-06-01T12:00:00.000Z"
   }
 }
 ```
 
 ## Signature verification
 
-Each webhook includes a `X-PlayaOS-Signature` header. Verify it by computing HMAC-SHA256 of the raw body using your webhook secret:
+Each webhook includes an `X-PlayaOS-Signature` header in the format `sha256=<hex digest>`. Verify it by computing HMAC-SHA256 over the raw request body using your endpoint's signing secret.
 
 ```ts
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-function verifySignature(body: string, signature: string, secret: string): boolean {
+function verifySignature(rawBody: string, signature: string, secret: string): boolean {
   const prefix = "sha256=";
   if (!signature.startsWith(prefix)) return false;
-  const expected = createHmac("sha256", secret).update(body).digest("hex");
-  const sigBuf = Buffer.from(signature.slice(prefix.length));
-  const expBuf = Buffer.from(expected);
-  if (sigBuf.length !== expBuf.length) return false;
-  return timingSafeEqual(sigBuf, expBuf);
+
+  const received = Buffer.from(signature.slice(prefix.length), "hex");
+  const expected = createHmac("sha256", secret).update(rawBody).digest();
+
+  return received.length === expected.length && timingSafeEqual(received, expected);
 }
 ```
 
+<Warning>
+Verify the raw body bytes before parsing JSON. Re-serializing a parsed object can change whitespace or key order and produce a different signature.
+</Warning>
+
 ## Idempotency
 
-Webhooks may be delivered more than once. Use the `applicationId` + `timestamp` as an idempotency key in your handler. Re-processing the same event should be a no-op.
+Webhooks may be delivered more than once. Store `eventId` and make re-processing the same event a no-op.
+
+Delivery succeeds when your endpoint returns any `2xx` status. Non-`2xx` responses and network failures are retried. If an endpoint repeatedly fails, PlayaOS records the failures in the Integrations panel and disables the endpoint after 50 consecutive failures.
 
 ## BRC Pickleball Club
 
-BRC configured a webhook endpoint at `https://brcpickleballclub.com/api/playaos-webhook` that receives `application.created` events. Each new interest form submission triggers a Slack notification to `#membership-committee` via a Zapier integration.
+BRC configured a webhook endpoint at `https://brcpickleballclub.com/api/playaos-webhook` that receives `application.status_changed` events. Status transitions can trigger Slack notifications to `#membership-committee` via their Zapier integration.
 
-The webhook payload includes `customFields` with BRC-specific data (`skill_level`, `preferred_position`, `availability`), which the Zapier integration parses and formats into a readable Slack message.
+For custom application fields such as `skill_level`, `preferred_position`, and `availability`, fetch the application record from PlayaOS after receiving the webhook if your handler needs the full submission details.
