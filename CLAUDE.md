@@ -195,7 +195,7 @@ Use **Zustand** when:
   - **Fire-and-forget calls:** `async` functions called without `await` need `.catch(pushNoop)` to prevent unhandled promise rejections: `void notifyMember(...).catch(pushNoop);`
 - **API routes:** Validate all JSON bodies with Zod; no manual `if (!field)`. Use `schema.safeParse` → `apiError()` on failure. `z.discriminatedUnion("action", [...])` for multi-action routes. Webhooks use signature validation, not Zod.
 - **Client:** `logError()` from `@/lib/errors/logger` (not Sentry directly).
-- **apps/auth specifically:** no Sentry; emits tagged `console.error` (e.g., `[auth-app][loop-detected]`) which Vercel runtime logs surface — search by tag in the `playa-os-auth` project log viewer.
+- **apps/auth specifically:** uses `@sentry/nextjs` (ADR-034) — client (`src/instrumentation-client.ts`) + server (`sentry.server.config.ts` via `src/instrumentation.ts`), `withSentryConfig` in `next.config.ts`, Sentry project `playa-os-auth`. **No session replay** (login screens carry credentials) and `sendDefaultPii: false`. Auth failures call `Sentry.captureException(err, { tags: { area: "auth", flow } })` with `addBreadcrumb` at each flow start. Still also emits tagged `console.error` (e.g., `[auth-app][loop-detected]`) to `playa-os-auth` Vercel runtime logs. Events need `NEXT_PUBLIC_SENTRY_DSN` set in the Vercel project (build-time-inlined → redeploy after change).
 
 ## Database
 
