@@ -39,16 +39,85 @@ export function SupabaseSsoCallback({ completePath }: SupabaseSsoCallbackProps) 
     consumed.current = true;
     const supabase = createBrowserSupabaseClient();
 
+    // Remove the single-use ?code= from the URL so a reload / bfcache restore /
+    // back-navigation cannot re-trigger an exchange of an already-consumed code.
+    function stripCodeFromUrl() {
+      try {
+        const url = new URL(window.location.href);
+        if (!url.searchParams.has("code")) return;
+        url.searchParams.delete("code");
+        // Pass null (not window.history.state) — Next/router state can be
+        // non-structured-cloneable and throw DataCloneError here (see
+        // packages/react/src/usePlayaOSAuth.ts).
+        window.history.replaceState(null, "", url.toString());
+      } catch {
+        // history API unavailable — nothing to clean up.
+      }
+    }
+
+    function completeFlow() {
+      // appendHandoffParams reads HANDOFF_SEARCH_PARAMS (none of which is
+      // "code") and stripCodeFromUrl only removes "code", so call order doesn't
+      // affect correctness. We still capture destination first as a defensive
+      // convention.
+      const destination = appendHandoffParams(completePath);
+      stripCodeFromUrl();
+      router.replace(destination);
+    }
+
     async function finishCallback() {
+      // The PKCE code is single-use server-side. If a previous page load already
+      // exchanged it, the session is set and re-exchanging the same code fails
+      // with "invalid flow state, no valid flow state found". Short-circuit when
+      // a session already exists so the callback is idempotent across reloads.
+      const { data: existing, error: existingError } = await supabase.auth.getSession();
+      if (existingError) {
+        Sentry.addBreadcrumb({
+          category: "auth",
+          level: "warning",
+          message: "sso-callback: getSession failed before exchange",
+          data: { error: existingError.message },
+        });
+      }
+      if (existing.session) {
+        Sentry.addBreadcrumb({
+          category: "auth",
+          level: "info",
+          message: "sso-callback: session already present, skipping exchange",
+        });
+        completeFlow();
+        return;
+      }
+
       Sentry.addBreadcrumb({ category: "auth", level: "info", message: "sso-callback: exchanging code for session" });
       const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(window.location.href);
       if (exchangeError) {
+        // A benign re-entry can race with another load that already consumed the
+        // code; if a session exists despite the error, treat it as success.
+        const { data: afterError, error: afterSessionError } = await supabase.auth.getSession();
+        if (afterSessionError) {
+          Sentry.addBreadcrumb({
+            category: "auth",
+            level: "warning",
+            message: "sso-callback: getSession failed after exchange error",
+            data: { error: afterSessionError.message },
+          });
+        }
+        if (afterError.session) {
+          Sentry.addBreadcrumb({
+            category: "auth",
+            level: "info",
+            message: "sso-callback: exchange errored but session present, continuing",
+          });
+          completeFlow();
+          return;
+        }
         Sentry.captureException(exchangeError, { tags: { area: "auth", flow: "sso-callback" } });
         setError(exchangeError.message);
         return;
       }
       Sentry.addBreadcrumb({ category: "auth", level: "info", message: "sso-callback: exchange succeeded" });
-      router.replace(appendHandoffParams(completePath));
+      completeFlow();
     }
 
     void finishCallback();
