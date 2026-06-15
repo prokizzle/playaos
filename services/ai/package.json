@@ -17,8 +17,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.104.1",
-    "@aws-sdk/client-bedrock-runtime": "^3.1068.0"
+    "@anthropic-ai/sdk": "^0.104.2",
+    "@aws-sdk/client-bedrock-runtime": "^3.1069.0"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.162"
