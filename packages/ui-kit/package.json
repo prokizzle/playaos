@@ -30,23 +30,23 @@
   },
   "devDependencies": {
     "@playaos/ui": "workspace:*",
-    "@tailwindcss/cli": "^4.3.0",
+    "@tailwindcss/cli": "^4.3.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.2",
     "daisyui": "^5.5.23",
-    "tailwindcss": "^4.3.0",
+    "tailwindcss": "^4.3.1",
     "tsup": "^8.5.1",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.9"
   },
   "dependencies": {
     "@playaos/ui-default": "workspace:*",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
-    "lucide-react": "^1.17.0",
+    "lucide-react": "^1.18.0",
     "tailwind-merge": "^3.6.0",
     "zod": "^4.4.3"
   }
