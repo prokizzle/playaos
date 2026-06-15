@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -26,8 +26,15 @@ function appendHandoffParams(completePath: string): string {
 export function SupabaseSsoCallback({ completePath }: SupabaseSsoCallbackProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  // Strict Mode fires effects twice on the same instance (ref persists). The
+  // PKCE code is single-use server-side: the first exchange consumes the flow
+  // state, the second fails with "invalid flow state, no valid flow state
+  // found". Guard so exchangeCodeForSession runs exactly once.
+  const consumed = useRef(false);
 
   useEffect(() => {
+    if (consumed.current) return;
+    consumed.current = true;
     const supabase = createBrowserSupabaseClient();
 
     async function finishCallback() {
