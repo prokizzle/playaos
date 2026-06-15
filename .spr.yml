@@ -1,0 +1,19 @@
+githubRepoOwner: feeling-mindful
+githubRepoName: playa-os
+githubHost: github.com
+githubRemote: origin
+githubBranch: main
+requireChecks: true
+requiredChecks:
+  - Build
+  - Lint
+  - Type Check
+  - Unit Tests
+requireApproval: true
+defaultReviewers: []
+mergeMethod: rebase
+mergeQueue: false
+prTemplateType: stack
+forceFetchTags: false
+showPrTitlesInStack: false
+branchPushIndividually: false
