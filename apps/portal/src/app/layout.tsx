@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 
 import { resolveOrgFromHost } from "@playa-os/portal-auth";
+import { APP_ICONS, APP_MANIFEST_PATH } from "@playa-os/shared";
 import type { Metadata } from "next";
 
 import "./globals.css";
@@ -20,12 +21,16 @@ export async function generateMetadata(): Promise<Metadata> {
     return {
       title: `${org.name} | PlayaOS`,
       description: org.tagline ?? org.description ?? "Camp management portal",
+      manifest: APP_MANIFEST_PATH,
+      icons: APP_ICONS,
     };
   }
 
   return {
     title: "PlayaOS Portal",
     description: "Camp management portal",
+    manifest: APP_MANIFEST_PATH,
+    icons: APP_ICONS,
   };
 }
 
