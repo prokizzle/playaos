@@ -87,7 +87,7 @@ describe("SupabaseSsoCallback", () => {
     );
   });
 
-  it("shows the callback error without redirecting when exchange fails", async () => {
+  it("strips the dead code and warns (not captures) on a flow-state error", async () => {
     const error = new Error("invalid flow state, no valid flow state found");
     mocks.exchangeCodeForSession.mockResolvedValue({ error });
 
@@ -95,12 +95,51 @@ describe("SupabaseSsoCallback", () => {
       root.render(<SupabaseSsoCallback completePath="/login/complete" />);
     });
 
+    // The single-use code is dead: strip ?code= so a reload can't re-exchange it.
+    expect(new URL(window.location.href).searchParams.has("code")).toBe(false);
+    // Expected user/env error — warn, don't capture as an exception.
+    expect(mocks.captureException).not.toHaveBeenCalled();
+    expect(mocks.addBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({ level: "warning", message: expect.stringContaining("flow state") }),
+    );
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Sign-in failed");
+    expect(container.textContent).toContain("Your sign-in link is no longer valid");
+    // Restart link forwards the allowlisted handoff params (never ?code=).
+    expect(container.querySelector("a")?.getAttribute("href")).toBe(
+      "/login?return_to=%2Fmember&state=state-1&code_challenge=challenge&mode=login&client_id=pk_test",
+    );
+  });
+
+  it("shows the terminal error without exchanging when the URL has no code", async () => {
+    // e.g. a reload after a failed exchange stripped ?code=, or a direct visit.
+    window.history.pushState({}, "", "/login/sso-callback?return_to=%2Fmember");
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    expect(mocks.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(mocks.captureException).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Your sign-in link is no longer valid");
+  });
+
+  it("captures and keeps the code on a transient (non-flow-state) exchange error", async () => {
+    const error = new Error("network request failed");
+    mocks.exchangeCodeForSession.mockResolvedValue({ error });
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    // The code may still be live — leave it in the URL so a reload can retry.
+    expect(new URL(window.location.href).searchParams.has("code")).toBe(true);
     expect(mocks.captureException).toHaveBeenCalledWith(error, {
       tags: { area: "auth", flow: "sso-callback" },
     });
     expect(mocks.replace).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("Sign-in failed");
-    expect(container.textContent).toContain("invalid flow state, no valid flow state found");
+    expect(container.textContent).toContain("network request failed");
   });
 
   it("retries the exchange on remount after a transient error (does not cache failures)", async () => {
