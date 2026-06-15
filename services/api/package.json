@@ -10,8 +10,8 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1066.0",
-    "@aws-sdk/lib-dynamodb": "^3.1066.0",
+    "@aws-sdk/client-dynamodb": "^3.1068.0",
+    "@aws-sdk/lib-dynamodb": "^3.1068.0",
     "@hono/swagger-ui": "^0.6.1",
     "@hono/trpc-server": "^0.4.2",
     "@hono/zod-openapi": "^1.4.0",
