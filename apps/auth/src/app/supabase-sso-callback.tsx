@@ -52,6 +52,15 @@ function getExchangeCache(): SsoExchangeCache {
   return win.__playaosSsoExchangeCache;
 }
 
+function hasCode(callbackUrl: string): boolean {
+  try {
+    const code = new URL(callbackUrl).searchParams.get("code");
+    return !!code;
+  } catch {
+    return false;
+  }
+}
+
 function getExchangeCacheKey(callbackUrl: string): string {
   try {
     // Truthy check, not ?? — an empty code= yields "" which would collide
@@ -88,6 +97,19 @@ function exchangeCodeForSessionOnce(callbackUrl: string): Promise<SsoExchangeOut
   return request.finally(() => {
     cache.inflight.delete(cacheKey);
   });
+}
+
+// A flow-state error means the server has no PKCE flow_state for this code: the
+// link expired (~5 min), was already consumed, or the code_verifier never
+// arrived (different browser/device, cleared/blocked cookies). The single-use
+// code is dead — reloading to re-exchange it can never succeed, so this is a
+// terminal, expected condition, not an exception to capture. Prefer the typed
+// code/status; fall back to the message for errors that lack them.
+function isFlowStateError(error: { code?: string; status?: number; message?: string } | null): boolean {
+  if (!error) return false;
+  if (error.code === "flow_state_not_found" || error.code === "flow_state_expired") return true;
+  if (error.status === 404) return true;
+  return /flow state/i.test(error.message ?? "");
 }
 
 export function SupabaseSsoCallback({ completePath }: SupabaseSsoCallbackProps) {
@@ -159,6 +181,21 @@ export function SupabaseSsoCallback({ completePath }: SupabaseSsoCallbackProps) 
         return;
       }
 
+      // No ?code= to exchange (e.g. a reload after a failed exchange stripped it,
+      // or a direct visit). With no session found above, the link can't complete.
+      // Show the terminal error without attempting a doomed exchange — exchanging
+      // an empty code would error and, not being a flow-state error, would hit
+      // captureException on every reload.
+      if (!hasCode(callbackUrl)) {
+        Sentry.addBreadcrumb({
+          category: "auth",
+          level: "warning",
+          message: "sso-callback: no code present and no session — nothing to exchange",
+        });
+        setError("Your sign-in link is no longer valid. Please try signing in again.");
+        return;
+      }
+
       // Dedup the actual exchange so the single-use code is exchanged exactly
       // once across remounts within this document.
       const { error: exchangeError } = await exchangeCodeForSessionOnce(callbackUrl);
@@ -183,6 +220,24 @@ export function SupabaseSsoCallback({ completePath }: SupabaseSsoCallbackProps) 
           completeFlow();
           return;
         }
+        if (isFlowStateError(exchangeError)) {
+          // Terminal: the single-use code is dead. Strip ?code= so a reload /
+          // back / bfcache restore cannot re-run a doomed exchange and emit a
+          // duplicate error every time. This is expected user/environment error
+          // (stale or expired link, different browser, blocked cookies), so warn
+          // rather than capturing it as an exception.
+          Sentry.addBreadcrumb({
+            category: "auth",
+            level: "warning",
+            message: "sso-callback: flow state invalid or expired — sign-in link no longer valid",
+            data: { code: exchangeError.code, status: exchangeError.status },
+          });
+          stripCodeFromUrl();
+          setError("Your sign-in link is no longer valid. Please try signing in again.");
+          return;
+        }
+        // Unexpected/transient failure (e.g. network): the code may still be
+        // live, so leave it in the URL to allow a reload retry, and capture it.
         Sentry.captureException(exchangeError, { tags: { area: "auth", flow: "sso-callback" } });
         setError(exchangeError.message);
         return;
@@ -195,10 +250,18 @@ export function SupabaseSsoCallback({ completePath }: SupabaseSsoCallbackProps) 
   }, [completePath, router]);
 
   if (error) {
+    // completePath is ".../login/complete"; the sign-in start is its parent.
+    // Forward the same allowlisted handoff params (return_to, mode, client_id,
+    // …) the success path forwards, so restarting keeps the post-login
+    // destination and flow context. appendHandoffParams never copies ?code=.
+    const loginPath = appendHandoffParams(completePath.replace(/\/complete$/, ""));
     return (
       <main className="mx-auto mt-12 max-w-md px-4 text-center">
         <h1 className="font-bold text-error text-xl">Sign-in failed</h1>
         <p className="mt-2 text-base-content/70 text-sm">{error}</p>
+        <a className="btn btn-primary btn-sm mt-4" href={loginPath}>
+          Try signing in again
+        </a>
       </main>
     );
   }
