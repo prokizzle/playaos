@@ -52,6 +52,8 @@ const {
   mockDeleteWhere,
   mockDeleteReturning,
   mockVendorFindFirst,
+  mockProfileFindFirst,
+  mockPaymentFindFirst,
 } = vi.hoisted(() => ({
   mockInsertValues: vi.fn(),
   mockInsertOnConflictDoUpdate: vi.fn(),
@@ -61,6 +63,8 @@ const {
   mockDeleteWhere: vi.fn(),
   mockDeleteReturning: vi.fn(),
   mockVendorFindFirst: vi.fn(),
+  mockProfileFindFirst: vi.fn(),
+  mockPaymentFindFirst: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/client", () => ({
@@ -68,6 +72,12 @@ vi.mock("@playa-os/db/client", () => ({
     query: {
       vendors: {
         findFirst: (...args: unknown[]) => mockVendorFindFirst(...args),
+      },
+      profiles: {
+        findFirst: (...args: unknown[]) => mockProfileFindFirst(...args),
+      },
+      vendorPayments: {
+        findFirst: (...args: unknown[]) => mockPaymentFindFirst(...args),
       },
     },
     insert: () => ({
@@ -113,6 +123,15 @@ import {
   updateVendor,
   upsertVendorQuote,
 } from "./actions";
+
+// All vendor actions are finance-gated: requireFinanceAdminContext re-reads the
+// profile. Default to a plain admin (passes finance). Default the current-payment
+// read to "pending" so status-transition assertions have a valid source state.
+// clearAllMocks() in per-describe beforeEach clears calls but preserves these impls.
+beforeEach(() => {
+  mockProfileFindFirst.mockResolvedValue({ role: "admin", adminRoles: null, isDeveloper: false });
+  mockPaymentFindFirst.mockResolvedValue({ status: "pending" });
+});
 
 describe("createVendor", () => {
   beforeEach(() => {
@@ -361,6 +380,29 @@ describe("createPayment", () => {
       }),
     );
   });
+
+  it("rejects a negative payment amount", async () => {
+    const formData = new FormData();
+    formData.set("vendorId", "vendor-1");
+    formData.set("amount", "-100");
+
+    const result = await createPayment(formData);
+
+    expect(result.success).toBe(false);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-finance admin", async () => {
+    mockProfileFindFirst.mockResolvedValueOnce({ role: "admin", adminRoles: ["operations"], isDeveloper: false });
+    const formData = new FormData();
+    formData.set("vendorId", "vendor-1");
+    formData.set("amount", "100");
+
+    const result = await createPayment(formData);
+
+    expect(result).toEqual({ success: false, error: "Finance role required" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
 });
 
 describe("updatePayment", () => {
@@ -438,24 +480,54 @@ describe("updatePaymentStatus", () => {
   });
 
   it("updates status without paid_date for non-paid status", async () => {
+    // current "pending" → "overdue" is a valid non-paid transition
     const formData = new FormData();
     formData.set("paymentId", "payment-1");
-    formData.set("status", "pending");
+    formData.set("status", "overdue");
 
     const result = await updatePaymentStatus(formData);
 
     expect(result).toEqual({ success: true, data: undefined });
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({
-        status: "pending",
+        status: "overdue",
         paidDate: null,
       }),
     );
     expect(invalidate.adminVendors).toHaveBeenCalled();
   });
 
+  it("rejects an invalid transition out of a terminal status", async () => {
+    mockPaymentFindFirst.mockResolvedValueOnce({ status: "paid" });
+    const formData = new FormData();
+    formData.set("paymentId", "payment-1");
+    formData.set("status", "pending");
+
+    const result = await updatePaymentStatus(formData);
+
+    expect(result.success).toBe(false);
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(invalidate.adminVendors).not.toHaveBeenCalled();
+  });
+
+  it("returns a conflict when the status changed concurrently (0 rows updated)", async () => {
+    // valid transition by the read, but the optimistic-guarded UPDATE matches no row
+    mockUpdateReturning.mockResolvedValueOnce([]);
+    const formData = new FormData();
+    formData.set("paymentId", "payment-1");
+    formData.set("status", "paid");
+
+    const result = await updatePaymentStatus(formData);
+
+    expect(result.success).toBe(false);
+    expect(invalidate.adminVendors).not.toHaveBeenCalled();
+  });
+
   it("returns error when update fails", async () => {
-    mockUpdateReturning.mockRejectedValueOnce(new Error("Status update failed"));
+    // updatePaymentStatus awaits .where() directly (no .returning()); throw there
+    mockUpdateWhere.mockImplementationOnce(() => {
+      throw new Error("Status update failed");
+    });
 
     const formData = new FormData();
     formData.set("paymentId", "payment-1");
@@ -471,7 +543,7 @@ describe("updatePaymentStatus", () => {
   });
 
   it("returns not found when status update matches no payment", async () => {
-    mockUpdateReturning.mockResolvedValueOnce([]);
+    mockPaymentFindFirst.mockResolvedValueOnce(undefined);
 
     const formData = new FormData();
     formData.set("paymentId", "missing-payment");
