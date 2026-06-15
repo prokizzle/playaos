@@ -1,5 +1,6 @@
 import { Fraunces, Hanken_Grotesk } from "next/font/google";
 
+import { APP_ICONS, APP_MANIFEST_PATH } from "@playa-os/shared";
 import type { Metadata } from "next";
 
 import "./globals.css";
@@ -24,6 +25,8 @@ const body = Hanken_Grotesk({
 export const metadata: Metadata = {
   title: "PlayaOS Sign in",
   description: "Sign in to your PlayaOS camp.",
+  manifest: APP_MANIFEST_PATH,
+  icons: APP_ICONS,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
