@@ -1,16 +1,45 @@
 "use server";
 
 import { db } from "@playa-os/db/client";
-import { vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
+import { profiles, vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import {
+  assertValidVendorPaymentAmount,
+  assertValidVendorPaymentTransition,
+  VENDOR_PAYMENT_STATUSES,
+  type VendorPaymentStatus,
+} from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
 import type { ServiceType } from "./types";
 
-const PAYMENT_STATUSES = ["pending", "paid", "overdue", "cancelled"] as const;
+const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
+
+/**
+ * Vendor data is financial — gate every mutation on the finance sub-role.
+ * super_admins and developers always pass; plain admins (no sub-roles) pass;
+ * sub-role admins must explicitly hold "finance". Mirrors the bookkeeping/budget
+ * finance guard.
+ */
+async function requireFinanceAdminContext() {
+  const ctx = await requireAdminContext();
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, ctx.profileId), eq(profiles.orgId, ctx.orgId)),
+    columns: { role: true, adminRoles: true, isDeveloper: true },
+  });
+  if (profile?.role === "super_admin" || profile?.isDeveloper === true) return ctx;
+
+  const adminRoles = ((profile?.adminRoles as string[] | null) ?? [])
+    .map((role) => role.trim())
+    .filter((role) => KNOWN_ADMIN_ROLES.has(role));
+  const hasFinance = adminRoles.length === 0 ? profile?.role === "admin" : adminRoles.includes("finance");
+
+  if (!hasFinance) throw new ForbiddenError("Finance role required");
+  return ctx;
+}
 
 async function requireVendorInOrg(vendorId: string, orgId: string) {
   const vendor = await db.query.vendors.findFirst({
@@ -26,7 +55,12 @@ function parseRequiredAmount(value: FormDataEntryValue | null) {
   if (!Number.isFinite(amount)) {
     throw new ValidationError("Amount is required");
   }
-  return amount.toString();
+  // Round to cents BEFORE validating: the column is numeric(10,2), so a sub-cent
+  // input like 0.001 would otherwise pass the > 0 check and then silently round
+  // to 0.00 on insert, reintroducing the zero-amount corruption.
+  const normalized = Math.round(amount * 100) / 100;
+  assertValidVendorPaymentAmount(normalized);
+  return normalized.toFixed(2);
 }
 
 function parseOptionalAmount(value: string) {
@@ -35,17 +69,17 @@ function parseOptionalAmount(value: string) {
   return Number.isFinite(amount) ? amount.toString() : null;
 }
 
-function parsePaymentStatus(value: FormDataEntryValue | null) {
-  if (typeof value !== "string" || !(PAYMENT_STATUSES as readonly string[]).includes(value)) {
+function parsePaymentStatus(value: FormDataEntryValue | null): VendorPaymentStatus {
+  if (typeof value !== "string" || !(VENDOR_PAYMENT_STATUSES as readonly string[]).includes(value)) {
     throw new ValidationError("Invalid payment status");
   }
-  return value;
+  return value as VendorPaymentStatus;
 }
 
 export async function createVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceAdminContext();
       const parsedYear = Number.parseInt(formData.get("year") as string, 10);
       const year = Number.isFinite(parsedYear) ? parsedYear : new Date().getFullYear();
 
@@ -73,7 +107,7 @@ export async function createVendor(formData: FormData) {
 export async function updateVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceAdminContext();
       const vendorId = formData.get("vendorId") as string;
 
       const updatedRows = await db
@@ -106,7 +140,7 @@ export async function updateVendor(formData: FormData) {
 export async function deleteVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceAdminContext();
       const vendorId = formData.get("vendorId") as string;
 
       const deletedRows = await db
@@ -127,7 +161,7 @@ export async function deleteVendor(formData: FormData) {
 export async function createPayment(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceAdminContext();
       const vendorId = formData.get("vendorId") as string;
       await requireVendorInOrg(vendorId, orgId);
 
@@ -149,7 +183,7 @@ export async function createPayment(formData: FormData) {
 export async function updatePayment(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceAdminContext();
       const paymentId = formData.get("paymentId") as string;
 
       const updatedRows = await db
@@ -175,9 +209,19 @@ export async function updatePayment(formData: FormData) {
 export async function updatePaymentStatus(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceAdminContext();
       const paymentId = formData.get("paymentId") as string;
       const status = parsePaymentStatus(formData.get("status"));
+
+      // Load the current status and enforce the state machine — terminal
+      // payments (paid/cancelled) can't be reopened, and only valid transitions
+      // are allowed. Without this, any payment could be flipped to any status.
+      const current = await db.query.vendorPayments.findFirst({
+        where: and(eq(vendorPayments.id, paymentId), eq(vendorPayments.orgId, orgId)),
+        columns: { status: true },
+      });
+      if (!current) throw new NotFoundError("Payment", paymentId);
+      assertValidVendorPaymentTransition(current.status as VendorPaymentStatus, status);
 
       const setData: Record<string, unknown> = { status };
       if (status === "paid") {
@@ -186,14 +230,24 @@ export async function updatePaymentStatus(formData: FormData) {
         setData.paidDate = null;
       }
 
+      // Optimistic concurrency: only update if the status is still what we read.
+      // If a concurrent request transitioned the payment between the read and the
+      // write, the WHERE won't match → 0 rows → conflict, so a stale caller can't
+      // reopen a now-terminal payment.
       const updatedRows = await db
         .update(vendorPayments)
         .set(setData)
-        .where(and(eq(vendorPayments.id, paymentId), eq(vendorPayments.orgId, orgId)))
+        .where(
+          and(
+            eq(vendorPayments.id, paymentId),
+            eq(vendorPayments.orgId, orgId),
+            eq(vendorPayments.status, current.status),
+          ),
+        )
         .returning({ id: vendorPayments.id });
 
       if (updatedRows.length === 0) {
-        throw new NotFoundError("Payment", paymentId);
+        throw new ConflictError("Payment status changed concurrently. Please retry.");
       }
 
       invalidate.adminVendors();
@@ -205,7 +259,7 @@ export async function updatePaymentStatus(formData: FormData) {
 export async function upsertVendorQuote(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceAdminContext();
 
       const vendorId = formData.get("vendorId") as string;
       const year = Number.parseInt(formData.get("year") as string, 10);
