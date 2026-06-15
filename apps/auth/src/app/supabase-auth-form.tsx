@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@playaos/ui-kit";
+import * as Sentry from "@sentry/nextjs";
 import { siApple, siGoogle } from "simple-icons";
 
 import { SocialIcon } from "@/components/social-icon";
@@ -62,6 +63,7 @@ export function SupabaseAuthForm({
       if (sessionError) {
         // biome-ignore lint/suspicious/noConsole: client-side observability
         console.error("[auth-app]", "Supabase session check failed", sessionError);
+        Sentry.captureException(sessionError, { tags: { area: "auth", flow: "session-check" } });
         return;
       }
       if (data.session) {
@@ -79,9 +81,11 @@ export function SupabaseAuthForm({
     setError(null);
     setNotice(null);
     setIsSubmitting(true);
+    Sentry.addBreadcrumb({ category: "auth", level: "info", message: "password sign-in submitted" });
     const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
     setIsSubmitting(false);
     if (signInError) {
+      Sentry.captureException(signInError, { tags: { area: "auth", flow: "password-sign-in" } });
       setError(signInError.message);
       return;
     }
@@ -95,6 +99,7 @@ export function SupabaseAuthForm({
     setNotice(null);
     setIsSubmitting(true);
     const redirectTo = `${window.location.origin}${emailRedirectToPath ?? completePath}`;
+    Sentry.addBreadcrumb({ category: "auth", level: "info", message: "sign-up submitted" });
     const { data, error: signUpError } = await supabase.auth.signUp({
       email,
       password,
@@ -102,6 +107,7 @@ export function SupabaseAuthForm({
     });
     setIsSubmitting(false);
     if (signUpError) {
+      Sentry.captureException(signUpError, { tags: { area: "auth", flow: "sign-up" } });
       setError(signUpError.message);
       return;
     }
@@ -118,12 +124,16 @@ export function SupabaseAuthForm({
     setNotice(null);
     setSubmittingProvider(provider);
     beforeCompleteRedirect?.();
+    Sentry.addBreadcrumb({ category: "auth", level: "info", message: `oauth sign-in started: ${provider}` });
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo: `${window.location.origin}${appendCurrentSearch(ssoCallbackPath)}` },
     });
     setSubmittingProvider(null);
-    if (oauthError) setError(oauthError.message);
+    if (oauthError) {
+      Sentry.captureException(oauthError, { tags: { area: "auth", flow: "oauth-sign-in", provider } });
+      setError(oauthError.message);
+    }
   }
 
   const isSignUp = view === "sign-up";

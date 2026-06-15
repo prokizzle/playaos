@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import * as Sentry from "@sentry/nextjs";
+
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 interface SupabaseSsoCallbackProps {
@@ -38,11 +40,14 @@ export function SupabaseSsoCallback({ completePath }: SupabaseSsoCallbackProps) 
     const supabase = createBrowserSupabaseClient();
 
     async function finishCallback() {
+      Sentry.addBreadcrumb({ category: "auth", level: "info", message: "sso-callback: exchanging code for session" });
       const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(window.location.href);
       if (exchangeError) {
+        Sentry.captureException(exchangeError, { tags: { area: "auth", flow: "sso-callback" } });
         setError(exchangeError.message);
         return;
       }
+      Sentry.addBreadcrumb({ category: "auth", level: "info", message: "sso-callback: exchange succeeded" });
       router.replace(appendHandoffParams(completePath));
     }
 
