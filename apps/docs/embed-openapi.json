@@ -7,14 +7,8 @@
   },
   "servers": [
     {
-      "url": "https://{camp}.playaos.app/api/embed/v1",
-      "description": "PlayaOS embed API",
-      "variables": {
-        "camp": {
-          "default": "your-camp",
-          "description": "Your camp's PlayaOS subdomain slug"
-        }
-      }
+      "url": "https://api.playaos.app/api/embed/v1",
+      "description": "PlayaOS embed API"
     }
   ],
   "security": [{ "campKey": [] }],

@@ -10,10 +10,10 @@ The PlayaOS REST API lets you read and manage camp data from your own apps, scri
 **Base URL**
 
 ```
-https://{your-camp}.playaos.app/api/v1
+https://api.playaos.app/api/v1
 ```
 
-Replace `{your-camp}` with your camp's subdomain (e.g. `wafflecamp.playaos.app/api/v1`).
+The REST API is hosted on the dedicated API domain. Your API key determines which camp's data the request can access.
 
 ## What You Can Do
 
@@ -29,11 +29,11 @@ Replace `{your-camp}` with your camp's subdomain (e.g. `wafflecamp.playaos.app/a
 
 <Steps>
   <Step title="Generate an API key">
-    In your camp's PlayaOS admin panel, go to **Settings → Developer → API Keys** and click **New Key**. Choose the scopes you need and save the key — it won't be shown again.
+    In the PlayaOS platform console, open your org and go to **Developer → API Keys**. Create a key with the minimum scopes your integration needs and copy it immediately — it won't be shown again.
   </Step>
   <Step title="Make your first request">
     ```bash
-    curl https://wafflecamp.playaos.app/api/v1/org \
+    curl https://api.playaos.app/api/v1/org \
       -H "Authorization: Bearer pk_live_YOUR_KEY"
     ```
   </Step>

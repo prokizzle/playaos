@@ -49,14 +49,18 @@ v1Router.route("/", sheltersRouter);
 // Mounted last — see note above (avoids /members/{id} shadowing literal /members/* routes).
 v1Router.route("/", membersRouter);
 
-// OpenAPI spec + Swagger UI
-v1Router.doc("/openapi.json", {
+// OpenAPI document metadata — single source of truth shared by the live
+// `/openapi.json` route and scripts/export-openapi.ts so the two never drift.
+export const openApiDocConfig = {
   openapi: "3.0.0",
   info: {
     title: "PlayaOS API",
     version: "1.0.0",
     description: "REST API for PlayaOS — authenticate with an API key (pk_live_*) via Bearer token.",
   },
-});
+} as const;
+
+// OpenAPI spec + Swagger UI
+v1Router.doc("/openapi.json", openApiDocConfig);
 
 v1Router.get("/docs", swaggerUI({ url: "/api/v1/openapi.json" }));

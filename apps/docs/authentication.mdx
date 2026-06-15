@@ -15,8 +15,8 @@ API keys are **camp-scoped** — a key from Camp A cannot access Camp B's data. 
 
 ## Generating a Key
 
-1. Log into your camp's admin portal at `https://{your-camp}.playaos.app/admin`
-2. Navigate to **Settings → Developer → API Keys**
+1. Log into the PlayaOS platform console at `https://app.playaos.app`
+2. Open your org and navigate to **Developer → API Keys**
 3. Click **New Key**, enter a description, and select the [scopes](/scopes) you need
 4. Copy the key — it's only shown once
 
@@ -35,7 +35,7 @@ Keys follow the format `pk_live_*` for production and `pk_test_*` for sandbox en
 
 ## Revoking a Key
 
-In **Settings → Developer → API Keys**, click the trash icon next to any key to revoke it immediately. Requests using that key will return `401 Unauthorized`.
+On your org's **Developer → API Keys** page, click the trash icon next to any key to revoke it immediately. Requests using that key will return `401 Unauthorized`.
 
 ## Error Responses
 

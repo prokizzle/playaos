@@ -20,7 +20,6 @@ import { createClient } from "@playaos/api-client";
 
 const client = createClient({
   baseUrl: "https://api.playaos.app",
-  embedBaseUrl: "https://wafflecamp.playaos.app",
   apiKey: process.env.PLAYAOS_API_KEY!,
 });
 
@@ -37,19 +36,19 @@ const org = await client.org.get();
 const client = createClient({
   /** Base URL for authenticated /api/v1 routes */
   baseUrl: string;
-  /** Optional override for /api/embed/v1 routes when they live on a portal host */
+  /** Optional override for /api/embed/v1 routes when they live on a different host */
   embedBaseUrl?: string;
   /** API key in the format pk_live_* */
   apiKey: string;
 });
 ```
 
-`embedBaseUrl` is optional. If you omit it, embed requests reuse `baseUrl`.
+Generate the `apiKey` in the PlayaOS platform console under your org's **Developer → API Keys** page. `embedBaseUrl` is optional. If you omit it, embed requests reuse `baseUrl`.
 
 Use it when your deployment splits route families across hosts, for example:
 
 - `baseUrl = "https://api.playaos.app"` for `/api/v1/*`
-- `embedBaseUrl = "https://your-camp.playaos.app"` for `/api/embed/v1/*`
+- `embedBaseUrl = "https://embed.example.com"` for `/api/embed/v1/*`
 
 ## Members
 
