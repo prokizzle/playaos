@@ -11,7 +11,7 @@ function resolveAtAlias() {
     resolveId(id: string) {
       if (!id.startsWith("@/")) return;
       const rel = id.slice(2);
-      const bases = ["./src", "./apps/portal/src", "./apps/platform/src"];
+      const bases = ["./src", "./apps/portal/src", "./apps/platform/src", "./apps/auth/src"];
       const suffixes = ["", ".ts", ".tsx", "/index.ts"];
       for (const base of bases) {
         for (const suffix of suffixes) {
