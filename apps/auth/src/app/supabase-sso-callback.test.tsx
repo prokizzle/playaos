@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+
+import { act, StrictMode } from "react";
+
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  addBreadcrumb: vi.fn(),
+  captureException: vi.fn(),
+  createBrowserSupabaseClient: vi.fn(),
+  exchangeCodeForSession: vi.fn(),
+  getSession: vi.fn(),
+  replace: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase/browser", () => ({
+  createBrowserSupabaseClient: mocks.createBrowserSupabaseClient,
+}));
+
+vi.mock("@sentry/nextjs", () => ({
+  addBreadcrumb: mocks.addBreadcrumb,
+  captureException: mocks.captureException,
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mocks.replace }),
+}));
+
+import { SupabaseSsoCallback } from "./supabase-sso-callback";
+
+const CALLBACK_PATH =
+  "/login/sso-callback?code=oauth-code&return_to=%2Fmember&state=state-1&mode=login&client_id=pk_test&code_challenge=challenge&ignored=value";
+
+interface ReactActGlobal {
+  IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+
+interface TestWindowWithSsoExchangeCache extends Window {
+  __playaosSsoExchangeCache?: {
+    inflight: Map<string, unknown>;
+    settled: Map<string, unknown>;
+  };
+}
+
+describe("SupabaseSsoCallback", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let callbackUrl: string;
+
+  beforeEach(() => {
+    (globalThis as typeof globalThis & ReactActGlobal).IS_REACT_ACT_ENVIRONMENT = true;
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    window.history.pushState({}, "", CALLBACK_PATH);
+    callbackUrl = new URL(CALLBACK_PATH, window.location.origin).toString();
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+    // No pre-existing session by default, so the callback proceeds to the
+    // (deduped) code exchange rather than short-circuiting.
+    mocks.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    mocks.createBrowserSupabaseClient.mockReturnValue({
+      auth: { exchangeCodeForSession: mocks.exchangeCodeForSession, getSession: mocks.getSession },
+    });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    delete (window as TestWindowWithSsoExchangeCache).__playaosSsoExchangeCache;
+    vi.clearAllMocks();
+  });
+
+  it("exchanges the OAuth code once under Strict Mode and forwards handoff params", async () => {
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <SupabaseSsoCallback completePath="/login/complete" />
+        </StrictMode>,
+      );
+    });
+
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledTimes(1);
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledWith(callbackUrl);
+    expect(mocks.replace).toHaveBeenCalledWith(
+      "/login/complete?return_to=%2Fmember&state=state-1&code_challenge=challenge&mode=login&client_id=pk_test",
+    );
+  });
+
+  it("shows the callback error without redirecting when exchange fails", async () => {
+    const error = new Error("invalid flow state, no valid flow state found");
+    mocks.exchangeCodeForSession.mockResolvedValue({ error });
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    expect(mocks.captureException).toHaveBeenCalledWith(error, {
+      tags: { area: "auth", flow: "sso-callback" },
+    });
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Sign-in failed");
+    expect(container.textContent).toContain("invalid flow state, no valid flow state found");
+  });
+
+  it("retries the exchange on remount after a transient error (does not cache failures)", async () => {
+    // A transient failure must not be cached — a remount has to be able to retry
+    // rather than replaying the stale error and blocking sign-in.
+    mocks.exchangeCodeForSession.mockResolvedValueOnce({ error: new Error("network blip") });
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    act(() => root.unmount());
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    // First call failed; the remount retries and succeeds (default mock).
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledTimes(2);
+    expect(mocks.replace).toHaveBeenCalled();
+  });
+
+  it("does not re-exchange the same OAuth callback after a remount", async () => {
+    // First load has no session and performs the exchange; the successful
+    // exchange establishes a session, so the remount short-circuits on
+    // getSession() instead of re-exchanging the (now consumed + stripped) code.
+    mocks.getSession
+      .mockResolvedValueOnce({ data: { session: null }, error: null })
+      .mockResolvedValue({ data: { session: { user: { id: "u1" } } }, error: null });
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    act(() => root.unmount());
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledTimes(1);
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledWith(callbackUrl);
+  });
+
+  it("skips the exchange when a session already exists (idempotent reload)", async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: { user: { id: "u1" } } }, error: null });
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    expect(mocks.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(mocks.replace).toHaveBeenCalledWith(
+      "/login/complete?return_to=%2Fmember&state=state-1&code_challenge=challenge&mode=login&client_id=pk_test",
+    );
+  });
+
+  it("reuses the in-flight exchange across a remount", async () => {
+    let resolveExchange: ((value: { error: null }) => void) | undefined;
+    const pendingExchange = new Promise<{ error: null }>((resolve) => {
+      resolveExchange = resolve;
+    });
+    mocks.exchangeCodeForSession.mockReturnValue(pendingExchange);
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    act(() => root.unmount());
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledTimes(1);
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledWith(callbackUrl);
+
+    await act(async () => {
+      resolveExchange?.({ error: null });
+      await pendingExchange;
+    });
+  });
+});
