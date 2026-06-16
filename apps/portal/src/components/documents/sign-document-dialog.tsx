@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-
+import type { WaiverVars } from "@playa-os/portal-data/waivers/interpolate";
 import type { SignatureType, WaiverContent } from "@playa-os/portal-data/waivers/types";
-import { logError } from "@playa-os/portal-infra/errors/logger";
-import { Button } from "@playaos/ui-kit";
 
+import { SignDocumentFooter } from "./sign-document-footer";
 import { SignaturePad } from "./signature-pad";
+import { useSignDocument } from "./use-sign-document";
 import { WaiverRenderer } from "./waiver-renderer";
 
 export interface SignDocumentDialogActions {
@@ -25,68 +24,22 @@ interface SignDocumentDialogProps {
     requires_esignature?: boolean;
   };
   signerName: string;
+  vars?: WaiverVars;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   actions: SignDocumentDialogActions;
 }
 
-export function SignDocumentDialog({ document, signerName, open, onOpenChange, actions }: SignDocumentDialogProps) {
-  const [agreed, setAgreed] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [signatureData, setSignatureData] = useState<{ dataUrl: string; type: "drawn" | "typed" } | null>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  function handleClose() {
-    onOpenChange(false);
-    setAgreed(false);
-    setSignatureData(null);
-    setError(null);
-  }
-
-  async function handleSign() {
-    setLoading(true);
-    setError(null);
-
-    try {
-      if (document.requires_esignature && signatureData) {
-        const result = await actions.sign(document.id, {
-          dataUrl: signatureData.dataUrl,
-          type: signatureData.type,
-          signerName,
-        });
-        if (result.error) {
-          setError(result.error);
-        } else {
-          handleClose();
-        }
-      } else {
-        const result = await actions.sign(document.id);
-        if (result.error) {
-          setError(result.error);
-        } else {
-          handleClose();
-        }
-      }
-    } catch (err) {
-      logError(err, { action: "SignDocumentDialog.handleSign", extra: { documentId: document.id } });
-      setError("Failed to sign document. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const canSign = document.requires_esignature ? !!signatureData?.dataUrl && agreed : agreed;
+export function SignDocumentDialog({
+  document,
+  signerName,
+  vars,
+  open,
+  onOpenChange,
+  actions,
+}: SignDocumentDialogProps) {
+  const { agreed, setAgreed, loading, error, setSignatureData, dialogRef, handleClose, handleSign, canSign } =
+    useSignDocument({ document, signerName, open, onOpenChange, sign: actions.sign });
 
   return (
     <dialog ref={dialogRef} className="modal" onClose={handleClose}>
@@ -103,7 +56,7 @@ export function SignDocumentDialog({ document, signerName, open, onOpenChange, a
               tabIndex={0}
               aria-label="Waiver content"
             >
-              <WaiverRenderer content={document.content} />
+              <WaiverRenderer content={document.content} vars={vars} />
             </section>
           )}
 
@@ -118,35 +71,15 @@ export function SignDocumentDialog({ document, signerName, open, onOpenChange, a
             />
           )}
 
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="agree"
-              className="checkbox mt-1"
-              checked={agreed}
-              onChange={(e) => setAgreed(e.target.checked)}
-            />
-            <label htmlFor="agree" className="text-sm">
-              I have read and agree to the terms of this document. I understand that my{" "}
-              {document.requires_esignature ? "signature" : "acknowledgment"} is legally binding.
-            </label>
-          </div>
-
-          <div className="flex gap-2">
-            <Button variant="outline" className="flex-1" onClick={handleClose}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              className="flex-1"
-              onClick={handleSign}
-              disabled={!canSign}
-              loading={loading}
-              loadingLabel="Signing..."
-            >
-              Sign Document
-            </Button>
-          </div>
+          <SignDocumentFooter
+            requiresEsignature={document.requires_esignature}
+            agreed={agreed}
+            onAgreedChange={setAgreed}
+            canSign={canSign}
+            loading={loading}
+            onCancel={handleClose}
+            onSign={handleSign}
+          />
         </div>
       </div>
       <form method="dialog" className="modal-backdrop">

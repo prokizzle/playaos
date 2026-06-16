@@ -107,6 +107,9 @@ export default async function MemberLayout({ children }: { children: React.React
   ]);
 
   const logo = getLogoProps(orgData ?? undefined);
+  // Build waiver placeholder values from data already loaded above (org name +
+  // active year) — no extra query, and runs after the parallel reads.
+  const waiverVars = { campName: orgData?.name ?? "", eventYear: year };
 
   const campYear = campYearData as {
     transportMode?: string | null;
@@ -264,6 +267,7 @@ export default async function MemberLayout({ children }: { children: React.React
       <DocumentSigningGate
         documents={unsignedDocs}
         signerName={profile?.name ?? ""}
+        vars={waiverVars}
         actions={{ sign: signDocument }}
         logoSrc={logo.src}
       />

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
+import type { WaiverVars } from "@playa-os/portal-data/waivers/interpolate";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { Button } from "@playaos/ui-kit";
 
@@ -10,6 +11,7 @@ import { WaiverRenderer } from "./waiver-renderer";
 interface PreviewDocumentDialogProps {
   name: string;
   content: WaiverContent;
+  vars?: WaiverVars;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -19,7 +21,7 @@ interface PreviewDocumentDialogProps {
  * showModal() (focus trap, Escape-to-close, aria-modal) — matching
  * SignDocumentDialog — rather than a bare daisyui `.modal` div.
  */
-export function PreviewDocumentDialog({ name, content, open, onOpenChange }: PreviewDocumentDialogProps) {
+export function PreviewDocumentDialog({ name, content, vars, open, onOpenChange }: PreviewDocumentDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export function PreviewDocumentDialog({ name, content, open, onOpenChange }: Pre
           tabIndex={0}
           aria-label={`${name} content`}
         >
-          <WaiverRenderer content={content} />
+          <WaiverRenderer content={content} vars={vars} />
         </section>
         <div className="modal-action">
           <Button variant="outline" onClick={() => onOpenChange(false)}>

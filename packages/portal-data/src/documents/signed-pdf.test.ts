@@ -10,9 +10,12 @@ vi.mock("../signatures/generate-pdf", () => ({
   generateSignedPdf: vi.fn(),
 }));
 
+vi.mock("../waivers/vars", () => ({ getWaiverVars: vi.fn() }));
+
 import { getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
 
 import { generateSignedPdf, generateWaiverPdf } from "../signatures/generate-pdf";
+import { getWaiverVars } from "../waivers/vars";
 import { buildSignedPdf } from "./signed-pdf";
 
 const GENERATED_DOC = {
@@ -60,6 +63,7 @@ beforeEach(() => {
   vi.mocked(generateSignedPdf).mockResolvedValue(fakeSignedBytes);
   vi.mocked(uploadFile).mockImplementation(async (_bucket, path) => ({ path }));
   vi.mocked(getSignedDownloadUrl).mockResolvedValue("https://signed.example/image.png");
+  vi.mocked(getWaiverVars).mockResolvedValue({ campName: "Camp Waffle", eventYear: 2026 });
 });
 
 describe("buildSignedPdf — generated source", () => {
@@ -89,6 +93,32 @@ describe("buildSignedPdf — generated source", () => {
       "application/pdf",
     );
     expect(result).toEqual({ pdfPath: "org-1/doc-1/sig-1.pdf" });
+
+    fetchSpy.mockRestore();
+  });
+
+  it("interpolates {{campName}}/{{eventYear}} placeholders before generating the PDF", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      arrayBuffer: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer,
+    } as unknown as Response);
+
+    const doc = {
+      ...GENERATED_DOC,
+      content: {
+        title: "Waiver — {{campName}} {{eventYear}}",
+        sections: [
+          { id: "s1", heading: "{{campName}} risk", body: "I join {{campName}} at {{eventYear}}.", required: true },
+        ],
+      },
+    };
+    await buildSignedPdf({ document: doc, signature: SIGNATURE_TYPED });
+
+    expect(getWaiverVars).toHaveBeenCalledWith("org-1");
+    expect(generateWaiverPdf).toHaveBeenCalledWith({
+      title: "Waiver — Camp Waffle 2026",
+      sections: [{ id: "s1", heading: "Camp Waffle risk", body: "I join Camp Waffle at 2026.", required: true }],
+    });
 
     fetchSpy.mockRestore();
   });
