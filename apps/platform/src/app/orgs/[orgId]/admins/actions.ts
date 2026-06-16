@@ -27,6 +27,20 @@ function toError(err: unknown): string {
   return err instanceof Error ? err.message : "Something went wrong";
 }
 
+// Snapshot of a pre-existing profile we convert in place, so a failed invite can
+// restore it. Named so the rollback can re-annotate a local and sidestep the
+// closure-assignment narrowing (the field is only assigned inside runWithCapGate).
+// Matches the select column types: firstName/lastName are notNull; role/status/
+// supabaseUserId are nullable.
+type ReusedProfile = {
+  id: string;
+  role: string | null;
+  status: string | null;
+  firstName: string;
+  lastName: string;
+  supabaseUserId: string | null;
+};
+
 // Server actions are callable endpoints, so validate the payload at the boundary rather
 // than trusting the UI form to enforce shape.
 const inviteAdminSchema = z.object({
@@ -59,24 +73,45 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
     if (statusCountsAgainstMemberCap("invite_sent")) limitNames.push("members");
     if (statusCountsAgainstAdminCap("invite_sent")) limitNames.push("admins");
 
-    const profileId = crypto.randomUUID();
+    let profileId = crypto.randomUUID();
+    // When we reuse a pre-existing pre-activation profile (rather than inserting a
+    // fresh one), capture its prior state so a later provisioning failure can
+    // restore the row instead of deleting data we did not create.
+    const rollback: { reused: ReusedProfile | null } = { reused: null };
     await runWithCapGate(orgId, limitNames, async (tx) => {
       const [existing] = await tx
-        .select({ id: profiles.id, status: profiles.status, supabaseUserId: profiles.supabaseUserId })
+        .select({
+          id: profiles.id,
+          status: profiles.status,
+          role: profiles.role,
+          firstName: profiles.firstName,
+          lastName: profiles.lastName,
+          supabaseUserId: profiles.supabaseUserId,
+        })
         .from(profiles)
         .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)))
         .limit(1);
       if (existing) {
-        // Allow re-inviting over an ORPHANED invite: a prior invite whose Supabase
-        // provisioning failed (rolled back, or whose rollback delete itself failed) leaves
-        // an invite_sent row with no supabaseUserId. Without this, that stale row would
-        // permanently block re-invites to the same email. A profile that has a
-        // supabaseUserId (successfully invited/activated) or any other status is a real conflict.
-        if (existing.status === "invite_sent" && !existing.supabaseUserId) {
-          await tx.delete(profiles).where(and(eq(profiles.id, existing.id), eq(profiles.orgId, orgId)));
-        } else {
+        // A profile in a cap-consuming status (approved/active) is a real conflict:
+        // that person already has a live membership in this org, so making them an
+        // admin is a role change (changeAdminRole), not a fresh invite. Reuse the
+        // cap predicates so this stays in lockstep with @playa-os/db's status sets.
+        const existingStatus = existing.status ?? "";
+        if (statusCountsAgainstMemberCap(existingStatus) || statusCountsAgainstAdminCap(existingStatus)) {
           throw new Error("A user with this email already exists in this organization");
         }
+        // Otherwise the existing row is pre-activation — an orphaned invite whose
+        // Supabase provisioning failed, or a pending applicant auto-created by the
+        // application→profile sync trigger. Convert it into this admin invite IN
+        // PLACE so the row id (and any application records linked to it) survive,
+        // rather than blocking. Reset supabaseUserId so provisioning re-links cleanly.
+        profileId = existing.id;
+        rollback.reused = existing;
+        await tx
+          .update(profiles)
+          .set({ firstName, lastName, role, status: "invite_sent", supabaseUserId: null })
+          .where(and(eq(profiles.id, existing.id), eq(profiles.orgId, orgId)));
+        return;
       }
       await tx.insert(profiles).values({
         id: profileId,
@@ -88,9 +123,9 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
         orgId,
         referralCode: crypto.randomUUID().slice(0, 8),
       });
-      // No onConflictDoNothing: the email conflict is already handled above, so any
-      // remaining unique violation (e.g. referralCode) is a real error that must surface
-      // and roll back rather than be silently dropped (which would report a phantom success).
+      // No onConflictDoNothing: the email conflict is handled above, so any remaining
+      // unique violation (e.g. referralCode) is a real error that must surface and
+      // roll back rather than be silently dropped (which would report a phantom success).
     });
 
     // Provision the Supabase account via the apps/auth invite endpoint (HTTP).
@@ -105,10 +140,30 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
           .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
       }
     } catch (err) {
-      // Best-effort rollback of the just-created invite_sent profile; surface the
-      // original invite error even if this cleanup delete itself fails.
+      // Best-effort rollback; surface the original invite error even if cleanup fails.
+      // Read from the object property (declared type) rather than a closure-narrowed
+      // local, so TS keeps the union here — the field is only assigned inside the gate.
+      const snapshot = rollback.reused;
       try {
-        await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+        if (snapshot) {
+          // We converted a pre-existing profile in place — RESTORE it, don't delete.
+          // Deleting here would destroy the applicant's row (and any records linked
+          // to it) that existed before this invite attempt.
+          await db
+            .update(profiles)
+            .set({
+              firstName: snapshot.firstName,
+              lastName: snapshot.lastName,
+              role: snapshot.role,
+              status: snapshot.status,
+              supabaseUserId: snapshot.supabaseUserId,
+            })
+            .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+        } else {
+          // We inserted a fresh row — deleting it is the correct recovery (the
+          // profiles_status_check constraint forbids an "invite_failed" status).
+          await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+        }
       } catch {
         // swallow — the original `err` is the actionable failure
       }
