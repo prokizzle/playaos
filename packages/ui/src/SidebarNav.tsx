@@ -58,7 +58,7 @@ export function SidebarNav({
           return (
             <div
               key={`top-${section.items[0]?.href ?? ""}`}
-              className={`flex flex-col gap-0.5${section.separated ? "mt-2 border-t pt-2" : ""}`}
+              className={`flex flex-col gap-0.5${section.separated ? " mt-2 border-t pt-2" : ""}`}
             >
               {section.items.map(renderItem)}
             </div>
