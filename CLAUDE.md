@@ -163,30 +163,30 @@ Use **Zustand** when:
 
 ## Middleware
 
-- **`src/proxy.ts`** is the Next.js middleware file — the project uses a custom filename instead of the default `middleware.ts`. Clerk 7 requires the middleware to be inside `src/` when a `src/` directory exists. This is where Clerk auth, subdomain routing, and `x-org-host` header forwarding live.
+- **Middleware lives per-app:** `apps/platform/src/middleware.ts` and `apps/portal/src/middleware.ts` (standard `middleware.ts`). The old root `src/proxy.ts` is disabled (kept as `src/proxy.disabled.ts` — rename to re-enable) since the portal extraction. This is where Supabase-session validation and subdomain routing live; the portal middleware resolves the org from the subdomain host and forwards the authenticated Supabase user id as `x-playaos-supabase-user-id` to server components.
 - To forward headers to server components, use `NextResponse.next({ request: { headers: requestHeaders } })` — setting headers on the response only sends them to the browser, not to server components.
 
 ## Auth
 
-- **Interim cutover (PLA-639+):** `apps/auth` (`auth.playaos.app`) now creates and logs in human accounts with Supabase Auth. `profiles.supabase_user_id` links a Supabase `auth.users.id` to a per-org profile. Clerk remains in portal/platform runtime auth until the Phase 3 middleware/helper cutover.
-- **Supabase Auth cookies:** `apps/auth` uses `@supabase/ssr`; in production-shaped environments the auth cookie domain is `.{NEXT_PUBLIC_BASE_DOMAIN}` so `auth.playaos.app`, `app.playaos.app`, and `{slug}.playaos.app` can share the session after the Phase 3 cutover. Localhost dev omits the domain option.
+- **Runtime auth is Supabase Auth.** `apps/auth` (`auth.playaos.app`) creates and signs in human accounts with Supabase Auth. `profiles.supabase_user_id` links a Supabase `auth.users.id` to a per-org profile. **Clerk has been fully removed from runtime** (portal, platform, API). The legacy `profiles.clerk_user_id` column may still hold historical values but is not used for auth — don't reintroduce `@clerk/*`.
+- **Supabase Auth cookies:** `apps/auth` uses `@supabase/ssr`; in production-shaped environments the auth cookie domain is `.{NEXT_PUBLIC_BASE_DOMAIN}` so `auth.playaos.app`, `app.playaos.app`, and `{slug}.playaos.app` share the session. Localhost dev omits the domain option.
 - **Supabase OAuth client provisioning:** `apps/auth` exposes `POST /api/admin/oauth/clients` for server-to-server provisioning of Supabase OAuth Server clients. It requires `Authorization: Bearer ${AUTH_ADMIN_API_TOKEN}` and uses `SUPABASE_SECRET_KEY` only server-side. Local mappings live in `oauth_clients.client_id` plus `oauth_clients.supabase_client_id`; confidential clients must store a `client_secret_ref`, never the raw secret.
-- **Current portal/platform runtime:** Clerk still handles portal/platform authentication. Use `requireOrgContext()` from `@/lib/auth/clerk` in server actions and pages — returns `{ orgId, profileId, userId, clerkUserId, clerkOrgId, role, email, ability }`.
-- **API routes** use `getAuthenticatedUser(request)` from `@/lib/api/auth` — validates Clerk JWT from `Authorization: Bearer` header, returns `{ user: profile, error }`.
-- **Roles** live in `profile.role` (DB). Clerk session claims sync the role via `publicMetadata`.
-- **Never** use `auth()` from `@clerk/nextjs/server` directly in server actions — use `requireOrgContext()`.
-- **Admin-only server actions** use `requireAdminContext()` from `@/lib/auth/clerk` — throws `ForbiddenError` for non-admins. Use for exported server action functions that should only be callable by admins (e.g., admin portal data queries).
+- **Server actions & pages:** use `requireOrgContext()` from `@playa-os/portal-auth` — returns `{ orgId, profileId, userId, supabaseUserId, role, email, ability }`. The profile is resolved by `(orgId, supabaseUserId)`. Platform uses `requirePlatformUser()` / `requireOrgAccess()` from `apps/platform/src/lib/platform-auth.ts`.
+- **API routes** use `getAuthenticatedUser(request)` from `@playa-os/portal-infra/api/auth` — validates the Supabase JWT from the `Authorization: Bearer` header and resolves the profile by `supabaseUserId`; returns `{ user: profile, error }`.
+- **Roles** live in `profile.role` (DB). A Supabase auth hook syncs role/org into the access-token JWT claims (the same claims RLS reads — see `public.current_supabase_user_id()`).
+- **Don't reintroduce `@clerk/nextjs`** in server actions or routes — use `requireOrgContext()`.
+- **Admin-only server actions** use `requireAdminContext()` from `@playa-os/portal-auth` — throws `ForbiddenError` for non-admins. Use for exported server action functions that should only be callable by admins (e.g., admin portal data queries).
 - **Canonical login surface** is `apps/auth/` (`auth.playaos.app`). The in-repo `/login`, `/sign-up`, and `/login/sso-callback` routes are thin server-side redirects that 302 to `auth.playaos.app/c/{slug}/...` (portal hosts) or `auth.playaos.app/...` (platform host) with a path-only `return_to`; the auth app's `complete` page bounces signed-in users back to `https://{slug}.{BASE_DOMAIN}{return_to}`. Direct `auth.playaos.app` login sends platform-capable users to `app.{BASE_DOMAIN}`, member-only users with one camp to that camp, and member-only users with multiple camps to `/camps` for camp selection.
-- **Cross-subdomain session requirements** (cause of multiple prod redirect loops): every Vercel project that uses Clerk (`playa-os-auth`, `playa-os-portal`, `playa-os-platform`, `playa-os-api`) MUST share the same `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` + `CLERK_SECRET_KEY`. Clerk Dashboard must have a production custom domain so the session cookie is scoped to `.playaos.app` (not `accounts.dev`); otherwise `<slug>.playaos.app` can't read sessions set by `auth.playaos.app` and the loop-breaker in `apps/auth/src/lib/loop-counter.ts` will catch the resulting ping-pong after 2 bounces.
-- **Reserved subdomain list** lives in three places (until centralized): `src/lib/org-context.ts`, `apps/platform/src/app/orgs/new/actions.ts`, `apps/portal/src/lib/login-redirect.ts`. If you add or remove an entry, update all three.
+- **Cross-subdomain session requirements** (cause of multiple prod redirect loops): the shared session relies on the `@supabase/ssr` cookie being scoped to `.{NEXT_PUBLIC_BASE_DOMAIN}` in production-shaped envs. Every Vercel project (`playa-os-auth`, `playa-os-portal`, `playa-os-platform`, `playa-os-api`) MUST point at the same Supabase project (`NEXT_PUBLIC_SUPABASE_URL` + matching publishable/secret keys) so `<slug>.playaos.app` can read the session set by `auth.playaos.app`; otherwise the loop-breaker in `apps/auth/src/lib/loop-counter.ts` catches the redirect ping-pong after 2 bounces. The Supabase Dashboard (project `exampleprojectrefaaa`) **Site URL** and **redirect allowlist** govern where auth emails/redirects land — keep `auth.playaos.app` + the callback routes allowlisted.
+- **Reserved subdomain list** lives in three places (until centralized): `packages/portal-auth/src/org-context.ts`, `apps/platform/src/app/orgs/new/actions.ts` (the `RESERVED` set), `apps/portal/src/lib/login-redirect.ts`. If you add or remove an entry, update all three.
 
 ## Org Context (Multi-Tenancy)
 
-- **Platform** (`app.playaos.app` / `localhost`): Manages organizations. Uses `auth()` from Clerk directly. Route group: `(platform)`.
-- **Portal** (`{slug}.playaos.app`): Per-camp portal. Uses `requireOrgContext()` → `requirePortalAuth()` which resolves org from `x-org-host` header and finds the user's profile by `clerkUserId + orgId`. Route group: `(portal)`.
-- **Org resolution**: Middleware (`src/proxy.ts`) sets `x-org-host` header from the subdomain. `resolveOrgFromHost()` from `@/lib/org-context` maps hostname → org row.
-- **Profiles are per-org**: A Clerk user can have one profile per org. The `profiles` table has a composite unique index on `(clerk_user_id, org_id)`.
-- **Org creation** (`src/app/(app)/(platform)/orgs/new/actions.ts`): Creates Clerk org, DB org row, seeds CASL abilities, and provisions a `super_admin` profile for the owner.
+- **Platform** (`app.playaos.app` / `localhost`): Manages organizations. Uses `requirePlatformUser()` / `requireOrgAccess()` (Supabase session) from `apps/platform/src/lib/platform-auth.ts`.
+- **Portal** (`{slug}.playaos.app`): Per-camp portal. Uses `requireOrgContext()` → `requirePortalAuth()` which resolves the org from the subdomain host and finds the user's profile by `(orgId, supabaseUserId)` (header `x-playaos-supabase-user-id`).
+- **Org resolution**: The **portal** middleware (`apps/portal/src/middleware.ts`) resolves the org from the subdomain via `resolveOrgFromHost()` (`@playa-os/portal-auth`) → hostname → org row. The **platform** middleware (`apps/platform/src/middleware.ts`) only enforces the Supabase session — platform is the single `app.` host with no per-camp subdomain to resolve.
+- **Profiles are per-org**: A Supabase user can have one profile per org. The auth-link unique index is `(supabase_user_id, org_id)` (`profiles_supabase_user_id_org_id_key`); `clerk_user_id` is legacy and unused.
+- **Org creation** (`apps/platform/src/app/orgs/new/actions.ts`): creates the DB org row, seeds CASL abilities, and provisions a `super_admin` profile linked to the owner's `supabaseUserId` (no Clerk org). Wrap both writes in `db.transaction` (see the `profiles.org_id` FK quirk below).
 
 ## Error Handling
 
@@ -208,7 +208,7 @@ Use **Zustand** when:
   - Internal helpers (notifications, lookups) must also scope to `orgId` — don't assume the caller's `orgId` is implicit.
   - Derive `year` from data (e.g., `Number(shiftDate.slice(0, 4))`) not `new Date().getFullYear()` — server clock ≠ data year.
 - **`profiles.org_id` FK quirk:** the FK is `.onDelete("set null")` while the column is `.notNull()` — deleting an org that has profile rows raises a NOT NULL constraint violation and aborts the delete. Use `db.transaction(async (tx) => …)` for any provisioning flow that writes both rows (canonical example: `apps/platform/src/app/orgs/new/actions.ts`). Pass `tx` into helpers like `seedOrgAbilities(orgId, tx)` — the `Tx` type is exported from `@playa-os/db`.
-- **RLS-enforced queries (ADR-013, PLA-326/475):** Two clients now exist. `dbAdmin` (alias of the legacy `db`) connects as the privileged role and bypasses RLS — use it for webhooks, cron, system jobs, migrations, and the existing `getProfileById(id, orgId)`-style helpers during the rollout. `dbRls` connects as the restricted `rls_client` role; call `dbRls.rls(buildRlsToken({ clerkUserId, orgId }), async (tx) => …)` to run an authenticated query inside a transaction with Clerk JWT claims injected so Postgres RLS policies fire. ~80 tenant-scoped tables now have SELECT-only RLS policies (PR #250). The 4 PLA-326 pilot tables (`profiles`, `applications`, `payments`, `dues_payments`) also have INSERT/UPDATE/DELETE policies. Two SQL helpers wrap the JWT claim reads: `public.current_org_id()` (org boundary) and `public.current_clerk_user_id()` (sub claim). Call sites that already use `dbRls`: `getProfileByIdRls`, `getApplicationByIdRls`, `getPaymentByIdRls` + `listPaymentsRls`, `listDuesPaymentsRls`. See ADR-013 for the rollout architecture.
+- **RLS-enforced queries (ADR-013, PLA-326/475):** Two clients now exist. `dbAdmin` (alias of the legacy `db`) connects as the privileged role and bypasses RLS — use it for webhooks, cron, system jobs, migrations, and the existing `getProfileById(id, orgId)`-style helpers during the rollout. `dbRls` connects as the restricted `rls_client` role; call `dbRls.rls(buildRlsToken({ supabaseUserId, orgId }), async (tx) => …)` to run an authenticated query inside a transaction with Supabase JWT claims injected (`sub` = `supabaseUserId`, `org_id`) so Postgres RLS policies fire. ~80 tenant-scoped tables now have SELECT-only RLS policies (PR #250). The 4 PLA-326 pilot tables (`profiles`, `applications`, `payments`, `dues_payments`) also have INSERT/UPDATE/DELETE policies. Two SQL helpers wrap the JWT claim reads: `public.current_org_id()` (org boundary) and `public.current_supabase_user_id()` (sub claim). Call sites that already use `dbRls`: `getProfileByIdRls`, `getApplicationByIdRls`, `getPaymentByIdRls` + `listPaymentsRls`, `listDuesPaymentsRls`. See ADR-013 for the rollout architecture.
 
 ## Cache
 
@@ -224,8 +224,8 @@ Use **Zustand** when:
 - **Vitest environments per package:** root `src/` + most workspace packages run jsdom by default. `apps/auth/vitest.config.ts` sets `environment: "node"` — any test touching `window` / `sessionStorage` / `document` in apps/auth needs `// @vitest-environment jsdom` at the file top (see `apps/auth/src/lib/loop-counter.test.ts`).
 - **Auth mock pattern:** Mock both `requireOrgContext` and `requireAdminContext` — admin action tests need both or Vitest calls through to the real function:
   ```ts
-  vi.mock("@/lib/auth/clerk", () => {
-    const ctx = { orgId: "org-1", profileId: "user-1", userId: "user-1", clerkUserId: "clerk-1", clerkOrgId: "clerk-org-1", role: "admin", email: "test@example.com" };
+  vi.mock("@playa-os/portal-auth", () => {
+    const ctx = { orgId: "org-1", profileId: "user-1", userId: "user-1", supabaseUserId: "sb-1", role: "admin", email: "test@example.com" };
     return { requireOrgContext: vi.fn().mockResolvedValue(ctx), requireAdminContext: vi.fn().mockResolvedValue(ctx) };
   });
   ```
@@ -268,7 +268,7 @@ Use **Zustand** when:
 All routes are nested under `src/app/(app)/` (the root layout group):
 
 - `src/app/(app)/(auth)/*` — authentication (login, SSO callback)
-- `src/app/(app)/(platform)/*` — platform console (org management, requires Clerk session)
+- `src/app/(app)/(platform)/*` — platform console (org management, requires Supabase session)
 - `src/app/(app)/(portal)/admin/*` — camp admin portal (role required, requires profile in org)
 - `src/app/(app)/(portal)/member/*` — camp member portal (auth required, requires profile in org)
 - `src/app/(app)/(public)/*` — public (no auth)
@@ -318,7 +318,7 @@ Reviewer-prioritization guidance based on direct evidence from PRs #154–#163: 
 
 ## ADRs — when to write one
 
-When you change `package.json` deps, `next.config.*`, `tailwind.config.*`, `drizzle.config.*`, root middleware (`src/proxy.ts`), `src/lib/auth/**`, `src/lib/errors/**` top-level patterns, schema-shape decisions (jsonb/array columns, new RLS policy patterns, `DROP TABLE/COLUMN`), or add a new `packages/*` or `services/*` directory — **stop and check whether an ADR is warranted**. The full trigger list and ADR format live in **[.cursor/rules/auto-adr.mdc](./.cursor/rules/auto-adr.mdc)**. ADRs go in `docs/decisions/NNN-slug.md` (no `ADR-` prefix on the filename); match the existing 001–006 format. Ship the ADR in the same PR as the change. If a change looks ADR-shaped but isn't, add `[no-adr]` to the commit message body with a one-line reason.
+When you change `package.json` deps, `next.config.*`, `tailwind.config.*`, `drizzle.config.*`, per-app middleware (`apps/{portal,platform}/src/middleware.ts`), `@playa-os/portal-auth` / `apps/platform/src/lib/platform-auth.ts`, `src/lib/errors/**` top-level patterns, schema-shape decisions (jsonb/array columns, new RLS policy patterns, `DROP TABLE/COLUMN`), or add a new `packages/*` or `services/*` directory — **stop and check whether an ADR is warranted**. The full trigger list and ADR format live in **[.cursor/rules/auto-adr.mdc](./.cursor/rules/auto-adr.mdc)**. ADRs go in `docs/decisions/NNN-slug.md` (no `ADR-` prefix on the filename); match the existing 001–006 format. Ship the ADR in the same PR as the change. If a change looks ADR-shaped but isn't, add `[no-adr]` to the commit message body with a one-line reason.
 
 ---
 
@@ -333,7 +333,7 @@ The update script runs `pnpm install --frozen-lockfile` and `pnpm build:packages
 ### Running the dev server
 
 - `pnpm dev` starts the root portal app on `localhost:3000`.
-- Auth has migrated from Clerk to Supabase Auth. The middleware (`src/proxy.ts`), `/login`, and other server-side Supabase usage require `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (legacy fallback: `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Without these, affected routes throw at runtime.
+- Auth has migrated from Clerk to Supabase Auth. The per-app middleware (`apps/{portal,platform}/src/middleware.ts`), `/login`, and other server-side Supabase usage require `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (legacy fallback: `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Without these, affected routes throw at runtime.
 - Copy `.env.example` to `.env.local` to provide missing local-dev vars. In Cursor Cloud, set or adjust injected values such as `DATABASE_URL` through Cursor Cloud secrets; `.env.local` is for local development and does not override already-injected process env vars.
 
 ### Key commands (reference)

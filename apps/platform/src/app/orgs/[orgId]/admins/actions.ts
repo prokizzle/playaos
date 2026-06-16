@@ -5,11 +5,11 @@ import { unstable_rethrow } from "next/navigation";
 
 import type { LimitName } from "@playa-os/db";
 import { db, profiles, runWithCapGate, statusCountsAgainstAdminCap, statusCountsAgainstMemberCap } from "@playa-os/db";
-import { BASE_DOMAIN } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { inviteAuthAppUser } from "@/lib/auth-app-client";
+import { AUTH_APP_URL } from "@/lib/auth-app-url";
 import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
 import { changeAdminRole, removeAdmin } from "./data";
@@ -132,7 +132,7 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
     // On failure, roll back the just-created profile (the profiles_status_check
     // constraint forbids an "invite_failed" status, so deletion is the recovery).
     try {
-      const invited = await inviteAuthAppUser({ email, redirectTo: `https://${BASE_DOMAIN}` });
+      const invited = await inviteAuthAppUser({ email, redirectTo: `${AUTH_APP_URL}/accept-invite` });
       if (invited.userId) {
         await db
           .update(profiles)
