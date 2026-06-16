@@ -23,7 +23,10 @@ export function GivebutterWidget({ widgetId, className }: GivebutterWidgetProps)
   const [scriptFailed, setScriptFailed] = useState(false);
 
   // Sanitize widgetId to only allow alphanumeric characters
-  const sanitizedId = widgetId.replace(/[^a-zA-Z0-9]/g, "");
+  const sanitizedId = (widgetId ?? "").replace(/[^a-zA-Z0-9]/g, "");
+
+  // No valid widget id → render nothing rather than an invalid <givebutter-widget id="">.
+  if (!sanitizedId) return null;
 
   if (scriptFailed) {
     return (

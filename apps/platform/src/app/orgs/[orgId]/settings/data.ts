@@ -13,6 +13,7 @@ export interface OrgSettings {
   slug: string;
   description: string | null;
   tagline: string | null;
+  contactEmail: string | null;
   logoUrl: string | null;
   heroUrl: string | null;
   plan: string | null;
@@ -29,6 +30,7 @@ export interface UpdateOrgSettingsFields {
   name?: string;
   description?: string | null;
   tagline?: string | null;
+  contactEmail?: string | null;
   logoUrl?: string | null;
   heroUrl?: string | null;
   authLogoUrl?: string | null;
@@ -45,6 +47,7 @@ export async function getOrgSettings(orgId: string): Promise<OrgSettings | null>
       slug: organizations.slug,
       description: organizations.description,
       tagline: organizations.tagline,
+      contactEmail: organizations.contactEmail,
       logoUrl: organizations.logoUrl,
       heroUrl: organizations.heroUrl,
       plan: organizations.plan,
@@ -73,6 +76,7 @@ export async function updateOrgSettings(orgId: string, fields: UpdateOrgSettings
   if (fields.name !== undefined) updates.name = fields.name;
   if (fields.description !== undefined) updates.description = fields.description;
   if (fields.tagline !== undefined) updates.tagline = fields.tagline;
+  if (fields.contactEmail !== undefined) updates.contactEmail = fields.contactEmail;
   if (fields.logoUrl !== undefined) updates.logoUrl = fields.logoUrl;
   if (fields.heroUrl !== undefined) updates.heroUrl = fields.heroUrl;
   if (fields.authLogoUrl !== undefined) updates.authLogoUrl = fields.authLogoUrl;

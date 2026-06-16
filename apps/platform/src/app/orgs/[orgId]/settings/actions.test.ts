@@ -55,23 +55,55 @@ beforeEach(() => {
 describe("updateGeneral", () => {
   it("returns not_authorized when requireOrgAccess returns null", async () => {
     requireOrgAccess.mockResolvedValue(null);
-    const result = await updateGeneral(ORG, { name: "X", description: null, tagline: null });
+    const result = await updateGeneral(ORG, { name: "X", description: null, tagline: null, contactEmail: null });
     expect(result).toEqual({ success: false, error: "You don't have access to this organization." });
     expect(updateOrgSettings).not.toHaveBeenCalled();
   });
 
   it("persists only the identity fields it owns when authorized", async () => {
-    const result = await updateGeneral(ORG, { name: "New", description: "d", tagline: "t" });
-    expect(updateOrgSettings).toHaveBeenCalledWith(ORG, { name: "New", description: "d", tagline: "t" });
+    const result = await updateGeneral(ORG, { name: "New", description: "d", tagline: "t", contactEmail: null });
+    expect(updateOrgSettings).toHaveBeenCalledWith(ORG, {
+      name: "New",
+      description: "d",
+      tagline: "t",
+      contactEmail: null,
+    });
     expect(result).toEqual({ success: true });
   });
 
   it("does not write image or color columns (no clobber of concurrent uploads)", async () => {
-    await updateGeneral(ORG, { name: "New", description: "d", tagline: "t" });
+    await updateGeneral(ORG, { name: "New", description: "d", tagline: "t", contactEmail: null });
     const written = updateOrgSettings.mock.calls[0][1];
     for (const key of ["logoUrl", "heroUrl", "authLogoUrl", "authPrimaryColor"]) {
       expect(written).not.toHaveProperty(key);
     }
+  });
+
+  it("saves a valid contactEmail", async () => {
+    const result = await updateGeneral(ORG, {
+      name: "Camp X",
+      description: null,
+      tagline: null,
+      contactEmail: "help@camp.org",
+    });
+    expect(result).toEqual({ success: true });
+    expect(updateOrgSettings).toHaveBeenCalledWith(ORG, expect.objectContaining({ contactEmail: "help@camp.org" }));
+  });
+
+  it("clears contactEmail when empty", async () => {
+    const result = await updateGeneral(ORG, { name: "Camp X", description: null, tagline: null, contactEmail: "" });
+    expect(result).toEqual({ success: true });
+    expect(updateOrgSettings).toHaveBeenCalledWith(ORG, expect.objectContaining({ contactEmail: null }));
+  });
+
+  it("rejects an invalid contactEmail", async () => {
+    const result = await updateGeneral(ORG, {
+      name: "Camp X",
+      description: null,
+      tagline: null,
+      contactEmail: "not-an-email",
+    });
+    expect(result.success).toBe(false);
   });
 });
 

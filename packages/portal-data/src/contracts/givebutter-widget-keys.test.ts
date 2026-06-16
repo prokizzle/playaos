@@ -3,34 +3,19 @@ import { describe, expect, it } from "vitest";
 import {
   assertValidTierKey,
   assertValidWidgetCategory,
-  assertValidWidgetId,
   DEFAULT_WIDGET_ID,
   DONATION_TIER_KEYS,
   DUES_TIER_KEYS,
-  ensureResolvedWidgetId,
   FALLBACK_TIER_KEYS,
   getDuesTierKey,
   getRvAddonTierKey,
   RV_ADDON_TIER_KEYS,
-  resolveWidgetId,
   VALID_TIER_KEYS,
   WIDGET_CATEGORIES,
-  type WidgetConfig,
-} from "./givebutter-widgets";
+} from "./givebutter-widget-keys";
 import { ContractError } from "./index";
 
-const makeWidget = (overrides: Partial<WidgetConfig> = {}): WidgetConfig => ({
-  id: "test-uuid",
-  category: "dues",
-  tier_key: "default",
-  widget_id: "abc123",
-  label: null,
-  is_active: true,
-  year: 2026,
-  ...overrides,
-});
-
-describe("Givebutter Widget Contracts", () => {
+describe("Givebutter Widget Keys", () => {
   describe("assertValidWidgetCategory", () => {
     it("accepts all valid categories", () => {
       for (const cat of WIDGET_CATEGORIES) {
@@ -77,88 +62,6 @@ describe("Givebutter Widget Contracts", () => {
     it("rejects invalid tier keys for donation", () => {
       expect(() => assertValidTierKey("donation", "base")).toThrow(ContractError);
       expect(() => assertValidTierKey("donation", "30")).toThrow(ContractError);
-    });
-  });
-
-  describe("assertValidWidgetId", () => {
-    it("accepts alphanumeric widget IDs", () => {
-      expect(() => assertValidWidgetId("pd5yyj")).not.toThrow();
-      expect(() => assertValidWidgetId("abc123")).not.toThrow();
-      expect(() => assertValidWidgetId("A")).not.toThrow();
-    });
-
-    it("rejects empty widget IDs", () => {
-      expect(() => assertValidWidgetId("")).toThrow(ContractError);
-    });
-
-    it("rejects non-alphanumeric widget IDs", () => {
-      expect(() => assertValidWidgetId("abc-123")).toThrow(ContractError);
-      expect(() => assertValidWidgetId("abc 123")).toThrow(ContractError);
-      expect(() => assertValidWidgetId("abc_123")).toThrow(ContractError);
-    });
-  });
-
-  describe("resolveWidgetId", () => {
-    it("returns exact match when available", () => {
-      const widgets = [
-        makeWidget({ category: "dues", tier_key: "base", widget_id: "baseWidget" }),
-        makeWidget({ category: "dues", tier_key: "default", widget_id: "fallbackWidget" }),
-      ];
-      expect(resolveWidgetId(widgets, "dues", "base")).toBe("baseWidget");
-    });
-
-    it("falls back to default key when no exact match", () => {
-      const widgets = [makeWidget({ category: "dues", tier_key: "default", widget_id: "fallbackWidget" })];
-      expect(resolveWidgetId(widgets, "dues", "patron")).toBe("fallbackWidget");
-    });
-
-    it("falls back to hardcoded default when no config exists", () => {
-      expect(resolveWidgetId([], "dues", "base")).toBe(DEFAULT_WIDGET_ID);
-    });
-
-    it("skips inactive widgets", () => {
-      const widgets = [
-        makeWidget({ category: "dues", tier_key: "base", widget_id: "inactive", is_active: false }),
-        makeWidget({ category: "dues", tier_key: "default", widget_id: "fallbackWidget" }),
-      ];
-      expect(resolveWidgetId(widgets, "dues", "base")).toBe("fallbackWidget");
-    });
-
-    it("resolves rv_addon with 'all' fallback", () => {
-      const widgets = [makeWidget({ category: "rv_addon", tier_key: "all", widget_id: "rvAll" })];
-      expect(resolveWidgetId(widgets, "rv_addon", "30")).toBe("rvAll");
-    });
-
-    it("resolves rv_addon with exact amperage match", () => {
-      const widgets = [
-        makeWidget({ category: "rv_addon", tier_key: "30", widget_id: "rv30" }),
-        makeWidget({ category: "rv_addon", tier_key: "50", widget_id: "rv50" }),
-        makeWidget({ category: "rv_addon", tier_key: "all", widget_id: "rvAll" }),
-      ];
-      expect(resolveWidgetId(widgets, "rv_addon", "30")).toBe("rv30");
-      expect(resolveWidgetId(widgets, "rv_addon", "50")).toBe("rv50");
-    });
-
-    it("resolves donation category", () => {
-      const widgets = [makeWidget({ category: "donation", tier_key: "default", widget_id: "donateWidget" })];
-      expect(resolveWidgetId(widgets, "donation", "default")).toBe("donateWidget");
-    });
-
-    it("does not match across categories", () => {
-      const widgets = [makeWidget({ category: "rv_addon", tier_key: "default", widget_id: "wrong" })];
-      expect(resolveWidgetId(widgets, "dues", "default")).toBe(DEFAULT_WIDGET_ID);
-    });
-  });
-
-  describe("ensureResolvedWidgetId", () => {
-    it("does not throw for alphanumeric IDs", () => {
-      expect(() => ensureResolvedWidgetId("pd5yyj")).not.toThrow();
-      expect(() => ensureResolvedWidgetId(DEFAULT_WIDGET_ID)).not.toThrow();
-    });
-
-    it("throws for non-alphanumeric IDs", () => {
-      expect(() => ensureResolvedWidgetId("bad-id")).toThrow(ContractError);
-      expect(() => ensureResolvedWidgetId("")).toThrow(ContractError);
     });
   });
 
@@ -241,19 +144,6 @@ describe("Givebutter Widget Contracts", () => {
       expect(getRvAddonTierKey(30)).toMatchInlineSnapshot(`"30"`);
       expect(getRvAddonTierKey(50)).toMatchInlineSnapshot(`"50"`);
       expect(getRvAddonTierKey(null)).toMatchInlineSnapshot(`"all"`);
-    });
-
-    it("resolveWidgetId — snapshot with realistic widget config", () => {
-      const widgets: WidgetConfig[] = [
-        makeWidget({ category: "dues", tier_key: "base", widget_id: "widget-1" }),
-        makeWidget({ category: "dues", tier_key: "default", widget_id: "widget-default" }),
-        makeWidget({ category: "rv_addon", tier_key: "30", widget_id: "rv-30-widget" }),
-      ];
-
-      expect(resolveWidgetId(widgets, "dues", "base")).toMatchInlineSnapshot(`"widget-1"`);
-      expect(resolveWidgetId(widgets, "dues", "standard")).toMatchInlineSnapshot(`"widget-default"`);
-      expect(resolveWidgetId(widgets, "rv_addon", "30")).toMatchInlineSnapshot(`"rv-30-widget"`);
-      expect(resolveWidgetId([], "donation", "default")).toMatchInlineSnapshot(`"pd5yyj"`);
     });
   });
 
