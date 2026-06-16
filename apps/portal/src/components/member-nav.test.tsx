@@ -3,7 +3,7 @@
 import type { ComponentType } from "react";
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockPathname = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ usePathname: () => mockPathname() }));
@@ -84,6 +84,40 @@ describe("MemberNav", () => {
     const marketplace = screen.getByRole("link", { name: "Marketplace" });
     expect(marketplace.getAttribute("href")).toBe("https://marketplace.example.com");
     expect(marketplace.getAttribute("target")).toBe("_blank");
+  });
+
+  describe("feature ACL filtering", () => {
+    let MemberNav: ComponentType<{ access?: Record<string, boolean> }>;
+
+    beforeAll(async () => {
+      MemberNav = await loadMemberNav();
+    });
+
+    it("hides a disabled feature and preserves its section when other items remain", () => {
+      render(<MemberNav access={{ shifts: false }} />);
+      expect(screen.queryByRole("link", { name: "Shifts" })).toBeNull();
+      // Camp section still visible — shelter, meetings etc. still present
+      expect(screen.getByText("Camp")).toBeDefined();
+    });
+
+    it("drops an entire section when all its items are disabled", () => {
+      // Disable all Payments features
+      render(<MemberNav access={{ payments: false, "pay-dues": false, "pay-rv-fees": false }} />);
+      expect(screen.queryByText("Payments")).toBeNull();
+    });
+
+    it("always renders core items regardless of access map", () => {
+      render(<MemberNav access={{ dashboard: false, profile: false, settings: false }} />);
+      expect(screen.getByRole("link", { name: "Dashboard" })).toBeDefined();
+      expect(screen.getByRole("link", { name: "Profile" })).toBeDefined();
+      expect(screen.getByRole("link", { name: "Settings" })).toBeDefined();
+    });
+
+    it("hides Marketplace when disabled via access even when env var is set", async () => {
+      const MemberNavWithMarketplace = await loadMemberNav("https://marketplace.example.com");
+      render(<MemberNavWithMarketplace access={{ marketplace: false }} />);
+      expect(screen.queryByRole("link", { name: "Marketplace" })).toBeNull();
+    });
   });
 
   describe("mobile drawer close", () => {
