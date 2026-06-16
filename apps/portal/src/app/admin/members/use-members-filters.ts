@@ -21,7 +21,7 @@ interface MembersFiltersState {
 const DEFAULTS = {
   role: "all",
   status: "all",
-  attending: "true" as AttendingFilter,
+  attending: "all" as AttendingFilter,
   search: "",
   debouncedSearch: "",
 };

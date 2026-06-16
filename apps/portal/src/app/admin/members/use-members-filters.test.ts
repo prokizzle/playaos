@@ -12,7 +12,7 @@ describe("useMembersFilters", () => {
     const state = useMembersFilters.getState();
     expect(state.role).toBe("all");
     expect(state.status).toBe("all");
-    expect(state.attending).toBe("true");
+    expect(state.attending).toBe("all");
     expect(state.search).toBe("");
     expect(state.debouncedSearch).toBe("");
   });
@@ -43,7 +43,7 @@ describe("useMembersFilters", () => {
     const state = useMembersFilters.getState();
     expect(state.role).toBe("all");
     expect(state.status).toBe("all");
-    expect(state.attending).toBe("true");
+    expect(state.attending).toBe("all");
     expect(state.search).toBe("");
     expect(state.debouncedSearch).toBe("");
   });
@@ -72,7 +72,7 @@ describe("useHasActiveFilters", () => {
   });
 
   it("returns true when attending is changed from default", () => {
-    useMembersFilters.getState().setAttending("all");
+    useMembersFilters.getState().setAttending("true");
     const { result } = renderHook(() => useHasActiveFilters());
     expect(result.current).toBe(true);
   });

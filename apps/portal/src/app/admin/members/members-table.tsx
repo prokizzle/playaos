@@ -256,8 +256,8 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
                 onChange={(e) => setAttending(e.target.value as AttendingFilter)}
                 className="select select-bordered w-full bg-base-200 sm:w-44"
               >
-                <option value="true">This Year&apos;s Attendees</option>
                 <option value="all">All Members</option>
+                <option value="true">This Year&apos;s Attendees</option>
               </select>
             </fieldset>
             {hasActiveFilters && (
