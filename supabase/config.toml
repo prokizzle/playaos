@@ -230,6 +230,12 @@ pass = "env(SUPABASE_AUTH_SMTP_PASS)"
 admin_email = "noreply@playaos.app"
 sender_name = "PlayaOS"
 
+# Passwordless sign-in code. signInWithOtp sends this template to existing users;
+# it must expose {{ .Token }} so the 8-digit code (otp_length above) is shown.
+[auth.email.template.magic_link]
+subject = "Your PlayaOS sign-in code"
+content_path = "./supabase/templates/magic_link.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

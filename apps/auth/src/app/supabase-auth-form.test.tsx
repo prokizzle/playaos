@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+
+import { captureException } from "@sentry/nextjs";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { SupabaseAuthForm } from "./supabase-auth-form";
+
+const push = vi.fn();
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace }),
+}));
+
+vi.mock("@sentry/nextjs", () => ({
+  addBreadcrumb: vi.fn(),
+  captureException: vi.fn(),
+}));
+
+const signInWithOtp = vi.fn();
+const verifyOtp = vi.fn();
+const getSession = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
+
+vi.mock("@/lib/supabase/browser", () => ({
+  createBrowserSupabaseClient: () => ({
+    auth: { signInWithOtp, verifyOtp, getSession, signInWithPassword: vi.fn(), signInWithOAuth: vi.fn() },
+  }),
+}));
+
+const baseProps = {
+  title: "Sign in",
+  signUpTitle: "Create account",
+  defaultView: "sign-in" as const,
+  signInHref: "#",
+  signUpHref: "#",
+  completePath: "/complete",
+  ssoCallbackPath: "/sso-callback",
+};
+
+function gotoPasscode() {
+  render(<SupabaseAuthForm {...baseProps} />);
+  fireEvent.click(screen.getByText("Email me a one-time code instead"));
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "member@camp.org" } });
+}
+
+describe("SupabaseAuthForm passcode flow", () => {
+  beforeEach(() => {
+    signInWithOtp.mockReset();
+    verifyOtp.mockReset();
+    push.mockReset();
+    vi.mocked(captureException).mockReset();
+  });
+  afterEach(() => {
+    vi.clearAllTimers();
+  });
+
+  it("requests a code sign-in only (shouldCreateUser:false) and reveals the code field", async () => {
+    signInWithOtp.mockResolvedValue({ error: null });
+    gotoPasscode();
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+
+    await waitFor(() =>
+      expect(signInWithOtp).toHaveBeenCalledWith({
+        email: "member@camp.org",
+        options: { shouldCreateUser: false },
+      }),
+    );
+    expect(await screen.findByLabelText("Sign-in code")).toBeInTheDocument();
+  });
+
+  it("verifies the 8-digit code with type 'email' and redirects to completePath", async () => {
+    signInWithOtp.mockResolvedValue({ error: null });
+    verifyOtp.mockResolvedValue({ error: null });
+    gotoPasscode();
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+
+    const code = await screen.findByLabelText("Sign-in code");
+    fireEvent.change(code, { target: { value: "12345678" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+
+    await waitFor(() =>
+      expect(verifyOtp).toHaveBeenCalledWith({ email: "member@camp.org", token: "12345678", type: "email" }),
+    );
+    expect(push).toHaveBeenCalledWith("/complete");
+  });
+
+  it("strips non-digits from the code field", async () => {
+    signInWithOtp.mockResolvedValue({ error: null });
+    gotoPasscode();
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+
+    const code = (await screen.findByLabelText("Sign-in code")) as HTMLInputElement;
+    fireEvent.change(code, { target: { value: "12-34ab56" } });
+    expect(code.value).toBe("123456");
+  });
+
+  it("hides email enumeration: unknown email (otp_disabled) still advances with a generic notice", async () => {
+    signInWithOtp.mockResolvedValue({ error: { code: "otp_disabled", message: "Signups not allowed for otp" } });
+    gotoPasscode();
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+
+    expect(await screen.findByLabelText("Sign-in code")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/if an account exists/i);
+  });
+
+  it("trims surrounding whitespace from the email before requesting a code", async () => {
+    signInWithOtp.mockResolvedValue({ error: null });
+    render(<SupabaseAuthForm {...baseProps} />);
+    fireEvent.click(screen.getByText("Email me a one-time code instead"));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "  member@camp.org  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+
+    await waitFor(() =>
+      expect(signInWithOtp).toHaveBeenCalledWith({
+        email: "member@camp.org",
+        options: { shouldCreateUser: false },
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("If an account exists for member@camp.org");
+  });
+
+  it("does not report an expired/invalid code to Sentry", async () => {
+    signInWithOtp.mockResolvedValue({ error: null });
+    verifyOtp.mockResolvedValue({
+      error: { code: "otp_expired", status: 403, message: "Token has expired or is invalid" },
+    });
+    gotoPasscode();
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+    const code = await screen.findByLabelText("Sign-in code");
+    fireEvent.change(code, { target: { value: "00000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/expired or is invalid/i);
+    expect(captureException).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("surfaces real faults (rate limit) and stays on the email step", async () => {
+    signInWithOtp.mockResolvedValue({ error: { code: "over_email_send_rate_limit", message: "Too many requests" } });
+    gotoPasscode();
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
+    expect(screen.queryByLabelText("Sign-in code")).not.toBeInTheDocument();
+  });
+});
