@@ -31,10 +31,15 @@ describe("getSupabaseCookieOptions", () => {
     vi.unstubAllEnvs();
   });
 
-  it("scopes production auth cookies to the parent domain", () => {
+  it("scopes production auth cookies to the parent domain and marks them Secure", () => {
     vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "playaos.app");
 
-    expect(getSupabaseCookieOptions()).toEqual({ path: "/", sameSite: "lax", domain: ".playaos.app" });
+    expect(getSupabaseCookieOptions()).toEqual({
+      path: "/",
+      sameSite: "lax",
+      domain: ".playaos.app",
+      secure: true,
+    });
   });
 
   it("does not set a cookie domain for localhost dev", () => {

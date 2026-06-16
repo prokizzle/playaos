@@ -28,7 +28,12 @@ export function getSupabaseCookieOptions(): CookieOptionsWithName {
   const baseOptions = { path: "/", sameSite: "lax" as const };
   const baseDomain = getValidatedBaseDomain();
   if (!baseDomain || baseDomain === "localhost" || baseDomain.endsWith(".localhost")) {
+    // Local dev runs over http, where Secure cookies would be dropped.
     return baseOptions;
   }
-  return { ...baseOptions, domain: `.${baseDomain}` };
+  // Production is HTTPS on a real domain. Mark the cookies Secure: browsers
+  // drop non-Secure cookies across cross-site redirects (and Safari ITP
+  // requires Secure), which loses the PKCE code_verifier on the OAuth round
+  // trip (login → provider → /sso-callback) — see PLAYAOS-AUTH-2/3/4/5.
+  return { ...baseOptions, domain: `.${baseDomain}`, secure: true };
 }
