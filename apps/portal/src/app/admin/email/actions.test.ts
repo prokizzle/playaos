@@ -3,9 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockFindFirst = vi.hoisted(() => vi.fn());
 const mockRequireOrgContext = vi.hoisted(() => vi.fn());
 const mockRequireAdminContext = vi.hoisted(() => vi.fn());
-const mockSyncAllContacts = vi.hoisted(() => vi.fn());
-const mockSetupResendContactSync = vi.hoisted(() => vi.fn());
-const mockSyncTemplatesToResend = vi.hoisted(() => vi.fn());
 const mockRender = vi.hoisted(() => vi.fn());
 const mockFetchEmailBaseContent = vi.hoisted(() => vi.fn());
 const mockFetchEmailTemplateDraft = vi.hoisted(() => vi.fn());
@@ -44,15 +41,6 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminEmail: vi.fn() },
 }));
 
-vi.mock("@playa-os/portal-data/email/resend-contacts", () => ({
-  setupResendContactSync: mockSetupResendContactSync,
-  syncAllContacts: mockSyncAllContacts,
-}));
-
-vi.mock("@playa-os/portal-data/email/sync-templates", () => ({
-  syncTemplatesToResend: mockSyncTemplatesToResend,
-}));
-
 vi.mock("@playa-os/portal-data/email/preview-config", () => ({
   EMAIL_PREVIEW_TEMPLATES: [
     {
@@ -81,13 +69,7 @@ vi.mock("@playa-os/portal-data/email/email-content", () => ({
   fetchEmailTemplateDraft: mockFetchEmailTemplateDraft,
 }));
 
-import {
-  getEmailCmsPreview,
-  getEmailPreviewHtml,
-  setupContactSync,
-  syncEmailTemplates,
-  triggerContactSync,
-} from "./actions";
+import { getEmailCmsPreview, getEmailPreviewHtml } from "./actions";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -99,96 +81,9 @@ beforeEach(() => {
   });
   mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
   mockFindFirst.mockResolvedValue({ id: "admin-1", role: "super_admin" });
-  mockSyncAllContacts.mockResolvedValue({ synced: 10, failed: 0 });
-  mockSetupResendContactSync.mockResolvedValue({ created: true });
-  mockSyncTemplatesToResend.mockResolvedValue({ synced: 5, failed: 0 });
   mockRender.mockResolvedValue("<html>mock</html>");
   mockFetchEmailBaseContent.mockResolvedValue({ subject: "Test", header: "Hi" });
   mockFetchEmailTemplateDraft.mockResolvedValue(null);
-});
-
-describe("triggerContactSync", () => {
-  it("succeeds for super_admin", async () => {
-    const result = await triggerContactSync();
-    expect(result).toEqual({ success: true, data: { synced: 10, failed: 0 } });
-    expect(mockSyncAllContacts).toHaveBeenCalledOnce();
-  });
-
-  it("fails when user is not super_admin", async () => {
-    mockFindFirst.mockResolvedValue({ id: "admin-1", role: "admin" });
-    const result = await triggerContactSync();
-    expect(result).toEqual({ success: false, error: "Super admin access required" });
-    expect(mockSyncAllContacts).not.toHaveBeenCalled();
-  });
-
-  it("fails when profile is not found", async () => {
-    mockFindFirst.mockResolvedValue(null);
-    const result = await triggerContactSync();
-    expect(result).toEqual({ success: false, error: "Super admin access required" });
-    expect(mockSyncAllContacts).not.toHaveBeenCalled();
-  });
-
-  it("fails when auth throws", async () => {
-    mockRequireOrgContext.mockRejectedValue(new Error("Not authenticated"));
-    const result = await triggerContactSync();
-    expect(result).toEqual({ success: false, error: "Not authenticated" });
-  });
-});
-
-describe("setupContactSync", () => {
-  it("succeeds for super_admin", async () => {
-    const result = await setupContactSync();
-    expect(result).toEqual({ success: true, data: { created: true } });
-    expect(mockSetupResendContactSync).toHaveBeenCalledOnce();
-  });
-
-  it("fails when user is not super_admin", async () => {
-    mockFindFirst.mockResolvedValue({ id: "admin-1", role: "admin" });
-    const result = await setupContactSync();
-    expect(result).toEqual({ success: false, error: "Super admin access required" });
-    expect(mockSetupResendContactSync).not.toHaveBeenCalled();
-  });
-
-  it("fails when profile is not found", async () => {
-    mockFindFirst.mockResolvedValue(null);
-    const result = await setupContactSync();
-    expect(result).toEqual({ success: false, error: "Super admin access required" });
-    expect(mockSetupResendContactSync).not.toHaveBeenCalled();
-  });
-
-  it("fails when auth throws", async () => {
-    mockRequireOrgContext.mockRejectedValue(new Error("Not authenticated"));
-    const result = await setupContactSync();
-    expect(result).toEqual({ success: false, error: "Not authenticated" });
-  });
-});
-
-describe("syncEmailTemplates", () => {
-  it("succeeds for super_admin", async () => {
-    const result = await syncEmailTemplates();
-    expect(result).toEqual({ success: true, data: { synced: 5, failed: 0 } });
-    expect(mockSyncTemplatesToResend).toHaveBeenCalledOnce();
-  });
-
-  it("fails when user is not super_admin", async () => {
-    mockFindFirst.mockResolvedValue({ id: "admin-1", role: "admin" });
-    const result = await syncEmailTemplates();
-    expect(result).toEqual({ success: false, error: "Super admin access required" });
-    expect(mockSyncTemplatesToResend).not.toHaveBeenCalled();
-  });
-
-  it("fails when profile is not found", async () => {
-    mockFindFirst.mockResolvedValue(null);
-    const result = await syncEmailTemplates();
-    expect(result).toEqual({ success: false, error: "Super admin access required" });
-    expect(mockSyncTemplatesToResend).not.toHaveBeenCalled();
-  });
-
-  it("fails when auth throws", async () => {
-    mockRequireOrgContext.mockRejectedValue(new Error("Not authenticated"));
-    const result = await syncEmailTemplates();
-    expect(result).toEqual({ success: false, error: "Not authenticated" });
-  });
 });
 
 describe("getEmailPreviewHtml", () => {

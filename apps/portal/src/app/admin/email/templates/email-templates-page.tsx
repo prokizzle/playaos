@@ -9,10 +9,9 @@ import { isEmailType } from "@playa-os/portal-data/contracts/emails";
 import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
 import { EMAIL_PREVIEW_METADATA } from "@playa-os/portal-data/email/preview-metadata";
 import { REACT_ONLY_TYPES } from "@playa-os/portal-data/email/template-variables";
-import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button, Card } from "@playaos/ui-kit";
 
-import { getEmailPreviewHtml, syncEmailTemplates } from "../actions";
+import { getEmailPreviewHtml } from "../actions";
 
 const CATEGORIES = [...new Set(EMAIL_PREVIEW_METADATA.map((t) => t.category))];
 
@@ -25,34 +24,11 @@ export function EmailTemplatesPage(): JSX.Element {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [syncResult, setSyncResult] = useState<string | null>(null);
-
   const filteredTemplates = selectedCategory
     ? EMAIL_PREVIEW_METADATA.filter((t) => t.category === selectedCategory)
     : EMAIL_PREVIEW_METADATA;
 
   const currentTemplate = EMAIL_PREVIEW_METADATA.find((t) => t.id === selectedTemplate);
-
-  async function handleSync() {
-    setSyncing(true);
-    setSyncResult(null);
-    try {
-      const result = await syncEmailTemplates();
-      if (result.success) {
-        const created = result.data.filter((r) => r.action === "created").length;
-        const updated = result.data.filter((r) => r.action === "updated").length;
-        setSyncResult(`Synced: ${created} created, ${updated} updated`);
-      } else {
-        setSyncResult(`Error: ${result.error}`);
-      }
-    } catch (err) {
-      logError(err, { action: "emailTemplates.sync" });
-      setSyncResult("Error: Sync failed unexpectedly");
-    } finally {
-      setSyncing(false);
-    }
-  }
 
   useEffect(() => {
     if (!selectedTemplate) {
@@ -94,20 +70,7 @@ export function EmailTemplatesPage(): JSX.Element {
           <h1 className="font-bold text-2xl">Email Templates</h1>
           <p className="text-base-content/70">Preview rendered email templates as they would appear when sent</p>
         </div>
-        <Button variant="outline" size="sm" loading={syncing} onClick={handleSync}>
-          {syncing ? <span className="loading loading-spinner loading-xs" /> : null}
-          Sync to Resend
-        </Button>
       </div>
-
-      {syncResult && (
-        <div className={`alert mb-6 ${syncResult.startsWith("Error") ? "alert-error" : "alert-info"}`}>
-          <span>{syncResult}</span>
-          <Button variant="ghost" size="xs" onClick={() => setSyncResult(null)}>
-            Dismiss
-          </Button>
-        </div>
-      )}
 
       <div className="mb-6 flex flex-wrap gap-2">
         <Button variant={!selectedCategory ? "primary" : "outline"} size="sm" onClick={() => setSelectedCategory(null)}>
