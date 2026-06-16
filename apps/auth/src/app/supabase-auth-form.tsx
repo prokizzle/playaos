@@ -51,10 +51,21 @@ export function SupabaseAuthForm({
   const [view, setView] = useState<View>(defaultView);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [usePasscode, setUsePasscode] = useState(false);
+  const [passcodeSent, setPasscodeSent] = useState(false);
+  const [passcode, setPasscode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittingProvider, setSubmittingProvider] = useState<"google" | "apple" | null>(null);
+
+  function resetPasscodeFlow() {
+    setUsePasscode(false);
+    setPasscodeSent(false);
+    setPasscode("");
+    setError(null);
+    setNotice(null);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -136,8 +147,59 @@ export function SupabaseAuthForm({
     }
   }
 
+  async function requestPasscode(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    setError(null);
+    setNotice(null);
+    setIsSubmitting(true);
+    const normalizedEmail = email.trim();
+    Sentry.addBreadcrumb({ category: "auth", level: "info", message: "passcode requested" });
+    // shouldCreateUser:false → sign-in only; Supabase rejects unknown emails.
+    const { error: otpError } = await supabase.auth.signInWithOtp({
+      email: normalizedEmail,
+      options: { shouldCreateUser: false },
+    });
+    setIsSubmitting(false);
+    // Hide email enumeration: the "no such user" signal (otp_disabled) is swallowed
+    // so unknown and known emails advance identically. Real faults (rate limit,
+    // network, misconfig) still surface.
+    if (otpError && otpError.code !== "otp_disabled") {
+      Sentry.captureException(otpError, { tags: { area: "auth", flow: "passcode-request" } });
+      setError(otpError.message);
+      return;
+    }
+    setPasscodeSent(true);
+    setNotice(`If an account exists for ${normalizedEmail}, we sent a sign-in code.`);
+  }
+
+  async function verifyPasscode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setNotice(null);
+    setIsSubmitting(true);
+    Sentry.addBreadcrumb({ category: "auth", level: "info", message: "passcode verify submitted" });
+    const { error: verifyError } = await supabase.auth.verifyOtp({
+      email: email.trim(),
+      token: passcode.trim(),
+      type: "email",
+    });
+    setIsSubmitting(false);
+    if (verifyError) {
+      // A wrong or expired code is expected user error, not a fault — don't page Sentry.
+      const expected = verifyError.code === "otp_expired" || verifyError.status === 401 || verifyError.status === 403;
+      if (!expected) {
+        Sentry.captureException(verifyError, { tags: { area: "auth", flow: "passcode-verify" } });
+      }
+      setError(verifyError.message);
+      return;
+    }
+    beforeCompleteRedirect?.();
+    router.push(appendCurrentSearch(completePath));
+  }
+
   const isSignUp = view === "sign-up";
   const hasOauth = appleEnabled || googleEnabled;
+  const showPasscode = !isSignUp && usePasscode;
 
   return (
     <section className="auth-card auth-stagger mx-auto w-full max-w-md">
@@ -163,45 +225,146 @@ export function SupabaseAuthForm({
         </div>
       ) : null}
 
-      <form className="flex flex-col gap-4" onSubmit={isSignUp ? submitSignUp : submitSignIn}>
-        <div>
-          <label className="auth-label" htmlFor="email">
-            Email
-          </label>
-          <input
-            id="email"
-            className="auth-input"
-            type="email"
-            autoComplete="email"
-            placeholder="you@camp.org"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-          />
-        </div>
+      {showPasscode ? (
+        passcodeSent ? (
+          <form className="flex flex-col gap-4" onSubmit={verifyPasscode}>
+            <div>
+              <label className="auth-label" htmlFor="passcode">
+                Sign-in code
+              </label>
+              <input
+                id="passcode"
+                className="auth-input tracking-[0.4em]"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="8-digit code"
+                pattern="[0-9]{8}"
+                minLength={8}
+                maxLength={8}
+                value={passcode}
+                onChange={(event) => setPasscode(event.target.value.replace(/\D/g, ""))}
+                // biome-ignore lint/a11y/noAutofocus: code field is the sole focus target after email send
+                autoFocus
+                required
+              />
+            </div>
 
-        <div>
-          <label className="auth-label" htmlFor="password">
-            Password
-          </label>
-          <input
-            id="password"
-            className="auth-input"
-            type="password"
-            autoComplete={isSignUp ? "new-password" : "current-password"}
-            placeholder={isSignUp ? "At least 8 characters" : "••••••••"}
-            minLength={8}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-        </div>
+            <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
+              {isSubmitting ? <span className="loading loading-spinner loading-sm" /> : null}
+              Verify code
+            </Button>
 
-        <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
-          {isSubmitting ? <span className="loading loading-spinner loading-sm" /> : null}
-          {isSignUp ? "Create account" : "Sign in"}
-        </Button>
-      </form>
+            <div className="flex justify-between text-base-content/70 text-sm">
+              <button
+                type="button"
+                className="link link-hover"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setPasscodeSent(false);
+                  setPasscode("");
+                  setError(null);
+                  setNotice(null);
+                }}
+              >
+                Use a different email
+              </button>
+              <button
+                type="button"
+                className="link link-hover"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setPasscode("");
+                  void requestPasscode();
+                }}
+              >
+                Resend code
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form className="flex flex-col gap-4" onSubmit={requestPasscode}>
+            <div>
+              <label className="auth-label" htmlFor="email">
+                Email
+              </label>
+              <input
+                id="email"
+                className="auth-input"
+                type="email"
+                autoComplete="email"
+                placeholder="you@camp.org"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </div>
+
+            <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
+              {isSubmitting ? <span className="loading loading-spinner loading-sm" /> : null}
+              Email me a code
+            </Button>
+
+            <button type="button" className="link link-hover text-center text-sm" onClick={resetPasscodeFlow}>
+              Sign in with a password instead
+            </button>
+          </form>
+        )
+      ) : (
+        <form className="flex flex-col gap-4" onSubmit={isSignUp ? submitSignUp : submitSignIn}>
+          <div>
+            <label className="auth-label" htmlFor="email">
+              Email
+            </label>
+            <input
+              id="email"
+              className="auth-input"
+              type="email"
+              autoComplete="email"
+              placeholder="you@camp.org"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          </div>
+
+          <div>
+            <label className="auth-label" htmlFor="password">
+              Password
+            </label>
+            <input
+              id="password"
+              className="auth-input"
+              type="password"
+              autoComplete={isSignUp ? "new-password" : "current-password"}
+              placeholder={isSignUp ? "At least 8 characters" : "••••••••"}
+              minLength={8}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </div>
+
+          <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
+            {isSubmitting ? <span className="loading loading-spinner loading-sm" /> : null}
+            {isSignUp ? "Create account" : "Sign in"}
+          </Button>
+
+          {!isSignUp ? (
+            <button
+              type="button"
+              className="link link-hover text-center text-sm"
+              onClick={() => {
+                setError(null);
+                setNotice(null);
+                setUsePasscode(true);
+              }}
+            >
+              Email me a one-time code instead
+            </button>
+          ) : null}
+        </form>
+      )}
 
       {hasOauth ? (
         <div>
@@ -262,6 +425,7 @@ export function SupabaseAuthForm({
             onClick={(event) => {
               if (signUpHref === "#") {
                 event.preventDefault();
+                resetPasscodeFlow();
                 setView("sign-up");
               }
             }}
