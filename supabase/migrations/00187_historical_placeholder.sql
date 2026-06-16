@@ -1,0 +1,3 @@
+-- Historical remote migration placeholder.
+-- The DDL for this legacy migration history is consolidated into 20260420072325_remote_schema.sql.
+-- Keep this file so Supabase can reconcile remote projects that applied the original version.
