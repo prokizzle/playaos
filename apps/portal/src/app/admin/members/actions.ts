@@ -31,6 +31,8 @@ import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle
 
 import type { ProfileFormData } from "@/app/member/profile/actions";
 
+import { sendInviteToMember } from "./import-actions";
+
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
 
 async function createSupabaseUser(email: string, firstName: string, lastName: string) {
@@ -306,6 +308,10 @@ export async function inviteUser(formData: FormData) {
       const role = formData.get("role") as string;
       const status = formData.get("status") as string;
       const virginBurner = formData.get("virgin_burner") === "on";
+      const sendInvite = formData.get("send_invite") === "on";
+      const attendingRaw = formData.get("attending") as string | null;
+      const attending =
+        attendingRaw && ["attending", "not_attending", "undecided"].includes(attendingRaw) ? attendingRaw : null;
 
       // Gate before any external auth writes — fail-closed if the org is at
       // its plan caps. Only approved/active inviteUser calls consume a slot;
@@ -346,6 +352,30 @@ export async function inviteUser(formData: FormData) {
           // Compensation failed — log but don't swallow original error
         }
         throw dbError;
+      }
+
+      if (attending) {
+        try {
+          const currentYear = await getActiveCampYear(orgId);
+          await upsertCampYear(profileId, currentYear, orgId, { attendanceResponse: attending });
+        } catch (campYearError) {
+          // Member was already created — don't fail the action over a non-critical attendance upsert
+          logError(campYearError, { action: "inviteUser:upsertCampYear", extra: { profileId, orgId } });
+        }
+      }
+
+      if (sendInvite) {
+        try {
+          const inviteResult = await sendInviteToMember(profileId);
+          if (!inviteResult.success) {
+            logError(new Error(inviteResult.error ?? "sendInviteToMember failed"), {
+              action: "inviteUser:sendInvite",
+              extra: { profileId, orgId },
+            });
+          }
+        } catch (inviteError) {
+          logError(inviteError, { action: "inviteUser:sendInvite", extra: { profileId, orgId } });
+        }
       }
 
       invalidate.adminProfiles();
