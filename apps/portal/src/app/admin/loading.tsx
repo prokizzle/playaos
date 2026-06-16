@@ -6,7 +6,7 @@ export default function AdminLoading() {
       <div className="relative h-28 w-28">
         <div className="absolute inset-0 animate-spin rounded-full border-4 border-base-content/10 border-t-primary" />
         <div className="absolute inset-2 overflow-hidden rounded-full">
-          <Image src="/logo-nav.png" alt="" fill sizes="96px" className="object-cover" priority />
+          <Image src="/icon-512.png" alt="" fill sizes="96px" className="object-cover" priority />
         </div>
       </div>
       <p className="text-base-content/50 text-sm">Please wait while the playa provides…</p>
