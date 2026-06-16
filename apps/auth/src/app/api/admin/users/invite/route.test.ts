@@ -21,7 +21,7 @@ describe("POST /api/admin/users/invite", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("AUTH_ADMIN_API_TOKEN", "admin-token");
-    vi.mocked(inviteSupabaseUser).mockResolvedValue({ userId: "supa-user-1" });
+    vi.mocked(inviteSupabaseUser).mockResolvedValue({ userId: "supa-user-1", existed: false });
   });
 
   it("rejects a missing/invalid bearer token with 401", async () => {
@@ -42,7 +42,7 @@ describe("POST /api/admin/users/invite", () => {
     );
     expect(res.status).toBe(201);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    expect(await res.json()).toEqual({ userId: "supa-user-1" });
+    expect(await res.json()).toEqual({ userId: "supa-user-1", existed: false });
     expect(inviteSupabaseUser).toHaveBeenCalledWith({
       email: "new@example.com",
       redirectTo: "https://camp.playaos.app/welcome",
