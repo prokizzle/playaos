@@ -1,0 +1,67 @@
+import { db } from "@playa-os/db/client";
+import { documentSignatures, documents, profiles } from "@playa-os/db/schema";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { and, desc, eq, lt } from "drizzle-orm";
+
+import {
+  groupPastDocumentsByYear,
+  selectRequiredDocuments,
+  selectResourceDocuments,
+  toMemberDocuments,
+} from "./selectors";
+import type { MemberDocumentsData } from "./types";
+
+/**
+ * Load and shape every document the member documents page renders: required +
+ * resource documents for the active year (with the member's signatures) plus
+ * read-only past-year resource groups, and the signer's name.
+ */
+export async function getMemberDocumentsData(orgId: string, profileId: string): Promise<MemberDocumentsData> {
+  const year = await getActiveCampYear(orgId);
+
+  // Fetch profile name for signature
+  const profileData = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { name: true },
+  });
+  const signerName = profileData?.name ?? "";
+
+  // Get all active documents with signatures for the current year
+  const activeDocuments = await db.query.documents.findMany({
+    where: and(eq(documents.year, year), eq(documents.isActive, true), eq(documents.orgId, orgId)),
+    orderBy: [desc(documents.documentType)],
+  });
+
+  const signedDocsRaw = await db.query.documentSignatures.findMany({
+    where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
+    columns: { documentId: true, signedAt: true },
+  });
+
+  const transformedDocuments = toMemberDocuments(activeDocuments, signedDocsRaw);
+  const requiredDocuments = selectRequiredDocuments(transformedDocuments);
+  const resourceDocuments = selectResourceDocuments(transformedDocuments);
+
+  // Get past year resource documents (read-only, no signatures needed)
+  const pastDocsRaw = await db
+    .select({
+      id: documents.id,
+      name: documents.name,
+      description: documents.description,
+      filePath: documents.filePath,
+      year: documents.year,
+    })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.documentType, "resource"),
+        eq(documents.isActive, true),
+        lt(documents.year, year),
+        eq(documents.orgId, orgId),
+      ),
+    )
+    .orderBy(desc(documents.year));
+
+  const pastYearGroups = groupPastDocumentsByYear(pastDocsRaw);
+
+  return { requiredDocuments, resourceDocuments, pastYearGroups, signerName, year };
+}

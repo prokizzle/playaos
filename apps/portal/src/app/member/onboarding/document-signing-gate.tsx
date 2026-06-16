@@ -5,6 +5,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
+import type { WaiverVars } from "@playa-os/portal-data/waivers/interpolate";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { Button } from "@playaos/ui-kit";
 import { CheckCircle } from "lucide-react";
@@ -22,11 +23,12 @@ interface UnsignedDocument {
 interface DocumentSigningGateProps {
   documents: UnsignedDocument[];
   signerName: string;
+  vars?: WaiverVars;
   actions: SignDocumentDialogActions;
   logoSrc?: string;
 }
 
-export function DocumentSigningGate({ documents, signerName, actions, logoSrc }: DocumentSigningGateProps) {
+export function DocumentSigningGate({ documents, signerName, vars, actions, logoSrc }: DocumentSigningGateProps) {
   const router = useRouter();
   const [signingDoc, setSigningDoc] = useState<UnsignedDocument | null>(null);
   const [signedIds, setSignedIds] = useState<Set<string>>(new Set());
@@ -106,6 +108,7 @@ export function DocumentSigningGate({ documents, signerName, actions, logoSrc }:
           <SignDocumentDialog
             document={signingDoc}
             signerName={signerName}
+            vars={vars}
             open={!!signingDoc}
             onOpenChange={(open) => {
               if (!open) setSigningDoc(null);

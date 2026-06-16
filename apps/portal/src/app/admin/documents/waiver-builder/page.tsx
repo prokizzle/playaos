@@ -1,4 +1,5 @@
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { getWaiverVars } from "@playa-os/portal-data/waivers/vars";
 import type { Metadata } from "next";
 
 import { WAIVER_TEMPLATES } from "@/lib/waivers/templates";
@@ -12,7 +13,8 @@ export const metadata: Metadata = {
 };
 
 export default async function WaiverBuilderPage() {
-  await requireAdminContext();
+  const { orgId } = await requireAdminContext();
+  const waiverVars = await getWaiverVars(orgId);
 
   return (
     <div className="space-y-6">
@@ -29,6 +31,7 @@ export default async function WaiverBuilderPage() {
           category: t.category,
           content: t.content,
         }))}
+        vars={waiverVars}
         actions={{ publishWaiver }}
       />
     </div>
