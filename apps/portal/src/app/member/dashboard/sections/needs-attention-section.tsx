@@ -1,49 +1,27 @@
 import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
-import { documentSignatures, documents, meetingRsvps, meetings, memberDuesStatus } from "@playa-os/db/schema";
+import { meetingRsvps, meetings } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import { hasFutureDate } from "@playa-os/portal-data/meetings/has-future-date";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { logError } from "@playa-os/portal-infra/errors/logger";
 import { AlertTile } from "@playaos/ui-kit";
-import { and, eq, inArray } from "drizzle-orm";
-import { AlertTriangle, DollarSign, FileText } from "lucide-react";
+import { and, eq } from "drizzle-orm";
 
-export async function NeedsAttentionSection() {
-  try {
+import { withSectionBoundary } from "../lib/with-section-boundary";
+import { resolveActiveYear } from "../queries/active-year";
+import { fetchRequiredAndSignedDocs } from "../queries/documents";
+import { hasPaidBaseDues } from "../queries/dues";
+import { selectNeedsAttentionTiles } from "../selectors/needs-attention-tiles";
+import { mapPendingDocuments } from "../selectors/pending-documents";
+
+export function NeedsAttentionSection() {
+  return withSectionBoundary("dashboard.member.needsAttention", async () => {
     const { profileId, orgId } = await requireOrgContext();
+    const { year } = await resolveActiveYear(orgId);
 
-    const activeYear = await getActiveYear(orgId);
-    const year = activeYear?.year ?? new Date().getFullYear();
-
-    const [duesStatusRow, allRequiredDocs, signedDocs, allMandatoryMeetings, myRsvps] = await Promise.all([
-      db
-        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-        .from(memberDuesStatus)
-        .where(
-          and(
-            eq(memberDuesStatus.userId, profileId),
-            eq(memberDuesStatus.orgId, orgId),
-            eq(memberDuesStatus.year, year),
-          ),
-        )
-        .limit(1)
-        .then((rows) => rows[0] ?? null),
-      db.query.documents.findMany({
-        where: and(
-          inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
-          eq(documents.isActive, true),
-          eq(documents.orgId, orgId),
-          eq(documents.year, year),
-        ),
-        columns: { id: true },
-      }),
-      db.query.documentSignatures.findMany({
-        where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
-        columns: { documentId: true },
-      }),
+    const [hasPaidDues, { required, signed }, allMandatoryMeetings, myRsvps] = await Promise.all([
+      hasPaidBaseDues(profileId, orgId, year),
+      fetchRequiredAndSignedDocs(profileId, orgId, year),
       db.query.meetings.findMany({
         where: and(
           eq(meetings.isMandatory, true),
@@ -60,43 +38,18 @@ export async function NeedsAttentionSection() {
       }),
     ]);
 
-    const hasPaidDues = duesStatusRow?.hasPaidBaseDues === true;
-
-    const signedDocIds = new Set(signedDocs.map((s) => s.documentId));
-    const unsignedDocsCount = allRequiredDocs.filter((d) => !signedDocIds.has(d.id)).length;
-
+    const { pendingDocuments } = mapPendingDocuments(required, signed);
     const now = new Date();
-    const futureMandatoryMeetings = allMandatoryMeetings.filter((m) => hasFutureDate(m.meetingDateOptions, now));
-    const rsvpedMeetingIds = new Set(myRsvps.map((r) => r.meetingId));
-    const mandatoryWithoutRsvp = futureMandatoryMeetings.filter((m) => !rsvpedMeetingIds.has(m.id)).length;
+    const rsvpedIds = new Set(myRsvps.map((r) => r.meetingId));
+    const mandatoryWithoutRsvpCount = allMandatoryMeetings
+      .filter((m) => hasFutureDate(m.meetingDateOptions, now))
+      .filter((m) => !rsvpedIds.has(m.id)).length;
 
-    const tiles = [
-      !hasPaidDues
-        ? { icon: DollarSign, iconColor: "error" as const, title: "Dues unpaid", href: "/member/pay-dues" }
-        : null,
-      unsignedDocsCount > 0
-        ? {
-            icon: FileText,
-            iconColor: "info" as const,
-            title: `${unsignedDocsCount} document${unsignedDocsCount > 1 ? "s" : ""} need signing`,
-            href: "/member/documents",
-          }
-        : null,
-      mandatoryWithoutRsvp > 0
-        ? {
-            icon: AlertTriangle,
-            iconColor: "warning" as const,
-            title: `${mandatoryWithoutRsvp} meeting${mandatoryWithoutRsvp > 1 ? "s" : ""} need RSVP`,
-            href: "/member/meetings",
-          }
-        : null,
-    ].filter(Boolean) as Array<{
-      icon: typeof DollarSign;
-      iconColor: "error" | "info" | "warning";
-      title: string;
-      href: string;
-    }>;
-
+    const tiles = selectNeedsAttentionTiles({
+      hasPaidDues,
+      unsignedDocsCount: pendingDocuments.length,
+      mandatoryWithoutRsvpCount,
+    });
     if (tiles.length === 0) return null;
 
     return (
@@ -111,13 +64,5 @@ export async function NeedsAttentionSection() {
         </div>
       </div>
     );
-  } catch (error) {
-    if (error instanceof Error && error.constructor.name === "AuthError") throw error;
-    logError(error, { action: "dashboard.member.needsAttention" });
-    return (
-      <div className="rounded-lg border border-error/20 bg-error/5 p-4 text-error text-sm">
-        Unable to load dashboard data. Please refresh the page.
-      </div>
-    );
-  }
+  });
 }
