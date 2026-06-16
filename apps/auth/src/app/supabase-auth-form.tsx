@@ -136,15 +136,45 @@ export function SupabaseAuthForm({
     setSubmittingProvider(provider);
     beforeCompleteRedirect?.();
     Sentry.addBreadcrumb({ category: "auth", level: "info", message: `oauth sign-in started: ${provider}` });
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+    // skipBrowserRedirect so we can confirm the PKCE code_verifier cookie was
+    // actually written before navigating away, then redirect manually. The
+    // verifier write inside signInWithOAuth can silently fail (supabase/ssr#55,
+    // esp. on a second sign-in), which leaves the callback with no verifier and
+    // an "invalid flow state" exchange (PLAYAOS-AUTH-2/3/4). This diagnostic
+    // tells us write-vs-not on the next attempt.
+    const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${window.location.origin}${appendCurrentSearch(ssoCallbackPath)}` },
+      options: {
+        redirectTo: `${window.location.origin}${appendCurrentSearch(ssoCallbackPath)}`,
+        skipBrowserRedirect: true,
+      },
     });
-    setSubmittingProvider(null);
-    if (oauthError) {
-      Sentry.captureException(oauthError, { tags: { area: "auth", flow: "oauth-sign-in", provider } });
-      setError(oauthError.message);
+    if (oauthError || !data?.url) {
+      setSubmittingProvider(null);
+      // No error but no redirect URL is still a failure — report it and show a
+      // message instead of returning silently.
+      const failure = oauthError ?? new Error("OAuth sign-in returned no redirect URL");
+      Sentry.captureException(failure, { tags: { area: "auth", flow: "oauth-sign-in", provider } });
+      setError(oauthError?.message ?? "Could not start sign-in. Please try again.");
+      return;
     }
+    // Names/booleans only — never cookie values (the verifier is a secret).
+    const oauthCookieNames = document.cookie
+      .split(";")
+      .map((entry) => entry.split("=")[0]?.trim() ?? "")
+      .filter((name) => name.startsWith("sb-"));
+    Sentry.captureMessage("oauth sign-in: pkce verifier write check", {
+      level: "info",
+      tags: { area: "auth", flow: "oauth-sign-in", provider },
+      extra: {
+        authCookieCount: oauthCookieNames.length,
+        hasVerifierCookie: oauthCookieNames.some((name) => name.includes("code-verifier")),
+      },
+    });
+    // Flush before navigating — the immediate redirect would otherwise abort the
+    // in-flight Sentry request and drop the diagnostic event.
+    await Sentry.flush(2000);
+    window.location.assign(data.url);
   }
 
   async function requestPasscode(event?: FormEvent<HTMLFormElement>) {
