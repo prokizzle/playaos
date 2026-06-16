@@ -134,6 +134,7 @@ export const adminNavSections: SidebarNavSection[] = [
     title: "Settings",
     titleIcon: Settings,
     items: [
+      { href: "/admin/settings/member-features", label: "Member Features" },
       { href: "/admin/settings/fees", label: "RV Fees", requiredRoles: ["finance"] },
       { href: "/admin/settings/givebutter-widgets", label: "Givebutter Widgets", requiredRoles: ["finance"] },
       { href: "/admin/settings/discounts", label: "Discounts", requiredRoles: ["finance"] },

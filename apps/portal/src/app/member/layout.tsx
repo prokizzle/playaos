@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import {
@@ -17,6 +18,8 @@ import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/documen
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { isPathAllowed } from "@playa-os/portal-data/settings/member-features";
+import { getMemberFeatureAccess } from "@playa-os/portal-data/settings/member-features-store";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
@@ -67,6 +70,16 @@ export default async function MemberLayout({ children }: { children: React.React
     throw err;
   }
   const { profileId, orgId } = authContext;
+
+  // Member-feature ACL: if this route belongs to a feature an admin disabled,
+  // bounce to the dashboard — can't be bypassed by typing the URL. The nav below
+  // also hides disabled items. Core routes (dashboard/profile/settings) and
+  // onboarding always pass.
+  const featureAccess = await getMemberFeatureAccess(orgId);
+  const requestPathname = headerList.get("x-pathname") ?? "";
+  if (!isPathAllowed(featureAccess, requestPathname)) {
+    redirect("/member/dashboard");
+  }
 
   const activeYear = await getActiveYear(orgId);
   const year = activeYear?.year ?? new Date().getFullYear();
@@ -317,7 +330,7 @@ export default async function MemberLayout({ children }: { children: React.React
             sidebarLogo={sidebarLogo}
             profileName={profile?.name ?? undefined}
             userMenuSlot={userMenuSlot}
-            nav={<MemberNav />}
+            nav={<MemberNav access={featureAccess} />}
             sidebarFooter={
               isAdmin && (
                 <Button asChild variant="outline" className="w-full">
