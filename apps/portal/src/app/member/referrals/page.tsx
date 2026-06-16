@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+
 import { db } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
@@ -5,8 +7,6 @@ import { Card } from "@playaos/ui-kit";
 import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Users } from "lucide-react";
-
-import { getCampBranding } from "@/config/camp";
 
 import { CopyLinkButton } from "./copy-link-button";
 
@@ -23,7 +23,33 @@ export default async function MemberReferralsPage() {
     throw new Error("Profile not found");
   }
 
-  const referralLink = `${getCampBranding().appUrl}/apply?ref=${profile.referralCode}`;
+  // Derive the camp's public origin from the request — the portal is multi-tenant
+  // ({slug}.playaos.app) and `getCampBranding().appUrl` is a single build-time
+  // env, so SSR-rendering it here would leak the VERCEL_URL fallback or point at
+  // the wrong camp.
+  //
+  // In prod we want the canonical org host (`x-org-host`, set by the portal
+  // Next.js middleware at `apps/portal/src/middleware.ts:166`). In dev that
+  // header is `dev.playaos.app` (synthesized from localhost) with no port, so we
+  // can't reach it — fall back to the raw `host` header which still carries the
+  // real `localhost:3000` (or `wafflecamp.playaos.local`) the browser used.
+  //
+  // Protocol comes from `x-forwarded-proto` when the proxy sets it (Vercel +
+  // Caddy both do); otherwise we infer from the raw host.
+  const h = await headers();
+  const rawHost = h.get("host") ?? "";
+  // Dev detection matches the middleware: localhost, 127.0.0.1, or any `.local`
+  // host (the `*.playaos.local` Caddy setup). In dev keep the raw host so the
+  // port survives — `x-org-host` is portless (e.g. `dev.playaos.app`).
+  const isDev = rawHost.startsWith("localhost") || rawHost.startsWith("127.0.0.1") || rawHost.includes(".local");
+  const orgHost = h.get("x-org-host") ?? "";
+  const linkHost = isDev ? rawHost : orgHost || rawHost;
+  const forwardedProto = h.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  // `||` not `??` — empty header value falls through to inference, not "".
+  // Direct-to-Next dev (no Caddy) keeps the port and runs http; Caddy SSL +
+  // prod set `x-forwarded-proto` correctly and win over the inference.
+  const protocol = forwardedProto || (isDev && rawHost.includes(":") ? "http" : "https");
+  const referralLink = `${protocol}://${linkHost}/apply?ref=${encodeURIComponent(profile.referralCode ?? "")}`;
 
   // Get applications referred by this user
   const currentYear = new Date().getFullYear();
