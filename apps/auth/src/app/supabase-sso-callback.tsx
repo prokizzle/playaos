@@ -99,17 +99,40 @@ function exchangeCodeForSessionOnce(callbackUrl: string): Promise<SsoExchangeOut
   });
 }
 
-// A flow-state error means the server has no PKCE flow_state for this code: the
-// link expired (~5 min), was already consumed, or the code_verifier never
-// arrived (different browser/device, cleared/blocked cookies). The single-use
-// code is dead — reloading to re-exchange it can never succeed, so this is a
-// terminal, expected condition, not an exception to capture. Prefer the typed
-// code/status; fall back to the message for errors that lack them.
-function isFlowStateError(error: { code?: string; status?: number; message?: string } | null): boolean {
+// A terminal exchange error means this sign-in link can never complete on a
+// retry. Two distinct cases:
+//   - Server-side flow_state miss ("invalid flow state"): the code expired
+//     (~5 min), was already consumed, or the verifier never reached the server.
+//   - Client-side verifier miss (AuthPKCECodeVerifierMissingError): the PKCE
+//     code_verifier is absent from storage — the flow was started in a different
+//     browser/device, or the verifier cookie was cleared/blocked.
+// Either way the single-use code is dead; reloading to re-exchange can't recover.
+// Treat as expected + terminal, not an exception to capture. Prefer typed
+// code/status/name; fall back to the message for errors that lack them.
+function isTerminalExchangeError(
+  error: { name?: string; code?: string; status?: number; message?: string } | null,
+): boolean {
   if (!error) return false;
   if (error.code === "flow_state_not_found" || error.code === "flow_state_expired") return true;
   if (error.status === 404) return true;
-  return /flow state/i.test(error.message ?? "");
+  if (error.name === "AuthPKCECodeVerifierMissingError") return true;
+  const message = error.message ?? "";
+  return /flow state/i.test(message) || /code verifier/i.test(message);
+}
+
+// Names of the Supabase auth cookies currently visible to JS. Used only to
+// derive booleans/counts for the terminal-error event (e.g. is the verifier
+// cookie present) — the names themselves stay in the browser and are never sent
+// to Sentry, and values (PKCE verifier / session secrets) are never read.
+function authCookieNames(): string[] {
+  try {
+    return document.cookie
+      .split(";")
+      .map((entry) => entry.split("=")[0]?.trim() ?? "")
+      .filter((name) => name.startsWith("sb-"));
+  } catch {
+    return [];
+  }
 }
 
 export function SupabaseSsoCallback({ completePath }: SupabaseSsoCallbackProps) {
@@ -220,17 +243,32 @@ export function SupabaseSsoCallback({ completePath }: SupabaseSsoCallbackProps) 
           completeFlow();
           return;
         }
-        if (isFlowStateError(exchangeError)) {
+        if (isTerminalExchangeError(exchangeError)) {
           // Terminal: the single-use code is dead. Strip ?code= so a reload /
           // back / bfcache restore cannot re-run a doomed exchange and emit a
           // duplicate error every time. This is expected user/environment error
-          // (stale or expired link, different browser, blocked cookies), so warn
-          // rather than capturing it as an exception.
-          Sentry.addBreadcrumb({
-            category: "auth",
+          // (stale or expired link, different browser, missing/blocked verifier
+          // cookie), so report it at warning level rather than as an exception.
+          // Use captureMessage (not just a breadcrumb): we intentionally skip
+          // captureException here, and a breadcrumb alone never reaches Sentry
+          // without an accompanying event. Send only derived booleans/counts —
+          // never cookie names or values (the auth app forbids attaching
+          // cookies; see sentry.server.config.ts). hasVerifierCookie tells a
+          // never-written verifier apart from a written-but-unreadable one.
+          const cookieNames = authCookieNames();
+          Sentry.captureMessage("sso-callback: exchange terminal — sign-in link cannot complete", {
             level: "warning",
-            message: "sso-callback: flow state invalid or expired — sign-in link no longer valid",
-            data: { code: exchangeError.code, status: exchangeError.status },
+            tags: { area: "auth", flow: "sso-callback", terminal: "true" },
+            extra: {
+              errorName: exchangeError.name,
+              errorCode: exchangeError.code,
+              errorStatus: exchangeError.status,
+              authCookieCount: cookieNames.length,
+              hasVerifierCookie: cookieNames.some((cookieName) => cookieName.includes("code-verifier")),
+              hasSessionCookie: cookieNames.some(
+                (cookieName) => cookieName.includes("auth-token") && !cookieName.includes("code-verifier"),
+              ),
+            },
           });
           stripCodeFromUrl();
           setError("Your sign-in link is no longer valid. Please try signing in again.");
