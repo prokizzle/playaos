@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 
-import { captureException } from "@sentry/nextjs";
+import { captureException, captureMessage } from "@sentry/nextjs";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,15 +16,18 @@ vi.mock("next/navigation", () => ({
 vi.mock("@sentry/nextjs", () => ({
   addBreadcrumb: vi.fn(),
   captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  flush: vi.fn().mockResolvedValue(true),
 }));
 
 const signInWithOtp = vi.fn();
 const verifyOtp = vi.fn();
+const signInWithOAuth = vi.fn();
 const getSession = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
 
 vi.mock("@/lib/supabase/browser", () => ({
   createBrowserSupabaseClient: () => ({
-    auth: { signInWithOtp, verifyOtp, getSession, signInWithPassword: vi.fn(), signInWithOAuth: vi.fn() },
+    auth: { signInWithOtp, verifyOtp, getSession, signInWithPassword: vi.fn(), signInWithOAuth },
   }),
 }));
 
@@ -144,5 +147,66 @@ describe("SupabaseAuthForm passcode flow", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
     expect(screen.queryByLabelText("Sign-in code")).not.toBeInTheDocument();
+  });
+});
+
+describe("SupabaseAuthForm OAuth verifier diagnostic", () => {
+  const realLocation = window.location;
+  const assign = vi.fn();
+
+  beforeEach(() => {
+    signInWithOAuth.mockReset();
+    vi.mocked(captureMessage).mockReset();
+    vi.mocked(captureException).mockReset();
+    assign.mockReset();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { origin: "https://auth.test", search: "", href: "https://auth.test/", assign },
+    });
+    for (const entry of document.cookie.split(";")) {
+      const name = entry.split("=")[0]?.trim();
+      // biome-ignore lint/suspicious/noDocumentCookie: test-only cookie reset
+      if (name) document.cookie = `${name}=;max-age=0;path=/`;
+    }
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+  });
+
+  it("uses skipBrowserRedirect, reports verifier-cookie presence, then redirects manually", async () => {
+    // biome-ignore lint/suspicious/noDocumentCookie: test-only verifier cookie
+    document.cookie = "sb-proj-auth-token-code-verifier=secret";
+    signInWithOAuth.mockResolvedValue({ data: { url: "https://provider.example/authorize" }, error: null });
+
+    render(<SupabaseAuthForm {...baseProps} googleEnabled />);
+    fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+    await waitFor(() =>
+      expect(signInWithOAuth).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: "google",
+          options: expect.objectContaining({ skipBrowserRedirect: true }),
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(captureMessage).toHaveBeenCalledWith(
+        "oauth sign-in: pkce verifier write check",
+        expect.objectContaining({ extra: expect.objectContaining({ hasVerifierCookie: true }) }),
+      ),
+    );
+    expect(assign).toHaveBeenCalledWith("https://provider.example/authorize");
+  });
+
+  it("reports and surfaces an error when signInWithOAuth returns no redirect URL", async () => {
+    signInWithOAuth.mockResolvedValue({ data: { url: null }, error: null });
+
+    render(<SupabaseAuthForm {...baseProps} googleEnabled />);
+    fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not start sign-in/i);
+    expect(captureException).toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
   });
 });
