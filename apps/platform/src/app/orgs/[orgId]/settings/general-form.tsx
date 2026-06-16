@@ -9,7 +9,13 @@ import { FormFeedback } from "./form-feedback";
 import { useSettingsForm } from "./use-settings-form";
 
 interface GeneralFormProps {
-  initialValues: { name: string; slug: string; description: string | null; tagline: string | null };
+  initialValues: {
+    name: string;
+    slug: string;
+    description: string | null;
+    tagline: string | null;
+    contactEmail: string | null;
+  };
   actions: {
     updateGeneral: (input: GeneralInput) => Promise<{ success: boolean; error?: string }>;
   };
@@ -21,10 +27,16 @@ export function GeneralForm({ initialValues, actions }: GeneralFormProps) {
   const [name, setName] = useState(initialValues.name);
   const [description, setDescription] = useState(initialValues.description ?? "");
   const [tagline, setTagline] = useState(initialValues.tagline ?? "");
+  const [contactEmail, setContactEmail] = useState(initialValues.contactEmail ?? "");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    submit({ name: name.trim(), description: description.trim() || null, tagline: tagline.trim() || null });
+    submit({
+      name: name.trim(),
+      description: description.trim() || null,
+      tagline: tagline.trim() || null,
+      contactEmail: contactEmail.trim() || null,
+    });
   };
 
   return (
@@ -61,6 +73,21 @@ export function GeneralForm({ initialValues, actions }: GeneralFormProps) {
           maxLength={120}
           disabled={isPending}
         />
+      </fieldset>
+
+      <fieldset className="fieldset">
+        <legend className="fieldset-legend">Contact Email</legend>
+        <input
+          type="email"
+          aria-label="Contact Email"
+          className="input input-bordered w-full bg-base-200"
+          value={contactEmail}
+          onChange={(e) => setContactEmail(e.target.value)}
+          maxLength={254}
+          disabled={isPending}
+          placeholder="help@yourcamp.org"
+        />
+        <p className="mt-1 text-base-content/60 text-xs">Shown to members who need financial assistance.</p>
       </fieldset>
 
       <fieldset className="fieldset">
