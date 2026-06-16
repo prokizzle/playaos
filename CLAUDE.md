@@ -235,6 +235,7 @@ Use **Zustand** when:
 - **`tx.execute(sql\`...\`)` mock shape:** `drizzle-orm/postgres-js` returns rows as a **plain array** indexed via `result[0]?.col` — not `{ rows: [...] }`. Push to mock queues as `[{ col: "val" }]`, default to `[]` (not `{ rows: [] }`). Three files have historically gotten this wrong, masking auto-assignment + auto-fallback bugs that only surface when production code paths actually use the returned value.
 - **Playwright:** Scoped selectors (`page.locator("nav")`, `getByRole("main")`); `{ exact: true }` when needed.
 - **Playwright project discovery:** files MUST end in `.public.spec.ts` / `.owner.spec.ts` / `.admin.spec.ts` / `.member.spec.ts` to be picked up by the matching project in `playwright.config.ts`. Files without one of these suffixes are silently ignored — no error, just zero discovered tests.
+- **`vi.resetModules()` cost:** calling it per-test (e.g. to re-import a module with a different env stub) is expensive and causes a 10 s timeout on the first test in the file. Load the module once in `beforeAll` and only call `vi.resetModules()` again when the env var genuinely differs between tests.
 
 ## Storage
 
@@ -273,6 +274,13 @@ All routes are nested under `src/app/(app)/` (the root layout group):
 - `src/app/(app)/(portal)/member/*` — camp member portal (auth required, requires profile in org)
 - `src/app/(app)/(public)/*` — public (no auth)
 - `migrations/` — SQL migration files (sequential 001-, 002-, …)
+
+## Admin Settings Layout
+
+`/admin/settings` uses a **two-pane layout** inside the admin shell — the outer admin sidebar collapses all settings pages into a single "Settings" link; entering any `/admin/settings/*` route renders `apps/portal/src/app/admin/settings/layout.tsx` which adds a grouped settings sidebar (Members / Finance / Camp / Appearance / Integrations) and a main content area.
+
+- **Add a new settings page:** create `apps/portal/src/app/admin/settings/<slug>/page.tsx` and add an entry to `apps/portal/src/app/admin/settings/settings-nav.tsx`.
+- **`/admin/settings` index** serves as the General settings landing page (no redirect).
 
 ## CMS / Content
 

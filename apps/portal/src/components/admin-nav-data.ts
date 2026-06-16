@@ -131,20 +131,6 @@ export const adminNavSections: SidebarNavSection[] = [
   {
     // Settings — separated from the rest by a top border.
     separated: true,
-    title: "Settings",
-    titleIcon: Settings,
-    items: [
-      { href: "/admin/settings/member-features", label: "Member Features" },
-      { href: "/admin/settings/fees", label: "RV Fees", requiredRoles: ["finance"] },
-      { href: "/admin/settings/givebutter-widgets", label: "Givebutter Widgets", requiredRoles: ["finance"] },
-      { href: "/admin/settings/discounts", label: "Discounts", requiredRoles: ["finance"] },
-      { href: "/admin/settings/dates", label: "Important Dates" },
-      { href: "/admin/settings/scheduling", label: "Vibe Check Scheduling", requiredRoles: ["membership"] },
-      { href: "/admin/settings/integrations", label: "Integrations" },
-      { href: "/admin/settings/branding", label: "Branding" },
-      { href: "/admin/settings/theme", label: "Theme" },
-      { href: "/admin/settings/teams", label: "Teams" },
-      { href: "/admin/settings/years", label: "Camp Years" },
-    ],
+    items: [{ href: "/admin/settings", label: "Settings", icon: Settings }],
   },
 ];
