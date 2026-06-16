@@ -3,10 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import {
+  featureKeyForPath,
+  isFeatureEnabled,
+  type MemberFeatureAccess,
+} from "@playa-os/portal-data/settings/member-features";
 import { closeMobileDrawer, SidebarNav, type SidebarNavSection } from "@playaos/ui-kit";
 import {
+  Bike,
   Calendar,
   CalendarCheck,
+  CalendarDays,
+  ClipboardList,
   CreditCard,
   DollarSign,
   FileText,
@@ -16,6 +24,7 @@ import {
   Link as LinkIcon,
   ListChecks,
   Package,
+  Receipt,
   Settings,
   Store,
   User,
@@ -42,6 +51,7 @@ const navSections: SidebarNavSection[] = [
       { href: "/member/meetings", label: "Meetings", icon: CalendarCheck },
       { href: "/member/commitments", label: "Commitments", icon: ListChecks },
       { href: "/member/documents", label: "Documents", icon: FileText },
+      { href: "/member/important-dates", label: "Important Dates", icon: CalendarDays },
     ],
   },
   {
@@ -49,15 +59,18 @@ const navSections: SidebarNavSection[] = [
     items: [
       { href: "/member/payments", label: "Payments", icon: CreditCard },
       { href: "/member/pay-dues", label: "Pay Dues", icon: DollarSign },
+      { href: "/member/pay-rv-fees", label: "Pay RV Fees", icon: Receipt },
     ],
   },
   {
     title: "Resources",
     items: [
       { href: "/member/packing", label: "Packing List", icon: Package },
+      { href: "/member/checklist", label: "Checklist", icon: ClipboardList },
       { href: "/member/referrals", label: "Referrals", icon: LinkIcon },
       { href: "/member/directory", label: "Directory", icon: Users },
       { href: "/member/playa", label: "Playa Resources", icon: Flame },
+      { href: "/member/bikes", label: "Bikes", icon: Bike },
       ...(marketplaceUrl ? [{ href: marketplaceUrl, label: "Marketplace", icon: Store, external: true }] : []),
     ],
   },
@@ -68,12 +81,30 @@ const navSections: SidebarNavSection[] = [
   },
 ];
 
-export function MemberNav() {
+/**
+ * Hide nav items for features an admin disabled. Items map to a feature key by
+ * route (external links — only Marketplace — map via the "marketplace" key).
+ * Items with no feature key (Dashboard, Profile, Settings) always render. Empty
+ * sections are dropped so no orphan headings remain.
+ */
+function visibleSections(access: MemberFeatureAccess): SidebarNavSection[] {
+  return navSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => {
+        const key = item.external ? "marketplace" : featureKeyForPath(item.href);
+        return key ? isFeatureEnabled(access, key) : true;
+      }),
+    }))
+    .filter((section) => section.items.length > 0);
+}
+
+export function MemberNav({ access = {} }: { access?: MemberFeatureAccess }) {
   const pathname = usePathname();
 
   return (
     <SidebarNav
-      sections={navSections}
+      sections={visibleSections(access)}
       currentPath={pathname}
       linkComponent={Link}
       onNavigate={closeMobileDrawer}

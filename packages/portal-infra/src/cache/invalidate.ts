@@ -139,6 +139,11 @@ export const invalidate = {
     revalidatePath("/admin/settings/auth");
     revalidatePath("/login");
   },
+  settingsMemberFeatures: () => {
+    revalidatePath("/admin/settings/member-features");
+    // Refresh the whole member segment so the nav + route guards pick up the change.
+    revalidatePath("/member", "layout");
+  },
   settingsBranding: () => {
     revalidatePath("/admin/settings/branding");
     revalidatePath("/");

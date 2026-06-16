@@ -319,6 +319,13 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(4);
     });
 
+    it("settingsMemberFeatures invalidates member-features admin page and member layout", () => {
+      invalidate.settingsMemberFeatures();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/member-features");
+      expect(revalidatePath).toHaveBeenCalledWith("/member", "layout");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+
     it("settingsAuth invalidates auth settings and login", () => {
       invalidate.settingsAuth();
       expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/auth");
