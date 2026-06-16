@@ -87,6 +87,15 @@ export function SupabaseAuthForm({
     };
   }, [beforeCompleteRedirect, completePath, router, supabase]);
 
+  // Surface a failed server-side SSO exchange: /sso-callback redirects back here
+  // with ?auth_error=sso when it couldn't complete the sign-in.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("auth_error") === "sso") {
+      setError("Sign-in could not be completed. Please try signing in again.");
+    }
+  }, []);
+
   async function submitSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
