@@ -75,6 +75,7 @@ export * from "./attendance";
 export * from "./camp-year-status";
 export * from "./custom-fields";
 export * from "./dues";
+export * from "./dues-perks";
 export * from "./emails";
 export * from "./givebutter-widgets";
 export * from "./important-dates";

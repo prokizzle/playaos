@@ -4562,6 +4562,7 @@ export const organizations = pgTable(
     heroUrl: text("hero_url"),
     tagline: text(),
     description: text(),
+    contactEmail: text("contact_email"),
     stripeCustomerId: text("stripe_customer_id"),
     stripeSubscriptionId: text("stripe_subscription_id"),
     crowdedOrgId: text("crowded_org_id"),

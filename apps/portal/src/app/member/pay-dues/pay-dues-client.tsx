@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useMemo } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { getDuesTierKey, resolveWidgetId, type WidgetConfig } from "@playa-os/portal-data/contracts";
+import type { WidgetConfig } from "@playa-os/portal-data/contracts";
 
 import { type CommitmentDef, CommitmentsForm } from "@/components/commitments/commitments-form";
 import { DuesTierSelector } from "@/components/payments/dues-tier-selector";
@@ -13,6 +13,8 @@ import { RichText } from "@/components/richtext-html";
 import type { DuesTier, DuesTierInfo } from "@/lib/content";
 
 import { saveDuesTier } from "./actions";
+import { selectDuesWidgetId } from "./select-dues-widget-id";
+import { useDuesTierSelection } from "./use-dues-tier-selection";
 
 interface PayDuesClientProps {
   initialTier: DuesTier | null;
@@ -44,38 +46,12 @@ export function PayDuesClient({
   completePaymentTitle = "Complete Payment",
 }: PayDuesClientProps) {
   const router = useRouter();
-  const [selectedTier, setSelectedTier] = useState<DuesTier | null>(initialTier);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  // Re-sync local selection to the server's truth after router.refresh()
-  // (e.g. when CommitmentsForm save changes which tier is `effectiveSelectedTier`).
-  // Guarded by !isPending so an in-flight optimistic update isn't clobbered.
-  useEffect(() => {
-    if (!isPending) setSelectedTier(initialTier);
-  }, [initialTier, isPending]);
-  // F5: track in-flight commitments save so the tier picker is locked while
-  // the member is saving commitments (and vice-versa via `disabled` below).
-  const [commitmentsSaving, setCommitmentsSaving] = useState(false);
-  const pickerDisabled = isPending || commitmentsSaving;
+  const { selectedTier, handleSelect, saveError, pickerDisabled, handleCommitmentsSavingChange } = useDuesTierSelection(
+    initialTier,
+    saveDuesTier,
+  );
 
-  const widgetId = useMemo(() => {
-    const tierKey = getDuesTierKey(selectedTier);
-    return resolveWidgetId(widgets, "dues", tierKey);
-  }, [selectedTier, widgets]);
-
-  const handleSelect = (tier: DuesTier) => {
-    const previousTier = selectedTier;
-    // Optimistic select so the UI feels snappy; revert + surface error on save failure.
-    setSelectedTier(tier);
-    setSaveError(null);
-    startTransition(async () => {
-      const result = await saveDuesTier(tier);
-      if (result?.error) {
-        setSelectedTier(previousTier);
-        setSaveError(result.error);
-      }
-    });
-  };
+  const widgetId = useMemo(() => selectDuesWidgetId(widgets, selectedTier), [widgets, selectedTier]);
 
   return (
     <>
@@ -91,12 +67,7 @@ export function PayDuesClient({
                 initialValues={commitmentValues}
                 saveAction={saveCommitmentsAction}
                 onSaved={() => router.refresh()}
-                onSavingChange={(saving) => {
-                  setCommitmentsSaving(saving);
-                  // Clear any stale tier-save error when a commitments save starts —
-                  // otherwise the old error sits next to the new loading indicator.
-                  if (saving) setSaveError(null);
-                }}
+                onSavingChange={handleCommitmentsSavingChange}
               />
             </div>
           </div>
@@ -130,14 +101,18 @@ export function PayDuesClient({
         </div>
       </div>
 
-      {/* Payment Widget — keyed by widgetId so it only remounts when the resolved ID changes */}
-      <div className="card bg-base-100 shadow-sm">
-        <div className="card-body">
-          <h2 className="card-title">{completePaymentTitle}</h2>
-          <RichText html={nonprofitNoteHtml} className="mb-4 text-base-content/60 text-sm" />
-          <GivebutterWidget key={widgetId} widgetId={widgetId} />
+      {/* Payment Widget — keyed by widgetId so it only remounts when the resolved ID changes.
+          Only rendered when a widget is configured; the page-level zero state handles the
+          unconfigured case. */}
+      {widgetId && (
+        <div className="card bg-base-100 shadow-sm">
+          <div className="card-body">
+            <h2 className="card-title">{completePaymentTitle}</h2>
+            <RichText html={nonprofitNoteHtml} className="mb-4 text-base-content/60 text-sm" />
+            <GivebutterWidget key={widgetId} widgetId={widgetId} />
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }

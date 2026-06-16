@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { AlertTriangle, Calendar, Clock, Database, Key, Palette, Shield, Users } from "lucide-react";
+import { AlertTriangle, Calendar, Clock, Database, Gift, Key, Palette, Shield, Users } from "lucide-react";
 
 /**
  * Advanced Settings Page - Super Admin Only
@@ -103,6 +103,23 @@ export default async function AdvancedSettingsPage() {
             <p className="mb-4 text-base-content/60 text-sm">Turn reminder emails on or off without changing code.</p>
             <Link href="/admin/settings/cron" className="text-primary text-sm hover:underline">
               Configure Cron &rarr;
+            </Link>
+          </div>
+        </div>
+
+        {/* What Dues Cover */}
+        <div className="card bg-base-100 shadow">
+          <div className="card-body">
+            <h2 className="card-title flex items-center gap-2">
+              <Gift className="h-5 w-5" />
+              Dues Page
+            </h2>
+            <p className="text-base-content/60 text-sm">What members see on the Pay Camp Dues page.</p>
+            <p className="mb-4 text-base-content/60 text-sm">
+              Edit the dues-cover perks and choose which sections appear.
+            </p>
+            <Link href="/admin/settings/dues-perks" className="text-primary text-sm hover:underline">
+              Edit dues page &rarr;
             </Link>
           </div>
         </div>

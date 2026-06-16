@@ -36,6 +36,7 @@ export interface GeneralInput {
   name: string;
   description: string | null;
   tagline: string | null;
+  contactEmail: string | null;
 }
 
 export interface BrandingInput {
@@ -99,6 +100,10 @@ export async function updateGeneral(orgId: string, input: GeneralInput): Promise
   if (!gate.ok) return gate.result;
   const name = z.string().min(2).max(80).safeParse(input.name);
   if (!name.success) return { success: false, error: firstIssue(name.error) };
+  // Empty string clears the contact email back to null (the DB column is nullable).
+  const emailParsed = z.union([z.literal(""), z.email()]).safeParse(input.contactEmail ?? "");
+  if (!emailParsed.success) return { success: false, error: "Contact email must be a valid email address." };
+  const contactEmail = emailParsed.data === "" ? null : emailParsed.data;
   // Partial update: only the identity fields this section owns. updateOrgSettings leaves
   // image/color columns untouched, so a concurrent branding upload can't be clobbered.
   return toResult(
@@ -106,6 +111,7 @@ export async function updateGeneral(orgId: string, input: GeneralInput): Promise
       name: name.data,
       description: input.description,
       tagline: input.tagline,
+      contactEmail,
     }),
     orgId,
   );
