@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   addBreadcrumb: vi.fn(),
   captureException: vi.fn(),
+  captureMessage: vi.fn(),
   createBrowserSupabaseClient: vi.fn(),
   exchangeCodeForSession: vi.fn(),
   getSession: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock("@/lib/supabase/browser", () => ({
 vi.mock("@sentry/nextjs", () => ({
   addBreadcrumb: mocks.addBreadcrumb,
   captureException: mocks.captureException,
+  captureMessage: mocks.captureMessage,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -97,10 +99,11 @@ describe("SupabaseSsoCallback", () => {
 
     // The single-use code is dead: strip ?code= so a reload can't re-exchange it.
     expect(new URL(window.location.href).searchParams.has("code")).toBe(false);
-    // Expected user/env error — warn, don't capture as an exception.
+    // Expected user/env error — report at warning level, not as an exception.
     expect(mocks.captureException).not.toHaveBeenCalled();
-    expect(mocks.addBreadcrumb).toHaveBeenCalledWith(
-      expect.objectContaining({ level: "warning", message: expect.stringContaining("flow state") }),
+    expect(mocks.captureMessage).toHaveBeenCalledWith(
+      expect.stringContaining("terminal"),
+      expect.objectContaining({ level: "warning" }),
     );
     expect(mocks.replace).not.toHaveBeenCalled();
     expect(container.textContent).toContain("Sign-in failed");
@@ -109,6 +112,31 @@ describe("SupabaseSsoCallback", () => {
     expect(container.querySelector("a")?.getAttribute("href")).toBe(
       "/login?return_to=%2Fmember&state=state-1&code_challenge=challenge&mode=login&client_id=pk_test",
     );
+  });
+
+  it("treats a missing PKCE verifier as terminal (strips code, warns, no capture)", async () => {
+    // Client-side AuthPKCECodeVerifierMissingError — the verifier cookie is gone,
+    // so the exchange can never succeed on retry. Should be handled like a
+    // flow-state error, not captured as an unexpected exception (PLAYAOS-AUTH-3).
+    const error = Object.assign(new Error("PKCE code verifier not found in storage."), {
+      name: "AuthPKCECodeVerifierMissingError",
+    });
+    mocks.exchangeCodeForSession.mockResolvedValue({ error });
+
+    await act(async () => {
+      root.render(<SupabaseSsoCallback completePath="/login/complete" />);
+    });
+
+    expect(new URL(window.location.href).searchParams.has("code")).toBe(false);
+    expect(mocks.captureException).not.toHaveBeenCalled();
+    expect(mocks.captureMessage).toHaveBeenCalledWith(
+      expect.stringContaining("terminal"),
+      expect.objectContaining({
+        level: "warning",
+        extra: expect.objectContaining({ hasVerifierCookie: expect.any(Boolean) }),
+      }),
+    );
+    expect(container.textContent).toContain("Your sign-in link is no longer valid");
   });
 
   it("shows the terminal error without exchanging when the URL has no code", async () => {
