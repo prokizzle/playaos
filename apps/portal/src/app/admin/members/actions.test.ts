@@ -5,6 +5,10 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
+vi.mock("./import-actions", () => ({
+  sendInviteToMember: vi.fn().mockResolvedValue({ success: true }),
+}));
+
 // Mock Sentry
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
@@ -194,6 +198,7 @@ import {
   updateProfileRole,
   updateProfileStatus,
 } from "./actions";
+import { sendInviteToMember } from "./import-actions";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -614,6 +619,9 @@ describe("inviteUser", () => {
     fd.set("phone", overrides.phone ?? "555-1234");
     fd.set("role", overrides.role ?? "member");
     fd.set("status", overrides.status ?? "active");
+    if (overrides.attending) {
+      fd.set("attending", overrides.attending);
+    }
     if (overrides.send_invite === "on") {
       fd.set("send_invite", "on");
     }
@@ -692,6 +700,61 @@ describe("inviteUser", () => {
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Free plan allows 10 members");
     expect(mockCreateUser).not.toHaveBeenCalled();
+  });
+
+  it("upserts attendanceResponse when attending field is set", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("u-att-1"));
+    mockProfileInsert();
+    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2025);
+
+    const result = await inviteUser(makeFormData({ attending: "attending" }));
+
+    expect(result.success).toBe(true);
+    expect(upsertCampYear).toHaveBeenCalledWith(expect.any(String), 2025, expect.any(String), {
+      attendanceResponse: "attending",
+    });
+  });
+
+  it("skips upsertCampYear when attending field is empty", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("u-att-2"));
+    mockProfileInsert();
+
+    await inviteUser(makeFormData());
+
+    expect(upsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("returns success even when upsertCampYear throws (member already created)", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("u-att-3"));
+    mockProfileInsert();
+    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2025);
+    vi.mocked(upsertCampYear).mockRejectedValueOnce(new Error("DB error"));
+
+    const result = await inviteUser(makeFormData({ attending: "not_attending" }));
+
+    expect(result.success).toBe(true);
+  });
+
+  it("sends invite email when send_invite is checked", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("u-inv-1"));
+    mockProfileInsert();
+
+    const fd = makeFormData();
+    fd.set("send_invite", "on");
+    const result = await inviteUser(fd);
+
+    expect(result.success).toBe(true);
+    expect(sendInviteToMember).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips invite email when send_invite is not checked", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("u-inv-2"));
+    mockProfileInsert();
+
+    const result = await inviteUser(makeFormData());
+
+    expect(result.success).toBe(true);
+    expect(sendInviteToMember).not.toHaveBeenCalled();
   });
 });
 
