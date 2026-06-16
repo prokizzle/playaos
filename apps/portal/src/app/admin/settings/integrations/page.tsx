@@ -9,8 +9,6 @@ import { Card } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
-import { setupContactSync, triggerContactSync } from "@/app/admin/email/actions";
-
 import {
   createAndSaveCampCalendar,
   getCampCalendarConfig,
@@ -19,7 +17,6 @@ import {
 } from "./camp-calendar-actions";
 import { CampCalendarPanel } from "./camp-calendar-panel";
 import { GoogleServicesPanel } from "./google-services-panel";
-import { ResendContactSyncPanel } from "./resend-contact-sync-panel";
 
 export const metadata: Metadata = {
   title: "Integrations | Admin Settings",
@@ -71,7 +68,7 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
 
       <div>
         <h1 className="font-bold text-2xl text-base-content">Integrations</h1>
-        <p className="mt-1 text-base-content/70">Manage Google services and Resend contact sync.</p>
+        <p className="mt-1 text-base-content/70">Manage Google service integrations.</p>
       </div>
 
       <Card title="Google Services">
@@ -93,14 +90,6 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
           />
         </Card>
       )}
-
-      <Card title="Resend (email broadcasts)">
-        <p className="mb-4 text-base-content/70 text-sm">
-          One-time setup creates contact properties and segments in Resend. Sync pushes member data so you can send
-          segment-based broadcasts (e.g. Unpaid Dues, Admins). Requires super_admin.
-        </p>
-        <ResendContactSyncPanel actions={{ setupContactSync, triggerContactSync }} />
-      </Card>
 
       <div className="space-x-6 border-base-300 border-t pt-6">
         <Link href="/admin/settings/scheduling" className="text-primary text-sm hover:underline">
