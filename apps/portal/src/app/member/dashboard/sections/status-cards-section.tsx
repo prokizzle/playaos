@@ -1,32 +1,25 @@
 import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
-import {
-  documentSignatures,
-  documents,
-  importantDates,
-  memberDuesStatus,
-  shiftSignups,
-  shifts,
-  shiftTypes,
-} from "@playa-os/db/schema";
+import { importantDates, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { logError } from "@playa-os/portal-infra/errors/logger";
 import { StatCard } from "@playaos/ui-kit";
-import { and, asc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, eq, gte } from "drizzle-orm";
 import { Calendar, CalendarCheck, DollarSign, FileText } from "lucide-react";
 
-export async function StatusCardsSection() {
-  try {
+import { withSectionBoundary } from "../lib/with-section-boundary";
+import { resolveActiveYear } from "../queries/active-year";
+import { fetchRequiredAndSignedDocs } from "../queries/documents";
+import { hasPaidBaseDues } from "../queries/dues";
+import { mapPendingDocuments } from "../selectors/pending-documents";
+
+export function StatusCardsSection() {
+  return withSectionBoundary("dashboard.member.statusCards", async () => {
     const { profileId, orgId } = await requireOrgContext();
     const today = new Date().toISOString().split("T")[0];
+    const { year } = await resolveActiveYear(orgId);
 
-    const activeYear = await getActiveYear(orgId);
-    const year = activeYear?.year ?? new Date().getFullYear();
-
-    const [shiftsData, importantDatesData, duesStatusRow, allRequiredDocs, signedDocs] = await Promise.all([
+    const [shiftsData, importantDatesData, hasPaid, { required, signed }] = await Promise.all([
       db
         .select({
           shiftDate: shifts.shiftDate,
@@ -55,36 +48,13 @@ export async function StatusCardsSection() {
         orderBy: [asc(importantDates.date)],
         limit: 5,
       }),
-      db
-        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-        .from(memberDuesStatus)
-        .where(
-          and(
-            eq(memberDuesStatus.userId, profileId),
-            eq(memberDuesStatus.orgId, orgId),
-            eq(memberDuesStatus.year, year),
-          ),
-        )
-        .limit(1)
-        .then((rows) => rows[0] ?? null),
-      db.query.documents.findMany({
-        where: and(
-          inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
-          eq(documents.isActive, true),
-          eq(documents.orgId, orgId),
-          eq(documents.year, year),
-        ),
-        columns: { id: true },
-      }),
-      db.query.documentSignatures.findMany({
-        where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
-        columns: { documentId: true },
-      }),
+      hasPaidBaseDues(profileId, orgId, year),
+      fetchRequiredAndSignedDocs(profileId, orgId, year),
     ]);
 
     const upcomingShiftCount = shiftsData.length;
-
-    const hasPaid = duesStatusRow?.hasPaidBaseDues === true;
+    const { signedCount, totalDocs, pendingDocuments } = mapPendingDocuments(required, signed);
+    const pendingDocs = pendingDocuments.length;
 
     const nextDate = importantDatesData?.[0] ?? null;
     const dateStr = nextDate
@@ -95,11 +65,6 @@ export async function StatusCardsSection() {
         })
       : "None";
     const dateTitle = nextDate?.title ?? "";
-
-    const totalDocs = allRequiredDocs.length;
-    const signedDocIds = new Set(signedDocs.map((s) => s.documentId));
-    const signedCount = allRequiredDocs.filter((d) => signedDocIds.has(d.id)).length;
-    const pendingDocs = totalDocs - signedCount;
 
     return (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -112,13 +77,10 @@ export async function StatusCardsSection() {
             variant={hasPaid ? "success" : "warning"}
           />
         </Link>
-
         <Link href="/member/shifts">
           <StatCard icon={Calendar} label="Shifts" value={String(upcomingShiftCount)} sub="upcoming" />
         </Link>
-
         <StatCard icon={CalendarCheck} label="Next Up" value={dateStr} sub={dateTitle} />
-
         <Link href="/member/documents">
           <StatCard
             icon={FileText}
@@ -130,13 +92,5 @@ export async function StatusCardsSection() {
         </Link>
       </div>
     );
-  } catch (error) {
-    if (error instanceof Error && error.constructor.name === "AuthError") throw error;
-    logError(error, { action: "dashboard.member.statusCards" });
-    return (
-      <div className="rounded-lg border border-error/20 bg-error/5 p-4 text-error text-sm">
-        Unable to load dashboard data. Please refresh the page.
-      </div>
-    );
-  }
+  });
 }
