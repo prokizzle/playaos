@@ -1,24 +1,132 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requirePlatformUser, requireOrgAccess, changeAdminRole, removeAdmin } = vi.hoisted(() => ({
-  requirePlatformUser: vi.fn(),
-  requireOrgAccess: vi.fn(),
-  changeAdminRole: vi.fn(),
-  removeAdmin: vi.fn(),
-}));
+const {
+  requirePlatformUser,
+  requireOrgAccess,
+  changeAdminRole,
+  removeAdmin,
+  inviteAuthAppUser,
+  txState,
+  tx,
+  dbMock,
+  dbCalls,
+} = vi.hoisted(() => {
+  const txState: { existing: Record<string, unknown> | undefined; updates: unknown[]; inserts: unknown[] } = {
+    existing: undefined,
+    updates: [],
+    inserts: [],
+  };
+  const selectChain = {
+    from: () => selectChain,
+    where: () => selectChain,
+    limit: async () => (txState.existing ? [txState.existing] : []),
+  };
+  const tx = {
+    select: () => selectChain,
+    update: () => ({ set: (vals: unknown) => ({ where: async () => void txState.updates.push(vals) }) }),
+    insert: () => ({ values: async (vals: unknown) => void txState.inserts.push(vals) }),
+    delete: () => ({ where: async () => undefined }),
+  };
+  const dbCalls: string[] = [];
+  const dbMock = {
+    update: () => ({ set: () => ({ where: async () => void dbCalls.push("update") }) }),
+    delete: () => ({ where: async () => void dbCalls.push("delete") }),
+  };
+  return {
+    requirePlatformUser: vi.fn(),
+    requireOrgAccess: vi.fn(),
+    changeAdminRole: vi.fn(),
+    removeAdmin: vi.fn(),
+    inviteAuthAppUser: vi.fn(),
+    txState,
+    tx,
+    dbMock,
+    dbCalls,
+  };
+});
 
 vi.mock("@/lib/platform-auth", () => ({ requirePlatformUser, requireOrgAccess }));
-vi.mock("@/lib/auth-app-client", () => ({ inviteAuthAppUser: vi.fn() }));
+vi.mock("@/lib/auth-app-client", () => ({ inviteAuthAppUser }));
 vi.mock("./data", () => ({ changeAdminRole, removeAdmin }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@playa-os/db", () => ({
+  db: dbMock,
+  profiles: { id: "id", email: "email", orgId: "orgId", status: "status", supabaseUserId: "supabaseUserId" },
+  runWithCapGate: async (_org: string, _limits: unknown, cb: (t: typeof tx) => Promise<void>) => cb(tx),
+  // Mirror @playa-os/db: only approved/active consume a cap (and count as a live membership).
+  statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
+  statusCountsAgainstAdminCap: (s: string) => s === "approved" || s === "active",
+}));
 
-import { changeAdminRoleAction, removeAdminAction } from "./actions";
+import { changeAdminRoleAction, inviteAdminAction, removeAdminAction } from "./actions";
 
 const ORG = "00000000-0000-4000-8000-000000000001";
+const INVITE = { email: "new@test.com", firstName: "New", lastName: "Admin", role: "admin" as const };
 
 beforeEach(() => {
   vi.clearAllMocks();
   requirePlatformUser.mockResolvedValue({ id: "caller-supa", email: "sa@test.com", firstName: "S", lastName: "A" });
+  requireOrgAccess.mockResolvedValue({ id: ORG });
+  inviteAuthAppUser.mockResolvedValue({ userId: "supa-new" });
+  txState.existing = undefined;
+  txState.updates = [];
+  txState.inserts = [];
+  dbCalls.length = 0;
+});
+
+describe("inviteAdminAction", () => {
+  it("inserts a fresh invite_sent profile when no profile exists for the email", async () => {
+    const result = await inviteAdminAction(ORG, INVITE);
+    expect(result).toEqual({ success: true });
+    expect(txState.inserts).toHaveLength(1);
+    expect(txState.updates).toHaveLength(0);
+    expect(txState.inserts[0]).toMatchObject({ email: INVITE.email, role: "admin", status: "invite_sent", orgId: ORG });
+  });
+
+  it("reuses a pending applicant profile in place instead of throwing a conflict", async () => {
+    txState.existing = { id: "existing-id", status: "pending", supabaseUserId: null };
+    const result = await inviteAdminAction(ORG, { ...INVITE, role: "super_admin" });
+    expect(result).toEqual({ success: true });
+    // Converted in place — updated, not inserted.
+    expect(txState.inserts).toHaveLength(0);
+    expect(txState.updates).toHaveLength(1);
+    expect(txState.updates[0]).toMatchObject({ role: "super_admin", status: "invite_sent", supabaseUserId: null });
+  });
+
+  it("still rejects when an active profile already exists in the org", async () => {
+    txState.existing = { id: "existing-id", status: "active", supabaseUserId: "supa-existing" };
+    const result = await inviteAdminAction(ORG, INVITE);
+    expect(result).toEqual({ success: false, error: "A user with this email already exists in this organization" });
+    expect(txState.inserts).toHaveLength(0);
+    expect(txState.updates).toHaveLength(0);
+  });
+
+  it("restores (never deletes) a reused profile when Supabase provisioning fails", async () => {
+    txState.existing = {
+      id: "existing-id",
+      status: "pending",
+      role: "applicant",
+      firstName: "Nick",
+      lastName: "P",
+      supabaseUserId: null,
+    };
+    inviteAuthAppUser.mockRejectedValue(new Error("Auth app user invite failed (502)"));
+    const result = await inviteAdminAction(ORG, INVITE);
+    expect(result).toEqual({ success: false, error: "Auth app user invite failed (502)" });
+    // Rollback must RESTORE the pre-existing applicant row, not delete it.
+    expect(dbCalls).toContain("update");
+    expect(dbCalls).not.toContain("delete");
+  });
+
+  it("deletes a freshly-inserted profile when Supabase provisioning fails", async () => {
+    txState.existing = undefined;
+    inviteAuthAppUser.mockRejectedValue(new Error("boom"));
+    const result = await inviteAdminAction(ORG, INVITE);
+    expect(result).toEqual({ success: false, error: "boom" });
+    // No pre-existing row to protect — deleting the row we just inserted is correct.
+    expect(dbCalls).toContain("delete");
+    expect(dbCalls).not.toContain("update");
+  });
 });
 
 describe("changeAdminRoleAction", () => {
