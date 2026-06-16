@@ -24,7 +24,7 @@ describe("createBrowserSupabaseClient", () => {
     createBrowserSupabaseClient();
 
     expect(createBrowserClient).toHaveBeenCalledWith("https://playa-os.supabase.co", "publishable-key", {
-      cookieOptions: { path: "/", sameSite: "lax", domain: ".playaos.app" },
+      cookieOptions: { path: "/", sameSite: "lax", domain: ".playaos.app", secure: true },
       auth: { detectSessionInUrl: false },
     });
   });
