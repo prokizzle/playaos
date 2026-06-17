@@ -166,59 +166,56 @@ export function PackingList({ categories, items }: PackingListProps) {
                 </form>
               )}
 
-              {/* Items Table */}
-              <div className="overflow-x-auto">
-                <table className="table-sm table">
-                  <thead>
-                    <tr>
-                      <th>Item</th>
-                      <th>Notes</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {category.items.map((item) => (
-                      <tr key={item.id} className={item.status === "packed" ? "opacity-60" : ""}>
-                        <td>
-                          <div className="flex items-center gap-2">
-                            {item.status === "packed" && <Check className="h-4 w-4 text-success" />}
-                            <span className={item.status === "packed" ? "line-through" : ""}>{item.name}</span>
-                            {item.isCustom && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="xs"
-                                className="text-error"
-                                onClick={() => handleDeleteCustomItem(item.id)}
-                                aria-label="Delete custom item"
-                                title="Delete custom item"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                        <td className="max-w-[200px] truncate text-base-content/70 text-xs">{item.notes || "-"}</td>
-                        <td>
-                          <div className="flex flex-wrap gap-1">
-                            {STATUS_OPTIONS.map((opt) => (
-                              <Button
-                                key={opt.value}
-                                type="button"
-                                variant={item.status === opt.value ? opt.variant : "ghost"}
-                                size="xs"
-                                onClick={() => handleStatusChange(item.id, opt.value, item.isCustom)}
-                                disabled={pendingItems.has(item.id)}
-                              >
-                                {opt.label}
-                              </Button>
-                            ))}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              {/* Items as card rows */}
+              <div className="divide-y divide-base-200">
+                {category.items.map((item) => (
+                  <div key={item.id} className={`py-3 first:pt-1 ${item.status === "packed" ? "opacity-60" : ""}`}>
+                    {/* Name row */}
+                    <div className="flex min-w-0 items-center gap-2">
+                      {item.status === "packed" && <Check className="h-4 w-4 shrink-0 text-success" />}
+                      <span
+                        className={`min-w-0 flex-1 break-words font-medium text-sm leading-snug ${item.status === "packed" ? "line-through" : ""}`}
+                      >
+                        {item.name}
+                      </span>
+                      {item.isCustom && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="shrink-0 text-error"
+                          onClick={() => handleDeleteCustomItem(item.id)}
+                          aria-label="Delete custom item"
+                          title="Delete custom item"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      )}
+                    </div>
+
+                    {/* Notes */}
+                    {item.notes && (
+                      <p className="mt-1 line-clamp-2 text-base-content/60 text-xs leading-relaxed">{item.notes}</p>
+                    )}
+
+                    {/* Status buttons — full row width */}
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {STATUS_OPTIONS.map((opt) => (
+                        <Button
+                          key={opt.value}
+                          type="button"
+                          variant={item.status === opt.value ? opt.variant : "ghost"}
+                          size="xs"
+                          aria-pressed={item.status === opt.value}
+                          onClick={() => handleStatusChange(item.id, opt.value, item.isCustom)}
+                          disabled={pendingItems.has(item.id)}
+                        >
+                          {opt.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
