@@ -1,4 +1,4 @@
-import { logError } from "@playa-os/portal-infra/errors/logger";
+import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import type { Block } from "@playaos/ui-kit";
 
 /**
@@ -55,16 +55,25 @@ export async function loadPageBlocks(pageId: string): Promise<ReadonlyArray<Bloc
       },
     });
     if (!res.ok) {
-      logError(new Error(`Failed to fetch '${pageId}': HTTP ${res.status}. Using fallback content.`), {
+      // Handled degradation, not an exception: the caller falls back to static
+      // block content, so log a warning (Axiom only) instead of capturing a
+      // Sentry exception that would page on a non-incident (PLA-768).
+      logWarning(`Failed to fetch '${pageId}': HTTP ${res.status} — using fallback content.`, {
         action: "page-blocks",
-        extra: { pageId, status: res.status },
+        extra: { pageId, status: res.status, fallback: true },
       });
       return null;
     }
     const rows = (await res.json()) as ReadonlyArray<{ blocks: ReadonlyArray<Block> }>;
     return rows[0]?.blocks ?? null;
   } catch (err) {
-    logError(err, { action: "page-blocks", extra: { pageId, fallback: true } });
+    // Network/DNS failure (e.g. a dead Supabase host on a stale build-time env)
+    // is recoverable here — the caller renders fallback blocks. Warn instead of
+    // capturing a Sentry exception (PLA-768).
+    logWarning(`Failed to fetch page blocks for '${pageId}' — using fallback content.`, {
+      action: "page-blocks",
+      extra: { pageId, fallback: true, error: err instanceof Error ? err.message : String(err) },
+    });
     return null;
   }
 }
