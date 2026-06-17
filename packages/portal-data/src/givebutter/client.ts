@@ -7,7 +7,14 @@
 import type { z } from "zod";
 
 import { buildGivebutterHeaders, buildGivebutterUrl, GIVEBUTTER_MAX_RETRIES, getRetryDelayMs } from "./request-options";
-import { campaignsSchema, itemsSchema, transactionResponseSchema, transactionsSchema } from "./response-schemas";
+import {
+  campaignsSchema,
+  itemsSchema,
+  transactionResponseSchema,
+  transactionsSchema,
+  webhookResponseSchema,
+  webhooksSchema,
+} from "./response-schemas";
 
 export class GivebutterApiError extends Error {
   constructor(
@@ -72,6 +79,39 @@ export class GivebutterClient {
     // Givebutter wraps a single resource in `{ data: ... }` (same as the list
     // endpoints), so parse the envelope and return the inner transaction.
     const res = await this.request(`/transactions/${id}`, transactionResponseSchema);
+    return res.data;
+  }
+
+  /**
+   * List webhook subscriptions. Requests a large page so a realistic account
+   * (a camp has ~1 webhook) returns all of them at once; the url-match idempotency
+   * in provisionGivebutterWebhook assumes this single page (PLA-766).
+   */
+  async listWebhooks() {
+    return this.request("/webhooks?per_page=100", webhooksSchema);
+  }
+
+  /** Fetch a single webhook by id — used to re-read `signature` when create omits it. */
+  async getWebhook(id: string) {
+    const res = await this.request(`/webhooks/${id}`, webhookResponseSchema);
+    return res.data;
+  }
+
+  /** Provision a new webhook subscription; the response `signature` is the signing secret. */
+  async createWebhook(params: { url: string; events: string[] }) {
+    const res = await this.request("/webhooks", webhookResponseSchema, {
+      method: "POST",
+      body: JSON.stringify({ url: params.url, events: params.events }),
+    });
+    return res.data;
+  }
+
+  /** Update an existing webhook's url/events (Givebutter requires at least one event). */
+  async updateWebhook(id: string, params: { url: string; events: string[] }) {
+    const res = await this.request(`/webhooks/${id}`, webhookResponseSchema, {
+      method: "PUT",
+      body: JSON.stringify({ url: params.url, events: params.events }),
+    });
     return res.data;
   }
 }

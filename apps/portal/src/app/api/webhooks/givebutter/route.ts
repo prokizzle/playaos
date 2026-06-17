@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { givebutterIntegrations, organizations } from "@playa-os/db/schema";
-import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
+import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { verifyGivebutterSignature } from "@playa-os/portal-infra/webhooks/givebutter";
 import { and, eq } from "drizzle-orm";
 
@@ -32,43 +32,24 @@ export async function POST(request: NextRequest) {
       })
     : null;
 
-  let orgId: string;
-  let secret: string;
+  // The per-org provisioned signing secret is authoritative (PLA-766) — there is
+  // no global env fallback. An org with no active, provisioned integration cannot
+  // be verified and is rejected.
+  const orgId = org?.id;
+  const secret = integration?.webhookSecret;
 
-  if (org && integration) {
-    orgId = org.id;
-    secret = integration.webhookSecret || process.env.GIVEBUTTER_WEBHOOK_SECRET || "";
-    if (!integration.webhookSecret && secret) {
-      logWarning("Givebutter: active integration row has no webhook secret; using legacy env fallback", {
-        action: "webhook:givebutter",
-        extra: { host, orgId },
-      });
-    }
-  } else {
-    const envSecret = process.env.GIVEBUTTER_WEBHOOK_SECRET;
-    if (!envSecret) {
-      logError("Givebutter: no integration row and GIVEBUTTER_WEBHOOK_SECRET not configured", {
-        action: "webhook:givebutter",
-        extra: { host },
-      });
-      return new Response(JSON.stringify({ error: "Server misconfigured" }), { status: 500 });
-    }
-    orgId = org?.id ?? "default";
-    secret = envSecret;
-  }
-
-  if (!secret) {
-    logError("Givebutter: resolved integration has an empty webhook secret", {
+  if (!orgId || !secret) {
+    logWarning("Givebutter webhook rejected: no active integration with a webhook secret", {
       action: "webhook:givebutter",
-      extra: { host, orgId },
+      extra: { host, reason: "no_integration" },
     });
-    return new Response(JSON.stringify({ error: "Server misconfigured" }), { status: 500 });
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
 
   if (!verifyGivebutterSignature(rawPayload, signature, secret)) {
     logWarning("Givebutter webhook signature verification failed", {
       action: "webhook:givebutter",
-      extra: { host, orgId },
+      extra: { host, orgId, reason: "bad_signature" },
     });
     return new Response(JSON.stringify({ error: "Invalid signature" }), { status: 401 });
   }

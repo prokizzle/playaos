@@ -20,10 +20,11 @@ function makeActions() {
 }
 
 describe("GivebutterPanel", () => {
-  it("renders the webhook URL and disables submit until both fields are filled", () => {
+  it("renders the webhook URL and disables submit until the api key is filled", () => {
     render(<GivebutterPanel actions={makeActions()} initial={baseInitial} />);
     expect(screen.getByText(baseInitial.webhookUrl)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /connect givebutter/i })).toBeDisabled();
+    expect(screen.queryByLabelText(/webhook signing secret/i)).not.toBeInTheDocument();
   });
 
   it("masks credentials when connected (shows last4 + secret set, never raw)", () => {
@@ -37,12 +38,11 @@ describe("GivebutterPanel", () => {
     expect(screen.getByText(/webhook secret set/i)).toBeInTheDocument();
   });
 
-  it("calls save with the entered credentials", async () => {
+  it("calls save with just the entered api key", async () => {
     const actions = makeActions();
     render(<GivebutterPanel actions={actions} initial={baseInitial} />);
     fireEvent.change(screen.getByLabelText(/givebutter api key/i), { target: { value: "k-1" } });
-    fireEvent.change(screen.getByLabelText(/webhook signing secret/i), { target: { value: "s-1" } });
     fireEvent.click(screen.getByRole("button", { name: /connect givebutter/i }));
-    await waitFor(() => expect(actions.save).toHaveBeenCalledWith({ apiKey: "k-1", webhookSecret: "s-1" }));
+    await waitFor(() => expect(actions.save).toHaveBeenCalledWith({ apiKey: "k-1" }));
   });
 });

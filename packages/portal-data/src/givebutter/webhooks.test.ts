@@ -1,0 +1,131 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const clientMethods = vi.hoisted(() => ({
+  getWebhook: vi.fn(),
+  listWebhooks: vi.fn(),
+  createWebhook: vi.fn(),
+  updateWebhook: vi.fn(),
+}));
+
+vi.mock("./client", () => {
+  class GivebutterApiError extends Error {
+    statusCode: number;
+    constructor(message: string, statusCode: number) {
+      super(message);
+      this.name = "GivebutterApiError";
+      this.statusCode = statusCode;
+    }
+  }
+  return {
+    GivebutterApiError,
+    GivebutterClient: vi.fn(function GivebutterClient() {
+      return clientMethods;
+    }),
+  };
+});
+
+import { GivebutterApiError } from "./client";
+import { GIVEBUTTER_WEBHOOK_EVENTS, provisionGivebutterWebhook } from "./webhooks";
+
+const URL = "https://brc.playaos.app/api/webhooks/givebutter";
+
+describe("provisionGivebutterWebhook", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("creates a new webhook when none exists and no id is stored", async () => {
+    clientMethods.listWebhooks.mockResolvedValue({ data: [] });
+    clientMethods.createWebhook.mockResolvedValue({ id: "wh-new", url: URL, signature: "whsec_new" });
+
+    await expect(provisionGivebutterWebhook({ apiKey: "gb-key", webhookUrl: URL })).resolves.toEqual({
+      webhookId: "wh-new",
+      signingSecret: "whsec_new",
+    });
+
+    expect(clientMethods.createWebhook).toHaveBeenCalledWith({ url: URL, events: GIVEBUTTER_WEBHOOK_EVENTS });
+    expect(clientMethods.updateWebhook).not.toHaveBeenCalled();
+    expect(clientMethods.getWebhook).not.toHaveBeenCalled();
+  });
+
+  it("reuses and updates the stored webhook id without listing or creating", async () => {
+    clientMethods.getWebhook.mockResolvedValue({ id: "wh-stored", url: URL, signature: "whsec_old" });
+    clientMethods.updateWebhook.mockResolvedValue({ id: "wh-stored", url: URL, signature: "whsec_old" });
+
+    await expect(
+      provisionGivebutterWebhook({ apiKey: "gb-key", webhookUrl: URL, existingWebhookId: "wh-stored" }),
+    ).resolves.toEqual({ webhookId: "wh-stored", signingSecret: "whsec_old" });
+
+    expect(clientMethods.getWebhook).toHaveBeenCalledWith("wh-stored");
+    expect(clientMethods.updateWebhook).toHaveBeenCalledWith("wh-stored", {
+      url: URL,
+      events: GIVEBUTTER_WEBHOOK_EVENTS,
+    });
+    expect(clientMethods.listWebhooks).not.toHaveBeenCalled();
+    expect(clientMethods.createWebhook).not.toHaveBeenCalled();
+  });
+
+  it("falls back to url-matching when the stored id 404s, then updates the match (no duplicate)", async () => {
+    clientMethods.getWebhook.mockRejectedValue(new GivebutterApiError("not found", 404));
+    clientMethods.listWebhooks.mockResolvedValue({ data: [{ id: "wh-found", url: URL, signature: "whsec_found" }] });
+    clientMethods.updateWebhook.mockResolvedValue({ id: "wh-found", url: URL, signature: "whsec_found" });
+
+    await expect(
+      provisionGivebutterWebhook({ apiKey: "gb-key", webhookUrl: URL, existingWebhookId: "wh-gone" }),
+    ).resolves.toEqual({ webhookId: "wh-found", signingSecret: "whsec_found" });
+
+    expect(clientMethods.updateWebhook).toHaveBeenCalledWith("wh-found", {
+      url: URL,
+      events: GIVEBUTTER_WEBHOOK_EVENTS,
+    });
+    expect(clientMethods.createWebhook).not.toHaveBeenCalled();
+  });
+
+  it("matches an existing webhook by url on first connect instead of creating a duplicate", async () => {
+    clientMethods.listWebhooks.mockResolvedValue({ data: [{ id: "wh-existing", url: URL, signature: "whsec_x" }] });
+    clientMethods.updateWebhook.mockResolvedValue({ id: "wh-existing", url: URL, signature: "whsec_x" });
+
+    await expect(provisionGivebutterWebhook({ apiKey: "gb-key", webhookUrl: URL })).resolves.toEqual({
+      webhookId: "wh-existing",
+      signingSecret: "whsec_x",
+    });
+
+    expect(clientMethods.updateWebhook).toHaveBeenCalledWith("wh-existing", {
+      url: URL,
+      events: GIVEBUTTER_WEBHOOK_EVENTS,
+    });
+    expect(clientMethods.createWebhook).not.toHaveBeenCalled();
+  });
+
+  it("re-reads the webhook to obtain the signing secret when create omits it", async () => {
+    clientMethods.listWebhooks.mockResolvedValue({ data: [] });
+    clientMethods.createWebhook.mockResolvedValue({ id: "wh-new", url: URL, signature: null });
+    clientMethods.getWebhook.mockResolvedValue({ id: "wh-new", url: URL, signature: "whsec_refetched" });
+
+    await expect(provisionGivebutterWebhook({ apiKey: "gb-key", webhookUrl: URL })).resolves.toEqual({
+      webhookId: "wh-new",
+      signingSecret: "whsec_refetched",
+    });
+
+    expect(clientMethods.getWebhook).toHaveBeenCalledWith("wh-new");
+  });
+
+  it("throws when no signing secret can be obtained", async () => {
+    clientMethods.listWebhooks.mockResolvedValue({ data: [] });
+    clientMethods.createWebhook.mockResolvedValue({ id: "wh-new", url: URL, signature: null });
+    clientMethods.getWebhook.mockResolvedValue({ id: "wh-new", url: URL, signature: null });
+
+    await expect(provisionGivebutterWebhook({ apiKey: "gb-key", webhookUrl: URL })).rejects.toThrow(
+      /did not return a signing secret/,
+    );
+  });
+
+  it("uses caller-supplied events when provided", async () => {
+    clientMethods.listWebhooks.mockResolvedValue({ data: [] });
+    clientMethods.createWebhook.mockResolvedValue({ id: "wh-new", url: URL, signature: "whsec_new" });
+
+    await provisionGivebutterWebhook({ apiKey: "gb-key", webhookUrl: URL, events: ["plan.created"] });
+
+    expect(clientMethods.createWebhook).toHaveBeenCalledWith({ url: URL, events: ["plan.created"] });
+  });
+});
