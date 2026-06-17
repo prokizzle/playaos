@@ -27,9 +27,16 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 const mockHasAdminRole = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+const mockGetActiveYear = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ year: new Date().getFullYear(), status: "active" }),
+);
 
 vi.mock("@playa-os/portal-auth/roles", () => ({
   hasAdminRole: mockHasAdminRole,
+}));
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: mockGetActiveYear,
 }));
 
 // Drizzle mock helpers
@@ -105,7 +112,14 @@ import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
-import { createFeeTier, deleteFeeTier, setFeeTierActive, updateFeeTier, updateTierEligibilityRules } from "./actions";
+import {
+  createFeeTier,
+  createRvFeeTier,
+  deleteFeeTier,
+  setFeeTierActive,
+  updateFeeTier,
+  updateTierEligibilityRules,
+} from "./actions";
 
 const FINANCE_ERROR_MESSAGE = "Finance role required.";
 
@@ -224,6 +238,135 @@ describe("createFeeTier", () => {
     expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: FINANCE_ERROR_MESSAGE }), {
       action: "createFeeTier",
     });
+  });
+
+  it("rejects slugs that start with rv_ and does not insert", async () => {
+    const formData = new FormData();
+    formData.set("name", "rv_30amp");
+    formData.set("display_name", "30-Amp RV");
+    formData.set("amount", "200");
+
+    await createFeeTier(formData);
+
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.settingsFees).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("rv_") }), {
+      action: "createFeeTier",
+    });
+  });
+
+  it("rejects amounts that parseFloat accepts but Number() rejects (e.g. '10abc')", async () => {
+    const formData = new FormData();
+    formData.set("name", "standard");
+    formData.set("display_name", "Standard");
+    formData.set("amount", "10abc");
+
+    await createFeeTier(formData);
+
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("valid non-negative amount") }),
+      { action: "createFeeTier" },
+    );
+  });
+});
+
+describe("createRvFeeTier", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(hasAdminRole).mockResolvedValue(true);
+    mockInsertValues.mockReturnValue(undefined);
+    mockGetActiveYear.mockResolvedValue({ year: new Date().getFullYear(), status: "active" });
+  });
+
+  it("inserts an RV tier with rv_ prefix and invalidates cache", async () => {
+    const formData = new FormData();
+    formData.set("name", "30amp");
+    formData.set("display_name", "30-Amp RV Hookup");
+    formData.set("amount", "200");
+
+    await createRvFeeTier(formData);
+
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "rv_30amp",
+        displayName: "30-Amp RV Hookup",
+        amount: "200",
+        year: new Date().getFullYear(),
+      }),
+    );
+    expect(invalidate.settingsFees).toHaveBeenCalled();
+    expect(invalidate.memberPayDues).toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("strips the rv_ prefix from the input name to avoid double-prefixing", async () => {
+    const formData = new FormData();
+    formData.set("name", "rv_50amp");
+    formData.set("display_name", "50-Amp RV Hookup");
+    formData.set("amount", "300");
+
+    await createRvFeeTier(formData);
+
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ name: "rv_50amp" }));
+  });
+
+  it("rejects when suffix is empty (bare rv_ input) and does not insert", async () => {
+    const formData = new FormData();
+    formData.set("name", "rv_");
+    formData.set("display_name", "RV");
+    formData.set("amount", "100");
+
+    await createRvFeeTier(formData);
+
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalled();
+  });
+
+  it("rejects negative amounts and does not insert", async () => {
+    const formData = new FormData();
+    formData.set("name", "30amp");
+    formData.set("display_name", "30-Amp RV");
+    formData.set("amount", "-50");
+
+    await createRvFeeTier(formData);
+
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalled();
+  });
+
+  it("refuses when caller lacks finance role and does not insert", async () => {
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    const formData = new FormData();
+    formData.set("name", "30amp");
+    formData.set("display_name", "30-Amp RV");
+    formData.set("amount", "200");
+
+    await createRvFeeTier(formData);
+
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.settingsFees).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: FINANCE_ERROR_MESSAGE }), {
+      action: "createRvFeeTier",
+    });
+  });
+
+  it("rejects when no active camp year is configured and does not insert", async () => {
+    mockGetActiveYear.mockResolvedValueOnce(undefined);
+
+    const formData = new FormData();
+    formData.set("name", "30amp");
+    formData.set("display_name", "30-Amp RV");
+    formData.set("amount", "200");
+
+    await createRvFeeTier(formData);
+
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("No active camp year") }),
+      { action: "createRvFeeTier" },
+    );
   });
 });
 

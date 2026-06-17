@@ -18,10 +18,8 @@ import {
 } from "@playa-os/portal-data/services/eligibility";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, notLike } from "drizzle-orm";
 import { z } from "zod";
-
-import { RV_TIER_NAMES } from "@/lib/dues-tiers";
 
 const selectTierSchema = z.object({
   tier: z.string().min(1),
@@ -70,8 +68,8 @@ export async function POST(request: NextRequest) {
           eq(feeTiers.orgId, orgId),
           eq(feeTiers.year, currentYear),
           eq(feeTiers.isActive, true),
-          // RV tier names are add-on fees, not member-selectable dues tiers.
-          notInArray(feeTiers.name, RV_TIER_NAMES),
+          // RV tiers (rv_* slugs) are add-on fees, not member-selectable dues tiers.
+          notLike(feeTiers.name, "rv\\_%"),
         ),
       )
       .limit(1);

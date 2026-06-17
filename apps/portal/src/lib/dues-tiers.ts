@@ -11,9 +11,6 @@ import { and, asc, eq } from "drizzle-orm";
 
 import type { DuesTierInfo } from "@/lib/content";
 
-/** Tier slugs that are RV add-on fees, not member-selectable dues tiers. */
-export const RV_TIER_NAMES: string[] = ["rv_30amp", "rv_50amp"];
-
 /**
  * Fetches active dues tiers for a year from fee_tiers (excludes RV add-on tiers).
  * Returns an empty array when the camp has no dues tiers configured — no
@@ -29,7 +26,7 @@ export async function getDuesTiers(year: number, orgId?: string): Promise<DuesTi
   });
 
   return rows
-    .filter((r) => !RV_TIER_NAMES.includes(r.name))
+    .filter((r) => !r.name.startsWith("rv_"))
     .map((r) => ({
       id: r.name,
       name: r.displayName ?? r.name,
