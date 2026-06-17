@@ -10,6 +10,7 @@ const {
   tx,
   dbMock,
   dbCalls,
+  dbSets,
 } = vi.hoisted(() => {
   const txState: { existing: Record<string, unknown> | undefined; updates: unknown[]; inserts: unknown[] } = {
     existing: undefined,
@@ -28,8 +29,16 @@ const {
     delete: () => ({ where: async () => undefined }),
   };
   const dbCalls: string[] = [];
+  const dbSets: unknown[] = [];
   const dbMock = {
-    update: () => ({ set: () => ({ where: async () => void dbCalls.push("update") }) }),
+    update: () => ({
+      set: (vals: unknown) => ({
+        where: async () => {
+          dbCalls.push("update");
+          dbSets.push(vals);
+        },
+      }),
+    }),
     delete: () => ({ where: async () => void dbCalls.push("delete") }),
   };
   return {
@@ -42,6 +51,7 @@ const {
     tx,
     dbMock,
     dbCalls,
+    dbSets,
   };
 });
 
@@ -67,11 +77,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   requirePlatformUser.mockResolvedValue({ id: "caller-supa", email: "sa@test.com", firstName: "S", lastName: "A" });
   requireOrgAccess.mockResolvedValue({ id: ORG });
-  inviteAuthAppUser.mockResolvedValue({ userId: "supa-new" });
+  inviteAuthAppUser.mockResolvedValue({ userId: "supa-new", existed: false });
   txState.existing = undefined;
   txState.updates = [];
   txState.inserts = [];
   dbCalls.length = 0;
+  dbSets.length = 0;
 });
 
 describe("inviteAdminAction", () => {
@@ -99,6 +110,25 @@ describe("inviteAdminAction", () => {
     expect(result).toEqual({ success: false, error: "A user with this email already exists in this organization" });
     expect(txState.inserts).toHaveLength(0);
     expect(txState.updates).toHaveLength(0);
+  });
+
+  it("links the Supabase user without activating when the account is brand new (set-password step pending)", async () => {
+    inviteAuthAppUser.mockResolvedValue({ userId: "supa-new", existed: false });
+    const result = await inviteAdminAction(ORG, INVITE);
+    expect(result).toEqual({ success: true });
+    // New account: keep invite_sent — accept-invite activates it after the password is set.
+    expect(dbSets).toHaveLength(1);
+    expect(dbSets[0]).toEqual({ supabaseUserId: "supa-new" });
+  });
+
+  it("activates immediately when the invitee already had a login (PLA-774: magic link, no password step)", async () => {
+    inviteAuthAppUser.mockResolvedValue({ userId: "supa-existing", existed: true });
+    const result = await inviteAdminAction(ORG, INVITE);
+    expect(result).toEqual({ success: true });
+    // Existing account is only linked + magic-linked, so accept-invite never fires;
+    // activate here or the profile is stuck in invite_sent forever.
+    expect(dbSets).toHaveLength(1);
+    expect(dbSets[0]).toEqual({ supabaseUserId: "supa-existing", status: "active" });
   });
 
   it("restores (never deletes) a reused profile when Supabase provisioning fails", async () => {
