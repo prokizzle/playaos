@@ -8,7 +8,14 @@ import { tierEligibilityRules as tierEligibilityRulesSchema } from "@playa-os/po
 import { Button } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 
-import { createFeeTier, deleteFeeTier, setFeeTierActive, updateFeeTier, updateTierEligibilityRules } from "./actions";
+import {
+  createFeeTier,
+  createRvFeeTier,
+  deleteFeeTier,
+  setFeeTierActive,
+  updateFeeTier,
+  updateTierEligibilityRules,
+} from "./actions";
 import { RuleBuilder } from "./rule-builder";
 export default async function AdminFeesPage() {
   const hasFinance = await hasAdminRole("finance");
@@ -53,7 +60,8 @@ export default async function AdminFeesPage() {
       .orderBy(asc(addOns.displayName)),
   ]);
 
-  const duesTiers = feeTierRows.filter((t) => t.name !== "rv_30amp" && t.name !== "rv_50amp");
+  const duesTiers = feeTierRows.filter((t) => !t.name.startsWith("rv_"));
+  const rvTiers = feeTierRows.filter((t) => t.name.startsWith("rv_"));
   const commitmentDefs = commitmentRows.map((c) => ({
     id: c.id,
     name: c.name,
@@ -288,6 +296,155 @@ export default async function AdminFeesPage() {
             </fieldset>
             <Button variant="primary" size="sm" type="submit">
               Add tier
+            </Button>
+          </form>
+        </div>
+      </div>
+
+      <div className="divider" />
+
+      <h2 className="font-bold text-2xl">RV Dues</h2>
+      <p className="text-base-content/60">
+        Configure RV hookup fees for {year}. Each tier corresponds to an amperage type (e.g. 30-amp, 50-amp).
+      </p>
+
+      {rvTiers.length === 0 && (
+        <div className="rounded-lg border border-base-300 bg-base-100 p-6 text-center text-base-content/70">
+          No RV tiers yet — add one below.
+        </div>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-3">
+        {rvTiers.map((tier) => (
+          <div
+            key={tier.id}
+            className={`card shadow ${tier.isActive ? "bg-base-100" : "border border-base-300 border-dashed bg-base-200"}`}
+          >
+            <div className="card-body">
+              <div className="flex items-start justify-between gap-2">
+                <h2 className="card-title">{tier.displayName}</h2>
+                {!tier.isActive && <span className="badge badge-ghost badge-sm">Inactive</span>}
+              </div>
+              <p className="text-base-content/60 text-sm">Slug: {tier.name}</p>
+              <form
+                action={async (fd: FormData) => {
+                  "use server";
+                  await updateFeeTier.bind(null, tier.id)(fd);
+                }}
+                className="space-y-4"
+              >
+                {/* Preserve existing guideline/description — updateFeeTier writes all four fields */}
+                <input type="hidden" name="guideline" value={tier.guideline ?? ""} />
+                <input type="hidden" name="description" value={tier.description ?? ""} />
+                <fieldset className="fieldset">
+                  <label className="fieldset-legend" htmlFor={`rv_display_name_${tier.id}`}>
+                    Display Name
+                  </label>
+                  <input
+                    id={`rv_display_name_${tier.id}`}
+                    name="display_name"
+                    defaultValue={tier.displayName}
+                    className="input input-bordered w-full bg-base-200"
+                  />
+                </fieldset>
+                <fieldset className="fieldset">
+                  <label className="fieldset-legend" htmlFor={`rv_amount_${tier.id}`}>
+                    Amount ($)
+                  </label>
+                  <input
+                    id={`rv_amount_${tier.id}`}
+                    name="amount"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    defaultValue={tier.amount}
+                    className="input input-bordered w-full bg-base-200"
+                  />
+                </fieldset>
+                <Button variant="primary" size="sm" type="submit">
+                  Save
+                </Button>
+              </form>
+              <div className="mt-4 flex items-center gap-2 border-base-300 border-t pt-3">
+                <form
+                  action={async () => {
+                    "use server";
+                    await setFeeTierActive(tier.id, !tier.isActive);
+                  }}
+                >
+                  <Button variant="ghost" size="sm" type="submit">
+                    {tier.isActive ? "Deactivate" : "Activate"}
+                  </Button>
+                </form>
+                <form
+                  action={async () => {
+                    "use server";
+                    await deleteFeeTier(tier.id);
+                  }}
+                >
+                  <Button variant="error" size="sm" type="submit" aria-label={`Delete ${tier.displayName}`}>
+                    Delete
+                  </Button>
+                </form>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="card bg-base-100 shadow">
+        <div className="card-body">
+          <h2 className="card-title">Add RV tier</h2>
+          <form
+            action={async (fd: FormData) => {
+              "use server";
+              await createRvFeeTier(fd);
+            }}
+            className="space-y-4"
+          >
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="new_rv_tier_name">
+                Amperage type (e.g. 30amp)
+              </label>
+              <div className="flex items-center gap-2">
+                <span className="text-base-content/50 text-sm">rv_</span>
+                <input
+                  id="new_rv_tier_name"
+                  name="name"
+                  placeholder="30amp"
+                  className="input input-bordered flex-1 bg-base-200"
+                  required
+                />
+              </div>
+            </fieldset>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="new_rv_tier_display_name">
+                Display Name
+              </label>
+              <input
+                id="new_rv_tier_display_name"
+                name="display_name"
+                placeholder="e.g. 30-Amp RV Hookup"
+                className="input input-bordered w-full bg-base-200"
+                required
+              />
+            </fieldset>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="new_rv_tier_amount">
+                Amount ($)
+              </label>
+              <input
+                id="new_rv_tier_amount"
+                name="amount"
+                type="number"
+                step="0.01"
+                min="0"
+                className="input input-bordered w-full bg-base-200"
+                required
+              />
+            </fieldset>
+            <Button variant="primary" size="sm" type="submit">
+              Add RV tier
             </Button>
           </form>
         </div>

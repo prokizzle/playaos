@@ -20,10 +20,9 @@ import {
 } from "@playa-os/portal-data/services/eligibility";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, notLike } from "drizzle-orm";
 
 import type { DuesTier } from "@/lib/content";
-import { RV_TIER_NAMES } from "@/lib/dues-tiers";
 
 export async function saveDuesTier(tier: DuesTier) {
   const { orgId, userId } = await requireOrgContext();
@@ -55,8 +54,8 @@ export async function saveDuesTier(tier: DuesTier) {
           eq(feeTiers.orgId, orgId),
           eq(feeTiers.year, currentYear),
           eq(feeTiers.isActive, true),
-          // RV tier names are add-on fees, not member-selectable dues tiers.
-          notInArray(feeTiers.name, RV_TIER_NAMES),
+          // RV tiers (rv_* slugs) are add-on fees, not member-selectable dues tiers.
+          notLike(feeTiers.name, "rv\\_%"),
         ),
       )
       .limit(1);

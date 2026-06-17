@@ -47,7 +47,7 @@ const settingsNavSections: SidebarNavSection[] = [
   {
     title: "Finance",
     items: [
-      { href: "/admin/settings/fees", label: "RV Fees", icon: CreditCard, requiredRoles: ["finance"] },
+      { href: "/admin/settings/fees", label: "Dues Tiers", icon: CreditCard, requiredRoles: ["finance"] },
       { href: "/admin/settings/discounts", label: "Discounts", icon: Tag, requiredRoles: ["finance"] },
       { href: "/admin/settings/dues-perks", label: "Dues Perks", icon: Award, requiredRoles: ["finance"] },
       {
