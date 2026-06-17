@@ -34,17 +34,6 @@ export async function getGivebutterStatus(orgId: string): Promise<GivebutterStat
   };
 }
 
-/** Connect/replace credentials. Empty secret defeats signature verification → reject upstream. */
-export async function saveGivebutter(orgId: string, apiKey: string, webhookSecret: string): Promise<void> {
-  await db
-    .insert(givebutterIntegrations)
-    .values({ orgId, apiKey, webhookSecret, isActive: true })
-    .onConflictDoUpdate({
-      target: givebutterIntegrations.orgId,
-      set: { apiKey, webhookSecret, isActive: true, updatedAt: new Date().toISOString() },
-    });
-}
-
 export async function setGivebutterActive(orgId: string, isActive: boolean): Promise<void> {
   await db
     .update(givebutterIntegrations)

@@ -79,16 +79,6 @@ describe("processGivebutterReplayMessage", () => {
     expect(replay?.init?.body).toBe(JSON.stringify(PAYLOAD));
   });
 
-  it("falls back to the env secret when the org has no active integration row", async () => {
-    ENV.GIVEBUTTER_WEBHOOK_SECRET = "whsec_env_fallback";
-    const { calls } = stubFetch({ integrationRows: [], orgRows: [{ slug: SLUG }] });
-    await processGivebutterReplayMessage({ webhookLogId: LOG, orgId: ORG });
-
-    const headers = replayCall(calls)?.init?.headers as Record<string, string>;
-    expect(headers.signature).toBe("whsec_env_fallback");
-    expect(headers["x-org-host"]).toBe(`${SLUG}.playaos.app`);
-  });
-
   it("throws and never posts when the log belongs to another org (cross-tenant)", async () => {
     const { calls } = stubFetch({ logRows: [{ payload: PAYLOAD, event_type: "x", org_id: "99999999-9999-4999-8999-999999999999" }] });
     await expect(processGivebutterReplayMessage({ webhookLogId: LOG, orgId: ORG })).rejects.toThrow(/belongs to org/);

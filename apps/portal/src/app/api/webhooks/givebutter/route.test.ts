@@ -24,8 +24,6 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logWarning: vi.fn(),
 }));
 
-import { logError } from "@playa-os/portal-infra/errors/logger";
-
 import { POST } from "./route";
 
 function makeRequest(): NextRequest {
@@ -42,19 +40,41 @@ function makeRequest(): NextRequest {
 describe("POST /api/webhooks/givebutter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.GIVEBUTTER_WEBHOOK_SECRET = "legacy-secret";
     mockOrgFindFirst.mockResolvedValue({ id: "org-1" });
     mockIntegrationFindFirst.mockResolvedValue({ webhookSecret: "org-secret" });
     mockVerifyGivebutterSignature.mockReturnValue(true);
   });
 
-  it("falls back to the legacy env secret when the active integration row has no webhook secret", async () => {
-    mockIntegrationFindFirst.mockResolvedValueOnce({ webhookSecret: "" });
-
+  it("verifies against the per-org webhook secret and accepts a valid signature", async () => {
     const res = await POST(makeRequest());
 
     expect(res.status).toBe(200);
-    expect(mockVerifyGivebutterSignature).toHaveBeenCalledWith(expect.any(String), "test-signature", "legacy-secret");
-    expect(logError).not.toHaveBeenCalled();
+    expect(mockVerifyGivebutterSignature).toHaveBeenCalledWith(expect.any(String), "test-signature", "org-secret");
+  });
+
+  it("rejects with 401 when the org has no active integration (no env fallback)", async () => {
+    mockIntegrationFindFirst.mockResolvedValueOnce(null);
+
+    const res = await POST(makeRequest());
+
+    expect(res.status).toBe(401);
+    expect(mockVerifyGivebutterSignature).not.toHaveBeenCalled();
+  });
+
+  it("rejects with 401 when the org cannot be resolved from the host", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(null);
+
+    const res = await POST(makeRequest());
+
+    expect(res.status).toBe(401);
+    expect(mockVerifyGivebutterSignature).not.toHaveBeenCalled();
+  });
+
+  it("rejects with 401 on a signature mismatch", async () => {
+    mockVerifyGivebutterSignature.mockReturnValueOnce(false);
+
+    const res = await POST(makeRequest());
+
+    expect(res.status).toBe(401);
   });
 });

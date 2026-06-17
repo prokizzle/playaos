@@ -4,6 +4,7 @@ import { db } from "@playa-os/db/client";
 import { feeTiers, givebutterIntegrations, givebutterTierMappings, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { profileHasExplicitAdminRole } from "@playa-os/portal-auth/roles";
+import { connectGivebutterIntegration } from "@playa-os/portal-data/givebutter/connect";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -26,18 +27,12 @@ export async function saveApiKey(formData: FormData): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireFinanceContext();
-      const apiKey = (formData.get("apiKey") as string) ?? "";
-      const webhookSecret = (formData.get("webhookSecret") as string) ?? "";
-      if (!apiKey.trim()) throw new ValidationError("API key is required");
-      if (!webhookSecret.trim()) throw new ValidationError("Webhook secret is required");
+      const apiKey = ((formData.get("apiKey") as string) ?? "").trim();
+      if (!apiKey) throw new ValidationError("API key is required");
 
-      await db
-        .insert(givebutterIntegrations)
-        .values({ orgId, apiKey: apiKey.trim(), webhookSecret: webhookSecret.trim() })
-        .onConflictDoUpdate({
-          target: [givebutterIntegrations.orgId],
-          set: { apiKey: apiKey.trim(), webhookSecret: webhookSecret.trim() },
-        });
+      // Provision the webhook via the Givebutter API and store the returned
+      // signing secret — the admin no longer pastes a webhook secret (PLA-766).
+      await connectGivebutterIntegration({ orgId, apiKey });
       invalidate.settingsGivebutter();
     },
     { action: "saveApiKey" },
