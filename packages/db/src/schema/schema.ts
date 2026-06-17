@@ -1492,7 +1492,6 @@ export const checklistItems = pgTable(
     categoryId: uuid("category_id").notNull(),
     name: text().notNull(),
     notes: text(),
-    priority: text().default("nice"),
     firstTimerOnly: boolean("first_timer_only").default(false),
     sortOrder: integer("sort_order").default(0),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
@@ -1517,10 +1516,6 @@ export const checklistItems = pgTable(
       to: ["authenticated"],
       using: sql`(org_id = current_org_id())`,
     }),
-    check(
-      "checklist_items_priority_check",
-      sql`priority = ANY (ARRAY['must'::text, 'nice'::text, 'optional'::text, 'na'::text])`,
-    ),
   ],
 );
 
@@ -2972,7 +2967,6 @@ export const memberCustomPackingItems = pgTable(
     userId: uuid("user_id").notNull(),
     categoryId: uuid("category_id").notNull(),
     name: text().notNull(),
-    priority: text().default("nice"),
     status: text().default("need").notNull(),
     notes: text(),
     year: integer().notNull(),
@@ -3010,12 +3004,8 @@ export const memberCustomPackingItems = pgTable(
       using: sql`(org_id = current_org_id())`,
     }),
     check(
-      "member_custom_packing_items_priority_check",
-      sql`priority = ANY (ARRAY['must'::text, 'nice'::text, 'optional'::text, 'na'::text])`,
-    ),
-    check(
       "member_custom_packing_items_status_check",
-      sql`status = ANY (ARRAY['review'::text, 'camp_has'::text, 'have'::text, 'need'::text, 'packed'::text])`,
+      sql`status = ANY (ARRAY['have'::text, 'need'::text, 'nope'::text, 'packed'::text])`,
     ),
   ],
 );
@@ -3026,7 +3016,7 @@ export const memberPackingItems = pgTable(
     id: uuid().defaultRandom().primaryKey().notNull(),
     userId: uuid("user_id").notNull(),
     itemId: uuid("item_id").notNull(),
-    status: text().default("review").notNull(),
+    status: text().default("need").notNull(),
     memberNotes: text("member_notes"),
     year: integer().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
@@ -3064,7 +3054,7 @@ export const memberPackingItems = pgTable(
     }),
     check(
       "member_packing_items_status_check",
-      sql`status = ANY (ARRAY['review'::text, 'camp_has'::text, 'have'::text, 'need'::text, 'packed'::text])`,
+      sql`status = ANY (ARRAY['have'::text, 'need'::text, 'nope'::text, 'packed'::text])`,
     ),
   ],
 );
@@ -3370,7 +3360,6 @@ export const packingListItems = pgTable(
     id: uuid().defaultRandom().primaryKey().notNull(),
     categoryId: uuid("category_id").notNull(),
     name: text().notNull(),
-    priority: text().default("nice"),
     notes: text(),
     sortOrder: integer("sort_order").default(0),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
@@ -3395,10 +3384,6 @@ export const packingListItems = pgTable(
       to: ["authenticated"],
       using: sql`(org_id = current_org_id())`,
     }),
-    check(
-      "packing_list_items_priority_check",
-      sql`priority = ANY (ARRAY['must'::text, 'nice'::text, 'optional'::text, 'na'::text])`,
-    ),
   ],
 );
 

@@ -17,7 +17,6 @@ interface Item {
   id: string;
   category_id: string;
   name: string;
-  priority: string | null;
   notes: string | null;
   sort_order: number;
   usage_count: number;
@@ -27,13 +26,6 @@ interface PackingListAdminProps {
   categories: Category[];
   items: Item[];
 }
-
-const PRIORITY_OPTIONS = [
-  { value: "must", label: "Must Have" },
-  { value: "nice", label: "Nice to Have" },
-  { value: "optional", label: "Optional" },
-  { value: "na", label: "N/A" },
-];
 
 export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
   const [isPending, startTransition] = useTransition();
@@ -128,7 +120,7 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
   return (
     <div className="space-y-6">
       {/* Stats */}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{categories.length}</div>
@@ -139,12 +131,6 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{items.length}</div>
             <div className="text-base-content/60 text-sm">Items</div>
-          </div>
-        </div>
-        <div className="card bg-base-100 shadow">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl">{items.filter((i) => i.priority === "must").length}</div>
-            <div className="text-base-content/60 text-sm">Must-Have Items</div>
           </div>
         </div>
         <div className="card bg-base-100 shadow">
@@ -264,7 +250,7 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
             {showItemForm === category.id && (
               <form action={handleCreateItem} className="mt-4 rounded border bg-base-200 p-4">
                 <input type="hidden" name="categoryId" value={category.id} />
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                   <input
                     type="text"
                     name="name"
@@ -272,13 +258,6 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                     required
                     className="input input-bordered input-sm bg-base-200 md:col-span-2"
                   />
-                  <select name="priority" defaultValue="nice" className="select select-bordered select-sm bg-base-200">
-                    {PRIORITY_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
                   <input
                     type="number"
                     name="sortOrder"
@@ -313,7 +292,6 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                   <thead>
                     <tr>
                       <th>Item</th>
-                      <th>Priority</th>
                       <th>Notes</th>
                       <th>Usage</th>
                       <th>Actions</th>
@@ -323,11 +301,11 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                     {category.items.map((item) =>
                       editingItem?.id === item.id ? (
                         <tr key={item.id}>
-                          <td colSpan={5}>
+                          <td colSpan={4}>
                             <form action={handleUpdateItem} className="space-y-2">
                               <input type="hidden" name="id" value={item.id} />
                               <input type="hidden" name="categoryId" value={category.id} />
-                              <div className="grid grid-cols-1 gap-2 md:grid-cols-4">
+                              <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
                                 <input
                                   type="text"
                                   name="name"
@@ -335,17 +313,6 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                                   required
                                   className="input input-bordered input-sm bg-base-200 md:col-span-2"
                                 />
-                                <select
-                                  name="priority"
-                                  defaultValue={item.priority || "nice"}
-                                  className="select select-bordered select-sm bg-base-200"
-                                >
-                                  {PRIORITY_OPTIONS.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                      {opt.label}
-                                    </option>
-                                  ))}
-                                </select>
                                 <input
                                   type="number"
                                   name="sortOrder"
@@ -374,21 +341,6 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                       ) : (
                         <tr key={item.id}>
                           <td className="font-medium">{item.name}</td>
-                          <td>
-                            {(() => {
-                              // Normalize null priority to "nice" for badge rendering so
-                              // we never render an empty badge.
-                              const priority = item.priority ?? "nice";
-                              const badgeClass =
-                                priority === "must"
-                                  ? "badge-error"
-                                  : priority === "nice"
-                                    ? "badge-warning"
-                                    : "badge-ghost";
-                              const label = PRIORITY_OPTIONS.find((o) => o.value === priority)?.label ?? priority;
-                              return <span className={`badge badge-sm ${badgeClass}`}>{label}</span>;
-                            })()}
-                          </td>
                           <td className="max-w-[200px] truncate text-base-content/70 text-xs">{item.notes || "-"}</td>
                           <td>
                             <span className="badge badge-ghost badge-sm">{item.usage_count}</span>

@@ -2,13 +2,14 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { memberCustomPackingItems, memberPackingItems } from "@playa-os/db/schema";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 const updateStatusSchema = z.object({
-  status: z.enum(["review", "camp_has", "have", "need", "packed"]),
+  status: z.enum(["have", "need", "nope", "packed"]),
   isCustom: z.boolean().default(false),
 });
 
@@ -33,8 +34,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
 
     const { status, isCustom } = validated.data;
-    const year = new Date().getFullYear();
     const orgId = user.orgId;
+    const year = await getActiveCampYear(orgId);
 
     if (isCustom) {
       await db

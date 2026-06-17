@@ -8,17 +8,6 @@ import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
-/** Allowed values for the packing_list_items.priority CHECK constraint. */
-const PRIORITY_VALUES = ["must", "nice", "optional", "na"] as const;
-type Priority = (typeof PRIORITY_VALUES)[number];
-
-function coercePriority(raw: unknown): Priority {
-  if (typeof raw === "string" && (PRIORITY_VALUES as readonly string[]).includes(raw)) {
-    return raw as Priority;
-  }
-  return "nice";
-}
-
 async function assertCategoryBelongsToOrg(categoryId: string, orgId: string): Promise<void> {
   if (!categoryId) {
     throw new ValidationError("categoryId is required");
@@ -109,14 +98,12 @@ export async function createItem(formData: FormData) {
       await assertCategoryBelongsToOrg(categoryId, orgId);
 
       const name = formData.get("name") as string;
-      const priority = coercePriority(formData.get("priority"));
       const notes = (formData.get("notes") as string) || null;
       const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
 
       await db.insert(packingListItems).values({
         categoryId,
         name,
-        priority,
         notes,
         sortOrder,
         orgId,
@@ -138,7 +125,6 @@ export async function updateItem(formData: FormData) {
       await assertCategoryBelongsToOrg(categoryId, orgId);
 
       const name = formData.get("name") as string;
-      const priority = coercePriority(formData.get("priority"));
       const notes = (formData.get("notes") as string) || null;
       const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
 
@@ -147,7 +133,6 @@ export async function updateItem(formData: FormData) {
         .set({
           categoryId,
           name,
-          priority,
           notes,
           sortOrder,
         })
