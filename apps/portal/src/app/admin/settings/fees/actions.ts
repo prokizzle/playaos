@@ -52,21 +52,25 @@ export async function createFeeTier(formData: FormData) {
       const { orgId } = await requireFinanceContext();
 
       const name = (formData.get("name") as string)?.trim().toLowerCase().replace(/\s+/g, "_") ?? "";
-      const displayName = formData.get("display_name") as string;
-      const amount = formData.get("amount") as string;
+      const displayName = ((formData.get("display_name") as string | null) ?? "").trim();
+      const amountStr = ((formData.get("amount") as string | null) ?? "").trim();
+      const parsedAmount = Number(amountStr);
       const guideline = (formData.get("guideline") as string) || null;
       const description = (formData.get("description") as string) || null;
       const activeYear = await getActiveYear(orgId);
       const year = activeYear?.year ?? new Date().getFullYear();
 
-      if (!name || !displayName || Number.isNaN(parseFloat(amount))) {
-        throw new ValidationError("Name, display name, and a valid amount are required");
+      if (!name || !displayName || !amountStr || !Number.isFinite(parsedAmount) || parsedAmount < 0) {
+        throw new ValidationError("Name, display name, and a valid non-negative amount are required");
+      }
+      if (name.startsWith("rv_")) {
+        throw new ValidationError("Slug cannot start with 'rv_' — use the 'Add RV tier' form instead.");
       }
 
       await db.insert(feeTiers).values({
         name,
         displayName,
-        amount,
+        amount: String(parsedAmount),
         year,
         guideline,
         description,
@@ -235,6 +239,42 @@ export async function updateTierEligibilityRules(
     return { success: true };
   }
   return { success: false, error: result.error };
+}
+
+export async function createRvFeeTier(formData: FormData) {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireFinanceContext();
+
+      const rawName = (formData.get("name") as string)?.trim().toLowerCase().replace(/\s+/g, "_") ?? "";
+      const suffix = rawName.startsWith("rv_") ? rawName.slice(3) : rawName;
+      const displayName = ((formData.get("display_name") as string | null) ?? "").trim();
+      const activeYear = await getActiveYear(orgId);
+      if (!activeYear) {
+        throw new ValidationError("No active camp year configured — set one before adding RV tiers.");
+      }
+      const year = activeYear.year;
+
+      const amountStr = ((formData.get("amount") as string | null) ?? "").trim();
+      const parsedAmount = Number(amountStr);
+      if (!suffix || !displayName || !amountStr || !Number.isFinite(parsedAmount) || parsedAmount < 0) {
+        throw new ValidationError("Name, display name, and a valid non-negative amount are required");
+      }
+      const name = `rv_${suffix}`;
+
+      await db.insert(feeTiers).values({
+        name,
+        displayName,
+        amount: String(parsedAmount),
+        year,
+        orgId,
+      });
+
+      invalidate.settingsFees();
+      invalidate.memberPayDues();
+    },
+    { action: "createRvFeeTier" },
+  );
 }
 
 export async function setFeeTierActive(id: string, isActive: boolean) {

@@ -4,15 +4,6 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
-// Mock dues-tiers at the boundary so actions.ts's `import { RV_TIER_NAMES }`
-// doesn't pull the real module — which transitively loads packages/db/src/
-// schema/relations.ts via @playa-os/portal-auth/context, blowing past this
-// file's minimal sentinel mock for @playa-os/db/schema (PLA-685).
-vi.mock("@/lib/dues-tiers", () => ({
-  RV_TIER_NAMES: ["rv_30amp", "rv_50amp"],
-  getDuesTiers: vi.fn(),
-}));
-
 // Mock analytics
 vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: { DUES_TIER_SELECTED: "Dues Tier Selected" },
@@ -131,7 +122,7 @@ vi.mock("@playa-os/db/client", () => {
 vi.mock("drizzle-orm", () => ({
   and: (...args: unknown[]) => ({ __and: args }),
   eq: (a: unknown, b: unknown) => ({ __eq: [a, b] }),
-  notInArray: (col: unknown, values: unknown[]) => ({ __notInArray: [col, values] }),
+  notLike: (col: unknown, pattern: string) => ({ __notLike: [col, pattern] }),
 }));
 
 import { saveDuesTier } from "./actions";
