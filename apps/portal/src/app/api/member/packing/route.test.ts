@@ -23,6 +23,10 @@ vi.mock("@sentry/nextjs", () => ({
   addBreadcrumb: vi.fn(),
 }));
 
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: vi.fn().mockResolvedValue(2026),
+}));
+
 const mockFindManyCategories = vi.fn();
 const mockFindManyItems = vi.fn();
 const mockFindManyMemberItems = vi.fn();
@@ -67,7 +71,6 @@ const defaultItems = [
     id: "item-1",
     categoryId: "cat-1",
     name: "Tent",
-    priority: "must",
     notes: "Home for the week",
     sortOrder: 1,
   },
@@ -78,7 +81,6 @@ const customItems = [
     id: "custom-1",
     categoryId: "cat-1",
     name: "Extra blanket",
-    priority: "nice",
     status: "need",
     notes: null,
   },
@@ -142,7 +144,7 @@ describe("GET /api/member/packing", () => {
     expect(blanket.isCustom).toBe(true);
   });
 
-  it("returns review status for items without member progress", async () => {
+  it("returns need status for items without member progress", async () => {
     mockAuth();
     mockFindManyMemberItems.mockResolvedValue([]);
 
@@ -150,7 +152,23 @@ describe("GET /api/member/packing", () => {
     const body = await res.json();
 
     const tent = body.items.find((i: { name: string }) => i.name === "Tent");
-    expect(tent.status).toBe("review");
+    expect(tent.status).toBe("need");
+  });
+
+  it("maps legacy statuses (review → need, camp_has → have) for default and custom items", async () => {
+    mockAuth();
+    mockFindManyMemberItems.mockResolvedValue([{ itemId: "item-1", status: "review", memberNotes: null }]);
+    mockFindManyCustomItems.mockResolvedValue([
+      { id: "custom-1", categoryId: "cat-1", name: "Extra blanket", status: "camp_has", notes: null },
+    ]);
+
+    const res = await GET(makeGetRequest());
+    const body = await res.json();
+
+    const tent = body.items.find((i: { name: string }) => i.name === "Tent");
+    expect(tent.status).toBe("need");
+    const blanket = body.items.find((i: { name: string }) => i.name === "Extra blanket");
+    expect(blanket.status).toBe("have");
   });
 });
 
@@ -198,7 +216,7 @@ describe("GET /api/member/packing - error cases", () => {
     });
     mockFindManyCategories.mockResolvedValue([{ id: "cat-1", name: "Shelter", sortOrder: null }]);
     mockFindManyItems.mockResolvedValue([
-      { id: "item-1", categoryId: "cat-1", name: "Tent", priority: "must", notes: null, sortOrder: null },
+      { id: "item-1", categoryId: "cat-1", name: "Tent", notes: null, sortOrder: null },
     ]);
     mockFindManyMemberItems.mockResolvedValue([]);
     mockFindManyCustomItems.mockResolvedValue([]);
@@ -244,7 +262,6 @@ describe("POST /api/member/packing", () => {
       makePostRequest({
         name: "Solar charger",
         categoryId: "550e8400-e29b-41d4-a716-446655440000",
-        priority: "nice",
       }),
     );
     expect(res.status).toBe(201);

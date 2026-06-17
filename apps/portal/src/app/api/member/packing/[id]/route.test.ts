@@ -23,6 +23,10 @@ vi.mock("@sentry/nextjs", () => ({
   addBreadcrumb: vi.fn(),
 }));
 
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: vi.fn().mockResolvedValue(2026),
+}));
+
 const mockInsertChain = vi.fn();
 const mockUpdateChain = vi.fn();
 const mockDeleteChain = vi.fn();

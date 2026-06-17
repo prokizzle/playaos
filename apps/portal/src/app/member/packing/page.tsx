@@ -6,10 +6,22 @@ import {
   packingListItems,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 
 import { PackingList } from "./packing-list";
+
+/**
+ * Map legacy packing statuses to the new set during the deploy window, before
+ * migration 20260617050000 normalizes existing rows: review → need, camp_has → have.
+ * Keeps the UI from ever receiving an unknown status.
+ */
+function normalizeStatus(status: string): string {
+  if (status === "review") return "need";
+  if (status === "camp_has") return "have";
+  return status;
+}
 
 interface Category {
   id: string;
@@ -21,7 +33,6 @@ interface Item {
   id: string;
   category_id: string;
   name: string;
-  priority: string | null;
   notes: string | null;
   sort_order: number;
 }
@@ -29,7 +40,7 @@ interface Item {
 export default async function MemberPackingPage() {
   const { profileId, orgId } = await requireOrgContext();
 
-  const year = new Date().getFullYear();
+  const year = await getActiveCampYear(orgId);
 
   // Get all categories
   const categoriesRaw = await db
@@ -54,7 +65,6 @@ export default async function MemberPackingPage() {
       id: packingListItems.id,
       categoryId: packingListItems.categoryId,
       name: packingListItems.name,
-      priority: packingListItems.priority,
       notes: packingListItems.notes,
       sortOrder: packingListItems.sortOrder,
     })
@@ -66,7 +76,6 @@ export default async function MemberPackingPage() {
     id: i.id,
     category_id: i.categoryId,
     name: i.name,
-    priority: i.priority,
     notes: i.notes,
     sort_order: i.sortOrder ?? 0,
   }));
@@ -93,7 +102,6 @@ export default async function MemberPackingPage() {
       id: memberCustomPackingItems.id,
       categoryId: memberCustomPackingItems.categoryId,
       name: memberCustomPackingItems.name,
-      priority: memberCustomPackingItems.priority,
       status: memberCustomPackingItems.status,
       notes: memberCustomPackingItems.notes,
     })
@@ -107,12 +115,12 @@ export default async function MemberPackingPage() {
     );
 
   // Build status map for quick lookup
-  const statusMap = new Map(memberItemsRaw.map((mi) => [mi.itemId, mi.status]));
+  const statusMap = new Map(memberItemsRaw.map((mi) => [mi.itemId, normalizeStatus(mi.status)]));
 
   // Transform items with their status
   const itemsWithStatus = items.map((item) => ({
     ...item,
-    status: statusMap.get(item.id) || "review",
+    status: statusMap.get(item.id) || "need",
     isCustom: false,
   }));
 
@@ -121,10 +129,9 @@ export default async function MemberPackingPage() {
     id: item.id,
     category_id: item.categoryId,
     name: item.name,
-    priority: item.priority,
     notes: item.notes,
     sort_order: 999,
-    status: item.status,
+    status: normalizeStatus(item.status),
     isCustom: true,
   }));
 

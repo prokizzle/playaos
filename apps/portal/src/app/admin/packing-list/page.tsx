@@ -1,7 +1,7 @@
 import { db } from "@playa-os/db/client";
 import { memberPackingItems, packingListCategories, packingListItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { and, asc, count, eq, ne } from "drizzle-orm";
+import { asc, count, eq } from "drizzle-orm";
 
 import { PackingListAdmin } from "./packing-list-admin";
 
@@ -15,7 +15,6 @@ interface Item {
   id: string;
   category_id: string;
   name: string;
-  priority: string | null;
   notes: string | null;
   sort_order: number;
 }
@@ -45,7 +44,6 @@ export default async function AdminPackingListPage() {
       id: packingListItems.id,
       category_id: packingListItems.categoryId,
       name: packingListItems.name,
-      priority: packingListItems.priority,
       notes: packingListItems.notes,
       sort_order: packingListItems.sortOrder,
     })
@@ -64,7 +62,7 @@ export default async function AdminPackingListPage() {
   const usageCountsData = await db
     .select({ item_id: memberPackingItems.itemId, n: count() })
     .from(memberPackingItems)
-    .where(and(eq(memberPackingItems.orgId, orgId), ne(memberPackingItems.status, "review")))
+    .where(eq(memberPackingItems.orgId, orgId))
     .groupBy(memberPackingItems.itemId);
 
   const usageMap = new Map<string, number>();

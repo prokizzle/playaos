@@ -6,6 +6,7 @@ import {
   bikeInventory,
   bikeRentals,
   bikeTypes,
+  campYears,
   documentSignatures,
   documents,
   memberChecklistProgress,
@@ -17,7 +18,22 @@ import {
   playaResources,
 } from "../../../../../packages/db/src/schema/schema";
 import { ConflictError, NotFoundError } from "../../lib/errors";
+import type { TRPCContext } from "../context";
 import { protectedProcedure, router } from "../trpc";
+
+/**
+ * Resolve the org's active camp year, falling back to the current calendar year
+ * when no camp year is marked active. Mirrors `getActiveCampYear` from
+ * `@playa-os/portal-data/queries/active-year` — inlined here because `services/api`
+ * does not (and should not) depend on the portal-data package (PLA-681).
+ */
+async function getActiveCampYear(db: TRPCContext["db"], orgId: string): Promise<number> {
+  const active = await db.query.campYears.findFirst({
+    columns: { year: true },
+    where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
+  });
+  return active?.year ?? new Date().getFullYear();
+}
 
 /**
  * Member features router — checklist, packing, playa resources, bikes.
@@ -162,7 +178,7 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      const year = new Date().getFullYear();
+      const year = await getActiveCampYear(ctx.db, ctx.orgId);
 
       await ctx.db
         .insert(memberChecklistProgress)
@@ -189,7 +205,7 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      const year = new Date().getFullYear();
+      const year = await getActiveCampYear(ctx.db, ctx.orgId);
 
       await ctx.db.insert(memberCustomChecklistItems).values({
         userId,
@@ -251,7 +267,7 @@ export const memberFeaturesRouter = router({
     .input(
       z.object({
         itemId: z.string(),
-        status: z.enum(["review", "camp_has", "have", "need", "packed"]),
+        status: z.enum(["have", "need", "nope", "packed"]),
         isCustom: z.boolean().optional(),
       }),
     )
@@ -261,7 +277,7 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      const year = new Date().getFullYear();
+      const year = await getActiveCampYear(ctx.db, ctx.orgId);
 
       if (input.isCustom) {
         await ctx.db
@@ -298,7 +314,6 @@ export const memberFeaturesRouter = router({
       z.object({
         name: z.string().min(1),
         categoryId: z.string(),
-        priority: z.enum(["must", "nice", "optional", "na"]).optional(),
         notes: z.string().nullable().optional(),
       }),
     )
@@ -308,13 +323,12 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      const year = new Date().getFullYear();
+      const year = await getActiveCampYear(ctx.db, ctx.orgId);
 
       await ctx.db.insert(memberCustomPackingItems).values({
         userId,
         categoryId: input.categoryId,
         name: input.name.trim(),
-        priority: input.priority || "nice",
         status: "need",
         notes: input.notes || null,
         year,
@@ -531,7 +545,6 @@ export const memberFeaturesRouter = router({
       z.object({
         categoryId: z.string(),
         name: z.string(),
-        priority: z.string(),
         notes: z.string().nullable().optional(),
         sortOrder: z.number().optional(),
       }),
@@ -540,7 +553,6 @@ export const memberFeaturesRouter = router({
       await ctx.db.insert(packingListItems).values({
         categoryId: input.categoryId,
         name: input.name,
-        priority: input.priority,
         notes: input.notes || null,
         sortOrder: input.sortOrder ?? 0,
         orgId: ctx.orgId,
@@ -554,7 +566,6 @@ export const memberFeaturesRouter = router({
         id: z.string(),
         categoryId: z.string(),
         name: z.string(),
-        priority: z.string(),
         notes: z.string().nullable().optional(),
         sortOrder: z.number().optional(),
       }),
@@ -565,7 +576,6 @@ export const memberFeaturesRouter = router({
         .set({
           categoryId: input.categoryId,
           name: input.name,
-          priority: input.priority,
           notes: input.notes || null,
           sortOrder: input.sortOrder ?? 0,
         })

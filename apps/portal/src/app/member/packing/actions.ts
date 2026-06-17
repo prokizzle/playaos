@@ -4,19 +4,19 @@ import { db } from "@playa-os/db/client";
 import { memberCustomPackingItems, memberPackingItems } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
-export type PackingStatus = "review" | "camp_has" | "have" | "need" | "packed";
-export type Priority = "must" | "nice" | "optional" | "na";
+export type PackingStatus = "have" | "need" | "nope" | "packed";
 
 export async function updateItemStatus(itemId: string, status: PackingStatus, isCustom = false) {
   return withErrorHandling(
     async () => {
       const { profileId, orgId } = await requireOrgContext();
-      const year = new Date().getFullYear();
+      const year = await getActiveCampYear(orgId);
 
       if (isCustom) {
         // Update custom item
@@ -62,9 +62,8 @@ export async function addCustomItem(formData: FormData) {
 
       const name = formData.get("name") as string;
       const categoryId = formData.get("categoryId") as string;
-      const priority = (formData.get("priority") as Priority) || "nice";
       const notes = (formData.get("notes") as string) || null;
-      const year = new Date().getFullYear();
+      const year = await getActiveCampYear(orgId);
 
       if (!name?.trim()) throw new ValidationError("Name is required");
 
@@ -72,7 +71,6 @@ export async function addCustomItem(formData: FormData) {
         userId: profileId,
         categoryId,
         name: name.trim(),
-        priority,
         status: "need",
         notes,
         year,
