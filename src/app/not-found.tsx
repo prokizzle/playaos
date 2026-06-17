@@ -1,3 +1,4 @@
+import { Fraunces } from "next/font/google";
 import { headers } from "next/headers";
 import Link from "next/link";
 
@@ -9,6 +10,16 @@ import { MarketingNotFound } from "@/components/marketing/marketing-not-found";
 import { getMarketingAppUrl } from "@/lib/marketing/app-url";
 import { isMarketingHost } from "@/lib/marketing/host";
 
+import "./(marketing)/marketing.css";
+
+// Mirror the marketing layout so the dusk theme + display serif resolve on the
+// marketing-host 404, which is rendered by the root layout (not the marketing one).
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-fraunces",
+});
+
 export default async function NotFound() {
   const host = (await headers()).get("host") ?? "";
 
@@ -16,7 +27,7 @@ export default async function NotFound() {
     const appUrl = getMarketingAppUrl();
 
     return (
-      <div className="flex min-h-screen flex-col">
+      <div className={`${fraunces.variable} playa flex min-h-screen flex-col`}>
         <MarketingHeader appUrl={appUrl} />
         <main className="flex-1">
           <MarketingNotFound />

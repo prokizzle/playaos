@@ -1,0 +1,204 @@
+/* ═══════════════════════════════════════════════════
+   PlayaOS Marketing — "Dusk on the Playa"
+   Scoped to .playa wrapper so the live portal/app theme
+   (blackrock, in globals.css) is never touched.
+   ═══════════════════════════════════════════════════ */
+
+.playa {
+  /* Dusk palette */
+  --playa-night-deep: #0e0d1c;
+  --playa-night: #1a1832;
+  --playa-dusk: #4b2e57;
+  --playa-burnt: #c2410c;
+  --playa-glow: #f97316;
+  --playa-rose: #e8a08d;
+  --playa-sand: #e8c39e;
+  --playa-alkali: #f5ede0;
+  --playa-ember: #fbbf24;
+  /* Darker burnt for small/normal text on light bands (WCAG AA: ~5:1 on alkali). */
+  --playa-burnt-text: #b03a0a;
+
+  /* Display serif (loaded locally in the marketing layout) */
+  --playa-display: var(--font-fraunces), ui-serif, Georgia, serif;
+
+  background-color: var(--playa-alkali);
+  color: var(--playa-night);
+}
+
+.playa-display {
+  font-family: var(--playa-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.01em;
+}
+
+/* Keyboard focus ring for every interactive element on the marketing site. */
+.playa a:focus-visible,
+.playa summary:focus-visible,
+.playa button:focus-visible {
+  outline: 2px solid var(--playa-ember);
+  outline-offset: 2px;
+}
+
+/* Text-protection scrim behind hero copy, so contrast never depends on the
+   bright lower stops of the dusk gradient (burnt/rose/ember glow). */
+.playa-hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    115% 78% at 50% 34%,
+    color-mix(in oklab, var(--playa-night-deep) 62%, transparent) 0%,
+    transparent 68%
+  );
+}
+
+/* Dusk panel gradient for the CTA + featured pricing card. The burnt end stop is
+   darkened so light text on it clears WCAG AA. */
+.playa-dusk-panel {
+  background: linear-gradient(
+    145deg,
+    var(--playa-night) 0%,
+    var(--playa-dusk) 55%,
+    color-mix(in oklab, var(--playa-burnt) 58%, var(--playa-night)) 100%
+  );
+}
+
+/* ── Bands ───────────────────────────────────────── */
+
+.playa-band-night {
+  background-color: var(--playa-night);
+  color: var(--playa-alkali);
+}
+
+.playa-band-sand {
+  background-color: var(--playa-alkali);
+  color: var(--playa-night);
+}
+
+/* ── Hero: full-bleed dusk gradient ──────────────── */
+
+.playa-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--playa-alkali);
+  background:
+    radial-gradient(
+      130% 90% at 50% 118%,
+      var(--playa-ember) 0%,
+      var(--playa-glow) 11%,
+      var(--playa-burnt) 26%,
+      transparent 56%
+    ),
+    linear-gradient(
+      180deg,
+      var(--playa-night-deep) 0%,
+      var(--playa-night) 34%,
+      var(--playa-dusk) 64%,
+      var(--playa-burnt) 90%,
+      var(--playa-rose) 100%
+    );
+}
+
+/* Starfield — fades out toward the horizon glow */
+.playa-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    radial-gradient(1.4px 1.4px at 18% 22%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1px 1px at 42% 12%, rgba(255, 255, 255, 0.65), transparent),
+    radial-gradient(1.2px 1.2px at 67% 28%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(1px 1px at 83% 16%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(1px 1px at 9% 38%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1.3px 1.3px at 54% 34%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1px 1px at 31% 8%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1px 1px at 92% 41%, rgba(255, 255, 255, 0.45), transparent);
+  background-repeat: repeat;
+  background-size: 420px 420px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 36%, transparent 68%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 36%, transparent 68%);
+  opacity: 0.7;
+}
+
+/* Soft fractal grain for texture */
+.playa-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.06;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ── Sun / ember glow used behind headings ───────── */
+
+.playa-glow {
+  position: relative;
+}
+.playa-glow::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 36rem;
+  height: 36rem;
+  transform: translate(-50%, -50%);
+  z-index: -1;
+  background: radial-gradient(circle, color-mix(in oklab, var(--playa-glow) 38%, transparent) 0%, transparent 65%);
+  filter: blur(8px);
+  pointer-events: none;
+}
+
+/* ── Ember text accent ───────────────────────────── */
+
+.playa-ink-ember {
+  color: var(--playa-ember);
+}
+
+/* ── Horizon divider (thin dust line) ────────────── */
+
+.playa-horizon-rule {
+  height: 1px;
+  border: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklab, var(--playa-ember) 55%, transparent) 50%,
+    transparent 100%
+  );
+}
+
+/* ── Cards ───────────────────────────────────────── */
+
+.playa-card-glass {
+  background: color-mix(in oklab, var(--playa-night) 70%, transparent);
+  border: 1px solid color-mix(in oklab, var(--playa-ember) 22%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.playa-card-sand {
+  background: color-mix(in oklab, var(--playa-sand) 28%, var(--playa-alkali));
+  border: 1px solid color-mix(in oklab, var(--playa-burnt) 18%, transparent);
+}
+
+/* ── Ember "flicker" on the hero glow (motion-safe) ─ */
+
+@media (prefers-reduced-motion: no-preference) {
+  .playa-flicker {
+    animation: playa-flicker 6s ease-in-out infinite;
+  }
+  @keyframes playa-flicker {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.86;
+    }
+  }
+}
