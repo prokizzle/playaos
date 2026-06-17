@@ -134,9 +134,15 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
     try {
       const invited = await inviteAuthAppUser({ email, redirectTo: `${AUTH_APP_URL}/accept-invite` });
       if (invited.userId) {
+        // A brand-new account gets a set-password invite and flips invite_sent ->
+        // active when it completes acceptance (apps/auth accept-invite). An EXISTING
+        // auth user is only linked + sent a magic link — there is no password step,
+        // so the accept-invite flip never fires and the profile would be stuck in
+        // invite_sent forever (PLA-774). Activate it here, at link time, since the
+        // login already exists.
         await db
           .update(profiles)
-          .set({ supabaseUserId: invited.userId })
+          .set({ supabaseUserId: invited.userId, ...(invited.existed ? { status: "active" } : {}) })
           .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
       }
     } catch (err) {
