@@ -1,8 +1,4 @@
-"use client";
-
 import Link from "next/link";
-
-import { Button } from "@playaos/ui-kit";
 
 import { PlayaLogo } from "@/components/marketing/playa-logo";
 
@@ -18,41 +14,52 @@ export interface MarketingHeaderProps {
 
 export function MarketingHeader({ appUrl }: MarketingHeaderProps) {
   return (
-    <header className="navbar sticky top-0 z-50 border-base-200 border-b bg-base-100 px-4 lg:px-8">
-      <div className="mx-auto flex w-full max-w-7xl items-center justify-between">
-        <div className="flex-none">
-          <Link href="/" className="flex items-center gap-2 font-bold text-primary text-xl">
-            <PlayaLogo className="h-8 w-8" />
-            PlayaOS
-          </Link>
-        </div>
+    <header className="sticky top-0 z-50 border-[var(--playa-ember)]/15 border-b bg-[var(--playa-night)]/85 backdrop-blur-md">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 lg:px-8">
+        <Link href="/" className="flex items-center gap-2 text-[var(--playa-alkali)]">
+          <PlayaLogo className="h-8 w-8 text-[var(--playa-ember)]" />
+          <span className="playa-display font-semibold text-xl">PlayaOS</span>
+        </Link>
 
-        <nav className="hidden items-center gap-1 md:flex">
+        <nav className="hidden items-center gap-6 md:flex">
           {NAV_LINKS.map((link) => (
-            <Button asChild variant="ghost" size="sm" key={link.href} className="font-medium text-base">
-              <Link href={link.href}>{link.label}</Link>
-            </Button>
+            <Link
+              key={link.href}
+              href={link.href}
+              className="font-medium text-[var(--playa-alkali)]/75 text-sm transition hover:text-[var(--playa-alkali)]"
+            >
+              {link.label}
+            </Link>
           ))}
-          <Button asChild variant="ghost" size="sm" className="font-medium text-base">
-            <a href="https://docs.playaos.app" target="_blank" rel="noopener noreferrer">
-              Developer Docs
-            </a>
-          </Button>
+          <a
+            href="https://docs.playaos.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-[var(--playa-alkali)]/75 text-sm transition hover:text-[var(--playa-alkali)]"
+          >
+            Developer Docs
+          </a>
         </nav>
 
-        <div className="hidden items-center gap-2 md:flex">
-          <Button asChild variant="ghost" size="sm">
-            <a href={`${appUrl}/login`}>Log in</a>
-          </Button>
-          <Button asChild variant="primary" size="sm">
-            <a href={`${appUrl}/login`}>Get Started</a>
-          </Button>
+        <div className="hidden items-center gap-3 md:flex">
+          <a
+            href={`${appUrl}/login`}
+            className="font-medium text-[var(--playa-alkali)]/80 text-sm transition hover:text-[var(--playa-alkali)]"
+          >
+            Log in
+          </a>
+          <a
+            href={`${appUrl}/login`}
+            className="inline-flex items-center justify-center rounded-full bg-[var(--playa-ember)] px-5 py-2 font-semibold text-[var(--playa-night)] text-sm transition hover:bg-[var(--playa-glow)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-ember)] focus-visible:outline-offset-2"
+          >
+            Get Started
+          </a>
         </div>
 
         <details className="dropdown dropdown-end md:hidden">
           <summary
             aria-label="Open menu"
-            className="btn btn-ghost btn-square list-none [&::-webkit-details-marker]:hidden"
+            className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-[var(--playa-alkali)] [&::-webkit-details-marker]:hidden"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -65,7 +72,7 @@ export function MarketingHeader({ appUrl }: MarketingHeaderProps) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </summary>
-          <ul className="menu dropdown-content z-10 mt-3 w-52 rounded-box bg-base-100 p-2 shadow-lg">
+          <ul className="menu dropdown-content z-10 mt-3 w-52 rounded-box border border-[var(--playa-ember)]/15 bg-[var(--playa-night)] p-2 text-[var(--playa-alkali)] shadow-lg">
             {NAV_LINKS.map((link) => (
               <li key={link.href}>
                 <Link href={link.href}>{link.label}</Link>
@@ -76,11 +83,11 @@ export function MarketingHeader({ appUrl }: MarketingHeaderProps) {
                 Developer Docs
               </a>
             </li>
-            <li className="mt-2 border-base-200 border-t pt-2">
+            <li className="mt-2 border-[var(--playa-ember)]/15 border-t pt-2">
               <a href={`${appUrl}/login`}>Log in</a>
             </li>
             <li>
-              <a href={`${appUrl}/login`} className="bg-primary text-primary-content">
+              <a href={`${appUrl}/login`} className="bg-[var(--playa-ember)] font-semibold text-[var(--playa-night)]">
                 Get Started
               </a>
             </li>
