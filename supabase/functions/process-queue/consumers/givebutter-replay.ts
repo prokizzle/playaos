@@ -83,16 +83,12 @@ export async function processGivebutterReplayMessage(message: Record<string, unk
     organizations: { slug: string } | null;
   }>;
 
-  let secret: string | undefined = intRows?.[0]?.webhook_secret ?? undefined;
+  const secret: string | undefined = intRows?.[0]?.webhook_secret ?? undefined;
   let slug: string | undefined = intRows?.[0]?.organizations?.slug ?? undefined;
 
-  // Legacy fallback: orgs with no active integration row fall back to the shared
-  // env secret (same precedence the portal route uses).
-  if (!secret) {
-    secret = Deno.env.get("GIVEBUTTER_WEBHOOK_SECRET") ?? undefined;
-  }
-  // The slug is required for x-org-host even when the secret came from env.
-  if (!slug) {
+  // The per-org provisioned secret is authoritative (PLA-766) — there is no env
+  // fallback. Resolve the slug separately only if the integration join omitted it.
+  if (secret && !slug) {
     const orgParams = new URLSearchParams({ id: `eq.${orgId}`, select: "slug" });
     const orgRes = await fetch(`${supabaseUrl}/rest/v1/organizations?${orgParams}`, { headers: dbHeaders });
     if (orgRes.ok) {

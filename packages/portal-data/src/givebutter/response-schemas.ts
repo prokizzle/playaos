@@ -28,3 +28,20 @@ const transactionSchema = z.object({
 });
 export const transactionsSchema = z.object({ data: z.array(transactionSchema) });
 export const transactionResponseSchema = z.object({ data: transactionSchema });
+
+// Givebutter exposes the per-webhook signing secret as the `signature` field
+// (there is no `signing_secret`). It is `.nullish()` because Givebutter may return
+// it null OR omit the key entirely on create/update — provisionGivebutterWebhook
+// then re-reads the webhook to obtain it, so the schema must not reject the
+// omitted-key response. Only the fields we read are validated; extras
+// (last_status, timestamps, pagination envelope) are ignored.
+const webhookSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  signature: z.string().nullish(),
+  name: z.string().nullable().optional(),
+  events: z.array(z.string()).optional(),
+  enabled: z.boolean().optional(),
+});
+export const webhookResponseSchema = z.object({ data: webhookSchema });
+export const webhooksSchema = z.object({ data: z.array(webhookSchema) });

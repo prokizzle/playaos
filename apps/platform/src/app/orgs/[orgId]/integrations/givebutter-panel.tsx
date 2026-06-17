@@ -16,7 +16,7 @@ export interface GivebutterIntegrationStatus {
 type VoidResult = { success: true } | { success: false; error: string };
 
 export interface GivebutterPanelActions {
-  save: (input: { apiKey: string; webhookSecret: string }) => Promise<VoidResult>;
+  save: (input: { apiKey: string }) => Promise<VoidResult>;
   setActive: (isActive: boolean) => Promise<VoidResult>;
   disconnect: () => Promise<VoidResult>;
 }
@@ -29,7 +29,6 @@ interface GivebutterPanelProps {
 
 export function GivebutterPanel({ actions, initial, onChanged }: GivebutterPanelProps) {
   const [apiKey, setApiKey] = useState("");
-  const [webhookSecret, setWebhookSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -55,11 +54,8 @@ export function GivebutterPanel({ actions, initial, onChanged }: GivebutterPanel
   function handleSave(e: FormEvent) {
     e.preventDefault();
     void run(
-      () => actions.save({ apiKey, webhookSecret }),
-      () => {
-        setApiKey("");
-        setWebhookSecret("");
-      },
+      () => actions.save({ apiKey }),
+      () => setApiKey(""),
     );
   }
 
@@ -96,7 +92,11 @@ export function GivebutterPanel({ actions, initial, onChanged }: GivebutterPanel
 
         {initial.webhookUrl ? (
           <div>
-            <span className="font-medium text-sm">Webhook URL (paste into Givebutter)</span>
+            <span className="font-medium text-sm">
+              {initial.connected
+                ? "Webhook URL (registered with Givebutter automatically)"
+                : "Webhook URL (registered with Givebutter on connect)"}
+            </span>
             <div className="mt-1 flex items-center gap-2">
               <code className="flex-1 overflow-x-auto rounded bg-base-200 p-2 font-mono text-xs">
                 {initial.webhookUrl}
@@ -121,18 +121,8 @@ export function GivebutterPanel({ actions, initial, onChanged }: GivebutterPanel
               placeholder={initial.connected ? "Enter a new key to replace" : "Paste your Givebutter API key"}
             />
           </Field>
-          <Field htmlFor="gb-webhook-secret" label="Webhook signing secret">
-            <Input
-              id="gb-webhook-secret"
-              type="password"
-              autoComplete="off"
-              value={webhookSecret}
-              onChange={(e) => setWebhookSecret(e.target.value)}
-              placeholder={initial.connected ? "Enter a new secret to replace" : "Paste the secret from Givebutter"}
-            />
-          </Field>
           <div className="card-actions flex-wrap gap-2">
-            <Button variant="primary" size="sm" type="submit" disabled={busy || !apiKey || !webhookSecret}>
+            <Button variant="primary" size="sm" type="submit" disabled={busy || !apiKey}>
               {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
               {initial.connected ? "Replace credentials" : "Connect Givebutter"}
             </Button>

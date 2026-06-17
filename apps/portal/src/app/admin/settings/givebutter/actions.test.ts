@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFindFirst = vi.hoisted(() => vi.fn());
-const mockInsertValues = vi.hoisted(() => vi.fn());
-const mockOnConflictDoUpdate = vi.hoisted(() => vi.fn());
+const connectGivebutter = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: vi.fn().mockResolvedValue({
@@ -16,20 +15,16 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 
 vi.mock("@playa-os/db/client", () => ({
   db: {
-    insert: () => ({
-      values: (...args: unknown[]) => {
-        mockInsertValues(...args);
-        return {
-          onConflictDoUpdate: (...conflictArgs: unknown[]) => mockOnConflictDoUpdate(...conflictArgs),
-        };
-      },
-    }),
     query: {
       feeTiers: { findFirst: vi.fn() },
       givebutterIntegrations: { findFirst: vi.fn() },
       profiles: { findFirst: mockFindFirst },
     },
   },
+}));
+
+vi.mock("@playa-os/portal-data/givebutter/connect", () => ({
+  connectGivebutterIntegration: (...args: unknown[]) => connectGivebutter(...args),
 }));
 
 vi.mock("@playa-os/portal-infra/cache", () => ({
@@ -48,12 +43,11 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { saveApiKey } from "./actions";
 
 const FINANCE_ERROR_MESSAGE = "Finance role required.";
-const WEBHOOK_SECRET_ERROR_MESSAGE = "Webhook secret is required";
+const API_KEY_ERROR_MESSAGE = "API key is required";
 
-function credentialsForm(apiKey = " gb_live_123 ", webhookSecret = " whsec_123 "): FormData {
+function apiKeyForm(apiKey = " gb_live_123 "): FormData {
   const formData = new FormData();
   formData.set("apiKey", apiKey);
-  formData.set("webhookSecret", webhookSecret);
   return formData;
 }
 
@@ -65,51 +59,37 @@ describe("saveApiKey", () => {
       adminRoles: ["finance"],
       isDeveloper: false,
     });
-    mockOnConflictDoUpdate.mockResolvedValue(undefined);
+    connectGivebutter.mockResolvedValue(undefined);
   });
 
-  it("stores both credentials and invalidates settings", async () => {
-    await saveApiKey(credentialsForm());
+  it("provisions the integration with the trimmed api key and invalidates settings", async () => {
+    await saveApiKey(apiKeyForm());
 
-    expect(mockInsertValues).toHaveBeenCalledWith({
-      orgId: "org-1",
-      apiKey: "gb_live_123",
-      webhookSecret: "whsec_123",
-    });
-    expect(mockOnConflictDoUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        set: expect.objectContaining({
-          apiKey: "gb_live_123",
-          webhookSecret: "whsec_123",
-        }),
-      }),
-    );
+    expect(connectGivebutter).toHaveBeenCalledWith({ orgId: "org-1", apiKey: "gb_live_123" });
     expect(invalidate.settingsGivebutter).toHaveBeenCalled();
     expect(logError).not.toHaveBeenCalled();
   });
 
-  it("refuses to create an active integration without a webhook secret", async () => {
-    const formData = credentialsForm("gb_live_123", " ");
+  it("refuses a missing api key before provisioning", async () => {
+    await saveApiKey(apiKeyForm(" "));
 
-    await saveApiKey(formData);
-
-    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(connectGivebutter).not.toHaveBeenCalled();
     expect(invalidate.settingsGivebutter).not.toHaveBeenCalled();
-    expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: WEBHOOK_SECRET_ERROR_MESSAGE }), {
+    expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: API_KEY_ERROR_MESSAGE }), {
       action: "saveApiKey",
     });
   });
 
-  it("refuses non-finance admins before mutating credentials", async () => {
+  it("refuses non-finance admins before provisioning", async () => {
     mockFindFirst.mockResolvedValueOnce({
       role: "admin",
       adminRoles: ["membership"],
       isDeveloper: false,
     });
 
-    await saveApiKey(credentialsForm());
+    await saveApiKey(apiKeyForm());
 
-    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(connectGivebutter).not.toHaveBeenCalled();
     expect(invalidate.settingsGivebutter).not.toHaveBeenCalled();
     expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: FINANCE_ERROR_MESSAGE }), {
       action: "saveApiKey",

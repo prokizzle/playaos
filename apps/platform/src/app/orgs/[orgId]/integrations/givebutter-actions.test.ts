@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requirePlatformUser, requireOrgAccess, gbFindFirst, orgFindFirst, insertOnConflict } = vi.hoisted(() => ({
+const { requirePlatformUser, requireOrgAccess, gbFindFirst, orgFindFirst, connectGivebutter } = vi.hoisted(() => ({
   requirePlatformUser: vi.fn(),
   requireOrgAccess: vi.fn(),
   gbFindFirst: vi.fn(),
   orgFindFirst: vi.fn(),
-  insertOnConflict: vi.fn(),
+  connectGivebutter: vi.fn(),
 }));
 
 vi.mock("@/lib/platform-auth", () => ({ requirePlatformUser, requireOrgAccess }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@playa-os/portal-data/givebutter/connect", () => ({
+  connectGivebutterIntegration: (...a: unknown[]) => connectGivebutter(...a),
+}));
 
 vi.mock("@playa-os/db", () => ({
   db: {
@@ -17,9 +20,6 @@ vi.mock("@playa-os/db", () => ({
       givebutterIntegrations: { findFirst: (...a: unknown[]) => gbFindFirst(...a) },
       organizations: { findFirst: (...a: unknown[]) => orgFindFirst(...a) },
     },
-    insert: vi.fn(() => ({
-      values: vi.fn(() => ({ onConflictDoUpdate: (...a: unknown[]) => insertOnConflict(...a) })),
-    })),
   },
   givebutterIntegrations: {},
   organizations: {},
@@ -54,16 +54,36 @@ describe("getGivebutterStatusAction", () => {
 });
 
 describe("saveGivebutterAction", () => {
-  it("upserts on valid input (trims values)", async () => {
-    insertOnConflict.mockResolvedValue(undefined);
-    const result = await saveGivebutterAction(ORG, { apiKey: "  key-1 ", webhookSecret: " secret-1 " });
+  it("provisions on valid input (trims the api key)", async () => {
+    connectGivebutter.mockResolvedValue(undefined);
+    const result = await saveGivebutterAction(ORG, { apiKey: "  key-1 " });
     expect(result).toEqual({ success: true });
-    expect(insertOnConflict).toHaveBeenCalledTimes(1);
+    expect(connectGivebutter).toHaveBeenCalledWith({ orgId: ORG, apiKey: "key-1" });
   });
 
-  it("rejects empty credentials and does not write", async () => {
-    const result = await saveGivebutterAction(ORG, { apiKey: "", webhookSecret: "secret" });
-    expect(result).toEqual({ success: false, error: "API key and webhook secret are both required." });
-    expect(insertOnConflict).not.toHaveBeenCalled();
+  it("rejects an empty api key and does not provision", async () => {
+    const result = await saveGivebutterAction(ORG, { apiKey: "" });
+    expect(result).toEqual({ success: false, error: "API key is required." });
+    expect(connectGivebutter).not.toHaveBeenCalled();
+  });
+
+  it("returns a friendly error when provisioning fails", async () => {
+    connectGivebutter.mockRejectedValue(new Error("Givebutter 401"));
+    const result = await saveGivebutterAction(ORG, { apiKey: "key-1" });
+    expect(result).toEqual({
+      success: false,
+      error: "Could not connect to Givebutter. Verify the API key and try again.",
+    });
+  });
+
+  it("surfaces the actionable no-subdomain error instead of the generic message", async () => {
+    connectGivebutter.mockRejectedValue(
+      new Error("This org has no subdomain yet, so a Givebutter webhook cannot be provisioned."),
+    );
+    const result = await saveGivebutterAction(ORG, { apiKey: "key-1" });
+    expect(result).toEqual({
+      success: false,
+      error: "This org has no subdomain yet, so a Givebutter webhook cannot be provisioned.",
+    });
   });
 });

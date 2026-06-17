@@ -84,4 +84,84 @@ describe("GivebutterClient", () => {
       expect.any(Object),
     );
   });
+
+  it("creates a webhook via POST and returns the resource with its signing secret", async () => {
+    const webhook = {
+      id: "wh-1",
+      url: "https://brc.playaos.app/api/webhooks/givebutter",
+      signature: "whsec_abc",
+      events: ["transaction.succeeded"],
+      enabled: true,
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse({ data: webhook }));
+
+    await expect(
+      new GivebutterClient("gb-key").createWebhook({ url: webhook.url, events: ["transaction.succeeded"] }),
+    ).resolves.toEqual(webhook);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.givebutter.com/v1/webhooks",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ url: webhook.url, events: ["transaction.succeeded"] }),
+        headers: expect.objectContaining({ Authorization: "Bearer gb-key", "Content-Type": "application/json" }),
+      }),
+    );
+  });
+
+  it("accepts a create response that omits the signature key (re-read path handles it)", async () => {
+    // Givebutter may omit `signature` on create; the schema must not reject it.
+    const webhook = { id: "wh-1", url: "https://brc.playaos.app/api/webhooks/givebutter", events: [] };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse({ data: webhook }));
+
+    await expect(new GivebutterClient("gb-key").createWebhook({ url: webhook.url, events: [] })).resolves.toMatchObject(
+      { id: "wh-1" },
+    );
+  });
+
+  it("lists webhooks and ignores the pagination envelope fields", async () => {
+    const webhook = {
+      id: "wh-1",
+      url: "https://brc.playaos.app/api/webhooks/givebutter",
+      signature: "whsec_abc",
+      events: [],
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonResponse({ data: [webhook], links: { next: null }, meta: { total: 1 } }),
+    );
+
+    await expect(new GivebutterClient("gb-key").listWebhooks()).resolves.toEqual({ data: [webhook] });
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "https://api.givebutter.com/v1/webhooks?per_page=100",
+      expect.any(Object),
+    );
+  });
+
+  it("fetches a single webhook by id, unwrapping the data envelope", async () => {
+    const webhook = {
+      id: "wh-1",
+      url: "https://brc.playaos.app/api/webhooks/givebutter",
+      signature: "whsec_late",
+      events: [],
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse({ data: webhook }));
+
+    await expect(new GivebutterClient("gb-key").getWebhook("wh-1")).resolves.toEqual(webhook);
+    expect(globalThis.fetch).toHaveBeenCalledWith("https://api.givebutter.com/v1/webhooks/wh-1", expect.any(Object));
+  });
+
+  it("updates a webhook via PUT", async () => {
+    const url = "https://brc.playaos.app/api/webhooks/givebutter";
+    const events = ["transaction.succeeded", "refund.created"];
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ data: { id: "wh-1", url, signature: "whsec_abc", events } }));
+
+    await new GivebutterClient("gb-key").updateWebhook("wh-1", { url, events });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.givebutter.com/v1/webhooks/wh-1",
+      expect.objectContaining({ method: "PUT", body: JSON.stringify({ url, events }) }),
+    );
+  });
 });
