@@ -383,7 +383,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" data-theme="light">
       <body className="min-h-screen bg-base-200">
         <PrefetchCrossZoneLinks>
-          <AdminShellLayout navItems={NAV_ITEMS} orgName="Camp Admin" profileName="Admin User">
+          <AdminShellLayout navItems={NAV_ITEMS} orgName="PlayaOS" profileName="Admin User">
             {children}
           </AdminShellLayout>
         </PrefetchCrossZoneLinks>

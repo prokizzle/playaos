@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { normalizeAdminRoles } from "@playa-os/auth";
 import { db } from "@playa-os/db/client";
-import { profiles } from "@playa-os/db/schema";
+import { organizations, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { AdminShellLayout } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
@@ -42,18 +42,24 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
   const { profileId, orgId, role } = authContext;
 
-  const profile = await db.query.profiles.findFirst({
-    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-    columns: {
-      name: true,
-      firstName: true,
-      lastName: true,
-      email: true,
-      adminRoles: true,
-      isDeveloper: true,
-      profilePhotoPath: true,
-    },
-  });
+  const [profile, org] = await Promise.all([
+    db.query.profiles.findFirst({
+      where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+      columns: {
+        name: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        adminRoles: true,
+        isDeveloper: true,
+        profilePhotoPath: true,
+      },
+    }),
+    db.query.organizations.findFirst({
+      where: eq(organizations.id, orgId),
+      columns: { name: true },
+    }),
+  ]);
 
   // First login: redirect to onboarding if firstName/lastName are empty (default is "")
   const needsOnboarding = !profile?.firstName?.trim() || !profile?.lastName?.trim();
@@ -75,7 +81,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       <AdminShellLayout
         memberViewHref="/member/dashboard"
         navSlot={<AdminNav adminRoles={adminRoles} isFullAdmin={isFullAdmin} />}
-        orgName="Camp Admin"
+        orgName={org?.name ?? "PlayaOS"}
         profileName={profile?.name ?? "Admin"}
         topbarRight={
           <UserMenu

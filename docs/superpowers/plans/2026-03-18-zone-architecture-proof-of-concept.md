@@ -332,7 +332,7 @@ Replace the inline layout with `AdminShellLayout` from `@playa-os/ui`. The porta
    * For now, uses placeholder values.
    */
   export default function AdminLayout({ children }: { children: React.ReactNode }) {
-    const orgName = "Camp Admin";
+    const orgName = "PlayaOS";
     const profileName = "Admin User";
 
     return (
@@ -495,7 +495,7 @@ Each zone is a minimal Next.js app. It has `basePath: "/admin/members"` so all i
 
   export default function RootLayout({ children }: { children: ReactNode }) {
     // TODO: Fetch org name and profile from API using x-org-host header
-    const orgName = "Camp Admin";
+    const orgName = "PlayaOS";
     const profileName = "Admin User";
 
     return (
