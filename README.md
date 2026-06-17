@@ -1,4 +1,4 @@
-# Camp Admin
+# PlayaOS
 
 Burning Man camp membership and administration portal.
 
