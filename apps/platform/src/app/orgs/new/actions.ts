@@ -2,7 +2,16 @@
 
 import type { OrgPreset } from "@playa-os/casl";
 import { buildPresetFeatures, seedOrgAbilities } from "@playa-os/casl";
-import { campKeys, db, insertOrgSchema, organizations, PLANS, profiles } from "@playa-os/db";
+import {
+  campKeys,
+  db,
+  insertOrgSchema,
+  organizations,
+  PLANS,
+  profiles,
+  seedDefaultChecklist,
+  seedDefaultPackingList,
+} from "@playa-os/db";
 import { count, eq } from "drizzle-orm";
 import { z } from "zod/v4";
 
@@ -104,6 +113,10 @@ export async function createOrg(
       // transaction connection, so Promise.all provides no useful parallelism
       // and can depend on driver-specific statement pipelining behavior.
       await seedOrgAbilities(org.id, tx);
+      // Provision the default packing list + checklist so every org starts with
+      // a full template it can customize. Seeded in the same atomic block.
+      await seedDefaultPackingList(org.id, tx);
+      await seedDefaultChecklist(org.id, tx);
       // PLA-393: auto-provision a default camp key on org creation.
       await tx.insert(campKeys).values({
         orgId: org.id,

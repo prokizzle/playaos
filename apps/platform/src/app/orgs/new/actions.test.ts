@@ -59,6 +59,8 @@ vi.mock("@playa-os/db", () => {
     },
     profiles: {},
     campKeys: {},
+    seedDefaultPackingList: vi.fn(),
+    seedDefaultChecklist: vi.fn(),
   };
 });
 
