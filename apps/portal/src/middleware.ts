@@ -37,6 +37,14 @@ function isPlatformRoute(pathname: string): boolean {
   return PLATFORM_ROUTES.some((route) => isRoute(pathname, route));
 }
 
+// React Server Component requests (soft navigations + link prefetches) set the
+// `RSC` header. Next sends these via fetch(), which cannot follow the
+// cross-origin redirect /login -> auth app (CORS-blocked), so a redirect here
+// silently kills the navigation. We answer these with a bare 401 instead.
+function isRscRequest(request: NextRequest): boolean {
+  return request.headers.get("rsc") === "1";
+}
+
 function getSupabaseUrl(): string {
   const value = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!value) throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
@@ -174,6 +182,19 @@ export default async function middleware(request: NextRequest) {
     const authResult = await authenticateSupabase(request, requestHeaders);
     if (authResult.authenticated) return authResult.response;
 
+    // Never redirect an RSC fetch: the /login route 308s cross-origin to the
+    // auth app, which CORS-fails the fetch and leaves the link dead until a hard
+    // refresh. A 401 makes the App Router drop a failed prefetch quietly and
+    // fall back to a full-page navigation on a real click — which then redirects
+    // top-level through auth without tripping CORS.
+    if (isRscRequest(request)) {
+      const unauthorized = new NextResponse(null, { status: 401 });
+      for (const cookie of authResult.response.cookies.getAll()) {
+        unauthorized.cookies.set(cookie);
+      }
+      return unauthorized;
+    }
+
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", request.nextUrl.pathname);
     return redirectWithCookies(loginUrl, authResult.response);
@@ -186,7 +207,9 @@ export default async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Skip Next.js internals and all static files
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Skip Next.js internals, the PWA manifest, and all static files. The
+    // manifest is fetched without credentials, so routing it through auth would
+    // 302 it cross-origin to the auth app and trip CORS.
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|webmanifest|txt|xml)$).*)",
   ],
 };
