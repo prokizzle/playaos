@@ -89,6 +89,17 @@ describe("portal middleware", () => {
     expect(res.headers.get("location")).toContain("redirect=%2Fadmin%2Fdashboard");
   });
 
+  it("returns 401 (not a cross-origin redirect) for unauthenticated RSC requests", async () => {
+    // RSC navigations/prefetches are fetch()-based and cannot follow the
+    // cross-origin /login -> auth-app redirect (CORS), which silently kills the
+    // navigation. A 401 lets the App Router drop a failed prefetch and fall back
+    // to a full-page navigation on a real click.
+    const req = makeRequest("/admin/accounts", "my-camp.playaos.app", { rsc: "1" });
+    const res = await middleware(req);
+    expect(res.status).toBe(401);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
   it("allows protected routes with verified Supabase bearer auth", async () => {
     mockValidSupabaseClaims();
     const req = makeRequest("/api/member/whoami", "my-camp.playaos.app", { authorization: "Bearer supabase-token" });
