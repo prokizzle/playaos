@@ -17,7 +17,6 @@ interface PackingItem {
   id: string;
   category_id: string;
   name: string;
-  priority: string | null;
   notes: string | null;
   sort_order: number;
   status: string;
@@ -30,19 +29,11 @@ interface PackingListProps {
 }
 
 const STATUS_OPTIONS: { value: PackingStatus; label: string; variant: ButtonVariant }[] = [
-  { value: "review", label: "Review", variant: "ghost" },
-  { value: "camp_has", label: "Camp Has", variant: "info" },
-  { value: "have", label: "Have", variant: "success" },
+  { value: "have", label: "Have it", variant: "success" },
   { value: "need", label: "Need", variant: "warning" },
+  { value: "nope", label: "Not bringing", variant: "ghost" },
   { value: "packed", label: "Packed", variant: "primary" },
 ];
-
-const PRIORITY_LABELS: Record<string, { label: string; class: string }> = {
-  must: { label: "Must", class: "badge-error" },
-  nice: { label: "Nice", class: "badge-warning" },
-  optional: { label: "Optional", class: "badge-ghost" },
-  na: { label: "N/A", class: "badge-ghost" },
-};
 
 export function PackingList({ categories, items }: PackingListProps) {
   const [isPending, startTransition] = useTransition();
@@ -53,14 +44,15 @@ export function PackingList({ categories, items }: PackingListProps) {
   // Calculate stats
   const stats = {
     total: items.length,
-    review: items.filter((i) => i.status === "review").length,
-    campHas: items.filter((i) => i.status === "camp_has").length,
     have: items.filter((i) => i.status === "have").length,
     need: items.filter((i) => i.status === "need").length,
+    nope: items.filter((i) => i.status === "nope").length,
     packed: items.filter((i) => i.status === "packed").length,
   };
 
-  const progress = stats.total > 0 ? Math.round(((stats.packed + stats.have + stats.campHas) / stats.total) * 100) : 0;
+  // Progress is over items the member is actually bringing: exclude opt-outs (nope).
+  const bringingTotal = stats.total - stats.nope;
+  const progress = bringingTotal > 0 ? Math.round(((stats.packed + stats.have) / bringingTotal) * 100) : 0;
 
   async function handleStatusChange(itemId: string, status: PackingStatus, isCustom: boolean) {
     setPendingItems((prev) => new Set(prev).add(itemId));
@@ -108,10 +100,9 @@ export function PackingList({ categories, items }: PackingListProps) {
           </div>
           <progress className="progress progress-primary w-full" value={progress} max="100" />
           <div className="mt-2 flex flex-wrap gap-2 text-sm">
-            <span className="badge badge-ghost">{stats.review} to review</span>
-            <span className="badge badge-info">{stats.campHas} camp has</span>
             <span className="badge badge-success">{stats.have} have</span>
             <span className="badge badge-warning">{stats.need} need</span>
+            <span className="badge badge-ghost">{stats.nope} not bringing</span>
             <span className="badge badge-primary">{stats.packed} packed</span>
           </div>
         </div>
@@ -125,10 +116,9 @@ export function PackingList({ categories, items }: PackingListProps) {
           onChange={(e) => setStatusFilter(e.target.value as PackingStatus | "all")}
         >
           <option value="all">All statuses</option>
-          <option value="review">Review</option>
-          <option value="camp_has">Camp Has</option>
-          <option value="have">Have</option>
+          <option value="have">Have it</option>
           <option value="need">Need ({stats.need})</option>
+          <option value="nope">Not bringing</option>
           <option value="packed">Packed</option>
         </select>
       </div>
@@ -156,7 +146,7 @@ export function PackingList({ categories, items }: PackingListProps) {
               {showAddForm === category.id && (
                 <form action={handleAddCustomItem} className="mb-4 rounded border bg-base-200 p-3">
                   <input type="hidden" name="categoryId" value={category.id} />
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2">
                     <input
                       type="text"
                       name="name"
@@ -164,13 +154,6 @@ export function PackingList({ categories, items }: PackingListProps) {
                       required
                       className="input input-bordered input-sm"
                     />
-                    <select name="priority" className="select select-bordered select-sm">
-                      <option value="must">Must have</option>
-                      <option value="nice" selected>
-                        Nice to have
-                      </option>
-                      <option value="optional">Optional</option>
-                    </select>
                   </div>
                   <div className="mt-2 flex gap-2">
                     <Button type="submit" variant="primary" size="sm" disabled={isPending}>
@@ -189,7 +172,6 @@ export function PackingList({ categories, items }: PackingListProps) {
                   <thead>
                     <tr>
                       <th>Item</th>
-                      <th>Priority</th>
                       <th>Notes</th>
                       <th>Status</th>
                     </tr>
@@ -215,15 +197,6 @@ export function PackingList({ categories, items }: PackingListProps) {
                               </Button>
                             )}
                           </div>
-                        </td>
-                        <td>
-                          {item.priority && (
-                            <span
-                              className={`badge badge-sm ${PRIORITY_LABELS[item.priority]?.class || "badge-ghost"}`}
-                            >
-                              {PRIORITY_LABELS[item.priority]?.label || item.priority}
-                            </span>
-                          )}
                         </td>
                         <td className="max-w-[200px] truncate text-base-content/70 text-xs">{item.notes || "-"}</td>
                         <td>

@@ -27,7 +27,6 @@ interface Item {
   category_id: string;
   name: string;
   notes: string | null;
-  priority: string | null;
   first_timer_only: boolean;
   sort_order: number;
 }
@@ -70,7 +69,6 @@ export default async function MemberChecklistPage() {
       categoryId: true,
       name: true,
       notes: true,
-      priority: true,
       firstTimerOnly: true,
       sortOrder: true,
     },
@@ -80,7 +78,6 @@ export default async function MemberChecklistPage() {
     category_id: i.categoryId,
     name: i.name,
     notes: i.notes,
-    priority: i.priority,
     first_timer_only: i.firstTimerOnly ?? false,
     sort_order: i.sortOrder ?? 0,
   }));
@@ -112,7 +109,6 @@ export default async function MemberChecklistPage() {
     category_id: item.category_id,
     name: item.name,
     notes: item.notes,
-    priority: item.priority,
     first_timer_only: item.first_timer_only,
     completed: progressMap.get(item.id) ?? false,
     isCustom: false,
@@ -123,7 +119,6 @@ export default async function MemberChecklistPage() {
     category_id: item.categoryId,
     name: item.name,
     notes: null,
-    priority: null,
     first_timer_only: false,
     completed: item.completed ?? false,
     isCustom: true,

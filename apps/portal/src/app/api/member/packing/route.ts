@@ -7,6 +7,7 @@ import {
   packingListCategories,
   packingListItems,
 } from "@playa-os/db/schema";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq } from "drizzle-orm";
@@ -15,9 +16,19 @@ import { z } from "zod";
 const addCustomItemSchema = z.object({
   name: z.string().min(1, "Name is required").max(200),
   categoryId: z.string().uuid("Invalid category ID"),
-  priority: z.enum(["must", "nice", "optional", "na"]).default("nice"),
   notes: z.string().nullish(),
 });
+
+/**
+ * Map legacy packing statuses to the new set during the deploy window, before
+ * migration 20260617050000 normalizes existing rows: review → need, camp_has → have.
+ * Keeps the response from ever returning an unknown status.
+ */
+function normalizeStatus(status: string): string {
+  if (status === "review") return "need";
+  if (status === "camp_has") return "have";
+  return status;
+}
 
 /**
  * GET /api/member/packing
@@ -31,8 +42,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const year = new Date().getFullYear();
     const orgId = user.orgId;
+    const year = await getActiveCampYear(orgId);
 
     // Fetch categories, default items, member progress, and custom items in parallel
     const [categoriesData, itemsData, memberItemsData, customItemsData] = await Promise.all([
@@ -42,7 +53,7 @@ export async function GET(request: NextRequest) {
         orderBy: [asc(packingListCategories.sortOrder)],
       }),
       db.query.packingListItems.findMany({
-        columns: { id: true, categoryId: true, name: true, priority: true, notes: true, sortOrder: true },
+        columns: { id: true, categoryId: true, name: true, notes: true, sortOrder: true },
         where: eq(packingListItems.orgId, orgId),
         orderBy: [asc(packingListItems.sortOrder)],
       }),
@@ -55,7 +66,7 @@ export async function GET(request: NextRequest) {
         ),
       }),
       db.query.memberCustomPackingItems.findMany({
-        columns: { id: true, categoryId: true, name: true, priority: true, status: true, notes: true },
+        columns: { id: true, categoryId: true, name: true, status: true, notes: true },
         where: and(
           eq(memberCustomPackingItems.userId, user.id),
           eq(memberCustomPackingItems.year, year),
@@ -65,7 +76,9 @@ export async function GET(request: NextRequest) {
     ]);
 
     // Build status map
-    const statusMap = new Map(memberItemsData.map((mi) => [mi.itemId, { status: mi.status, notes: mi.memberNotes }]));
+    const statusMap = new Map(
+      memberItemsData.map((mi) => [mi.itemId, { status: normalizeStatus(mi.status), notes: mi.memberNotes }]),
+    );
 
     // Merge default items with status
     const defaultItems = itemsData.map((item) => {
@@ -74,10 +87,9 @@ export async function GET(request: NextRequest) {
         id: item.id,
         categoryId: item.categoryId,
         name: item.name,
-        priority: item.priority,
         notes: item.notes,
         sortOrder: item.sortOrder ?? 0,
-        status: memberData?.status ?? "review",
+        status: memberData?.status ?? "need",
         memberNotes: memberData?.notes ?? null,
         isCustom: false,
       };
@@ -88,10 +100,9 @@ export async function GET(request: NextRequest) {
       id: item.id,
       categoryId: item.categoryId,
       name: item.name,
-      priority: item.priority,
       notes: item.notes,
       sortOrder: 999,
-      status: item.status,
+      status: normalizeStatus(item.status),
       memberNotes: null,
       isCustom: true,
     }));
@@ -132,9 +143,9 @@ export async function POST(request: NextRequest) {
       return apiError(validated.error.issues[0].message, 400);
     }
 
-    const { name, categoryId, priority, notes } = validated.data;
-    const year = new Date().getFullYear();
+    const { name, categoryId, notes } = validated.data;
     const orgId = user.orgId;
+    const year = await getActiveCampYear(orgId);
 
     const [inserted] = await db
       .insert(memberCustomPackingItems)
@@ -142,7 +153,6 @@ export async function POST(request: NextRequest) {
         userId: user.id,
         categoryId,
         name: name.trim(),
-        priority,
         status: "need",
         notes: notes ?? null,
         year,

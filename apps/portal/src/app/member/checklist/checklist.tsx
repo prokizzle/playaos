@@ -23,7 +23,6 @@ interface ChecklistItem {
   category_id: string;
   name: string;
   notes: string | null;
-  priority: string | null;
   first_timer_only: boolean;
   completed: boolean;
   isCustom: boolean;
@@ -33,12 +32,6 @@ interface ChecklistProps {
   categories: Category[];
   items: ChecklistItem[];
 }
-
-const PRIORITY_COLORS: Record<string, string> = {
-  must: "badge-error",
-  nice: "badge-warning",
-  optional: "badge-ghost",
-};
 
 export function Checklist({ categories, items }: ChecklistProps) {
   const [isPending, startTransition] = useTransition();
@@ -103,11 +96,10 @@ export function Checklist({ categories, items }: ChecklistProps) {
     const catItems = items
       .filter((item) => item.category_id === cat.id)
       .sort((a, b) => {
-        // Uncompleted first, then by custom flag (template first), then by priority
+        // Uncompleted first, then by custom flag (template first), then by name
         if (a.completed !== b.completed) return a.completed ? 1 : -1;
         if (a.isCustom !== b.isCustom) return a.isCustom ? 1 : -1;
-        const priorityOrder: Record<string, number> = { must: 0, nice: 1, optional: 2, na: 3 };
-        return (priorityOrder[a.priority ?? "nice"] ?? 1) - (priorityOrder[b.priority ?? "nice"] ?? 1);
+        return a.name.localeCompare(b.name);
       });
     const completedCount = catItems.filter((i) => i.completed).length;
     return { ...cat, items: catItems, completedCount, totalCount: catItems.length };
@@ -208,11 +200,6 @@ export function Checklist({ categories, items }: ChecklistProps) {
                             <span className={item.completed ? "text-base-content/40 line-through" : ""}>
                               {item.name}
                             </span>
-                            {item.priority && item.priority !== "na" && (
-                              <span className={`badge badge-xs ${PRIORITY_COLORS[item.priority] ?? "badge-ghost"}`}>
-                                {item.priority}
-                              </span>
-                            )}
                             {item.first_timer_only && <span className="badge badge-xs badge-info">First Timer</span>}
                             {item.notes && (
                               <button
