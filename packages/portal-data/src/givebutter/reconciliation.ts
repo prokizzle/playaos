@@ -21,15 +21,21 @@ const AMOUNT_TOLERANCE = 0.01;
 export async function reconcileTransactions(orgId: string, apiKey: string): Promise<ReconciliationResult> {
   const client = new GivebutterClient(apiKey);
 
-  const after = new Date(Date.now() - RECONCILE_WINDOW_MS).toISOString();
-  const txns = await client.getTransactions({ limit: RECONCILE_PAGE_SIZE, after });
+  // Givebutter's `after` param is a pagination cursor, not a time filter, and the
+  // API exposes no created-at filter — so fetch the most recent transactions
+  // (returned newest-first) and enforce the lookback window client-side. Compute
+  // the cutoff before the request so a slow call or 429 retry can't shrink the
+  // window and skip transactions near the boundary.
+  const cutoffMs = Date.now() - RECONCILE_WINDOW_MS;
+  const response = await client.getTransactions({ limit: RECONCILE_PAGE_SIZE });
+  const txns = response.data.filter((t) => Date.parse(t.created_at) >= cutoffMs);
 
   const result: ReconciliationResult = { orgId, matched: 0, mismatched: [], missing: [] };
 
-  if (txns.data.length === 0) return result;
+  if (txns.length === 0) return result;
 
   // Batch-fetch all matching local payments in a single query
-  const transactionIds = txns.data.map((t) => t.id);
+  const transactionIds = txns.map((t) => t.id);
   const localPayments = await db.query.payments.findMany({
     // Scope to the org — a Givebutter transaction id must only ever match this
     // org's payment, never another tenant's.
@@ -40,7 +46,7 @@ export async function reconcileTransactions(orgId: string, apiKey: string): Prom
   // Build lookup map by Givebutter transaction ID
   const localByTxnId = new Map(localPayments.map((p) => [p.givebutterTransactionId, p]));
 
-  for (const txn of txns.data) {
+  for (const txn of txns) {
     const local = localByTxnId.get(txn.id);
 
     if (!local) {

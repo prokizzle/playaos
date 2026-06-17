@@ -99,10 +99,9 @@ describe("reconcileTransactions", () => {
     });
 
     expect(constructedApiKeys).toEqual(["gb-key"]);
-    expect(givebutterClientMock.getTransactions).toHaveBeenCalledWith({
-      limit: 100,
-      after: "2026-01-02T10:00:00.000Z",
-    });
+    // `after` is a Givebutter pagination cursor, not a time filter, so the
+    // window must be enforced client-side — the request carries no `after`.
+    expect(givebutterClientMock.getTransactions).toHaveBeenCalledWith({ limit: 100 });
     expect(dbMock.query.payments.findMany).toHaveBeenCalledWith({
       where: {
         type: "and",
@@ -117,6 +116,54 @@ describe("reconcileTransactions", () => {
       },
       columns: { amount: true, givebutterTransactionId: true },
     });
+  });
+
+  it("enforces the lookback window — transactions older than the window are excluded before the local query", async () => {
+    // System time is 12:00 and the window is 2h, so the cutoff is 10:00.
+    givebutterClientMock.getTransactions.mockResolvedValue({
+      data: [
+        { id: "txn-recent", amount: 40, status: "succeeded", created_at: "2026-01-02T11:30:00.000Z" },
+        { id: "txn-stale", amount: 90, status: "succeeded", created_at: "2026-01-02T09:30:00.000Z" },
+      ],
+    });
+    dbMock.query.payments.findMany.mockResolvedValue([]);
+
+    const result = await reconcileTransactions("org-1", "gb-key");
+
+    // The stale transaction (2.5h old, outside the 2h window) is dropped entirely.
+    expect(result).toEqual({
+      orgId: "org-1",
+      matched: 0,
+      mismatched: [],
+      missing: [{ transactionId: "txn-recent", amount: 40 }],
+    });
+
+    // Only the in-window id reaches the local payment lookup.
+    expect(dbMock.query.payments.findMany).toHaveBeenCalledWith({
+      where: {
+        type: "and",
+        conditions: [
+          { type: "inArray", left: "payments.givebutterTransactionId", values: ["txn-recent"] },
+          { type: "eq", left: "payments.orgId", right: "org-1" },
+        ],
+      },
+      columns: { amount: true, givebutterTransactionId: true },
+    });
+  });
+
+  it("skips the local query when every transaction falls outside the window", async () => {
+    givebutterClientMock.getTransactions.mockResolvedValue({
+      data: [{ id: "txn-old", amount: 10, status: "succeeded", created_at: "2026-01-02T08:00:00.000Z" }],
+    });
+
+    await expect(reconcileTransactions("org-1", "gb-key")).resolves.toEqual({
+      orgId: "org-1",
+      matched: 0,
+      mismatched: [],
+      missing: [],
+    });
+
+    expect(dbMock.query.payments.findMany).not.toHaveBeenCalled();
   });
 
   it("skips local payment queries when Givebutter returns no transactions", async () => {
