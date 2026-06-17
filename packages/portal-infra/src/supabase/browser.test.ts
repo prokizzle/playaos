@@ -12,6 +12,9 @@ describe("createBrowserSupabaseClient", () => {
     createClientMock.mockClear();
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
+    // Clear the publishable key so the anon-fallback path is deterministic
+    // regardless of what the CI environment sets.
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", undefined);
   });
 
   afterEach(() => {
@@ -38,9 +41,17 @@ describe("createBrowserSupabaseClient", () => {
     );
   });
 
-  it("throws when env is missing", async () => {
+  it("prefers the publishable key over the anon key", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "publishable-key");
+    const { createBrowserSupabaseClient } = await import("./browser");
+    createBrowserSupabaseClient();
+    expect(createClientMock).toHaveBeenCalledWith("https://project.supabase.co", "publishable-key", expect.anything());
+  });
+
+  it("throws when both URL and keys are missing", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "");
     const { createBrowserSupabaseClient } = await import("./browser");
     expect(() => createBrowserSupabaseClient()).toThrow(/must be set/);
   });
