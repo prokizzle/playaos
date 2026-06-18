@@ -1,11 +1,18 @@
 "use server";
 
+import { redirect } from "next/navigation";
+
 import { db } from "@playa-os/db/client";
 import { discountCodes, scholarships } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "@playa-os/portal-data/contracts";
+import {
+  hasSucceededPayment,
+  NO_SUCCEEDED_PAYMENT_MESSAGE,
+  PAYMENT_LOOKUP_DEGRADED_MESSAGE,
+} from "@playa-os/portal-data/payments/succeeded-payments";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import {
   deactivateDiscountCode,
@@ -211,6 +218,43 @@ export async function markScholarshipExpired(scholarshipId: string): Promise<voi
 }
 
 export async function markScholarshipUsed(scholarshipId: string): Promise<void> {
+  const { orgId } = await requireFinanceAdminContext();
+
+  // Resolve the scholarship's member (org-scoped) so we can verify they have a succeeded
+  // payment before allowing the "used" transition.
+  const scholarship = await db.query.scholarships.findFirst({
+    where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
+    columns: { userId: true },
+  });
+  if (!scholarship?.userId) {
+    logError(new NotFoundError("scholarship", scholarshipId), { action: "markScholarshipUsed" });
+    return;
+  }
+
+  // "used" requires a succeeded payment. Keep two failure modes distinct: a real
+  // precondition miss (a workflow race with the Givebutter webhook → friendly banner) vs.
+  // an infra failure on the read itself (RLS/network → distinct banner so the admin
+  // retries instead of assuming the member has no payment).
+  let userHasSucceededPayment = false;
+  let paymentLookupFailed = false;
+  try {
+    userHasSucceededPayment = await hasSucceededPayment(db, scholarship.userId, orgId);
+  } catch (paymentLookupError) {
+    logError(paymentLookupError, {
+      action: "markScholarshipUsed",
+      extra: { step: "hasSucceededPayment", scholarshipId, userId: scholarship.userId },
+    });
+    paymentLookupFailed = true;
+  }
+
+  // redirect() throws NEXT_REDIRECT internally — must live outside any try/catch.
+  if (paymentLookupFailed) {
+    redirect(`/admin/scholarships?error=${encodeURIComponent(PAYMENT_LOOKUP_DEGRADED_MESSAGE)}`);
+  }
+  if (!userHasSucceededPayment) {
+    redirect(`/admin/scholarships?error=${encodeURIComponent(NO_SUCCEEDED_PAYMENT_MESSAGE)}`);
+  }
+
   const result = await updateScholarshipStatus(scholarshipId, "used");
   if (!result.success) {
     logError(result.error, { action: "markScholarshipUsed" });

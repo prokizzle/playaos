@@ -1,13 +1,9 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
-import { duesPayments, profiles, scholarships } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 
 import {
   createScholarshipFromForm,
@@ -15,8 +11,9 @@ import {
   markScholarshipExpired,
   markScholarshipUsed,
 } from "./actions";
+import { loadAdminScholarshipsData } from "./page-data";
 
-export default async function AdminScholarshipsPage() {
+export default async function AdminScholarshipsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   // Finance sub-role required (the admin layout already gates admin/super
   // access; this narrows further to finance).
   const hasFinance = await hasAdminRole("finance");
@@ -26,9 +23,7 @@ export default async function AdminScholarshipsPage() {
 
   // V2: admin context. `hasAdminRole("finance")` above already touches the
   // profiles table via requireOrgContext; this call gives us a typed orgId
-  // for the queries below. TODO: thread the resolved context through
-  // hasAdminRole(ctx, role) in a future refactor to fully eliminate the
-  // duplicate auth lookup.
+  // for the queries below.
   const { orgId } = await requireAdminContext();
 
   // V3: year from camp active year, not server clock.
@@ -45,64 +40,16 @@ export default async function AdminScholarshipsPage() {
   }
   const year = activeYear.year;
 
-  const scholarshipProfiles = alias(profiles, "scholarship_profiles");
-  const scholarshipRows = await db
-    .select({
-      id: scholarships.id,
-      promoCode: scholarships.promoCode,
-      discountAmount: scholarships.discountAmount,
-      reason: scholarships.reason,
-      status: scholarships.status,
-      usedAt: scholarships.usedAt,
-      createdAt: scholarships.createdAt,
-      profileId: scholarshipProfiles.id,
-      profileName: scholarshipProfiles.name,
-      profileEmail: scholarshipProfiles.email,
-    })
-    .from(scholarships)
-    // V1: scope the profiles join by orgId so cross-tenant userId collisions
-    // can't surface another org's profile.
-    .leftJoin(
-      scholarshipProfiles,
-      and(eq(scholarships.userId, scholarshipProfiles.id), eq(scholarshipProfiles.orgId, orgId)),
-    )
-    .where(and(eq(scholarships.year, year), eq(scholarships.orgId, orgId)))
-    .orderBy(desc(scholarships.createdAt));
+  const { error: actionError } = await searchParams;
 
-  const memberRows = await db
-    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
-    .from(profiles)
-    .where(and(inArray(profiles.status, ["approved", "active"]), eq(profiles.orgId, orgId)))
-    .orderBy(asc(profiles.name));
-
-  const membersWithScholarship = new Set(scholarshipRows.map((s) => s.profileId).filter(Boolean));
-  const availableMembers = memberRows.filter((m) => !membersWithScholarship.has(m.id));
-
-  const discountProfiles = alias(profiles, "discount_profiles");
-  const discountsApplied = await db
-    .select({
-      id: duesPayments.id,
-      description: duesPayments.description,
-      discount: duesPayments.discount,
-      createdAt: duesPayments.createdAt,
-      profileName: discountProfiles.name,
-      profileEmail: discountProfiles.email,
-    })
-    .from(duesPayments)
-    // V1: same JOIN-side orgId scoping.
-    .leftJoin(discountProfiles, and(eq(duesPayments.userId, discountProfiles.id), eq(discountProfiles.orgId, orgId)))
-    .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId), gt(duesPayments.discount, "0")))
-    .orderBy(desc(duesPayments.createdAt));
-
-  const stats = {
-    totalAssigned: scholarshipRows.filter((s) => s.status === "assigned").length,
-    totalUsed: scholarshipRows.filter((s) => s.status === "used").length,
-    totalExpired: scholarshipRows.filter((s) => s.status === "expired").length,
-    totalAmount: scholarshipRows.reduce((sum, s) => sum + Number(s.discountAmount), 0),
-    usedAmount: scholarshipRows
-      .filter((s) => s.status === "used")
-      .reduce((sum, s) => sum + Number(s.discountAmount), 0),
-  };
+  const {
+    scholarshipRows,
+    availableMembers,
+    discountsApplied,
+    stats,
+    usersWithSucceededPayment,
+    paymentLookupErrorMessage,
+  } = await loadAdminScholarshipsData(orgId, year);
 
   return (
     <div className="space-y-6">
@@ -112,6 +59,18 @@ export default async function AdminScholarshipsPage() {
           <p className="text-base-content/60">Manage Givebutter promo code discounts for members</p>
         </div>
       </div>
+
+      {actionError && (
+        <div role="alert" className="alert alert-warning">
+          <span>{actionError}</span>
+        </div>
+      )}
+
+      {paymentLookupErrorMessage && (
+        <div role="alert" className="alert alert-error">
+          <span>{paymentLookupErrorMessage}</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="card bg-base-100 shadow">
@@ -217,58 +176,76 @@ export default async function AdminScholarshipsPage() {
               </tr>
             </thead>
             <tbody>
-              {scholarshipRows.map((scholarship) => (
-                <tr key={scholarship.id}>
-                  <td className="font-medium">{scholarship.profileName || scholarship.profileEmail || "Unknown"}</td>
-                  <td className="font-mono">{scholarship.promoCode}</td>
-                  <td>${Number(scholarship.discountAmount).toFixed(2)}</td>
-                  <td className="max-w-xs truncate">{scholarship.reason || "-"}</td>
-                  <td>
-                    <span
-                      className={`badge badge-sm ${
-                        scholarship.status === "used"
-                          ? "badge-success"
-                          : scholarship.status === "expired"
-                            ? "badge-warning"
-                            : "badge-info"
-                      } whitespace-nowrap`}
-                    >
-                      {scholarship.status}
-                    </span>
-                    {scholarship.usedAt && (
-                      <span className="ml-2 text-base-content/60 text-xs">
-                        {new Date(scholarship.usedAt).toLocaleDateString()}
+              {scholarshipRows.map((scholarship) => {
+                // Disable "Mark Used" when the recipient has no succeeded payment yet — but
+                // only when the lookup actually succeeded. If it degraded, the banner above
+                // explains it and we leave the button enabled rather than blocking everyone.
+                const canMarkUsed =
+                  paymentLookupErrorMessage !== null ||
+                  (scholarship.userId !== null && usersWithSucceededPayment.has(scholarship.userId));
+                return (
+                  <tr key={scholarship.id}>
+                    <td className="font-medium">{scholarship.profileName || scholarship.profileEmail || "Unknown"}</td>
+                    <td className="font-mono">{scholarship.promoCode}</td>
+                    <td>${Number(scholarship.discountAmount).toFixed(2)}</td>
+                    <td className="max-w-xs truncate">{scholarship.reason || "-"}</td>
+                    <td>
+                      <span
+                        className={`badge badge-sm ${
+                          scholarship.status === "used"
+                            ? "badge-success"
+                            : scholarship.status === "expired"
+                              ? "badge-warning"
+                              : "badge-info"
+                        } whitespace-nowrap`}
+                      >
+                        {scholarship.status}
                       </span>
-                    )}
-                  </td>
-                  <td className="text-base-content/60 text-sm">
-                    {scholarship.createdAt ? new Date(scholarship.createdAt).toLocaleDateString() : "-"}
-                  </td>
-                  <td>
-                    <div className="flex gap-2">
-                      {scholarship.status === "assigned" && (
-                        <>
-                          <form action={markScholarshipUsed.bind(null, scholarship.id)}>
-                            <Button variant="ghost" size="xs" type="submit">
-                              Mark Used
-                            </Button>
-                          </form>
-                          <form action={markScholarshipExpired.bind(null, scholarship.id)}>
-                            <Button variant="ghost" size="xs" className="text-warning" type="submit">
-                              Expire
-                            </Button>
-                          </form>
-                        </>
+                      {scholarship.usedAt && (
+                        <span className="ml-2 text-base-content/60 text-xs">
+                          {new Date(scholarship.usedAt).toLocaleDateString()}
+                        </span>
                       )}
-                      <form action={deleteScholarshipFromForm.bind(null, scholarship.id)}>
-                        <Button variant="ghost" size="xs" className="text-error" type="submit">
-                          Delete
-                        </Button>
-                      </form>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="text-base-content/60 text-sm">
+                      {scholarship.createdAt ? new Date(scholarship.createdAt).toLocaleDateString() : "-"}
+                    </td>
+                    <td>
+                      <div className="flex gap-2">
+                        {scholarship.status === "assigned" && (
+                          <>
+                            <form action={markScholarshipUsed.bind(null, scholarship.id)}>
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                type="submit"
+                                disabled={!canMarkUsed}
+                                title={
+                                  canMarkUsed
+                                    ? undefined
+                                    : "Member has no succeeded payment yet — wait for the Givebutter payment to be recorded."
+                                }
+                              >
+                                Mark Used
+                              </Button>
+                            </form>
+                            <form action={markScholarshipExpired.bind(null, scholarship.id)}>
+                              <Button variant="ghost" size="xs" className="text-warning" type="submit">
+                                Expire
+                              </Button>
+                            </form>
+                          </>
+                        )}
+                        <form action={deleteScholarshipFromForm.bind(null, scholarship.id)}>
+                          <Button variant="ghost" size="xs" className="text-error" type="submit">
+                            Delete
+                          </Button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
               {scholarshipRows.length === 0 && (
                 <tr>
                   <td colSpan={7} className="text-center text-base-content/60">

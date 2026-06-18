@@ -73,13 +73,13 @@ describe("admin scholarships page gates", () => {
 
   it("redirects to /admin when finance role is missing (§V.V2)", async () => {
     mockHasAdminRole.mockResolvedValueOnce(false);
-    await expect(AdminScholarshipsPage()).rejects.toThrow("REDIRECT:/admin");
+    await expect(AdminScholarshipsPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("REDIRECT:/admin");
     expect(mockHasAdminRole).toHaveBeenCalledWith("finance");
     expect(mockRequireAdminContext).not.toHaveBeenCalled();
   });
 
   it("calls hasAdminRole BEFORE requireAdminContext (gate ordering)", async () => {
-    await AdminScholarshipsPage();
+    await AdminScholarshipsPage({ searchParams: Promise.resolve({}) });
     const gate = mockHasAdminRole.mock.invocationCallOrder[0];
     const ctx = mockRequireAdminContext.mock.invocationCallOrder[0];
     expect(gate).toBeLessThan(ctx);
@@ -87,7 +87,7 @@ describe("admin scholarships page gates", () => {
 
   it("renders no-active-year empty state when getActiveYear returns null (§V.V3)", async () => {
     mockGetActiveYear.mockResolvedValueOnce(null);
-    const tree = await AdminScholarshipsPage();
+    const tree = await AdminScholarshipsPage({ searchParams: Promise.resolve({}) });
     expect(collectText(tree)).toContain("No active camp year");
   });
 });
