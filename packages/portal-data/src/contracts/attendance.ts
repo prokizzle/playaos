@@ -76,3 +76,14 @@ export function assertAttendanceGateSatisfied(
 export function isAttending(response: AttendanceResponse | null | undefined): boolean {
   return response === "attending";
 }
+
+/**
+ * Whether the member has explicitly opted OUT of camp this year.
+ *
+ * Distinct from `!isAttending(...)`: an unanswered or "undecided" response is neither
+ * attending nor not-attending. Only an explicit "not_attending" returns true. Used to
+ * skip camp-prep gates for members who said they aren't coming (see member layout).
+ */
+export function isNotAttending(response: AttendanceResponse | null | undefined): boolean {
+  return response === "not_attending";
+}
