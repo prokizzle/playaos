@@ -7,6 +7,9 @@ import {
   memberCampYears,
   profiles,
   rvAmperageTotals,
+  sapAllocations,
+  sapAssignments,
+  sapDayAllocations,
   shelterTypeDistribution,
   strikeCrewHeadcount,
   tshirtSizeTotals,
@@ -15,7 +18,7 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Card, StatCard } from "@playaos/ui-kit";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
-import { CalendarX, Home, Truck, Users, Wrench } from "lucide-react";
+import { CalendarX, Home, KeyRound, Ticket, Truck, Users, Wrench } from "lucide-react";
 
 export default async function LogisticsPage() {
   // V2: admin entry-gate (was requireOrgContext).
@@ -43,39 +46,86 @@ export default async function LogisticsPage() {
   const serverYear = new Date().getFullYear();
   const viewsMatchActiveYear = currentYear === serverYear;
 
-  const [dailyRows, rvAmpRows, shelterTypeRows, buildWeekRows, strikeRows, tshirtRows, unsureDateResult] =
-    await Promise.all([
-      viewsMatchActiveYear
-        ? db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue)
-        : Promise.resolve([]),
-      db.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId)),
-      db.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId)),
-      viewsMatchActiveYear
-        ? db.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId))
-        : Promise.resolve([]),
-      viewsMatchActiveYear
-        ? db.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId))
-        : Promise.resolve([]),
-      viewsMatchActiveYear
-        ? db.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId))
-        : Promise.resolve([]),
-      // Badge count joins profiles + filters by `status === 'active'` so it
-      // matches the unsure-dates page contract (`getUnsureDateMembers` filters
-      // the same way). Without the join the badge over-counts non-active
-      // members with incomplete dates.
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(memberCampYears)
-        .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
-        .where(
-          and(
-            eq(memberCampYears.orgId, orgId),
-            eq(memberCampYears.year, currentYear),
-            eq(profiles.status, "active"),
-            or(isNull(memberCampYears.arrivalDate), isNull(memberCampYears.departureDate)),
-          ),
+  const [
+    dailyRows,
+    rvAmpRows,
+    shelterTypeRows,
+    buildWeekRows,
+    strikeRows,
+    tshirtRows,
+    unsureDateResult,
+    sapAllocResult,
+    sapAssignedResult,
+    ticketGapResult,
+    sapDayResult,
+  ] = await Promise.all([
+    viewsMatchActiveYear
+      ? db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue)
+      : Promise.resolve([]),
+    db.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId)),
+    db.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId)),
+    viewsMatchActiveYear
+      ? db.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId))
+      : Promise.resolve([]),
+    viewsMatchActiveYear
+      ? db.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId))
+      : Promise.resolve([]),
+    viewsMatchActiveYear
+      ? db.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId))
+      : Promise.resolve([]),
+    // Badge count joins profiles + filters by `status === 'active'` so it
+    // matches the unsure-dates page contract (`getUnsureDateMembers` filters
+    // the same way). Without the join the badge over-counts non-active
+    // members with incomplete dates.
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(memberCampYears)
+      .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
+      .where(
+        and(
+          eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.year, currentYear),
+          eq(profiles.status, "active"),
+          or(isNull(memberCampYears.arrivalDate), isNull(memberCampYears.departureDate)),
         ),
-    ]);
+      ),
+    // Real SAP (Setup Access Pass) allocation + assignment counts for the
+    // active year. These are concrete tables keyed by (orgId, year), so —
+    // unlike the CURRENT_DATE-defined views above — they need no
+    // viewsMatchActiveYear guard.
+    db
+      .select({ totalAllocated: sapAllocations.totalAllocated })
+      .from(sapAllocations)
+      .where(and(eq(sapAllocations.orgId, orgId), eq(sapAllocations.year, currentYear)))
+      .limit(1),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(sapAssignments)
+      .where(and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, currentYear))),
+    // Ticket gap: members still needing a ticket (need_ticket OR unset).
+    // Mirrors the gap query on the tickets admin page.
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(memberCampYears)
+      .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
+      .where(
+        and(
+          eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.year, currentYear),
+          or(eq(memberCampYears.ticketStatus, "need_ticket"), isNull(memberCampYears.ticketStatus)),
+        ),
+      ),
+    // SAP day-level distribution: when a camp uses per-day SAP slots, the true
+    // allocated total is the sum of those slots (mirrors /admin/sap), not the
+    // single sap_allocations.total_allocated value.
+    db
+      .select({
+        dayCount: sql<number>`count(*)::int`,
+        totalSlots: sql<number>`coalesce(sum(${sapDayAllocations.slotsAvailable}), 0)::int`,
+      })
+      .from(sapDayAllocations)
+      .where(and(eq(sapDayAllocations.orgId, orgId), eq(sapDayAllocations.year, currentYear))),
+  ]);
 
   const dailyHeadcountData = dailyRows;
   const rvAmperage = rvAmpRows;
@@ -84,6 +134,14 @@ export default async function LogisticsPage() {
   const strikeCrew = strikeRows[0] ?? null;
   const tshirtSizes = tshirtRows;
   const unsureDateCount = unsureDateResult[0]?.count ?? 0;
+  // Mirror /admin/sap: when day-level allocations exist, the allocated total is
+  // the sum of their slots; otherwise fall back to the single total_allocated.
+  const sapDay = sapDayResult[0];
+  const hasDayAllocations = (sapDay?.dayCount ?? 0) > 0;
+  const sapAllocated = hasDayAllocations ? (sapDay?.totalSlots ?? 0) : (sapAllocResult[0]?.totalAllocated ?? 0);
+  const sapAssigned = sapAssignedResult[0]?.count ?? 0;
+  const sapRemaining = Math.max(sapAllocated - sapAssigned, 0);
+  const ticketGapCount = ticketGapResult[0]?.count ?? 0;
 
   return (
     <div className="space-y-6">
@@ -96,10 +154,19 @@ export default async function LogisticsPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         <StatCard
           icon={Wrench}
-          label="Build Week (SAPs)"
+          label="Build Week"
           value={String(buildWeek?.sapCount ?? 0)}
           sub={`${buildWeek?.confirmedBuildWeek ?? 0} confirmed`}
         />
+        <Link href="/admin/sap" className="block transition-transform hover:-translate-y-0.5">
+          <StatCard
+            icon={KeyRound}
+            label="SAPs"
+            value={`${sapAssigned} / ${sapAllocated}`}
+            sub={`${sapRemaining} remaining`}
+            variant="info"
+          />
+        </Link>
         <StatCard
           icon={Truck}
           label="Strike Crew"
@@ -132,6 +199,15 @@ export default async function LogisticsPage() {
             label="Unsure Dates"
             value={String(unsureDateCount)}
             sub="Members need to confirm travel"
+            variant="warning"
+          />
+        </Link>
+        <Link href="/admin/tickets" className="block transition-transform hover:-translate-y-0.5">
+          <StatCard
+            icon={Ticket}
+            label="Ticket Gap"
+            value={String(ticketGapCount)}
+            sub="Members still need a ticket"
             variant="warning"
           />
         </Link>
