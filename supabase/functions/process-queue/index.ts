@@ -7,7 +7,6 @@ import { processGivebutterOrphanCleanupMessage } from "./consumers/givebutter-or
 import { processGivebutterRefundMessage } from "./consumers/givebutter-refund.ts";
 import { processGivebutterReplayMessage } from "./consumers/givebutter-replay.ts";
 import { processOutboundWebhookMessage } from "./consumers/outbound-webhook.ts";
-import { processPushMessage } from "./consumers/push.ts";
 import { processWebhookFxMessage } from "./consumers/webhook-fx.ts";
 
 const QUEUE_MAP: Record<string, string> = {
@@ -105,7 +104,8 @@ Deno.serve(async (req) => {
             await processEmailMessage(msg.message);
             break;
           case "push":
-            await processPushMessage(msg.message);
+            // PLA-532: OneSignal removed and the push consumer deleted. Ack-drain any
+            // in-flight queue messages without error instead of dead-lettering them.
             break;
           case "webhook_side_effects":
             await processWebhookFxMessage(msg.message);

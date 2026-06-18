@@ -45,7 +45,6 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
     teamInterests: [],
     shiftCapabilities: [],
     adminRoles: [],
-    onesignalSubscriptionId: null,
     isDeveloper: false,
     emailMarketingOptIn: false,
     smsOptIn: false,

@@ -21,8 +21,8 @@ export const notificationsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      // TODO: Requires OneSignal/push notification integration — sendOneSignalNotification()
-      // Log the attempt as failed since push service is not yet wired
+      // TODO: push delivery is not yet wired in the API (PLA-532 removed OneSignal).
+      // Log the attempt as failed since no push service is integrated here.
       await ctx.db.insert(notificationLog).values({
         userIds: [],
         category: "admin_broadcast",
@@ -36,7 +36,7 @@ export const notificationsRouter = router({
 
       throw new TRPCError({
         code: "NOT_IMPLEMENTED",
-        message: "Requires push notification service integration (OneSignal/SNS)",
+        message: "Push notification delivery is not yet implemented in the API",
       });
     }),
 

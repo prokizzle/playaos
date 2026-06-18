@@ -106,10 +106,7 @@ Sentry.init({
   // These surface in Sentry as a plain "Hydration Error" message.
   ignoreErrors: ["Hydration Error"],
 
-  // Filter out noisy third-party OneSignal service worker errors that we
-  // cannot act on (e.g. browsers blocking cross-origin service workers or
-  // redirects on the SDK URL). We still want to capture other
-  // SecurityError events.
+  // Drop noisy, non-actionable third-party / browser errors before they reach Sentry.
   beforeSend(event, hint) {
     // Filter browser extension errors
     const frames = event.exception?.values?.[0]?.stacktrace?.frames ?? [];
@@ -123,10 +120,6 @@ Sentry.init({
 
     const combined = collectErrorText(event, hint);
     const combinedLower = combined.toLowerCase();
-
-    if (combined.includes("OneSignalSDK.sw.js") || combined.includes("OneSignalSDK.page.js")) {
-      return null;
-    }
 
     // Filter non-actionable errors
     const ignoredPatterns = [

@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 /**
  * Process an admin notification queue message.
- * Looks up opted-in admins and sends push via OneSignal.
+ * Looks up opted-in admins and records an in-app notification (PLA-532: OneSignal removed).
  */
 export async function processAdminNotifMessage(message: Record<string, unknown>): Promise<void> {
   const { memberName, changeType, orgId } = message as {
@@ -36,31 +36,20 @@ export async function processAdminNotifMessage(message: Record<string, unknown>)
 
   if (optedIn.length === 0) return;
 
-  const appId = Deno.env.get("ONESIGNAL_APP_ID");
-  const apiKey = Deno.env.get("ONESIGNAL_REST_API_KEY");
-  if (!appId || !apiKey) {
-    throw new Error("Missing OneSignal configuration: ONESIGNAL_APP_ID and/or ONESIGNAL_REST_API_KEY are not set");
-  }
-
   const adminIds = optedIn.map((a: Record<string, unknown>) => a.id as string);
 
-  const response = await fetch("https://onesignal.com/api/v1/notifications", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Basic ${apiKey}`,
-    },
-    body: JSON.stringify({
-      app_id: appId,
-      include_aliases: { external_id: adminIds },
-      contents: { en: `${memberName} updated their ${changeType.toLowerCase()}` },
-      headings: { en: "Member Update" },
-      ios_category: "member_logistics_notification",
-    }),
+  // PLA-532: OneSignal removed. Record the notification to notification_log — realtime
+  // listeners on that table deliver the in-app toast to online admins.
+  const { error: logErr } = await supabase.from("notification_log").insert({
+    user_ids: adminIds,
+    category: "member_logistics_notification",
+    title: "Member Update",
+    body: `${memberName} updated their ${changeType.toLowerCase()}`,
+    data: {},
+    status: "sent",
+    sent_at: new Date().toISOString(),
+    org_id: orgId,
   });
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`OneSignal API error ${response.status}: ${errorBody}`);
-  }
+  if (logErr) throw new Error(`Failed to record admin notification: ${logErr.message}`);
 }

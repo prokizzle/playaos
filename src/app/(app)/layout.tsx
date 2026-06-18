@@ -4,7 +4,6 @@ import { AxiomWebVitals } from "next-axiom";
 import { Toaster } from "sonner";
 
 import { GlobalErrorHandlers } from "@/components/global-error-handlers";
-import { OneSignalInit } from "@/components/onesignal-init";
 import { SegmentInit } from "@/components/segment-init";
 import { VercelToolbarInject } from "@/components/vercel-toolbar";
 import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
@@ -28,7 +27,6 @@ export default async function AppLayout({ children }: Readonly<{ children: React
           <AxiomWebVitals />
           <Toaster />
           <GlobalErrorHandlers />
-          <OneSignalInit />
           <SegmentInit />
           <VercelToolbarInject />
         </ReactQueryProvider>
