@@ -1,0 +1,288 @@
+/**
+ * Givebutter ticket.created processor (PLA-529).
+ *
+ * Re-homed from the deleted root webhook handler (src/lib/webhooks/givebutter.ts,
+ * removed in #575) into the portal-data package, matching the deps-injection shape of
+ * apply-refund.ts so it can be unit-tested without reaching Postgres.
+ *
+ * The fix (PLA-529, parity with waffles-admin #286): Givebutter emits
+ * transaction.succeeded BEFORE ticket.created (~2-5s gap), so the payment row often
+ * already exists with payment_status="succeeded" by the time the ticket arrives. The
+ * processor therefore FINDS the payment first and only INSERTs when absent — it never
+ * upserts, so a succeeded status is never clobbered back to "pending".
+ *
+ * Out of scope (PLA-530): auto-creating a member for an unknown ticket email. An
+ * unknown attendee is reported as an error result, not created.
+ */
+
+import type { db as DbType } from "@playa-os/db/client";
+import { duesPayments, feeTiers, memberDuesStatus, payments, profiles } from "@playa-os/db/schema";
+import { and, eq, isNull } from "drizzle-orm";
+
+type Tx = Parameters<Parameters<(typeof DbType)["transaction"]>[0]>[0];
+
+/**
+ * Returned when the ticket email matches no profile in the org. Auto-creating the member
+ * is separate work (PLA-530), so the webhook receiver acks this case instead of retrying.
+ */
+export const ATTENDEE_NOT_FOUND_ERROR = "Profile not found for attendee";
+
+/**
+ * Returned when the (globally-unique) transaction id already maps to a payment owned by a
+ * different org — a config anomaly that won't resolve on retry, so the receiver acks it.
+ */
+export const PAYMENT_ORG_MISMATCH_ERROR = "Payment belongs to a different org";
+
+export interface TicketDeps {
+  db: typeof DbType;
+}
+
+export interface TicketResult {
+  success: boolean;
+  userId?: string;
+  category?: string;
+  error?: string;
+}
+
+export interface GivebutterTicketPayload {
+  event: "ticket.created";
+  data: {
+    id: string;
+    email: string;
+    price: number; // dollars (not cents)
+    title: string;
+    created_at: string;
+    transaction_id: string;
+  };
+}
+
+type DuesType =
+  | "base_dues"
+  | "rv_30amp"
+  | "rv_50amp"
+  | "donation"
+  | "other"
+  | "standard_dues"
+  | "supporter_dues"
+  | "patron_dues"
+  | "tier_dues";
+
+const TIER_DUES_SLUGS = ["base_dues", "standard_dues", "supporter_dues", "patron_dues"] as const;
+
+function categorizeLineItem(title: string): string {
+  const text = title.toLowerCase();
+  if (text.includes("base") && text.includes("dues")) return "base_dues";
+  if (text.includes("donat") || text.includes("gift")) return "donation";
+  if (text.includes("rv") || text.includes("amp") || text.includes("trailer")) return "rv_dues";
+  return "other";
+}
+
+/**
+ * Determines the specific dues_type enum value from the ticket title. Maps to the
+ * PostgreSQL enum: base_dues, standard_dues, supporter_dues, patron_dues, rv_30amp,
+ * rv_50amp, donation, other.
+ */
+function determineDuesType(title: string): DuesType {
+  const text = title.toLowerCase();
+  // Dues tiers (check specific tiers before generic "base")
+  if (text.includes("patron")) return "patron_dues";
+  if (text.includes("supporter")) return "supporter_dues";
+  if (text.includes("standard")) return "standard_dues";
+  if (text.includes("base") && text.includes("dues")) return "base_dues";
+  // RV add-ons
+  if (text.includes("50") && (text.includes("amp") || text.includes("rv"))) return "rv_50amp";
+  if (text.includes("30") && (text.includes("amp") || text.includes("rv"))) return "rv_30amp";
+  if (text.includes("rv") || text.includes("trailer")) return "rv_30amp"; // Default RV to 30amp
+  // Other
+  if (text.includes("donat") || text.includes("gift")) return "donation";
+  return "other";
+}
+
+/**
+ * Resolve fee_tier_id for tier dues. Preserves the specific duesType (e.g. base_dues)
+ * and only adds the fee_tier_id pointer when a matching tier row exists — the
+ * dues_summary / member_dues_status views filter on the specific enum values, so the
+ * original enum must survive (PLA-235). The fee_tiers UNIQUE constraint includes
+ * org_id, so scope the lookup by org_id to avoid cross-tenant pointers.
+ */
+async function resolveTierDues(
+  tx: Tx,
+  duesType: DuesType,
+  year: number,
+  orgId: string,
+): Promise<{ duesType: DuesType; feeTierId: string | null }> {
+  if (!TIER_DUES_SLUGS.includes(duesType as (typeof TIER_DUES_SLUGS)[number])) {
+    return { duesType, feeTierId: null };
+  }
+  const slug = (duesType as string).replace(/_dues$/, "");
+  const [ft] = await tx
+    .select({ id: feeTiers.id })
+    .from(feeTiers)
+    .where(and(eq(feeTiers.name, slug), eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)))
+    .limit(1);
+  return { duesType, feeTierId: ft?.id ?? null };
+}
+
+/**
+ * Process a verified Givebutter ticket.created event for `orgId`: link/record the
+ * dues line for the attendee and auto-activate them once base dues are covered,
+ * without ever overwriting an already-succeeded payment.
+ */
+export async function processGivebutterTicket(
+  deps: TicketDeps,
+  payload: GivebutterTicketPayload,
+  orgId: string,
+): Promise<TicketResult> {
+  const { db } = deps;
+
+  try {
+    return await db.transaction(async (tx) => {
+      // 1. Resolve the ticket attendee within the org. profiles is tenant-scoped and
+      //    emails can collide across orgs, so the org filter is required.
+      const [attendee] = await tx
+        .select({ id: profiles.id, status: profiles.status })
+        .from(profiles)
+        .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
+
+      if (!attendee) {
+        // PLA-530 (auto-create + invite) is separate work — an unknown attendee is a
+        // reported no-op here, never a silent member creation.
+        return { success: false, error: ATTENDEE_NOT_FOUND_ERROR };
+      }
+
+      // 2. Find-or-create the payment. transaction.succeeded usually arrives first and
+      //    sets status="succeeded"; we must NOT overwrite it, so find first and insert
+      //    only when absent (PLA-529). givebutter_transaction_id is GLOBALLY unique, so
+      //    look it up by that key alone — an org-scoped read would miss a row owned by
+      //    another org, then collide on the global insert and dead-loop (Sentry review).
+      const findPayment = () =>
+        tx.query.payments.findFirst({
+          where: (p, ops) => ops.eq(p.givebutterTransactionId, payload.data.transaction_id),
+          columns: { id: true, orgId: true },
+        });
+
+      let payment = await findPayment();
+
+      if (!payment) {
+        const inserted = await tx
+          .insert(payments)
+          .values({
+            orgId,
+            userId: attendee.id,
+            givebutterTransactionId: payload.data.transaction_id,
+            amount: "0", // updated by transaction.succeeded
+            paymentMethod: "pending",
+            paymentStatus: "pending",
+            paymentDate: payload.data.created_at,
+          })
+          .onConflictDoNothing({ target: payments.givebutterTransactionId })
+          .returning({ id: payments.id, orgId: payments.orgId });
+
+        // A concurrent ticket/transaction insert won the global-unique race — re-read it.
+        payment = inserted[0] ?? (await findPayment());
+      }
+
+      if (!payment) {
+        return { success: false, error: "Failed to find or create payment for transaction" };
+      }
+
+      // The transaction id is global; never read or mutate a payment owned by another org.
+      // A mismatch is a config anomaly that won't resolve on retry, so it is acked, not 500'd.
+      if (payment.orgId !== orgId) {
+        return { success: false, error: PAYMENT_ORG_MISMATCH_ERROR };
+      }
+
+      // 3. Record the dues line. Derive the year from the ticket timestamp, not the
+      //    server clock — a delayed or retried webhook must write the correct dues-year.
+      const category = categorizeLineItem(payload.data.title);
+      const rawDuesType = determineDuesType(payload.data.title);
+      const year = new Date(payload.data.created_at).getUTCFullYear();
+      const { duesType, feeTierId } = await resolveTierDues(tx, rawDuesType, year, orgId);
+
+      const [existingByTicket] = await tx
+        .select({ id: duesPayments.id })
+        .from(duesPayments)
+        .where(and(eq(duesPayments.givebutterTicketId, payload.data.id), eq(duesPayments.orgId, orgId)));
+
+      if (existingByTicket) {
+        // Already recorded by ticket id — refresh the attendee in case it was a placeholder.
+        await tx
+          .update(duesPayments)
+          .set({ userId: attendee.id })
+          .where(and(eq(duesPayments.id, existingByTicket.id), eq(duesPayments.orgId, orgId)));
+      } else {
+        // Atomically claim an UNLINKED placeholder (same payment + description, no ticket
+        // id yet). The `givebutter_ticket_id IS NULL` guard in the WHERE clause means two
+        // concurrent ticket webhooks cannot both claim the same row — the first claims it,
+        // the second matches zero rows and falls through to insert.
+        const claimed = await tx
+          .update(duesPayments)
+          .set({ userId: attendee.id, givebutterTicketId: payload.data.id, quantity: 1 })
+          .where(
+            and(
+              eq(duesPayments.paymentId, payment.id),
+              eq(duesPayments.description, payload.data.title),
+              isNull(duesPayments.givebutterTicketId),
+              eq(duesPayments.orgId, orgId),
+            ),
+          )
+          .returning({ id: duesPayments.id });
+
+        if (claimed.length === 0) {
+          // No placeholder available — the ticket arrived before the transaction, or a
+          // concurrent claim took it. Create a fresh dues line. givebutter_ticket_id is
+          // globally unique, so guard the insert: a concurrent or cross-org row with the
+          // same ticket id makes this a no-op rather than a unique-violation 500 (Sentry).
+          await tx
+            .insert(duesPayments)
+            .values({
+              orgId,
+              paymentId: payment.id,
+              userId: attendee.id,
+              description: payload.data.title,
+              itemType: "ticket",
+              price: String(payload.data.price),
+              discount: "0", // updated by transaction.succeeded
+              total: String(payload.data.price), // updated by transaction.succeeded
+              quantity: 1,
+              category,
+              givebutterTicketId: payload.data.id,
+              duesType,
+              feeTierId: feeTierId ?? undefined,
+              year,
+            })
+            .onConflictDoNothing({ target: duesPayments.givebutterTicketId });
+        }
+      }
+
+      // 4. Auto-activate the attendee once base dues are covered. The view only reports
+      //    hasPaidBaseDues from succeeded payments, so this fires only when a prior
+      //    succeeded payment already covers base dues.
+      const [duesStatus] = await tx
+        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+        .from(memberDuesStatus)
+        .where(
+          and(
+            eq(memberDuesStatus.userId, attendee.id),
+            eq(memberDuesStatus.orgId, orgId),
+            eq(memberDuesStatus.year, year),
+          ),
+        );
+
+      if (attendee.status !== "active" && duesStatus?.hasPaidBaseDues === true) {
+        // Activate the profile only. We deliberately do NOT assert application↔profile sync
+        // here: this is a dues side-effect, and a postcondition throw would roll back the
+        // whole transaction — including the dues line just recorded (Cursor review on #1032).
+        await tx
+          .update(profiles)
+          .set({ status: "active" })
+          .where(and(eq(profiles.id, attendee.id), eq(profiles.orgId, orgId)));
+      }
+
+      return { success: true, userId: attendee.id, category };
+    });
+  } catch {
+    // Don't surface internal error details (DB/constraint info) to the caller.
+    return { success: false, error: "Ticket processing failed" };
+  }
+}
