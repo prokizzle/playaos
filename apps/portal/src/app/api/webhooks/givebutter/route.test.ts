@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockOrgFindFirst = vi.hoisted(() => vi.fn());
 const mockIntegrationFindFirst = vi.hoisted(() => vi.fn());
 const mockVerifyGivebutterSignature = vi.hoisted(() => vi.fn());
+const mockProcessGivebutterTicket = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -24,18 +25,36 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logWarning: vi.fn(),
 }));
 
+vi.mock("@playa-os/portal-data/givebutter/processors/process-ticket", () => ({
+  processGivebutterTicket: (...args: unknown[]) => mockProcessGivebutterTicket(...args),
+  ATTENDEE_NOT_FOUND_ERROR: "Profile not found for attendee",
+  PAYMENT_ORG_MISMATCH_ERROR: "Payment belongs to a different org",
+}));
+
 import { POST } from "./route";
 
-function makeRequest(): NextRequest {
+function makeRequest(body: unknown = { event: "transaction.created" }): NextRequest {
   return new Request("https://camp.playaos.app/api/webhooks/givebutter", {
     method: "POST",
     headers: {
       host: "camp.playaos.app",
       signature: "test-signature",
     },
-    body: JSON.stringify({ event: "transaction.created" }),
+    body: JSON.stringify(body),
   }) as unknown as NextRequest;
 }
+
+const ticketBody = {
+  event: "ticket.created",
+  data: {
+    id: "ticket-1",
+    email: "attendee@example.com",
+    price: 250,
+    title: "Base Dues",
+    created_at: "2026-08-29T12:00:00.000Z",
+    transaction_id: "txn-1",
+  },
+};
 
 describe("POST /api/webhooks/givebutter", () => {
   beforeEach(() => {
@@ -43,6 +62,7 @@ describe("POST /api/webhooks/givebutter", () => {
     mockOrgFindFirst.mockResolvedValue({ id: "org-1" });
     mockIntegrationFindFirst.mockResolvedValue({ webhookSecret: "org-secret" });
     mockVerifyGivebutterSignature.mockReturnValue(true);
+    mockProcessGivebutterTicket.mockResolvedValue({ success: true, userId: "profile-1", category: "base_dues" });
   });
 
   it("verifies against the per-org webhook secret and accepts a valid signature", async () => {
@@ -76,5 +96,54 @@ describe("POST /api/webhooks/givebutter", () => {
     const res = await POST(makeRequest());
 
     expect(res.status).toBe(401);
+  });
+
+  it("dispatches a verified ticket.created event to the ticket processor", async () => {
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+    expect(mockProcessGivebutterTicket).toHaveBeenCalledWith(expect.anything(), ticketBody, "org-1");
+  });
+
+  it("acks (200) when the ticket attendee is unknown so Givebutter does not retry", async () => {
+    mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 500 on a genuine ticket processing failure so Givebutter retries", async () => {
+    mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Ticket processing failed" });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(500);
+  });
+
+  it("returns 500 (not 200) when payment create/lookup fails so the event is retried", async () => {
+    mockProcessGivebutterTicket.mockResolvedValueOnce({
+      success: false,
+      error: "Failed to find or create payment for transaction",
+    });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(500);
+  });
+
+  it("acks (200) a cross-org transaction-id collision so Givebutter does not retry a config anomaly", async () => {
+    mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Payment belongs to a different org" });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+  });
+
+  it("does not dispatch non-ticket events to the ticket processor", async () => {
+    const res = await POST(makeRequest());
+
+    expect(res.status).toBe(200);
+    expect(mockProcessGivebutterTicket).not.toHaveBeenCalled();
   });
 });
