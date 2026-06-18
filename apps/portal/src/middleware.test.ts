@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetSession, mockVerifySupabaseJwt, mockSupabaseClaimsToOrgContext } = vi.hoisted(() => ({
+const { mockGetSession, mockGetUser, mockVerifySupabaseJwt, mockSupabaseClaimsToOrgContext } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
+  mockGetUser: vi.fn(),
   mockVerifySupabaseJwt: vi.fn(),
   mockSupabaseClaimsToOrgContext: vi.fn(),
 }));
@@ -12,6 +13,7 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(() => ({
     auth: {
       getSession: mockGetSession,
+      getUser: mockGetUser,
     },
   })),
 }));
@@ -63,9 +65,11 @@ describe("portal middleware", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "publishable-key");
     mockGetSession.mockReset();
+    mockGetUser.mockReset();
     mockVerifySupabaseJwt.mockReset();
     mockSupabaseClaimsToOrgContext.mockReset();
     mockGetSession.mockResolvedValue({ data: { session: null }, error: null });
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
     mockVerifySupabaseJwt.mockResolvedValue({ ok: false, reason: "invalid_signature" });
   });
 
@@ -169,6 +173,70 @@ describe("portal middleware", () => {
     expect(mockVerifySupabaseJwt).toHaveBeenCalledWith("supabase-token");
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toContain("/login");
+  });
+
+  it("refreshes an expired access token on a document navigation and authenticates (PLA-773)", async () => {
+    // Logged-in user whose access token has lapsed but whose refresh token is
+    // still valid. The local cookie session decodes to nothing usable (fast-path
+    // miss), so the slow path calls getUser() — which rotates the token and
+    // commits new cookies — then re-reads the now-valid session.
+    mockValidSupabaseClaims();
+    mockGetSession
+      .mockResolvedValueOnce({ data: { session: null }, error: null })
+      .mockResolvedValueOnce({ data: { session: { access_token: "supabase-token" } }, error: null });
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "00000000-0000-4000-8000-000000000001" } },
+      error: null,
+    });
+    const req = makeRequest("/member/dashboard", "my-camp.playaos.app", { "sec-fetch-dest": "document" });
+
+    const res = await middleware(req);
+
+    expect(mockGetUser).toHaveBeenCalledTimes(1);
+    expect(res.status).not.toBe(307);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("x-middleware-request-x-playaos-auth-provider")).toBe("supabase");
+    expect(res.headers.get("x-middleware-request-x-playaos-supabase-user-id")).toBe(
+      "00000000-0000-4000-8000-000000000001",
+    );
+  });
+
+  it("never refreshes on an RSC request — returns 401 without calling getUser (refresh-token race guard)", async () => {
+    // Parallel RSC prefetches must not each spend the single-use refresh token.
+    // An expired RSC request stays on the bare-401 mitigation; the real refresh
+    // happens once on the full-page navigation the dropped prefetch falls back to.
+    const req = makeRequest("/admin/accounts", "my-camp.playaos.app", { rsc: "1" });
+
+    const res = await middleware(req);
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get("location")).toBeNull();
+    expect(mockGetUser).not.toHaveBeenCalled();
+  });
+
+  it("redirects to /login when the refresh yields no user (expired refresh token)", async () => {
+    // Fast-path miss + getUser() returns no user (refresh token also expired) →
+    // genuinely signed out, so a document navigation redirects to login.
+    const req = makeRequest("/member/dashboard", "my-camp.playaos.app", { "sec-fetch-dest": "document" });
+
+    const res = await middleware(req);
+
+    expect(mockGetUser).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/login");
+  });
+
+  it("never refreshes on a non-document request — parallel /api race guard (PLA-773)", async () => {
+    // A parallel /api fetch (or any sub-resource request) with an expired access
+    // token must not call getUser(): concurrent refreshes race Supabase's
+    // single-use refresh token and can sign the user out. The refresh is deferred
+    // to the top-level document navigation, which carries Sec-Fetch-Dest: document.
+    const req = makeRequest("/api/member/whoami", "my-camp.playaos.app", { "sec-fetch-dest": "empty" });
+
+    const res = await middleware(req);
+
+    expect(mockGetUser).not.toHaveBeenCalled();
+    expect(res.status).toBe(307);
   });
 
   it("does not verify non-Supabase bearer tokens before checking the cookie session", async () => {

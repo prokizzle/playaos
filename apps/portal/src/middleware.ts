@@ -45,6 +45,19 @@ function isRscRequest(request: NextRequest): boolean {
   return request.headers.get("rsc") === "1";
 }
 
+// A top-level document navigation is the only request we let trigger a token
+// refresh. Everything else — RSC prefetches/soft-navigations and parallel
+// sub-resource / `/api/*` fetches — arrives concurrently; letting each call
+// getUser() would race Supabase's single-use refresh token and log the user
+// out. `Sec-Fetch-Dest: document` marks a real page load; fall back to the
+// Accept header only where Sec-Fetch-* is unavailable.
+function isDocumentNavigation(request: NextRequest): boolean {
+  if (isRscRequest(request)) return false;
+  const dest = request.headers.get("sec-fetch-dest");
+  if (dest) return dest === "document";
+  return (request.headers.get("accept") ?? "").includes("text/html");
+}
+
 function getSupabaseUrl(): string {
   const value = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!value) throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
@@ -122,24 +135,61 @@ async function authenticateSupabase(request: NextRequest, requestHeaders: Header
     },
   });
 
+  // Build the result, copying any cookies Supabase rotated onto cookieResponse.
+  // A token refresh (getUser below) writes fresh auth cookies through the setAll
+  // adapter above; those must ride back on the response or the browser keeps the
+  // stale, expired cookie and every subsequent request re-refreshes.
+  const withCookies = (authenticated: boolean) => {
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    for (const cookie of cookieResponse.cookies.getAll()) {
+      response.cookies.set(cookie);
+    }
+    return { authenticated, response };
+  };
+
+  // Fast path: decode the cookie session locally (getSession does no network)
+  // and verify the JWT signature ourselves. While the access token is unexpired
+  // this is the whole story — zero round-trips to the Auth server on the hot path.
   const {
     data: { session },
-    error,
   } = await supabase.auth.getSession();
-  if (error || !session?.access_token) {
-    return { authenticated: false, response: cookieResponse };
+  if (session?.access_token && (await forwardVerifiedSupabaseToken(session.access_token, requestHeaders))) {
+    return withCookies(true);
   }
 
-  const authenticated = await forwardVerifiedSupabaseToken(session.access_token, requestHeaders);
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
-  for (const cookie of cookieResponse.cookies.getAll()) {
-    response.cookies.set(cookie);
+  // Slow path: no valid local token. The cookie session may simply be expired
+  // with a still-valid refresh token — the root cause of PLA-773, where a
+  // logged-in user gets bounced to /login because the access token lapsed and
+  // nothing ever refreshed it. getUser() contacts the Auth server and, on an
+  // expired access token, rotates it via the refresh endpoint and commits the
+  // new cookies through setAll above.
+  //
+  // Gate the refresh to top-level document navigations. RSC prefetches and
+  // parallel `/api/*` / sub-resource fetches arrive concurrently; letting each
+  // one refresh would race Supabase's single-use refresh token and log the user
+  // out. Non-document requests skip the refresh here — an unauthenticated RSC
+  // result becomes a bare 401 upstream, and the real refresh happens once, on the
+  // full-page navigation the dropped request falls back to.
+  if (!isDocumentNavigation(request)) {
+    return withCookies(false);
   }
 
-  return {
-    authenticated,
-    response,
-  };
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return withCookies(false);
+  }
+
+  // getUser() refreshed the token; re-read the now-rotated session and forward
+  // the fresh access token downstream.
+  const {
+    data: { session: refreshed },
+  } = await supabase.auth.getSession();
+  const authenticated = refreshed?.access_token
+    ? await forwardVerifiedSupabaseToken(refreshed.access_token, requestHeaders)
+    : false;
+  return withCookies(authenticated);
 }
 
 function redirectWithCookies(url: URL, cookiesFrom: NextResponse) {
