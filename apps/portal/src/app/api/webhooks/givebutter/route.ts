@@ -2,9 +2,32 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { givebutterIntegrations, organizations } from "@playa-os/db/schema";
+import {
+  ATTENDEE_NOT_FOUND_ERROR,
+  type GivebutterTicketPayload,
+  PAYMENT_ORG_MISMATCH_ERROR,
+  processGivebutterTicket,
+} from "@playa-os/portal-data/givebutter/processors/process-ticket";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { verifyGivebutterSignature } from "@playa-os/portal-infra/webhooks/givebutter";
 import { and, eq } from "drizzle-orm";
+
+/** Narrow a verified webhook body to a ticket.created payload before dispatching. */
+function isTicketCreatedPayload(value: unknown): value is GivebutterTicketPayload {
+  if (typeof value !== "object" || value === null) return false;
+  const event = (value as { event?: unknown }).event;
+  if (event !== "ticket.created") return false;
+  const data = (value as { data?: unknown }).data as Record<string, unknown> | undefined;
+  return (
+    !!data &&
+    typeof data.id === "string" &&
+    typeof data.email === "string" &&
+    typeof data.title === "string" &&
+    typeof data.created_at === "string" &&
+    typeof data.transaction_id === "string" &&
+    typeof data.price === "number"
+  );
+}
 
 /**
  * Givebutter inbound webhook receiver (PLA-656, re-homed from the deleted root
@@ -54,10 +77,37 @@ export async function POST(request: NextRequest) {
     return new Response(JSON.stringify({ error: "Invalid signature" }), { status: 401 });
   }
 
-  // TODO(PLA-656): recover processGivebutterPayment / processGivebutterTicket
+  let event: unknown;
+  try {
+    event = JSON.parse(rawPayload);
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
+  }
+
+  // ticket.created is handled (PLA-529). The payment/refund processors are not yet
+  // re-homed (TODO PLA-656).
+  if (isTicketCreatedPayload(event)) {
+    const result = await processGivebutterTicket({ db: dbAdmin }, event, orgId);
+    if (!result.success) {
+      logWarning("Givebutter ticket.created processing did not complete", {
+        action: "webhook:givebutter",
+        extra: { host, orgId, error: result.error },
+      });
+      // Only non-retryable anomalies are acked with 200 to avoid a retry storm: an unknown
+      // attendee (PLA-530 not yet shipped) or a cross-org transaction-id collision. Every
+      // other failure — payment create/lookup failure or an unexpected processing error —
+      // returns 500 so Givebutter retries.
+      if (result.error !== ATTENDEE_NOT_FOUND_ERROR && result.error !== PAYMENT_ORG_MISMATCH_ERROR) {
+        return new Response(JSON.stringify({ error: "Processing failed" }), { status: 500 });
+      }
+    }
+    return new Response(JSON.stringify({ received: true, orgId, event: "ticket.created" }), { status: 200 });
+  }
+
+  // TODO(PLA-656): recover processGivebutterPayment / processGivebutterRefund dispatch
   logWarning("Givebutter webhook received but processor not yet re-homed", {
     action: "webhook:givebutter",
-    extra: { host, orgId },
+    extra: { host, orgId, event: (event as { event?: unknown })?.event },
   });
 
   return new Response(JSON.stringify({ received: true, orgId }), { status: 200 });
