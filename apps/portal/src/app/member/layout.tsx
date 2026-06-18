@@ -3,28 +3,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
-import {
-  documentSignatures,
-  documents,
-  memberCampYears,
-  organizations,
-  profiles,
-  shelterAssignments,
-  shelters,
-} from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
+import { isNotAttending } from "@playa-os/portal-data/contracts/attendance";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { isPathAllowed } from "@playa-os/portal-data/settings/member-features";
 import { getMemberFeatureAccess } from "@playa-os/portal-data/settings/member-features-store";
-import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
 import { Button, MemberShellLayout } from "@playaos/ui-kit";
-import { and, eq, inArray } from "drizzle-orm";
 
 import { GateShellLayout } from "@/components/gate-shell-layout";
 import { MemberNav } from "@/components/member-nav";
@@ -35,6 +22,7 @@ import { getLogoProps } from "@/lib/branding/site-images";
 import { getGravatarUrl } from "@/lib/gravatar";
 
 import { signDocument } from "./documents/actions";
+import { loadMemberContext } from "./load-member-context";
 import { MemberProviders } from "./member-providers";
 import {
   createRvShelterAndMarkWizardDone,
@@ -84,76 +72,31 @@ export default async function MemberLayout({ children }: { children: React.React
   const activeYear = await getActiveYear(orgId);
   const year = activeYear?.year ?? new Date().getFullYear();
 
-  // Profile id = auth user id (1:1 relationship)
-  // Note: is_developer grants admin portal access without changing role
-  const [profileData, campYearData, orgData] = await Promise.all([
-    db.query.profiles.findFirst({
-      where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-      columns: {
-        name: true,
-        email: true,
-        role: true,
-        isDeveloper: true,
-        firstName: true,
-        lastName: true,
-        phone: true,
-        emergencyContactName: true,
-        emergencyContactPhone: true,
-        dietaryRestrictions: true,
-        tshirtSize: true,
-        profilePhotoPath: true,
-        onboardingPasswordDone: true,
-      },
-    }),
-    db.query.memberCampYears.findFirst({
-      where: and(
-        eq(memberCampYears.userId, profileId),
-        eq(memberCampYears.year, year),
-        eq(memberCampYears.orgId, orgId),
-      ),
-      columns: { transportMode: true, attendanceResponse: true, shelterWizardDone: true },
-    }),
-    db.query.organizations.findFirst({
-      where: eq(organizations.id, orgId),
-      columns: { logoUrl: true, heroUrl: true, name: true },
-    }),
-  ]);
+  // Load profile / camp-year / org + the gate-relevant doc & shelter data in one place.
+  // Non-blocking read failures come back in `errors` so the shell still renders.
+  const { profile, campYear, org, unsignedDocs, hasConfirmedShelter, errors } = await loadMemberContext(
+    profileId,
+    orgId,
+    year,
+  );
+  for (const [step, error] of Object.entries(errors)) {
+    if (error) logError(error, { action: "member/layout/loadMemberContext", extra: { step, profileId, orgId } });
+  }
 
-  const logo = getLogoProps(orgData ?? undefined);
-  // Build waiver placeholder values from data already loaded above (org name +
-  // active year) — no extra query, and runs after the parallel reads.
-  const waiverVars = { campName: orgData?.name ?? "", eventYear: year };
-
-  const campYear = campYearData as {
-    transportMode?: string | null;
-    attendanceResponse?: AttendanceResponse | null;
-    shelterWizardDone?: boolean | null;
-  } | null;
+  const logo = getLogoProps(org ?? undefined);
+  // Waiver placeholder values from data already loaded (org name + active year).
+  const waiverVars = { campName: org?.name ?? "", eventYear: year };
 
   const hasAnsweredAttendance = campYear?.attendanceResponse != null;
-  const _isAttendingThisYear = campYear?.attendanceResponse === "attending";
-
-  const profile = profileData as {
-    name: string | null;
-    email: string;
-    role: string | null;
-    isDeveloper?: boolean | null;
-    firstName?: string | null;
-    lastName?: string | null;
-    phone?: string | null;
-    emergencyContactName?: string | null;
-    emergencyContactPhone?: string | null;
-    dietaryRestrictions?: string[] | null;
-    tshirtSize?: string | null;
-    onboardingPasswordDone?: boolean | null;
-    profilePhotoPath?: string | null;
-  } | null;
+  const isNotAttendingThisYear = isNotAttending(campYear?.attendanceResponse ?? null);
 
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin" || profile?.isDeveloper === true;
 
   // A: Ensure a camp year row exists for any non-applicant member on the active year.
-  // approveApplication creates it, but manual creates and backfills may not.
-  if (!campYearData && activeYear && profile?.role !== "applicant") {
+  // approveApplication creates it, but manual creates and backfills may not. Guard on
+  // !errors.campYear so a transient read failure (campYear null because the read threw,
+  // not because the row is missing) doesn't trigger a spurious upsert.
+  if (!campYear && !errors.campYear && activeYear && profile?.role !== "applicant") {
     try {
       await upsertCampYear(profileId, activeYear.year, orgId);
     } catch (err) {
@@ -165,53 +108,17 @@ export default async function MemberLayout({ children }: { children: React.React
   // account settings rather than blocking portal navigation.
   const needsPasswordSetup = false;
 
-  // Onboarding gate: require an attendance response before accessing member portal
-  // Skip for applicants (still in application process)
+  // Onboarding gate: require an attendance response before accessing member portal.
+  // Skip for applicants (still in application process).
   const needsAttendanceConfirmation = !needsPasswordSetup && profile?.role !== "applicant" && !hasAnsweredAttendance;
   const firstName = (profile?.name ?? "").split(" ")[0];
 
-  // Document signing gate: check for unsigned e-signable required documents (only after attendance confirmed)
-  // Only documents with requires_esignature = true block portal access (uses embedded Documenso signing)
-  let unsignedDocs: {
-    id: string;
-    name: string;
-    description: string | null;
-    content?: WaiverContent | null;
-    requires_esignature?: boolean;
-  }[] = [];
-  if (!needsPasswordSetup && !needsAttendanceConfirmation && profile?.role !== "applicant") {
-    const [requiredDocs, signatures] = await Promise.all([
-      db.query.documents.findMany({
-        where: and(
-          eq(documents.year, year),
-          eq(documents.isActive, true),
-          inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
-          eq(documents.requiresEsignature, true),
-          eq(documents.orgId, orgId),
-        ),
-        columns: { id: true, name: true, description: true, content: true, requiresEsignature: true },
-      }),
-      db.query.documentSignatures.findMany({
-        where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
-        columns: { documentId: true },
-      }),
-    ]);
-
-    const signedDocIds = new Set(signatures.map((s) => s.documentId));
-    unsignedDocs = requiredDocs
-      .filter((d) => !signedDocIds.has(d.id))
-      .map((d) => ({
-        id: d.id,
-        name: d.name,
-        description: d.description,
-        content: (d.content ?? null) as WaiverContent | null,
-        requires_esignature: true,
-      }));
-  }
-
+  // Document signing gate: unsignedDocs is already empty for applicants, members who
+  // haven't answered attendance, and members who opted out for the year (see loader).
   const hasUnsignedDocs = unsignedDocs.length > 0;
 
-  // Profile completeness gate: check required fields (only after attendance + documents)
+  // Camp-prep gates (documents / profile completeness / shelter) don't apply to members
+  // who answered "not_attending" — they've opted out of camp this year (PLA-815).
   const profileFields = {
     first_name: profile?.firstName ?? null,
     last_name: profile?.lastName ?? null,
@@ -226,6 +133,7 @@ export default async function MemberLayout({ children }: { children: React.React
     !needsPasswordSetup &&
     !needsAttendanceConfirmation &&
     !hasUnsignedDocs &&
+    !isNotAttendingThisYear &&
     profile?.role !== "applicant" &&
     (!profileFields.first_name ||
       !profileFields.last_name ||
@@ -236,31 +144,17 @@ export default async function MemberLayout({ children }: { children: React.React
       !profileFields.tshirt_size ||
       !profileFields.transport_mode);
 
-  // Shelter wizard gate: shown after profile gate when member has no confirmed shelter assignment for the current year
-  let needsShelterWizard = false;
-  if (
+  // Shelter wizard gate: shown after the profile gate when the member has no confirmed
+  // shelter assignment for the year (hasConfirmedShelter comes from the loader).
+  const needsShelterWizard =
     !needsPasswordSetup &&
     !needsAttendanceConfirmation &&
     !hasUnsignedDocs &&
     !hasIncompleteProfile &&
+    !isNotAttendingThisYear &&
     profile?.role !== "applicant" &&
-    !campYear?.shelterWizardDone
-  ) {
-    const confirmedAssignment = await db
-      .select({ id: shelterAssignments.id })
-      .from(shelterAssignments)
-      .innerJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
-      .where(
-        and(
-          eq(shelterAssignments.userId, profileId),
-          eq(shelterAssignments.orgId, orgId),
-          eq(shelterAssignments.status, "confirmed"),
-          eq(shelters.year, year),
-        ),
-      )
-      .limit(1);
-    needsShelterWizard = confirmedAssignment.length === 0;
-  }
+    !campYear?.shelterWizardDone &&
+    !hasConfirmedShelter;
 
   const isGateActive =
     needsPasswordSetup || needsAttendanceConfirmation || hasUnsignedDocs || hasIncompleteProfile || needsShelterWizard;
