@@ -2,6 +2,11 @@
 -- Packing List, split into packable items vs tasks) for every org that does
 -- not yet have one. Idempotent via NOT EXISTS — safe to re-run, and skips orgs
 -- already seeded by the createOrg provisioning hook.
+--
+-- NOTE: the inserts deliberately do NOT set the `priority` column. It does not
+-- exist on packing_list_items / checklist_items in production (and the very next
+-- migration, 20260617050000, drops it as unused) — inserting it would raise
+-- `column "priority" does not exist` and stall the migration deploy.
 
 SET lock_timeout = '2s';
 SET statement_timeout = '60s';
@@ -320,8 +325,8 @@ in keeping you comfortable. — I''ve yet to do bring one. Passing along a tip f
 ('Post-playa Exodus','Purse / bag / wallet / whatever','Important docs, drivers license, passport, cash, keys, phone, chargers',23),
 ('Post-playa Exodus','Hotel info / admin','I like to have my hotel info and reservation printed out.',24)
 )
-INSERT INTO packing_list_items (category_id, name, priority, notes, sort_order, org_id)
-SELECT ic.id, isrc.name, 'nice', NULLIF(isrc.notes, ''), isrc.sort_order, ic.org_id
+INSERT INTO packing_list_items (category_id, name, notes, sort_order, org_id)
+SELECT ic.id, isrc.name, NULLIF(isrc.notes, ''), isrc.sort_order, ic.org_id
 FROM ins_cat ic JOIN item_src isrc ON isrc.cat_name = ic.name;
 
 -- Checklist (tasks)
@@ -365,6 +370,6 @@ item_src(cat_name, name, notes, sort_order) AS (VALUES
 ('Transportation','Flight from Reno to home (flight reservation)','',8),
 ('Transportation','Airport to home','',9)
 )
-INSERT INTO checklist_items (category_id, name, priority, notes, sort_order, org_id)
-SELECT ic.id, isrc.name, 'nice', NULLIF(isrc.notes, ''), isrc.sort_order, ic.org_id
+INSERT INTO checklist_items (category_id, name, notes, sort_order, org_id)
+SELECT ic.id, isrc.name, NULLIF(isrc.notes, ''), isrc.sort_order, ic.org_id
 FROM ins_cat ic JOIN item_src isrc ON isrc.cat_name = ic.name;
