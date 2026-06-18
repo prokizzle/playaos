@@ -5487,7 +5487,7 @@ export const userPaymentStatus = pgView("user_payment_status", {
   balance: numeric(),
   paymentStatus: text("payment_status"),
 }).as(
-  sql`SELECT id AS user_id, org_id, name, email, EXTRACT(year FROM now())::integer AS year, 0::numeric AS amount_owed, 0::numeric AS amount_paid, 0::numeric AS balance, 'unknown'::text AS payment_status FROM profiles p`,
+  sql`SELECT p.id AS user_id, p.org_id, p.name, p.email, cy.year, amt.owed AS amount_owed, amt.paid AS amount_paid, COALESCE(amt.owed, 0::numeric) - COALESCE(amt.paid, 0::numeric) AS balance, get_payment_status(p.id, cy.year) AS payment_status FROM profiles p LEFT JOIN LATERAL (SELECT c.year FROM camp_years c WHERE c.org_id = p.org_id AND c.status = 'active' ORDER BY c.year DESC LIMIT 1) cy ON true LEFT JOIN LATERAL (SELECT get_amount_owed(p.id, cy.year) AS owed, get_amount_paid(p.id, cy.year) AS paid) amt ON true`,
 );
 
 export const memberDuesStatus = pgView("member_dues_status", {
