@@ -6,6 +6,7 @@ import {
   assertValidAttendanceResponse,
   hasAnsweredAttendance,
   isAttending,
+  isNotAttending,
   isValidAttendanceResponse,
 } from "./attendance";
 import { ContractError } from "./index";
@@ -80,6 +81,19 @@ describe("Attendance Response Contract", () => {
     it("returns false for null or undefined", () => {
       expect(isAttending(null)).toBe(false);
       expect(isAttending(undefined)).toBe(false);
+    });
+  });
+
+  describe("isNotAttending", () => {
+    it("returns true only for 'not_attending'", () => {
+      expect(isNotAttending("not_attending")).toBe(true);
+      expect(isNotAttending("attending")).toBe(false);
+      expect(isNotAttending("undecided")).toBe(false);
+    });
+
+    it("returns false for null or undefined (distinct from !isAttending)", () => {
+      expect(isNotAttending(null)).toBe(false);
+      expect(isNotAttending(undefined)).toBe(false);
     });
   });
 });
