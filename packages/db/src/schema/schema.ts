@@ -4251,7 +4251,6 @@ export const profiles = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
     shiftCapabilities: text("shift_capabilities").array().default([""]),
     adminRoles: text("admin_roles").array().default([""]),
-    onesignalSubscriptionId: text("onesignal_subscription_id"),
     emergencyContactName: text("emergency_contact_name"),
     emergencyContactRelationship: text("emergency_contact_relationship"),
     emergencyContactPhone: text("emergency_contact_phone"),
@@ -4311,9 +4310,6 @@ END`),
       .where(sql`(is_developer = true)`),
     index("idx_profiles_last_name").using("btree", table.lastName.asc().nullsLast().op("text_ops")),
     index("idx_profiles_name_trgm").using("gin", sql`lower(immutable_unaccent(name))`),
-    index("idx_profiles_onesignal_id")
-      .using("btree", table.onesignalSubscriptionId.asc().nullsLast().op("text_ops"))
-      .where(sql`(onesignal_subscription_id IS NOT NULL)`),
     index("idx_profiles_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     index("idx_profiles_referred_by").using("btree", table.referredByUserId.asc().nullsLast().op("uuid_ops")),
     index("idx_profiles_role").using("btree", table.role.asc().nullsLast().op("text_ops")),
@@ -5372,7 +5368,6 @@ export const memberCurrentYear = pgView("member_current_year", {
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }),
   shiftCapabilities: text("shift_capabilities"),
   adminRoles: text("admin_roles"),
-  onesignalSubscriptionId: text("onesignal_subscription_id"),
   emergencyContactName: text("emergency_contact_name"),
   emergencyContactRelationship: text("emergency_contact_relationship"),
   emergencyContactPhone: text("emergency_contact_phone"),
@@ -5439,7 +5434,7 @@ export const memberCurrentYear = pgView("member_current_year", {
   isAttendingThisYear: boolean("is_attending_this_year"),
   attendanceResponse: text("attendance_response"),
 }).as(
-  sql`SELECT p.id, p.email, p.phone, p.emergency_contact, p.birthday, p.profile_photo_path, p.role, p.status, p.year_joined, p.referral_code, p.dietary_restrictions, p.has_epipen, p.tshirt_size, p.created_at, p.updated_at, p.shift_capabilities, p.admin_roles, p.onesignal_subscription_id, p.emergency_contact_name, p.emergency_contact_relationship, p.emergency_contact_phone, p.admin_title, p.bio, p.is_747_alumni, p.is_developer, p.referred_by_user_id, p.playa_name, p.home_city, p.social_media, p.show_socials_in_directory, p.email_marketing_opt_in, p.sms_opt_in, p.whatsapp_opt_in, p.marketing_opt_in_at, p.marketing_opt_out_at, p.admin_notification_prefs, p.whatsapp_joined_at, p.meownual_acknowledged_at, p.bike_rental_interest, p.selected_dues_tier, p.other_allergies, p.team_interests, p.first_name, p.last_name, p.name, p.invited_at, p.directory_name_display, p.push_notification_prefs, p.burning_man_before, cy.year AS camp_year, cy.is_build_week, cy.is_strike, cy.arrival_date, cy.arrival_time, cy.build_arrival_date, cy.transport_mode, cy.burner_bus_arrival_date, cy.burner_bus_arrival_time, cy.burner_air_arrival_date, cy.burner_air_arrival_time, cy.private_plane_arrival_date, cy.private_plane_arrival_time, cy.departure_date, cy.departure_time, cy.departure_transport_mode, cy.burner_bus_departure_date, cy.burner_bus_departure_time, cy.burner_air_departure_date, cy.burner_air_departure_time, cy.private_plane_departure_date, cy.private_plane_departure_time, cy.ticket_status, cy.ticket_confirmation_number, cy.ticket_notes, cy.has_will_call_ticket, cy.wants_bike_rental, cy.bike_type_preference, cy.cook_or_clean_preference, cy.container_service, cy.container_item_count, cy.container_shipping_notes, cy.attendance_response = 'attending'::text AS is_attending_this_year, cy.attendance_response FROM profiles p LEFT JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE)`,
+  sql`SELECT p.id, p.email, p.phone, p.emergency_contact, p.birthday, p.profile_photo_path, p.role, p.status, p.year_joined, p.referral_code, p.dietary_restrictions, p.has_epipen, p.tshirt_size, p.created_at, p.updated_at, p.shift_capabilities, p.admin_roles, p.emergency_contact_name, p.emergency_contact_relationship, p.emergency_contact_phone, p.admin_title, p.bio, p.is_747_alumni, p.is_developer, p.referred_by_user_id, p.playa_name, p.home_city, p.social_media, p.show_socials_in_directory, p.email_marketing_opt_in, p.sms_opt_in, p.whatsapp_opt_in, p.marketing_opt_in_at, p.marketing_opt_out_at, p.admin_notification_prefs, p.whatsapp_joined_at, p.meownual_acknowledged_at, p.bike_rental_interest, p.selected_dues_tier, p.other_allergies, p.team_interests, p.first_name, p.last_name, p.name, p.invited_at, p.directory_name_display, p.push_notification_prefs, p.burning_man_before, cy.year AS camp_year, cy.is_build_week, cy.is_strike, cy.arrival_date, cy.arrival_time, cy.build_arrival_date, cy.transport_mode, cy.burner_bus_arrival_date, cy.burner_bus_arrival_time, cy.burner_air_arrival_date, cy.burner_air_arrival_time, cy.private_plane_arrival_date, cy.private_plane_arrival_time, cy.departure_date, cy.departure_time, cy.departure_transport_mode, cy.burner_bus_departure_date, cy.burner_bus_departure_time, cy.burner_air_departure_date, cy.burner_air_departure_time, cy.private_plane_departure_date, cy.private_plane_departure_time, cy.ticket_status, cy.ticket_confirmation_number, cy.ticket_notes, cy.has_will_call_ticket, cy.wants_bike_rental, cy.bike_type_preference, cy.cook_or_clean_preference, cy.container_service, cy.container_item_count, cy.container_shipping_notes, cy.attendance_response = 'attending'::text AS is_attending_this_year, cy.attendance_response FROM profiles p LEFT JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE)`,
 );
 
 export const shiftGapMembers = pgView("shift_gap_members", {
