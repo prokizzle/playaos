@@ -25,7 +25,6 @@ const updateProfileSchema = insertProfileSchema
     dietaryRestrictions: true,
     hasEpipen: true,
     tshirtSize: true,
-    onesignalSubscriptionId: true,
   })
   .extend({
     name: z.string().min(2, "Name must be at least 2 characters").optional(),
@@ -129,8 +128,6 @@ export async function GET(request: NextRequest) {
       ticketConfirmationNumber: campYear?.ticketConfirmationNumber ?? null,
       ticketNotes: campYear?.ticketNotes ?? null,
       hasWillCallTicket: campYear?.hasWillCallTicket ?? null,
-      // Push notifications
-      onesignalSubscriptionId: profile.onesignalSubscriptionId,
     });
   } catch (error) {
     logError(error, { action: "member/profile" });
@@ -178,8 +175,6 @@ export async function PATCH(request: NextRequest) {
     if (data.otherAllergies !== undefined) profileData.otherAllergies = data.otherAllergies;
     if (data.hasEpipen !== undefined) profileData.hasEpipen = data.hasEpipen;
     if (data.tshirtSize !== undefined) profileData.tshirtSize = data.tshirtSize;
-    // Push notifications
-    if (data.onesignalSubscriptionId !== undefined) profileData.onesignalSubscriptionId = data.onesignalSubscriptionId;
 
     // Camp year fields (using camelCase Drizzle column names)
     if (data.arrivalDate !== undefined) campYearData.arrivalDate = data.arrivalDate;

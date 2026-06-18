@@ -54,8 +54,8 @@ interface BroadcastOptions {
  * Insert an in-app notification into the notification_log table.
  * The polling endpoint picks these up and delivers them to online users.
  *
- * Fire-and-forget: never throws. Failures are non-critical since
- * OneSignal push still delivers the notification to offline users.
+ * Fire-and-forget: never throws — a failed insert is logged and swallowed so a notification
+ * delivery problem can't break the caller's primary operation.
  *
  * Note: When called from sendPush, the notification is already logged
  * via Supabase client insert. This function provides an additional

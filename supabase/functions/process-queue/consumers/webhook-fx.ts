@@ -1,6 +1,8 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
 /**
  * Process webhook side effects for a single recipient.
- * Sends confirmation email + push notification.
+ * Sends confirmation email + records an in-app notification (PLA-532: OneSignal removed).
  * Each sub-task is independent — partial failure is tolerable.
  */
 export async function processWebhookFxMessage(message: Record<string, unknown>): Promise<void> {
@@ -12,6 +14,7 @@ export async function processWebhookFxMessage(message: Record<string, unknown>):
     isDonationOnly,
     hasPaidDues,
     portalUrl,
+    orgId,
   } = message as {
     recipientId: string;
     recipientEmail: string;
@@ -20,6 +23,7 @@ export async function processWebhookFxMessage(message: Record<string, unknown>):
     isDonationOnly: boolean;
     hasPaidDues: boolean;
     portalUrl: string;
+    orgId: string;
   };
 
   // Validate required fields
@@ -72,37 +76,38 @@ export async function processWebhookFxMessage(message: Record<string, unknown>):
     errors.push(`Email error: ${err instanceof Error ? err.message : "unknown"}`);
   }
 
-  // 2. Send push notification via OneSignal
+  // 2. Record an in-app notification (PLA-532: OneSignal removed). Realtime listeners on
+  //    notification_log deliver the toast to the recipient when they're online.
   try {
-    const appId = Deno.env.get("ONESIGNAL_APP_ID");
-    const apiKey = Deno.env.get("ONESIGNAL_REST_API_KEY");
-    if (appId && apiKey) {
-      const pushBody = hasPaidDues ? "You're on the roster!" : `Payment of $${payerAmount} received`;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!orgId) {
+      // org_id is NOT NULL; a payload missing orgId can't be logged — record and skip the
+      // insert rather than letting it fail on the constraint.
+      errors.push("Notification skipped: missing orgId");
+    } else if (supabaseUrl && serviceRoleKey) {
+      const supabase = createClient(supabaseUrl, serviceRoleKey);
+      const notifBody = hasPaidDues ? "You're on the roster!" : `Payment of $${payerAmount} received`;
 
-      const response = await fetch("https://onesignal.com/api/v1/notifications", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Basic ${apiKey}`,
-        },
-        body: JSON.stringify({
-          app_id: appId,
-          include_aliases: { external_id: [recipientId] },
-          contents: { en: pushBody },
-          headings: { en: "Payment Received" },
-          ios_category: "payment_confirmation",
-          data: { type: "payment", amount: String(payerAmount), paymentUrl: portalUrl },
-        }),
+      const { error } = await supabase.from("notification_log").insert({
+        user_ids: [recipientId],
+        category: "payment_confirmation",
+        title: "Payment Received",
+        body: notifBody,
+        data: { type: "payment", amount: String(payerAmount), paymentUrl: portalUrl },
+        status: "sent",
+        sent_at: new Date().toISOString(),
+        org_id: orgId,
       });
 
-      if (!response.ok) {
-        errors.push(`Push failed: ${response.status}`);
+      if (error) {
+        errors.push(`Notification log failed: ${error.message}`);
       }
     } else {
-      errors.push("OneSignal env vars not set");
+      errors.push("Supabase env vars not set");
     }
   } catch (err) {
-    errors.push(`Push error: ${err instanceof Error ? err.message : "unknown"}`);
+    errors.push(`Notification error: ${err instanceof Error ? err.message : "unknown"}`);
   }
 
   // If ALL sub-tasks failed, throw so the message retries
