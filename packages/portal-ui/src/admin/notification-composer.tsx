@@ -9,7 +9,7 @@ import { Button, Card } from "@playaos/ui-kit";
 
 export interface NotificationComposerActions {
   sendPushNotification: (input: {
-    segments: string[];
+    audience: "member" | "admin";
     title: string;
     body: string;
   }) => Promise<Result<{ recipients: number }>>;
@@ -20,18 +20,15 @@ interface NotificationComposerProps {
   history: NotificationLogEntry[];
 }
 
-const SEGMENTS = [
-  {
-    value: "Subscribed Users",
-    label: "Subscribed Users",
-    description: "All users who have opted in to push notifications",
-  },
-  { value: "Active Users", label: "Active Users", description: "Users who have opened the app recently" },
-  { value: "Inactive Users", label: "Inactive Users", description: "Users who haven't opened the app recently" },
-];
+const AUDIENCES = [
+  { value: "member", label: "Members", description: "All camp members" },
+  { value: "admin", label: "Admins", description: "Camp admins" },
+] as const;
+
+type Audience = (typeof AUDIENCES)[number]["value"];
 
 export function NotificationComposer({ actions, history }: NotificationComposerProps) {
-  const [segment, setSegment] = useState(SEGMENTS[0].value);
+  const [audience, setAudience] = useState<Audience>("member");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
@@ -58,7 +55,7 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
 
     try {
       const res = await actions.sendPushNotification({
-        segments: [segment],
+        audience,
         title: title.trim(),
         body: body.trim(),
       });
@@ -86,25 +83,25 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
   return (
     <div className="space-y-6">
       {/* Composer */}
-      <Card title="Compose Push Notification" className="shadow-sm">
+      <Card title="Compose Notification" className="shadow-sm">
         <div className="space-y-4">
           <fieldset className="fieldset">
-            <label htmlFor="segment" className="fieldset-legend">
-              Audience Segment
+            <label htmlFor="audience" className="fieldset-legend">
+              Audience
             </label>
             <select
-              id="segment"
+              id="audience"
               className="select select-bordered w-full"
-              value={segment}
-              onChange={(e) => setSegment(e.target.value)}
+              value={audience}
+              onChange={(e) => setAudience(e.target.value as Audience)}
             >
-              {SEGMENTS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
+              {AUDIENCES.map((a) => (
+                <option key={a.value} value={a.value}>
+                  {a.label}
                 </option>
               ))}
             </select>
-            <p className="text-base-content/60 text-xs">{SEGMENTS.find((s) => s.value === segment)?.description}</p>
+            <p className="text-base-content/60 text-xs">{AUDIENCES.find((a) => a.value === audience)?.description}</p>
           </fieldset>
 
           <fieldset className="fieldset">
@@ -165,7 +162,7 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
         <div className="modal-box">
           <h3 className="font-bold text-lg">Confirm Send</h3>
           <p className="py-4">
-            Send this push notification to <strong>{segment}</strong>?
+            Send this notification to <strong>{AUDIENCES.find((a) => a.value === audience)?.label}</strong>?
           </p>
           <div className="rounded bg-base-200 p-3">
             <p className="font-semibold">{title}</p>
@@ -193,7 +190,7 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
               <thead>
                 <tr>
                   <th>Title</th>
-                  <th>Segment</th>
+                  <th>Audience</th>
                   <th>Status</th>
                   <th>Sent</th>
                 </tr>
@@ -205,9 +202,7 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
                       <div className="font-medium">{entry.title}</div>
                       <div className="max-w-xs truncate text-base-content/60 text-xs">{entry.body}</div>
                     </td>
-                    <td className="text-sm">
-                      {(entry.data as { segments?: string[] })?.segments?.join(", ") || entry.category}
-                    </td>
+                    <td className="text-sm">{(entry.data as { audience?: string })?.audience || entry.category}</td>
                     <td>
                       <span
                         className={`badge badge-sm ${

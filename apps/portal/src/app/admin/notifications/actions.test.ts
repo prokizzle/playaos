@@ -47,7 +47,9 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 
 // Mock Drizzle
 const mockFindFirst = vi.hoisted(() => vi.fn());
+const mockFindMany = vi.hoisted(() => vi.fn());
 const mockInsert = vi.hoisted(() => vi.fn());
+const mockBroadcast = vi.hoisted(() => vi.fn());
 
 const mockSelect = vi.hoisted(() => vi.fn());
 const mockSelectFrom = vi.hoisted(() => vi.fn());
@@ -58,7 +60,7 @@ const mockSelectLimit = vi.hoisted(() => vi.fn());
 vi.mock("@playa-os/db/client", () => ({
   db: {
     query: {
-      profiles: { findFirst: mockFindFirst },
+      profiles: { findFirst: mockFindFirst, findMany: mockFindMany },
     },
     insert: mockInsert,
     select: (...args: unknown[]) => {
@@ -88,9 +90,10 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-// Mock OneSignal
-vi.mock("@playa-os/portal-data/notifications/onesignal", () => ({
-  sendOneSignalNotification: vi.fn().mockResolvedValue({ success: true, recipients: 10, notification_id: "n-1" }),
+// Mock in-app broadcast (PLA-532: OneSignal removed)
+vi.mock("@playa-os/portal-data/notifications/broadcast", () => ({
+  broadcastNotification: mockBroadcast,
+  getLinkForCategory: vi.fn(() => "/admin/dashboard"),
 }));
 
 // Mock plan limits
@@ -99,8 +102,6 @@ vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: mockCheckPlanLimit,
 }));
 
-import { sendOneSignalNotification } from "@playa-os/portal-data/notifications/onesignal";
-
 import { getNotificationHistory, sendPushNotification } from "./actions";
 
 describe("sendPushNotification", () => {
@@ -108,6 +109,8 @@ describe("sendPushNotification", () => {
     vi.clearAllMocks();
     mockCheckPlanLimit.mockResolvedValue(undefined);
     mockFindFirst.mockResolvedValue({ role: "admin" });
+    mockFindMany.mockResolvedValue([{ id: "u1" }, { id: "u2" }]);
+    mockBroadcast.mockResolvedValue(undefined);
     mockInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
   });
   it("rejects when monthly broadcast limit reached", async () => {
@@ -117,7 +120,7 @@ describe("sendPushNotification", () => {
     );
     mockFindFirst.mockResolvedValue({ role: "admin" });
 
-    const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test" });
+    const result = await sendPushNotification({ audience: "member", title: "Test", body: "Test" });
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error).toContain("Free plan allows 100 monthly broadcasts");
@@ -125,7 +128,7 @@ describe("sendPushNotification", () => {
   });
 
   it("sends notification when under broadcast limit", async () => {
-    const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
+    const result = await sendPushNotification({ audience: "member", title: "Test", body: "Test body" });
     expect(result.success).toBe(true);
   });
 
@@ -143,14 +146,14 @@ describe("sendPushNotification", () => {
       email: "member@test.com",
     } as never);
 
-    const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
+    const result = await sendPushNotification({ audience: "member", title: "Test", body: "Test body" });
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Admin access required");
   });
 
   it("rejects title over 100 characters", async () => {
     const result = await sendPushNotification({
-      segments: ["All"],
+      audience: "member",
       title: "A".repeat(101),
       body: "Test",
     });
@@ -160,7 +163,7 @@ describe("sendPushNotification", () => {
 
   it("rejects empty title", async () => {
     const result = await sendPushNotification({
-      segments: ["All"],
+      audience: "member",
       title: "",
       body: "Test",
     });
@@ -169,7 +172,7 @@ describe("sendPushNotification", () => {
 
   it("rejects body over 500 characters", async () => {
     const result = await sendPushNotification({
-      segments: ["All"],
+      audience: "member",
       title: "Test",
       body: "B".repeat(501),
     });
@@ -177,38 +180,25 @@ describe("sendPushNotification", () => {
     if (!result.success) expect(result.error).toContain("Body");
   });
 
-  it("rejects empty segments", async () => {
+  it("rejects an invalid audience", async () => {
     const result = await sendPushNotification({
-      segments: [],
+      audience: "everyone" as never,
       title: "Test",
       body: "Test body",
     });
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("segment");
+    if (!result.success) expect(result.error).toContain("audience");
   });
 
-  it("logs failure when OneSignal returns error", async () => {
-    vi.mocked(sendOneSignalNotification).mockResolvedValueOnce({
-      success: false,
-      error: "API error",
-    });
+  it("logs a single notification row (no duplicate) and returns the recipient count", async () => {
+    const result = await sendPushNotification({ audience: "member", title: "Test", body: "Test body" });
 
-    const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toBe("Something went wrong. Please try again.");
-    expect(mockInsert).toHaveBeenCalled();
-  });
-
-  it("uses fallback 'Unknown error' and 'Failed to send notification' when OneSignal error is undefined", async () => {
-    vi.mocked(sendOneSignalNotification).mockResolvedValueOnce({
-      success: false,
-      error: undefined,
-    });
-
-    const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toBe("Something went wrong. Please try again.");
-    expect(mockInsert).toHaveBeenCalled();
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.recipients).toBe(2);
+    // One insert only — the realtime listener toasts every row, so a second insert would
+    // double-toast.
+    expect(mockInsert).toHaveBeenCalledTimes(1);
+    expect(mockBroadcast).not.toHaveBeenCalled();
   });
 });
 
@@ -224,7 +214,7 @@ describe("getNotificationHistory", () => {
         category: "admin_broadcast",
         title: "Test",
         body: "Test body",
-        data: { segments: ["All"] },
+        data: { audience: "member" },
         status: "sent",
         error: null,
         sentAt: "2026-03-10T00:00:00Z",

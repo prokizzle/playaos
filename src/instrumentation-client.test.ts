@@ -47,41 +47,6 @@ describe("src/instrumentation-client Sentry config", () => {
     expect(Array.isArray(config.ignoreErrors)).toBe(true);
     expect(config.ignoreErrors).toContain("Hydration Error");
   });
-
-  it("filters noisy OneSignal service worker errors before sending to Sentry", async () => {
-    // Import after mocking so the top-level Sentry.init call uses our mock.
-    await import("./instrumentation-client");
-
-    expect(initMock).toHaveBeenCalledTimes(1);
-    const config = initMock.mock.calls[0][0] as {
-      beforeSend?: (event: unknown, hint?: unknown) => unknown;
-    };
-
-    expect(typeof config.beforeSend).toBe("function");
-
-    const beforeSend = config.beforeSend;
-    if (!beforeSend) {
-      throw new Error("beforeSend not configured in Sentry init");
-    }
-
-    // OneSignal service worker script load error should be dropped
-    const onesignalEvent = {
-      message:
-        "SecurityError: Script https://app.example.com/OneSignalSDK.sw.js?appId=0f239bf5-59a9-4f2e-a173-9bc73c22a1b8&sdkVersion=160510 load failed",
-    };
-
-    const dropped = beforeSend(onesignalEvent, undefined);
-    expect(dropped).toBeNull();
-
-    // Other SecurityError without the OneSignal SDK should still be sent
-    const otherEvent = {
-      message:
-        "SecurityError: Failed to register a ServiceWorker for scope ('https://app.example.com/') with script ('https://app.example.com/sw.js'): The script resource is behind a redirect",
-    };
-
-    const passedThrough = beforeSend(otherEvent, undefined);
-    expect(passedThrough).toBe(otherEvent);
-  });
 });
 
 describe("src/instrumentation-client beforeSend filters", () => {
@@ -118,12 +83,6 @@ describe("src/instrumentation-client beforeSend filters", () => {
   it("drops events with 'TokenExpiredError' in the message", async () => {
     const beforeSend = await getBeforeSend();
     const event: SentryEvent = { message: "TokenExpiredError: jwt expired" };
-    expect(beforeSend(event, undefined)).toBeNull();
-  });
-
-  it("drops OneSignal page SDK errors", async () => {
-    const beforeSend = await getBeforeSend();
-    const event: SentryEvent = { message: "Failed to load OneSignalSDK.page.js" };
     expect(beforeSend(event, undefined)).toBeNull();
   });
 

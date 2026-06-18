@@ -2,8 +2,6 @@ import { Suspense } from "react";
 
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 
-import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
-
 import { MeetingsSection } from "./sections/meetings-section";
 import { NeedsAttentionSection } from "./sections/needs-attention-section";
 import { ProfileSection } from "./sections/profile-section";
@@ -35,7 +33,6 @@ export default async function DashboardPage() {
       <Suspense fallback={<ReadinessSkeleton />}>
         <ReadinessSection />
       </Suspense>
-      <OneSignalSubscribe />
     </div>
   );
 }

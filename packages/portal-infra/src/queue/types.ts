@@ -44,7 +44,6 @@ export interface PushQueuePayload {
   type: "push";
   userIds?: string[];
   role?: string;
-  segments?: string[];
   title: string;
   body: string;
   category: string;

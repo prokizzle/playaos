@@ -5,7 +5,6 @@ import Link from "next/link";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { CardSection } from "@playa-os/portal-ui/ui/card-section";
 
-import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
 import { SectionSkeleton, StatsRowSkeleton } from "@/components/skeletons";
 
 import { ActivityFeed } from "./sections/activity-feed";
@@ -67,8 +66,6 @@ export default async function AdminDashboardPage() {
           </Link>
         </div>
       </CardSection>
-
-      <OneSignalSubscribe />
     </div>
   );
 }

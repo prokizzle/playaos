@@ -17,7 +17,6 @@ vi.mock("./sections/activity-feed", () => ({ ActivityFeed: () => null }));
 vi.mock("@playa-os/portal-ui/ui/card-section", () => ({
   CardSection: ({ children }: { children?: ReactNode }) => children ?? null,
 }));
-vi.mock("@/components/onesignal-subscribe", () => ({ OneSignalSubscribe: () => null }));
 
 describe("AdminDashboardPage auth gate (V2)", () => {
   it("calls requireAdminContext before rendering", async () => {

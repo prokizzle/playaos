@@ -1,19 +1,20 @@
 "use server";
 
 import { db } from "@playa-os/db/client";
-import { notificationLog } from "@playa-os/db/schema";
+import { notificationLog, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
+import { getLinkForCategory } from "@playa-os/portal-data/notifications/broadcast";
 import type { NotificationLogEntry } from "@playa-os/portal-data/notifications/log-types";
-import { sendOneSignalNotification } from "@playa-os/portal-data/notifications/onesignal";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { logError } from "@playa-os/portal-infra/errors/logger";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
+
+type BroadcastAudience = "member" | "admin";
 
 interface SendPushInput {
-  segments: string[];
+  audience: BroadcastAudience;
   title: string;
   body: string;
 }
@@ -39,64 +40,41 @@ export async function sendPushNotification(input: SendPushInput) {
       if (!body || body.length > 500) {
         throw new ValidationError("Body is required and must be 500 characters or less");
       }
-      if (!input.segments || input.segments.length === 0) {
-        throw new ValidationError("At least one segment is required");
+      if (input.audience !== "member" && input.audience !== "admin") {
+        throw new ValidationError("A valid audience is required");
       }
 
-      // Send via OneSignal directly (no edge function)
-      const result = await sendOneSignalNotification({
-        segments: input.segments,
+      // The "admin" audience includes super_admins. Count recipients for the UI.
+      const roles = input.audience === "admin" ? ["admin", "super_admin"] : ["member"];
+      const recipients = await db.query.profiles.findMany({
+        where: and(eq(profiles.orgId, orgId), inArray(profiles.role, roles)),
+        columns: { id: true },
+      });
+      const recipientIds = recipients.map((p) => p.id);
+
+      // PLA-532: OneSignal removed. A single notification_log row is BOTH the audit record
+      // and the in-app realtime toast — the realtime listener toasts every new row it
+      // receives, so we must not insert twice. userIds:[] + data.role match
+      // broadcastNotification's shape so delivery is consistent.
+      await db.insert(notificationLog).values({
+        userIds: [],
+        category: "admin_broadcast",
         title,
         body,
-        category: "admin_broadcast",
+        data: {
+          audience: input.audience,
+          role: input.audience,
+          sent_by: profileId,
+          link: getLinkForCategory("admin_broadcast"),
+        },
+        status: "sent",
+        sentAt: new Date().toISOString(),
+        orgId,
       });
-
-      if (!result.success) {
-        // Failure path — log the attempt then surface the error. The send
-        // hasn't happened, so it's safe to throw here.
-        try {
-          await db.insert(notificationLog).values({
-            userIds: [],
-            category: "admin_broadcast",
-            title,
-            body,
-            data: { segments: input.segments, sent_by: profileId },
-            status: "failed",
-            error: result.error || "Unknown error",
-            orgId,
-          });
-        } catch (logErr) {
-          logError(logErr, { action: "sendPushNotification.logFailure" });
-        }
-        throw new Error(result.error || "Failed to send notification");
-      }
-
-      // Success path — log best-effort. The OneSignal send already happened
-      // and is non-idempotent; if the audit-log insert fails we MUST NOT
-      // surface that as an action failure (the UI would retry and duplicate
-      // the push).
-      try {
-        await db.insert(notificationLog).values({
-          userIds: [],
-          category: "admin_broadcast",
-          title,
-          body,
-          data: {
-            segments: input.segments,
-            sent_by: profileId,
-            notification_id: result.notification_id,
-          },
-          status: "sent",
-          sentAt: new Date().toISOString(),
-          orgId,
-        });
-      } catch (logErr) {
-        logError(logErr, { action: "sendPushNotification.logSuccess" });
-      }
 
       invalidate.adminNotifications();
 
-      return { recipients: result.recipients as number };
+      return { recipients: recipientIds.length };
     },
     { action: "sendPushNotification" },
   );
