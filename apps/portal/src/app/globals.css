@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* Enter/exit animation utilities (animate-in / fade-in / slide-in / zoom-in)
+   used by onboarding gates and shared components. Without this import those
+   classes resolve to nothing. Matches the root marketing globals.css. */
+@import "tw-animate-css";
 
 /* Tailwind v4 does not auto-scan node_modules, so the daisyui component +
    utility classes used *inside* the shared kit packages (sidebar, buttons,
@@ -81,4 +85,17 @@
 /* Keep other DaisyUI themes available for camp customization */
 @plugin "daisyui" {
   themes: cupcake, lemonade, nord, forest, dracula, sunset, corporate, autumn;
+}
+
+/* Accessibility: honor the OS "reduce motion" preference. Entrance/exit
+   animations (tw-animate-css animate-in / animate-out) collapse to ~instant so
+   opted-out users land on the final state with no movement. Looping status
+   indicators (DaisyUI `loading`, `animate-spin`) are intentionally left alone —
+   a frozen spinner reads as broken, which is worse than a spinning one. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .animate-out {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+  }
 }
