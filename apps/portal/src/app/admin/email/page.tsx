@@ -21,6 +21,9 @@ export default async function AdminEmailPage() {
               <Link href="/admin/email/templates">Templates</Link>
             </Button>
             <Button asChild variant="outline">
+              <Link href="/admin/email/delivery">Delivery</Link>
+            </Button>
+            <Button asChild variant="outline">
               <Link href="/admin/email/history">View History</Link>
             </Button>
           </>
