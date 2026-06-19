@@ -5,6 +5,12 @@ import { duesSummary, memberDuesStatus } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
+import {
+  computeAttendanceSegments,
+  computeEngagementFunnel,
+} from "@playa-os/portal-data/queries/dues-attendance-segments";
+import { DuesAttendanceStats } from "@playa-os/portal-ui/admin/dues-attendance-stats";
+import { DuesEngagementFunnel } from "@playa-os/portal-ui/admin/dues-engagement-funnel";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { UnpaidMembers } from "@playa-os/portal-ui/admin/unpaid-members";
 import { Card, StatCard } from "@playaos/ui-kit";
@@ -26,6 +32,7 @@ interface DuesMember {
   year: number | null;
   ownsRvShelter: boolean | null;
   rvAmperage: number | null;
+  attendanceResponse: string | null;
 }
 
 interface DuesSummaryRow {
@@ -91,6 +98,10 @@ export default async function AdminDuesPage() {
   const totalRvOwners = members.filter((m) => m.ownsRvShelter).length;
   const donors = members.filter((m) => Number(m.totalDonations ?? 0) > 0);
 
+  // Attendance-segmented dues metrics + engagement funnel (PLA-792 Slice 1).
+  const attendanceSegments = computeAttendanceSegments(members);
+  const engagementFunnel = computeEngagementFunnel(members);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -130,6 +141,10 @@ export default async function AdminDuesPage() {
           variant={donors.length > 0 ? "success" : "default"}
         />
       </div>
+
+      <DuesAttendanceStats segments={attendanceSegments} />
+
+      <DuesEngagementFunnel funnel={engagementFunnel} />
 
       <Card title="Revenue by Dues Type" noPadding>
         <div className="overflow-x-auto">
