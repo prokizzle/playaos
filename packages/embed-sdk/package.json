@@ -6,6 +6,8 @@
   "main": "./dist/sdk.js",
   "module": "./dist/sdk.js",
   "types": "./dist/sdk.d.ts",
+  "unpkg": "./dist/sdk.global.js",
+  "jsdelivr": "./dist/sdk.global.js",
   "exports": {
     ".": {
       "import": "./dist/sdk.js",
