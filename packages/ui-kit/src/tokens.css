@@ -56,4 +56,28 @@
   --playaos-transition-fast: 100ms ease;
   --playaos-transition-base: 150ms ease;
   --playaos-transition-slow: 300ms ease;
+
+  /* Easing curves for entrance/interaction polish */
+  --playaos-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --playaos-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Entrance/exit durations (pair with the easing curves above) */
+  --playaos-duration-enter: 200ms;
+  --playaos-duration-exit: 150ms;
+}
+
+/* Accessibility: honor the OS "reduce motion" preference. Collapse the motion
+   tokens to ~instant (1ms) so any consumer driving a transition/animation from
+   these variables becomes effectively immediate for opted-out users. 1ms (not
+   0ms) keeps the animation machinery running so completion events still fire and
+   final states apply — matching the app globals reduced-motion guard. Looping
+   indicators should gate separately (see app globals). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --playaos-transition-fast: 1ms;
+    --playaos-transition-base: 1ms;
+    --playaos-transition-slow: 1ms;
+    --playaos-duration-enter: 1ms;
+    --playaos-duration-exit: 1ms;
+  }
 }
