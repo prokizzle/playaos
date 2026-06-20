@@ -1,5 +1,5 @@
 import { db } from "@playa-os/db/client";
-import { campKeys, organizations, orgConfigs } from "@playa-os/db/schema";
+import { campKeys, campYears, givebutterWidgets, organizations, orgConfigs } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 
@@ -30,7 +30,7 @@ embedConfig.get("/", async (c) => {
     return c.json({ error: "Unknown camp key", code: "not_found" }, 404);
   }
 
-  const [org, config] = await Promise.all([
+  const [org, config, activeYear] = await Promise.all([
     db.query.organizations.findFirst({
       where: eq(organizations.id, keyRow.orgId),
       columns: { name: true, slug: true },
@@ -39,12 +39,44 @@ embedConfig.get("/", async (c) => {
       where: eq(orgConfigs.orgId, keyRow.orgId),
       columns: { featureFlags: true },
     }),
+    db.query.campYears.findFirst({
+      where: and(eq(campYears.orgId, keyRow.orgId), eq(campYears.status, "active")),
+      columns: { year: true },
+    }),
   ]);
   if (!org) {
     return c.json({ error: "Unknown camp key", code: "not_found" }, 404);
   }
 
   const flags = (config?.featureFlags ?? {}) as Record<string, boolean>;
+  const duesEnabled = flags.dues !== false;
+  // Mirror the portal's getActiveCampYear: fall back to the current calendar
+  // year when no camp year is marked active, so the embed widget surfaces the
+  // same tiers the portal pay-dues page would.
+  const year = activeYear?.year ?? new Date().getFullYear();
+
+  // Active dues Givebutter widgets (per tier) so the <playaos-dues> widget can
+  // render tier selection + the right hosted widget. Widget ids are public
+  // (already rendered client-side in the portal), so camp-key auth suffices.
+  // Ordered by tierKey for a stable, deterministic response.
+  const duesWidgets = duesEnabled
+    ? await db
+        .select({
+          tierKey: givebutterWidgets.tierKey,
+          widgetId: givebutterWidgets.widgetId,
+          label: givebutterWidgets.label,
+        })
+        .from(givebutterWidgets)
+        .where(
+          and(
+            eq(givebutterWidgets.orgId, keyRow.orgId),
+            eq(givebutterWidgets.category, "dues"),
+            eq(givebutterWidgets.isActive, true),
+            eq(givebutterWidgets.year, year),
+          ),
+        )
+        .orderBy(givebutterWidgets.tierKey)
+    : [];
 
   c.header("Cache-Control", "public, max-age=60, s-maxage=60, stale-while-revalidate=300");
 
@@ -53,10 +85,11 @@ embedConfig.get("/", async (c) => {
     stripe: { publishableKey: null },
     theme: { primaryColor: null, fontFamily: null },
     features: {
-      dues: flags.dues !== false,
+      dues: duesEnabled,
       directory: flags.directory !== false,
       apply: flags.apply !== false,
     },
+    dues: { widgets: duesWidgets },
   });
 });
 
