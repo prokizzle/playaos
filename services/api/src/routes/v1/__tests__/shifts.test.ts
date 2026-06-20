@@ -31,6 +31,7 @@ vi.mock("@playa-os/db", async () => {
 
 const { shiftsRouter } = await import("../shifts");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { encodeCursor, decodeCursor } = await import("../../../lib/cursor");
 
 shiftsRouter.onError(errorHandler);
 
@@ -315,5 +316,52 @@ describe("GET /shifts/:id/roster", () => {
     const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/roster`, { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getShiftByIdMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /shifts (list)", () => {
+  it("returns a { data, nextCursor } envelope", async () => {
+    listShiftsMock.mockResolvedValue([shiftRow()]);
+    const res = await shiftsRouter.request("/shifts", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.nextCursor).toBeNull();
+    expect(body.data).toHaveLength(1);
+    expect(body.data[0].id).toBe(SHIFT_ID);
+  });
+
+  it("emits a nextCursor and trims the +1 row when more pages exist", async () => {
+    listShiftsMock.mockResolvedValue([shiftRow(), shiftRow(), shiftRow()]);
+    const res = await shiftsRouter.request("/shifts?limit=2", { headers: AUTH_HEADER });
+    const body = await res.json();
+    expect(body.data).toHaveLength(2);
+    expect(decodeCursor(body.nextCursor)).toBe(2);
+    expect(listShiftsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ limit: 3, offset: 0 }));
+  });
+
+  it("decodes the cursor into the query offset", async () => {
+    listShiftsMock.mockResolvedValue([]);
+    await shiftsRouter.request(`/shifts?limit=10&cursor=${encodeCursor(20)}`, { headers: AUTH_HEADER });
+    expect(listShiftsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ limit: 11, offset: 20 }));
+  });
+
+  it("converts openOnly=true to a boolean; ?openOnly=false does not filter", async () => {
+    listShiftsMock.mockResolvedValue([]);
+    await shiftsRouter.request("/shifts?openOnly=true", { headers: AUTH_HEADER });
+    expect(listShiftsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ openOnly: true }));
+    listShiftsMock.mockClear();
+    await shiftsRouter.request("/shifts?openOnly=false", { headers: AUTH_HEADER });
+    expect(listShiftsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ openOnly: false }));
+  });
+
+  it("rejects a non-boolean openOnly value with 400", async () => {
+    const res = await shiftsRouter.request("/shifts?openOnly=maybe", { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 403 without the shifts:read scope", async () => {
+    withScopes([]);
+    const res = await shiftsRouter.request("/shifts", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
   });
 });

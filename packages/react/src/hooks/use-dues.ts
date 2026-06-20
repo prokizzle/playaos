@@ -14,7 +14,9 @@ export function useDues(params?: UseDuesParams): UseQueryResult<DuesStatus[], Ap
   const requestParams = normalizeDuesParams(params);
   return useQuery({
     queryKey: keys.dues.list(requestParams),
-    queryFn: () => client.dues.list(requestParams),
+    // The client now returns a { data, nextCursor } envelope (PLA-779); this hook
+    // surfaces the first page's rows. Use the client directly for cursor pagination.
+    queryFn: () => client.dues.list(requestParams).then((r) => r.data),
     staleTime: 10_000,
     gcTime: 2 * 60_000,
   });

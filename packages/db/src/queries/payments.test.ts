@@ -151,7 +151,7 @@ describe("payments queries", () => {
     const projected = [{ userId: "u1", year: 2026, balance: "0" }];
     mockSelect.mockReturnValue({
       from: () => ({
-        where: () => Promise.resolve(projected),
+        where: () => ({ orderBy: () => Promise.resolve(projected) }),
       }),
     });
     const result = await getDuesStatus("org-1", { userId: "u1", year: 2026 });
@@ -161,7 +161,7 @@ describe("payments queries", () => {
   it("getDuesStatus applies org-only or single optional filter branches", async () => {
     mockSelect.mockReturnValue({
       from: () => ({
-        where: () => Promise.resolve([]),
+        where: () => ({ orderBy: () => Promise.resolve([]) }),
       }),
     });
     await getDuesStatus("org-1");

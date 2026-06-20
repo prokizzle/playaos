@@ -33,6 +33,8 @@ import type {
   OrgConfig,
   OrgUpdatePayload,
   OrgUpdateResponse,
+  Paginated,
+  PaginationParams,
   PaymentPageResponse,
   RescheduleInput,
   SelectCalendarInput,
@@ -204,8 +206,10 @@ export class PlayaOSClient {
   }
 
   readonly members = {
-    list: (params?: { role?: MemberRole; status?: string }, opts?: { signal?: AbortSignal }): Promise<Member[]> =>
-      request(buildUrl(this.baseUrl, "/members", params), this.apiKey, opts?.signal),
+    list: (
+      params?: { role?: MemberRole; status?: string } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<Member>> => request(buildUrl(this.baseUrl, "/members", params), this.apiKey, opts?.signal),
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<Member> =>
       request(buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
@@ -249,9 +253,10 @@ export class PlayaOSClient {
 
   readonly applications = {
     list: (
-      params?: { status?: ApplicationStatus; year?: number },
+      params?: { status?: ApplicationStatus; year?: number } & PaginationParams,
       opts?: { signal?: AbortSignal },
-    ): Promise<Application[]> => request(buildUrl(this.baseUrl, "/applications", params), this.apiKey, opts?.signal),
+    ): Promise<Paginated<Application>> =>
+      request(buildUrl(this.baseUrl, "/applications", params), this.apiKey, opts?.signal),
 
     // Anonymous external-camp submission against POST /api/embed/v1/applications
     // (PLA-481). Uses the X-Camp-Key header rather than Bearer auth. Pass
@@ -302,15 +307,23 @@ export class PlayaOSClient {
   };
 
   readonly dues = {
-    list: (params?: { userId?: string; year?: number }, opts?: { signal?: AbortSignal }): Promise<DuesStatus[]> =>
-      request(buildUrl(this.baseUrl, "/dues", params), this.apiKey, opts?.signal),
+    list: (
+      params?: { userId?: string; year?: number; paymentStatus?: "unpaid" | "partial" | "paid" } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<DuesStatus>> => request(buildUrl(this.baseUrl, "/dues", params), this.apiKey, opts?.signal),
   };
 
   readonly shifts = {
     list: (
-      params?: { year?: number; fromDate?: string; toDate?: string; publishedOnly?: boolean },
+      params?: {
+        year?: number;
+        fromDate?: string;
+        toDate?: string;
+        publishedOnly?: boolean;
+        openOnly?: boolean;
+      } & PaginationParams,
       opts?: { signal?: AbortSignal },
-    ): Promise<Shift[]> => request(buildUrl(this.baseUrl, "/shifts", params), this.apiKey, opts?.signal),
+    ): Promise<Paginated<Shift>> => request(buildUrl(this.baseUrl, "/shifts", params), this.apiKey, opts?.signal),
   };
 
   readonly org = {

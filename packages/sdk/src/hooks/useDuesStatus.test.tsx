@@ -42,7 +42,7 @@ describe("useDuesStatus", () => {
     const rows = [
       { userId: "u1", year: 2026, paymentStatus: "paid", amountOwed: "0", amountPaid: "100", balance: "0" },
     ];
-    mocks.duesList.mockResolvedValue(rows);
+    mocks.duesList.mockResolvedValue({ data: rows, nextCursor: null });
 
     let captured: UseDuesStatusResult | undefined;
     function Probe() {
@@ -58,7 +58,7 @@ describe("useDuesStatus", () => {
   });
 
   it("forwards memberId to the api client as { userId }", async () => {
-    mocks.duesList.mockResolvedValue([]);
+    mocks.duesList.mockResolvedValue({ data: [], nextCursor: null });
     function Probe() {
       useDuesStatus("member-42");
       return null;
@@ -70,7 +70,7 @@ describe("useDuesStatus", () => {
   });
 
   it("omits the param when called with no memberId (whole-list mode)", async () => {
-    mocks.duesList.mockResolvedValue([]);
+    mocks.duesList.mockResolvedValue({ data: [], nextCursor: null });
     function Probe() {
       useDuesStatus();
       return null;
@@ -98,7 +98,7 @@ describe("useDuesStatus", () => {
   });
 
   it("dedups in-flight requests across two consumers asking for the same memberId", async () => {
-    let resolve!: (value: unknown[]) => void;
+    let resolve!: (value: unknown) => void;
     mocks.duesList.mockImplementation(
       () =>
         new Promise((r) => {
@@ -124,15 +124,15 @@ describe("useDuesStatus", () => {
     expect(mocks.duesList).toHaveBeenCalledTimes(1);
 
     // Resolve so the dedup map cleans up before the next test.
-    resolve([]);
+    resolve({ data: [], nextCursor: null });
   });
 
   it("does NOT collide whole-list mode with a real memberId that happens to match a sentinel string", async () => {
     // Regression: an earlier version used `memberId ?? "__self__"` for the
     // dedup key, which would let `useDuesStatus("__self__")` accidentally
     // share an in-flight promise with the whole-list `useDuesStatus()` call.
-    let resolve1!: (value: unknown[]) => void;
-    let resolve2!: (value: unknown[]) => void;
+    let resolve1!: (value: unknown) => void;
+    let resolve2!: (value: unknown) => void;
     mocks.duesList
       .mockImplementationOnce(
         () =>
@@ -170,12 +170,12 @@ describe("useDuesStatus", () => {
     expect(mocks.duesList).toHaveBeenCalledWith(undefined, { signal: expect.any(AbortSignal) });
     expect(mocks.duesList).toHaveBeenCalledWith({ userId: "__all__" }, { signal: expect.any(AbortSignal) });
 
-    resolve1([]);
-    resolve2([]);
+    resolve1({ data: [], nextCursor: null });
+    resolve2({ data: [], nextCursor: null });
   });
 
   it("refetch() bypasses dedup and issues a fresh request even with one in flight", async () => {
-    mocks.duesList.mockResolvedValue([]);
+    mocks.duesList.mockResolvedValue({ data: [], nextCursor: null });
 
     let captured: UseDuesStatusResult | undefined;
     function Probe() {
@@ -194,7 +194,7 @@ describe("useDuesStatus", () => {
   });
 
   it("refetch() surfaces the new error on a failed retry", async () => {
-    mocks.duesList.mockResolvedValueOnce([]);
+    mocks.duesList.mockResolvedValueOnce({ data: [], nextCursor: null });
     let captured: UseDuesStatusResult | undefined;
     function Probe() {
       captured = useDuesStatus();
@@ -218,7 +218,7 @@ describe("useDuesStatus", () => {
     // Mirrors `useMember(id)` in @playaos/react which uses
     // `enabled: Boolean(id)`. Whole-list mode (memberId === undefined) is
     // unaffected — see the omit-the-param test above.
-    mocks.duesList.mockResolvedValue([]);
+    mocks.duesList.mockResolvedValue({ data: [], nextCursor: null });
 
     let captured: UseDuesStatusResult | undefined;
     function Probe() {
@@ -242,16 +242,19 @@ describe("useDuesStatus", () => {
     // dues while B loads. Effect-triggered re-runs (identity change)
     // clear data; only user-triggered refetch keeps it for transition.
     mocks.duesList.mockImplementation((params?: { userId?: string }) =>
-      Promise.resolve([
-        {
-          userId: params?.userId ?? "all",
-          year: 2026,
-          paymentStatus: "paid",
-          amountOwed: "0",
-          amountPaid: "100",
-          balance: "0",
-        },
-      ]),
+      Promise.resolve({
+        data: [
+          {
+            userId: params?.userId ?? "all",
+            year: 2026,
+            paymentStatus: "paid",
+            amountOwed: "0",
+            amountPaid: "100",
+            balance: "0",
+          },
+        ],
+        nextCursor: null,
+      }),
     );
 
     let captured: UseDuesStatusResult | undefined;
@@ -264,7 +267,7 @@ describe("useDuesStatus", () => {
     expect(captured?.data?.[0]?.userId).toBe("member-a");
 
     // Slow the next response so we can observe the loading state.
-    let resolveB!: (value: unknown[]) => void;
+    let resolveB!: (value: unknown) => void;
     mocks.duesList.mockImplementationOnce(
       () =>
         new Promise((r) => {
@@ -279,9 +282,12 @@ describe("useDuesStatus", () => {
     await waitFor(() => expect(captured?.status).toBe("loading"));
     expect(captured?.data).toBeUndefined();
 
-    resolveB([
-      { userId: "member-b", year: 2026, paymentStatus: "paid", amountOwed: "0", amountPaid: "100", balance: "0" },
-    ]);
+    resolveB({
+      data: [
+        { userId: "member-b", year: 2026, paymentStatus: "paid", amountOwed: "0", amountPaid: "100", balance: "0" },
+      ],
+      nextCursor: null,
+    });
     await waitFor(() => expect(captured?.status).toBe("success"));
     expect(captured?.data?.[0]?.userId).toBe("member-b");
   });
@@ -290,9 +296,10 @@ describe("useDuesStatus", () => {
     // Counterpart to the cross-scope-clear test above: user-triggered
     // refetch should preserve the previous data so the consumer's UI
     // doesn't flicker to empty before the new data arrives.
-    mocks.duesList.mockResolvedValueOnce([
-      { userId: "u1", year: 2026, paymentStatus: "paid", amountOwed: "0", amountPaid: "100", balance: "0" },
-    ]);
+    mocks.duesList.mockResolvedValueOnce({
+      data: [{ userId: "u1", year: 2026, paymentStatus: "paid", amountOwed: "0", amountPaid: "100", balance: "0" }],
+      nextCursor: null,
+    });
 
     let captured: UseDuesStatusResult | undefined;
     function Probe() {
@@ -304,7 +311,7 @@ describe("useDuesStatus", () => {
     const firstData = captured?.data;
 
     // Slow the refetch so we can observe the in-flight loading state.
-    let resolveRefetch!: (value: unknown[]) => void;
+    let resolveRefetch!: (value: unknown) => void;
     mocks.duesList.mockImplementationOnce(
       () =>
         new Promise((r) => {
@@ -321,9 +328,10 @@ describe("useDuesStatus", () => {
     await waitFor(() => expect(captured?.status).toBe("loading"));
     expect(captured?.data).toBe(firstData);
 
-    resolveRefetch([
-      { userId: "u1", year: 2026, paymentStatus: "paid", amountOwed: "0", amountPaid: "200", balance: "0" },
-    ]);
+    resolveRefetch({
+      data: [{ userId: "u1", year: 2026, paymentStatus: "paid", amountOwed: "0", amountPaid: "200", balance: "0" }],
+      nextCursor: null,
+    });
     await act(async () => {
       await refetchPromise;
     });
@@ -334,8 +342,8 @@ describe("useDuesStatus", () => {
   it("refetch() during in-flight initial fetch — refetch result wins (no stale overwrite)", async () => {
     // Race guard: if the user clicks refetch while the mount fetch is still
     // in flight, the older response must not commit after the newer one.
-    let resolveInitial!: (value: unknown[]) => void;
-    let resolveRefetch!: (value: unknown[]) => void;
+    let resolveInitial!: (value: unknown) => void;
+    let resolveRefetch!: (value: unknown) => void;
     mocks.duesList
       .mockImplementationOnce(
         () =>
@@ -382,7 +390,7 @@ describe("useDuesStatus", () => {
       { userId: "fresh", year: 2026, paymentStatus: "paid", amountOwed: "0", amountPaid: "100", balance: "0" },
     ];
     await act(async () => {
-      resolveRefetch(fresh);
+      resolveRefetch({ data: fresh, nextCursor: null });
       await refetchPromise;
     });
 
@@ -442,7 +450,7 @@ describe("useDuesStatus", () => {
 
     // Resolving after unmount must not throw (no setState on unmounted component).
     await act(async () => {
-      resolveP([]);
+      resolveP({ data: [], nextCursor: null });
     });
   });
 
@@ -484,7 +492,7 @@ describe("useDuesStatus", () => {
     expect(capturedSignal?.aborted).toBe(true);
 
     await act(async () => {
-      resolveP([]);
+      resolveP({ data: [], nextCursor: null });
     });
   });
 });

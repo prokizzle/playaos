@@ -1,6 +1,7 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { getApplicationById, listApplications } from "@playa-os/db";
 
+import { decodeCursor, paginate } from "../../lib/cursor";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
 import { presentApplication } from "./application-presenter";
@@ -12,9 +13,11 @@ applicationsRouter.use("*", ...withApiKey());
 
 applicationsRouter.openapi(listApplicationsRoute, async (c) => {
   const { orgId } = requireApiScope(c, "applications:read");
-  const { status, year } = c.req.valid("query");
-  const apps = await listApplications(orgId, { status, year });
-  return c.json(apps.map(presentApplication), 200);
+  const { status, year, limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  const apps = await listApplications(orgId, { status, year, limit: limit + 1, offset });
+  const page = paginate(apps, limit, offset);
+  return c.json({ data: page.data.map(presentApplication), nextCursor: page.nextCursor }, 200);
 });
 
 applicationsRouter.openapi(getApplicationRoute, async (c) => {
