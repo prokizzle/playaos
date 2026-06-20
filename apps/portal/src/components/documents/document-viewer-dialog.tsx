@@ -10,6 +10,8 @@ import "@cyntler/react-doc-viewer/dist/index.css";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
+import { type DocViewerRendererLike, excludeUnsafeRenderers } from "./doc-viewer-renderers";
+
 const DocViewer = dynamic(() => import("@cyntler/react-doc-viewer").then((m) => m.default), { ssr: false });
 
 interface DocumentViewerDialogProps {
@@ -72,11 +74,19 @@ export function DocumentViewerDialog({
   // biome-ignore lint/suspicious/noExplicitAny: DocViewerRenderers is typed as any[] by the library
   const [renderers, setRenderers] = useState<any[] | null>(null);
 
-  // Load renderers on mount (client-side only)
+  // Load renderers on mount (client-side only). TXTRenderer is excluded for security
+  // (PLA-821) via excludeUnsafeRenderers. On chunk-load failure we store an empty set,
+  // which the render path treats as "preview unavailable" and offers a download instead
+  // (null = still loading, non-empty = ready, empty = failed).
   useEffect(() => {
-    import("@cyntler/react-doc-viewer").then((m) => {
-      setRenderers(m.DocViewerRenderers);
-    });
+    import("@cyntler/react-doc-viewer")
+      .then((m) => {
+        setRenderers(excludeUnsafeRenderers(m.DocViewerRenderers as DocViewerRendererLike[]));
+      })
+      .catch((error) => {
+        logError(error, { action: "DocumentViewerDialog.loadRenderers" });
+        setRenderers([]);
+      });
   }, []);
 
   useEffect(() => {
@@ -138,6 +148,17 @@ export function DocumentViewerDialog({
     }
   }, [open, filePath, getDownloadUrl, signedDocumentId, signedUrl]);
 
+  const fileType = getFileType(fileName);
+  // <DocViewer> can only render a file when a loaded renderer advertises its type — this
+  // mirrors the library's own matching. TXTRenderer is removed for security (PLA-821), so
+  // .txt — and any unsupported type, or a failed renderer chunk — uses the download
+  // fallback instead of the library's "No Renderer Error!".
+  const hasMatchingRenderer =
+    !!fileType &&
+    (renderers?.some((renderer: DocViewerRendererLike) => renderer.fileTypes?.includes(fileType)) ?? false);
+  const showDocViewer = renderers !== null && hasMatchingRenderer;
+  const showDownloadFallback = renderers !== null && !hasMatchingRenderer;
+
   return (
     <dialog ref={dialogRef} className="modal modal-bottom sm:modal-middle" onClose={() => onOpenChange(false)}>
       <div className="modal-box flex h-[90vh] max-w-5xl flex-col p-0">
@@ -181,10 +202,16 @@ export function DocumentViewerDialog({
             </div>
           )}
 
-          {signedUrl && !loading && !error && !isVideoFile(fileName) && renderers && (
+          {signedUrl && !loading && !error && !isVideoFile(fileName) && renderers === null && (
+            <div className="flex h-full items-center justify-center">
+              <span className="loading loading-spinner loading-lg" />
+            </div>
+          )}
+
+          {signedUrl && !loading && !error && !isVideoFile(fileName) && showDocViewer && (
             <div className="h-full">
               <DocViewer
-                documents={[{ uri: signedUrl, fileName, fileType: getFileType(fileName) }]}
+                documents={[{ uri: signedUrl, fileName, fileType }]}
                 pluginRenderers={renderers}
                 config={{
                   header: { disableHeader: true },
@@ -194,9 +221,17 @@ export function DocumentViewerDialog({
             </div>
           )}
 
-          {signedUrl && !loading && !error && !isVideoFile(fileName) && !renderers && (
-            <div className="flex h-full items-center justify-center">
-              <span className="loading loading-spinner loading-lg" />
+          {/* No inline preview available (txt disabled for security, or the renderer
+              chunk failed to load) — offer the download fallback. */}
+          {signedUrl && !loading && !error && !isVideoFile(fileName) && showDownloadFallback && (
+            <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+              <p className="text-base-content/70">Preview unavailable. Use the Download button to open this file.</p>
+              <Button asChild variant="primary" size="sm">
+                <a href={signedUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-4 w-4" />
+                  Open in new tab
+                </a>
+              </Button>
             </div>
           )}
         </div>
