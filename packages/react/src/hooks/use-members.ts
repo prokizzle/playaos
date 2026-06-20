@@ -14,7 +14,8 @@ export function useMembers(params?: UseMembersParams): UseQueryResult<Member[], 
   const requestParams = normalizeMembersParams(params);
   return useQuery({
     queryKey: keys.members.list(requestParams),
-    queryFn: () => client.members.list(requestParams),
+    // Client returns a { data, nextCursor } envelope (PLA-779); surface the first page.
+    queryFn: () => client.members.list(requestParams).then((r) => r.data),
     staleTime: 30_000,
     gcTime: 5 * 60_000,
   });

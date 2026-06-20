@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 
 import { db, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
@@ -22,6 +22,8 @@ type ApplicationFilters = {
   virginBurner?: boolean;
   hasReferral?: boolean;
   search?: string;
+  limit?: number;
+  offset?: number;
 };
 
 /**
@@ -98,6 +100,7 @@ export async function listApplications(orgId: string, filters: ApplicationFilter
     }
   }
 
+  // Stable order (newest first, id tiebreak) so cursor (offset) pagination is deterministic.
   return db.query.applications.findMany({
     where: and(...conditions),
     with: {
@@ -105,6 +108,9 @@ export async function listApplications(orgId: string, filters: ApplicationFilter
         columns: { id: true, name: true, email: true, phone: true },
       },
     },
+    orderBy: [desc(applications.createdAt), asc(applications.id)],
+    limit: filters.limit,
+    offset: filters.offset,
   });
 }
 

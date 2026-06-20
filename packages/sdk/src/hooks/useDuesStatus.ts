@@ -168,7 +168,8 @@ export function useDuesStatus(memberId?: string): UseDuesStatusResult {
   const dedupKey = memberId === undefined ? "__all__" : `m:${memberId}`;
 
   const fetchOnce = useCallback(
-    (signal: AbortSignal) => client.dues.list(memberId === undefined ? undefined : { userId: memberId }, { signal }),
+    (signal: AbortSignal) =>
+      client.dues.list(memberId === undefined ? undefined : { userId: memberId }, { signal }).then((r) => r.data),
     [client, memberId],
   );
 

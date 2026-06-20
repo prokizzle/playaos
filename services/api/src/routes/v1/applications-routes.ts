@@ -1,7 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
+import { paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { APPLICATION_STATUSES, ApplicationErrorSchema, ApplicationSchema } from "./applications-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
+
+const ApplicationsListResponseSchema = paginatedResponse(ApplicationSchema, "ApplicationsListResponse");
 
 export const listApplicationsRoute = createRoute({
   method: "get",
@@ -14,11 +17,12 @@ export const listApplicationsRoute = createRoute({
     query: z.object({
       status: z.enum(APPLICATION_STATUSES).optional().openapi({ description: "Filter by status" }),
       year: z.coerce.number().int().optional().openapi({ description: "Filter by year (e.g. 2025)" }),
+      ...paginationQuery,
     }),
   },
   responses: {
     200: {
-      content: { "application/json": { schema: z.array(ApplicationSchema) } },
+      content: { "application/json": { schema: ApplicationsListResponseSchema } },
       description: "List of applications",
     },
     401: { content: { "application/json": { schema: ApplicationErrorSchema } }, description: "Unauthorized" },

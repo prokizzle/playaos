@@ -1,4 +1,4 @@
-import { and, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, type SQL, sql } from "drizzle-orm";
 
 import { db, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
@@ -244,6 +244,10 @@ export async function listDuesPaymentsRls(
 type DuesStatusFilters = {
   userId?: string;
   year?: number;
+  /** Computed status from the view: 'unpaid' | 'partial' | 'paid'. */
+  paymentStatus?: "unpaid" | "partial" | "paid";
+  limit?: number;
+  offset?: number;
 };
 
 /**
@@ -256,8 +260,10 @@ export async function getDuesStatus(orgId: string, filters: DuesStatusFilters = 
   const conditions: SQL[] = [eq(userPaymentStatus.orgId, orgId)];
   if (filters.userId !== undefined) conditions.push(eq(userPaymentStatus.userId, filters.userId));
   if (filters.year !== undefined) conditions.push(eq(userPaymentStatus.year, filters.year));
+  if (filters.paymentStatus !== undefined) conditions.push(eq(userPaymentStatus.paymentStatus, filters.paymentStatus));
 
-  return db
+  // Stable order so cursor (offset) pagination is deterministic across pages.
+  const query = db
     .select({
       userId: userPaymentStatus.userId,
       year: userPaymentStatus.year,
@@ -267,7 +273,11 @@ export async function getDuesStatus(orgId: string, filters: DuesStatusFilters = 
       balance: userPaymentStatus.balance,
     })
     .from(userPaymentStatus)
-    .where(and(...conditions));
+    .where(and(...conditions))
+    .orderBy(asc(userPaymentStatus.userId), desc(userPaymentStatus.year));
+
+  if (filters.limit !== undefined) return query.limit(filters.limit).offset(filters.offset ?? 0);
+  return query;
 }
 
 /**

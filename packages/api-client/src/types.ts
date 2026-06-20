@@ -1,5 +1,24 @@
 // Types mirror the OpenAPI schemas defined in services/api/src/routes/v1/
 
+/** Cursor-paginated list envelope returned by v1 list endpoints (PLA-779). */
+export interface Paginated<T> {
+  data: T[];
+  /** Opaque cursor for the next page, or null when this is the last page. */
+  nextCursor: string | null;
+}
+
+/**
+ * Shared cursor-pagination request params for list methods. Declared as a `type`
+ * (not an `interface`) so intersections like `{ year?: number } & PaginationParams`
+ * stay assignable to `Record<string, …>` when serialized into a query string.
+ */
+export type PaginationParams = {
+  /** Max rows to return (1-100, default 50). */
+  limit?: number;
+  /** Opaque cursor from a previous response's nextCursor. */
+  cursor?: string;
+};
+
 export interface Member {
   id: string;
   firstName: string;

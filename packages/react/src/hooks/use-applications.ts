@@ -14,7 +14,8 @@ export function useApplications(params?: UseApplicationsParams): UseQueryResult<
   const requestParams = normalizeApplicationsParams(params);
   return useQuery({
     queryKey: keys.applications.list(requestParams),
-    queryFn: () => client.applications.list(requestParams),
+    // Client returns a { data, nextCursor } envelope (PLA-779); surface the first page.
+    queryFn: () => client.applications.list(requestParams).then((r) => r.data),
     staleTime: 30_000,
     gcTime: 5 * 60_000,
   });

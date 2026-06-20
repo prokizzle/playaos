@@ -13,7 +13,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@playaos/api-client", () => ({
   createClient: () => ({
-    dues: { list: mocks.duesList },
+    dues: {
+      // Wrap array fixtures in the { data, nextCursor } envelope the real client returns (PLA-779).
+      list: (...args: unknown[]) =>
+        Promise.resolve(mocks.duesList(...args)).then((r) => (Array.isArray(r) ? { data: r, nextCursor: null } : r)),
+    },
     payments: { page: mocks.paymentsPage },
   }),
   ApiClientError: class ApiClientError extends Error {},
