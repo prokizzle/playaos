@@ -4,11 +4,19 @@
  */
 const CONFIG_ENDPOINT = "https://api.playaos.app/api/embed/v1/config";
 
+export interface DuesWidget {
+  tierKey: string;
+  widgetId: string;
+  label: string | null;
+}
+
 export interface OrgConfig {
   org: { name: string; slug: string };
   stripe: { publishableKey: string | null };
   theme: { primaryColor: string | null; fontFamily: string | null };
   features: Record<string, boolean>;
+  /** Active Givebutter dues widgets per tier (empty if dues off / none configured). */
+  dues?: { widgets: DuesWidget[] };
 }
 
 const configCache = new Map<string, { config: OrgConfig; expiresAt: number }>();
