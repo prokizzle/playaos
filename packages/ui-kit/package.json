@@ -1,7 +1,7 @@
 {
   "name": "@playaos/ui-kit",
   "version": "0.1.0",
-  "description": "PlayaOS branded components \u2014 fully themed, ships precompiled CSS",
+  "description": "PlayaOS branded components — fully themed, ships precompiled CSS",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -46,7 +46,7 @@
     "@playaos/ui-default": "workspace:*",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
-    "lucide-react": "^1.18.0",
+    "lucide-react": "^1.21.0",
     "tailwind-merge": "^3.6.0",
     "zod": "^4.4.3"
   }
