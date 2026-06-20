@@ -1,15 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const dbMock = vi.hoisted(() => ({
-  query: {
-    campKeys: { findFirst: vi.fn() },
-    organizations: { findFirst: vi.fn() },
-    orgConfigs: { findFirst: vi.fn() },
-  },
-}));
+const dbMock = vi.hoisted(() => {
+  // Rows returned by the widgets `db.select(...).from(...).where(...)` chain.
+  const widgetRows: { value: unknown[] } = { value: [] };
+  return {
+    query: {
+      campKeys: { findFirst: vi.fn() },
+      organizations: { findFirst: vi.fn() },
+      orgConfigs: { findFirst: vi.fn() },
+      campYears: { findFirst: vi.fn() },
+    },
+    select: vi.fn(() => ({ from: () => ({ where: () => ({ orderBy: () => Promise.resolve(widgetRows.value) }) }) })),
+    __widgetRows: widgetRows,
+  };
+});
 vi.mock("@playa-os/db/client", () => ({ db: dbMock }));
 vi.mock("@playa-os/db/schema", () => ({
   campKeys: {},
+  campYears: {},
+  givebutterWidgets: {},
   orgConfigs: {},
   organizations: {},
 }));
@@ -22,6 +31,7 @@ function req(path: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  dbMock.__widgetRows.value = [];
 });
 
 describe("GET /api/embed/v1/config", () => {
@@ -85,5 +95,49 @@ describe("GET /api/embed/v1/config", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.features).toEqual({ dues: true, directory: true, apply: true });
+  });
+
+  it("returns active dues Givebutter widgets", async () => {
+    dbMock.query.campKeys.findFirst.mockResolvedValue({ orgId: "org-1" });
+    dbMock.query.organizations.findFirst.mockResolvedValue({ name: "Test Camp", slug: "test-camp" });
+    dbMock.query.orgConfigs.findFirst.mockResolvedValue({ featureFlags: { dues: true } });
+    dbMock.query.campYears.findFirst.mockResolvedValue({ year: 2026 });
+    dbMock.__widgetRows.value = [
+      { tierKey: "base", widgetId: "base01", label: "Base" },
+      { tierKey: "supporter", widgetId: "sup02", label: "Supporter" },
+    ];
+
+    const res = await req("/?camp_key=pk_live_00000000000000000000000000000001");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.dues.widgets).toEqual([
+      { tierKey: "base", widgetId: "base01", label: "Base" },
+      { tierKey: "supporter", widgetId: "sup02", label: "Supporter" },
+    ]);
+  });
+
+  it("falls back to the current calendar year for dues widgets when no active year", async () => {
+    dbMock.query.campKeys.findFirst.mockResolvedValue({ orgId: "org-1" });
+    dbMock.query.organizations.findFirst.mockResolvedValue({ name: "Test Camp", slug: "test-camp" });
+    dbMock.query.orgConfigs.findFirst.mockResolvedValue({ featureFlags: { dues: true } });
+    dbMock.query.campYears.findFirst.mockResolvedValue(undefined);
+    dbMock.__widgetRows.value = [{ tierKey: "default", widgetId: "def01", label: null }];
+
+    const res = await req("/?camp_key=pk_live_00000000000000000000000000000001");
+    const body = await res.json();
+    // No active year → still queries widgets (current-year fallback), matching the portal.
+    expect(dbMock.select).toHaveBeenCalled();
+    expect(body.dues.widgets).toEqual([{ tierKey: "default", widgetId: "def01", label: null }]);
+  });
+
+  it("omits dues widgets when the dues feature is disabled", async () => {
+    dbMock.query.campKeys.findFirst.mockResolvedValue({ orgId: "org-1" });
+    dbMock.query.organizations.findFirst.mockResolvedValue({ name: "Test Camp", slug: "test-camp" });
+    dbMock.query.orgConfigs.findFirst.mockResolvedValue({ featureFlags: { dues: false } });
+
+    const res = await req("/?camp_key=pk_live_00000000000000000000000000000001");
+    const body = await res.json();
+    expect(body.dues).toEqual({ widgets: [] });
+    expect(dbMock.select).not.toHaveBeenCalled();
   });
 });

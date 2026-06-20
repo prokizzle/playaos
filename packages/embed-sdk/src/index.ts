@@ -1,4 +1,4 @@
-import type { OrgConfig } from "./config";
+import type { DuesWidget, OrgConfig } from "./config";
 import { PlayaosElement } from "./playaos-element";
 
 export { clearAuth, getAuthState, getToken, openAuthPopup, setToken } from "./auth";
@@ -30,11 +30,116 @@ function _disabledP(): HTMLParagraphElement {
   return p;
 }
 
+// Givebutter hosted-widget loader. The script registers the <givebutter-widget>
+// custom element globally; once defined it upgrades any such element, including
+// ones inside our shadow root. Loaded once, lazily, only when a widget mounts.
+const GIVEBUTTER_SCRIPT_SRC = "https://widgets.givebutter.com/latest.umd.cjs?acct=1ITc0Ov3e6ILK2L5&p=other";
+// Marker attribute for locating our injected script — a simple presence selector
+// avoids escaping the query-param-laden src URL in querySelector.
+const GIVEBUTTER_SCRIPT_MARKER = "data-playaos-givebutter";
+
+function ensureGivebutterScript(onError: () => void): void {
+  const existing = document.querySelector<HTMLScriptElement>(`script[${GIVEBUTTER_SCRIPT_MARKER}]`);
+  if (existing) {
+    if (existing.dataset.failed === "true") {
+      // Already failed — surface immediately for this mount.
+      onError();
+    } else {
+      // Multiple <playaos-dues> on one page share the single script, so every
+      // mount registers its own error handler (no-op if the script loads fine).
+      existing.addEventListener("error", onError, { once: true });
+    }
+    return;
+  }
+  const script = document.createElement("script");
+  script.setAttribute(GIVEBUTTER_SCRIPT_MARKER, "");
+  script.src = GIVEBUTTER_SCRIPT_SRC;
+  script.async = true;
+  script.addEventListener(
+    "error",
+    () => {
+      script.dataset.failed = "true";
+    },
+    { once: true },
+  );
+  script.addEventListener("error", onError, { once: true });
+  document.head.appendChild(script);
+}
+
+// Givebutter is commonly blocked by content blockers on third-party sites; show
+// a recoverable message instead of a silently-empty widget (mirrors the portal).
+function showWidgetLoadError(mount: HTMLElement): void {
+  const p = document.createElement("p");
+  p.setAttribute("role", "alert");
+  p.textContent = "Payment widget failed to load. Try disabling content blockers and refreshing.";
+  mount.replaceChildren(p);
+}
+
+// Givebutter widget ids are short alphanumeric slugs; strip anything else so the
+// id is safe as an attribute (defense-in-depth — the config API already controls it).
+function sanitizeWidgetId(id: string): string {
+  return id.replace(/[^a-zA-Z0-9]/g, "");
+}
+
+function mountGivebutterWidget(mount: HTMLElement, widget: DuesWidget): void {
+  const id = sanitizeWidgetId(widget.widgetId);
+  if (!id) return;
+  const el = document.createElement("givebutter-widget");
+  el.setAttribute("id", id);
+  el.style.display = "block";
+  el.style.width = "100%";
+  el.style.minHeight = "600px";
+  mount.replaceChildren(el);
+  ensureGivebutterScript(() => showWidgetLoadError(mount));
+}
+
 class PlayaosDuesElement extends PlayaosElement {
   render(config: OrgConfig): void {
     const root = _widgetContainer("dues", config.theme.fontFamily);
-    root.appendChild(_orgNameP("Dues widget for", config.org.name));
-    if (!config.features.dues) root.appendChild(_disabledP());
+
+    if (!config.features.dues) {
+      root.appendChild(_disabledP());
+      this.shadow.appendChild(root);
+      return;
+    }
+
+    const widgets = (config.dues?.widgets ?? []).filter((w) => sanitizeWidgetId(w.widgetId).length > 0);
+
+    if (widgets.length === 0) {
+      const p = document.createElement("p");
+      p.textContent = `Dues payment isn't set up yet for ${config.org.name}.`;
+      root.appendChild(p);
+      this.shadow.appendChild(root);
+      return;
+    }
+
+    const mount = document.createElement("div");
+    mount.setAttribute("data-widget-mount", "");
+
+    if (widgets.length === 1) {
+      mountGivebutterWidget(mount, widgets[0]);
+    } else {
+      // Multiple tiers → let the member pick before loading the hosted widget.
+      // A plain button group (role="group"), not a tabs pattern — these buttons
+      // swap the mounted widget; they aren't tabs with panels/keyboard nav.
+      const tierGroup = document.createElement("div");
+      tierGroup.setAttribute("role", "group");
+      tierGroup.setAttribute("aria-label", "Choose a dues tier");
+      tierGroup.setAttribute("data-dues-tiers", "");
+      for (const widget of widgets) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = widget.label ?? widget.tierKey;
+        button.setAttribute("data-tier-key", widget.tierKey);
+        button.addEventListener("click", () => {
+          mountGivebutterWidget(mount, widget);
+        });
+        tierGroup.appendChild(button);
+      }
+      root.appendChild(tierGroup);
+    }
+
+    root.appendChild(mount);
     this.shadow.appendChild(root);
   }
 }
