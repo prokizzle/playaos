@@ -10,6 +10,7 @@ import {
   updateShift,
 } from "@playa-os/db";
 
+import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ConflictError, NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
@@ -61,6 +62,8 @@ const ShiftSchema = z
     shiftSignups: z.array(ShiftSignupSchema),
   })
   .openapi("Shift");
+
+const ShiftListResponseSchema = paginatedResponse(ShiftSchema, "ShiftListResponse");
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("ShiftError");
 
@@ -129,14 +132,19 @@ const listRoute = createRoute({
       year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
       fromDate: z.string().optional().openapi({ description: "Filter from date (YYYY-MM-DD)" }),
       toDate: z.string().optional().openapi({ description: "Filter to date (YYYY-MM-DD)" }),
-      publishedOnly: z.coerce.boolean().optional().openapi({ description: "Only return published shifts" }),
-      limit: z.coerce.number().int().min(1).max(100).default(50).openapi({ description: "Max rows (default 50)" }),
-      offset: z.coerce.number().int().min(0).default(0).openapi({ description: "Rows to skip (default 0)" }),
+      // Explicit "true"/"false" rather than z.coerce.boolean(), which treats any non-empty
+      // string (including "false") as true — so ?publishedOnly=false would wrongly filter.
+      publishedOnly: z.enum(["true", "false"]).optional().openapi({ description: "Only return published shifts" }),
+      openOnly: z
+        .enum(["true", "false"])
+        .optional()
+        .openapi({ description: "Only return shifts with available slots" }),
+      ...paginationQuery,
     }),
   },
   responses: {
     200: {
-      content: { "application/json": { schema: z.array(ShiftSchema) } },
+      content: { "application/json": { schema: ShiftListResponseSchema } },
       description: "List of shifts",
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
@@ -266,21 +274,34 @@ shiftsRouter.use("*", ...withApiKey());
 
 shiftsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:read");
-  const { year, fromDate, toDate, publishedOnly, limit, offset } = c.req.valid("query");
-  const rows = await listShifts(orgId, { year, fromDate, toDate, publishedOnly, limit, offset });
+  const { year, fromDate, toDate, publishedOnly, openOnly, limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  const rows = await listShifts(orgId, {
+    year,
+    fromDate,
+    toDate,
+    publishedOnly: publishedOnly === "true",
+    openOnly: openOnly === "true",
+    limit: limit + 1,
+    offset,
+  });
+  const page = paginate(rows, limit, offset);
   return c.json(
-    rows.map((row) => ({
-      id: row.id,
-      orgId: row.orgId,
-      shiftDate: row.shiftDate,
-      year: row.year,
-      startTime: row.startTime,
-      endTime: row.endTime,
-      maxSlots: row.maxSlots,
-      isPublished: row.isPublished,
-      shiftType: row.shiftType,
-      shiftSignups: row.shiftSignups,
-    })),
+    {
+      data: page.data.map((row) => ({
+        id: row.id,
+        orgId: row.orgId,
+        shiftDate: row.shiftDate,
+        year: row.year,
+        startTime: row.startTime,
+        endTime: row.endTime,
+        maxSlots: row.maxSlots,
+        isPublished: row.isPublished,
+        shiftType: row.shiftType,
+        shiftSignups: row.shiftSignups,
+      })),
+      nextCursor: page.nextCursor,
+    },
     200,
   );
 });

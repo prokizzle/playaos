@@ -1,11 +1,14 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getProfileById, listProfiles } from "@playa-os/db";
 
+import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
 import { presentMember, presentMemberSummary } from "./member-presenter";
 import { MemberSchema, MembersErrorSchema } from "./members-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
+
+const MembersListResponseSchema = paginatedResponse(MemberSchema, "MembersListResponse");
 
 const listRoute = createRoute({
   method: "get",
@@ -21,11 +24,12 @@ const listRoute = createRoute({
         .optional()
         .openapi({ description: "Filter by role" }),
       status: z.string().optional().openapi({ description: "Filter by status" }),
+      ...paginationQuery,
     }),
   },
   responses: {
     200: {
-      content: { "application/json": { schema: z.array(MemberSchema) } },
+      content: { "application/json": { schema: MembersListResponseSchema } },
       description: "List of members",
     },
     401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
@@ -61,9 +65,11 @@ membersRouter.use("*", ...withApiKey());
 
 membersRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const { role, status } = c.req.valid("query");
-  const members = await listProfiles(orgId, { role, status });
-  return c.json(members.map(presentMemberSummary), 200);
+  const { role, status, limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  const members = await listProfiles(orgId, { role, status, limit: limit + 1, offset });
+  const page = paginate(members, limit, offset);
+  return c.json({ data: page.data.map(presentMemberSummary), nextCursor: page.nextCursor }, 200);
 });
 
 membersRouter.openapi(getRoute, async (c) => {

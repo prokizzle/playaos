@@ -1,4 +1,4 @@
-import { and, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, type SQL, sql } from "drizzle-orm";
 
 import { db, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
@@ -7,6 +7,8 @@ import { profiles } from "../schema/schema";
 type ProfileFilters = {
   role?: "applicant" | "member" | "admin" | "super_admin";
   status?: string;
+  limit?: number;
+  offset?: number;
 };
 
 /**
@@ -78,8 +80,12 @@ export async function listProfiles(orgId: string, filters: ProfileFilters = {}) 
     conditions.push(eq(profiles.status, filters.status));
   }
 
+  // Stable order (newest first, id tiebreak) so cursor (offset) pagination is deterministic.
   return db.query.profiles.findMany({
     where: and(...conditions),
+    orderBy: [desc(profiles.createdAt), asc(profiles.id)],
+    limit: filters.limit,
+    offset: filters.offset,
   });
 }
 

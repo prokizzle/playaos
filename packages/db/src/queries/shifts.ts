@@ -1,4 +1,4 @@
-import { and, eq, gte, lte, type SQL } from "drizzle-orm";
+import { and, eq, gte, lte, type SQL, sql } from "drizzle-orm";
 
 import { db } from "../client";
 import { shiftSignups, shifts } from "../schema/schema";
@@ -13,6 +13,8 @@ type ShiftFilters = {
   shiftTypeId?: string;
   /** Only return shifts that have been published to members. */
   publishedOnly?: boolean;
+  /** Only return shifts with available slots (unlimited, or non-cancelled signups < maxSlots). */
+  openOnly?: boolean;
   /** Max rows to return (pagination, default 50, max 100). */
   limit?: number;
   /** Rows to skip (pagination). */
@@ -46,6 +48,17 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
   if (filters.year !== undefined) conditions.push(eq(shifts.year, filters.year));
   if (filters.shiftTypeId !== undefined) conditions.push(eq(shifts.shiftTypeId, filters.shiftTypeId));
   if (filters.publishedOnly) conditions.push(eq(shifts.isPublished, true));
+  // Open = unlimited capacity, or fewer signups than maxSlots. Counted in SQL (not
+  // post-query) so limit/offset pagination applies to the open set. Mirrors signupForShift's
+  // capacity check exactly — total org-scoped signup rows >= maxSlots means full — so a shift
+  // can never be returned as open and then reject signup with "Shift is full".
+  // Note: shift_signups has no 'cancelled' status (CHECK: signed_up|confirmed|completed|no_show)
+  // and signupForShift counts every row, so this counts every row too.
+  if (filters.openOnly) {
+    conditions.push(
+      sql`(${shifts.maxSlots} IS NULL OR ${shifts.maxSlots} > (SELECT count(*) FROM ${shiftSignups} WHERE ${shiftSignups.shiftId} = ${shifts.id} AND ${shiftSignups.orgId} = ${orgId}))`,
+    );
+  }
 
   return db.query.shifts.findMany({
     where: and(...conditions),
@@ -55,9 +68,12 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
         columns: { id: true, userId: true, status: true, role: true },
       },
     },
-    orderBy: shifts.shiftDate,
-    limit: filters.limit ?? 50,
-    offset: filters.offset ?? 0,
+    // Secondary sort on id keeps offset pagination deterministic when dates tie.
+    orderBy: [shifts.shiftDate, shifts.id],
+    // No default limit — omitting it returns all rows, matching listProfiles/listApplications
+    // (the v1 route always passes an explicit limit; other callers like MCP get the full set).
+    limit: filters.limit,
+    offset: filters.offset,
   });
 }
 

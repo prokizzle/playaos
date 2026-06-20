@@ -16,7 +16,8 @@ export function useShifts(params?: UseShiftsParams): UseQueryResult<Shift[], Api
   const requestParams = normalizeShiftsParams(params);
   return useQuery({
     queryKey: keys.shifts.list(requestParams),
-    queryFn: () => client.shifts.list(requestParams),
+    // Client returns a { data, nextCursor } envelope (PLA-779); surface the first page.
+    queryFn: () => client.shifts.list(requestParams).then((r) => r.data),
     staleTime: 30_000,
     gcTime: 5 * 60_000,
   });

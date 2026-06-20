@@ -90,7 +90,7 @@ function makeQC() {
 describe("useMembers", () => {
   it("returns members on success", async () => {
     const client = makeClient();
-    vi.spyOn(client.members, "list").mockResolvedValue([MEMBER]);
+    vi.spyOn(client.members, "list").mockResolvedValue({ data: [MEMBER], nextCursor: null });
     const qc = makeQC();
 
     const { result } = renderHook(() => useMembers(), { wrapper: makeWrapper(client, qc) });
@@ -113,7 +113,7 @@ describe("useMembers", () => {
 
   it("refetches when params change", async () => {
     const client = makeClient();
-    const listSpy = vi.spyOn(client.members, "list").mockResolvedValue([MEMBER]);
+    const listSpy = vi.spyOn(client.members, "list").mockResolvedValue({ data: [MEMBER], nextCursor: null });
     const qc = makeQC();
     let role: "member" | "admin" = "member";
 
@@ -128,7 +128,7 @@ describe("useMembers", () => {
 
   it("normalizes params before fetching", async () => {
     const client = makeClient();
-    const listSpy = vi.spyOn(client.members, "list").mockResolvedValue([MEMBER]);
+    const listSpy = vi.spyOn(client.members, "list").mockResolvedValue({ data: [MEMBER], nextCursor: null });
     const qc = makeQC();
     const params = { role: "admin" as const, ignored: "runtime-extra" };
 
@@ -166,7 +166,7 @@ describe("useMember", () => {
 describe("useApplications", () => {
   it("returns applications on success", async () => {
     const client = makeClient();
-    vi.spyOn(client.applications, "list").mockResolvedValue([APPLICATION]);
+    vi.spyOn(client.applications, "list").mockResolvedValue({ data: [APPLICATION], nextCursor: null });
     const qc = makeQC();
 
     const { result } = renderHook(() => useApplications(), { wrapper: makeWrapper(client, qc) });
@@ -187,7 +187,7 @@ describe("useApplications", () => {
 
   it("normalizes params before fetching", async () => {
     const client = makeClient();
-    const listSpy = vi.spyOn(client.applications, "list").mockResolvedValue([APPLICATION]);
+    const listSpy = vi.spyOn(client.applications, "list").mockResolvedValue({ data: [APPLICATION], nextCursor: null });
     const qc = makeQC();
     const params = { status: "pending" as const, year: 2026, ignored: "runtime-extra" };
 
@@ -200,7 +200,7 @@ describe("useApplications", () => {
 describe("useDues", () => {
   it("returns dues on success", async () => {
     const client = makeClient();
-    vi.spyOn(client.dues, "list").mockResolvedValue([DUES]);
+    vi.spyOn(client.dues, "list").mockResolvedValue({ data: [DUES], nextCursor: null });
     const qc = makeQC();
 
     const { result } = renderHook(() => useDues(), { wrapper: makeWrapper(client, qc) });
@@ -211,7 +211,7 @@ describe("useDues", () => {
 
   it("normalizes params before fetching", async () => {
     const client = makeClient();
-    const listSpy = vi.spyOn(client.dues, "list").mockResolvedValue([DUES]);
+    const listSpy = vi.spyOn(client.dues, "list").mockResolvedValue({ data: [DUES], nextCursor: null });
     const qc = makeQC();
     const params = { userId: "m1", year: 2026, ignored: "runtime-extra" };
 
@@ -224,7 +224,7 @@ describe("useDues", () => {
 describe("useShifts", () => {
   it("returns shifts on success", async () => {
     const client = makeClient();
-    vi.spyOn(client.shifts, "list").mockResolvedValue([SHIFT]);
+    vi.spyOn(client.shifts, "list").mockResolvedValue({ data: [SHIFT], nextCursor: null });
     const qc = makeQC();
 
     const { result } = renderHook(() => useShifts(), { wrapper: makeWrapper(client, qc) });
@@ -235,7 +235,7 @@ describe("useShifts", () => {
 
   it("normalizes params before fetching", async () => {
     const client = makeClient();
-    const listSpy = vi.spyOn(client.shifts, "list").mockResolvedValue([SHIFT]);
+    const listSpy = vi.spyOn(client.shifts, "list").mockResolvedValue({ data: [SHIFT], nextCursor: null });
     const qc = makeQC();
     const params = { year: 2026, publishedOnly: true, ignored: "runtime-extra" };
 
