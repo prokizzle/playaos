@@ -17,6 +17,8 @@ import {
   processGivebutterTicket,
 } from "@playa-os/portal-data/givebutter/processors/process-ticket";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
+import { enqueue } from "@playa-os/portal-infra/queue/producer";
+import type { GivebutterRefundPayload } from "@playa-os/portal-infra/queue/types";
 import { verifyGivebutterSignature } from "@playa-os/portal-infra/webhooks/givebutter";
 import { and, eq } from "drizzle-orm";
 
@@ -130,10 +132,36 @@ export async function POST(request: NextRequest) {
     return new Response(JSON.stringify({ received: true, orgId, event: "ticket.created" }), { status: 200 });
   }
 
-  // transaction.succeeded records the payment + dues line items and credits matching add-on
-  // purchases to member_add_ons (PLA-823). Refunds are handled by the separate PLA-720 queue
-  // path, not here.
+  // transaction.succeeded: a refund (transactions[0].refunded) hands off to the PLA-720
+  // refund queue; otherwise record the payment + dues line items + add-on purchases (PLA-823).
   if (isPaymentPayload(event)) {
+    if (event.data.transactions?.[0]?.refunded === true) {
+      // Refund — enqueue for the givebutter_refund consumer (applyRefund / RPC reverses the
+      // payment, dues, add-ons, etc.); do NOT record it as a payment. 500 on enqueue failure
+      // so Givebutter retries the webhook rather than dropping the refund (PLA-824).
+      try {
+        const refundPayload: GivebutterRefundPayload = {
+          type: "givebutter_refund",
+          transactionId: event.data.id,
+          orgId,
+          retryCount: 0,
+        };
+        await enqueue("givebutter_refund", refundPayload);
+      } catch (enqueueError) {
+        logWarning("Failed to enqueue Givebutter refund", {
+          action: "webhook:givebutter",
+          extra: {
+            host,
+            orgId,
+            transactionId: event.data.id,
+            error: enqueueError instanceof Error ? enqueueError.message : "unknown",
+          },
+        });
+        return new Response(JSON.stringify({ error: "Refund enqueue failed" }), { status: 500 });
+      }
+      return new Response(JSON.stringify({ received: true, orgId, event: "transaction.refunded" }), { status: 200 });
+    }
+
     const result = await processGivebutterPayment({ db: dbAdmin }, event, orgId);
     if (!result.success) {
       logWarning("Givebutter transaction.succeeded processing did not complete", {

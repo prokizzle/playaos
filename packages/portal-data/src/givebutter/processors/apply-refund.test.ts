@@ -55,6 +55,11 @@ const schemaMock = vi.hoisted(() => ({
     year: "scholarships.year",
     orgId: "scholarships.orgId",
   },
+  memberAddOns: {
+    externalTransactionRef: "memberAddOns.externalTransactionRef",
+    orgId: "memberAddOns.orgId",
+    status: "memberAddOns.status",
+  },
 }));
 
 const drizzleMock = vi.hoisted(() => ({
@@ -147,38 +152,44 @@ describe("applyRefund", () => {
       expectConditionIncludes(lookupWhere, "payments.orgId", "org-1");
     }
 
-    expect(updateCalls).toHaveLength(4);
+    expect(updateCalls).toHaveLength(5);
+    // Add-ons are reversed FIRST (before the already-refunded short-circuit); the rest follow.
     expect(updateCalls.map((call) => call.table)).toEqual([
+      schemaMock.memberAddOns,
       schemaMock.payments,
       schemaMock.duesPayments,
       schemaMock.bikeRentals,
       schemaMock.scholarships,
     ]);
-    expect(updateCalls[0]?.values).toEqual({
+
+    const byTable = (table: unknown): UpdateCall | undefined => updateCalls.find((call) => call.table === table);
+    const whereOf = (table: unknown): Condition => byTable(table)?.where ?? { type: "and", conditions: [] };
+
+    expect(byTable(schemaMock.payments)?.values).toEqual({
       paymentStatus: "refunded",
       refundedAt: "2026-01-02T03:04:05.000Z",
     });
-    expectConditionIncludes(updateCalls[0]?.where ?? { type: "and", conditions: [] }, "payments.id", "payment-1");
-    expect(updateCalls[1]?.values).toEqual({ refunded: true });
-    expectConditionIncludes(
-      updateCalls[1]?.where ?? { type: "and", conditions: [] },
-      "duesPayments.paymentId",
-      "payment-1",
-    );
-    expect(updateCalls[2]?.values).toEqual({ status: "cancelled" });
-    expectConditionIncludes(
-      updateCalls[2]?.where ?? { type: "and", conditions: [] },
-      "bikeRentals.paymentTransactionId",
-      "txn-1",
-    );
-    expect(updateCalls[3]?.values).toEqual({ status: "assigned", usedAt: null });
-    expectConditionIncludes(
-      updateCalls[3]?.where ?? { type: "and", conditions: [] },
-      "scholarships.userId",
-      "profile-1",
-    );
-    expectConditionIncludes(updateCalls[3]?.where ?? { type: "and", conditions: [] }, "scholarships.status", "used");
-    expectConditionIncludes(updateCalls[3]?.where ?? { type: "and", conditions: [] }, "scholarships.year", 2025);
+    expectConditionIncludes(whereOf(schemaMock.payments), "payments.id", "payment-1");
+
+    expect(byTable(schemaMock.duesPayments)?.values).toEqual({ refunded: true });
+    expectConditionIncludes(whereOf(schemaMock.duesPayments), "duesPayments.paymentId", "payment-1");
+
+    expect(byTable(schemaMock.bikeRentals)?.values).toEqual({ status: "cancelled" });
+    expectConditionIncludes(whereOf(schemaMock.bikeRentals), "bikeRentals.paymentTransactionId", "txn-1");
+
+    expect(byTable(schemaMock.scholarships)?.values).toEqual({ status: "assigned", usedAt: null });
+    expectConditionIncludes(whereOf(schemaMock.scholarships), "scholarships.userId", "profile-1");
+    expectConditionIncludes(whereOf(schemaMock.scholarships), "scholarships.status", "used");
+    expectConditionIncludes(whereOf(schemaMock.scholarships), "scholarships.year", 2025);
+
+    expect(byTable(schemaMock.memberAddOns)?.values).toEqual({
+      status: "refunded",
+      refundedAt: "2026-01-02T03:04:05.000Z",
+      updatedAt: "2026-01-02T03:04:05.000Z",
+    });
+    expectConditionIncludes(whereOf(schemaMock.memberAddOns), "memberAddOns.externalTransactionRef", "txn-1");
+    expectConditionIncludes(whereOf(schemaMock.memberAddOns), "memberAddOns.status", "purchased");
+
     for (const call of updateCalls) {
       expectConditionIncludesOrgScope(call.where, "org-1");
     }
@@ -200,8 +211,9 @@ describe("applyRefund", () => {
       paymentId: "payment-1",
     });
 
-    expect(updateCalls).toHaveLength(3);
+    expect(updateCalls).toHaveLength(4);
     expect(updateCalls.map((call) => call.table)).toEqual([
+      schemaMock.memberAddOns,
       schemaMock.payments,
       schemaMock.duesPayments,
       schemaMock.bikeRentals,
@@ -219,7 +231,7 @@ describe("applyRefund", () => {
     expect(updateCalls).toHaveLength(0);
   });
 
-  it("short-circuits already refunded payments without applying duplicate reversals", async () => {
+  it("still reverses add-ons but short-circuits the other reversals when already refunded", async () => {
     const { db, updateCalls } = createDbMock({
       id: "payment-1",
       paymentStatus: "refunded",
@@ -233,6 +245,10 @@ describe("applyRefund", () => {
       paymentId: "payment-1",
     });
 
-    expect(updateCalls).toHaveLength(0);
+    // Add-on reversal runs before the already-refunded short-circuit so a replay (or a refund
+    // that predated add-on reversal) converges; payment/dues/bike/scholarship are skipped.
+    expect(updateCalls).toHaveLength(1);
+    expect(updateCalls[0]?.table).toBe(schemaMock.memberAddOns);
+    expect(updateCalls[0]?.values).toMatchObject({ status: "refunded" });
   });
 });
