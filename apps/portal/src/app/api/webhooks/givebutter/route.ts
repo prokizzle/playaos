@@ -3,6 +3,14 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { givebutterIntegrations, organizations } from "@playa-os/db/schema";
 import {
+  type GivebutterPaymentPayload,
+  INVALID_PAYLOAD_ERROR,
+  INVALID_PAYMENT_STATUS_ERROR,
+  PAYER_NOT_FOUND_ERROR,
+  PAYMENT_ORG_MISMATCH_ERROR as PAYMENT_PROCESSOR_ORG_MISMATCH_ERROR,
+  processGivebutterPayment,
+} from "@playa-os/portal-data/givebutter/processors/process-payment";
+import {
   ATTENDEE_NOT_FOUND_ERROR,
   type GivebutterTicketPayload,
   PAYMENT_ORG_MISMATCH_ERROR,
@@ -26,6 +34,25 @@ function isTicketCreatedPayload(value: unknown): value is GivebutterTicketPayloa
     typeof data.created_at === "string" &&
     typeof data.transaction_id === "string" &&
     typeof data.price === "number"
+  );
+}
+
+/** Narrow a verified webhook body to a transaction.succeeded payload before dispatching. */
+function isPaymentPayload(value: unknown): value is GivebutterPaymentPayload {
+  if (typeof value !== "object" || value === null) return false;
+  if ((value as { event?: unknown }).event !== "transaction.succeeded") return false;
+  const data = (value as { data?: unknown }).data as Record<string, unknown> | undefined;
+  // Validate every field the processor reads — an unsound predicate would let a malformed but
+  // signed payload through and 500-loop on the missing fields.
+  return (
+    !!data &&
+    typeof data.id === "string" &&
+    typeof data.email === "string" &&
+    typeof data.created_at === "string" &&
+    !Number.isNaN(Date.parse(data.created_at)) &&
+    typeof data.amount === "number" &&
+    typeof data.payment_method === "string" &&
+    typeof data.status === "string"
   );
 }
 
@@ -84,8 +111,7 @@ export async function POST(request: NextRequest) {
     return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
   }
 
-  // ticket.created is handled (PLA-529). The payment/refund processors are not yet
-  // re-homed (TODO PLA-656).
+  // ticket.created records dues (PLA-529).
   if (isTicketCreatedPayload(event)) {
     const result = await processGivebutterTicket({ db: dbAdmin }, event, orgId);
     if (!result.success) {
@@ -104,8 +130,32 @@ export async function POST(request: NextRequest) {
     return new Response(JSON.stringify({ received: true, orgId, event: "ticket.created" }), { status: 200 });
   }
 
-  // TODO(PLA-656): recover processGivebutterPayment / processGivebutterRefund dispatch
-  logWarning("Givebutter webhook received but processor not yet re-homed", {
+  // transaction.succeeded records the payment + dues line items and credits matching add-on
+  // purchases to member_add_ons (PLA-823). Refunds are handled by the separate PLA-720 queue
+  // path, not here.
+  if (isPaymentPayload(event)) {
+    const result = await processGivebutterPayment({ db: dbAdmin }, event, orgId);
+    if (!result.success) {
+      logWarning("Givebutter transaction.succeeded processing did not complete", {
+        action: "webhook:givebutter",
+        extra: { host, orgId, error: result.error },
+      });
+      // Non-retryable anomalies (unknown payer, cross-org transaction-id collision, invalid
+      // status) are acked; every other failure returns 500 so Givebutter retries.
+      if (
+        result.error !== PAYER_NOT_FOUND_ERROR &&
+        result.error !== PAYMENT_PROCESSOR_ORG_MISMATCH_ERROR &&
+        result.error !== INVALID_PAYMENT_STATUS_ERROR &&
+        result.error !== INVALID_PAYLOAD_ERROR
+      ) {
+        return new Response(JSON.stringify({ error: "Processing failed" }), { status: 500 });
+      }
+    }
+    return new Response(JSON.stringify({ received: true, orgId, event: "transaction.succeeded" }), { status: 200 });
+  }
+
+  // Unhandled event type — ack so Givebutter doesn't retry an event we deliberately ignore.
+  logWarning("Givebutter webhook received for an unhandled event type", {
     action: "webhook:givebutter",
     extra: { host, orgId, event: (event as { event?: unknown })?.event },
   });

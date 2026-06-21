@@ -1,0 +1,255 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+interface Condition {
+  type: string;
+  [key: string]: unknown;
+}
+
+const schemaMock = vi.hoisted(() => ({
+  profiles: { id: "profiles.id", email: "profiles.email", orgId: "profiles.orgId" },
+  payments: {
+    id: "payments.id",
+    orgId: "payments.orgId",
+    givebutterTransactionId: "payments.gbTxnId",
+    paymentStatus: "payments.paymentStatus",
+  },
+  duesPayments: {
+    id: "duesPayments.id",
+    paymentId: "duesPayments.paymentId",
+    description: "duesPayments.description",
+    userId: "duesPayments.userId",
+    orgId: "duesPayments.orgId",
+  },
+  addOns: {
+    id: "addOns.id",
+    orgId: "addOns.orgId",
+    year: "addOns.year",
+    purchaseMethod: "addOns.purchaseMethod",
+    isActive: "addOns.isActive",
+    externalRef: "addOns.externalRef",
+  },
+  memberAddOns: {
+    memberId: "memberAddOns.memberId",
+    addOnId: "memberAddOns.addOnId",
+    year: "memberAddOns.year",
+    orgId: "memberAddOns.orgId",
+    status: "memberAddOns.status",
+    externalTransactionRef: "memberAddOns.externalTransactionRef",
+  },
+  feeTiers: { id: "feeTiers.id", name: "feeTiers.name", year: "feeTiers.year", orgId: "feeTiers.orgId" },
+}));
+
+const drizzleMock = vi.hoisted(() => ({
+  and: vi.fn((...conditions: Condition[]): Condition => ({ type: "and", conditions })),
+  eq: vi.fn((left: unknown, right: unknown): Condition => ({ type: "eq", left, right })),
+  ne: vi.fn((left: unknown, right: unknown): Condition => ({ type: "ne", left, right })),
+  sql: vi.fn(() => "SQL"),
+}));
+
+vi.mock("@playa-os/db/schema", () => schemaMock);
+vi.mock("drizzle-orm", () => drizzleMock);
+vi.mock("../../contracts/dues", () => ({ PAYMENT_STATUSES: ["pending", "succeeded", "failed", "refunded"] }));
+
+import {
+  INVALID_PAYLOAD_ERROR,
+  INVALID_PAYMENT_STATUS_ERROR,
+  PAYER_NOT_FOUND_ERROR,
+  PAYMENT_ORG_MISMATCH_ERROR,
+  processGivebutterPayment,
+} from "./process-payment";
+
+interface PaymentRow {
+  id: string;
+  orgId: string;
+  paymentStatus?: string;
+}
+
+interface MockConfig {
+  payer?: { id: string };
+  /** Returned by both the refund-path `select` and the normal-path `query.payments.findFirst`. */
+  existingPayment?: PaymentRow;
+  /** Returned by the normal-path insert when no payment exists yet. */
+  insertedPayment?: PaymentRow;
+  existingDues?: { id: string }[];
+  addOnCandidates?: { id: string; externalRef: string | null }[];
+}
+
+function createDbMock(config: MockConfig) {
+  const inserts: { table: unknown; values: Record<string, unknown> }[] = [];
+  const updates: { table: unknown; values: Record<string, unknown> }[] = [];
+
+  const selectRowsFor = (table: unknown): Record<string, unknown>[] => {
+    if (table === schemaMock.profiles) return config.payer ? [config.payer] : [];
+    if (table === schemaMock.payments) return config.existingPayment ? [config.existingPayment] : [];
+    if (table === schemaMock.duesPayments) return config.existingDues ?? [];
+    if (table === schemaMock.addOns) return config.addOnCandidates ?? [];
+    if (table === schemaMock.feeTiers) return [];
+    return [];
+  };
+
+  // Awaitable rows that also support `.limit()` (resolveTierDues chains `.limit(1)`).
+  const awaitableRows = (rows: Record<string, unknown>[]) =>
+    Object.assign(Promise.resolve(rows), { limit: () => Promise.resolve(rows) });
+
+  const insertReturning = (table: unknown) => {
+    const rows = table === schemaMock.payments && config.insertedPayment ? [config.insertedPayment] : [];
+    const settled = Object.assign(Promise.resolve(rows), { returning: () => Promise.resolve(rows) });
+    return {
+      onConflictDoNothing: () => settled,
+      onConflictDoUpdate: () => settled,
+      returning: () => Promise.resolve(rows),
+    };
+  };
+
+  const builder = {
+    select: vi.fn(() => ({
+      from: (table: unknown) => ({ where: () => awaitableRows(selectRowsFor(table)) }),
+    })),
+    insert: vi.fn((table: unknown) => ({
+      values: (values: Record<string, unknown>) => {
+        inserts.push({ table, values });
+        return Object.assign(Promise.resolve(undefined), insertReturning(table));
+      },
+    })),
+    update: vi.fn((table: unknown) => ({
+      set: (values: Record<string, unknown>) => ({
+        where: () => {
+          updates.push({ table, values });
+          return Promise.resolve(undefined);
+        },
+      }),
+    })),
+    // Normal-path payment lookup (find-or-create by globally-unique transaction id).
+    query: { payments: { findFirst: () => Promise.resolve(config.existingPayment ?? null) } },
+  };
+
+  const db = Object.assign(builder, {
+    transaction: vi.fn(async (cb: (tx: typeof builder) => Promise<unknown>) => cb(builder)),
+  });
+
+  return { db: db as never, inserts, updates };
+}
+
+const PAYMENT = {
+  event: "transaction.succeeded",
+  data: {
+    id: "gb-txn-1",
+    amount: 250,
+    email: "payer@example.com",
+    first_name: "Pat",
+    last_name: "Payer",
+    payment_method: "card",
+    status: "succeeded",
+    created_at: "2026-08-29T12:00:00.000Z",
+    transactions: [
+      {
+        id: "gb-txn-1",
+        amount: 250,
+        captured_at: "2026-08-29T12:00:05.000Z",
+        line_items: [{ type: "item", description: "Swag Pack 2026", price: 50, discount: 0, total: 50, quantity: 1 }],
+      },
+    ],
+  },
+};
+
+describe("processGivebutterPayment", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("records the dues line item (with paidByUserId) and credits a matching add-on purchase", async () => {
+    const { db, inserts } = createDbMock({
+      payer: { id: "profile-1" },
+      insertedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+      existingDues: [],
+      addOnCandidates: [{ id: "addon-1", externalRef: "Swag Pack 2026" }],
+    });
+
+    await expect(processGivebutterPayment({ db }, PAYMENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-1",
+    });
+
+    expect(inserts.some((i) => i.table === schemaMock.payments)).toBe(true);
+    const duesInsert = inserts.find((i) => i.table === schemaMock.duesPayments);
+    // paidByUserId set at insert so a later ticket.created userId rewrite preserves the payer.
+    expect(duesInsert?.values).toMatchObject({ userId: "profile-1", paidByUserId: "profile-1" });
+    const addOnInsert = inserts.find((i) => i.table === schemaMock.memberAddOns);
+    expect(addOnInsert?.values).toMatchObject({
+      memberId: "profile-1",
+      addOnId: "addon-1",
+      status: "purchased",
+      externalTransactionRef: "gb-txn-1",
+      source: "webhook",
+      year: 2026,
+    });
+  });
+
+  it("does not credit an add-on when no line item matches an external_ref", async () => {
+    const { db, inserts } = createDbMock({
+      payer: { id: "profile-1" },
+      insertedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+      addOnCandidates: [{ id: "addon-1", externalRef: "Different Add-On" }],
+    });
+
+    await processGivebutterPayment({ db }, PAYMENT, "org-1");
+    expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
+  });
+
+  it("reports a missing payer without throwing (non-retryable)", async () => {
+    const { db, inserts } = createDbMock({ payer: undefined });
+    await expect(processGivebutterPayment({ db }, PAYMENT, "org-1")).resolves.toEqual({
+      success: false,
+      error: PAYER_NOT_FOUND_ERROR,
+    });
+    expect(inserts.some((i) => i.table === schemaMock.payments)).toBe(false);
+  });
+
+  it("rejects an unrecognized payment status as non-retryable (no DB writes)", async () => {
+    const { db, inserts } = createDbMock({ payer: { id: "profile-1" } });
+    const badStatus = { ...PAYMENT, data: { ...PAYMENT.data, status: "weird_status" } };
+    await expect(processGivebutterPayment({ db }, badStatus, "org-1")).resolves.toEqual({
+      success: false,
+      error: INVALID_PAYMENT_STATUS_ERROR,
+    });
+    expect(inserts).toHaveLength(0);
+  });
+
+  it("rejects a malformed created_at as non-retryable (NaN year guard, no DB writes)", async () => {
+    const { db, inserts } = createDbMock({ payer: { id: "profile-1" } });
+    const badDate = { ...PAYMENT, data: { ...PAYMENT.data, created_at: "not-a-date" } };
+    await expect(processGivebutterPayment({ db }, badDate, "org-1")).resolves.toEqual({
+      success: false,
+      error: INVALID_PAYLOAD_ERROR,
+    });
+    expect(inserts).toHaveLength(0);
+  });
+
+  it("rejects a transaction id owned by another org (cross-tenant guard)", async () => {
+    const { db, updates } = createDbMock({
+      payer: { id: "profile-1" },
+      existingPayment: { id: "payment-x", orgId: "other-org", paymentStatus: "succeeded" },
+    });
+    await expect(processGivebutterPayment({ db }, PAYMENT, "org-1")).resolves.toEqual({
+      success: false,
+      error: PAYMENT_ORG_MISMATCH_ERROR,
+    });
+    // Never touches the other org's payment row.
+    expect(updates.some((u) => u.table === schemaMock.payments)).toBe(false);
+  });
+
+  it("skips a success replay for an already-refunded payment (no resurrection)", async () => {
+    const { db, inserts, updates } = createDbMock({
+      payer: { id: "profile-1" },
+      existingPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "refunded" },
+      addOnCandidates: [{ id: "addon-1", externalRef: "Swag Pack 2026" }],
+    });
+    await expect(processGivebutterPayment({ db }, PAYMENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-1",
+      skipped: true,
+    });
+    // No payment refresh, no dues, no add-on resurrection.
+    expect(updates.some((u) => u.table === schemaMock.payments)).toBe(false);
+    expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
+    expect(inserts.some((i) => i.table === schemaMock.duesPayments)).toBe(false);
+  });
+});
