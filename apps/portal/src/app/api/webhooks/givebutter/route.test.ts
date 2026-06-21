@@ -7,6 +7,7 @@ const mockIntegrationFindFirst = vi.hoisted(() => vi.fn());
 const mockVerifyGivebutterSignature = vi.hoisted(() => vi.fn());
 const mockProcessGivebutterTicket = vi.hoisted(() => vi.fn());
 const mockProcessGivebutterPayment = vi.hoisted(() => vi.fn());
+const mockEnqueue = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -38,6 +39,10 @@ vi.mock("@playa-os/portal-data/givebutter/processors/process-payment", () => ({
   PAYMENT_ORG_MISMATCH_ERROR: "Payment belongs to a different org",
   INVALID_PAYMENT_STATUS_ERROR: "Invalid payment status",
   INVALID_PAYLOAD_ERROR: "Invalid webhook payload",
+}));
+
+vi.mock("@playa-os/portal-infra/queue/producer", () => ({
+  enqueue: (...args: unknown[]) => mockEnqueue(...args),
 }));
 
 import { POST } from "./route";
@@ -78,6 +83,14 @@ const paymentBody = {
   },
 };
 
+const refundBody = {
+  ...paymentBody,
+  data: {
+    ...paymentBody.data,
+    transactions: [{ id: "gb-txn-1", amount: 250, line_items: [], refunded: true }],
+  },
+};
+
 describe("POST /api/webhooks/givebutter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -86,6 +99,7 @@ describe("POST /api/webhooks/givebutter", () => {
     mockVerifyGivebutterSignature.mockReturnValue(true);
     mockProcessGivebutterTicket.mockResolvedValue({ success: true, userId: "profile-1", category: "base_dues" });
     mockProcessGivebutterPayment.mockResolvedValue({ success: true, userId: "profile-1" });
+    mockEnqueue.mockResolvedValue({ msgId: 1 });
   });
 
   it("verifies against the per-org webhook secret and accepts a valid signature", async () => {
@@ -194,6 +208,25 @@ describe("POST /api/webhooks/givebutter", () => {
     mockProcessGivebutterPayment.mockResolvedValueOnce({ success: false, error: "Payment processing failed" });
 
     const res = await POST(makeRequest(paymentBody));
+
+    expect(res.status).toBe(500);
+  });
+
+  it("enqueues a refunded transaction to the givebutter_refund queue and does not record it as a payment", async () => {
+    const res = await POST(makeRequest(refundBody));
+
+    expect(res.status).toBe(200);
+    expect(mockEnqueue).toHaveBeenCalledWith(
+      "givebutter_refund",
+      expect.objectContaining({ type: "givebutter_refund", transactionId: "gb-txn-1", orgId: "org-1" }),
+    );
+    expect(mockProcessGivebutterPayment).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 when the refund enqueue fails so Givebutter retries the webhook", async () => {
+    mockEnqueue.mockRejectedValueOnce(new Error("queue unavailable"));
+
+    const res = await POST(makeRequest(refundBody));
 
     expect(res.status).toBe(500);
   });

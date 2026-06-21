@@ -141,9 +141,11 @@ const PAYMENT = {
     payment_method: "card",
     status: "succeeded",
     created_at: "2026-08-29T12:00:00.000Z",
+    // Nested transaction id intentionally differs from data.id — add-ons + the payment must
+    // key off the top-level data.id so refunds (enqueued with data.id) match (PLA-824).
     transactions: [
       {
-        id: "gb-txn-1",
+        id: "gb-inner-txn-1",
         amount: 250,
         captured_at: "2026-08-29T12:00:05.000Z",
         line_items: [{ type: "item", description: "Swag Pack 2026", price: 50, discount: 0, total: 50, quantity: 1 }],
