@@ -6,6 +6,7 @@ const mockOrgFindFirst = vi.hoisted(() => vi.fn());
 const mockIntegrationFindFirst = vi.hoisted(() => vi.fn());
 const mockVerifyGivebutterSignature = vi.hoisted(() => vi.fn());
 const mockProcessGivebutterTicket = vi.hoisted(() => vi.fn());
+const mockProcessGivebutterPayment = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -29,6 +30,14 @@ vi.mock("@playa-os/portal-data/givebutter/processors/process-ticket", () => ({
   processGivebutterTicket: (...args: unknown[]) => mockProcessGivebutterTicket(...args),
   ATTENDEE_NOT_FOUND_ERROR: "Profile not found for attendee",
   PAYMENT_ORG_MISMATCH_ERROR: "Payment belongs to a different org",
+}));
+
+vi.mock("@playa-os/portal-data/givebutter/processors/process-payment", () => ({
+  processGivebutterPayment: (...args: unknown[]) => mockProcessGivebutterPayment(...args),
+  PAYER_NOT_FOUND_ERROR: "Profile not found for payer",
+  PAYMENT_ORG_MISMATCH_ERROR: "Payment belongs to a different org",
+  INVALID_PAYMENT_STATUS_ERROR: "Invalid payment status",
+  INVALID_PAYLOAD_ERROR: "Invalid webhook payload",
 }));
 
 import { POST } from "./route";
@@ -56,6 +65,19 @@ const ticketBody = {
   },
 };
 
+const paymentBody = {
+  event: "transaction.succeeded",
+  data: {
+    id: "gb-txn-1",
+    amount: 250,
+    email: "payer@example.com",
+    payment_method: "card",
+    status: "succeeded",
+    created_at: "2026-08-29T12:00:00.000Z",
+    transactions: [{ id: "gb-txn-1", amount: 250, line_items: [] }],
+  },
+};
+
 describe("POST /api/webhooks/givebutter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -63,6 +85,7 @@ describe("POST /api/webhooks/givebutter", () => {
     mockIntegrationFindFirst.mockResolvedValue({ webhookSecret: "org-secret" });
     mockVerifyGivebutterSignature.mockReturnValue(true);
     mockProcessGivebutterTicket.mockResolvedValue({ success: true, userId: "profile-1", category: "base_dues" });
+    mockProcessGivebutterPayment.mockResolvedValue({ success: true, userId: "profile-1" });
   });
 
   it("verifies against the per-org webhook secret and accepts a valid signature", async () => {
@@ -145,5 +168,33 @@ describe("POST /api/webhooks/givebutter", () => {
 
     expect(res.status).toBe(200);
     expect(mockProcessGivebutterTicket).not.toHaveBeenCalled();
+  });
+
+  it("dispatches a verified transaction.succeeded event to the payment processor", async () => {
+    const res = await POST(makeRequest(paymentBody));
+
+    expect(res.status).toBe(200);
+    expect(mockProcessGivebutterPayment).toHaveBeenCalledWith(expect.anything(), paymentBody, "org-1");
+  });
+
+  it("acks (200) non-retryable payment anomalies so Givebutter does not retry", async () => {
+    for (const error of [
+      "Profile not found for payer",
+      "Payment belongs to a different org",
+      "Invalid payment status",
+      "Invalid webhook payload",
+    ]) {
+      mockProcessGivebutterPayment.mockResolvedValueOnce({ success: false, error });
+      const res = await POST(makeRequest(paymentBody));
+      expect(res.status).toBe(200);
+    }
+  });
+
+  it("returns 500 on a genuine payment processing failure so Givebutter retries", async () => {
+    mockProcessGivebutterPayment.mockResolvedValueOnce({ success: false, error: "Payment processing failed" });
+
+    const res = await POST(makeRequest(paymentBody));
+
+    expect(res.status).toBe(500);
   });
 });
