@@ -39,6 +39,25 @@ export async function applyRefund(deps: RefundDeps, transactionId: string, orgId
         return { success: false, error: "Payment not found for transaction" };
       }
 
+      const refundedAt = new Date().toISOString();
+
+      // Reverse add-on purchases credited by this transaction (PLA-824) BEFORE the
+      // already-refunded short-circuit, so a replay — or a refund of a payment that was
+      // refunded before this reversal existed — still converges add-on state. Keyed by the
+      // SAME id as payments.givebutterTransactionId (set from the top-level payload id in
+      // processGivebutterPayment), org-scoped, status='purchased' so it's a no-op once done.
+      // The PLA-674 tier engine reads member_add_ons.status, so a refund must flip it.
+      await tx
+        .update(memberAddOns)
+        .set({ status: "refunded", refundedAt, updatedAt: refundedAt })
+        .where(
+          and(
+            eq(memberAddOns.externalTransactionRef, transactionId),
+            eq(memberAddOns.orgId, orgId),
+            eq(memberAddOns.status, "purchased"),
+          ),
+        );
+
       if (payment.paymentStatus === "refunded") {
         return { success: true, paymentId: payment.id };
       }
@@ -46,7 +65,7 @@ export async function applyRefund(deps: RefundDeps, transactionId: string, orgId
       // Mark payment as refunded (id came from the org-scoped lookup above)
       await tx
         .update(payments)
-        .set({ paymentStatus: "refunded", refundedAt: new Date().toISOString() })
+        .set({ paymentStatus: "refunded", refundedAt })
         .where(and(eq(payments.id, payment.id), eq(payments.orgId, orgId)));
 
       // Reverse dues payments associated with this payment
@@ -90,5 +109,5 @@ export async function applyRefund(deps: RefundDeps, transactionId: string, orgId
 }
 
 // Schema imports (module-level for tree-shaking)
-import { bikeRentals, duesPayments, payments, scholarships } from "@playa-os/db/schema";
+import { bikeRentals, duesPayments, memberAddOns, payments, scholarships } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";

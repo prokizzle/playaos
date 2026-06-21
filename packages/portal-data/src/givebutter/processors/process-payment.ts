@@ -67,6 +67,9 @@ interface GivebutterTransaction {
   amount: number;
   line_items: GivebutterLineItem[];
   captured_at?: string | null;
+  /** Set when the transaction was refunded — the webhook route routes these to the PLA-720
+   * refund queue (PLA-824); this processor only records non-refunded transactions. */
+  refunded?: boolean;
 }
 
 export interface GivebutterPaymentPayload {
@@ -246,7 +249,7 @@ export async function processGivebutterPayment(
                 addOnId: addOn.id,
                 status: "purchased",
                 purchasedAt,
-                externalTransactionRef: transaction.id,
+                externalTransactionRef: payload.data.id,
                 source: "webhook",
                 year: currentYear,
               })
@@ -255,7 +258,7 @@ export async function processGivebutterPayment(
                 set: {
                   status: "purchased",
                   purchasedAt,
-                  externalTransactionRef: transaction.id,
+                  externalTransactionRef: payload.data.id,
                   refundedAt: null,
                   updatedAt: new Date().toISOString(),
                 },
