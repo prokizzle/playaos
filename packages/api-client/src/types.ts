@@ -107,6 +107,24 @@ export interface OrgConfig {
   logoUrl: string | null;
 }
 
+export type CommitmentDataType = "integer" | "boolean";
+export type CommitmentValue = number | boolean;
+
+/** An admin-configured commitment definition (per org + year) the apply form renders. */
+export interface Commitment {
+  id: string;
+  name: string;
+  displayName: string;
+  description: string | null;
+  dataType: CommitmentDataType;
+  minValue: number | null;
+  maxValue: number | null;
+}
+
+export interface CommitmentsListResponse {
+  commitments: Commitment[];
+}
+
 export type ApplicationStatus =
   | "draft"
   | "pending"
@@ -153,6 +171,8 @@ export interface ApplicationCreatePayload {
   strike_help?: string;
   about_yourself?: string;
   agrees_to_principles?: true;
+  /** commitmentId → value (integer or boolean per the commitment dataType), collected at apply (PLA-682). */
+  commitments?: Record<string, number | boolean>;
   custom_fields?: Record<string, unknown>;
 }
 

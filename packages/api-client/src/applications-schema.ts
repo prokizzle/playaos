@@ -44,6 +44,10 @@ export const step4Schema = z
     build_skills: z.string().optional(),
     strike_available: z.boolean(),
     strike_help: z.string().optional(),
+    // commitmentId → value. Integers only on the number branch (per dataType);
+    // per-commitment bounds (min/max) are validated against the live defs at
+    // form-render + on the server, not here (PLA-682).
+    commitments: z.record(z.string(), z.union([z.number().int(), z.boolean()])).optional(),
   })
   .refine((data) => !data.build_available || data.build_skills, {
     message: "Please tell us about your build skills",
@@ -84,6 +88,9 @@ export const applicationSchema = z.object({
   strike_help: z.string().optional(),
   about_yourself: z.string().optional(),
   agrees_to_principles: z.literal(true).optional(),
+  // Permissive at the API level (no bounds checks) — the server validates each
+  // value against the live commitment definition before seeding (PLA-682).
+  commitments: z.record(z.string(), z.union([z.number(), z.boolean()])).optional(),
   custom_fields: z.object({}).passthrough().optional(),
 });
 

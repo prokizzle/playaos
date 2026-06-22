@@ -531,6 +531,35 @@ describe("approveApplication", () => {
     expect(result).toHaveProperty("error");
     expect((result as { error: string }).error).toContain("Free plan allows 25 members");
   });
+
+  it("seeds member_commitments from the application's commitment values, skipping unknown/out-of-bounds", async () => {
+    const { memberCommitments } = await import("@playa-os/db/schema");
+    drizzleSelectQueue.push(
+      [
+        {
+          userId: "user-1",
+          agreesToPrinciples: true,
+          status: "invite_sent",
+          commitmentValues: { "c-1": 3, "c-2": true, "c-unknown": 9, "c-oob": 99 },
+        },
+      ],
+      [{ status: "invite_sent" }], // profile status
+      [
+        // live defs: c-unknown absent (skipped); c-oob present but 99 > max 10 (skipped).
+        { id: "c-1", dataType: "integer", minValue: 1, maxValue: 5 },
+        { id: "c-2", dataType: "boolean", minValue: null, maxValue: null },
+        { id: "c-oob", dataType: "integer", minValue: 0, maxValue: 10 },
+      ],
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await approveApplication("app-1");
+
+    expect(result).toEqual({ success: true });
+    const commitmentInserts = vi.mocked(db.insert).mock.calls.filter((call) => call[0] === memberCommitments);
+    // c-1 (3 ∈ [1,5]) and c-2 (true) are seeded; c-unknown (no def) and c-oob (99 > 10) are skipped.
+    expect(commitmentInserts).toHaveLength(2);
+  });
 });
 
 describe("rejectApplication", () => {

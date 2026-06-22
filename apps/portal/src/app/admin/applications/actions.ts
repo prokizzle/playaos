@@ -5,10 +5,12 @@ import {
   applicationAuditLogs,
   applications,
   bookingLinks,
+  commitments,
   interviewBookings,
   interviewers,
   interviewerWorkload,
   memberCampYears,
+  memberCommitments,
   organizations,
   profiles,
 } from "@playa-os/db/schema";
@@ -35,7 +37,7 @@ import { emitApplicationStatusChanged } from "@playa-os/portal-data/webhooks/emi
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, desc, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { getAppUrl } from "@/lib/app-url";
@@ -341,6 +343,7 @@ export async function approveApplication(applicationId: string) {
           userId: applications.userId,
           agreesToPrinciples: applications.agreesToPrinciples,
           status: applications.status,
+          commitmentValues: applications.commitmentValues,
         })
         .from(applications)
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
@@ -399,6 +402,52 @@ export async function approveApplication(applicationId: string) {
         .insert(memberCampYears)
         .values({ userId: application.userId, year: currentYear, orgId })
         .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId] });
+
+      // Seed member_commitments from values collected at apply time (PLA-682). Each
+      // value is validated against the live definition (org + year + active); unknown
+      // ids or out-of-bounds values are skipped rather than failing the approval.
+      const applicationCommitments = (application.commitmentValues ?? {}) as Record<string, unknown>;
+      const commitmentIds = Object.keys(applicationCommitments);
+      if (commitmentIds.length > 0) {
+        const defs = await tx
+          .select({
+            id: commitments.id,
+            dataType: commitments.dataType,
+            minValue: commitments.minValue,
+            maxValue: commitments.maxValue,
+          })
+          .from(commitments)
+          .where(
+            and(
+              inArray(commitments.id, commitmentIds),
+              eq(commitments.orgId, orgId),
+              eq(commitments.year, currentYear),
+              eq(commitments.isActive, true),
+            ),
+          );
+        const defById = new Map(defs.map((d) => [d.id, d]));
+        for (const [commitmentId, raw] of Object.entries(applicationCommitments)) {
+          const def = defById.get(commitmentId);
+          if (!def) continue;
+          let value: number | boolean;
+          if (def.dataType === "integer") {
+            if (typeof raw !== "number" || !Number.isInteger(raw)) continue;
+            if (def.minValue !== null && raw < def.minValue) continue;
+            if (def.maxValue !== null && raw > def.maxValue) continue;
+            value = raw;
+          } else {
+            if (typeof raw !== "boolean") continue;
+            value = raw;
+          }
+          await tx
+            .insert(memberCommitments)
+            .values({ orgId, memberId: application.userId, commitmentId, value, year: currentYear })
+            .onConflictDoUpdate({
+              target: [memberCommitments.memberId, memberCommitments.commitmentId, memberCommitments.year],
+              set: { value, updatedAt: new Date().toISOString() },
+            });
+        }
+      }
 
       // Postcondition: application and profile statuses are in sync
       assertApplicationProfileSync("approved", "approved");

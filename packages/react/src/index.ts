@@ -12,6 +12,7 @@ export {
 } from "./hooks/use-application-status-transition.js";
 export { useApplicationSubmit } from "./hooks/use-application-submit.js";
 export { useApplications } from "./hooks/use-applications.js";
+export { useCommitments } from "./hooks/use-commitments.js";
 export { useCreateMember } from "./hooks/use-create-member.js";
 export { useDeactivateMember } from "./hooks/use-deactivate-member.js";
 export { useDues } from "./hooks/use-dues.js";

@@ -123,6 +123,7 @@ embedApplications.post("/", async (c) => {
       socials: data.socials || null,
       agreesToPrinciples: data.agrees_to_principles ?? true,
       customFields: data.custom_fields ?? {},
+      commitmentValues: data.commitments ?? {},
       draftStep: null,
       submittedAt,
     });
