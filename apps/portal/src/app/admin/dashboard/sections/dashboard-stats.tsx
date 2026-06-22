@@ -1,21 +1,22 @@
 import { db } from "@playa-os/db/client";
 import {
   applications,
-  documents,
+  buildWeekHeadcount,
   duesSummary,
+  importantDates,
   memberDuesStatus,
   profiles,
   shelterAssignments,
   shelters,
   shifts,
+  strikeCrewHeadcount,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 
-import { AdminStats } from "@/components/dashboard/admin-stats";
+import { DashboardHub } from "@/components/dashboard/dashboard-hub";
 
 export async function DashboardStats() {
   try {
@@ -23,17 +24,27 @@ export async function DashboardStats() {
     const activeYear = await getActiveYear(orgId);
     const year = activeYear?.year ?? new Date().getFullYear();
 
+    // YYYY-MM-DD from the server's local calendar date — matches the member Important Dates page.
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    // important_dates rows are keyed by calendar year (matching /admin/settings/dates and the
+    // member Important Dates page), independent of the org's active camp year — so the tile count
+    // matches the list an admin sees after clicking through.
+    const serverYear = now.getFullYear();
+
     const [
       memberCountRow,
       adminCountRow,
       pendingAppsRow,
       duesSummaryRows,
       unpaidRows,
-      docsWithSignatureCounts,
       upcomingShiftsRow,
       totalSheltersRow,
       assignedSheltersRow,
       openInvitesRow,
+      buildWeekRow,
+      strikeCrewRow,
+      nextUpRows,
     ] = await Promise.all([
       db
         .select({ count: sql<number>`count(*)` })
@@ -72,20 +83,6 @@ export async function DashboardStats() {
         )
         .then((rows) => rows[0]),
       db
-        .select({
-          id: documents.id,
-          signedCount: sql<number>`(SELECT COUNT(*) FROM document_signatures ds WHERE ds.document_id = ${documents.id})`,
-        })
-        .from(documents)
-        .where(
-          and(
-            eq(documents.orgId, orgId),
-            inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
-            eq(documents.isActive, true),
-            eq(documents.year, year),
-          ),
-        ),
-      db
         .select({ count: sql<number>`count(*)` })
         .from(shifts)
         .where(
@@ -120,6 +117,28 @@ export async function DashboardStats() {
           ),
         )
         .then((rows) => rows[0]),
+      db
+        .select({ confirmedBuildWeek: buildWeekHeadcount.confirmedBuildWeek })
+        .from(buildWeekHeadcount)
+        .where(eq(buildWeekHeadcount.orgId, orgId))
+        .then((rows) => rows[0]),
+      db
+        .select({ strikeCrewCount: strikeCrewHeadcount.strikeCrewCount })
+        .from(strikeCrewHeadcount)
+        .where(eq(strikeCrewHeadcount.orgId, orgId))
+        .then((rows) => rows[0]),
+      db
+        .select({ title: importantDates.title })
+        .from(importantDates)
+        .where(
+          and(
+            eq(importantDates.orgId, orgId),
+            eq(importantDates.year, serverYear),
+            or(eq(importantDates.isVisible, true), isNull(importantDates.isVisible)),
+            gte(importantDates.date, today),
+          ),
+        )
+        .orderBy(asc(importantDates.date)),
     ]);
 
     const memberCount = Number(memberCountRow?.count ?? 0);
@@ -129,18 +148,19 @@ export async function DashboardStats() {
     const totalCollected = duesSummaryRows.reduce((sum, s) => sum + Number(s.totalCollected ?? 0), 0);
     const unpaidMembers = Number(unpaidRows?.count ?? 0);
 
-    const totalSignatures = docsWithSignatureCounts.reduce((sum, d) => sum + Number(d.signedCount ?? 0), 0);
-    const expectedSignatures = docsWithSignatureCounts.length * totalHeadcount;
-    const documentCompletion = expectedSignatures > 0 ? Math.round((totalSignatures / expectedSignatures) * 100) : 0;
-
     const upcomingShifts = Number(upcomingShiftsRow?.count ?? 0);
     const totalShelters = Number(totalSheltersRow?.count ?? 0);
     const assignedShelters = Number(assignedSheltersRow?.count ?? 0);
     const availableShelters = Math.max(0, totalShelters - assignedShelters);
     const openInvites = Number(openInvitesRow?.count ?? 0);
 
+    const confirmedBuildWeek = Number(buildWeekRow?.confirmedBuildWeek ?? 0);
+    const strikeCrewCount = Number(strikeCrewRow?.strikeCrewCount ?? 0);
+    const nextUpCount = nextUpRows.length;
+    const nextUpTitle = nextUpRows[0]?.title ?? null;
+
     return (
-      <AdminStats
+      <DashboardHub
         stats={{
           totalHeadcount,
           memberCount,
@@ -148,10 +168,13 @@ export async function DashboardStats() {
           pendingApplications,
           totalCollected,
           unpaidMembers,
-          documentCompletion,
           upcomingShifts,
           availableShelters,
           openInvites,
+          confirmedBuildWeek,
+          strikeCrewCount,
+          nextUpCount,
+          nextUpTitle,
         }}
       />
     );
