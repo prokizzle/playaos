@@ -16,6 +16,7 @@ import type {
   BookSlotInput,
   BookSlotResponse,
   CalendarStatus,
+  CommitmentsListResponse,
   CreateBookingTokenInput,
   DuesCreatePayload,
   DuesCreateResponse,
@@ -329,6 +330,14 @@ export class PlayaOSClient {
   readonly org = {
     get: (opts?: { signal?: AbortSignal }): Promise<OrgConfig> =>
       request(buildUrl(this.baseUrl, "/org"), this.apiKey, opts?.signal),
+  };
+
+  // Public embed surface: active commitment definitions for the org's current
+  // year, so the <ApplicationForm> can render + validate them (PLA-682). Uses
+  // the X-Camp-Key (the apiKey doubles as the camp key), same as applications.create.
+  readonly commitments = {
+    list: (opts?: { signal?: AbortSignal }): Promise<CommitmentsListResponse> =>
+      getEmbed(buildEmbedUrl(this.embedBaseUrl, "/commitments"), this.apiKey, opts?.signal),
   };
 
   readonly payments = {

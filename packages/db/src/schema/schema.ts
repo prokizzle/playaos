@@ -625,6 +625,7 @@ export const applications = pgTable(
     socials: text(),
     acknowledgedExpectations: boolean("acknowledged_expectations").default(false),
     customFields: jsonb("custom_fields").default({}),
+    commitmentValues: jsonb("commitment_values").default({}),
     orgId: uuid("org_id").notNull(),
     tags: text("tags").array().notNull().default([]),
   },
