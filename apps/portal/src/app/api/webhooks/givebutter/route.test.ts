@@ -8,6 +8,8 @@ const mockVerifyGivebutterSignature = vi.hoisted(() => vi.fn());
 const mockProcessGivebutterTicket = vi.hoisted(() => vi.fn());
 const mockProcessGivebutterPayment = vi.hoisted(() => vi.fn());
 const mockEnqueue = vi.hoisted(() => vi.fn());
+const mockEnqueueInviteEmail = vi.hoisted(() => vi.fn());
+const mockCreateMemberForOrg = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -31,6 +33,14 @@ vi.mock("@playa-os/portal-data/givebutter/processors/process-ticket", () => ({
   processGivebutterTicket: (...args: unknown[]) => mockProcessGivebutterTicket(...args),
   ATTENDEE_NOT_FOUND_ERROR: "Profile not found for attendee",
   PAYMENT_ORG_MISMATCH_ERROR: "Payment belongs to a different org",
+}));
+
+vi.mock("@playa-os/portal-data/members/admin", () => ({
+  createMemberForOrg: (...args: unknown[]) => mockCreateMemberForOrg(...args),
+}));
+
+vi.mock("@/lib/members/invite-email", () => ({
+  enqueueInviteEmail: (...args: unknown[]) => mockEnqueueInviteEmail(...args),
 }));
 
 vi.mock("@playa-os/portal-data/givebutter/processors/process-payment", () => ({
@@ -100,6 +110,8 @@ describe("POST /api/webhooks/givebutter", () => {
     mockProcessGivebutterTicket.mockResolvedValue({ success: true, userId: "profile-1", category: "base_dues" });
     mockProcessGivebutterPayment.mockResolvedValue({ success: true, userId: "profile-1" });
     mockEnqueue.mockResolvedValue({ msgId: 1 });
+    mockEnqueueInviteEmail.mockResolvedValue(undefined);
+    mockCreateMemberForOrg.mockResolvedValue({ ok: true, value: { profileId: "new-profile-1" } });
   });
 
   it("verifies against the per-org webhook secret and accepts a valid signature", async () => {
@@ -142,8 +154,51 @@ describe("POST /api/webhooks/givebutter", () => {
     expect(mockProcessGivebutterTicket).toHaveBeenCalledWith(expect.anything(), ticketBody, "org-1");
   });
 
-  it("acks (200) when the ticket attendee is unknown so Givebutter does not retry", async () => {
+  it("auto-creates a member, re-processes, and enqueues the invite when the attendee is unknown (PLA-530)", async () => {
+    mockProcessGivebutterTicket
+      .mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" })
+      .mockResolvedValueOnce({ success: true, userId: "new-profile-1", category: "base_dues" });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+    expect(mockCreateMemberForOrg).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: "org-1", email: "attendee@example.com", role: "member", status: "invite_sent" }),
+    );
+    // Re-processed after the member was created so the dues line records against it.
+    expect(mockProcessGivebutterTicket).toHaveBeenCalledTimes(2);
+    expect(mockEnqueueInviteEmail).toHaveBeenCalledWith(expect.anything(), {
+      orgId: "org-1",
+      profileId: "new-profile-1",
+      email: "attendee@example.com",
+      name: null,
+    });
+  });
+
+  it("acks (200) without inviting or re-processing when member auto-create fails (e.g. conflict)", async () => {
     mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" });
+    mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "conflict", error: "already exists" });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+    expect(mockProcessGivebutterTicket).toHaveBeenCalledTimes(1);
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("does not auto-create or invite when the ticket matched an existing member", async () => {
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+    expect(mockCreateMemberForOrg).not.toHaveBeenCalled();
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("acks (200) even when the auto-created member's invite email fails to enqueue", async () => {
+    mockProcessGivebutterTicket
+      .mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" })
+      .mockResolvedValueOnce({ success: true, userId: "new-profile-1", category: "base_dues" });
+    mockEnqueueInviteEmail.mockRejectedValueOnce(new Error("queue down"));
 
     const res = await POST(makeRequest(ticketBody));
 

@@ -11,8 +11,10 @@
  * processor therefore FINDS the payment first and only INSERTs when absent — it never
  * upserts, so a succeeded status is never clobbered back to "pending".
  *
- * Out of scope (PLA-530): auto-creating a member for an unknown ticket email. An
- * unknown attendee is reported as an error result, not created.
+ * When the ticket email matches no profile in the org, the processor reports
+ * ATTENDEE_NOT_FOUND_ERROR rather than creating a member — the webhook receiver owns
+ * member auto-creation + invite (PLA-530), which needs a Supabase auth user (an external
+ * write) and must therefore run outside this dues transaction.
  */
 
 import type { db as DbType } from "@playa-os/db/client";
@@ -22,8 +24,9 @@ import { and, eq, isNull } from "drizzle-orm";
 import { categorizeLineItem, determineDuesType, resolveTierDues } from "./dues-helpers";
 
 /**
- * Returned when the ticket email matches no profile in the org. Auto-creating the member
- * is separate work (PLA-530), so the webhook receiver acks this case instead of retrying.
+ * Returned when the ticket email matches no profile in the org. The webhook receiver
+ * creates the member (Supabase auth user + profile) and retries the event on this signal
+ * (PLA-530).
  */
 export const ATTENDEE_NOT_FOUND_ERROR = "Profile not found for attendee";
 
@@ -78,8 +81,8 @@ export async function processGivebutterTicket(
         .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
 
       if (!attendee) {
-        // PLA-530 (auto-create + invite) is separate work — an unknown attendee is a
-        // reported no-op here, never a silent member creation.
+        // The webhook receiver creates the member (auth user + profile) and retries on this
+        // signal (PLA-530); the processor never creates a member inside the dues transaction.
         return { success: false, error: ATTENDEE_NOT_FOUND_ERROR };
       }
 
