@@ -61,6 +61,24 @@ describe("apply schemas", () => {
         expect(result.error.issues.some((i) => i.message === "Please tell us how you can help with strike")).toBe(true);
       }
     });
+
+    it("accepts a commitments record of integers and booleans", () => {
+      const result = step4Schema.safeParse({
+        build_available: false,
+        strike_available: false,
+        commitments: { "commitment-1": 3, "commitment-2": true },
+      });
+      expect(result.success).toBe(true);
+    });
+
+    it("rejects a non-integer commitment value", () => {
+      const result = step4Schema.safeParse({
+        build_available: false,
+        strike_available: false,
+        commitments: { "commitment-1": 3.5 },
+      });
+      expect(result.success).toBe(false);
+    });
   });
 
   describe("step5Schema", () => {
@@ -110,6 +128,16 @@ describe("apply schemas", () => {
         strike_available: false,
         about_yourself: "A".repeat(50),
         agrees_to_principles: true,
+      });
+      expect(result.success).toBe(true);
+    });
+
+    it("accepts commitment values", () => {
+      const result = applicationSchema.safeParse({
+        first_name: "Jane",
+        last_name: "Doe",
+        email: "jane@example.com",
+        commitments: { "commitment-1": 5, "commitment-2": false },
       });
       expect(result.success).toBe(true);
     });

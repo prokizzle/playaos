@@ -1,8 +1,8 @@
 "use client";
 
-import { type CSSProperties, type ReactNode, useId, useMemo, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 
-import type { ApplicationCreatePayload, ApplicationCreateResponse } from "@playaos/api-client";
+import type { ApplicationCreatePayload, ApplicationCreateResponse, Commitment } from "@playaos/api-client";
 import {
   type ApplicationFormData,
   applicationSchema,
@@ -15,6 +15,7 @@ import {
 } from "@playaos/api-client/schemas";
 
 import { useApplicationSubmit } from "./hooks/use-application-submit.js";
+import { useCommitments } from "./hooks/use-commitments.js";
 
 import "./application-form.css";
 
@@ -100,6 +101,8 @@ interface FormState {
   strike_help: string;
   about_yourself: string;
   agrees_to_principles: boolean;
+  /** commitmentId → value (integer or boolean per the commitment dataType). */
+  commitments: Record<string, number | boolean>;
 }
 
 function initialState(referralCode: string): FormState {
@@ -125,7 +128,26 @@ function initialState(referralCode: string): FormState {
     strike_help: "",
     about_yourself: "",
     agrees_to_principles: false,
+    commitments: {},
   };
+}
+
+function defaultCommitmentValue(def: Commitment): number | boolean {
+  return def.dataType === "boolean" ? false : (def.minValue ?? 0);
+}
+
+/** Bounds/type check for a single commitment value against its live definition. */
+function validateCommitment(def: Commitment, value: number | boolean | undefined): string | null {
+  if (def.dataType === "integer") {
+    if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value)) {
+      return `${def.displayName} must be a whole number.`;
+    }
+    if (def.minValue !== null && value < def.minValue) return `${def.displayName} must be ${def.minValue} or more.`;
+    if (def.maxValue !== null && value > def.maxValue) return `${def.displayName} must be ${def.maxValue} or less.`;
+    return null;
+  }
+  if (typeof value !== "boolean") return `${def.displayName} must be selected.`;
+  return null;
 }
 
 const STEP_SCHEMAS = [step0Schema, step1Schema, step2Schema, step3Schema, step4Schema, step5Schema];
@@ -168,7 +190,7 @@ function TextField(props: {
       <input
         id={fieldId}
         type={props.type ?? "text"}
-        className={`playaos-af__input${props.error ? "playaos-af__input--error" : ""}`}
+        className={`playaos-af__input${props.error ? " playaos-af__input--error" : ""}`}
         value={props.value}
         placeholder={props.placeholder}
         onChange={(e) => props.onChange(e.target.value)}
@@ -198,7 +220,7 @@ function TextAreaField(props: {
       <textarea
         id={fieldId}
         rows={props.rows ?? 3}
-        className={`playaos-af__textarea${props.error ? "playaos-af__textarea--error" : ""}`}
+        className={`playaos-af__textarea${props.error ? " playaos-af__textarea--error" : ""}`}
         value={props.value}
         placeholder={props.placeholder}
         onChange={(e) => props.onChange(e.target.value)}
@@ -222,7 +244,7 @@ function RadioGroup<T extends string>(props: {
   return (
     <fieldset className="playaos-af__field">
       <legend className="playaos-af__label">{props.label}</legend>
-      <div className={`playaos-af__radio-group${props.inline ? "playaos-af__radio-group--inline" : ""}`}>
+      <div className={`playaos-af__radio-group${props.inline ? " playaos-af__radio-group--inline" : ""}`}>
         {props.options.map((opt) => (
           <label className="playaos-af__radio" key={opt.value}>
             <input
@@ -259,8 +281,32 @@ export function ApplicationForm({
   const submit = useApplicationSubmit({ accessToken });
   const rootStyle = useMemo(() => themeToStyle(theme), [theme]);
 
+  const commitmentsQuery = useCommitments();
+  const commitmentDefs = useMemo(() => commitmentsQuery.data ?? [], [commitmentsQuery.data]);
+
+  // Seed a default for each commitment once the definitions load, so step 4 renders
+  // controlled inputs and the submit payload always carries a value per active commitment.
+  useEffect(() => {
+    if (commitmentDefs.length === 0) return;
+    setValues((prev) => {
+      let changed = false;
+      const next = { ...prev.commitments };
+      for (const def of commitmentDefs) {
+        if (!(def.id in next)) {
+          next[def.id] = defaultCommitmentValue(def);
+          changed = true;
+        }
+      }
+      return changed ? { ...prev, commitments: next } : prev;
+    });
+  }, [commitmentDefs]);
+
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setValues((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function setCommitment(id: string, value: number | boolean) {
+    setValues((prev) => ({ ...prev, commitments: { ...prev.commitments, [id]: value } }));
   }
 
   function collectErrors(issues: { path: PropertyKey[]; message: string }[]): Record<string, string> {
@@ -274,12 +320,23 @@ export function ApplicationForm({
 
   function validateStep(target: number): boolean {
     const result = STEP_SCHEMAS[target].safeParse(values);
-    if (result.success) {
-      setErrors({});
-      return true;
+    const nextErrors: Record<string, string> = result.success ? {} : collectErrors(result.error.issues);
+    // Commitments live on step 4 and are validated against the live definitions
+    // (bounds + type) — they can't be expressed statically in step4Schema.
+    if (target === 4) {
+      // Don't let the applicant leave step 4 before the definitions resolve — otherwise
+      // commitment_values could submit empty even for a required commitment.
+      if (commitmentsQuery.isLoading) {
+        setErrors(nextErrors);
+        return false;
+      }
+      for (const def of commitmentDefs) {
+        const error = validateCommitment(def, values.commitments[def.id]);
+        if (error) nextErrors[`commitments.${def.id}`] = error;
+      }
     }
-    setErrors(collectErrors(result.error.issues));
-    return false;
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
   }
 
   function handleSubmit() {
@@ -330,7 +387,7 @@ export function ApplicationForm({
           <span
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length static progress bar
             key={i}
-            className={`playaos-af__progress-step${i <= step ? "playaos-af__progress-step--done" : ""}`}
+            className={`playaos-af__progress-step${i <= step ? " playaos-af__progress-step--done" : ""}`}
           />
         ))}
       </div>
@@ -558,6 +615,64 @@ export function ApplicationForm({
               error={errors.strike_help}
             />
           )}
+
+          {commitmentsQuery.isLoading && <p className="playaos-af__helper">Loading commitments…</p>}
+
+          {commitmentDefs.length > 0 && (
+            <>
+              <h3 className="playaos-af__subtitle" style={{ marginTop: 18 }}>
+                Your commitments
+              </h3>
+              {commitmentDefs.map((def) => {
+                const errorKey = `commitments.${def.id}`;
+                if (def.dataType === "boolean") {
+                  return (
+                    <fieldset className="playaos-af__field" key={def.id}>
+                      <label className="playaos-af__checkbox">
+                        <input
+                          type="checkbox"
+                          checked={values.commitments[def.id] === true}
+                          onChange={(e) => setCommitment(def.id, e.target.checked)}
+                        />
+                        <span>{def.displayName}</span>
+                      </label>
+                      {def.description && <p className="playaos-af__helper">{def.description}</p>}
+                      {errors[errorKey] && <p className="playaos-af__error">{errors[errorKey]}</p>}
+                    </fieldset>
+                  );
+                }
+                const current = values.commitments[def.id];
+                const intValue = typeof current === "number" ? current : (def.minValue ?? 0);
+                return (
+                  <div className="playaos-af__field" key={def.id}>
+                    <label className="playaos-af__label" htmlFor={`commitment-${def.id}`}>
+                      {def.displayName}
+                    </label>
+                    <input
+                      id={`commitment-${def.id}`}
+                      type="number"
+                      className={`playaos-af__input${errors[errorKey] ? " playaos-af__input--error" : ""}`}
+                      value={String(intValue)}
+                      min={def.minValue ?? undefined}
+                      max={def.maxValue ?? undefined}
+                      step={1}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === "") {
+                          setCommitment(def.id, def.minValue ?? 0);
+                          return;
+                        }
+                        const parsed = Number(raw);
+                        if (Number.isFinite(parsed)) setCommitment(def.id, parsed);
+                      }}
+                    />
+                    {def.description && <p className="playaos-af__helper">{def.description}</p>}
+                    {errors[errorKey] && <p className="playaos-af__error">{errors[errorKey]}</p>}
+                  </div>
+                );
+              })}
+            </>
+          )}
         </section>
       )}
 
@@ -607,7 +722,7 @@ export function ApplicationForm({
           type="button"
           className="playaos-af__btn playaos-af__btn--primary"
           onClick={handleNext}
-          disabled={submit.isPending}
+          disabled={submit.isPending || (step === 4 && commitmentsQuery.isLoading)}
         >
           {step === TOTAL_STEPS - 1 ? (submit.isPending ? "Submitting…" : "Submit") : "Next"}
         </button>
