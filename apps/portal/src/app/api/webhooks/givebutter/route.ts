@@ -16,11 +16,14 @@ import {
   PAYMENT_ORG_MISMATCH_ERROR,
   processGivebutterTicket,
 } from "@playa-os/portal-data/givebutter/processors/process-ticket";
+import { createMemberForOrg } from "@playa-os/portal-data/members/admin";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { enqueue } from "@playa-os/portal-infra/queue/producer";
 import type { GivebutterRefundPayload } from "@playa-os/portal-infra/queue/types";
 import { verifyGivebutterSignature } from "@playa-os/portal-infra/webhooks/givebutter";
 import { and, eq } from "drizzle-orm";
+
+import { enqueueInviteEmail } from "@/lib/members/invite-email";
 
 /** Narrow a verified webhook body to a ticket.created payload before dispatching. */
 function isTicketCreatedPayload(value: unknown): value is GivebutterTicketPayload {
@@ -113,18 +116,74 @@ export async function POST(request: NextRequest) {
     return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
   }
 
-  // ticket.created records dues (PLA-529).
+  // ticket.created records dues (PLA-529) and, for an unknown email, auto-creates an invited
+  // member then re-processes so the dues line records against the new member (PLA-530).
   if (isTicketCreatedPayload(event)) {
-    const result = await processGivebutterTicket({ db: dbAdmin }, event, orgId);
+    let result = await processGivebutterTicket({ db: dbAdmin }, event, orgId);
+
+    if (!result.success && result.error === ATTENDEE_NOT_FOUND_ERROR) {
+      // PLA-530: the ticket email matches no member in this org. Create one — createMemberForOrg
+      // provisions a Supabase auth user and an "invite_sent" profile, so the buyer can actually
+      // sign in (membership resolves by (orgId, supabaseUserId), so an auth user is required).
+      // "invite_sent" does not count against the member plan cap, so a paid buyer is never
+      // blocked. Member creation needs an external auth write, so it runs here, outside the
+      // processor's dues transaction; then we re-process to record the dues line and send the invite.
+      const created = await createMemberForOrg({
+        db: dbAdmin,
+        orgId,
+        actorProfileId: "system:givebutter-webhook",
+        firstName: "",
+        lastName: "",
+        email: event.data.email,
+        role: "member",
+        status: "invite_sent",
+      });
+
+      if (created.ok) {
+        // The member (profile + Supabase auth user) now exists, so they can sign in — send the
+        // welcome/invite. The invite is about account access, not this ticket's dues line, so it
+        // is intentionally sent on member creation and NOT gated on the dues re-process below:
+        // best-effort (logged, never 500'd), and a retry won't re-enter this branch (the member
+        // already exists), so exactly one invite goes out. Then record the dues line.
+        try {
+          await enqueueInviteEmail(dbAdmin, {
+            orgId,
+            profileId: created.value.profileId,
+            email: event.data.email,
+            name: null,
+          });
+        } catch (inviteError) {
+          logWarning("Givebutter auto-created a member but the invite email enqueue failed", {
+            action: "webhook:givebutter",
+            extra: {
+              host,
+              orgId,
+              profileId: created.value.profileId,
+              error: inviteError instanceof Error ? inviteError.message : "unknown",
+            },
+          });
+        }
+        result = await processGivebutterTicket({ db: dbAdmin }, event, orgId);
+      } else {
+        // Could not create the member. In practice this is a `conflict`: the email already has a
+        // Supabase auth user (an existing PlayaOS user with no profile in THIS org yet — the
+        // multi-camp case tracked in PLA-826). "invite_sent" never counts against the member cap,
+        // so a plan limit can't occur here. Ack so Givebutter doesn't retry a case that won't
+        // self-resolve; the warning is logged for follow-up.
+        logWarning("Givebutter ticket attendee unknown and member auto-create did not succeed", {
+          action: "webhook:givebutter",
+          extra: { host, orgId, code: created.code, error: created.error },
+        });
+      }
+    }
+
     if (!result.success) {
       logWarning("Givebutter ticket.created processing did not complete", {
         action: "webhook:givebutter",
         extra: { host, orgId, error: result.error },
       });
-      // Only non-retryable anomalies are acked with 200 to avoid a retry storm: an unknown
-      // attendee (PLA-530 not yet shipped) or a cross-org transaction-id collision. Every
-      // other failure — payment create/lookup failure or an unexpected processing error —
-      // returns 500 so Givebutter retries.
+      // Non-retryable anomalies are acked with 200: an unknown attendee we couldn't auto-create,
+      // or a cross-org transaction-id collision. Every other failure returns 500 so Givebutter retries.
       if (result.error !== ATTENDEE_NOT_FOUND_ERROR && result.error !== PAYMENT_ORG_MISMATCH_ERROR) {
         return new Response(JSON.stringify({ error: "Processing failed" }), { status: 500 });
       }
