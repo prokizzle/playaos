@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import { describe, expect, it, vi } from "vitest";
 
 const { mockRequireAdminContext } = vi.hoisted(() => ({
@@ -8,15 +6,10 @@ const { mockRequireAdminContext } = vi.hoisted(() => ({
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
 
+vi.mock("./sections/dashboard-header", () => ({ DashboardHeader: () => null }));
 vi.mock("./sections/onboarding-section", () => ({ OnboardingSection: () => null }));
-vi.mock("./sections/welcome-banner", () => ({ WelcomeBanner: () => null }));
 vi.mock("./sections/dashboard-stats", () => ({ DashboardStats: () => null }));
 vi.mock("./sections/needs-attention", () => ({ NeedsAttention: () => null }));
-vi.mock("./sections/recent-apps-section", () => ({ RecentAppsSection: () => null }));
-vi.mock("./sections/activity-feed", () => ({ ActivityFeed: () => null }));
-vi.mock("@playa-os/portal-ui/ui/card-section", () => ({
-  CardSection: ({ children }: { children?: ReactNode }) => children ?? null,
-}));
 
 describe("AdminDashboardPage auth gate (V2)", () => {
   it("calls requireAdminContext before rendering", async () => {
