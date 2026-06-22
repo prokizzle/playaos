@@ -78,9 +78,8 @@ export function DashboardHub({ stats }: { stats: DashboardHubStats }) {
       value: String(stats.confirmedBuildWeek),
       sub: "build crew",
     },
-    // TODO(PLA-783): retarget to /admin/roster/strike-crew once the strike roster page lands.
     {
-      href: "/admin/headcounts",
+      href: "/admin/roster/strike-crew",
       icon: Wrench,
       label: "Strike crew",
       value: String(stats.strikeCrewCount),
