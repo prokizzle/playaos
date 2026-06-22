@@ -6,10 +6,16 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { Button } from "@playaos/ui-kit";
+import { Button, PageHeader } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import { Download, Mail } from "lucide-react";
-export async function WelcomeBanner() {
+
+/**
+ * Dashboard page header (PLA-781). Renders the camp greeting + days-to-gate countdown as the
+ * PageHeader subtitle and the Export / Send-broadcast actions — replacing the old gradient
+ * WelcomeBanner. PageHeader owns the <h1>, so `title` is a plain string.
+ */
+export async function DashboardHeader() {
   try {
     const { orgId, profileId } = await requireOrgContext();
     const [profile, activeYear] = await Promise.all([
@@ -33,18 +39,14 @@ export async function WelcomeBanner() {
         daysToGate = Math.max(0, Math.ceil((start.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
       }
     }
+    const subtitle = `Hi, ${firstName}${daysToGate !== null ? ` · ${daysToGate} days to gate` : ""} · ${campName}`;
+
     return (
-      <div className="rounded-xl bg-gradient-to-br from-primary/20 to-secondary/20 p-6 sm:p-8">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-base-content/60 text-sm">Welcome back</p>
-            <h1 className="font-bold text-2xl sm:text-3xl">Hi, {firstName}!</h1>
-            <p className="mt-1 text-base-content/60 text-sm">
-              {daysToGate !== null && <>{daysToGate} days to gate · </>}
-              {campName}
-            </p>
-          </div>
-          <div className="hidden gap-2 sm:flex">
+      <PageHeader
+        title="Dashboard"
+        subtitle={subtitle}
+        actions={
+          <>
             <Button asChild variant="outline" size="sm" className="gap-1">
               <Link href="/admin/reports">
                 <Download className="h-4 w-4" />
@@ -57,13 +59,13 @@ export async function WelcomeBanner() {
                 Send broadcast
               </Link>
             </Button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
     );
   } catch (error) {
     if (error instanceof Error && error.constructor.name === "AuthError") throw error;
-    logError(error, { action: "dashboard.admin.welcomeBanner" });
+    logError(error, { action: "dashboard.admin.header" });
     return (
       <div className="rounded-lg border border-error/20 bg-error/5 p-4 text-error text-sm">
         Unable to load dashboard data. Please refresh the page.

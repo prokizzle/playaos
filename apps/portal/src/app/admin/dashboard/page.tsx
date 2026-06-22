@@ -1,21 +1,16 @@
 import { Suspense } from "react";
 
-import Link from "next/link";
-
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { CardSection } from "@playa-os/portal-ui/ui/card-section";
 
 import { SectionSkeleton, StatsRowSkeleton } from "@/components/skeletons";
 
-import { ActivityFeed } from "./sections/activity-feed";
+import { DashboardHeader } from "./sections/dashboard-header";
 import { DashboardStats } from "./sections/dashboard-stats";
 import { NeedsAttention } from "./sections/needs-attention";
 import { OnboardingSection } from "./sections/onboarding-section";
-import { RecentAppsSection } from "./sections/recent-apps-section";
-import { WelcomeBanner } from "./sections/welcome-banner";
 
-function BannerSkeleton() {
-  return <div className="h-32 animate-pulse rounded-xl bg-base-200" />;
+function HeaderSkeleton() {
+  return <div className="h-12 animate-pulse rounded-lg bg-base-200" />;
 }
 
 export default async function AdminDashboardPage() {
@@ -23,49 +18,21 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="space-y-6">
+      <Suspense fallback={<HeaderSkeleton />}>
+        <DashboardHeader />
+      </Suspense>
+
       <Suspense fallback={<SectionSkeleton />}>
         <OnboardingSection />
       </Suspense>
 
-      <Suspense fallback={<BannerSkeleton />}>
-        <WelcomeBanner />
-      </Suspense>
-
-      <Suspense fallback={<StatsRowSkeleton count={6} />}>
+      <Suspense fallback={<StatsRowSkeleton count={9} />}>
         <DashboardStats />
       </Suspense>
 
       <Suspense fallback={<SectionSkeleton />}>
         <NeedsAttention />
       </Suspense>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <Suspense fallback={<SectionSkeleton />}>
-            <RecentAppsSection />
-          </Suspense>
-        </div>
-        <Suspense fallback={<SectionSkeleton />}>
-          <ActivityFeed />
-        </Suspense>
-      </div>
-
-      <CardSection title="Quick Actions">
-        <div className="space-y-2">
-          <Link href="/admin/email" className="block rounded-lg bg-base-200 p-3 transition-colors hover:bg-base-300">
-            <p className="font-medium text-base-content">Send Broadcast</p>
-            <p className="text-base-content/60 text-sm">Email all members</p>
-          </Link>
-          <Link href="/admin/shifts" className="block rounded-lg bg-base-200 p-3 transition-colors hover:bg-base-300">
-            <p className="font-medium text-base-content">Manage Shifts</p>
-            <p className="text-base-content/60 text-sm">View and create shifts</p>
-          </Link>
-          <Link href="/admin/payments" className="block rounded-lg bg-base-200 p-3 transition-colors hover:bg-base-300">
-            <p className="font-medium text-base-content">Payment Overview</p>
-            <p className="text-base-content/60 text-sm">Track collections</p>
-          </Link>
-        </div>
-      </CardSection>
     </div>
   );
 }
