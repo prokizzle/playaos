@@ -6,12 +6,14 @@ import { db } from "@playa-os/db/client";
 import { emailRetries } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, inArray, lte } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
 import { PageSkeleton } from "@/components/skeletons";
 
 import { retryAllFailed, retryEmail } from "../actions";
+import { DeliveryFilters } from "./delivery-filters";
+import { buildDeliveryQuery, parseDateBoundaries } from "./delivery-filters-helpers";
 import { RetryAllButton, RetryButton } from "./retry-buttons";
 
 const PAGE_SIZE = 25;
@@ -47,6 +49,9 @@ const RETRYABLE = new Set<string>(["pending", "soft_bounced"]);
 interface SearchParams {
   status?: string;
   page?: string;
+  from?: string;
+  to?: string;
+  q?: string;
 }
 
 function resolveTab(status: string | undefined): TabKey {
@@ -58,11 +63,23 @@ async function DeliveryContent({ orgId, searchParams }: { orgId: string; searchP
   const tabStatuses = TABS.find((t) => t.key === activeTab)?.statuses ?? TABS[0].statuses;
   const requestedPage = Math.max(1, Number.parseInt(searchParams.page ?? "1", 10) || 1);
 
+  // Date-range + recipient filters, shared by the badge counts and the row list
+  // so the tab counts reflect what the filtered list actually contains.
+  const { fromIso, toIso } = parseDateBoundaries(searchParams.from, searchParams.to);
+  const search = searchParams.q?.trim();
+  const filterConds = [
+    search ? ilike(emailRetries.recipientAddress, `%${search}%`) : undefined,
+    fromIso ? gte(emailRetries.updatedAt, fromIso) : undefined,
+    toIso ? lte(emailRetries.updatedAt, toIso) : undefined,
+  ].filter((c): c is NonNullable<typeof c> => c !== undefined);
+  // Suffix carried on tab/pagination links so navigation preserves the filters.
+  const filterSuffix = buildDeliveryQuery({ from: searchParams.from, to: searchParams.to, q: searchParams.q });
+
   // One grouped count query powers every tab badge.
   const counts = await db
     .select({ status: emailRetries.status, total: count() })
     .from(emailRetries)
-    .where(eq(emailRetries.orgId, orgId))
+    .where(and(eq(emailRetries.orgId, orgId), ...filterConds))
     .groupBy(emailRetries.status);
   const countByStatus = new Map(counts.map((c) => [c.status, Number(c.total)]));
   const tabCount = (key: TabKey) =>
@@ -78,7 +95,7 @@ async function DeliveryContent({ orgId, searchParams }: { orgId: string; searchP
   const rows = await db
     .select()
     .from(emailRetries)
-    .where(and(eq(emailRetries.orgId, orgId), inArray(emailRetries.status, [...tabStatuses])))
+    .where(and(eq(emailRetries.orgId, orgId), inArray(emailRetries.status, [...tabStatuses]), ...filterConds))
     .orderBy(desc(emailRetries.updatedAt))
     .limit(PAGE_SIZE)
     .offset(offset);
@@ -102,7 +119,7 @@ async function DeliveryContent({ orgId, searchParams }: { orgId: string; searchP
           <Link
             key={t.key}
             role="tab"
-            href={`/admin/email/delivery?status=${t.key}`}
+            href={`/admin/email/delivery?status=${t.key}${filterSuffix ? `&${filterSuffix}` : ""}`}
             className={`tab ${t.key === activeTab ? "tab-active" : ""}`}
             aria-selected={t.key === activeTab}
           >
@@ -116,6 +133,8 @@ async function DeliveryContent({ orgId, searchParams }: { orgId: string; searchP
           </div>
         ) : null}
       </div>
+
+      <DeliveryFilters />
 
       <Card noPadding>
         <div className="overflow-x-auto">
@@ -170,7 +189,7 @@ async function DeliveryContent({ orgId, searchParams }: { orgId: string; searchP
           <div className="join">
             <Button asChild variant="outline" size="sm" className={`join-item ${page <= 1 ? "btn-disabled" : ""}`}>
               <Link
-                href={`/admin/email/delivery?status=${activeTab}&page=${page - 1}`}
+                href={`/admin/email/delivery?status=${activeTab}&page=${page - 1}${filterSuffix ? `&${filterSuffix}` : ""}`}
                 aria-disabled={page <= 1}
                 tabIndex={page <= 1 ? -1 : undefined}
               >
@@ -184,7 +203,7 @@ async function DeliveryContent({ orgId, searchParams }: { orgId: string; searchP
               className={`join-item ${page >= totalPages ? "btn-disabled" : ""}`}
             >
               <Link
-                href={`/admin/email/delivery?status=${activeTab}&page=${page + 1}`}
+                href={`/admin/email/delivery?status=${activeTab}&page=${page + 1}${filterSuffix ? `&${filterSuffix}` : ""}`}
                 aria-disabled={page >= totalPages}
                 tabIndex={page >= totalPages ? -1 : undefined}
               >
