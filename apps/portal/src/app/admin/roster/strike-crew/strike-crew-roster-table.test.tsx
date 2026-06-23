@@ -33,4 +33,28 @@ describe("StrikeCrewRosterTable", () => {
     expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
     expect(screen.queryByText("Grace Hopper")).not.toBeInTheDocument();
   });
+
+  it("resets to the first page when filtering from a later page", () => {
+    // 30 rows at pageSize 25: Ada is on page 1, the Crew rows spill onto page 2.
+    const many: StrikeCrewRosterRow[] = [
+      { id: "ada", name: "Ada Lovelace", email: "ada@example.com", role: "member", departureDate: "2026-09-03" },
+      ...Array.from({ length: 29 }, (_, i) => ({
+        id: `crew-${i}`,
+        name: `Crew ${String(i).padStart(2, "0")}`,
+        email: `crew${i}@example.com`,
+        role: "member",
+        departureDate: null,
+      })),
+    ];
+    render(<StrikeCrewRosterTable rows={many} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Go to next page" }));
+    expect(screen.queryByText("Ada Lovelace")).not.toBeInTheDocument();
+
+    // Filtering to a page-1 match must snap back to page 1, not strand us on an empty page 2.
+    fireEvent.change(screen.getByLabelText("Filter strike-crew roster by name"), {
+      target: { value: "Ada" },
+    });
+    expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+  });
 });
