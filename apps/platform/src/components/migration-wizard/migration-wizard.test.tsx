@@ -10,7 +10,12 @@ const STEP_LABELS = ["Connect", "Inspect", "Map users", "Execute", "Verify"];
 function stubConnect(): ConnectMigrationSourceAction {
   return vi.fn().mockResolvedValue({
     ok: true,
-    connection: { sessionHandle: "handle", tables: [{ name: "profiles", count: 7 }] },
+    connection: {
+      sessionHandle: "handle",
+      tables: [{ name: "profiles", count: 7 }],
+      totalTableCount: 1,
+      truncated: false,
+    },
   });
 }
 

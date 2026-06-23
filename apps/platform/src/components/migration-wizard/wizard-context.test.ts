@@ -49,7 +49,12 @@ describe("wizardReducer", () => {
   });
 
   it("SET_CONNECTION stores the connection without touching navigation", () => {
-    const connection = { sessionHandle: "handle", tables: [{ name: "profiles", count: 3 }] };
+    const connection = {
+      sessionHandle: "handle",
+      tables: [{ name: "profiles", count: 3 }],
+      totalTableCount: 1,
+      truncated: false,
+    };
     const result = wizardReducer(initial, { type: "SET_CONNECTION", connection });
     expect(result.connection).toEqual(connection);
     expect(result.currentStep).toBe(0);

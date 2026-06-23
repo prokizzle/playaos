@@ -12,13 +12,18 @@ const inputSchema = z.object({
   serviceRoleKey: z.string().min(1),
 });
 
-/** Source tables the migration depends on; presence + counts are previewed before step 2. */
-const SOURCE_TABLES = ["profiles", "member_camp_years", "applications"] as const;
+/** Cap how many discovered tables we row-count on connect, to bound request fan-out. */
+const TABLE_PREVIEW_LIMIT = 50;
 
 /**
  * Step 1 of the migration wizard: validate that we can reach the source Supabase
- * project with the provided service role key, return a row-count preview, and seal
- * the credentials into an opaque session handle.
+ * project with the provided service role key, **discover the source's actual tables**,
+ * return a row-count preview, and seal the credentials into an opaque session handle.
+ *
+ * The source schema is not assumed to match PlayaOS — the source may be a different
+ * app (e.g. WAFW) with different table names — so step 1 introspects whatever tables
+ * the source exposes rather than asserting PlayaOS's own schema. Mapping the source
+ * schema onto PlayaOS happens in the later inspect/map steps.
  *
  * `orgId` is bound server-side (from the route param via `.bind`) — never taken from
  * the client payload — so the sealed handle is always scoped to the org the page is
@@ -42,12 +47,18 @@ export async function connectMigrationSource(orgId: string, input: MigrationConn
   const org = await requireOrgAccess(orgId, user.id);
   if (!org) return { ok: false, error: "You don't have access to this organization." };
 
-  const tables: SourceTableCount[] = [];
-  for (const table of SOURCE_TABLES) {
-    const probe = await probeTableCount(baseUrl, serviceRoleKey, table);
-    if (!probe.ok) return { ok: false, error: probe.error };
-    tables.push({ name: table, count: probe.count });
-  }
+  const discovered = await introspectSourceTables(baseUrl, serviceRoleKey);
+  if (!discovered.ok) return { ok: false, error: discovered.error };
+
+  const previewNames = discovered.tables.slice(0, TABLE_PREVIEW_LIMIT);
+  const tables: SourceTableCount[] = await Promise.all(
+    previewNames.map(async (name) => {
+      const probe = await probeTableCount(baseUrl, serviceRoleKey, name);
+      // A discovered table should be countable; if a single count hiccups, show the
+      // table without a count rather than failing the whole connection.
+      return { name, count: probe.ok ? probe.count : null };
+    }),
+  );
 
   let sessionHandle: string;
   try {
@@ -60,7 +71,67 @@ export async function connectMigrationSource(orgId: string, input: MigrationConn
     console.error("[migration][connect] failed to seal session handle", err);
     return { ok: false, error: "Could not start the migration session. Contact support if this persists." };
   }
-  return { ok: true, connection: { sessionHandle, tables } };
+  return {
+    ok: true,
+    connection: {
+      sessionHandle,
+      tables,
+      totalTableCount: discovered.tables.length,
+      truncated: discovered.tables.length > previewNames.length,
+    },
+  };
+}
+
+type IntrospectResult = { ok: true; tables: string[] } | { ok: false; error: string };
+
+/**
+ * Discover the source's exposed tables via the PostgREST root, which serves an OpenAPI
+ * document whose `definitions` keys are the readable tables/views. This is what makes
+ * step 1 schema-agnostic — it reports what the source actually has instead of asserting
+ * PlayaOS's own table names.
+ */
+async function introspectSourceTables(baseUrl: string, serviceRoleKey: string): Promise<IntrospectResult> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/rest/v1/`, {
+      method: "GET",
+      redirect: "manual",
+      headers: {
+        apikey: serviceRoleKey,
+        authorization: `Bearer ${serviceRoleKey}`,
+        accept: "application/openapi+json",
+      },
+    });
+  } catch {
+    return { ok: false, error: `Could not reach ${baseUrl}. Check the project URL and try again.` };
+  }
+
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    return { ok: false, error: "The source redirected the request; a direct Supabase URL is required." };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return { ok: false, error: "The service role key was rejected. Check the key and try again." };
+  }
+  if (!response.ok) {
+    return { ok: false, error: `The source returned ${response.status} when reading its schema.` };
+  }
+
+  let spec: unknown;
+  try {
+    spec = await response.json();
+  } catch {
+    return { ok: false, error: "The source did not return a readable PostgREST schema." };
+  }
+
+  const definitions = (spec as { definitions?: Record<string, unknown> } | null)?.definitions;
+  // Sort so the preview + "first N" truncation are deterministic — PostgREST's
+  // definition order isn't guaranteed stable across runs.
+  const tables =
+    definitions && typeof definitions === "object" ? Object.keys(definitions).sort((a, b) => a.localeCompare(b)) : [];
+  if (tables.length === 0) {
+    return { ok: false, error: "No tables were found in the source's exposed schema." };
+  }
+  return { ok: true, tables };
 }
 
 type ProbeResult = { ok: true; count: number } | { ok: false; error: string };
