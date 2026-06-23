@@ -1,0 +1,40 @@
+# Linear Release — tracks every merge to main as a completed release.
+#
+# Continuous pipeline: on each push to main (including merge-queue landings), the
+# action runs `sync`, which creates a release from the commits since the last release
+# and immediately marks it complete. Issues are resolved from PLA-* identifiers in
+# branch/commit names and from linked PR numbers.
+#
+# Prerequisites (one-time, done in Linear + GitHub, not in code):
+#   1. Create the release pipeline in Linear (Settings → Releases) and copy its access key.
+#   2. Add it as the LINEAR_ACCESS_KEY repository secret
+#      (Settings → Secrets and variables → Actions → New repository secret).
+#
+# Docs: https://github.com/linear/linear-release-action
+name: Linear Release
+
+on:
+  push:
+    branches: [main]
+
+# Serialize releases so rapid merges to main don't race on the same Linear pipeline.
+concurrency:
+  group: linear-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  linear-release:
+    runs-on: ubuntu-latest
+    # Skip on forks: the secret is unavailable there and the job would fail.
+    if: github.repository == 'feeling-mindful/playa-os'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history so `sync` can scan commits since the last release
+
+      - uses: linear/linear-release-action@v0
+        with:
+          access_key: ${{ secrets.LINEAR_ACCESS_KEY }}
