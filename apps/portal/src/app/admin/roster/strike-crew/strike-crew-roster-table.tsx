@@ -64,7 +64,13 @@ export function StrikeCrewRosterTable({ rows }: { rows: StrikeCrewRosterRow[] })
         aria-label="Filter strike-crew roster by name"
         className="input input-bordered input-sm w-full max-w-xs"
         value={(table.getColumn("name")?.getFilterValue() as string) ?? ""}
-        onChange={(e) => table.getColumn("name")?.setFilterValue(e.target.value)}
+        onChange={(e) => {
+          table.getColumn("name")?.setFilterValue(e.target.value);
+          // The shared table hook disables autoResetPageIndex; reset to the first page
+          // on filter change so a narrowed result set never lands on an empty page.
+          // Guard avoids a redundant pagination update when already on page 1.
+          if (table.getState().pagination.pageIndex !== 0) table.setPageIndex(0);
+        }}
       />
       <div className="card bg-base-100 shadow">
         <DataTable table={table} columns={columns} />
