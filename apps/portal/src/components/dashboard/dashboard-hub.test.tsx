@@ -69,9 +69,9 @@ describe("DashboardHub", () => {
     expect(linkByLabel("Shifts")).toHaveAttribute("href", "/admin/shifts");
     expect(linkByLabel("Shelters")).toHaveAttribute("href", "/admin/shelters");
     expect(linkByLabel("Uninvited")).toHaveAttribute("href", "/admin/members");
-    // Build week / dates still route to existing pages until PLA-782/784 land.
-    expect(linkByLabel("Build week")).toHaveAttribute("href", "/admin/headcounts");
+    expect(linkByLabel("Build week")).toHaveAttribute("href", "/admin/roster/build-week");
     expect(linkByLabel("Strike crew")).toHaveAttribute("href", "/admin/roster/strike-crew");
+    // Dates still route to settings until PLA-784 lands.
     expect(linkByLabel("Important dates")).toHaveAttribute("href", "/admin/settings/dates");
   });
 

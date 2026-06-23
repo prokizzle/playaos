@@ -70,9 +70,8 @@ export function DashboardHub({ stats }: { stats: DashboardHubStats }) {
       value: String(stats.openInvites),
       sub: "not yet invited",
     },
-    // TODO(PLA-782): retarget to /admin/roster/build-week once the build-week roster page lands.
     {
-      href: "/admin/headcounts",
+      href: "/admin/roster/build-week",
       icon: Hammer,
       label: "Build week",
       value: String(stats.confirmedBuildWeek),
