@@ -84,9 +84,8 @@ export function DashboardHub({ stats }: { stats: DashboardHubStats }) {
       value: String(stats.strikeCrewCount),
       sub: "strike crew",
     },
-    // TODO(PLA-784): retarget to /admin/important-dates once the dedicated page lands.
     {
-      href: "/admin/settings/dates",
+      href: "/admin/important-dates",
       icon: CalendarDays,
       label: "Important dates",
       value: String(stats.nextUpCount),
