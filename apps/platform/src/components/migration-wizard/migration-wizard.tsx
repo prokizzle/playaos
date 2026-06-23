@@ -2,12 +2,22 @@
 
 import { Button, PageHeader, StepIndicator } from "@playaos/ui-kit";
 
+import type { ConnectMigrationSourceAction } from "@/lib/migration-types";
+
 import { StepPanel } from "./step-panels";
 import { STEPS } from "./steps";
 import { MigrationWizardProvider, useMigrationWizard } from "./wizard-context";
 
-function WizardBody({ orgName }: { orgName: string }) {
-  const { currentStep, isFirst, isLast, completeCurrent, next, back } = useMigrationWizard();
+interface MigrationWizardProps {
+  orgName: string;
+  connectAction: ConnectMigrationSourceAction;
+}
+
+function WizardBody({ orgName, connectAction }: MigrationWizardProps) {
+  const { currentStep, isFirst, isLast, completeCurrent, next, back, connection } = useMigrationWizard();
+  // Step 1 may only be left once a source connection succeeds; later steps walk
+  // through freely until their own slices add gating.
+  const canAdvance = currentStep !== 0 || connection !== null;
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -15,7 +25,7 @@ function WizardBody({ orgName }: { orgName: string }) {
 
       <StepIndicator steps={STEPS.map((s) => s.label)} currentStep={currentStep + 1} />
 
-      <StepPanel index={currentStep} />
+      <StepPanel index={currentStep} connectAction={connectAction} />
 
       <div className="mt-6 flex justify-between">
         <Button type="button" variant="ghost" onClick={back} disabled={isFirst}>
@@ -24,6 +34,7 @@ function WizardBody({ orgName }: { orgName: string }) {
         <Button
           type="button"
           variant="primary"
+          disabled={!canAdvance}
           onClick={() => {
             // On the last step this marks it complete; next() is a no-op past the end,
             // so "Finish" stays clickable rather than being a dead, disabled label.
@@ -39,10 +50,10 @@ function WizardBody({ orgName }: { orgName: string }) {
 }
 
 /** The migration wizard shell: step indicator, the active step panel, and gated navigation. */
-export function MigrationWizard({ orgName }: { orgName: string }) {
+export function MigrationWizard({ orgName, connectAction }: MigrationWizardProps) {
   return (
     <MigrationWizardProvider>
-      <WizardBody orgName={orgName} />
+      <WizardBody orgName={orgName} connectAction={connectAction} />
     </MigrationWizardProvider>
   );
 }
