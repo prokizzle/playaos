@@ -29,6 +29,29 @@ function statusResponse(status: number): Response {
   return { status, ok: status >= 200 && status < 300, headers: new Headers() } as unknown as Response;
 }
 
+/** Build a GET Response stub for the PostgREST OpenAPI root listing the given tables. */
+function openApiResponse(tableNames: string[]): Response {
+  const definitions = Object.fromEntries(tableNames.map((name) => [name, {}]));
+  return {
+    status: 200,
+    ok: true,
+    type: "default",
+    headers: new Headers(),
+    json: () => Promise.resolve({ definitions }),
+  } as unknown as Response;
+}
+
+/** Route a mocked fetch: OpenAPI root for the GET /rest/v1/ introspection, count for HEAD probes. */
+function routeFetch(tableNames: string[], counts: Record<string, number> = {}) {
+  return vi.fn().mockImplementation((url: string, init?: { method?: string }) => {
+    if (init?.method === "HEAD") {
+      const table = tableNames.find((name) => url.includes(`/rest/v1/${name}?`));
+      return Promise.resolve(countResponse(table ? (counts[table] ?? 0) : 0));
+    }
+    return Promise.resolve(openApiResponse(tableNames));
+  });
+}
+
 const ORG_ID = "org-1";
 const VALID_INPUT = {
   projectUrl: "https://source.supabase.co",
@@ -80,38 +103,97 @@ describe("connectMigrationSource", () => {
     vi.unstubAllGlobals();
   });
 
-  it("returns counts + a sealed handle when every table is reachable", async () => {
-    const counts = [12, 34, 56];
-    const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url.includes("/profiles")) return Promise.resolve(countResponse(counts[0]));
-      if (url.includes("/member_camp_years")) return Promise.resolve(countResponse(counts[1]));
-      return Promise.resolve(countResponse(counts[2]));
+  it("discovers the source's tables, counts them, and returns a sealed handle", async () => {
+    const fetchMock = routeFetch(["profiles", "member_camp_years", "applications"], {
+      profiles: 12,
+      member_camp_years: 34,
+      applications: 56,
     });
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
 
+    // Discovered tables come back sorted for a deterministic preview.
     expect(result).toEqual({
       ok: true,
       connection: {
         sessionHandle: "sealed-handle",
         tables: [
-          { name: "profiles", count: 12 },
-          { name: "member_camp_years", count: 34 },
           { name: "applications", count: 56 },
+          { name: "member_camp_years", count: 34 },
+          { name: "profiles", count: 12 },
         ],
+        totalTableCount: 3,
+        truncated: false,
       },
     });
-    // Probe uses HEAD with the key in both apikey + Authorization headers.
+    // Step 1 introspects the schema via the PostgREST root (not hardcoded table names).
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://source.supabase.co/rest/v1/profiles?select=*",
-      expect.objectContaining({ method: "HEAD" }),
+      "https://source.supabase.co/rest/v1/",
+      expect.objectContaining({ method: "GET" }),
     );
     expect(sealMigrationSession).toHaveBeenCalledWith({
       orgId: "org-1",
       projectUrl: "https://source.supabase.co",
       serviceRoleKey: "service-role-key",
     });
+  });
+
+  it("works against a source whose schema differs from PlayaOS", async () => {
+    // A WAFW-shaped source with none of PlayaOS's table names must still connect.
+    const fetchMock = routeFetch(["users", "camp_memberships"], { users: 5, camp_memberships: 9 });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.connection.tables).toEqual([
+        { name: "camp_memberships", count: 9 },
+        { name: "users", count: 5 },
+      ]);
+    }
+  });
+
+  it("shows a table without a count when its row count can't be read", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: { method?: string }) => {
+      if (init?.method === "HEAD") {
+        return Promise.resolve(url.includes("/profiles?") ? countResponse(7) : statusResponse(500));
+      }
+      return Promise.resolve(openApiResponse(["profiles", "broken_view"]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.connection.tables).toEqual([
+        { name: "broken_view", count: null },
+        { name: "profiles", count: 7 },
+      ]);
+    }
+  });
+
+  it("caps the preview and flags truncation when the source has many tables", async () => {
+    const names = Array.from({ length: 51 }, (_, i) => `t${i}`);
+    vi.stubGlobal("fetch", routeFetch(names));
+
+    const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.connection.tables).toHaveLength(50);
+      expect(result.connection.totalTableCount).toBe(51);
+      expect(result.connection.truncated).toBe(true);
+    }
+  });
+
+  it("fails when the source exposes no tables", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(openApiResponse([])));
+    const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("No tables");
   });
 
   it("rejects invalid input before any network call", async () => {
@@ -163,10 +245,11 @@ describe("connectMigrationSource", () => {
     expect(result).toEqual({ ok: false, error: "The service role key was rejected. Check the key and try again." });
   });
 
-  it("surfaces a missing-table error on 404", async () => {
+  it("surfaces a schema-read error when the root returns an error status", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(statusResponse(404)));
     const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
-    expect(result).toEqual({ ok: false, error: 'The source is missing the expected "profiles" table.' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("when reading its schema");
   });
 
   it("surfaces a reachability error when fetch throws", async () => {
@@ -177,7 +260,7 @@ describe("connectMigrationSource", () => {
   });
 
   it("returns an error result (does not reject) when sealing the session throws", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(countResponse(5)));
+    vi.stubGlobal("fetch", routeFetch(["profiles"], { profiles: 5 }));
     vi.mocked(sealMigrationSession).mockImplementationOnce(() => {
       throw new Error("MIGRATION_SESSION_SECRET is required");
     });

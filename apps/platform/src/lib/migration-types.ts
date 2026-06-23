@@ -4,17 +4,22 @@
  * client panel, and the wizard reducer can all import them across the RSC boundary.
  */
 
-/** Row count for a single source table, shown in the connection preview. */
+/** Row count for a single discovered source table (null if the count couldn't be read). */
 export interface SourceTableCount {
   name: string;
-  count: number;
+  count: number | null;
 }
 
 /** Result of a successful source connection, held in wizard state. */
 export interface ConnectionInfo {
   /** Opaque, encrypted handle for the source credentials — never the raw key. */
   sessionHandle: string;
+  /** Discovered source tables (capped at the preview limit) with their row counts. */
   tables: SourceTableCount[];
+  /** Total number of tables discovered in the source, before the preview cap. */
+  totalTableCount: number;
+  /** True when `tables` is a capped subset of all discovered tables. */
+  truncated: boolean;
 }
 
 /** Client-supplied input to the connect server action (orgId is bound server-side). */
