@@ -71,8 +71,7 @@ describe("DashboardHub", () => {
     expect(linkByLabel("Uninvited")).toHaveAttribute("href", "/admin/members");
     expect(linkByLabel("Build week")).toHaveAttribute("href", "/admin/roster/build-week");
     expect(linkByLabel("Strike crew")).toHaveAttribute("href", "/admin/roster/strike-crew");
-    // Dates still route to settings until PLA-784 lands.
-    expect(linkByLabel("Important dates")).toHaveAttribute("href", "/admin/settings/dates");
+    expect(linkByLabel("Important dates")).toHaveAttribute("href", "/admin/important-dates");
   });
 
   it("renders exactly 9 tiles (catches an accidental metric drop)", () => {
