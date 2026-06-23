@@ -14,6 +14,7 @@ export interface CampSettings {
   whatsapp_invite_url?: string;
   instagram_url?: string;
   camp_list_url?: string;
+  timezone?: string;
 }
 
 export interface PendingDocument {
