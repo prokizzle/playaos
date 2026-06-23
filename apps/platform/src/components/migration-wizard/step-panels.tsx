@@ -2,16 +2,27 @@
 
 import { Card } from "@playaos/ui-kit";
 
+import type { ConnectMigrationSourceAction } from "@/lib/migration-types";
+
+import { ConnectPanel } from "./connect-panel";
 import { STEPS } from "./steps";
 
+interface StepPanelProps {
+  index: number;
+  connectAction: ConnectMigrationSourceAction;
+}
+
 /**
- * Placeholder panel for the active step. Each step renders its own label and
- * description; the per-step data flow (connection, mapping, execution, …) is
- * implemented in later slices — this is the shell only.
+ * Renders the active step. Step 1 ("connect") is implemented; later steps still
+ * show the shell placeholder until their slices land.
  */
-export function StepPanel({ index }: { index: number }) {
+export function StepPanel({ index, connectAction }: StepPanelProps) {
   const step = STEPS[index];
   if (!step) return null;
+
+  if (index === 0) {
+    return <ConnectPanel connectAction={connectAction} />;
+  }
 
   return (
     <Card title={step.label} className="shadow-sm">

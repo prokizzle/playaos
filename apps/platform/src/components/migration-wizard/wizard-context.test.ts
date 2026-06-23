@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { type WizardState, wizardReducer } from "./wizard-context";
 
-const initial: WizardState = { currentStep: 0, completed: new Set() };
+const initial: WizardState = { currentStep: 0, completed: new Set(), connection: null };
 
 /** Walk forward `n` steps, completing each — the only legal way to advance. */
 function advance(state: WizardState, n: number): WizardState {
@@ -46,5 +46,13 @@ describe("wizardReducer", () => {
     expect(initial.completed.has(0)).toBe(false);
     expect(result.completed.has(0)).toBe(true);
     expect(result.completed).not.toBe(initial.completed);
+  });
+
+  it("SET_CONNECTION stores the connection without touching navigation", () => {
+    const connection = { sessionHandle: "handle", tables: [{ name: "profiles", count: 3 }] };
+    const result = wizardReducer(initial, { type: "SET_CONNECTION", connection });
+    expect(result.connection).toEqual(connection);
+    expect(result.currentStep).toBe(0);
+    expect(result.completed).toBe(initial.completed);
   });
 });
