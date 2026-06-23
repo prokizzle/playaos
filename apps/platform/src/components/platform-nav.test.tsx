@@ -37,6 +37,7 @@ describe("PlatformNav", () => {
     expect(screen.getByRole("link", { name: "Admins" })).toHaveAttribute("href", `/orgs/${ORG}/admins`);
     expect(screen.getByRole("link", { name: "Integrations" })).toHaveAttribute("href", `/orgs/${ORG}/integrations`);
     expect(screen.getByRole("link", { name: "Developer" })).toHaveAttribute("href", `/orgs/${ORG}/developer`);
+    expect(screen.getByRole("link", { name: "Migration" })).toHaveAttribute("href", `/orgs/${ORG}/migration`);
     expect(screen.getByRole("link", { name: "Audit" })).toHaveAttribute("href", `/orgs/${ORG}/audit`);
     // no global "Organizations" item while scoped to an org
     expect(screen.queryByRole("link", { name: "Organizations" })).not.toBeInTheDocument();

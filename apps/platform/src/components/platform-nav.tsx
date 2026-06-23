@@ -6,7 +6,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { closeMobileDrawer, SidebarNav, type SidebarNavSection } from "@playaos/ui-kit";
-import { ArrowLeft, Building2, KeyRound, LayoutDashboard, Plug, ScrollText, Settings, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  Building2,
+  Import,
+  KeyRound,
+  LayoutDashboard,
+  Plug,
+  ScrollText,
+  Settings,
+  Users,
+} from "lucide-react";
 
 import { getPlatformOrgName } from "./platform-nav-actions";
 
@@ -30,6 +40,7 @@ function orgSections(base: string): SidebarNavSection[] {
         { href: `${base}/settings`, label: "Settings", icon: Settings },
         { href: `${base}/integrations`, label: "Integrations", icon: Plug },
         { href: `${base}/developer`, label: "Developer", icon: KeyRound },
+        { href: `${base}/migration`, label: "Migration", icon: Import },
         { href: `${base}/audit`, label: "Audit", icon: ScrollText },
       ],
     },
