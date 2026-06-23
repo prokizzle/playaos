@@ -22,6 +22,26 @@ export interface ConnectionInfo {
   truncated: boolean;
 }
 
+/** A single source column, parsed from the PostgREST OpenAPI definition. */
+export interface SourceColumn {
+  name: string;
+  /** JSON-schema type from the OpenAPI property (e.g. "string", "integer"); "unknown" if absent. */
+  type: string;
+  /** True when the column is not in the table's OpenAPI `required` list. */
+  nullable: boolean;
+  /** OpenAPI `format` when present (e.g. "uuid", "timestamp with time zone", "citext"). */
+  format?: string;
+}
+
+/** A source table with its full column list — the LHS contract the field mapper maps from. */
+export interface SourceTableSchema {
+  name: string;
+  columns: SourceColumn[];
+}
+
+/** Discriminated result of the full-schema read (uncapped). */
+export type SourceSchemaResult = { ok: true; tables: SourceTableSchema[] } | { ok: false; error: string };
+
 /** Client-supplied input to the connect server action (orgId is bound server-side). */
 export interface MigrationConnectInput {
   projectUrl: string;
