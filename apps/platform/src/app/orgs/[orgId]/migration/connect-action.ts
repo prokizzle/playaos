@@ -2,9 +2,14 @@
 
 import { z } from "zod/v4";
 
-import { sealMigrationSession } from "@/lib/migration-session";
-import { normalizeSourceUrl, parseContentRangeCount } from "@/lib/migration-source";
-import type { ConnectResult, MigrationConnectInput, SourceTableCount } from "@/lib/migration-types";
+import { openMigrationSession, sealMigrationSession } from "@/lib/migration-session";
+import {
+  extractSourceSchema,
+  extractTableNames,
+  normalizeSourceUrl,
+  parseContentRangeCount,
+} from "@/lib/migration-source";
+import type { ConnectResult, MigrationConnectInput, SourceSchemaResult, SourceTableCount } from "@/lib/migration-types";
 import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
 const inputSchema = z.object({
@@ -84,13 +89,14 @@ export async function connectMigrationSource(orgId: string, input: MigrationConn
 
 type IntrospectResult = { ok: true; tables: string[] } | { ok: false; error: string };
 
+type SpecResult = { ok: true; spec: unknown } | { ok: false; error: string };
+
 /**
- * Discover the source's exposed tables via the PostgREST root, which serves an OpenAPI
- * document whose `definitions` keys are the readable tables/views. This is what makes
- * step 1 schema-agnostic — it reports what the source actually has instead of asserting
- * PlayaOS's own table names.
+ * Fetch the source's PostgREST OpenAPI document from the project root, using the same
+ * SSRF-safe transport (no redirect follow) + auth + error handling as the connect step.
+ * The OpenAPI `definitions` carry both the table names and per-column schema.
  */
-async function introspectSourceTables(baseUrl: string, serviceRoleKey: string): Promise<IntrospectResult> {
+async function fetchOpenApiSpec(baseUrl: string, serviceRoleKey: string): Promise<SpecResult> {
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/rest/v1/`, {
@@ -116,22 +122,66 @@ async function introspectSourceTables(baseUrl: string, serviceRoleKey: string): 
     return { ok: false, error: `The source returned ${response.status} when reading its schema.` };
   }
 
-  let spec: unknown;
   try {
-    spec = await response.json();
+    return { ok: true, spec: await response.json() };
   } catch {
     return { ok: false, error: "The source did not return a readable PostgREST schema." };
   }
+}
 
-  const definitions = (spec as { definitions?: Record<string, unknown> } | null)?.definitions;
-  // Sort so the preview + "first N" truncation are deterministic — PostgREST's
-  // definition order isn't guaranteed stable across runs.
-  const tables =
-    definitions && typeof definitions === "object" ? Object.keys(definitions).sort((a, b) => a.localeCompare(b)) : [];
+/**
+ * Discover the source's exposed table names via the PostgREST root. This is what makes
+ * step 1 schema-agnostic — it reports what the source actually has instead of asserting
+ * PlayaOS's own table names.
+ */
+async function introspectSourceTables(baseUrl: string, serviceRoleKey: string): Promise<IntrospectResult> {
+  const spec = await fetchOpenApiSpec(baseUrl, serviceRoleKey);
+  if (!spec.ok) return spec;
+  const tables = extractTableNames(spec.spec);
   if (tables.length === 0) {
     return { ok: false, error: "No tables were found in the source's exposed schema." };
   }
   return { ok: true, tables };
+}
+
+/**
+ * Read the FULL per-column schema of every source table — uncapped, unlike the connect
+ * step's count preview. Reopens the sealed session for the credentials (the raw key never
+ * round-trips to the client) and re-introspects. Consumed by the map-fields step to build
+ * the source→target mapping.
+ *
+ * `orgId` is re-validated here (and against the org sealed into the handle), so an
+ * arbitrary value can't escalate — but the consumer should still bind it server-side via
+ * `connectMigrationSource`-style `.bind(null, orgId)` so the client never supplies it.
+ */
+export async function getSourceSchema(orgId: string, sessionHandle: string): Promise<SourceSchemaResult> {
+  const user = await requirePlatformUser();
+  const org = await requireOrgAccess(orgId, user.id);
+  if (!org) return { ok: false, error: "You don't have access to this organization." };
+
+  try {
+    // openMigrationSession throws when MIGRATION_SESSION_SECRET is unset — keep it inside
+    // the guard so misconfiguration fails closed (matching connectMigrationSource's seal).
+    const session = openMigrationSession(sessionHandle);
+    if (!session || session.orgId !== orgId) {
+      return { ok: false, error: "Your migration session has expired. Reconnect the source and try again." };
+    }
+
+    const spec = await fetchOpenApiSpec(session.projectUrl, session.serviceRoleKey);
+    if (!spec.ok) return spec;
+
+    const tables = extractSourceSchema(spec.spec);
+    if (tables.length === 0) {
+      return { ok: false, error: "No tables were found in the source's exposed schema." };
+    }
+    return { ok: true, tables };
+  } catch (err) {
+    // Defensive: keep the fail-closed contract if a future parse step can throw. The error
+    // never contains the service role key, so it is safe to log.
+    // biome-ignore lint/suspicious/noConsole: platform app has no shared logger yet.
+    console.error("[migration][schema] failed to read source schema", err);
+    return { ok: false, error: "Could not read the source schema. Reconnect the source and try again." };
+  }
 }
 
 type ProbeResult = { ok: true; count: number } | { ok: false; error: string };

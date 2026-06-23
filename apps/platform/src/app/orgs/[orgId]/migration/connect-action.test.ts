@@ -8,13 +8,14 @@ vi.mock("@/lib/platform-auth", () => ({
 
 vi.mock("@/lib/migration-session", () => ({
   sealMigrationSession: vi.fn().mockReturnValue("sealed-handle"),
+  openMigrationSession: vi.fn(),
 }));
 
-import { sealMigrationSession } from "@/lib/migration-session";
+import { openMigrationSession, sealMigrationSession } from "@/lib/migration-session";
 import { normalizeSourceUrl, parseContentRangeCount } from "@/lib/migration-source";
 import { requireOrgAccess } from "@/lib/platform-auth";
 
-import { connectMigrationSource } from "./connect-action";
+import { connectMigrationSource, getSourceSchema } from "./connect-action";
 
 /** Build a HEAD Response stub with a count Content-Range header. */
 function countResponse(count: number, status = 206): Response {
@@ -267,5 +268,94 @@ describe("connectMigrationSource", () => {
     const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain("migration session");
+  });
+});
+
+/** A GET Response stub whose JSON body is a PostgREST OpenAPI doc with per-column properties. */
+function openApiSchemaResponse(): Response {
+  return {
+    status: 200,
+    ok: true,
+    type: "default",
+    headers: new Headers(),
+    json: () =>
+      Promise.resolve({
+        definitions: {
+          members: {
+            required: ["id"],
+            properties: { id: { type: "string", format: "uuid" }, email: { type: "string" } },
+          },
+        },
+      }),
+  } as unknown as Response;
+}
+
+describe("getSourceSchema", () => {
+  const SESSION = { orgId: "org-1", projectUrl: "https://source.supabase.co", serviceRoleKey: "k" };
+  beforeEach(() => {
+    vi.mocked(requireOrgAccess).mockResolvedValue({ id: "org-1", name: "Camp", slug: "camp" });
+    vi.mocked(openMigrationSession).mockReturnValue(SESSION);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("returns the full per-column schema for the sealed session", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(openApiSchemaResponse()));
+    const result = await getSourceSchema("org-1", "handle");
+    expect(result).toEqual({
+      ok: true,
+      tables: [
+        {
+          name: "members",
+          columns: [
+            { name: "email", type: "string", format: undefined, nullable: true },
+            { name: "id", type: "string", format: "uuid", nullable: false },
+          ],
+        },
+      ],
+    });
+    // The full read hits the OpenAPI root via the sealed session's URL (no count cap).
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "https://source.supabase.co/rest/v1/",
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
+  it("fails when the session handle can't be opened", async () => {
+    vi.mocked(openMigrationSession).mockReturnValue(null);
+    vi.stubGlobal("fetch", vi.fn());
+    const result = await getSourceSchema("org-1", "bad-handle");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("expired");
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("fails closed (does not reject) when opening the session throws", async () => {
+    vi.mocked(openMigrationSession).mockImplementation(() => {
+      throw new Error("MIGRATION_SESSION_SECRET is required");
+    });
+    vi.stubGlobal("fetch", vi.fn());
+    const result = await getSourceSchema("org-1", "handle");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("Could not read the source schema");
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("fails when the handle is bound to a different org", async () => {
+    vi.mocked(openMigrationSession).mockReturnValue({ ...SESSION, orgId: "org-2" });
+    vi.stubGlobal("fetch", vi.fn());
+    const result = await getSourceSchema("org-1", "handle");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("expired");
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("fails when the caller lacks org access (before opening the session)", async () => {
+    vi.mocked(requireOrgAccess).mockResolvedValue(null);
+    vi.stubGlobal("fetch", vi.fn());
+    const result = await getSourceSchema("org-1", "handle");
+    expect(result).toEqual({ ok: false, error: "You don't have access to this organization." });
   });
 });

@@ -4,6 +4,67 @@
  * async functions — sync exports there fail the Turbopack production build.
  */
 
+import type { SourceColumn, SourceTableSchema } from "./migration-types";
+
+/** The subset of a PostgREST OpenAPI document the migration cares about. */
+interface OpenApiSpec {
+  definitions?: Record<string, OpenApiDefinition>;
+}
+interface OpenApiDefinition {
+  required?: unknown;
+  properties?: Record<string, unknown>;
+}
+
+function definitionsOf(spec: unknown): Record<string, OpenApiDefinition> | null {
+  const defs = (spec as OpenApiSpec | null)?.definitions;
+  // Reject arrays explicitly — `typeof [] === "object"` would otherwise yield numeric keys.
+  return defs && typeof defs === "object" && !Array.isArray(defs) ? defs : null;
+}
+
+/** Discovered table names from a PostgREST OpenAPI doc, sorted for a deterministic preview. */
+export function extractTableNames(spec: unknown): string[] {
+  const defs = definitionsOf(spec);
+  return defs ? Object.keys(defs).sort((a, b) => a.localeCompare(b)) : [];
+}
+
+/**
+ * Parse one OpenAPI table definition into the per-column source contract. Column
+ * nullability is inferred from the table's `required` list; type/format come from each
+ * property's JSON-schema node.
+ */
+export function parseTableColumns(definition: unknown): SourceColumn[] {
+  if (!definition || typeof definition !== "object" || Array.isArray(definition)) return [];
+  const def = definition as OpenApiDefinition;
+  const properties = def.properties;
+  if (!properties || typeof properties !== "object" || Array.isArray(properties)) return [];
+  const required = new Set(
+    Array.isArray(def.required) ? def.required.filter((r): r is string => typeof r === "string") : [],
+  );
+  return (
+    Object.entries(properties)
+      .map(([name, schema]) => {
+        const prop = (schema && typeof schema === "object" ? schema : {}) as { type?: unknown; format?: unknown };
+        return {
+          name,
+          type: typeof prop.type === "string" ? prop.type : "unknown",
+          format: typeof prop.format === "string" ? prop.format : undefined,
+          nullable: !required.has(name),
+        };
+      })
+      // Sort for a deterministic mapping contract — OpenAPI property order isn't guaranteed.
+      .sort((a, b) => a.name.localeCompare(b.name))
+  );
+}
+
+/** Full per-table column schema from a PostgREST OpenAPI doc (tables sorted by name). */
+export function extractSourceSchema(spec: unknown): SourceTableSchema[] {
+  const defs = definitionsOf(spec);
+  if (!defs) return [];
+  return Object.keys(defs)
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => ({ name, columns: parseTableColumns(defs[name]) }));
+}
+
 /**
  * Validate + normalize a source project URL to its bare origin, or null if it isn't
  * an acceptable source. The source is always a hosted Supabase project, so we require
