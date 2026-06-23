@@ -2,6 +2,8 @@
 
 import { createContext, type Dispatch, type ReactNode, useCallback, useContext, useMemo, useReducer } from "react";
 
+import type { ConnectionInfo } from "@/lib/migration-types";
+
 import { STEP_COUNT } from "./steps";
 
 export interface WizardState {
@@ -9,15 +11,18 @@ export interface WizardState {
   currentStep: number;
   /** Indices that have been marked complete. */
   completed: ReadonlySet<number>;
+  /** Source connection established in step 1, or null until it succeeds. */
+  connection: ConnectionInfo | null;
 }
 
 export type WizardAction =
   | { type: "NEXT" }
   | { type: "BACK" }
   | { type: "GOTO"; step: number }
-  | { type: "COMPLETE_CURRENT" };
+  | { type: "COMPLETE_CURRENT" }
+  | { type: "SET_CONNECTION"; connection: ConnectionInfo };
 
-const initialState: WizardState = { currentStep: 0, completed: new Set() };
+const initialState: WizardState = { currentStep: 0, completed: new Set(), connection: null };
 
 /**
  * Forward navigation into `target` is allowed only when every step between the
@@ -40,6 +45,8 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       completed.add(state.currentStep);
       return { ...state, completed };
     }
+    case "SET_CONNECTION":
+      return { ...state, connection: action.connection };
     case "NEXT": {
       const target = state.currentStep + 1;
       return canEnter(state, target) ? { ...state, currentStep: target } : state;
@@ -76,15 +83,21 @@ export function useMigrationWizard() {
   const next = useCallback(() => dispatch({ type: "NEXT" }), [dispatch]);
   const back = useCallback(() => dispatch({ type: "BACK" }), [dispatch]);
   const goToStep = useCallback((step: number) => dispatch({ type: "GOTO", step }), [dispatch]);
+  const setConnection = useCallback(
+    (connection: ConnectionInfo) => dispatch({ type: "SET_CONNECTION", connection }),
+    [dispatch],
+  );
 
   return {
     currentStep: state.currentStep,
     completed: state.completed,
+    connection: state.connection,
     isFirst: state.currentStep === 0,
     isLast: state.currentStep === STEP_COUNT - 1,
     completeCurrent,
     next,
     back,
     goToStep,
+    setConnection,
   };
 }
