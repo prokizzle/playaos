@@ -42,15 +42,26 @@ export function ConnectPanel({ connectAction }: ConnectPanelProps) {
   if (connection) {
     return (
       <Card title="Source connected" className="shadow-sm">
-        <p className="text-base-content/70">Found these tables in the source project:</p>
+        <p className="text-base-content/70">
+          Found {connection.totalTableCount.toLocaleString()} {connection.totalTableCount === 1 ? "table" : "tables"} in
+          the source project:
+        </p>
         <ul className="mt-3 space-y-1">
           {connection.tables.map((table) => (
             <li key={table.name} className="flex justify-between text-sm">
               <span className="font-mono">{table.name}</span>
-              <span className="tabular-nums">{table.count.toLocaleString()} rows</span>
+              <span className="tabular-nums">
+                {table.count === null ? "—" : `${table.count.toLocaleString()} rows`}
+              </span>
             </li>
           ))}
         </ul>
+        {connection.truncated ? (
+          <p className="mt-2 text-base-content/50 text-sm">
+            Showing the first {connection.tables.length.toLocaleString()} of{" "}
+            {connection.totalTableCount.toLocaleString()} tables.
+          </p>
+        ) : null}
         <p className="mt-3 text-base-content/50 text-sm">Continue to preview the import.</p>
       </Card>
     );

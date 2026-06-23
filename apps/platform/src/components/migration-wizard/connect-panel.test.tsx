@@ -37,6 +37,8 @@ describe("ConnectPanel", () => {
           { name: "profiles", count: 1234 },
           { name: "applications", count: 56 },
         ],
+        totalTableCount: 2,
+        truncated: false,
       },
     });
     renderPanel(connectAction);
