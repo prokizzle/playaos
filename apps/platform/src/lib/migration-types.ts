@@ -42,6 +42,12 @@ export interface SourceTableSchema {
 /** Discriminated result of the full-schema read (uncapped). */
 export type SourceSchemaResult = { ok: true; tables: SourceTableSchema[] } | { ok: false; error: string };
 
+/**
+ * The full-schema read as the client sees it: `orgId` is bound server-side (via `.bind`), so the
+ * map-fields panel passes only the sealed session handle. Passed as a prop for isolated testing.
+ */
+export type GetSourceSchemaAction = (sessionHandle: string) => Promise<SourceSchemaResult>;
+
 /** Client-supplied input to the connect server action (orgId is bound server-side). */
 export interface MigrationConnectInput {
   projectUrl: string;

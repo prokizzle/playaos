@@ -6,21 +6,11 @@ import { Button, Card, Field, Input } from "@playaos/ui-kit";
 
 import type { ConnectMigrationSourceAction } from "@/lib/migration-types";
 
+import { isRedirectError } from "./redirect-error";
 import { useMigrationWizard } from "./wizard-context";
 
 interface ConnectPanelProps {
   connectAction: ConnectMigrationSourceAction;
-}
-
-/** Next surfaces redirect() throws (e.g. requirePlatformUser → /login) with a NEXT_REDIRECT digest. */
-function isRedirectError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "digest" in err &&
-    typeof (err as { digest: unknown }).digest === "string" &&
-    (err as { digest: string }).digest.startsWith("NEXT_REDIRECT")
-  );
 }
 
 /**

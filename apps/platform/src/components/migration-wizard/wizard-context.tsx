@@ -2,7 +2,9 @@
 
 import { createContext, type Dispatch, type ReactNode, useCallback, useContext, useMemo, useReducer } from "react";
 
-import type { ConnectionInfo } from "@/lib/migration-types";
+import type { MappingPlan } from "@/lib/migration-mapping-types";
+import type { ValidationResult } from "@/lib/migration-mapping-validator";
+import type { ConnectionInfo, SourceTableSchema } from "@/lib/migration-types";
 
 import { STEP_COUNT } from "./steps";
 
@@ -11,8 +13,14 @@ export interface WizardState {
   currentStep: number;
   /** Indices that have been marked complete. */
   completed: ReadonlySet<number>;
-  /** Source connection established in step 1, or null until it succeeds. */
+  /** Source connection established in the connect step, or null until it succeeds. */
   connection: ConnectionInfo | null;
+  /** Full per-column source schema fetched in the map-fields step. */
+  sourceSchemas: SourceTableSchema[] | null;
+  /** Source→target field-mapping plan, seeded + edited in the map-fields step. */
+  mappingPlan: MappingPlan | null;
+  /** Validation of {@link mappingPlan} against {@link sourceSchemas}; computed in the map-fields step. */
+  validation: ValidationResult | null;
 }
 
 export type WizardAction =
@@ -20,9 +28,19 @@ export type WizardAction =
   | { type: "BACK" }
   | { type: "GOTO"; step: number }
   | { type: "COMPLETE_CURRENT" }
-  | { type: "SET_CONNECTION"; connection: ConnectionInfo };
+  | { type: "SET_CONNECTION"; connection: ConnectionInfo }
+  | { type: "SET_SOURCE_SCHEMAS"; sourceSchemas: SourceTableSchema[] }
+  | { type: "SET_MAPPING_PLAN"; mappingPlan: MappingPlan }
+  | { type: "SET_VALIDATION"; validation: ValidationResult };
 
-const initialState: WizardState = { currentStep: 0, completed: new Set(), connection: null };
+const initialState: WizardState = {
+  currentStep: 0,
+  completed: new Set(),
+  connection: null,
+  sourceSchemas: null,
+  mappingPlan: null,
+  validation: null,
+};
 
 /**
  * Forward navigation into `target` is allowed only when every step between the
@@ -46,7 +64,15 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       return { ...state, completed };
     }
     case "SET_CONNECTION":
-      return { ...state, connection: action.connection };
+      // A new source invalidates any schema/plan/validation captured from the previous one, so the
+      // map-fields step re-reads the schema instead of validating + advancing against a stale source.
+      return { ...state, connection: action.connection, sourceSchemas: null, mappingPlan: null, validation: null };
+    case "SET_SOURCE_SCHEMAS":
+      return { ...state, sourceSchemas: action.sourceSchemas };
+    case "SET_MAPPING_PLAN":
+      return { ...state, mappingPlan: action.mappingPlan };
+    case "SET_VALIDATION":
+      return { ...state, validation: action.validation };
     case "NEXT": {
       const target = state.currentStep + 1;
       return canEnter(state, target) ? { ...state, currentStep: target } : state;
@@ -87,11 +113,26 @@ export function useMigrationWizard() {
     (connection: ConnectionInfo) => dispatch({ type: "SET_CONNECTION", connection }),
     [dispatch],
   );
+  const setSourceSchemas = useCallback(
+    (sourceSchemas: SourceTableSchema[]) => dispatch({ type: "SET_SOURCE_SCHEMAS", sourceSchemas }),
+    [dispatch],
+  );
+  const setMappingPlan = useCallback(
+    (mappingPlan: MappingPlan) => dispatch({ type: "SET_MAPPING_PLAN", mappingPlan }),
+    [dispatch],
+  );
+  const setValidation = useCallback(
+    (validation: ValidationResult) => dispatch({ type: "SET_VALIDATION", validation }),
+    [dispatch],
+  );
 
   return {
     currentStep: state.currentStep,
     completed: state.completed,
     connection: state.connection,
+    sourceSchemas: state.sourceSchemas,
+    mappingPlan: state.mappingPlan,
+    validation: state.validation,
     isFirst: state.currentStep === 0,
     isLast: state.currentStep === STEP_COUNT - 1,
     completeCurrent,
@@ -99,5 +140,8 @@ export function useMigrationWizard() {
     back,
     goToStep,
     setConnection,
+    setSourceSchemas,
+    setMappingPlan,
+    setValidation,
   };
 }

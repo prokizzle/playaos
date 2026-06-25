@@ -3,7 +3,7 @@ import { PageHeader } from "@playaos/ui-kit";
 import { MigrationWizard } from "@/components/migration-wizard/migration-wizard";
 import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
-import { connectMigrationSource } from "./connect-action";
+import { connectMigrationSource, getSourceSchema } from "./connect-action";
 
 export const dynamic = "force-dynamic";
 
@@ -27,5 +27,11 @@ export default async function MigrationPage({ params }: MigrationPageProps) {
   }
 
   // Bind orgId server-side so the client can't substitute another org's id.
-  return <MigrationWizard orgName={org.name} connectAction={connectMigrationSource.bind(null, orgId)} />;
+  return (
+    <MigrationWizard
+      orgName={org.name}
+      connectAction={connectMigrationSource.bind(null, orgId)}
+      schemaAction={getSourceSchema.bind(null, orgId)}
+    />
+  );
 }
