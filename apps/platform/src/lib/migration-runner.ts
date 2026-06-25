@@ -1,0 +1,228 @@
+/**
+ * The FK-ordered migration runner (PLA-837 / 207b). Walks the {@link MappingPlan} in target
+ * FK-dependency order, transforms each source row through the PLA-833 helpers, injects `org_id`,
+ * remaps source member FKs to PlayaOS profile ids, and writes the rows — chunked, idempotent.
+ *
+ * IO is injected via {@link RunnerPorts} so the orchestration is unit-testable with fakes; the real
+ * adapters wrap the source PostgREST read, the Drizzle insert, and the PLA-836 id-map. Idempotency
+ * is a pre-insert skip keyed off the id-map (this run or a prior one); the same map seeds the
+ * member→profile FK lookup so children resolve even when profiles were imported on an earlier run.
+ */
+
+import type {
+  ColumnMapping,
+  FanoutMapping,
+  MappingPlan,
+  TableMapping,
+  TargetTableName,
+} from "./migration-mapping-types";
+import { applyGenerator, applySplit, deriveFanoutYear, generateUuid, resolveMemberFk } from "./migration-transforms";
+
+export type SourceRow = Record<string, unknown>;
+export type TargetRow = Record<string, unknown>;
+
+/** Target FK-dependency order: profiles first, then rows that reference them, then join tables. */
+export const TARGET_ORDER: readonly TargetTableName[] = [
+  "profiles",
+  "applications",
+  "member_camp_years",
+  "payments",
+  "shelters",
+  "dues_payments",
+  "shelter_assignments",
+  "fee_assignments",
+  "discounts_applied",
+];
+
+export interface RunnerPorts {
+  /** All source rows for a table (the adapter paginates). */
+  readSource(sourceTable: string): Promise<SourceRow[]>;
+  /** Insert target rows (chunked, conflict-ignore on the PK); returns how many were inserted. */
+  writeRows(targetTable: TargetTableName, rows: TargetRow[]): Promise<number>;
+  /** Record source→target id mappings for re-run skip + cross-run FK resolution (PLA-836). */
+  recordMappings(mapKey: string, entries: { sourceUuid: string; targetId: string }[]): Promise<void>;
+  /** The (sourceUuid → targetId) map already recorded under a key (PLA-836). */
+  loadLookup(mapKey: string): Promise<Map<string, string>>;
+}
+
+export interface TableResult {
+  targetTable: TargetTableName;
+  sourceTable: string;
+  read: number;
+  inserted: number;
+  /** Already-imported (idempotent re-run) or dropped by a `skip_row` FK policy. */
+  skipped: number;
+}
+
+export interface RunResult {
+  tables: TableResult[];
+}
+
+const str = (v: unknown): string => (v == null ? "" : String(v));
+
+/** Apply a table's column mappings to one source row (FK + id columns are set separately). */
+function applyColumns(columns: ColumnMapping[], source: SourceRow, orgId: string): TargetRow {
+  const out: TargetRow = {};
+  for (const c of columns) {
+    switch (c.kind) {
+      case "rename":
+      case "copy":
+        out[c.targetColumn] = source[c.sourceColumn] ?? null;
+        break;
+      case "split": {
+        const parts = applySplit(c.transform, str(source[c.sourceColumn]));
+        c.targetColumns.forEach((col, i) => {
+          out[col] = parts[i] ?? "";
+        });
+        break;
+      }
+      case "constant":
+        out[c.targetColumn] = c.value;
+        break;
+      case "generated":
+        out[c.targetColumn] = applyGenerator(c.generator);
+        break;
+      case "org_id":
+        out[c.targetColumn] = orgId;
+        break;
+      case "drop":
+        break;
+    }
+  }
+  return out;
+}
+
+/** The PlayaOS id for an inserted row: the source column verbatim, or a fresh uuid. */
+function resolveTargetId(mapping: TableMapping, source: SourceRow): string {
+  const strat = mapping.idStrategy;
+  if (strat.kind === "source_column") return str(source[strat.column]);
+  // `auto` (and `remap_table`, until it has a use) get a fresh id so the mapping is recordable.
+  return generateUuid();
+}
+
+type MainOutcome = { kind: "row"; row: TargetRow } | { kind: "skip" };
+
+/** Transform one source row into a main target row, or skip it (FK `skip_row`). */
+function transformMain(
+  mapping: TableMapping,
+  source: SourceRow,
+  orgId: string,
+  memberLookup: ReadonlyMap<string, string>,
+  targetId: string,
+): MainOutcome {
+  const row = applyColumns(mapping.columns, source, orgId);
+  for (const fk of mapping.fkRemaps) {
+    const res = resolveMemberFk(str(source[fk.sourceColumn]) || null, memberLookup, fk.onUnresolved);
+    if (res.kind === "skip") return { kind: "skip" };
+    row[fk.targetColumn] = res.value;
+  }
+  row.id = targetId;
+  return { kind: "row", row };
+}
+
+/** Build a fan-out junction row, or null when it can't be placed (year required but underivable). */
+function buildFanoutRow(f: FanoutMapping, source: SourceRow, parentId: string, orgId: string): TargetRow | null {
+  const year = deriveFanoutYear({
+    year_joined: source.year_joined as number | string | null,
+    created_at: source.created_at as string | null,
+  });
+  if (year == null) return null;
+  const row = applyColumns(f.columns, source, orgId);
+  row[f.parentUserIdColumn] = parentId;
+  row[f.yearColumn] = year;
+  row.id = generateUuid();
+  return row;
+}
+
+/** Map key for a fan-out target: keyed by the *parent member* source id (one fan-out per member). */
+const fanoutKey = (f: FanoutMapping): string => `fanout:${f.targetTable}`;
+
+async function runTable(
+  mapping: TableMapping,
+  orgId: string,
+  ports: RunnerPorts,
+  memberLookup: Map<string, string>,
+  isMemberSource: boolean,
+): Promise<TableResult> {
+  const sourceRows = await ports.readSource(mapping.sourceTable);
+  const alreadyImported = await ports.loadLookup(mapping.sourceTable);
+
+  // Deterministic target id per source row — computed once and reused for the lookup pre-seed, the
+  // row build, and the recorded mapping, so an `auto`-strategy id can't drift between them.
+  const targetIdBySource = new Map<string, string>();
+  for (const s of sourceRows) targetIdBySource.set(str(s.id), resolveTargetId(mapping, s));
+
+  // Publish this run's member ids so a self-referential FK (referred_by) resolves in any order.
+  // (memberLookup is already seeded from the id-map in runMigration for prior-run members.)
+  if (isMemberSource) for (const [sid, tid] of targetIdBySource) memberLookup.set(sid, tid);
+
+  // ── Main rows ──
+  const rows: TargetRow[] = [];
+  const mappings: { sourceUuid: string; targetId: string }[] = [];
+  let skipped = 0;
+  for (const s of sourceRows) {
+    const sid = str(s.id);
+    if (alreadyImported.has(sid)) {
+      skipped++;
+      continue;
+    }
+    const targetId = targetIdBySource.get(sid) ?? resolveTargetId(mapping, s);
+    const outcome = transformMain(mapping, s, orgId, memberLookup, targetId);
+    if (outcome.kind === "skip") {
+      skipped++;
+      continue;
+    }
+    rows.push(outcome.row);
+    mappings.push({ sourceUuid: sid, targetId });
+  }
+  const inserted = rows.length === 0 ? 0 : await ports.writeRows(mapping.targetTable, rows);
+  if (mappings.length > 0) await ports.recordMappings(mapping.sourceTable, mappings);
+
+  // ── Fan-outs ──
+  // Generated for *every* source row (not just newly-inserted main rows) with their own idempotency
+  // keyed by the parent member, so a fan-out whose write failed after the main row imported is
+  // regenerated on a re-run instead of being lost.
+  for (const f of mapping.fanouts ?? []) {
+    const existing = await ports.loadLookup(fanoutKey(f));
+    const fRows: TargetRow[] = [];
+    const fMappings: { sourceUuid: string; targetId: string }[] = [];
+    for (const s of sourceRows) {
+      const sid = str(s.id);
+      if (s[f.sourceColumn] == null || existing.has(sid)) continue;
+      const parentId = targetIdBySource.get(sid) ?? memberLookup.get(sid);
+      if (!parentId) continue;
+      const row = buildFanoutRow(f, s, parentId, orgId);
+      if (row === null) continue;
+      fRows.push(row);
+      fMappings.push({ sourceUuid: sid, targetId: str(row.id) });
+    }
+    if (fRows.length > 0) await ports.writeRows(f.targetTable, fRows);
+    if (fMappings.length > 0) await ports.recordMappings(fanoutKey(f), fMappings);
+  }
+
+  return {
+    targetTable: mapping.targetTable,
+    sourceTable: mapping.sourceTable,
+    read: sourceRows.length,
+    inserted,
+    skipped,
+  };
+}
+
+export async function runMigration(plan: MappingPlan, orgId: string, ports: RunnerPorts): Promise<RunResult> {
+  const memberSource = plan.tables.find((t) => t.targetTable === "profiles")?.sourceTable;
+  const ordered = plan.tables
+    .filter((t) => t.enabled)
+    .sort((a, b) => TARGET_ORDER.indexOf(a.targetTable) - TARGET_ORDER.indexOf(b.targetTable));
+
+  // Seed the member→profile lookup from the id-map first, so children resolve member FKs even when
+  // the profiles table itself is disabled this run (members were imported on an earlier run).
+  const memberLookup = new Map<string, string>();
+  if (memberSource) for (const [k, v] of await ports.loadLookup(memberSource)) memberLookup.set(k, v);
+
+  const tables: TableResult[] = [];
+  for (const mapping of ordered) {
+    tables.push(await runTable(mapping, orgId, ports, memberLookup, mapping.sourceTable === memberSource));
+  }
+  return { tables };
+}
