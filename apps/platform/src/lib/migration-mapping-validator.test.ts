@@ -1,0 +1,208 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import type { MappingPlan, TableMapping } from "./migration-mapping-types";
+import { validateMappingPlan } from "./migration-mapping-validator";
+import type { SourceTableSchema } from "./migration-types";
+import { WAFW_DEFAULT_PLAN } from "./wafw-default-mapping";
+
+function src(name: string, cols: string[]): SourceTableSchema {
+  return { name, columns: cols.map((c) => ({ name: c, type: "text", nullable: true })) };
+}
+
+/** A minimal one-table plan for exercising a single rule. */
+function planWith(table: Partial<TableMapping> & Pick<TableMapping, "targetTable">): MappingPlan {
+  return {
+    version: 1,
+    sourceProfile: "custom",
+    unmappedSourcePolicy: "warn",
+    tables: [
+      {
+        sourceTable: table.sourceTable ?? "src",
+        enabled: true,
+        idStrategy: { kind: "auto" },
+        columns: [],
+        fkRemaps: [],
+        ...table,
+      },
+    ],
+  };
+}
+
+describe("validateMappingPlan — rules", () => {
+  it("flags a required target column with no mapping and no same-name source", () => {
+    // member_camp_years requires `year` (NOT NULL, no default). No mapping, source lacks it.
+    const plan = planWith({
+      targetTable: "member_camp_years",
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
+      fkRemaps: [
+        {
+          sourceColumn: "member_id",
+          targetColumn: "user_id",
+          resolveVia: "member_id_to_profile_id",
+          onUnresolved: "skip_row",
+        },
+      ],
+    });
+    const { errors } = validateMappingPlan(plan, [src("src", ["member_id"])]);
+    expect(errors.some((e) => e.column === "year" && /no mapping/.test(e.message))).toBe(true);
+  });
+
+  it("treats a same-name source column as satisfying a required target (auto-copy)", () => {
+    const plan = planWith({
+      targetTable: "member_camp_years",
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
+      fkRemaps: [
+        {
+          sourceColumn: "member_id",
+          targetColumn: "user_id",
+          resolveVia: "member_id_to_profile_id",
+          onUnresolved: "skip_row",
+        },
+      ],
+    });
+    const { errors } = validateMappingPlan(plan, [src("src", ["member_id", "year"])]);
+    expect(errors).toEqual([]);
+  });
+
+  it("rejects a write to the GENERATED profiles.name column", () => {
+    const plan = planWith({
+      targetTable: "profiles",
+      idStrategy: { kind: "source_column", column: "auth_user_id" },
+      columns: [
+        { kind: "org_id", targetColumn: "org_id" },
+        { kind: "generated", targetColumn: "referral_code", generator: "referral_code" },
+        { kind: "copy", sourceColumn: "full_name", targetColumn: "name" },
+      ],
+    });
+    const { errors } = validateMappingPlan(plan, [src("members", ["email", "full_name"])]);
+    expect(errors.some((e) => e.column === "name" && /generated/.test(e.message))).toBe(true);
+  });
+
+  it("rejects a write to a column that doesn't exist on the target", () => {
+    const plan = planWith({
+      targetTable: "payments",
+      columns: [
+        { kind: "org_id", targetColumn: "org_id" },
+        { kind: "copy", sourceColumn: "x", targetColumn: "not_a_real_column" },
+      ],
+    });
+    const { errors } = validateMappingPlan(plan, [src("src", ["x", "amount"])]);
+    expect(errors.some((e) => e.column === "not_a_real_column" && /not a column/.test(e.message))).toBe(true);
+  });
+
+  it("rejects the same target column written twice", () => {
+    const plan = planWith({
+      targetTable: "payments",
+      columns: [
+        { kind: "org_id", targetColumn: "org_id" },
+        { kind: "copy", sourceColumn: "a", targetColumn: "amount" },
+        { kind: "rename", sourceColumn: "b", targetColumn: "amount" },
+      ],
+    });
+    const { errors } = validateMappingPlan(plan, [src("src", ["a", "b"])]);
+    expect(errors.some((e) => e.column === "amount" && /more than one/.test(e.message))).toBe(true);
+  });
+
+  it("warns (default) on an extra source column that will be dropped, errors under 'fail'", () => {
+    const base = planWith({
+      targetTable: "payments",
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
+      fkRemaps: [
+        {
+          sourceColumn: "member_id",
+          targetColumn: "user_id",
+          resolveVia: "member_id_to_profile_id",
+          onUnresolved: "set_null",
+        },
+      ],
+    });
+    const source = [src("src", ["member_id", "amount", "legacy_junk"])];
+
+    const warn = validateMappingPlan(base, source);
+    expect(warn.errors).toEqual([]);
+    expect(warn.warnings.some((w) => w.column === "legacy_junk" && /dropped/.test(w.message))).toBe(true);
+
+    base.tables[0].unmappedSourcePolicy = "fail";
+    const fail = validateMappingPlan(base, source);
+    expect(fail.errors.some((e) => e.column === "legacy_junk")).toBe(true);
+
+    base.tables[0].unmappedSourcePolicy = "drop";
+    const drop = validateMappingPlan(base, source);
+    expect(drop.warnings).toEqual([]);
+    expect(drop.errors).toEqual([]);
+  });
+
+  it("does not flag a same-name extra source column (it auto-copies)", () => {
+    const plan = planWith({
+      targetTable: "payments",
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
+      fkRemaps: [
+        {
+          sourceColumn: "member_id",
+          targetColumn: "user_id",
+          resolveVia: "member_id_to_profile_id",
+          onUnresolved: "set_null",
+        },
+      ],
+    });
+    // `amount` is a real payments column → same-name auto-copy, not "extra".
+    const { warnings } = validateMappingPlan(plan, [src("src", ["member_id", "amount"])]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("flags an unconsumed same-name source whose target is GENERATED (can't auto-copy)", () => {
+    const plan = planWith({
+      targetTable: "profiles",
+      sourceTable: "members",
+      idStrategy: { kind: "source_column", column: "auth_user_id" },
+      columns: [
+        { kind: "org_id", targetColumn: "org_id" },
+        { kind: "generated", targetColumn: "referral_code", generator: "referral_code" },
+      ],
+    });
+    // `name` (generated target) can't auto-copy → dropped; `email` (real, non-generated) auto-copies.
+    const { errors, warnings } = validateMappingPlan(plan, [src("members", ["auth_user_id", "email", "name"])]);
+    expect(errors).toEqual([]);
+    expect(warnings.some((w) => w.column === "name" && /dropped/.test(w.message))).toBe(true);
+  });
+
+  it("skips disabled tables", () => {
+    const plan = planWith({ targetTable: "member_camp_years" });
+    plan.tables[0].enabled = false;
+    expect(validateMappingPlan(plan, []).errors).toEqual([]);
+  });
+});
+
+describe("validateMappingPlan — WAFW default", () => {
+  // A realistic source whose same-name columns satisfy the required targets the default plan
+  // doesn't explicitly map, and whose renamed columns the plan consumes.
+  const SOURCES: SourceTableSchema[] = [
+    src("members", [
+      "email",
+      "auth_user_id",
+      "name",
+      "emergency_contact",
+      "referred_by_member_id",
+      "fee_tier_id",
+      "discount_code_id",
+    ]),
+    src("member_camp_years", ["year", "member_id"]),
+    src("applications", [
+      "year",
+      "member_id",
+      "referred_by_member_id",
+      "reviewed_by_member_id",
+      "decision_made_by_member_id",
+    ]),
+    src("payments", ["amount", "member_id"]),
+    src("payment_line_items", ["payment_id", "description", "price", "total", "member_id", "paid_by_member_id"]),
+    src("shelters", ["shelter_type", "year", "owner_member_id", "rv_dues_payer_member_id"]),
+    src("shelter_assignments", ["shelter_id", "member_id"]),
+  ];
+
+  it("validates with zero errors against a realistic source", () => {
+    const { errors } = validateMappingPlan(WAFW_DEFAULT_PLAN, SOURCES);
+    expect(errors).toEqual([]);
+  });
+});
