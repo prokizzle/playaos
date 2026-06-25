@@ -5623,3 +5623,30 @@ export const shelterOccupancy = pgView("shelter_occupancy", {
 }).as(
   sql`SELECT s.org_id, s.id AS shelter_id, s.name AS shelter_name, s.shelter_type, s.rv_amperage, s.max_occupants, owner.name AS owner_name, owner.id AS owner_id, array_agg(DISTINCT member.name ORDER BY member.name) FILTER (WHERE member.name IS NOT NULL) AS members, count(DISTINCT sa.user_id) AS occupant_count FROM shelters s LEFT JOIN profiles owner ON owner.id = s.owner_user_id AND owner.org_id = s.org_id LEFT JOIN shelter_assignments sa ON sa.shelter_id = s.id AND sa.org_id = s.org_id LEFT JOIN profiles member ON member.id = sa.user_id AND member.org_id = s.org_id WHERE s.year = EXTRACT(year FROM now())::integer GROUP BY s.org_id, s.id, s.name, s.shelter_type, s.rv_amperage, s.max_occupants, owner.name, owner.id ORDER BY s.org_id, s.name`,
 );
+
+// PLA-836 (migration 207a): source→target id map for the migration execute engine — re-run
+// idempotency + cross-run FK resolution. Hand-added; a future `db:pull` will regenerate it.
+export const migrationIdMap = pgTable(
+  "migration_id_map",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    sourceTable: text("source_table").notNull(),
+    sourceUuid: text("source_uuid").notNull(),
+    targetId: uuid("target_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("migration_id_map_org_source_table_idx").using(
+      "btree",
+      table.orgId.asc().nullsLast().op("uuid_ops"),
+      table.sourceTable.asc().nullsLast().op("text_ops"),
+    ),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "migration_id_map_org_id_fkey",
+    }).onDelete("cascade"),
+    unique("migration_id_map_org_source_unique").on(table.orgId, table.sourceTable, table.sourceUuid),
+  ],
+);
