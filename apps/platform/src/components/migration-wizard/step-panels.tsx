@@ -7,6 +7,7 @@ import { Card } from "@playaos/ui-kit";
 import type { ConnectMigrationSourceAction, GetSourceSchemaAction } from "@/lib/migration-types";
 
 import { ConnectPanel } from "./connect-panel";
+import { InspectPanel } from "./inspect-panel";
 import { STEPS } from "./steps";
 
 // Loaded only when the operator reaches the map-fields step, so the validator + its
@@ -26,8 +27,8 @@ interface StepPanelProps {
 }
 
 /**
- * Renders the active step. "connect" and "map-fields" are implemented; later steps still
- * show the shell placeholder until their slices land.
+ * Renders the active step. "connect", "map-fields", and "inspect" are implemented; later steps
+ * still show the shell placeholder until their slices land.
  */
 export function StepPanel({ index, connectAction, schemaAction }: StepPanelProps) {
   const step = STEPS[index];
@@ -38,6 +39,9 @@ export function StepPanel({ index, connectAction, schemaAction }: StepPanelProps
   }
   if (step.id === "map-fields") {
     return <MapFieldsPanel schemaAction={schemaAction} />;
+  }
+  if (step.id === "inspect") {
+    return <InspectPanel />;
   }
 
   return (
