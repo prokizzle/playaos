@@ -1,0 +1,178 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+
+import { Button, Card, Checkbox, Select } from "@playaos/ui-kit";
+
+import type { MappingPlan, TableMapping, UnmappedSourcePolicy } from "@/lib/migration-mapping-types";
+import { validateMappingPlan } from "@/lib/migration-mapping-validator";
+import type { GetSourceSchemaAction } from "@/lib/migration-types";
+import { WAFW_DEFAULT_PLAN } from "@/lib/wafw-default-mapping";
+
+import { isRedirectError } from "./redirect-error";
+import { useMigrationWizard } from "./wizard-context";
+
+interface MapFieldsPanelProps {
+  /** The full-schema read with `orgId` already bound (see {@link GetSourceSchemaAction}). */
+  schemaAction: GetSourceSchemaAction;
+}
+
+const POLICY_LABELS: Record<UnmappedSourcePolicy, string> = {
+  drop: "Drop extra columns",
+  warn: "Warn on extra columns",
+  fail: "Block on extra columns",
+};
+
+/**
+ * The map-fields step. On entry it reads the full source schema (PLA-830), seeds the default
+ * WAFW→PlayaOS plan (PLA-831), and validates it (PLA-834). The operator can disable tables or
+ * change each table's unmapped-column policy; the wizard blocks "Continue" while errors remain.
+ *
+ * This is the only module that imports the validator (and its `@playa-os/db/schema` dependency).
+ * Validation is computed once here and stored on the wizard so the shell can gate without re-running
+ * it or pulling the schema into the always-loaded wizard bundle.
+ */
+export function MapFieldsPanel({ schemaAction }: MapFieldsPanelProps) {
+  const { connection, sourceSchemas, mappingPlan, validation, setSourceSchemas, setMappingPlan, setValidation } =
+    useMigrationWizard();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  // Monotonic read token: each read claims an id, and only the latest id may write state. This
+  // discards an out-of-order response (a newer connection or a retry superseded an in-flight read)
+  // instead of letting it overwrite the current source's schema.
+  const readIdRef = useRef(0);
+
+  const loadSchema = useCallback(() => {
+    if (!connection) return;
+    const readId = ++readIdRef.current;
+    setError(null);
+    startTransition(async () => {
+      try {
+        const result = await schemaAction(connection.sessionHandle);
+        if (readId !== readIdRef.current) return;
+        if (result.ok) {
+          setSourceSchemas(result.tables);
+          setMappingPlan(WAFW_DEFAULT_PLAN);
+          setValidation(validateMappingPlan(WAFW_DEFAULT_PLAN, result.tables));
+        } else {
+          setError(result.error);
+        }
+      } catch (err) {
+        // Let Next's redirect (e.g. requirePlatformUser → /login) propagate; only a real failure
+        // becomes an inline error.
+        if (isRedirectError(err)) throw err;
+        if (readId === readIdRef.current)
+          setError("Could not read the source schema. Reconnect the source and try again.");
+      }
+    });
+  }, [connection, schemaAction, setSourceSchemas, setMappingPlan, setValidation]);
+
+  // Read on entry, and again whenever the schema is cleared (a new connection resets it).
+  useEffect(() => {
+    if (connection && !sourceSchemas) loadSchema();
+  }, [connection, sourceSchemas, loadSchema]);
+
+  function updateTable(targetTable: string, change: Partial<TableMapping>) {
+    if (!mappingPlan || !sourceSchemas) return;
+    const next: MappingPlan = {
+      ...mappingPlan,
+      tables: mappingPlan.tables.map((t) => (t.targetTable === targetTable ? { ...t, ...change } : t)),
+    };
+    setMappingPlan(next);
+    setValidation(validateMappingPlan(next, sourceSchemas));
+  }
+
+  if (error) {
+    return (
+      <Card title="Map fields" className="shadow-sm">
+        <p role="alert" className="text-error text-sm">
+          {error}
+        </p>
+        <Button type="button" variant="ghost" className="mt-3" onClick={loadSchema}>
+          Try again
+        </Button>
+      </Card>
+    );
+  }
+
+  // Wait for `validation` too — it's set atomically with the plan, so a null here means "not yet
+  // computed", not "no errors"; rendering the body early would flash a misleading ready state.
+  if (pending || !mappingPlan || !sourceSchemas || !validation) {
+    return (
+      <Card title="Map fields" className="shadow-sm">
+        <p className="text-base-content/60 text-sm">Reading the source schema…</p>
+      </Card>
+    );
+  }
+
+  const { errors, warnings } = validation;
+
+  return (
+    <Card title="Map fields" className="shadow-sm">
+      <p className="text-base-content/70">
+        Seeded the default WAFW → PlayaOS mapping. Review each table, then continue once there are no blocking errors.
+      </p>
+
+      {errors.length > 0 ? (
+        <ul role="alert" className="mt-3 space-y-1 text-error text-sm">
+          {errors.map((e) => (
+            <li key={`${e.table}.${e.column}.${e.message}`}>
+              <span className="font-mono">{e.table}</span>: {e.message}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-sm text-success">No blocking errors — ready to continue.</p>
+      )}
+
+      {warnings.length > 0 ? (
+        <details className="mt-2 text-sm text-warning">
+          <summary>
+            {warnings.length} warning{warnings.length === 1 ? "" : "s"}
+          </summary>
+          <ul className="mt-1 space-y-1">
+            {warnings.map((w) => (
+              <li key={`${w.table}.${w.column}.${w.message}`}>
+                <span className="font-mono">{w.table}</span>: {w.message}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
+      <ul className="mt-4 space-y-2">
+        {mappingPlan.tables.map((t) => (
+          <li
+            key={t.targetTable}
+            className="flex items-center justify-between gap-3 rounded border border-base-300 p-3"
+          >
+            <Checkbox
+              checked={t.enabled}
+              onChange={(e) => updateTable(t.targetTable, { enabled: e.target.checked })}
+              label={
+                <span className="font-mono text-sm">
+                  {t.sourceTable} → {t.targetTable}
+                </span>
+              }
+            />
+            <Select
+              aria-label={`Unmapped-column policy for ${t.targetTable}`}
+              value={t.unmappedSourcePolicy ?? mappingPlan.unmappedSourcePolicy}
+              onChange={(e) =>
+                updateTable(t.targetTable, { unmappedSourcePolicy: e.target.value as UnmappedSourcePolicy })
+              }
+              disabled={!t.enabled}
+              className="w-56"
+            >
+              {(Object.keys(POLICY_LABELS) as UnmappedSourcePolicy[]).map((p) => (
+                <option key={p} value={p}>
+                  {POLICY_LABELS[p]}
+                </option>
+              ))}
+            </Select>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}

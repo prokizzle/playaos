@@ -1,11 +1,17 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ConnectMigrationSourceAction } from "@/lib/migration-types";
+import type { ConnectMigrationSourceAction, GetSourceSchemaAction } from "@/lib/migration-types";
 
 import { MigrationWizard } from "./migration-wizard";
 
-const STEP_LABELS = ["Connect", "Inspect", "Map users", "Execute", "Verify"];
+// Navigation test: keep the validator green so the map-fields gate passes once the plan is seeded.
+// The real validation logic is covered in migration-mapping-validator.test.ts + map-fields-panel.test.tsx.
+vi.mock("@/lib/migration-mapping-validator", () => ({
+  validateMappingPlan: () => ({ errors: [], warnings: [] }),
+}));
+
+const STEP_LABELS = ["Connect", "Map fields", "Inspect", "Map users", "Execute", "Verify"];
 
 function stubConnect(): ConnectMigrationSourceAction {
   return vi.fn().mockResolvedValue({
@@ -19,11 +25,18 @@ function stubConnect(): ConnectMigrationSourceAction {
   });
 }
 
-function renderWizard(connectAction: ConnectMigrationSourceAction = stubConnect()) {
-  return render(<MigrationWizard orgName="Test Camp" connectAction={connectAction} />);
+function stubSchema(): GetSourceSchemaAction {
+  return vi.fn().mockResolvedValue({ ok: true, tables: [{ name: "members", columns: [] }] });
 }
 
-/** Drive step 1 to a successful connection so the wizard can advance. */
+function renderWizard(
+  connectAction: ConnectMigrationSourceAction = stubConnect(),
+  schemaAction: GetSourceSchemaAction = stubSchema(),
+) {
+  return render(<MigrationWizard orgName="Test Camp" connectAction={connectAction} schemaAction={schemaAction} />);
+}
+
+/** Drive the connect step to a successful connection so the wizard can advance. */
 async function connectSource() {
   fireEvent.change(screen.getByLabelText("Project URL"), { target: { value: "https://source.supabase.co" } });
   fireEvent.change(screen.getByLabelText("Service Role Key"), { target: { value: "key" } });
@@ -31,11 +44,17 @@ async function connectSource() {
   await screen.findByText("Source connected");
 }
 
+/** From the map-fields step, wait for the seeded plan to validate, then advance. */
+async function passMapFields() {
+  await screen.findByText(/ready to continue/i);
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+}
+
 describe("MigrationWizard", () => {
-  it("renders all five steps with the first one active", () => {
+  it("renders all six steps with the first one active", () => {
     renderWizard();
 
-    for (let n = 1; n <= 5; n++) {
+    for (let n = 1; n <= 6; n++) {
       expect(screen.getByTestId(`step-${n}`)).toBeInTheDocument();
     }
     expect(screen.getByTestId("step-1")).toHaveAttribute("data-active", "true");
@@ -46,7 +65,7 @@ describe("MigrationWizard", () => {
     }
   });
 
-  it("keeps Continue disabled on step 1 until a source connection succeeds", async () => {
+  it("keeps Continue disabled on the connect step until a source connection succeeds", async () => {
     renderWizard();
 
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
@@ -55,7 +74,7 @@ describe("MigrationWizard", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
   });
 
-  it("advances on Continue after connecting, marking step 1 completed", async () => {
+  it("advances onto the map-fields step after connecting, marking the connect step completed", async () => {
     renderWizard();
     await connectSource();
 
@@ -83,13 +102,15 @@ describe("MigrationWizard", () => {
     renderWizard();
     await connectSource();
 
-    for (let i = 0; i < 4; i++) {
-      fireEvent.click(screen.getByRole("button", { name: /Continue|Finish/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" })); // connect → map-fields
+    await passMapFields(); // map-fields → inspect
+    for (let i = 0; i < 3; i++) {
+      fireEvent.click(screen.getByRole("button", { name: /Continue|Finish/ })); // inspect → … → verify
     }
 
     const finish = screen.getByRole("button", { name: "Finish" });
     expect(finish).toBeEnabled();
     fireEvent.click(finish);
-    expect(screen.getByTestId("step-5")).toHaveAttribute("data-active", "true");
+    expect(screen.getByTestId("step-6")).toHaveAttribute("data-active", "true");
   });
 });

@@ -1,27 +1,43 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { Card } from "@playaos/ui-kit";
 
-import type { ConnectMigrationSourceAction } from "@/lib/migration-types";
+import type { ConnectMigrationSourceAction, GetSourceSchemaAction } from "@/lib/migration-types";
 
 import { ConnectPanel } from "./connect-panel";
 import { STEPS } from "./steps";
 
+// Loaded only when the operator reaches the map-fields step, so the validator + its
+// `@playa-os/db/schema` dependency stay out of the migration page's initial (connect-step) bundle.
+const MapFieldsPanel = dynamic(() => import("./map-fields-panel").then((m) => m.MapFieldsPanel), {
+  loading: () => (
+    <Card title="Map fields" className="shadow-sm">
+      <p className="text-base-content/60 text-sm">Loading…</p>
+    </Card>
+  ),
+});
+
 interface StepPanelProps {
   index: number;
   connectAction: ConnectMigrationSourceAction;
+  schemaAction: GetSourceSchemaAction;
 }
 
 /**
- * Renders the active step. Step 1 ("connect") is implemented; later steps still
+ * Renders the active step. "connect" and "map-fields" are implemented; later steps still
  * show the shell placeholder until their slices land.
  */
-export function StepPanel({ index, connectAction }: StepPanelProps) {
+export function StepPanel({ index, connectAction, schemaAction }: StepPanelProps) {
   const step = STEPS[index];
   if (!step) return null;
 
-  if (index === 0) {
+  if (step.id === "connect") {
     return <ConnectPanel connectAction={connectAction} />;
+  }
+  if (step.id === "map-fields") {
+    return <MapFieldsPanel schemaAction={schemaAction} />;
   }
 
   return (
