@@ -4,7 +4,14 @@ import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 
 import type { LimitName } from "@playa-os/db";
-import { db, profiles, runWithCapGate, statusCountsAgainstAdminCap, statusCountsAgainstMemberCap } from "@playa-os/db";
+import {
+  activateAdminInvitesForSupabaseUser,
+  db,
+  profiles,
+  runWithCapGate,
+  statusCountsAgainstAdminCap,
+  statusCountsAgainstMemberCap,
+} from "@playa-os/db";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -134,16 +141,13 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
     try {
       const invited = await inviteAuthAppUser({ email, redirectTo: `${AUTH_APP_URL}/accept-invite` });
       if (invited.userId) {
-        // A brand-new account gets a set-password invite and flips invite_sent ->
-        // active when it completes acceptance (apps/auth accept-invite). An EXISTING
-        // auth user is only linked + sent a magic link — there is no password step,
-        // so the accept-invite flip never fires and the profile would be stuck in
-        // invite_sent forever (PLA-774). Activate it here, at link time, since the
-        // login already exists.
         await db
           .update(profiles)
-          .set({ supabaseUserId: invited.userId, ...(invited.existed ? { status: "active" } : {}) })
+          .set({ supabaseUserId: invited.userId })
           .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+        if (invited.existed) {
+          await activateAdminInvitesForSupabaseUser({ supabaseUserId: invited.userId, orgId });
+        }
       }
     } catch (err) {
       // Best-effort rollback; surface the original invite error even if cleanup fails.

@@ -19,6 +19,8 @@ import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-inf
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, gte, inArray, notExists } from "drizzle-orm";
 
+import { buildPortalRequestUrl } from "@/lib/request-origin";
+
 /**
  * GET /api/member/dashboard
  * Returns aggregated dashboard data for the authenticated member.
@@ -126,7 +128,10 @@ export async function GET(request: NextRequest) {
       return apiError("Profile not found", 404);
     }
 
-    const referralLink = `${process.env.NEXT_PUBLIC_APP_URL || ""}/apply?ref=${profile.referralCode}`;
+    const referralLink = buildPortalRequestUrl(
+      request.headers,
+      `/apply?ref=${encodeURIComponent(profile.referralCode ?? "")}`,
+    );
     const paymentData = paymentRow[0] ?? null;
     const shelterData = shelterRow[0] ?? null;
 
