@@ -66,7 +66,8 @@ function fakePorts(sources: Record<string, SourceRow[]>, seeded: Record<string, 
     readSource: async (t) => sources[t] ?? [],
     writeRows: async (t, rows) => {
       writes.push({ table: t, rows });
-      return rows.length;
+      // Fake DB: every row inserts cleanly, so return each row's id.
+      return rows.map((r) => String(r.id));
     },
     recordMappings: async (t, entries) => {
       const m = recorded[t] ?? new Map();
@@ -259,6 +260,52 @@ describe("runMigration", () => {
     expect(result.tables.map((t) => t.targetTable)).toEqual(["member_camp_years"]);
     expect(result.tables[0]).toMatchObject({ inserted: 1, status: "done" });
     expect(writes.some((w) => w.table === "profiles")).toBe(false);
+  });
+
+  it("records id-map entries only for rows the DB actually inserted (conflict-ignored rows are not mapped)", async () => {
+    const { ports, recorded } = fakePorts({
+      members: [
+        { id: "m1", auth_user_id: "u1", email: "a@x.co" },
+        { id: "m2", auth_user_id: "u2", email: "b@x.co" },
+      ],
+    });
+    // u2's target row already exists (PK conflict) → only u1 is actually inserted.
+    const writeRows = ports.writeRows;
+    ports.writeRows = async (t, rows) => {
+      await writeRows(t, rows);
+      return rows.map((r) => String(r.id)).filter((id) => id !== "u2");
+    };
+
+    const result = await runMigration(plan([PROFILES]), "org-1", ports);
+
+    expect(result.tables[0]).toMatchObject({ read: 2, inserted: 1 });
+    // u1 is recorded; u2 is NOT — so a re-run re-attempts it instead of skipping it forever.
+    expect(recorded.members?.get("m1")).toBe("u1");
+    expect(recorded.members?.has("m2")).toBe(false);
+  });
+
+  it("drops a child of a member whose profile was conflict-ignored, instead of linking a pre-existing profile", async () => {
+    const { ports, writes } = fakePorts({
+      members: [
+        { id: "m1", auth_user_id: "u1", email: "a@x.co" },
+        { id: "m2", auth_user_id: "u2", email: "b@x.co" },
+      ],
+      member_camp_years: [
+        { id: "y1", member_id: "m1", year: 2024 },
+        { id: "y2", member_id: "m2", year: 2024 },
+      ],
+    });
+    // u2's profile already exists (PK conflict) and isn't ours — it is not inserted this run.
+    const writeRows = ports.writeRows;
+    ports.writeRows = async (t, rows) => (await writeRows(t, rows)).filter((id) => id !== "u2");
+
+    const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    // m2 was dropped from the member lookup, so its child resolves to nothing and is skip_row-dropped;
+    // only m1's child is written, pointing at the profile we actually created.
+    const camp = writes.find((w) => w.table === "member_camp_years");
+    expect(camp?.rows.map((r) => r.user_id)).toEqual(["u1"]);
+    expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({ inserted: 1, skipped: 1 });
   });
 
   it("stops before processing any table when the abort signal is already aborted", async () => {
