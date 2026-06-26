@@ -4610,6 +4610,9 @@ export const organizations = pgTable(
     authCustomDomain: text("auth_custom_domain"),
     authShowPoweredBy: boolean("auth_show_powered_by").default(true).notNull(),
     minMemberShifts: integer("min_member_shifts").default(0).notNull(),
+    // PLA-851: public camp directory opt-in + browse grouping.
+    publicProfileEnabled: boolean("public_profile_enabled").default(false).notNull(),
+    communityId: uuid("community_id"),
   },
   (table) => [
     uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast().op("text_ops")),
@@ -4621,6 +4624,11 @@ export const organizations = pgTable(
       columns: [table.ownerSupabaseUserId],
       foreignColumns: [authUsers.id],
       name: "organizations_owner_supabase_user_id_fkey",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.communityId],
+      foreignColumns: [communities.id],
+      name: "organizations_community_id_fkey",
     }).onDelete("set null"),
     uniqueIndex("organizations_slug_key").using("btree", table.slug.asc().nullsLast().op("text_ops")),
     unique("organizations_auth_custom_domain_key").on(table.authCustomDomain),
