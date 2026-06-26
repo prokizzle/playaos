@@ -43,7 +43,9 @@ export const globalAccounts = pgTable(
   "global_accounts",
   {
     id: uuid().primaryKey().notNull(),
-    email: citext("email").notNull(),
+    // Nullable: mirrors auth.users.email, which is null for phone-only /
+    // anonymous auth (PLA-842 drops the NOT NULL added in PLA-841).
+    email: citext("email"),
     firstName: text("first_name"),
     lastName: text("last_name"),
     status: text().default("active").notNull(),
@@ -51,7 +53,7 @@ export const globalAccounts = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
   (table) => [
-    unique("global_accounts_email_key").on(table.email),
+    index("idx_global_accounts_email").on(table.email),
     pgPolicy("global_accounts_select_self", {
       as: "permissive",
       for: "select",
