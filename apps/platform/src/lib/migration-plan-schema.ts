@@ -1,0 +1,106 @@
+/**
+ * Zod schema for the {@link MappingPlan} the execute route accepts in its request body (PLA-838 /
+ * 207c). The plan is produced by the map-fields step, but it round-trips through the client as
+ * wizard state, so the route validates it before handing it to the runner rather than trusting the
+ * shape. Mirrors `migration-mapping-types.ts`; a compile-time check in the test keeps them in sync.
+ */
+
+import { z } from "zod/v4";
+
+import type { MappingPlan, TargetTableName } from "./migration-mapping-types";
+
+export const targetTableNameSchema = z.enum([
+  "profiles",
+  "applications",
+  "member_camp_years",
+  "payments",
+  "dues_payments",
+  "shelters",
+  "shelter_assignments",
+  "fee_assignments",
+  "discounts_applied",
+]);
+
+const unmappedSourcePolicySchema = z.enum(["drop", "warn", "fail"]);
+
+const columnMappingSchema = z.union([
+  z.object({ kind: z.literal("rename"), sourceColumn: z.string(), targetColumn: z.string() }),
+  z.object({ kind: z.literal("copy"), sourceColumn: z.string(), targetColumn: z.string() }),
+  z.object({
+    kind: z.literal("split"),
+    sourceColumn: z.string(),
+    transform: z.literal("split_name_on_first_space"),
+    targetColumns: z.tuple([z.string(), z.string()]),
+  }),
+  z.object({
+    kind: z.literal("split"),
+    sourceColumn: z.string(),
+    transform: z.literal("parse_emergency_contact"),
+    targetColumns: z.tuple([z.string(), z.string(), z.string()]),
+  }),
+  z.object({ kind: z.literal("constant"), targetColumn: z.string(), value: z.string() }),
+  z.object({
+    kind: z.literal("generated"),
+    targetColumn: z.string(),
+    generator: z.enum(["referral_code", "new_uuid"]),
+  }),
+  z.object({ kind: z.literal("org_id"), targetColumn: z.string() }),
+  z.object({ kind: z.literal("drop"), sourceColumn: z.string(), reason: z.string().optional() }),
+]);
+
+const fkRemapSchema = z.object({
+  sourceColumn: z.string(),
+  targetColumn: z.string(),
+  resolveVia: z.literal("member_id_to_profile_id"),
+  onUnresolved: z.enum(["set_null", "skip_row", "fail"]),
+});
+
+const fanoutMappingSchema = z.object({
+  sourceColumn: z.string(),
+  targetTable: targetTableNameSchema,
+  whenNull: z.literal("skip"),
+  parentUserIdColumn: z.string(),
+  yearColumn: z.string(),
+  yearFrom: z.literal("year_joined_or_created_at"),
+  columns: z.array(columnMappingSchema),
+});
+
+const idStrategySchema = z.union([
+  z.object({ kind: z.literal("source_column"), column: z.string() }),
+  z.object({ kind: z.literal("remap_table") }),
+  z.object({ kind: z.literal("auto") }),
+]);
+
+const tableMappingSchema = z.object({
+  sourceTable: z.string(),
+  targetTable: targetTableNameSchema,
+  enabled: z.boolean(),
+  idStrategy: idStrategySchema,
+  columns: z.array(columnMappingSchema),
+  fkRemaps: z.array(fkRemapSchema),
+  fanouts: z.array(fanoutMappingSchema).optional(),
+  unmappedSourcePolicy: unmappedSourcePolicySchema.optional(),
+});
+
+export const migrationPlanSchema = z.object({
+  version: z.literal(1),
+  sourceProfile: z.enum(["wafw", "custom"]),
+  unmappedSourcePolicy: unmappedSourcePolicySchema,
+  tables: z.array(tableMappingSchema),
+});
+
+export type ParsedMigrationPlan = z.infer<typeof migrationPlanSchema>;
+export type ParsedTargetTableName = z.infer<typeof targetTableNameSchema>;
+
+// Compile-time guards that the schema stays in sync with the source-of-truth types, checked in BOTH
+// directions so neither a stricter schema nor a stricter type can drift silently: a parsed plan must
+// be usable wherever a MappingPlan is expected, AND every valid MappingPlan must satisfy the schema's
+// inferred type (so a new union member added to the type without the schema fails to compile).
+const _planAssignable = (p: ParsedMigrationPlan): MappingPlan => p;
+const _planParsable = (p: MappingPlan): ParsedMigrationPlan => p;
+const _tableAssignable = (t: ParsedTargetTableName): TargetTableName => t;
+const _tableParsable = (t: TargetTableName): ParsedTargetTableName => t;
+void _planAssignable;
+void _planParsable;
+void _tableAssignable;
+void _tableParsable;

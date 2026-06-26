@@ -32,6 +32,7 @@ export default async function MigrationPage({ params }: MigrationPageProps) {
       orgName={org.name}
       connectAction={connectMigrationSource.bind(null, orgId)}
       schemaAction={getSourceSchema.bind(null, orgId)}
+      executeUrl={`/api/orgs/${orgId}/migration/execute`}
     />
   );
 }
