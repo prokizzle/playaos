@@ -27,7 +27,7 @@ import { loadLookup as loadIdMap, recordMappings as recordIdMap } from "./migrat
 import type { TargetTableName } from "./migration-mapping-types";
 import type { RunnerPorts, SourceRow, TargetRow } from "./migration-runner";
 import type { MigrationSessionPayload } from "./migration-session";
-import { normalizeSourceUrl, parseContentRangeCount } from "./migration-source";
+import { migrationSourceFetch, normalizeSourceUrl, parseContentRangeCount } from "./migration-source";
 
 /** Maps each plan target table to its Drizzle table for the dynamic insert. */
 const TARGET_TABLES: Record<TargetTableName, PgTable> = {
@@ -76,8 +76,7 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
 
 /**
  * Read every row of a source table via PostgREST, paginating with the `Range` header until the
- * server reports no more rows. Same SSRF-safe transport (no redirect follow) + service-role auth as
- * the connect step.
+ * server reports no more rows. Uses the shared SSRF-safe transport ({@link migrationSourceFetch}).
  */
 async function readSourceRows(
   baseUrl: string,
@@ -86,39 +85,28 @@ async function readSourceRows(
   signal?: AbortSignal,
 ): Promise<SourceRow[]> {
   const rows: SourceRow[] = [];
-  const path = `${baseUrl}/rest/v1/${encodeURIComponent(sourceTable)}?select=*`;
+  const tablePath = `${encodeURIComponent(sourceTable)}?select=*`;
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) {
       throw new Error(`Reading "${sourceTable}" exceeded ${MAX_PAGES} pages — aborting a likely pagination loop.`);
     }
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
-    let response: Response;
-    try {
-      response = await fetch(path, {
-        method: "GET",
-        redirect: "manual",
-        signal,
-        headers: {
-          apikey: serviceRoleKey,
-          authorization: `Bearer ${serviceRoleKey}`,
-          "range-unit": "items",
-          range: `${from}-${to}`,
-          prefer: "count=exact",
-        },
-      });
-    } catch (err) {
-      // An abort (client disconnect) should propagate as-is, not be masked as a connectivity error.
-      if (signal?.aborted) throw err;
+
+    const result = await migrationSourceFetch(baseUrl, serviceRoleKey, tablePath, {
+      headers: { "range-unit": "items", range: `${from}-${to}`, prefer: "count=exact" },
+      signal,
+    });
+    if (!result.ok) {
+      if (result.reason === "redirected") {
+        throw new Error(`The source redirected the read for "${sourceTable}"; a direct Supabase URL is required.`);
+      }
+      if (result.reason === "unauthorized") {
+        throw new Error(`The service role key was rejected reading "${sourceTable}".`);
+      }
       throw new Error(`Could not reach the source while reading "${sourceTable}".`);
     }
-
-    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
-      throw new Error(`The source redirected the read for "${sourceTable}"; a direct Supabase URL is required.`);
-    }
-    if (response.status === 401 || response.status === 403) {
-      throw new Error(`The service role key was rejected reading "${sourceTable}".`);
-    }
+    const { response } = result;
     if (!response.ok && response.status !== 206) {
       throw new Error(`The source returned ${response.status} reading "${sourceTable}".`);
     }

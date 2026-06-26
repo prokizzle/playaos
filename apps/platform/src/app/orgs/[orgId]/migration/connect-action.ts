@@ -6,6 +6,7 @@ import { openMigrationSession, sealMigrationSession } from "@/lib/migration-sess
 import {
   extractSourceSchema,
   extractTableNames,
+  migrationSourceFetch,
   normalizeSourceUrl,
   parseContentRangeCount,
 } from "@/lib/migration-source";
@@ -92,38 +93,29 @@ type IntrospectResult = { ok: true; tables: string[] } | { ok: false; error: str
 type SpecResult = { ok: true; spec: unknown } | { ok: false; error: string };
 
 /**
- * Fetch the source's PostgREST OpenAPI document from the project root, using the same
- * SSRF-safe transport (no redirect follow) + auth + error handling as the connect step.
- * The OpenAPI `definitions` carry both the table names and per-column schema.
+ * Fetch the source's PostgREST OpenAPI document from the project root via the shared SSRF-safe
+ * transport. The OpenAPI `definitions` carry both the table names and per-column schema.
  */
 async function fetchOpenApiSpec(baseUrl: string, serviceRoleKey: string): Promise<SpecResult> {
-  let response: Response;
-  try {
-    response = await fetch(`${baseUrl}/rest/v1/`, {
-      method: "GET",
-      redirect: "manual",
-      headers: {
-        apikey: serviceRoleKey,
-        authorization: `Bearer ${serviceRoleKey}`,
-        accept: "application/openapi+json",
-      },
-    });
-  } catch {
-    return { ok: false, error: `Could not reach ${baseUrl}. Check the project URL and try again.` };
-  }
-
-  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
-    return { ok: false, error: "The source redirected the request; a direct Supabase URL is required." };
-  }
-  if (response.status === 401 || response.status === 403) {
+  const result = await migrationSourceFetch(baseUrl, serviceRoleKey, "", {
+    headers: { accept: "application/openapi+json" },
+  });
+  if (!result.ok) {
+    if (result.reason === "unreachable") {
+      return { ok: false, error: `Could not reach ${baseUrl}. Check the project URL and try again.` };
+    }
+    if (result.reason === "redirected") {
+      return { ok: false, error: "The source redirected the request; a direct Supabase URL is required." };
+    }
     return { ok: false, error: "The service role key was rejected. Check the key and try again." };
   }
-  if (!response.ok) {
-    return { ok: false, error: `The source returned ${response.status} when reading its schema.` };
+
+  if (!result.response.ok) {
+    return { ok: false, error: `The source returned ${result.response.status} when reading its schema.` };
   }
 
   try {
-    return { ok: true, spec: await response.json() };
+    return { ok: true, spec: await result.response.json() };
   } catch {
     return { ok: false, error: "The source did not return a readable PostgREST schema." };
   }
@@ -187,31 +179,24 @@ export async function getSourceSchema(orgId: string, sessionHandle: string): Pro
 type ProbeResult = { ok: true; count: number } | { ok: false; error: string };
 
 async function probeTableCount(baseUrl: string, serviceRoleKey: string, table: string): Promise<ProbeResult> {
-  let response: Response;
-  try {
-    response = await fetch(`${baseUrl}/rest/v1/${table}?select=*`, {
-      method: "HEAD",
-      // Never follow redirects: a 3xx could escape the supabase.co allowlist to an
-      // internal host. `manual` surfaces the redirect as an opaque response instead.
-      redirect: "manual",
-      headers: {
-        apikey: serviceRoleKey,
-        authorization: `Bearer ${serviceRoleKey}`,
-        prefer: "count=exact",
-        "range-unit": "items",
-        range: "0-0",
-      },
-    });
-  } catch {
-    return { ok: false, error: `Could not reach ${baseUrl}. Check the project URL and try again.` };
-  }
-
-  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
-    return { ok: false, error: `The source redirected the request for "${table}"; a direct Supabase URL is required.` };
-  }
-  if (response.status === 401 || response.status === 403) {
+  const result = await migrationSourceFetch(baseUrl, serviceRoleKey, `${encodeURIComponent(table)}?select=*`, {
+    method: "HEAD",
+    headers: { prefer: "count=exact", "range-unit": "items", range: "0-0" },
+  });
+  if (!result.ok) {
+    if (result.reason === "unreachable") {
+      return { ok: false, error: `Could not reach ${baseUrl}. Check the project URL and try again.` };
+    }
+    if (result.reason === "redirected") {
+      return {
+        ok: false,
+        error: `The source redirected the request for "${table}"; a direct Supabase URL is required.`,
+      };
+    }
     return { ok: false, error: "The service role key was rejected. Check the key and try again." };
   }
+
+  const { response } = result;
   if (response.status === 404) {
     return { ok: false, error: `The source is missing the expected "${table}" table.` };
   }
