@@ -23,6 +23,7 @@ import { embedSchedule } from "./routes/embed/schedule";
 import { embedShifts } from "./routes/embed/shifts";
 import { embedWaivers } from "./routes/embed/waivers";
 import { health } from "./routes/health";
+import { publicRouter } from "./routes/public/index";
 import { status } from "./routes/status";
 import { v1Router } from "./routes/v1/index";
 import { webhookDb } from "./routes/webhooks/db";
@@ -48,7 +49,7 @@ app.use(
     origin: resolveCorsOrigin,
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type", "Authorization", "x-org-host", "x-camp-key"],
-    exposeHeaders: ["X-Request-Id"],
+    exposeHeaders: ["X-Request-Id", "X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"],
     credentials: true,
     maxAge: 86400,
   }),
@@ -97,6 +98,9 @@ app.route("/api/embed/v1/admin/scheduling", embedAdminScheduling);
 app.route("/api/embed/v1/admin/scheduling/calendar", embedAdminSchedulingCalendar);
 app.route("/api/embed/v1/admin/booking-tokens", embedAdminBookingTokens);
 app.route("/api/embed/v1/schedule", embedSchedule);
+
+// Anonymous public API surface (gift layer) — no auth, IP-rate-limited (PLA-843)
+app.route("/api/public", publicRouter);
 
 export type { AppRouter } from "./trpc/router";
 export { app };
