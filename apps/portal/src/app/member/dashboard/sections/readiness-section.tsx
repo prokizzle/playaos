@@ -9,6 +9,7 @@ import { and, eq } from "drizzle-orm";
 import { CampReadinessChecklist } from "@/components/dashboard/camp-readiness-checklist";
 import { GettingStartedChecklist } from "@/components/dashboard/getting-started-checklist";
 import { getCampFeatures } from "@/config/camp";
+import { buildPortalRequestUrl } from "@/lib/request-origin";
 
 import { DietaryInfo } from "../components/dietary-info";
 import { DocumentsNeededCta } from "../components/documents-needed-cta";
@@ -75,20 +76,8 @@ export function ReadinessSection() {
   });
 }
 
-/**
- * Build the camp's referral link from the live request headers. Mirrors the
- * approach in `apps/portal/src/app/member/referrals/page.tsx`: the portal is
- * multi-tenant, so an env-based URL (`getCampBranding().appUrl`) would leak
- * the VERCEL_URL fallback under SSR.
- */
 async function buildReferralUrl(referralCode: string | null): Promise<string | null> {
   if (!referralCode) return null;
   const h = await headers();
-  const rawHost = h.get("host") ?? "";
-  const isDev = rawHost.startsWith("localhost") || rawHost.startsWith("127.0.0.1") || rawHost.includes(".local");
-  const orgHost = h.get("x-org-host") ?? "";
-  const linkHost = isDev ? rawHost : orgHost || rawHost;
-  const forwardedProto = h.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const protocol = forwardedProto || (isDev && rawHost.includes(":") ? "http" : "https");
-  return `${protocol}://${linkHost}/apply?ref=${encodeURIComponent(referralCode)}`;
+  return buildPortalRequestUrl(h, `/apply?ref=${encodeURIComponent(referralCode)}`);
 }
