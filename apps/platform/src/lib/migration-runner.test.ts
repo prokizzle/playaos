@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
-import { type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
+import { type ProgressEvent, type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
 
 const PROFILES: TableMapping = {
   sourceTable: "members",
@@ -177,5 +177,104 @@ describe("runMigration", () => {
     // …but the missing fee_assignments fan-out is regenerated for the existing member.
     const fee = writes.find((w) => w.table === "fee_assignments")?.rows[0];
     expect(fee).toMatchObject({ user_id: "u1", fee_tier_id: "ft1", year: 2024 });
+  });
+
+  it("emits ordered progress events with per-table results", async () => {
+    const { ports } = fakePorts({
+      members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co" }],
+      member_camp_years: [{ id: "y1", member_id: "m1", year: 2024 }],
+    });
+    const events: ProgressEvent[] = [];
+
+    await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports, { onProgress: (e) => events.push(e) });
+
+    expect(events[0]).toEqual({
+      type: "run_started",
+      tables: [
+        { targetTable: "profiles", sourceTable: "members" },
+        { targetTable: "member_camp_years", sourceTable: "member_camp_years" },
+      ],
+    });
+    expect(events.map((e) => e.type)).toEqual([
+      "run_started",
+      "table_started",
+      "table_done",
+      "table_started",
+      "table_done",
+      "run_done",
+    ]);
+    const childDone = events.find((e) => e.type === "table_done" && e.result.targetTable === "member_camp_years");
+    expect(childDone?.type === "table_done" && childDone.result).toMatchObject({ status: "done", inserted: 1 });
+  });
+
+  it("captures a table error and keeps going (continue-on-error)", async () => {
+    const { ports } = fakePorts({
+      members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co" }],
+      member_camp_years: [{ id: "y1", member_id: "m1", year: 2024 }],
+    });
+    const readSource = ports.readSource;
+    ports.readSource = (t) => (t === "member_camp_years" ? Promise.reject(new Error("boom")) : readSource(t));
+    const events: ProgressEvent[] = [];
+
+    const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports, {
+      onProgress: (e) => events.push(e),
+    });
+
+    expect(result.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ status: "done" });
+    expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({
+      status: "error",
+      error: "boom",
+      inserted: 0,
+    });
+    expect(events.some((e) => e.type === "table_error" && e.error === "boom")).toBe(true);
+    expect(events.at(-1)?.type).toBe("run_done");
+  });
+
+  it("records a table error when an unresolved FK uses the `fail` policy", async () => {
+    const failChild: TableMapping = {
+      ...MEMBER_CAMP_YEARS,
+      fkRemaps: [{ ...MEMBER_CAMP_YEARS.fkRemaps[0], onUnresolved: "fail" }],
+    };
+    const { ports } = fakePorts({
+      members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co" }],
+      member_camp_years: [{ id: "y1", member_id: "ghost", year: 2024 }],
+    });
+
+    const result = await runMigration(plan([PROFILES, failChild]), "org-1", ports);
+
+    expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({ status: "error" });
+  });
+
+  it("runs only the requested tables when `only` is set", async () => {
+    const { ports, writes } = fakePorts(
+      { member_camp_years: [{ id: "y1", member_id: "m1", year: 2024 }] },
+      // Members already imported on a prior run, so the child FK resolves without re-running profiles.
+      { members: new Map([["m1", "u1"]]) },
+    );
+
+    const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports, {
+      only: new Set(["member_camp_years"]),
+    });
+
+    expect(result.tables.map((t) => t.targetTable)).toEqual(["member_camp_years"]);
+    expect(result.tables[0]).toMatchObject({ inserted: 1, status: "done" });
+    expect(writes.some((w) => w.table === "profiles")).toBe(false);
+  });
+
+  it("stops before processing any table when the abort signal is already aborted", async () => {
+    const { ports, writes } = fakePorts({ members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co" }] });
+    const controller = new AbortController();
+    controller.abort();
+    const events: ProgressEvent[] = [];
+
+    const result = await runMigration(plan([PROFILES]), "org-1", ports, {
+      signal: controller.signal,
+      onProgress: (e) => events.push(e),
+    });
+
+    expect(result.tables).toHaveLength(0);
+    expect(writes).toHaveLength(0);
+    // run_started + run_done still bracket the (empty) run — no table_started for the aborted table.
+    expect(events.map((e) => e.type)).toEqual(["run_started", "run_done"]);
   });
 });

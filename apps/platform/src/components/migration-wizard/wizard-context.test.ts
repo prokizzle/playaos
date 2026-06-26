@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { MappingPlan } from "@/lib/migration-mapping-types";
+import type { ProgressEvent, TableResult } from "@/lib/migration-runner";
 
-import { type WizardState, wizardReducer } from "./wizard-context";
+import { applyExecuteEvent, type ExecuteState, type WizardState, wizardReducer } from "./wizard-context";
 
 const initial: WizardState = {
   currentStep: 0,
@@ -11,6 +12,7 @@ const initial: WizardState = {
   sourceSchemas: null,
   mappingPlan: null,
   validation: null,
+  execute: null,
 };
 
 /** Walk forward `n` steps, completing each — the only legal way to advance. */
@@ -64,18 +66,21 @@ describe("wizardReducer", () => {
       totalTableCount: 1,
       truncated: false,
     };
-    // A prior source had already produced a schema + plan + validation.
+    // A prior source had already produced a schema + plan + validation + a finished execute run.
     const stale: WizardState = {
       ...initial,
       sourceSchemas: [{ name: "old", columns: [] }],
       mappingPlan: { version: 1, sourceProfile: "custom", unmappedSourcePolicy: "warn", tables: [] },
       validation: { errors: [], warnings: [] },
+      execute: { status: "done", tables: [] },
     };
     const result = wizardReducer(stale, { type: "SET_CONNECTION", connection });
     expect(result.connection).toEqual(connection);
     expect(result.sourceSchemas).toBeNull();
     expect(result.mappingPlan).toBeNull();
     expect(result.validation).toBeNull();
+    // The prior run imported from the old source — it must not survive a reconnect.
+    expect(result.execute).toBeNull();
     expect(result.currentStep).toBe(0);
   });
 
@@ -89,5 +94,111 @@ describe("wizardReducer", () => {
     const withPlan = wizardReducer(withSchemas, { type: "SET_MAPPING_PLAN", mappingPlan });
     expect(withPlan.mappingPlan).toEqual(mappingPlan);
     expect(withPlan.sourceSchemas).toEqual(sourceSchemas);
+  });
+
+  it("SET_MAPPING_PLAN clears a stale execute run (the plan changed)", () => {
+    const withRun: WizardState = { ...initial, execute: { status: "done", tables: [] } };
+    const mappingPlan: MappingPlan = { version: 1, sourceProfile: "custom", unmappedSourcePolicy: "warn", tables: [] };
+    const result = wizardReducer(withRun, { type: "SET_MAPPING_PLAN", mappingPlan });
+    expect(result.execute).toBeNull();
+  });
+
+  it("APPLY_EXECUTE_EVENT folds a streamed event into execute state", () => {
+    const result = wizardReducer(initial, {
+      type: "APPLY_EXECUTE_EVENT",
+      event: { type: "run_started", tables: [{ targetTable: "profiles", sourceTable: "members" }] },
+    });
+    expect(result.execute?.status).toBe("running");
+    expect(result.execute?.tables[0]).toMatchObject({ targetTable: "profiles", status: "pending" });
+  });
+});
+
+const doneResult = (targetTable: TableResult["targetTable"], sourceTable: string, inserted: number): TableResult => ({
+  targetTable,
+  sourceTable,
+  read: inserted,
+  inserted,
+  skipped: 0,
+  status: "done",
+});
+
+describe("applyExecuteEvent", () => {
+  const started = (): ExecuteState | null =>
+    applyExecuteEvent(null, {
+      type: "run_started",
+      tables: [
+        { targetTable: "profiles", sourceTable: "members" },
+        { targetTable: "payments", sourceTable: "payments" },
+      ],
+    });
+
+  it("run_started seeds every table as pending", () => {
+    const state = started();
+    expect(state?.status).toBe("running");
+    expect(state?.tables.map((t) => t.status)).toEqual(["pending", "pending"]);
+  });
+
+  it("table_started → running, table_done → done with counts", () => {
+    let state = started();
+    state = applyExecuteEvent(state, { type: "table_started", targetTable: "profiles", sourceTable: "members" });
+    expect(state?.tables.find((t) => t.targetTable === "profiles")?.status).toBe("running");
+    state = applyExecuteEvent(state, { type: "table_done", result: doneResult("profiles", "members", 5) });
+    expect(state?.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ status: "done", inserted: 5 });
+  });
+
+  it("table_error records the sample message", () => {
+    let state = started();
+    state = applyExecuteEvent(state, {
+      type: "table_error",
+      targetTable: "payments",
+      sourceTable: "payments",
+      error: "nope",
+    });
+    expect(state?.tables.find((t) => t.targetTable === "payments")).toMatchObject({ status: "error", error: "nope" });
+  });
+
+  it("run_done finishes the run, even with a failed table still recorded", () => {
+    let state = started();
+    state = applyExecuteEvent(state, {
+      type: "table_error",
+      targetTable: "payments",
+      sourceTable: "payments",
+      error: "x",
+    });
+    state = applyExecuteEvent(state, { type: "run_done", result: { tables: [] } });
+    expect(state?.status).toBe("done");
+    expect(state?.tables.find((t) => t.targetTable === "payments")?.status).toBe("error");
+  });
+
+  it("a re-run resets only the failed tables to pending and keeps the done ones", () => {
+    let state = started();
+    state = applyExecuteEvent(state, { type: "table_done", result: doneResult("profiles", "members", 3) });
+    state = applyExecuteEvent(state, {
+      type: "table_error",
+      targetTable: "payments",
+      sourceTable: "payments",
+      error: "x",
+    });
+    state = applyExecuteEvent(state, { type: "run_done", result: { tables: [] } });
+
+    // Re-run just payments.
+    state = applyExecuteEvent(state, {
+      type: "run_started",
+      tables: [{ targetTable: "payments", sourceTable: "payments" }],
+    });
+
+    expect(state?.status).toBe("running");
+    expect(state?.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ status: "done", inserted: 3 });
+    const payments = state?.tables.find((t) => t.targetTable === "payments");
+    expect(payments?.status).toBe("pending");
+    expect(payments?.error).toBeUndefined();
+  });
+
+  it("run_failed marks the run done with a run-level error", () => {
+    let state = started();
+    const failed: ProgressEvent = { type: "run_failed", error: "boom" };
+    state = applyExecuteEvent(state, failed);
+    expect(state?.status).toBe("done");
+    expect(state?.error).toBe("boom");
   });
 });

@@ -7,6 +7,7 @@ import { Card } from "@playaos/ui-kit";
 import type { ConnectMigrationSourceAction, GetSourceSchemaAction } from "@/lib/migration-types";
 
 import { ConnectPanel } from "./connect-panel";
+import { ExecutePanel } from "./execute-panel";
 import { InspectPanel } from "./inspect-panel";
 import { STEPS } from "./steps";
 
@@ -24,13 +25,14 @@ interface StepPanelProps {
   index: number;
   connectAction: ConnectMigrationSourceAction;
   schemaAction: GetSourceSchemaAction;
+  executeUrl: string;
 }
 
 /**
- * Renders the active step. "connect", "map-fields", and "inspect" are implemented; later steps
- * still show the shell placeholder until their slices land.
+ * Renders the active step. "connect", "map-fields", "inspect", and "execute" are implemented; the
+ * remaining steps still show the shell placeholder until their slices land.
  */
-export function StepPanel({ index, connectAction, schemaAction }: StepPanelProps) {
+export function StepPanel({ index, connectAction, schemaAction, executeUrl }: StepPanelProps) {
   const step = STEPS[index];
   if (!step) return null;
 
@@ -42,6 +44,9 @@ export function StepPanel({ index, connectAction, schemaAction }: StepPanelProps
   }
   if (step.id === "inspect") {
     return <InspectPanel />;
+  }
+  if (step.id === "execute") {
+    return <ExecutePanel executeUrl={executeUrl} />;
   }
 
   return (

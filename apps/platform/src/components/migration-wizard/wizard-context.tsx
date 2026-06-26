@@ -2,11 +2,33 @@
 
 import { createContext, type Dispatch, type ReactNode, useCallback, useContext, useMemo, useReducer } from "react";
 
-import type { MappingPlan } from "@/lib/migration-mapping-types";
+import type { MappingPlan, TargetTableName } from "@/lib/migration-mapping-types";
 import type { ValidationResult } from "@/lib/migration-mapping-validator";
+import type { ProgressEvent } from "@/lib/migration-runner";
 import type { ConnectionInfo, SourceTableSchema } from "@/lib/migration-types";
 
 import { STEP_COUNT } from "./steps";
+
+/** One target table's live status during the execute step. */
+export interface ExecuteTable {
+  targetTable: TargetTableName;
+  sourceTable: string;
+  status: "pending" | "running" | "done" | "error";
+  read: number;
+  inserted: number;
+  skipped: number;
+  /** Sample failure message when {@link ExecuteTable.status} is `error`. */
+  error?: string;
+}
+
+/** Live state of the execute step, accumulated from the runner's streamed progress events. */
+export interface ExecuteState {
+  /** `running` until the run finishes; `done` whether or not individual tables errored. */
+  status: "running" | "done";
+  tables: ExecuteTable[];
+  /** Set when the whole run failed (the SSE `run_failed` event), distinct from a per-table error. */
+  error?: string;
+}
 
 export interface WizardState {
   /** 0-based index of the active step (0..STEP_COUNT-1). */
@@ -21,6 +43,8 @@ export interface WizardState {
   mappingPlan: MappingPlan | null;
   /** Validation of {@link mappingPlan} against {@link sourceSchemas}; computed in the map-fields step. */
   validation: ValidationResult | null;
+  /** Live execute-step progress, or null until the first run starts. */
+  execute: ExecuteState | null;
 }
 
 export type WizardAction =
@@ -31,7 +55,8 @@ export type WizardAction =
   | { type: "SET_CONNECTION"; connection: ConnectionInfo }
   | { type: "SET_SOURCE_SCHEMAS"; sourceSchemas: SourceTableSchema[] }
   | { type: "SET_MAPPING_PLAN"; mappingPlan: MappingPlan }
-  | { type: "SET_VALIDATION"; validation: ValidationResult };
+  | { type: "SET_VALIDATION"; validation: ValidationResult }
+  | { type: "APPLY_EXECUTE_EVENT"; event: ProgressEvent };
 
 const initialState: WizardState = {
   currentStep: 0,
@@ -40,7 +65,64 @@ const initialState: WizardState = {
   sourceSchemas: null,
   mappingPlan: null,
   validation: null,
+  execute: null,
 };
+
+/** A fresh per-table row in the pending state, keyed off a run_started descriptor. */
+function pendingTable(targetTable: TargetTableName, sourceTable: string): ExecuteTable {
+  return { targetTable, sourceTable, status: "pending", read: 0, inserted: 0, skipped: 0 };
+}
+
+/** Replace one table (matched by target) in the execute state via `update`; no-op if absent. */
+function updateTable(
+  prev: ExecuteState | null,
+  targetTable: TargetTableName,
+  update: (table: ExecuteTable) => ExecuteTable,
+): ExecuteState | null {
+  if (!prev) return prev;
+  return { ...prev, tables: prev.tables.map((t) => (t.targetTable === targetTable ? update(t) : t)) };
+}
+
+/**
+ * Fold one streamed {@link ProgressEvent} into the execute state. `run_started` merges so a re-run of
+ * just the failed tables resets only those rows back to pending (in their original positions) while
+ * the already-done rows are preserved.
+ */
+export function applyExecuteEvent(prev: ExecuteState | null, event: ProgressEvent): ExecuteState | null {
+  switch (event.type) {
+    case "run_started": {
+      const existing = prev?.tables ?? [];
+      if (existing.length === 0) {
+        return { status: "running", tables: event.tables.map((d) => pendingTable(d.targetTable, d.sourceTable)) };
+      }
+      const reset = new Set(event.tables.map((d) => d.targetTable));
+      const tables = existing.map((t) => (reset.has(t.targetTable) ? pendingTable(t.targetTable, t.sourceTable) : t));
+      // Append any descriptor not already tracked (defensive — a re-run subset is normally a subset).
+      for (const d of event.tables) {
+        if (!existing.some((t) => t.targetTable === d.targetTable))
+          tables.push(pendingTable(d.targetTable, d.sourceTable));
+      }
+      return { status: "running", tables, error: undefined };
+    }
+    case "table_started":
+      return updateTable(prev, event.targetTable, (t) => ({ ...t, status: "running" }));
+    case "table_done":
+      return updateTable(prev, event.result.targetTable, () => ({
+        targetTable: event.result.targetTable,
+        sourceTable: event.result.sourceTable,
+        status: "done",
+        read: event.result.read,
+        inserted: event.result.inserted,
+        skipped: event.result.skipped,
+      }));
+    case "table_error":
+      return updateTable(prev, event.targetTable, (t) => ({ ...t, status: "error", error: event.error }));
+    case "run_done":
+      return prev ? { ...prev, status: "done" } : { status: "done", tables: [] };
+    case "run_failed":
+      return { status: "done", tables: prev?.tables ?? [], error: event.error };
+  }
+}
 
 /**
  * Forward navigation into `target` is allowed only when every step between the
@@ -66,13 +148,26 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case "SET_CONNECTION":
       // A new source invalidates any schema/plan/validation captured from the previous one, so the
       // map-fields step re-reads the schema instead of validating + advancing against a stale source.
-      return { ...state, connection: action.connection, sourceSchemas: null, mappingPlan: null, validation: null };
+      // Also drop any prior execute run — it imported from the old source, so the gate must not treat
+      // it as a finished run for the new one.
+      return {
+        ...state,
+        connection: action.connection,
+        sourceSchemas: null,
+        mappingPlan: null,
+        validation: null,
+        execute: null,
+      };
     case "SET_SOURCE_SCHEMAS":
       return { ...state, sourceSchemas: action.sourceSchemas };
     case "SET_MAPPING_PLAN":
-      return { ...state, mappingPlan: action.mappingPlan };
+      // Editing the plan invalidates a prior run (it executed a different plan), so clear execute —
+      // otherwise the gate could let the operator advance without re-running the updated plan.
+      return { ...state, mappingPlan: action.mappingPlan, execute: null };
     case "SET_VALIDATION":
       return { ...state, validation: action.validation };
+    case "APPLY_EXECUTE_EVENT":
+      return { ...state, execute: applyExecuteEvent(state.execute, action.event) };
     case "NEXT": {
       const target = state.currentStep + 1;
       return canEnter(state, target) ? { ...state, currentStep: target } : state;
@@ -125,6 +220,10 @@ export function useMigrationWizard() {
     (validation: ValidationResult) => dispatch({ type: "SET_VALIDATION", validation }),
     [dispatch],
   );
+  const applyExecuteEvent = useCallback(
+    (event: ProgressEvent) => dispatch({ type: "APPLY_EXECUTE_EVENT", event }),
+    [dispatch],
+  );
 
   return {
     currentStep: state.currentStep,
@@ -133,6 +232,7 @@ export function useMigrationWizard() {
     sourceSchemas: state.sourceSchemas,
     mappingPlan: state.mappingPlan,
     validation: state.validation,
+    execute: state.execute,
     isFirst: state.currentStep === 0,
     isLast: state.currentStep === STEP_COUNT - 1,
     completeCurrent,
@@ -143,5 +243,6 @@ export function useMigrationWizard() {
     setSourceSchemas,
     setMappingPlan,
     setValidation,
+    applyExecuteEvent,
   };
 }

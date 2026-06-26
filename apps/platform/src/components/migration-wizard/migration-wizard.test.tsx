@@ -3,12 +3,29 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ConnectMigrationSourceAction, GetSourceSchemaAction } from "@/lib/migration-types";
 
-import { MigrationWizard } from "./migration-wizard";
+import { canAdvanceStep, MigrationWizard } from "./migration-wizard";
+import type { ExecuteState, ExecuteTable } from "./wizard-context";
 
 // Navigation test: keep the validator green so the map-fields gate passes once the plan is seeded.
 // The real validation logic is covered in migration-mapping-validator.test.ts + map-fields-panel.test.tsx.
 vi.mock("@/lib/migration-mapping-validator", () => ({
   validateMappingPlan: () => ({ errors: [], warnings: [] }),
+}));
+
+// Navigation test: stub the SSE hook so "Run migration" completes the run synchronously, opening the
+// execute-step gate. The real streaming is covered in use-migration-execute.test.ts + execute-panel.test.tsx.
+vi.mock("./use-migration-execute", () => ({
+  useMigrationExecute: (_url: string, onEvent: (event: { type: string; [k: string]: unknown }) => void) => ({
+    run: async () => {
+      onEvent({ type: "run_started", tables: [{ targetTable: "profiles", sourceTable: "members" }] });
+      onEvent({
+        type: "table_done",
+        result: { targetTable: "profiles", sourceTable: "members", read: 1, inserted: 1, skipped: 0, status: "done" },
+      });
+      onEvent({ type: "run_done", result: { tables: [] } });
+    },
+    isRunning: false,
+  }),
 }));
 
 const STEP_LABELS = ["Connect", "Map fields", "Inspect", "Map users", "Execute", "Verify"];
@@ -33,7 +50,14 @@ function renderWizard(
   connectAction: ConnectMigrationSourceAction = stubConnect(),
   schemaAction: GetSourceSchemaAction = stubSchema(),
 ) {
-  return render(<MigrationWizard orgName="Test Camp" connectAction={connectAction} schemaAction={schemaAction} />);
+  return render(
+    <MigrationWizard
+      orgName="Test Camp"
+      connectAction={connectAction}
+      schemaAction={schemaAction}
+      executeUrl="/api/orgs/org-1/migration/execute"
+    />,
+  );
 }
 
 /** Drive the connect step to a successful connection so the wizard can advance. */
@@ -98,19 +122,73 @@ describe("MigrationWizard", () => {
     expect(screen.getByTestId("step-1")).toHaveAttribute("data-active", "true");
   });
 
-  it("keeps Finish clickable on the last step and does not advance past the end", async () => {
+  it("gates the execute step until a run finishes, then runs to Finish without advancing past the end", async () => {
     renderWizard();
     await connectSource();
 
     fireEvent.click(screen.getByRole("button", { name: "Continue" })); // connect → map-fields
     await passMapFields(); // map-fields → inspect
-    for (let i = 0; i < 3; i++) {
-      fireEvent.click(screen.getByRole("button", { name: /Continue|Finish/ })); // inspect → … → verify
-    }
+    fireEvent.click(screen.getByRole("button", { name: "Continue" })); // inspect → map-users
+    fireEvent.click(screen.getByRole("button", { name: "Continue" })); // map-users → execute
+
+    // On the execute step Continue is gated until the run finishes.
+    expect(screen.getByTestId("step-5")).toHaveAttribute("data-active", "true");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Run migration" }));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" })); // execute → verify
 
     const finish = screen.getByRole("button", { name: "Finish" });
     expect(finish).toBeEnabled();
     fireEvent.click(finish);
     expect(screen.getByTestId("step-6")).toHaveAttribute("data-active", "true");
+  });
+});
+
+const et = (status: ExecuteTable["status"]): ExecuteTable => ({
+  targetTable: "profiles",
+  sourceTable: "members",
+  status,
+  read: 0,
+  inserted: 0,
+  skipped: 0,
+});
+const exec = (over: Partial<ExecuteState>): ExecuteState => ({ status: "done", tables: [], ...over });
+
+describe("canAdvanceStep", () => {
+  it("connect needs a connection; map-fields needs clean validation", () => {
+    expect(canAdvanceStep("connect", { connection: null, validation: null, execute: null })).toBe(false);
+    expect(canAdvanceStep("connect", { connection: {}, validation: null, execute: null })).toBe(true);
+    expect(
+      canAdvanceStep("map-fields", {
+        connection: {},
+        validation: { errors: [{ table: "profiles", column: "email", message: "required" }], warnings: [] },
+        execute: null,
+      }),
+    ).toBe(false);
+    expect(
+      canAdvanceStep("map-fields", { connection: {}, validation: { errors: [], warnings: [] }, execute: null }),
+    ).toBe(true);
+  });
+
+  it("execute requires a finished run with every table terminal and no fatal error", () => {
+    const base = { connection: {}, validation: null };
+    expect(canAdvanceStep("execute", { ...base, execute: null })).toBe(false);
+    expect(canAdvanceStep("execute", { ...base, execute: exec({ status: "running", tables: [et("running")] }) })).toBe(
+      false,
+    );
+    // Aborted/partial run — done overall but a table is still pending.
+    expect(canAdvanceStep("execute", { ...base, execute: exec({ tables: [et("done"), et("pending")] }) })).toBe(false);
+    // Fatal run-level error must be retried first.
+    expect(canAdvanceStep("execute", { ...base, execute: exec({ error: "boom" }) })).toBe(false);
+    // A run that processed zero tables (empty plan / empty `only`) is not a migration.
+    expect(canAdvanceStep("execute", { ...base, execute: exec({ tables: [] }) })).toBe(false);
+    // Done with every table terminal (a failed table is re-runnable in-panel) → can advance.
+    expect(canAdvanceStep("execute", { ...base, execute: exec({ tables: [et("done"), et("error")] }) })).toBe(true);
+  });
+
+  it("other steps advance freely", () => {
+    expect(canAdvanceStep("inspect", { connection: null, validation: null, execute: null })).toBe(true);
   });
 });
