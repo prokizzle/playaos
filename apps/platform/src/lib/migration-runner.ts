@@ -37,8 +37,12 @@ export const TARGET_ORDER: readonly TargetTableName[] = [
 export interface RunnerPorts {
   /** All source rows for a table (the adapter paginates). */
   readSource(sourceTable: string): Promise<SourceRow[]>;
-  /** Insert target rows (chunked, conflict-ignore on the PK); returns how many were inserted. */
-  writeRows(targetTable: TargetTableName, rows: TargetRow[]): Promise<number>;
+  /**
+   * Insert target rows (chunked, conflict-ignore on the PK); returns the `id`s of the rows actually
+   * inserted. A conflict-ignored row (its PK already existed) is absent from the result, so the runner
+   * records an id-map entry only for rows it truly wrote.
+   */
+  writeRows(targetTable: TargetTableName, rows: TargetRow[]): Promise<string[]>;
   /** Record source→target id mappings for re-run skip + cross-run FK resolution (PLA-836). */
   recordMappings(mapKey: string, entries: { sourceUuid: string; targetId: string }[]): Promise<void>;
   /** The (sourceUuid → targetId) map already recorded under a key (PLA-836). */
@@ -164,6 +168,18 @@ function buildFanoutRow(f: FanoutMapping, source: SourceRow, parentId: string, o
 /** Map key for a fan-out target: keyed by the *parent member* source id (one fan-out per member). */
 const fanoutKey = (f: FanoutMapping): string => `fanout:${f.targetTable}`;
 
+/** Record id-map entries for the subset of built rows whose target id was actually inserted. */
+async function recordInserted(
+  ports: RunnerPorts,
+  mapKey: string,
+  built: { sourceUuid: string; targetId: string }[],
+  insertedIds: ReadonlySet<string>,
+): Promise<void> {
+  if (insertedIds.size === 0 || built.length === 0) return;
+  const recorded = built.filter((m) => insertedIds.has(m.targetId));
+  if (recorded.length > 0) await ports.recordMappings(mapKey, recorded);
+}
+
 async function runTable(
   mapping: TableMapping,
   orgId: string,
@@ -202,8 +218,22 @@ async function runTable(
     rows.push(outcome.row);
     mappings.push({ sourceUuid: sid, targetId });
   }
-  const inserted = rows.length === 0 ? 0 : await ports.writeRows(mapping.targetTable, rows);
-  if (mappings.length > 0) await ports.recordMappings(mapping.sourceTable, mappings);
+  const insertedIds = rows.length === 0 ? [] : await ports.writeRows(mapping.targetTable, rows);
+  const inserted = insertedIds.length;
+  const insertedSet = new Set(insertedIds);
+  // Record an id-map entry only for rows the DB actually inserted. A conflict-ignored row (its target
+  // PK already existed and wasn't ours) must NOT get a mapping — otherwise a re-run would treat that
+  // source row as already-imported and skip it forever, silently dropping it.
+  await recordInserted(ports, mapping.sourceTable, mappings, insertedSet);
+
+  // memberLookup was seeded with every source member before the insert (so self-referential FKs
+  // resolve in any order). Drop the members whose profile row was conflict-ignored this run: their
+  // target id is a pre-existing profile we did NOT create, so a child must not resolve a member FK to
+  // it (which could attach imported rows to a profile in another org). The member's prior-run mapping,
+  // if any, lives in the id-map and is re-seeded on the next run.
+  if (isMemberSource) {
+    for (const m of mappings) if (!insertedSet.has(m.targetId)) memberLookup.delete(m.sourceUuid);
+  }
 
   // ── Fan-outs ──
   // Generated for *every* source row (not just newly-inserted main rows) with their own idempotency
@@ -223,8 +253,11 @@ async function runTable(
       fRows.push(row);
       fMappings.push({ sourceUuid: sid, targetId: str(row.id) });
     }
-    if (fRows.length > 0) await ports.writeRows(f.targetTable, fRows);
-    if (fMappings.length > 0) await ports.recordMappings(fanoutKey(f), fMappings);
+    const fInsertedIds = fRows.length === 0 ? [] : await ports.writeRows(f.targetTable, fRows);
+    // Same rule as the main rows: only record fan-out rows that were actually inserted, so a
+    // conflict-dropped fan-out is re-attempted (and re-dropped) on a re-run rather than wrongly
+    // recorded as done.
+    await recordInserted(ports, fanoutKey(f), fMappings, new Set(fInsertedIds));
   }
 
   return {

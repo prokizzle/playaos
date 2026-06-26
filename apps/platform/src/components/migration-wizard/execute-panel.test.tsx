@@ -113,6 +113,22 @@ describe("ExecutePanel", () => {
     expect(runSpy).toHaveBeenCalledWith({ sessionHandle: "h", plan: PLAN, only: ["payments"] });
   });
 
+  it("flags rows where the DB skipped pre-existing records on conflict", async () => {
+    renderPanel({
+      withState: true,
+      events: [
+        { type: "run_started", tables: [{ targetTable: "profiles", sourceTable: "members" }] },
+        // 5 read, 0 pre-skipped, 3 inserted → 2 conflict-dropped (already existed).
+        {
+          type: "table_done",
+          result: { targetTable: "profiles", sourceTable: "members", read: 5, inserted: 3, skipped: 0, status: "done" },
+        },
+        { type: "run_done", result: { tables: [] } },
+      ],
+    });
+    expect(await screen.findByTestId("execute-conflicts-profiles")).toHaveTextContent("2 already existed");
+  });
+
   it("shows a success summary when every table imported", async () => {
     renderPanel({
       withState: true,

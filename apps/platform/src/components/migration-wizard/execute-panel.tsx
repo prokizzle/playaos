@@ -75,24 +75,37 @@ export function ExecutePanel({ executeUrl }: ExecutePanelProps) {
               </tr>
             </thead>
             <tbody>
-              {tables.map((t) => (
-                <tr key={t.targetTable} data-testid={`execute-row-${t.targetTable}`}>
-                  <td className="font-mono text-xs">
-                    {t.sourceTable} → {t.targetTable}
-                  </td>
-                  <td>
-                    <span className={`badge badge-sm ${STATUS_BADGE[t.status].className}`}>
-                      {STATUS_BADGE[t.status].label}
-                    </span>
-                    {t.status === "error" && t.error ? (
-                      <span className="mt-1 block text-error text-xs">{t.error}</span>
-                    ) : null}
-                  </td>
-                  <td className="text-right tabular-nums">{t.status === "done" ? num(t.read) : "—"}</td>
-                  <td className="text-right tabular-nums">{t.status === "done" ? num(t.inserted) : "—"}</td>
-                  <td className="text-right tabular-nums">{t.status === "done" ? num(t.skipped) : "—"}</td>
-                </tr>
-              ))}
+              {tables.map((t) => {
+                // Rows we tried to insert but the DB skipped on a PK conflict (target already existed
+                // and isn't ours) — surfaced so a partial import isn't mistaken for a clean one.
+                const conflicts = Math.max(0, t.read - t.skipped - t.inserted);
+                return (
+                  <tr key={t.targetTable} data-testid={`execute-row-${t.targetTable}`}>
+                    <td className="font-mono text-xs">
+                      {t.sourceTable} → {t.targetTable}
+                      {t.status === "done" && conflicts > 0 ? (
+                        <span
+                          className="mt-1 block text-warning text-xs"
+                          data-testid={`execute-conflicts-${t.targetTable}`}
+                        >
+                          {num(conflicts)} already existed (not overwritten)
+                        </span>
+                      ) : null}
+                    </td>
+                    <td>
+                      <span className={`badge badge-sm ${STATUS_BADGE[t.status].className}`}>
+                        {STATUS_BADGE[t.status].label}
+                      </span>
+                      {t.status === "error" && t.error ? (
+                        <span className="mt-1 block text-error text-xs">{t.error}</span>
+                      ) : null}
+                    </td>
+                    <td className="text-right tabular-nums">{t.status === "done" ? num(t.read) : "—"}</td>
+                    <td className="text-right tabular-nums">{t.status === "done" ? num(t.inserted) : "—"}</td>
+                    <td className="text-right tabular-nums">{t.status === "done" ? num(t.skipped) : "—"}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

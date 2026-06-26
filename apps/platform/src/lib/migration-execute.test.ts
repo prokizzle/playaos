@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// A single fake transaction whose insert chain echoes the inserted-row count, shared by the
+// A single fake transaction whose insert chain echoes the inserted rows' ids, shared by the
 // dbAdmin mock so assertions can inspect the calls.
 const txInsert = vi.fn();
-const txState: { lastChunk: unknown[] } = { lastChunk: [] };
-const returning = vi.fn(async () => txState.lastChunk.map(() => ({})));
+const txState: { lastChunk: { id?: unknown }[] } = { lastChunk: [] };
+const returning = vi.fn(async () => txState.lastChunk.map((r) => ({ id: r.id })));
 const onConflictDoNothing = vi.fn(() => ({ returning }));
-const values = vi.fn((chunk: unknown[]) => {
+const values = vi.fn((chunk: { id?: unknown }[]) => {
   txState.lastChunk = chunk;
   return { onConflictDoNothing };
 });
@@ -34,6 +34,10 @@ vi.mock("./migration-id-map", () => ({
   recordMappings: vi.fn().mockResolvedValue(undefined),
   loadLookup: vi.fn().mockResolvedValue(new Map([["src", "tgt"]])),
 }));
+
+// The fake @playa-os/db tables aren't real Drizzle tables, so stub getTableColumns to hand back an
+// `id` column object the insert chain can project (the fake `returning` ignores the projection).
+vi.mock("drizzle-orm", () => ({ getTableColumns: (t: unknown) => ({ id: t }) }));
 
 import { dbAdmin } from "@playa-os/db";
 
@@ -140,32 +144,33 @@ describe("readSource", () => {
 describe("writeRows", () => {
   it("no-ops on an empty batch without opening a transaction", async () => {
     const ports = createRunnerPorts(CONFIG);
-    const count = await ports.writeRows("profiles", []);
-    expect(count).toBe(0);
+    const ids = await ports.writeRows("profiles", []);
+    expect(ids).toEqual([]);
     expect(dbAdmin.transaction).not.toHaveBeenCalled();
   });
 
-  it("chunks large batches and returns the total inserted count", async () => {
+  it("chunks large batches and returns every inserted id", async () => {
     const ports = createRunnerPorts(CONFIG);
     const rows = Array.from({ length: 600 }, (_, i) => ({ id: String(i) }));
 
-    const inserted = await ports.writeRows("profiles", rows);
+    const ids = await ports.writeRows("profiles", rows);
 
-    expect(inserted).toBe(600);
+    expect(ids).toHaveLength(600);
+    expect(ids[0]).toBe("0");
     // 600 rows / 500 chunk size → two inserts.
     expect(txInsert).toHaveBeenCalledTimes(2);
     expect(txInsert).toHaveBeenCalledWith({ __table: "profiles" });
     expect(onConflictDoNothing).toHaveBeenCalledTimes(2);
   });
 
-  it("returns the true inserted count when conflict-ignore drops some rows", async () => {
+  it("returns only the inserted ids when conflict-ignore drops some rows", async () => {
     // The DB inserted only 2 of the 3 submitted rows (one PK conflict was ignored).
-    returning.mockResolvedValueOnce([{}, {}]);
+    returning.mockResolvedValueOnce([{ id: "1" }, { id: "3" }]);
     const ports = createRunnerPorts(CONFIG);
 
-    const inserted = await ports.writeRows("profiles", [{ id: "1" }, { id: "2" }, { id: "3" }]);
+    const ids = await ports.writeRows("profiles", [{ id: "1" }, { id: "2" }, { id: "3" }]);
 
-    expect(inserted).toBe(2);
+    expect(ids).toEqual(["1", "3"]);
   });
 });
 

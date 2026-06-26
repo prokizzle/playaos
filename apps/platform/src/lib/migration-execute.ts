@@ -20,7 +20,7 @@ import {
   shelters,
   type Tx,
 } from "@playa-os/db";
-import { sql } from "drizzle-orm";
+import { getTableColumns } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
 import { loadLookup as loadIdMap, recordMappings as recordIdMap } from "./migration-id-map";
@@ -143,30 +143,31 @@ async function readSourceRows(
 }
 
 /** Insert target rows with conflict-ignore on the PK, chunked, inside one transaction. */
-async function writeTargetRows(targetTable: TargetTableName, rows: TargetRow[]): Promise<number> {
-  if (rows.length === 0) return 0;
+async function writeTargetRows(targetTable: TargetTableName, rows: TargetRow[]): Promise<string[]> {
+  if (rows.length === 0) return [];
   const table = TARGET_TABLES[targetTable];
-  let inserted = 0;
+  const insertedIds: string[] = [];
   await dbAdmin.transaction(async (tx) => {
     for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
-      inserted += await insertChunk(tx, table, rows.slice(i, i + WRITE_CHUNK));
+      insertedIds.push(...(await insertChunk(tx, table, rows.slice(i, i + WRITE_CHUNK))));
     }
   });
-  return inserted;
+  return insertedIds;
 }
 
 /**
- * Insert one chunk and return how many rows were actually written. Rows are built dynamically from
+ * Insert one chunk and return the `id`s of the rows actually written. Rows are built dynamically from
  * the operator's mapping plan, so they can't be statically typed against each target table — the
  * single cast here is the only place that dynamism crosses into Drizzle. `onConflictDoNothing`
- * returns only the inserted rows; we project a single constant column so the count comes back without
- * pulling every column of every inserted row over the wire.
+ * returns only the inserted rows; projecting just `id` keeps the result small (no full rows over the
+ * wire) while letting the runner record an id-map entry for exactly the rows it wrote.
  */
-async function insertChunk(tx: Tx, table: PgTable, chunk: TargetRow[]): Promise<number> {
+async function insertChunk(tx: Tx, table: PgTable, chunk: TargetRow[]): Promise<string[]> {
+  const idColumn = getTableColumns(table).id;
   const inserted = await tx
     .insert(table)
     .values(chunk as unknown as (typeof table.$inferInsert)[])
     .onConflictDoNothing()
-    .returning({ inserted: sql<number>`1` });
-  return inserted.length;
+    .returning({ id: idColumn });
+  return inserted.map((r) => String(r.id));
 }
