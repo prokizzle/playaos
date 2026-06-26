@@ -2,6 +2,7 @@ import { Hono } from "hono";
 
 import { publicRateLimit } from "../../middleware/public-rate-limit";
 import { publicPackingList } from "./packing-list";
+import { publicPlaya } from "./playa";
 
 /**
  * Anonymous public API surface (/api/public/*) for the gift layer (PLA-843).
@@ -24,3 +25,6 @@ publicRouter.get("/health", (c) => c.json({ ok: true, service: "public" }));
 
 // Canonical Burning Man packing list (PLA-850).
 publicRouter.route("/packing-list", publicPackingList);
+
+// Burning Man events + art (PLA-846 / PLA-847).
+publicRouter.route("/playa", publicPlaya);
