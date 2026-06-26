@@ -133,7 +133,7 @@ describe("readSource", () => {
   it("rethrows the abort error as-is rather than masking it as a connectivity failure", async () => {
     const controller = new AbortController();
     controller.abort();
-    const abortError = new Error("The operation was aborted");
+    const abortError = new DOMException("aborted", "AbortError");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abortError));
 
     const ports = createRunnerPorts(CONFIG, controller.signal);

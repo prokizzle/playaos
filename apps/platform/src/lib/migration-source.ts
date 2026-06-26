@@ -1,7 +1,8 @@
 /**
- * Pure helpers for the migration source-connection step. These live outside the
- * `"use server"` connect-action module because a server-action file may only export
- * async functions — sync exports there fail the Turbopack production build.
+ * Helpers for talking to a migration source's PostgREST API — schema/count parsing plus the shared
+ * SSRF-safe transport ({@link migrationSourceFetch}). These live outside the `"use server"`
+ * connect-action module because a server-action file may only export async functions — sync exports
+ * there fail the Turbopack production build.
  */
 
 import type { SourceColumn, SourceTableSchema } from "./migration-types";
@@ -102,4 +103,61 @@ export function parseContentRangeCount(header: string | null): number | null {
   if (total === "" || total === "*") return null;
   const n = Number(total);
   return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/**
+ * Result of a source-transport call: either the validated {@link Response}, or a `reason` for the
+ * three failures every PostgREST call must guard against. Callers map the reason to their own message
+ * and decide how to read the response (status acceptance + body parsing differ per call site).
+ */
+export type SourceFetch =
+  | { ok: true; response: Response }
+  | { ok: false; reason: "unreachable" | "redirected" | "unauthorized" };
+
+interface SourceFetchInit {
+  method?: string;
+  /** Extra request headers (auth headers are always added by this helper). */
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+/**
+ * The single SSRF-safe transport for every migration source request. Builds `${baseUrl}/rest/v1/${path}`
+ * with the service-role auth headers and:
+ *   - never follows redirects (`redirect: "manual"`), and rejects a 3xx / opaque redirect — a 3xx could
+ *     escape the `*.supabase.co` allowlist to an internal host;
+ *   - reports a rejected key (401/403) distinctly so callers can surface an auth-specific message.
+ * A genuine network failure becomes `unreachable`; an abort is rethrown as-is so it propagates cleanly.
+ * The caller interprets the returned response's status + body (200 vs 206 vs 404 vary per endpoint).
+ */
+export async function migrationSourceFetch(
+  baseUrl: string,
+  serviceRoleKey: string,
+  path: string,
+  init: SourceFetchInit = {},
+): Promise<SourceFetch> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/rest/v1/${path}`, {
+      method: init.method ?? "GET",
+      redirect: "manual",
+      signal: init.signal,
+      // Caller headers first, then auth — so a caller can never override the service-role credentials.
+      headers: { ...init.headers, apikey: serviceRoleKey, authorization: `Bearer ${serviceRoleKey}` },
+    });
+  } catch (err) {
+    // Re-throw a genuine abort (client disconnect) as-is so it propagates cleanly; anything else —
+    // including a network error that races a disconnect — is reported as a connectivity failure.
+    // Check the error type, not signal.aborted, so a coincident network error isn't mistaken for an abort.
+    if (err instanceof Error && err.name === "AbortError") throw err;
+    return { ok: false, reason: "unreachable" };
+  }
+
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    return { ok: false, reason: "redirected" };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return { ok: false, reason: "unauthorized" };
+  }
+  return { ok: true, response };
 }

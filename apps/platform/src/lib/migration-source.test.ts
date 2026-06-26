@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { extractSourceSchema, extractTableNames, parseTableColumns } from "./migration-source";
+import { extractSourceSchema, extractTableNames, migrationSourceFetch, parseTableColumns } from "./migration-source";
 
 const SPEC = {
   definitions: {
@@ -63,5 +63,85 @@ describe("extractSourceSchema", () => {
   });
   it("returns [] for a spec with no definitions", () => {
     expect(extractSourceSchema(null)).toEqual([]);
+  });
+});
+
+function resp(init: { status?: number; type?: string }): Response {
+  const status = init.status ?? 200;
+  return { status, ok: status >= 200 && status < 300, type: init.type ?? "default" } as unknown as Response;
+}
+
+describe("migrationSourceFetch", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("builds the rest/v1 URL, adds auth headers + manual redirect, and returns the response on success", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(resp({ status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await migrationSourceFetch("https://abcd.supabase.co", "svc", "members?select=*", {
+      method: "HEAD",
+      headers: { prefer: "count=exact" },
+    });
+
+    expect(result).toMatchObject({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://abcd.supabase.co/rest/v1/members?select=*");
+    expect(init.method).toBe("HEAD");
+    expect(init.redirect).toBe("manual");
+    expect(init.headers).toMatchObject({
+      apikey: "svc",
+      authorization: "Bearer svc",
+      prefer: "count=exact",
+    });
+  });
+
+  it("does not let a caller override the service-role auth headers", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(resp({ status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await migrationSourceFetch("https://x.supabase.co", "real-key", "", {
+      headers: { apikey: "attacker", authorization: "Bearer attacker" },
+    });
+
+    const headers = fetchMock.mock.calls[0][1].headers;
+    expect(headers.apikey).toBe("real-key");
+    expect(headers.authorization).toBe("Bearer real-key");
+  });
+
+  it("reports a redirect (opaqueredirect or 3xx) without following it", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(resp({ status: 0, type: "opaqueredirect" })));
+    expect(await migrationSourceFetch("https://x.supabase.co", "k", "")).toEqual({ ok: false, reason: "redirected" });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(resp({ status: 307 })));
+    expect(await migrationSourceFetch("https://x.supabase.co", "k", "")).toEqual({ ok: false, reason: "redirected" });
+  });
+
+  it("reports a rejected key on 401/403", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(resp({ status: 401 })));
+    expect(await migrationSourceFetch("https://x.supabase.co", "k", "")).toEqual({ ok: false, reason: "unauthorized" });
+  });
+
+  it("reports unreachable on a network error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("ECONNREFUSED")));
+    expect(await migrationSourceFetch("https://x.supabase.co", "k", "")).toEqual({ ok: false, reason: "unreachable" });
+  });
+
+  it("rethrows an AbortError as-is instead of masking it as unreachable", async () => {
+    const abortError = new DOMException("aborted", "AbortError");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abortError));
+
+    await expect(migrationSourceFetch("https://x.supabase.co", "k", "")).rejects.toBe(abortError);
+  });
+
+  it("reports a network error as unreachable even when the signal is aborted (no abort/network race)", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    // A real network failure (TypeError) coincident with an aborted signal must not be rethrown.
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+
+    expect(await migrationSourceFetch("https://x.supabase.co", "k", "", { signal: controller.signal })).toEqual({
+      ok: false,
+      reason: "unreachable",
+    });
   });
 });
