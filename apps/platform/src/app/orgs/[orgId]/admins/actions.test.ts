@@ -11,6 +11,7 @@ const {
   dbMock,
   dbCalls,
   dbSets,
+  activateAdminInvitesForSupabaseUser,
 } = vi.hoisted(() => {
   const txState: { existing: Record<string, unknown> | undefined; updates: unknown[]; inserts: unknown[] } = {
     existing: undefined,
@@ -47,6 +48,7 @@ const {
     changeAdminRole: vi.fn(),
     removeAdmin: vi.fn(),
     inviteAuthAppUser: vi.fn(),
+    activateAdminInvitesForSupabaseUser: vi.fn(),
     txState,
     tx,
     dbMock,
@@ -61,6 +63,7 @@ vi.mock("./data", () => ({ changeAdminRole, removeAdmin }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@playa-os/db", () => ({
   db: dbMock,
+  activateAdminInvitesForSupabaseUser,
   profiles: { id: "id", email: "email", orgId: "orgId", status: "status", supabaseUserId: "supabaseUserId" },
   runWithCapGate: async (_org: string, _limits: unknown, cb: (t: typeof tx) => Promise<void>) => cb(tx),
   // Mirror @playa-os/db: only approved/active consume a cap (and count as a live membership).
@@ -78,6 +81,7 @@ beforeEach(() => {
   requirePlatformUser.mockResolvedValue({ id: "caller-supa", email: "sa@test.com", firstName: "S", lastName: "A" });
   requireOrgAccess.mockResolvedValue({ id: ORG });
   inviteAuthAppUser.mockResolvedValue({ userId: "supa-new", existed: false });
+  activateAdminInvitesForSupabaseUser.mockResolvedValue([]);
   txState.existing = undefined;
   txState.updates = [];
   txState.inserts = [];
@@ -125,10 +129,17 @@ describe("inviteAdminAction", () => {
     inviteAuthAppUser.mockResolvedValue({ userId: "supa-existing", existed: true });
     const result = await inviteAdminAction(ORG, INVITE);
     expect(result).toEqual({ success: true });
-    // Existing account is only linked + magic-linked, so accept-invite never fires;
-    // activate here or the profile is stuck in invite_sent forever.
     expect(dbSets).toHaveLength(1);
-    expect(dbSets[0]).toEqual({ supabaseUserId: "supa-existing", status: "active" });
+    expect(dbSets[0]).toEqual({ supabaseUserId: "supa-existing" });
+    expect(activateAdminInvitesForSupabaseUser).toHaveBeenCalledWith({ supabaseUserId: "supa-existing", orgId: ORG });
+  });
+
+  it("rolls back the profile when existing-user activation fails", async () => {
+    inviteAuthAppUser.mockResolvedValue({ userId: "supa-existing", existed: true });
+    activateAdminInvitesForSupabaseUser.mockRejectedValue(new Error("Your Free plan allows 5 admin users"));
+    const result = await inviteAdminAction(ORG, INVITE);
+    expect(result).toEqual({ success: false, error: "Your Free plan allows 5 admin users" });
+    expect(dbCalls).toContain("delete");
   });
 
   it("restores (never deletes) a reused profile when Supabase provisioning fails", async () => {

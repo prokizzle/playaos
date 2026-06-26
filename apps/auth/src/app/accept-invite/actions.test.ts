@@ -2,42 +2,25 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getSupabaseUser, resolveNeutralLoginRedirect, whereFn, setArg, eqMock, inArrayMock } = vi.hoisted(() => ({
+const { getSupabaseUser, resolveNeutralLoginRedirect, activateAdminInvitesForSupabaseUser } = vi.hoisted(() => ({
   getSupabaseUser: vi.fn(),
   resolveNeutralLoginRedirect: vi.fn(),
-  whereFn: vi.fn(),
-  setArg: { value: undefined as unknown },
-  eqMock: vi.fn((col: unknown, val: unknown) => ({ eq: [col, val] })),
-  inArrayMock: vi.fn((col: unknown, vals: unknown) => ({ inArray: [col, vals] })),
+  activateAdminInvitesForSupabaseUser: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseUser }));
 vi.mock("../login/actions", () => ({ resolveNeutralLoginRedirect }));
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
-vi.mock("drizzle-orm", () => ({
-  and: (...a: unknown[]) => ({ and: a }),
-  eq: eqMock,
-  inArray: inArrayMock,
-}));
 vi.mock("@playa-os/db", () => ({
-  db: {
-    update: () => ({
-      set: (v: unknown) => {
-        setArg.value = v;
-        return { where: whereFn };
-      },
-    }),
-  },
-  profiles: { status: "STATUS", role: "ROLE", supabaseUserId: "SUPA" },
+  activateAdminInvitesForSupabaseUser,
 }));
 
 const { completeInviteAcceptance } = await import("./actions");
 
 beforeEach(() => {
   vi.clearAllMocks();
-  setArg.value = undefined;
   resolveNeutralLoginRedirect.mockResolvedValue({ ok: true, redirectTo: "/dest" });
-  whereFn.mockResolvedValue(undefined);
+  activateAdminInvitesForSupabaseUser.mockResolvedValue([]);
 });
 
 describe("completeInviteAcceptance", () => {
@@ -45,24 +28,21 @@ describe("completeInviteAcceptance", () => {
     getSupabaseUser.mockResolvedValue(null);
     const result = await completeInviteAcceptance();
     expect(result).toEqual({ ok: false, error: "not_signed_in" });
-    expect(whereFn).not.toHaveBeenCalled();
+    expect(activateAdminInvitesForSupabaseUser).not.toHaveBeenCalled();
   });
 
-  it("activates only invite_sent admin/super_admin rows, then resolves the redirect", async () => {
+  it("activates admin invites through the shared helper, then resolves the redirect", async () => {
     getSupabaseUser.mockResolvedValue({ id: "supa-1" });
     const result = await completeInviteAcceptance();
-    expect(setArg.value).toEqual({ status: "active" });
-    expect(eqMock).toHaveBeenCalledWith("SUPA", "supa-1");
-    expect(eqMock).toHaveBeenCalledWith("STATUS", "invite_sent");
-    expect(inArrayMock).toHaveBeenCalledWith("ROLE", ["admin", "super_admin"]);
-    expect(whereFn).toHaveBeenCalled();
+    expect(activateAdminInvitesForSupabaseUser).toHaveBeenCalledWith({ supabaseUserId: "supa-1" });
     expect(result).toEqual({ ok: true, redirectTo: "/dest" });
   });
 
-  it("still resolves the redirect when the activation update throws (best-effort)", async () => {
+  it("still resolves the redirect when the shared activation gate rejects", async () => {
     getSupabaseUser.mockResolvedValue({ id: "supa-1" });
-    whereFn.mockRejectedValue(new Error("db down"));
+    activateAdminInvitesForSupabaseUser.mockRejectedValue(new Error("plan limit"));
     const result = await completeInviteAcceptance();
     expect(result).toEqual({ ok: true, redirectTo: "/dest" });
+    expect(resolveNeutralLoginRedirect).toHaveBeenCalled();
   });
 });

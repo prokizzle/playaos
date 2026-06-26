@@ -1,3 +1,4 @@
+export * from "./admin-invites";
 export * from "./api-keys";
 export type { DbSchema } from "./client";
 export { db, dbAdmin, dbRls } from "./client";
