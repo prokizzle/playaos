@@ -13,6 +13,10 @@
     "./shifts": {
       "types": "./src/shifts.ts",
       "default": "./dist/shifts.js"
+    },
+    "./playa": {
+      "types": "./src/playa.ts",
+      "default": "./dist/playa.js"
     }
   },
   "scripts": {
