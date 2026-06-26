@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 
 import { publicRateLimit } from "../../middleware/public-rate-limit";
+import { publicPackingList } from "./packing-list";
 
 /**
  * Anonymous public API surface (/api/public/*) for the gift layer (PLA-843).
@@ -20,3 +21,6 @@ publicRouter.use("*", publicRateLimit());
 
 // Liveness probe for the public surface — confirms the anonymous path is wired.
 publicRouter.get("/health", (c) => c.json({ ok: true, service: "public" }));
+
+// Canonical Burning Man packing list (PLA-850).
+publicRouter.route("/packing-list", publicPackingList);
