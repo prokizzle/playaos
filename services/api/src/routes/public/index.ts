@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 
 import { publicRateLimit } from "../../middleware/public-rate-limit";
+import { publicDirectory } from "./directory";
 import { publicPackingList } from "./packing-list";
 import { publicPlaya } from "./playa";
 
@@ -28,3 +29,6 @@ publicRouter.route("/packing-list", publicPackingList);
 
 // Burning Man events + art (PLA-846 / PLA-847).
 publicRouter.route("/playa", publicPlaya);
+
+// Public camp directory (PLA-853).
+publicRouter.route("/directory", publicDirectory);
