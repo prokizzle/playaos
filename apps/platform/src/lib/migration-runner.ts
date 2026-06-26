@@ -52,10 +52,37 @@ export interface TableResult {
   inserted: number;
   /** Already-imported (idempotent re-run) or dropped by a `skip_row` FK policy. */
   skipped: number;
+  /** `done` when the table finished; `error` when it threw (counts are zeroed). */
+  status: "done" | "error";
+  /** Sample failure message when {@link TableResult.status} is `error`. */
+  error?: string;
 }
 
 export interface RunResult {
   tables: TableResult[];
+}
+
+/**
+ * Progress emitted as the run walks the plan, so the execute step can render per-table
+ * pending→running→done/error live (PLA-838 / 207c). `run_failed` is not emitted by the runner
+ * itself — it is part of the wire protocol the SSE route sends when the whole run throws before
+ * (or independently of) any single table — so a client switch over the union stays exhaustive.
+ */
+export type ProgressEvent =
+  | { type: "run_started"; tables: { targetTable: TargetTableName; sourceTable: string }[] }
+  | { type: "table_started"; targetTable: TargetTableName; sourceTable: string }
+  | { type: "table_done"; result: TableResult }
+  | { type: "table_error"; targetTable: TargetTableName; sourceTable: string; error: string }
+  | { type: "run_done"; result: RunResult }
+  | { type: "run_failed"; error: string };
+
+export interface RunMigrationOptions {
+  /** Called as the run progresses; the execute step streams these to the client. */
+  onProgress?: (event: ProgressEvent) => void;
+  /** Run only these target tables (others skipped) — powers "re-run failed tables". */
+  only?: ReadonlySet<TargetTableName>;
+  /** Aborts the run between tables when the client disconnects. */
+  signal?: AbortSignal;
 }
 
 const str = (v: unknown): string => (v == null ? "" : String(v));
@@ -206,13 +233,22 @@ async function runTable(
     read: sourceRows.length,
     inserted,
     skipped,
+    status: "done",
   };
 }
 
-export async function runMigration(plan: MappingPlan, orgId: string, ports: RunnerPorts): Promise<RunResult> {
+export async function runMigration(
+  plan: MappingPlan,
+  orgId: string,
+  ports: RunnerPorts,
+  options: RunMigrationOptions = {},
+): Promise<RunResult> {
+  const { onProgress, only, signal } = options;
+  const emit = (event: ProgressEvent): void => onProgress?.(event);
+
   const memberSource = plan.tables.find((t) => t.targetTable === "profiles")?.sourceTable;
   const ordered = plan.tables
-    .filter((t) => t.enabled)
+    .filter((t) => t.enabled && (!only || only.has(t.targetTable)))
     .sort((a, b) => TARGET_ORDER.indexOf(a.targetTable) - TARGET_ORDER.indexOf(b.targetTable));
 
   // Seed the member→profile lookup from the id-map first, so children resolve member FKs even when
@@ -220,9 +256,41 @@ export async function runMigration(plan: MappingPlan, orgId: string, ports: Runn
   const memberLookup = new Map<string, string>();
   if (memberSource) for (const [k, v] of await ports.loadLookup(memberSource)) memberLookup.set(k, v);
 
+  emit({
+    type: "run_started",
+    tables: ordered.map((t) => ({ targetTable: t.targetTable, sourceTable: t.sourceTable })),
+  });
+
   const tables: TableResult[] = [];
   for (const mapping of ordered) {
-    tables.push(await runTable(mapping, orgId, ports, memberLookup, mapping.sourceTable === memberSource));
+    // The client disconnected — stop before doing more source reads / writes. Already-written rows
+    // are mapped in the id-map, so a re-run resumes idempotently from where this left off.
+    if (signal?.aborted) break;
+    emit({ type: "table_started", targetTable: mapping.targetTable, sourceTable: mapping.sourceTable });
+    try {
+      const result = await runTable(mapping, orgId, ports, memberLookup, mapping.sourceTable === memberSource);
+      tables.push(result);
+      emit({ type: "table_done", result });
+    } catch (err) {
+      // One table's failure (e.g. an FK `fail` policy, or a source/target IO error) must not abort
+      // the whole run: record it as an error result and continue so the operator can re-run just the
+      // failed tables afterwards.
+      const error = err instanceof Error ? err.message : "Unknown error";
+      const result: TableResult = {
+        targetTable: mapping.targetTable,
+        sourceTable: mapping.sourceTable,
+        read: 0,
+        inserted: 0,
+        skipped: 0,
+        status: "error",
+        error,
+      };
+      tables.push(result);
+      emit({ type: "table_error", targetTable: mapping.targetTable, sourceTable: mapping.sourceTable, error });
+    }
   }
-  return { tables };
+
+  const result: RunResult = { tables };
+  emit({ type: "run_done", result });
+  return result;
 }
