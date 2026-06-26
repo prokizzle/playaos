@@ -33,6 +33,38 @@ export const authUsers = authSchema.table("users", {
   id: uuid().primaryKey().notNull(),
 });
 
+// PLA-841: platform identity, mirroring auth.users 1:1 (id = auth.users.id).
+// The DB enforces `id references auth.users(id) on delete cascade` (see the
+// migration); that cross-schema FK is intentionally not modeled here, matching
+// how the codebase keeps auth.users out of the Drizzle relation graph. Distinct
+// from `profiles` (per-org membership/roles); a gift-layer user has a
+// global_accounts row and zero profiles.
+export const globalAccounts = pgTable(
+  "global_accounts",
+  {
+    id: uuid().primaryKey().notNull(),
+    email: citext("email").notNull(),
+    firstName: text("first_name"),
+    lastName: text("last_name"),
+    status: text().default("active").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("global_accounts_email_key").on(table.email),
+    pgPolicy("global_accounts_select_self", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(id = current_supabase_user_id())`,
+    }),
+    check(
+      "global_accounts_status_check",
+      sql`status = ANY (ARRAY['active'::text, 'inactive'::text, 'suspended'::text])`,
+    ),
+  ],
+);
+
 export const appRole = pgEnum("app_role", ["applicant", "member", "admin", "super_admin"]);
 export const bikeOwnership = pgEnum("bike_ownership", ["camp_owned", "member_stored"]);
 export const budgetCategory = pgEnum("budget_category", [
