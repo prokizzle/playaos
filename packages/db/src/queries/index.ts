@@ -12,6 +12,7 @@ export * from "./org";
 export * from "./payments";
 export * from "./profiles";
 export * from "./public-directory";
+export * from "./public-marketplace";
 export * from "./referrals";
 export * from "./shelters";
 export * from "./shifts";
