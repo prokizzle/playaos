@@ -2,19 +2,37 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { registerResources } from "./resources/index.js";
 import { registerTools } from "./tools/index.js";
+import { registerPublicTools } from "./tools/public.js";
 import { createRequire } from "node:module";
+
+// Re-exported so a transport host (e.g. mcp-handler in services/api) can register
+// the anonymous public tools onto its own McpServer (PLA-848 / M2).
+export { registerPublicTools } from "./tools/public.js";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json") as { version: string };
 
-export function createServer(): McpServer {
+export interface CreateServerOptions {
+  /**
+   * Anonymous public mode: register ONLY the no-auth public gift-layer tools
+   * (events, art, packing list, camp directory) and none of the per-org private
+   * tools/resources. Used by the hosted public MCP at /api/mcp (PLA-848 / M2).
+   */
+  publicOnly?: boolean;
+}
+
+export function createServer(options: CreateServerOptions = {}): McpServer {
   const server = new McpServer({
-    name: "playaos",
+    name: options.publicOnly ? "playaos-public" : "playaos",
     version: pkg.version,
   });
 
-  registerTools(server);
-  registerResources(server);
+  if (options.publicOnly) {
+    registerPublicTools(server);
+  } else {
+    registerTools(server);
+    registerResources(server);
+  }
 
   return server;
 }
