@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -26,6 +26,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { citext } from "./citext";
+import { tsvector } from "./tsvector";
 
 export const authSchema = pgSchema("auth");
 
@@ -64,6 +65,159 @@ export const globalAccounts = pgTable(
       "global_accounts_status_check",
       sql`status = ANY (ARRAY['active'::text, 'inactive'::text, 'suspended'::text])`,
     ),
+  ],
+);
+
+// M4 public marketplace (ported from camp-list). Owner = a global_accounts row
+// (gift-layer identity). FTS via a generated tsvector column. See ADR-044.
+export const listings = pgTable(
+  "listings",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
+    category: text().notNull(),
+    subcategory: text(),
+    title: text().notNull(),
+    body: text().notNull(),
+    price: integer(),
+    location: text(),
+    replyEmail: citext("reply_email").notNull(),
+    status: text().default("active").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    searchVector: tsvector("search_vector").generatedAlwaysAs(
+      (): SQL =>
+        sql`setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(body, '')), 'B')`,
+    ),
+  },
+  (table) => [
+    index("idx_listings_search").using("gin", table.searchVector),
+    index("idx_listings_active_created").on(table.createdAt.desc()).where(sql`status = 'active'`),
+    pgPolicy("listings_select_active", { as: "permissive", for: "select", using: sql`status = 'active'` }),
+    pgPolicy("listings_select_own", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("listings_insert_own", {
+      as: "permissive",
+      for: "insert",
+      to: ["authenticated"],
+      withCheck: sql`user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("listings_update_own", {
+      as: "permissive",
+      for: "update",
+      to: ["authenticated"],
+      using: sql`user_id = current_supabase_user_id()`,
+      withCheck: sql`user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("listings_delete_own", {
+      as: "permissive",
+      for: "delete",
+      to: ["authenticated"],
+      using: sql`user_id = current_supabase_user_id()`,
+    }),
+    check("listings_title_check", sql`char_length(title) <= 100`),
+    check("listings_body_check", sql`char_length(body) <= 5000`),
+    check(
+      "listings_category_check",
+      sql`category = ANY (ARRAY['for_sale','free','wanted','services','gigs','housing','lost_found','rides','community','missed_connections']::text[])`,
+    ),
+    check("listings_status_check", sql`status = ANY (ARRAY['active','removed']::text[])`),
+  ],
+);
+
+export const listingImages = pgTable(
+  "listing_images",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => listings.id, { onDelete: "cascade" }),
+    storagePath: text("storage_path").notNull(),
+    position: integer().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_listing_images_listing").on(table.listingId),
+    pgPolicy("listing_images_select", {
+      as: "permissive",
+      for: "select",
+      using: sql`EXISTS (SELECT 1 FROM public.listings l WHERE l.id = listing_id AND l.status = 'active')`,
+    }),
+    pgPolicy("listing_images_write_own", {
+      as: "permissive",
+      for: "all",
+      to: ["authenticated"],
+      using: sql`EXISTS (SELECT 1 FROM public.listings l WHERE l.id = listing_id AND l.user_id = current_supabase_user_id())`,
+      withCheck: sql`EXISTS (SELECT 1 FROM public.listings l WHERE l.id = listing_id AND l.user_id = current_supabase_user_id())`,
+    }),
+    check("listing_images_position_check", sql`position >= 1 AND position <= 6`),
+    unique("listing_images_listing_id_position_key").on(table.listingId, table.position),
+  ],
+);
+
+export const listingFlags = pgTable(
+  "listing_flags",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => listings.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
+    reason: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("listing_flags_listing_id_user_id_key").on(table.listingId, table.userId),
+    pgPolicy("listing_flags_insert_own", {
+      as: "permissive",
+      for: "insert",
+      to: ["authenticated"],
+      withCheck: sql`user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("listing_flags_select_own", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`user_id = current_supabase_user_id()`,
+    }),
+    check("listing_flags_reason_check", sql`reason = ANY (ARRAY['spam','prohibited','other']::text[])`),
+  ],
+);
+
+export const listingReplies = pgTable(
+  "listing_replies",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => listings.id, { onDelete: "cascade" }),
+    fromUserId: uuid("from_user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
+    sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_listing_replies_listing").on(table.listingId),
+    pgPolicy("listing_replies_insert_own", {
+      as: "permissive",
+      for: "insert",
+      to: ["authenticated"],
+      withCheck: sql`from_user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("listing_replies_select", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`from_user_id = current_supabase_user_id() OR EXISTS (SELECT 1 FROM public.listings l WHERE l.id = listing_id AND l.user_id = current_supabase_user_id())`,
+    }),
   ],
 );
 
