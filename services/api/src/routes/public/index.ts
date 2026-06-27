@@ -2,6 +2,7 @@ import { Hono } from "hono";
 
 import { publicRateLimit } from "../../middleware/public-rate-limit";
 import { publicDirectory } from "./directory";
+import { publicMarketplace } from "./marketplace";
 import { publicPackingList } from "./packing-list";
 import { publicPlaya } from "./playa";
 
@@ -32,3 +33,6 @@ publicRouter.route("/playa", publicPlaya);
 
 // Public camp directory (PLA-853).
 publicRouter.route("/directory", publicDirectory);
+
+// Public marketplace browse + search (M4).
+publicRouter.route("/marketplace", publicMarketplace);
