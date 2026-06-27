@@ -29,6 +29,7 @@ const nextConfig: NextConfig = {
     "@playa-os/portal-ui",
     "@playa-os/portal-infra",
     "@playa-os/portal-auth",
+    "@playa-os/queue",
   ],
   // Portal sanitizer allowlists *.supabase.co (Supabase Storage); next/image
   // is pinned to this project's host + public storage path (see supabaseHost).

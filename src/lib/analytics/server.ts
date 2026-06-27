@@ -1,7 +1,6 @@
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { isQueueEnabled } from "@playa-os/portal-infra/queue/config";
-import { enqueue } from "@playa-os/portal-infra/queue/producer";
-import type { AnalyticsPayload } from "@playa-os/portal-infra/queue/types";
+import type { AnalyticsPayload } from "@playa-os/queue";
+import { enqueue, isQueueEnabled } from "@playa-os/queue";
 
 import { brevoDestination } from "./destinations/brevo";
 import { segmentDestination } from "./destinations/segment";

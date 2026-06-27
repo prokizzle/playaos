@@ -7,8 +7,8 @@ const { mockRpc, mockClient } = vi.hoisted(() => {
   return { mockRpc: rpc, mockClient: { rpc } };
 });
 
-vi.mock("@playa-os/portal-infra/supabase/server", () => ({
-  createServerSupabaseClient: vi.fn(() => mockClient),
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: vi.fn(() => mockClient),
 }));
 
 import { enqueue } from "./producer";
@@ -16,6 +16,8 @@ import type { EmailQueuePayload, PushQueuePayload } from "./types";
 
 describe("enqueue", () => {
   beforeEach(() => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
     mockRpc.mockClear();
     mockRpc.mockResolvedValue({ data: 1, error: null });
   });

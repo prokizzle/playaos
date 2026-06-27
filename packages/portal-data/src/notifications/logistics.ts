@@ -1,9 +1,8 @@
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
-import { isQueueEnabled } from "@playa-os/portal-infra/queue/config";
-import { enqueue } from "@playa-os/portal-infra/queue/producer";
-import type { AdminNotificationPayload } from "@playa-os/portal-infra/queue/types";
+import type { AdminNotificationPayload } from "@playa-os/queue";
+import { enqueue, isQueueEnabled } from "@playa-os/queue";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { sendPush } from "./push";

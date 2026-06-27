@@ -228,6 +228,7 @@
     "@playa-os/db": "workspace:*",
     "@playa-os/portal-auth": "workspace:*",
     "@playa-os/portal-infra": "workspace:*",
+    "@playa-os/queue": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@react-email/components": "^1.0.12",
     "ai": "^6.0.208",
