@@ -2,57 +2,18 @@ import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { fetchPlayaEvents } from "@playa-os/shared/playa";
 
-const BURNING_MAN_API_BASE = "https://api.burningman.org/api/v1";
 const PAGE_SIZE = 50;
-
-interface BurningManEvent {
-  id: string;
-  title: string;
-  description: string | null;
-  event_type: string | null;
-  year: number;
-  occurrence_set: Array<{ start_time: string; end_time: string }>;
-  hosted_by_camp: string | null;
-  located_at_art: string | null;
-  url: string | null;
-  contact: string | null;
-}
-
-// In-memory cache with 1-hour TTL
-let eventsCache: { data: BurningManEvent[]; fetchedAt: number } | null = null;
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
-
-async function fetchPlayaEvents(): Promise<BurningManEvent[]> {
-  if (eventsCache && Date.now() - eventsCache.fetchedAt < CACHE_TTL_MS) {
-    return eventsCache.data;
-  }
-
-  const apiKey = process.env.BURNING_MAN_API_KEY;
-  if (!apiKey) return [];
-
-  const year = new Date().getFullYear();
-  const response = await fetch(`${BURNING_MAN_API_BASE}/events?year=${year}`, {
-    headers: {
-      Authorization: `apikey ${apiKey}`,
-      Accept: "application/json",
-    },
-  });
-
-  if (!response.ok) return [];
-
-  const data: BurningManEvent[] = await response.json();
-  eventsCache = { data, fetchedAt: Date.now() };
-  return data;
-}
 
 /**
  * GET /api/member/playa/events
- * Search and filter Burning Man playa events.
+ * Search and filter Burning Man playa events. Data comes from the shared,
+ * schema-validated BM module (@playa-os/shared/playa, PLA-848).
  *
  * Query params:
  *   q     - search term (matches title, description, hosted_by_camp)
- *   type  - filter by event_type
+ *   type  - filter by event_type label
  *   page  - page number (1-based, default 1)
  */
 export async function GET(request: NextRequest) {
@@ -84,11 +45,11 @@ export async function GET(request: NextRequest) {
     }
 
     if (eventType) {
-      filtered = filtered.filter((e) => e.event_type === eventType);
+      filtered = filtered.filter((e) => e.event_type?.label === eventType);
     }
 
     // Sort by first occurrence start time
-    filtered.sort((a, b) => {
+    filtered = [...filtered].sort((a, b) => {
       const aTime = a.occurrence_set[0]?.start_time || "";
       const bTime = b.occurrence_set[0]?.start_time || "";
       return aTime.localeCompare(bTime);
@@ -100,19 +61,21 @@ export async function GET(request: NextRequest) {
     const start = (page - 1) * PAGE_SIZE;
     const pageEvents = filtered.slice(start, start + PAGE_SIZE);
 
-    // Get unique event types for filter dropdown
-    const eventTypes = Array.from(new Set(allEvents.map((e) => e.event_type).filter(Boolean)));
+    // Get unique event-type labels for the filter dropdown
+    const eventTypes = Array.from(
+      new Set(allEvents.map((e) => e.event_type?.label).filter((label): label is string => !!label)),
+    );
 
     return apiSuccess({
       events: pageEvents.map((e) => ({
-        id: e.id,
+        id: e.uid,
         title: e.title,
-        description: e.description,
-        eventType: e.event_type,
+        description: e.description ?? null,
+        eventType: e.event_type?.label ?? null,
         occurrences: e.occurrence_set,
-        hostedByCamp: e.hosted_by_camp,
-        locatedAtArt: e.located_at_art,
-        url: e.url,
+        hostedByCamp: e.hosted_by_camp ?? null,
+        locatedAtArt: e.located_at_art ?? null,
+        url: e.url ?? null,
       })),
       eventTypes,
       pagination: {

@@ -16,7 +16,9 @@ export function EventList({ events }: EventListProps) {
   const [selectedType, setSelectedType] = useState<string>("all");
 
   // Get unique event types
-  const eventTypes = Array.from(new Set(events.map((e) => e.event_type).filter(Boolean)));
+  const eventTypes = Array.from(
+    new Set(events.map((e) => e.event_type?.label).filter((label): label is string => !!label)),
+  );
 
   // Filter events
   const filteredEvents = events.filter((event) => {
@@ -26,7 +28,7 @@ export function EventList({ events }: EventListProps) {
       event.description?.toLowerCase().includes(search.toLowerCase()) ||
       event.hosted_by_camp?.toLowerCase().includes(search.toLowerCase());
 
-    const matchesType = selectedType === "all" || event.event_type === selectedType;
+    const matchesType = selectedType === "all" || event.event_type?.label === selectedType;
 
     return matchesSearch && matchesType;
   });
@@ -84,12 +86,14 @@ export function EventList({ events }: EventListProps) {
       {/* Event List */}
       <div className="space-y-3">
         {sortedEvents.slice(0, 50).map((event) => (
-          <div key={event.id} className="card bg-base-100 shadow">
+          <div key={event.uid} className="card bg-base-100 shadow">
             <div className="card-body p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1">
                   <h3 className="font-semibold text-lg">{event.title}</h3>
-                  {event.event_type && <span className="badge badge-sm badge-outline">{event.event_type}</span>}
+                  {event.event_type?.label && (
+                    <span className="badge badge-sm badge-outline">{event.event_type.label}</span>
+                  )}
                 </div>
                 {event.url && (
                   <Button asChild variant="ghost" size="sm">

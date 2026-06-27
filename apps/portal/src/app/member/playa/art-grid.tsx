@@ -63,52 +63,54 @@ export function ArtGrid({ art }: ArtGridProps) {
 
       {/* Art Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {sortedArt.slice(0, 60).map((piece) => (
-          <div key={piece.id} className="card bg-base-100 shadow">
-            {/* Image */}
-            {piece.images[0]?.thumbnail_url && (
-              <figure className="relative h-48 overflow-hidden">
-                <Image src={piece.images[0].thumbnail_url} alt={piece.name} fill className="object-cover" unoptimized />
-              </figure>
-            )}
-            {!piece.images[0]?.thumbnail_url && (
-              <figure className="flex h-48 items-center justify-center bg-base-200">
-                <Palette className="h-16 w-16 text-base-content/60 opacity-30" />
-              </figure>
-            )}
+        {sortedArt.slice(0, 60).map((piece) => {
+          const thumbnailUrl = piece.images?.[0]?.thumbnail_url ?? null;
+          return (
+            <div key={piece.uid} className="card bg-base-100 shadow">
+              {/* Image */}
+              {thumbnailUrl ? (
+                <figure className="relative h-48 overflow-hidden">
+                  <Image src={thumbnailUrl} alt={piece.name} fill className="object-cover" unoptimized />
+                </figure>
+              ) : (
+                <figure className="flex h-48 items-center justify-center bg-base-200">
+                  <Palette className="h-16 w-16 text-base-content/60 opacity-30" />
+                </figure>
+              )}
 
-            <div className="card-body p-4">
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="line-clamp-1 font-semibold">{piece.name}</h3>
-                {piece.url && (
-                  <Button asChild variant="ghost" size="xs">
-                    <a href={piece.url} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  </Button>
+              <div className="card-body p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="line-clamp-1 font-semibold">{piece.name}</h3>
+                  {piece.url && (
+                    <Button asChild variant="ghost" size="xs">
+                      <a href={piece.url} target="_blank" rel="noopener noreferrer">
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </Button>
+                  )}
+                </div>
+
+                {piece.artist && (
+                  <div className="flex items-center gap-1 text-base-content/60 text-sm">
+                    <User className="h-3 w-3" />
+                    {piece.artist}
+                  </div>
+                )}
+
+                {piece.location_string && (
+                  <div className="flex items-center gap-1 text-base-content/60 text-sm">
+                    <MapPin className="h-3 w-3" />
+                    {piece.location_string}
+                  </div>
+                )}
+
+                {piece.description && (
+                  <p className="mt-2 line-clamp-3 text-base-content/60 text-sm">{piece.description}</p>
                 )}
               </div>
-
-              {piece.artist && (
-                <div className="flex items-center gap-1 text-base-content/60 text-sm">
-                  <User className="h-3 w-3" />
-                  {piece.artist}
-                </div>
-              )}
-
-              {piece.location?.string && (
-                <div className="flex items-center gap-1 text-base-content/60 text-sm">
-                  <MapPin className="h-3 w-3" />
-                  {piece.location.string}
-                </div>
-              )}
-
-              {piece.description && (
-                <p className="mt-2 line-clamp-3 text-base-content/60 text-sm">{piece.description}</p>
-              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {sortedArt.length > 60 && (
