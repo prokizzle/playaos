@@ -13,13 +13,18 @@ import { DEFAULT_PACKING_LIST, listPublicCamps } from "@playa-os/db";
 import { fetchPlayaArt, fetchPlayaEvents } from "@playa-os/shared/playa";
 import { z } from "zod";
 
-import { safeHandler } from "../tool-helpers.js";
+import { safeHandler, safeWidgetHandler } from "../tool-helpers.js";
+import { eventsWidget, registerWidgetResource, widgetToolMeta } from "./widgets.js";
 
 // Cap list responses so a single tool call doesn't dump thousands of rows into
 // an AI client's context (the BM API returns ~2k events / ~300 art).
 const RESULT_LIMIT = 50;
 
 export function registerPublicTools(server: McpServer): void {
+  // Widget HTML resources consumed by the tools below (ChatGPT Apps SDK).
+  registerWidgetResource(server, eventsWidget);
+  const eventsMeta = widgetToolMeta(eventsWidget);
+
   // ─── playaos_list_events ──────────────────────────────────────────
   server.registerTool(
     "playaos_list_events",
@@ -30,9 +35,10 @@ export function registerPublicTools(server: McpServer): void {
       inputSchema: {
         query: z.string().optional(),
       },
+      _meta: eventsMeta,
     },
     async (input) =>
-      safeHandler(async () => {
+      safeWidgetHandler(eventsMeta, async () => {
         const all = await fetchPlayaEvents();
         const q = input.query?.toLowerCase();
         const filtered = q
