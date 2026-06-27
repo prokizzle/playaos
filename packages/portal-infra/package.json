@@ -60,14 +60,6 @@
       "types": "./src/errors/*.ts",
       "default": "./src/errors/*.ts"
     },
-    "./queue": {
-      "types": "./src/queue/index.ts",
-      "default": "./src/queue/index.ts"
-    },
-    "./queue/*": {
-      "types": "./src/queue/*.ts",
-      "default": "./src/queue/*.ts"
-    },
     "./realtime": {
       "types": "./src/realtime/index.ts",
       "default": "./src/realtime/index.ts"

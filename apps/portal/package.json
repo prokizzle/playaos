@@ -19,6 +19,7 @@
     "@playa-os/portal-data": "workspace:*",
     "@playa-os/portal-infra": "workspace:*",
     "@playa-os/portal-ui": "workspace:*",
+    "@playa-os/queue": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@playaos/api-client": "workspace:*",
     "@playaos/sdk": "workspace:*",

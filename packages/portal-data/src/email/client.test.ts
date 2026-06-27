@@ -12,11 +12,8 @@ const { mockIsQueueEnabled, mockEnqueue } = vi.hoisted(() => ({
   mockEnqueue: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-infra/queue/config", () => ({
+vi.mock("@playa-os/queue", () => ({
   isQueueEnabled: mockIsQueueEnabled,
-}));
-
-vi.mock("@playa-os/portal-infra/queue/producer", () => ({
   enqueue: mockEnqueue,
 }));
 

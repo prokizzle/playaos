@@ -51,7 +51,7 @@ vi.mock("@playa-os/portal-data/givebutter/processors/process-payment", () => ({
   INVALID_PAYLOAD_ERROR: "Invalid webhook payload",
 }));
 
-vi.mock("@playa-os/portal-infra/queue/producer", () => ({
+vi.mock("@playa-os/queue", () => ({
   enqueue: (...args: unknown[]) => mockEnqueue(...args),
 }));
 

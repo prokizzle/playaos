@@ -88,6 +88,9 @@ importers:
       '@playa-os/portal-ui':
         specifier: workspace:*
         version: link:packages/portal-ui
+      '@playa-os/queue':
+        specifier: workspace:*
+        version: link:packages/queue
       '@playaos/api-client':
         specifier: workspace:*
         version: link:packages/api-client
@@ -607,6 +610,9 @@ importers:
       '@playa-os/portal-ui':
         specifier: workspace:*
         version: link:../../packages/portal-ui
+      '@playa-os/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
       '@playa-os/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -959,6 +965,9 @@ importers:
       '@playa-os/portal-infra':
         specifier: workspace:*
         version: link:../portal-infra
+      '@playa-os/queue':
+        specifier: workspace:*
+        version: link:../queue
       '@playa-os/shared':
         specifier: workspace:*
         version: link:../shared
@@ -1142,6 +1151,25 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^6.0.2
         version: 6.0.2(babel-plugin-react-compiler@1.0.0)(vite@8.0.16(@types/node@22.19.17)(esbuild@0.28.1)(jiti@2.7.0)(sass@1.77.4)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0))
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@opentelemetry/api@1.9.1)(@types/node@22.19.17)(@vitest/coverage-v8@4.1.9)(jsdom@29.1.1(@noble/hashes@2.0.1)(canvas@3.2.3))(vite@8.0.16(@types/node@22.19.17)(esbuild@0.28.1)(jiti@2.7.0)(sass@1.77.4)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  packages/queue:
+    dependencies:
+      '@supabase/supabase-js':
+        specifier: ^2.108.2
+        version: 2.108.2
+      server-only:
+        specifier: ^0.0.1
+        version: 0.0.1
+    devDependencies:
+      '@types/node':
+        specifier: 22.19.17
+        version: 22.19.17
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
