@@ -1,3 +1,4 @@
+import { fetchPlayaArt, fetchPlayaEvents } from "@playa-os/shared/playa";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
@@ -47,122 +48,9 @@ async function getActiveCampYear(db: TRPCContext["db"], orgId: string): Promise<
  *   - src/app/(app)/(portal)/admin/bikes/actions.ts
  */
 
-const BURNING_MAN_API_BASE = "https://api.burningman.org/api/v1";
-
-export interface PlayaEvent {
-  id: string;
-  title: string;
-  description: string | null;
-  event_type: string | null;
-  year: number;
-  occurrence_set: Array<{ start_time: string; end_time: string }>;
-  hosted_by_camp: string | null;
-  located_at_art: string | null;
-  url: string | null;
-  contact: string | null;
-}
-
-export interface PlayaArt {
-  id: string;
-  name: string;
-  artist: string | null;
-  description: string | null;
-  year: number;
-  location: {
-    hour: number | null;
-    minute: number | null;
-    distance: number | null;
-    string: string | null;
-  } | null;
-  images: Array<{ thumbnail_url: string | null }>;
-  url: string | null;
-  contact: string | null;
-}
-
-// External-call timing threshold (ms). Calls slower than this emit a warn line
-// even on success, so latency creep is visible before it becomes a user-facing
-// timeout. Same shape as logging.ts SLOW_REQUEST_THRESHOLD_MS but tuned higher
-// because external APIs are inherently slower than DB queries.
-const BURNING_MAN_SLOW_THRESHOLD_MS = 2000;
-
-async function fetchFromBurningManAPI<T>(endpoint: string): Promise<T | null> {
-  const apiKey = process.env.BURNING_MAN_API_KEY;
-  if (!apiKey) return null;
-
-  const start = Date.now();
-  try {
-    const response = await fetch(`${BURNING_MAN_API_BASE}${endpoint}`, {
-      headers: {
-        Authorization: `apikey ${apiKey}`,
-        Accept: "application/json",
-      },
-    });
-    const duration_ms = Date.now() - start;
-
-    if (!response.ok || duration_ms > BURNING_MAN_SLOW_THRESHOLD_MS) {
-      // biome-ignore lint/suspicious/noConsole: structured external-http log
-      console.warn(
-        JSON.stringify({
-          level: "warn",
-          event: "external_http",
-          timestamp: new Date().toISOString(),
-          target: "burning_man_api",
-          endpoint,
-          status: response.status,
-          duration_ms,
-        }),
-      );
-    }
-
-    if (!response.ok) return null;
-    // Body parse can throw on malformed JSON / truncated streams — keep it
-    // inside the same try so external_http_error fires uniformly for both
-    // transport errors AND body errors. Awaiting here (instead of returning
-    // the unsettled promise) is what brings the rejection into this catch.
-    return (await response.json()) as T;
-  } catch (err) {
-    // biome-ignore lint/suspicious/noConsole: structured external-http error log
-    console.error(
-      JSON.stringify({
-        level: "error",
-        event: "external_http_error",
-        timestamp: new Date().toISOString(),
-        target: "burning_man_api",
-        endpoint,
-        duration_ms: Date.now() - start,
-        message: err instanceof Error ? err.message : String(err),
-      }),
-    );
-    return null;
-  }
-}
-
-// Simple in-memory cache for Burning Man API calls
-let eventsCache: { data: PlayaEvent[]; fetchedAt: number } | null = null;
-let artCache: { data: PlayaArt[]; fetchedAt: number } | null = null;
-const CACHE_TTL_MS = 3600 * 1000; // 1 hour
-
-async function getCachedEvents(): Promise<PlayaEvent[]> {
-  if (eventsCache && Date.now() - eventsCache.fetchedAt < CACHE_TTL_MS) {
-    return eventsCache.data;
-  }
-  const year = new Date().getFullYear();
-  const data = await fetchFromBurningManAPI<PlayaEvent[]>(`/events?year=${year}`);
-  const events = data || [];
-  eventsCache = { data: events, fetchedAt: Date.now() };
-  return events;
-}
-
-async function getCachedArt(): Promise<PlayaArt[]> {
-  if (artCache && Date.now() - artCache.fetchedAt < CACHE_TTL_MS) {
-    return artCache.data;
-  }
-  const year = new Date().getFullYear();
-  const data = await fetchFromBurningManAPI<PlayaArt[]>(`/art?year=${year}`);
-  const art = data || [];
-  artCache = { data: art, fetchedAt: Date.now() };
-  return art;
-}
+// Burning Man events + art come from the shared canonical module
+// (@playa-os/shared/playa, PLA-848) — one schema-validated fetch + 1h cache,
+// with correct X-API-Key auth and the real /event + /art endpoints.
 
 export const memberFeaturesRouter = router({
   // ---------------------------------------------------------------------------
@@ -393,17 +281,17 @@ export const memberFeaturesRouter = router({
 
   /** Get Burning Man playa events for the current year. */
   getPlayaEvents: protectedProcedure.query(async () => {
-    return getCachedEvents();
+    return fetchPlayaEvents();
   }),
 
   /** Get Burning Man playa art installations for the current year. */
   getPlayaArt: protectedProcedure.query(async () => {
-    return getCachedArt();
+    return fetchPlayaArt();
   }),
 
   /** Search playa events by keyword. */
   searchPlayaEvents: protectedProcedure.input(z.object({ query: z.string() })).query(async ({ input }) => {
-    const events = await getCachedEvents();
+    const events = await fetchPlayaEvents();
     const searchLower = input.query.toLowerCase();
 
     return events.filter(
@@ -414,10 +302,10 @@ export const memberFeaturesRouter = router({
     );
   }),
 
-  /** Filter playa events by type. */
+  /** Filter playa events by type label. */
   filterPlayaEventsByType: protectedProcedure.input(z.object({ eventType: z.string() })).query(async ({ input }) => {
-    const events = await getCachedEvents();
-    return events.filter((event) => event.event_type === input.eventType);
+    const events = await fetchPlayaEvents();
+    return events.filter((event) => event.event_type?.label === input.eventType);
   }),
   // ---------------------------------------------------------------------------
   // Bikes (member) — src/app/(app)/(portal)/member/bikes/actions.ts

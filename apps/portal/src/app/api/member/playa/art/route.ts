@@ -2,57 +2,14 @@ import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { fetchPlayaArt } from "@playa-os/shared/playa";
 
-const BURNING_MAN_API_BASE = "https://api.burningman.org/api/v1";
 const PAGE_SIZE = 60;
-
-interface BurningManArt {
-  id: string;
-  name: string;
-  artist: string | null;
-  description: string | null;
-  year: number;
-  location: {
-    hour: number | null;
-    minute: number | null;
-    distance: number | null;
-    string: string | null;
-  } | null;
-  images: Array<{ thumbnail_url: string | null }>;
-  url: string | null;
-  contact: string | null;
-}
-
-// In-memory cache with 1-hour TTL
-let artCache: { data: BurningManArt[]; fetchedAt: number } | null = null;
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
-
-async function fetchPlayaArt(): Promise<BurningManArt[]> {
-  if (artCache && Date.now() - artCache.fetchedAt < CACHE_TTL_MS) {
-    return artCache.data;
-  }
-
-  const apiKey = process.env.BURNING_MAN_API_KEY;
-  if (!apiKey) return [];
-
-  const year = new Date().getFullYear();
-  const response = await fetch(`${BURNING_MAN_API_BASE}/art?year=${year}`, {
-    headers: {
-      Authorization: `apikey ${apiKey}`,
-      Accept: "application/json",
-    },
-  });
-
-  if (!response.ok) return [];
-
-  const data: BurningManArt[] = await response.json();
-  artCache = { data, fetchedAt: Date.now() };
-  return data;
-}
 
 /**
  * GET /api/member/playa/art
- * Search Burning Man playa art installations.
+ * Search Burning Man playa art installations. Data comes from the shared,
+ * schema-validated BM module (@playa-os/shared/playa, PLA-848).
  *
  * Query params:
  *   q    - search term (matches name, artist, description)
@@ -85,8 +42,8 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Sort alphabetically
-    filtered.sort((a, b) => a.name.localeCompare(b.name));
+    // Sort alphabetically (copy first — the shared cache array is frozen)
+    filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
 
     // Paginate
     const totalCount = filtered.length;
@@ -96,13 +53,14 @@ export async function GET(request: NextRequest) {
 
     return apiSuccess({
       art: pageArt.map((a) => ({
-        id: a.id,
+        id: a.uid,
         name: a.name,
-        artist: a.artist,
-        description: a.description,
-        location: a.location,
-        thumbnailUrl: a.images[0]?.thumbnail_url || null,
-        url: a.url,
+        artist: a.artist ?? null,
+        description: a.description ?? null,
+        location: a.location ?? null,
+        locationString: a.location_string ?? null,
+        thumbnailUrl: a.images?.[0]?.thumbnail_url ?? null,
+        url: a.url ?? null,
       })),
       pagination: {
         page,
