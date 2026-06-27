@@ -69,6 +69,12 @@ function widgetHtml(title: string, body: string, renderFn: string): string {
   .desc { margin-top: 4px; }
   .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); margin-left: 6px; }
   .count { color: #888; font-size: 12px; margin-bottom: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .card { padding-bottom: 8px; }
+  .thumb { width: 100%; height: 110px; object-fit: cover; border-radius: 8px; display: block; margin-bottom: 4px; }
+  .logo { width: 18px; height: 18px; border-radius: 4px; vertical-align: middle; margin-right: 6px; object-fit: cover; }
+  .list { margin: 4px 0 0; padding-left: 18px; }
+  .list li { margin: 2px 0; }
 </style>
 </head>
 <body>
@@ -111,4 +117,80 @@ export const eventsWidget: WidgetDef = {
   invoking: "Finding events…",
   invoked: "Events loaded",
   html: widgetHtml("Burning Man events", '<div class="empty">Loading events…</div>', eventsRender),
+};
+
+const artRender = `
+function render(data){
+  var art = (data && data.art) || [];
+  var total = data && typeof data.total === "number" ? data.total : art.length;
+  var root = document.getElementById("root");
+  if (!art.length){ root.innerHTML = '<div class="empty">No art found.</div>'; return; }
+  var head = '<div class="count">Showing ' + art.length + ' of ' + total + ' installations</div>';
+  root.innerHTML = head + '<div class="grid">' + art.map(function(a){
+    var thumb = a.images && a.images[0] && a.images[0].thumbnail_url
+      ? '<img class="thumb" loading="lazy" decoding="async" src="' + esc(a.images[0].thumbnail_url) + '" alt="' + esc(a.name) + '" />' : '';
+    var by = a.artist ? '<div class="meta">' + esc(a.artist) + (a.hometown ? ' · ' + esc(a.hometown) : '') + '</div>' : '';
+    var loc = a.location_string ? '<div class="meta">' + esc(a.location_string) + '</div>' : '';
+    return '<div class="card">' + thumb + '<div class="title">' + esc(a.name) + '</div>' + by + loc + '</div>';
+  }).join("") + '</div>';
+}`;
+
+export const artWidget: WidgetDef = {
+  toolName: "playaos_list_art",
+  templateUri: "ui://widget/playa-art.html",
+  title: "Burning Man art",
+  description: "A gallery of Burning Man art installations.",
+  invoking: "Finding art…",
+  invoked: "Art loaded",
+  html: widgetHtml("Burning Man art", '<div class="empty">Loading art…</div>', artRender),
+};
+
+const directoryRender = `
+function render(data){
+  var camps = (data && data.camps) || [];
+  var total = data && typeof data.total === "number" ? data.total : camps.length;
+  var root = document.getElementById("root");
+  if (!camps.length){ root.innerHTML = '<div class="empty">No camps found.</div>'; return; }
+  var head = '<div class="count">Showing ' + camps.length + ' of ' + total + ' camps</div>';
+  root.innerHTML = head + camps.map(function(c){
+    var logo = c.logoUrl ? '<img class="logo" loading="lazy" decoding="async" src="' + esc(c.logoUrl) + '" alt="' + esc(c.name) + ' logo" />' : '';
+    var comm = c.community && c.community.name ? '<span class="badge">' + esc(c.community.name) + '</span>' : '';
+    var tag = c.tagline ? '<div class="meta">' + esc(c.tagline) + '</div>' : '';
+    var desc = c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '';
+    return '<div class="item"><div class="title">' + logo + esc(c.name) + comm + '</div>' + tag + desc + '</div>';
+  }).join("");
+}`;
+
+export const directoryWidget: WidgetDef = {
+  toolName: "playaos_list_camp_directory",
+  templateUri: "ui://widget/playa-directory.html",
+  title: "Public camp directory",
+  description: "Cards for camps with a public PlayaOS profile.",
+  invoking: "Finding camps…",
+  invoked: "Camps loaded",
+  html: widgetHtml("Public camp directory", '<div class="empty">Loading camps…</div>', directoryRender),
+};
+
+const packingRender = `
+function render(data){
+  var cats = (data && data.categories) || [];
+  var root = document.getElementById("root");
+  if (!cats.length){ root.innerHTML = '<div class="empty">Packing list unavailable.</div>'; return; }
+  root.innerHTML = cats.map(function(cat){
+    var items = (cat.items || []).map(function(it){
+      var notes = it.notes ? ' <span class="meta">' + esc(it.notes) + '</span>' : '';
+      return '<li>' + esc(it.name) + notes + '</li>';
+    }).join("");
+    return '<div class="item"><div class="title">' + esc(cat.name) + '</div><ul class="list">' + items + '</ul></div>';
+  }).join("");
+}`;
+
+export const packingWidget: WidgetDef = {
+  toolName: "playaos_get_packing_template",
+  templateUri: "ui://widget/playa-packing.html",
+  title: "Burning Man packing list",
+  description: "The canonical Burning Man packing list, grouped by category.",
+  invoking: "Loading packing list…",
+  invoked: "Packing list loaded",
+  html: widgetHtml("Burning Man packing list", '<div class="empty">Loading packing list…</div>', packingRender),
 };
