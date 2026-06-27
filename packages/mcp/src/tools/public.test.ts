@@ -17,7 +17,12 @@ vi.mock("@playa-os/db", () => ({
 
 import { registerPublicTools } from "./public";
 
-type ToolResult = { content: Array<{ text: string }>; isError?: boolean };
+type ToolResult = {
+  content: Array<{ text: string }>;
+  isError?: boolean;
+  structuredContent?: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
+};
 
 function makeServer(): McpServer {
   const server = new McpServer({ name: "test", version: "0.0.0" });
@@ -77,6 +82,16 @@ describe("public MCP tools", () => {
     const r = parse(await callTool(server, "playaos_list_events"));
     expect((r.events as unknown[]).length).toBe(50);
     expect(r.total).toBe(120);
+  });
+
+  it("playaos_list_events drives a ChatGPT widget (structuredContent + _meta + resource)", async () => {
+    mockFetchEvents.mockResolvedValue([{ uid: "e1", title: "X", year: 2026, occurrence_set: [] }]);
+    const result = await callTool(server, "playaos_list_events");
+    expect(result.structuredContent).toMatchObject({ total: 1 });
+    expect(result._meta?.["openai/outputTemplate"]).toBe("ui://widget/playa-events.html");
+
+    const resources = (server as unknown as { _registeredResources: Record<string, unknown> })._registeredResources;
+    expect(resources["ui://widget/playa-events.html"]).toBeDefined();
   });
 
   it("playaos_list_art filters by query", async () => {

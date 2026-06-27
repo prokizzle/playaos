@@ -59,6 +59,28 @@ export async function safeHandler(handler: () => Promise<unknown>): Promise<Tool
 }
 
 /**
+ * Like `safeHandler`, but for tools that drive a ChatGPT Apps SDK widget: the
+ * handler's value is returned BOTH as JSON text (for non-widget clients) and as
+ * `structuredContent` (which the widget reads via `window.openai.toolOutput`),
+ * with the widget `_meta` attached. Errors are sanitized the same way.
+ */
+export async function safeWidgetHandler<T extends Record<string, unknown>>(
+  meta: Record<string, unknown>,
+  handler: () => Promise<T>,
+): Promise<ToolResult> {
+  try {
+    const value = await handler();
+    return {
+      content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
+      structuredContent: value,
+      _meta: meta,
+    };
+  } catch (err) {
+    return toolError(sanitizeError(err));
+  }
+}
+
+/**
  * Run a resource read `handler`, catch any thrown error, and re-throw it
  * with a sanitized message. Resources don't have an `isError` field on
  * their result type, so failures must propagate as thrown errors — but we
