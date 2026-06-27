@@ -194,3 +194,28 @@ export const packingWidget: WidgetDef = {
   invoked: "Packing list loaded",
   html: widgetHtml("Burning Man packing list", '<div class="empty">Loading packing list…</div>', packingRender),
 };
+
+const listingsRender = `
+function render(data){
+  var items = (data && data.listings) || [];
+  var root = document.getElementById("root");
+  if (!items.length){ root.innerHTML = '<div class="empty">No listings found.</div>'; return; }
+  var head = '<div class="count">' + items.length + ' listings</div>';
+  root.innerHTML = head + items.map(function(it){
+    var price = (it.price != null) ? '<span class="badge">$' + esc(it.price) + '</span>' : '';
+    var cat = it.category ? '<span class="badge">' + esc(String(it.category).replace(/_/g, ' ')) + '</span>' : '';
+    var loc = it.location ? '<div class="meta">' + esc(it.location) + '</div>' : '';
+    var body = it.body ? '<div class="desc">' + esc(it.body) + '</div>' : '';
+    return '<div class="item"><div class="title">' + esc(it.title) + price + cat + '</div>' + loc + body + '</div>';
+  }).join("");
+}`;
+
+export const listingsWidget: WidgetDef = {
+  toolName: "playaos_search_listings",
+  templateUri: "ui://widget/playa-listings.html",
+  title: "Marketplace listings",
+  description: "Public PlayaOS marketplace listings (Burning Man classifieds).",
+  invoking: "Searching listings…",
+  invoked: "Listings loaded",
+  html: widgetHtml("Marketplace listings", '<div class="empty">Loading listings…</div>', listingsRender),
+};
