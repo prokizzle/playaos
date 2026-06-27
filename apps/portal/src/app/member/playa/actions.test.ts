@@ -1,18 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/cache", () => ({
-  unstable_cache: (fn: (...args: unknown[]) => unknown) => fn,
-}));
-
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
   logWarning: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
-  requireOrgContext: vi.fn().mockResolvedValue({
-    orgId: "org-1",
-  }),
+  requireOrgContext: vi.fn().mockResolvedValue({ orgId: "org-1" }),
 }));
 
 const { mockFindMany } = vi.hoisted(() => {
@@ -38,13 +32,19 @@ vi.mock("@playa-os/db/schema", () => ({
   },
 }));
 
-import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
+vi.mock("@playa-os/shared/playa", () => ({
+  fetchPlayaEvents: vi.fn().mockResolvedValue([]),
+  fetchPlayaArt: vi.fn().mockResolvedValue([]),
+}));
+
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { fetchPlayaArt, fetchPlayaEvents, type PlayaEvent } from "@playa-os/shared/playa";
 
 import { filterPlayaEventsByType, getPlayaArt, getPlayaEvents, getPlayaResources, searchPlayaEvents } from "./actions";
 
-declare const global: typeof globalThis & {
-  fetch: ReturnType<typeof vi.fn>;
-};
+function event(partial: Partial<PlayaEvent> & { uid: string; title: string }): PlayaEvent {
+  return { year: 2026, occurrence_set: [], ...partial } as PlayaEvent;
+}
 
 // ---------------------------------------------------------------------------
 // getPlayaResources
@@ -170,222 +170,23 @@ describe("getPlayaResources", () => {
 });
 
 // ---------------------------------------------------------------------------
-// fetchFromBurningManAPI (tested indirectly via getPlayaEvents / getPlayaArt)
+// getPlayaEvents / getPlayaArt — delegate to the shared BM module
 // ---------------------------------------------------------------------------
-describe("fetchFromBurningManAPI", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    global.fetch = vi.fn();
-    process.env.BURNING_MAN_API_KEY = "test-key";
+describe("getPlayaEvents / getPlayaArt", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("delegates events to @playa-os/shared/playa", async () => {
+    vi.mocked(fetchPlayaEvents).mockResolvedValue([event({ uid: "e1", title: "Sunrise Yoga" })]);
+    const result = await getPlayaEvents();
+    expect(fetchPlayaEvents).toHaveBeenCalledOnce();
+    expect(result[0].uid).toBe("e1");
   });
 
-  it("warns and returns empty when BURNING_MAN_API_KEY is not set", async () => {
-    delete process.env.BURNING_MAN_API_KEY;
-
-    const events = await getPlayaEvents();
-
-    expect(events).toEqual([]);
-    expect(logWarning).toHaveBeenCalledWith("BURNING_MAN_API_KEY not configured", {
-      action: "fetchFromBurningManAPI",
-    });
-    expect(global.fetch).not.toHaveBeenCalled();
-  });
-
-  it("returns parsed JSON on successful response", async () => {
-    const mockEvents = [{ id: "e1", title: "Sunrise Ceremony" }];
-    global.fetch.mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue(mockEvents),
-    });
-
-    const events = await getPlayaEvents();
-
-    expect(events).toEqual(mockEvents);
-    expect(global.fetch).toHaveBeenCalledWith(
-      expect.stringContaining("/events?year="),
-      expect.objectContaining({
-        headers: {
-          Authorization: "apikey test-key",
-          Accept: "application/json",
-        },
-      }),
-    );
-  });
-
-  it("logs a warning (not an error) when the API returns 401", async () => {
-    global.fetch.mockResolvedValue({
-      ok: false,
-      status: 401,
-      statusText: "Unauthorized",
-    });
-
-    const events = await getPlayaEvents();
-
-    expect(events).toEqual([]);
-    expect(logWarning).toHaveBeenCalledWith(
-      "Burning Man API error: 401 Unauthorized",
-      expect.objectContaining({
-        action: "fetchFromBurningManAPI",
-        extra: { status: 401, statusText: "Unauthorized" },
-      }),
-    );
-    expect(logError).not.toHaveBeenCalled();
-  });
-
-  it("logs a warning (not an error) when the API returns 403", async () => {
-    global.fetch.mockResolvedValue({
-      ok: false,
-      status: 403,
-      statusText: "Forbidden",
-    });
-
-    const events = await getPlayaEvents();
-
-    expect(events).toEqual([]);
-    expect(logWarning).toHaveBeenCalledWith(
-      "Burning Man API error: 403 Forbidden",
-      expect.objectContaining({
-        action: "fetchFromBurningManAPI",
-        extra: { status: 403, statusText: "Forbidden" },
-      }),
-    );
-    expect(logError).not.toHaveBeenCalled();
-  });
-
-  it("logs an error when the API returns a 500-level response", async () => {
-    global.fetch.mockResolvedValue({
-      ok: false,
-      status: 500,
-      statusText: "Internal Server Error",
-    });
-
-    const events = await getPlayaEvents();
-
-    expect(events).toEqual([]);
-    expect(logError).toHaveBeenCalledWith(
-      "Burning Man API error: 500 Internal Server Error",
-      expect.objectContaining({
-        action: "fetchFromBurningManAPI",
-        extra: { status: 500, statusText: "Internal Server Error" },
-      }),
-    );
-    expect(logWarning).not.toHaveBeenCalled();
-  });
-
-  it("logs an error and returns empty when fetch throws a network error", async () => {
-    const networkError = new Error("fetch failed");
-    global.fetch.mockRejectedValue(networkError);
-
-    const events = await getPlayaEvents();
-
-    expect(events).toEqual([]);
-    expect(logError).toHaveBeenCalledWith(networkError, { action: "fetchFromBurningManAPI" });
-  });
-
-  it("logs an error for non-auth HTTP errors (e.g. 404)", async () => {
-    global.fetch.mockResolvedValue({
-      ok: false,
-      status: 404,
-      statusText: "Not Found",
-    });
-
-    const events = await getPlayaEvents();
-
-    expect(events).toEqual([]);
-    expect(logError).toHaveBeenCalledWith(
-      "Burning Man API error: 404 Not Found",
-      expect.objectContaining({
-        action: "fetchFromBurningManAPI",
-        extra: { status: 404, statusText: "Not Found" },
-      }),
-    );
-    expect(logWarning).not.toHaveBeenCalled();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// getPlayaArt
-// ---------------------------------------------------------------------------
-describe("getPlayaArt", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    global.fetch = vi.fn();
-    process.env.BURNING_MAN_API_KEY = "test-key";
-  });
-
-  it("returns art installations on success", async () => {
-    const mockArt = [{ id: "a1", name: "The Temple", artist: "Artist X" }];
-    global.fetch.mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue(mockArt),
-    });
-
-    const art = await getPlayaArt();
-
-    expect(art).toEqual(mockArt);
-    expect(global.fetch).toHaveBeenCalledWith(
-      expect.stringContaining("/art?year="),
-      expect.objectContaining({
-        headers: { Authorization: "apikey test-key", Accept: "application/json" },
-      }),
-    );
-  });
-
-  it("returns empty array when API returns null", async () => {
-    global.fetch.mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue(null),
-    });
-
-    const art = await getPlayaArt();
-
-    expect(art).toEqual([]);
-  });
-
-  it("returns empty array when API key is missing", async () => {
-    delete process.env.BURNING_MAN_API_KEY;
-
-    const art = await getPlayaArt();
-
-    expect(art).toEqual([]);
-    expect(logWarning).toHaveBeenCalled();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// getPlayaEvents (additional cases beyond fetchFromBurningManAPI coverage)
-// ---------------------------------------------------------------------------
-describe("getPlayaEvents", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    global.fetch = vi.fn();
-    process.env.BURNING_MAN_API_KEY = "test-key";
-  });
-
-  it("returns empty array when API returns null data", async () => {
-    global.fetch.mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue(null),
-    });
-
-    const events = await getPlayaEvents();
-
-    expect(events).toEqual([]);
-  });
-
-  it("passes the current year in the query parameter", async () => {
-    global.fetch.mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue([]),
-    });
-
-    await getPlayaEvents();
-
-    const year = new Date().getFullYear();
-    expect(global.fetch).toHaveBeenCalledWith(
-      `https://api.burningman.org/api/v1/events?year=${year}`,
-      expect.anything(),
-    );
+  it("delegates art to @playa-os/shared/playa", async () => {
+    vi.mocked(fetchPlayaArt).mockResolvedValue([{ uid: "a1", name: "The Temple", year: 2026 } as never]);
+    const result = await getPlayaArt();
+    expect(fetchPlayaArt).toHaveBeenCalledOnce();
+    expect(result[0].uid).toBe("a1");
   });
 });
 
@@ -393,155 +194,65 @@ describe("getPlayaEvents", () => {
 // searchPlayaEvents
 // ---------------------------------------------------------------------------
 describe("searchPlayaEvents", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    global.fetch = vi.fn();
-    process.env.BURNING_MAN_API_KEY = "test-key";
-  });
-
-  const mockEvents = [
-    {
-      id: "e1",
-      title: "Sunrise Yoga",
-      description: "Morning yoga session",
-      event_type: "workshop",
-      hosted_by_camp: "Camp Zen",
-    },
-    {
-      id: "e2",
-      title: "Bass Drop",
-      description: "DJ set at the deep playa",
-      event_type: "music",
-      hosted_by_camp: "Sound Camp",
-    },
-    {
-      id: "e3",
-      title: "Fire Spinning",
-      description: null,
-      event_type: "performance",
-      hosted_by_camp: null,
-    },
+  const mockEvents: PlayaEvent[] = [
+    event({ uid: "e1", title: "Sunrise Yoga", description: "Morning yoga session", hosted_by_camp: "Camp Zen" }),
+    event({ uid: "e2", title: "Bass Drop", description: "DJ set at the deep playa", hosted_by_camp: "Sound Camp" }),
+    event({ uid: "e3", title: "Fire Spinning", description: null, hosted_by_camp: null }),
   ];
 
-  function setupMockEvents() {
-    global.fetch.mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue(mockEvents),
-    });
-  }
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(fetchPlayaEvents).mockResolvedValue(mockEvents);
+  });
 
   it("matches events by title (case-insensitive)", async () => {
-    setupMockEvents();
-
     const result = await searchPlayaEvents("sunrise");
-
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe("e1");
+    expect(result.map((e) => e.uid)).toEqual(["e1"]);
   });
 
   it("matches events by description (case-insensitive)", async () => {
-    setupMockEvents();
-
     const result = await searchPlayaEvents("deep playa");
-
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe("e2");
+    expect(result.map((e) => e.uid)).toEqual(["e2"]);
   });
 
   it("matches events by hosted_by_camp (case-insensitive)", async () => {
-    setupMockEvents();
-
     const result = await searchPlayaEvents("camp zen");
-
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe("e1");
-  });
-
-  it("returns empty array when no events match", async () => {
-    setupMockEvents();
-
-    const result = await searchPlayaEvents("nonexistent");
-
-    expect(result).toEqual([]);
+    expect(result.map((e) => e.uid)).toEqual(["e1"]);
   });
 
   it("handles null description and hosted_by_camp gracefully", async () => {
-    setupMockEvents();
-
-    // "fire" matches title of e3 which has null description and hosted_by_camp
     const result = await searchPlayaEvents("fire");
-
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe("e3");
+    expect(result.map((e) => e.uid)).toEqual(["e3"]);
   });
 
-  it("returns multiple matches when query is broad", async () => {
-    setupMockEvents();
-
-    // "camp" appears in hosted_by_camp of e1 and e2
-    const result = await searchPlayaEvents("camp");
-
-    expect(result).toHaveLength(2);
+  it("returns empty array when no events match", async () => {
+    const result = await searchPlayaEvents("nonexistent");
+    expect(result).toEqual([]);
   });
 });
 
 // ---------------------------------------------------------------------------
-// filterPlayaEventsByType
+// filterPlayaEventsByType — event_type is { label, abbr }
 // ---------------------------------------------------------------------------
 describe("filterPlayaEventsByType", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    global.fetch = vi.fn();
-    process.env.BURNING_MAN_API_KEY = "test-key";
-  });
-
-  const mockEvents = [
-    { id: "e1", title: "Yoga", event_type: "workshop" },
-    { id: "e2", title: "DJ Set", event_type: "music" },
-    { id: "e3", title: "Pottery", event_type: "workshop" },
+  const mockEvents: PlayaEvent[] = [
+    event({ uid: "e1", title: "Yoga", event_type: { label: "Class/Workshop", abbr: "work" } }),
+    event({ uid: "e2", title: "DJ Set", event_type: { label: "Music", abbr: "musi" } }),
+    event({ uid: "e3", title: "Pottery", event_type: { label: "Class/Workshop", abbr: "work" } }),
   ];
 
-  function setupMockEvents() {
-    global.fetch.mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue(mockEvents),
-    });
-  }
-
-  it("filters events by exact event_type match", async () => {
-    setupMockEvents();
-
-    const result = await filterPlayaEventsByType("workshop");
-
-    expect(result).toHaveLength(2);
-    expect(result.map((e) => e.id)).toEqual(["e1", "e3"]);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(fetchPlayaEvents).mockResolvedValue(mockEvents);
   });
 
-  it("returns only matching type", async () => {
-    setupMockEvents();
-
-    const result = await filterPlayaEventsByType("music");
-
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe("e2");
+  it("filters events by event_type.label", async () => {
+    const result = await filterPlayaEventsByType("Class/Workshop");
+    expect(result.map((e) => e.uid)).toEqual(["e1", "e3"]);
   });
 
   it("returns empty array when no events match the type", async () => {
-    setupMockEvents();
-
-    const result = await filterPlayaEventsByType("ceremony");
-
-    expect(result).toEqual([]);
-  });
-
-  it("returns empty array when there are no events at all", async () => {
-    global.fetch.mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue([]),
-    });
-
-    const result = await filterPlayaEventsByType("workshop");
-
+    const result = await filterPlayaEventsByType("Ceremony");
     expect(result).toEqual([]);
   });
 });

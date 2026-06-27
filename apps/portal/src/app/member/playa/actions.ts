@@ -1,11 +1,10 @@
 "use server";
 
-import { unstable_cache } from "next/cache";
-
 import { db } from "@playa-os/db/client";
 import { playaResources } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { fetchPlayaArt, fetchPlayaEvents, type PlayaArt, type PlayaEvent } from "@playa-os/shared/playa";
 import { and, asc, eq } from "drizzle-orm";
 
 export interface PlayaResource {
@@ -53,107 +52,22 @@ export async function getPlayaResources(isFirstTimer: boolean): Promise<PlayaRes
   }
 }
 
-const BURNING_MAN_API_BASE = "https://api.burningman.org/api/v1";
+/**
+ * Burning Man events + art come from the shared canonical module
+ * (@playa-os/shared/playa, PLA-848) — one validated fetch + 1h cache across the
+ * platform. Re-exported so existing member-portal consumers keep their imports.
+ */
+export type { PlayaArt, PlayaEvent } from "@playa-os/shared/playa";
 
-export interface PlayaEvent {
-  id: string;
-  title: string;
-  description: string | null;
-  event_type: string | null;
-  year: number;
-  occurrence_set: Array<{
-    start_time: string;
-    end_time: string;
-  }>;
-  hosted_by_camp: string | null;
-  located_at_art: string | null;
-  url: string | null;
-  contact: string | null;
+export async function getPlayaEvents(): Promise<PlayaEvent[]> {
+  return fetchPlayaEvents();
 }
 
-export interface PlayaArt {
-  id: string;
-  name: string;
-  artist: string | null;
-  description: string | null;
-  year: number;
-  location: {
-    hour: number | null;
-    minute: number | null;
-    distance: number | null;
-    string: string | null;
-  } | null;
-  images: Array<{
-    thumbnail_url: string | null;
-  }>;
-  url: string | null;
-  contact: string | null;
+export async function getPlayaArt(): Promise<PlayaArt[]> {
+  return fetchPlayaArt();
 }
 
-async function fetchFromBurningManAPI<T>(endpoint: string): Promise<T | null> {
-  const apiKey = process.env.BURNING_MAN_API_KEY;
-
-  if (!apiKey) {
-    logWarning("BURNING_MAN_API_KEY not configured", { action: "fetchFromBurningManAPI" });
-    return null;
-  }
-
-  try {
-    const response = await fetch(`${BURNING_MAN_API_BASE}${endpoint}`, {
-      headers: {
-        Authorization: `apikey ${apiKey}`,
-        Accept: "application/json",
-      },
-      next: { revalidate: 3600 }, // Cache for 1 hour
-    });
-
-    if (!response.ok) {
-      const status = response.status;
-      const statusText = response.statusText;
-      const message = `Burning Man API error: ${status} ${statusText}`;
-      const logContext = {
-        action: "fetchFromBurningManAPI",
-        extra: { status, statusText },
-      };
-
-      if (status === 401 || status === 403) {
-        logWarning(message, logContext);
-      } else {
-        logError(message, logContext);
-      }
-
-      return null;
-    }
-
-    return response.json();
-  } catch (error) {
-    logError(error, { action: "fetchFromBurningManAPI" });
-    return null;
-  }
-}
-
-// Cache the results for 1 hour to avoid hammering the API
-export const getPlayaEvents = unstable_cache(
-  async (): Promise<PlayaEvent[]> => {
-    const year = new Date().getFullYear();
-    const data = await fetchFromBurningManAPI<PlayaEvent[]>(`/events?year=${year}`);
-    return data || [];
-  },
-  ["playa-events"],
-  { revalidate: 3600 },
-);
-
-export const getPlayaArt = unstable_cache(
-  async (): Promise<PlayaArt[]> => {
-    const year = new Date().getFullYear();
-    const data = await fetchFromBurningManAPI<PlayaArt[]>(`/art?year=${year}`);
-    return data || [];
-  },
-  ["playa-art"],
-  { revalidate: 3600 },
-);
-
-// Search events by keyword
+// Search events by keyword (title, description, hosting camp).
 export async function searchPlayaEvents(query: string): Promise<PlayaEvent[]> {
   const events = await getPlayaEvents();
   const searchLower = query.toLowerCase();
@@ -166,8 +80,8 @@ export async function searchPlayaEvents(query: string): Promise<PlayaEvent[]> {
   );
 }
 
-// Filter events by type
+// Filter events by type label (event_type is an object: { label, abbr }).
 export async function filterPlayaEventsByType(eventType: string): Promise<PlayaEvent[]> {
   const events = await getPlayaEvents();
-  return events.filter((event) => event.event_type === eventType);
+  return events.filter((event) => event.event_type?.label === eventType);
 }
