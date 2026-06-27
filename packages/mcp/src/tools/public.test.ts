@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockFetchEvents = vi.fn();
 const mockFetchArt = vi.fn();
 const mockListCamps = vi.fn();
+const mockListListings = vi.fn();
 
 vi.mock("@playa-os/shared/playa", () => ({
   fetchPlayaEvents: () => mockFetchEvents(),
@@ -13,6 +14,7 @@ vi.mock("@playa-os/shared/playa", () => ({
 vi.mock("@playa-os/db", () => ({
   DEFAULT_PACKING_LIST: [{ name: "Shelter", items: [{ name: "Tent", notes: null }] }],
   listPublicCamps: (...args: unknown[]) => mockListCamps(...args),
+  listPublicListings: (...args: unknown[]) => mockListListings(...args),
 }));
 
 import { registerPublicTools } from "./public";
@@ -49,7 +51,7 @@ describe("public MCP tools", () => {
     server = makeServer();
   });
 
-  it("registers exactly the four public gift-layer tools", () => {
+  it("registers exactly the five public gift-layer tools", () => {
     const names = Object.keys(
       (server as unknown as { _registeredTools: Record<string, unknown> })._registeredTools,
     ).sort();
@@ -58,6 +60,7 @@ describe("public MCP tools", () => {
       "playaos_list_art",
       "playaos_list_camp_directory",
       "playaos_list_events",
+      "playaos_search_listings",
     ]);
   });
 
@@ -88,6 +91,7 @@ describe("public MCP tools", () => {
     mockFetchEvents.mockResolvedValue([]);
     mockFetchArt.mockResolvedValue([]);
     mockListCamps.mockResolvedValue([]);
+    mockListListings.mockResolvedValue([]);
 
     const resources = (server as unknown as { _registeredResources: Record<string, unknown> })._registeredResources;
     const widgets: Array<[string, string]> = [
@@ -95,6 +99,7 @@ describe("public MCP tools", () => {
       ["playaos_list_art", "ui://widget/playa-art.html"],
       ["playaos_get_packing_template", "ui://widget/playa-packing.html"],
       ["playaos_list_camp_directory", "ui://widget/playa-directory.html"],
+      ["playaos_search_listings", "ui://widget/playa-listings.html"],
     ];
 
     for (const [tool, uri] of widgets) {
@@ -134,5 +139,12 @@ describe("public MCP tools", () => {
     const r = parse(await callTool(server, "playaos_list_camp_directory"));
     expect((r.camps as unknown[]).length).toBe(50);
     expect(r.total).toBe(75);
+  });
+
+  it("playaos_search_listings passes query + category through to the marketplace query", async () => {
+    mockListListings.mockResolvedValue([{ id: "l1", title: "Bike", category: "for_sale" }]);
+    const r = parse(await callTool(server, "playaos_search_listings", { query: "bike", category: "for_sale" }));
+    expect((r.listings as unknown[]).length).toBe(1);
+    expect(mockListListings).toHaveBeenCalledWith({ query: "bike", category: "for_sale", limit: 50 });
   });
 });

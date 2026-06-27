@@ -9,7 +9,7 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { DEFAULT_PACKING_LIST, listPublicCamps } from "@playa-os/db";
+import { DEFAULT_PACKING_LIST, listPublicCamps, listPublicListings } from "@playa-os/db";
 import { fetchPlayaArt, fetchPlayaEvents } from "@playa-os/shared/playa";
 import { z } from "zod";
 
@@ -18,6 +18,7 @@ import {
   artWidget,
   directoryWidget,
   eventsWidget,
+  listingsWidget,
   packingWidget,
   registerWidgetResource,
   widgetToolMeta,
@@ -33,10 +34,12 @@ export function registerPublicTools(server: McpServer): void {
   registerWidgetResource(server, artWidget);
   registerWidgetResource(server, packingWidget);
   registerWidgetResource(server, directoryWidget);
+  registerWidgetResource(server, listingsWidget);
   const eventsMeta = widgetToolMeta(eventsWidget);
   const artMeta = widgetToolMeta(artWidget);
   const packingMeta = widgetToolMeta(packingWidget);
   const directoryMeta = widgetToolMeta(directoryWidget);
+  const listingsMeta = widgetToolMeta(listingsWidget);
 
   // ─── playaos_list_events ──────────────────────────────────────────
   server.registerTool(
@@ -124,5 +127,24 @@ export function registerPublicTools(server: McpServer): void {
         const camps = await listPublicCamps({ communitySlug: input.community, query: input.query });
         return { camps: camps.slice(0, RESULT_LIMIT), total: camps.length };
       }),
+  );
+
+  // ─── playaos_search_listings ──────────────────────────────────────
+  server.registerTool(
+    "playaos_search_listings",
+    {
+      title: "Search the marketplace",
+      description:
+        "Search the public PlayaOS marketplace (Burning Man classifieds). Optional `query` (full-text over title + body) and `category` filters. Returns up to 50 active listings.",
+      inputSchema: {
+        query: z.string().optional(),
+        category: z.string().optional(),
+      },
+      _meta: listingsMeta,
+    },
+    async (input) =>
+      safeWidgetHandler(listingsMeta, async () => ({
+        listings: await listPublicListings({ query: input.query, category: input.category, limit: RESULT_LIMIT }),
+      })),
   );
 }
