@@ -84,14 +84,25 @@ describe("public MCP tools", () => {
     expect(r.total).toBe(120);
   });
 
-  it("playaos_list_events drives a ChatGPT widget (structuredContent + _meta + resource)", async () => {
-    mockFetchEvents.mockResolvedValue([{ uid: "e1", title: "X", year: 2026, occurrence_set: [] }]);
-    const result = await callTool(server, "playaos_list_events");
-    expect(result.structuredContent).toMatchObject({ total: 1 });
-    expect(result._meta?.["openai/outputTemplate"]).toBe("ui://widget/playa-events.html");
+  it("every public tool drives a ChatGPT widget (resource + outputTemplate meta + structuredContent)", async () => {
+    mockFetchEvents.mockResolvedValue([]);
+    mockFetchArt.mockResolvedValue([]);
+    mockListCamps.mockResolvedValue([]);
 
     const resources = (server as unknown as { _registeredResources: Record<string, unknown> })._registeredResources;
-    expect(resources["ui://widget/playa-events.html"]).toBeDefined();
+    const widgets: Array<[string, string]> = [
+      ["playaos_list_events", "ui://widget/playa-events.html"],
+      ["playaos_list_art", "ui://widget/playa-art.html"],
+      ["playaos_get_packing_template", "ui://widget/playa-packing.html"],
+      ["playaos_list_camp_directory", "ui://widget/playa-directory.html"],
+    ];
+
+    for (const [tool, uri] of widgets) {
+      expect(resources[uri]).toBeDefined();
+      const result = await callTool(server, tool);
+      expect(result._meta?.["openai/outputTemplate"]).toBe(uri);
+      expect(result.structuredContent).toBeDefined();
+    }
   });
 
   it("playaos_list_art filters by query", async () => {

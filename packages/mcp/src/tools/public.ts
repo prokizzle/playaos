@@ -13,8 +13,15 @@ import { DEFAULT_PACKING_LIST, listPublicCamps } from "@playa-os/db";
 import { fetchPlayaArt, fetchPlayaEvents } from "@playa-os/shared/playa";
 import { z } from "zod";
 
-import { safeHandler, safeWidgetHandler } from "../tool-helpers.js";
-import { eventsWidget, registerWidgetResource, widgetToolMeta } from "./widgets.js";
+import { safeWidgetHandler } from "../tool-helpers.js";
+import {
+  artWidget,
+  directoryWidget,
+  eventsWidget,
+  packingWidget,
+  registerWidgetResource,
+  widgetToolMeta,
+} from "./widgets.js";
 
 // Cap list responses so a single tool call doesn't dump thousands of rows into
 // an AI client's context (the BM API returns ~2k events / ~300 art).
@@ -23,7 +30,13 @@ const RESULT_LIMIT = 50;
 export function registerPublicTools(server: McpServer): void {
   // Widget HTML resources consumed by the tools below (ChatGPT Apps SDK).
   registerWidgetResource(server, eventsWidget);
+  registerWidgetResource(server, artWidget);
+  registerWidgetResource(server, packingWidget);
+  registerWidgetResource(server, directoryWidget);
   const eventsMeta = widgetToolMeta(eventsWidget);
+  const artMeta = widgetToolMeta(artWidget);
+  const packingMeta = widgetToolMeta(packingWidget);
+  const directoryMeta = widgetToolMeta(directoryWidget);
 
   // ─── playaos_list_events ──────────────────────────────────────────
   server.registerTool(
@@ -63,9 +76,10 @@ export function registerPublicTools(server: McpServer): void {
       inputSchema: {
         query: z.string().optional(),
       },
+      _meta: artMeta,
     },
     async (input) =>
-      safeHandler(async () => {
+      safeWidgetHandler(artMeta, async () => {
         const all = await fetchPlayaArt();
         const q = input.query?.toLowerCase();
         const filtered = q
@@ -87,8 +101,9 @@ export function registerPublicTools(server: McpServer): void {
       title: "Get the Burning Man packing list",
       description: "Get the canonical PlayaOS Burning Man packing list, grouped by category.",
       inputSchema: {},
+      _meta: packingMeta,
     },
-    async () => safeHandler(async () => ({ categories: DEFAULT_PACKING_LIST })),
+    async () => safeWidgetHandler(packingMeta, async () => ({ categories: DEFAULT_PACKING_LIST })),
   );
 
   // ─── playaos_list_camp_directory ──────────────────────────────────
@@ -102,9 +117,10 @@ export function registerPublicTools(server: McpServer): void {
         community: z.string().optional(),
         query: z.string().optional(),
       },
+      _meta: directoryMeta,
     },
     async (input) =>
-      safeHandler(async () => {
+      safeWidgetHandler(directoryMeta, async () => {
         const camps = await listPublicCamps({ communitySlug: input.community, query: input.query });
         return { camps: camps.slice(0, RESULT_LIMIT), total: camps.length };
       }),
