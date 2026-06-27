@@ -3,9 +3,8 @@ import { emailLogs } from "@playa-os/db/schema";
 import type { EmailType } from "@playa-os/portal-data/contracts/emails";
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "@playa-os/portal-data/contracts/emails";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
-import { isQueueEnabled } from "@playa-os/portal-infra/queue/config";
-import { enqueue } from "@playa-os/portal-infra/queue/producer";
-import type { EmailQueuePayload } from "@playa-os/portal-infra/queue/types";
+import type { EmailQueuePayload } from "@playa-os/queue";
+import { enqueue, isQueueEnabled } from "@playa-os/queue";
 import { render } from "@react-email/components";
 
 import { getEmailProvider } from "./providers/resolve";

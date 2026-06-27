@@ -1,8 +1,8 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { outboundWebhookDeliveries, outboundWebhookEndpoints } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { enqueue } from "@playa-os/portal-infra/queue/producer";
-import type { OutboundWebhookQueuePayload } from "@playa-os/portal-infra/queue/types";
+import type { OutboundWebhookQueuePayload } from "@playa-os/queue";
+import { enqueue } from "@playa-os/queue";
 import { and, eq } from "drizzle-orm";
 
 import { createHash } from "node:crypto";

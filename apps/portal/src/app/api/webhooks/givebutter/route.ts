@@ -18,9 +18,9 @@ import {
 } from "@playa-os/portal-data/givebutter/processors/process-ticket";
 import { createMemberForOrg } from "@playa-os/portal-data/members/admin";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
-import { enqueue } from "@playa-os/portal-infra/queue/producer";
-import type { GivebutterRefundPayload } from "@playa-os/portal-infra/queue/types";
 import { verifyGivebutterSignature } from "@playa-os/portal-infra/webhooks/givebutter";
+import type { GivebutterRefundPayload } from "@playa-os/queue";
+import { enqueue } from "@playa-os/queue";
 import { and, eq } from "drizzle-orm";
 
 import { enqueueInviteEmail } from "@/lib/members/invite-email";

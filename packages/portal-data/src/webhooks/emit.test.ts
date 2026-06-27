@@ -21,7 +21,7 @@ vi.mock("@playa-os/db/schema", () => ({
   outboundWebhookDeliveries: { id: "id", endpointId: "endpoint_id", eventId: "event_id" },
 }));
 
-vi.mock("@playa-os/portal-infra/queue/producer", () => ({
+vi.mock("@playa-os/queue", () => ({
   enqueue: mockEnqueue,
 }));
 
