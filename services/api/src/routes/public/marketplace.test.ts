@@ -17,6 +17,8 @@ vi.mock("@playa-os/db", () => ({
   flagListing: vi.fn(async () => undefined),
   getListingOwnerId: vi.fn(async () => "user-1"),
   addListingImage: vi.fn(async () => ({ id: "img-1" })),
+  getListingReplyTarget: vi.fn(async () => ({ replyEmail: "seller@example.com", title: "Bike", status: "active" })),
+  createListingReply: vi.fn(async () => ({ id: "reply-1" })),
   LISTING_FLAG_REASONS: ["spam", "prohibited", "other"],
 }));
 
@@ -24,9 +26,25 @@ vi.mock("@playa-os/shared/storage", () => ({
   getPresignedUploadUrl: vi.fn(async () => "https://signed.example/upload"),
 }));
 
+vi.mock("@playa-os/queue", () => ({
+  enqueue: vi.fn(async () => ({ msgId: 1 })),
+  isQueueEnabled: vi.fn(() => true),
+}));
+
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+
 vi.mock("../../lib/public-account-auth", () => ({ getPublicAccount: vi.fn() }));
 
-import { addListingImage, createListing, flagListing, getListingOwnerId, listPublicListings } from "@playa-os/db";
+import {
+  addListingImage,
+  createListing,
+  createListingReply,
+  flagListing,
+  getListingOwnerId,
+  getListingReplyTarget,
+  listPublicListings,
+} from "@playa-os/db";
+import { enqueue, isQueueEnabled } from "@playa-os/queue";
 
 import { getPublicAccount } from "../../lib/public-account-auth";
 import { publicMarketplace } from "./marketplace";
@@ -59,6 +77,15 @@ function post(path: string, body: unknown) {
 describe("public marketplace endpoint", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // clearAllMocks resets call history but not mockResolvedValue overrides, so
+    // re-establish per-test defaults that individual cases override.
+    vi.mocked(getListingOwnerId).mockResolvedValue("user-1");
+    vi.mocked(getListingReplyTarget).mockResolvedValue({
+      replyEmail: "seller@example.com",
+      title: "Bike",
+      status: "active",
+    });
+    vi.mocked(isQueueEnabled).mockReturnValue(true);
   });
 
   it("GET /listings lists active listings anonymously", async () => {
@@ -199,5 +226,69 @@ describe("public marketplace endpoint", () => {
     });
     expect(res.status).toBe(400);
     expect(vi.mocked(addListingImage)).not.toHaveBeenCalled();
+  });
+
+  it("POST reply records the contact + enqueues an owner email (201)", async () => {
+    authed();
+    const res = await post(`/listings/${LISTING_ID}/reply`, { message: "Is this available?" });
+    expect(res.status).toBe(201);
+    expect(vi.mocked(createListingReply)).toHaveBeenCalledWith({ supabaseUserId: USER_ID }, LISTING_ID);
+    expect(vi.mocked(enqueue)).toHaveBeenCalledWith(
+      "email",
+      expect.objectContaining({ to: "seller@example.com", emailType: "marketplace_reply", replyTo: "a@b.com" }),
+    );
+  });
+
+  it("POST reply 404 when the listing is missing", async () => {
+    authed();
+    vi.mocked(getListingReplyTarget).mockResolvedValue(null);
+    const res = await post(`/listings/${LISTING_ID}/reply`, {});
+    expect(res.status).toBe(404);
+    expect(vi.mocked(createListingReply)).not.toHaveBeenCalled();
+  });
+
+  it("POST reply 409 when the listing is not active", async () => {
+    authed();
+    vi.mocked(getListingReplyTarget).mockResolvedValue({ replyEmail: "s@x.com", title: "X", status: "removed" });
+    const res = await post(`/listings/${LISTING_ID}/reply`, {});
+    expect(res.status).toBe(409);
+    expect(vi.mocked(createListingReply)).not.toHaveBeenCalled();
+  });
+
+  it("POST reply 401 without auth", async () => {
+    unauthed();
+    const res = await post(`/listings/${LISTING_ID}/reply`, {});
+    expect(res.status).toBe(401);
+  });
+
+  it("POST reply records but skips email when the queue is disabled", async () => {
+    authed();
+    vi.mocked(isQueueEnabled).mockReturnValue(false);
+    const res = await post(`/listings/${LISTING_ID}/reply`, {});
+    expect(res.status).toBe(201);
+    expect(vi.mocked(createListingReply)).toHaveBeenCalled();
+    expect(vi.mocked(enqueue)).not.toHaveBeenCalled();
+  });
+
+  it("POST reply still succeeds (201) when enqueue fails — email is best-effort", async () => {
+    authed();
+    vi.mocked(enqueue).mockRejectedValueOnce(new Error("queue down"));
+    const res = await post(`/listings/${LISTING_ID}/reply`, {});
+    expect(res.status).toBe(201);
+    expect(vi.mocked(createListingReply)).toHaveBeenCalled();
+  });
+
+  it("POST reply 400 on non-UUID listing id", async () => {
+    authed();
+    const res = await post("/listings/not-a-uuid/reply", { message: "hi" });
+    expect(res.status).toBe(400);
+    expect(vi.mocked(createListingReply)).not.toHaveBeenCalled();
+  });
+
+  it("POST reply 400 on invalid message type", async () => {
+    authed();
+    const res = await post(`/listings/${LISTING_ID}/reply`, { message: 12345 });
+    expect(res.status).toBe(400);
+    expect(vi.mocked(createListingReply)).not.toHaveBeenCalled();
   });
 });

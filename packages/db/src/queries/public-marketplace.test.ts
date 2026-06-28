@@ -13,7 +13,11 @@ const mockRows = [
   },
 ];
 
-const ownerRows = [{ userId: "44444444-4444-4444-8444-444444444444" }];
+// Superset row so the shared `.limit()` mock serves getListingOwnerId (userId)
+// and getListingReplyTarget (replyEmail/title/status) alike.
+const ownerRows = [
+  { userId: "44444444-4444-4444-8444-444444444444", replyEmail: "seller@example.com", title: "Bike", status: "active" },
+];
 // `limit()` is the terminal for getListingOwnerId (awaited directly → ownerRows)
 // but an intermediate for listPublicListings (followed by `.offset()` → rows).
 // A real Promise (so `await` works without a hand-rolled `then`) with `.offset`
@@ -47,8 +51,10 @@ vi.mock("../client", () => ({
 import {
   addListingImage,
   createListing,
+  createListingReply,
   flagListing,
   getListingOwnerId,
+  getListingReplyTarget,
   listPublicListings,
 } from "./public-marketplace";
 
@@ -122,6 +128,31 @@ describe("addListingImage", () => {
       listingId: "11111111-1111-4111-8111-111111111111",
       storagePath: "marketplace/99999999-9999-4999-8999-999999999999/11111111-1111-4111-8111-111111111111/abc",
       position: 1,
+    });
+  });
+});
+
+describe("getListingReplyTarget", () => {
+  it("returns the listing's reply target (email/title/status)", async () => {
+    await expect(getListingReplyTarget("11111111-1111-4111-8111-111111111111")).resolves.toMatchObject({
+      replyEmail: "seller@example.com",
+      title: "Bike",
+      status: "active",
+    });
+  });
+});
+
+describe("createListingReply", () => {
+  it("records a reply bound to the replier (from_user_id)", async () => {
+    insertValues.length = 0;
+    const result = await createListingReply(
+      { supabaseUserId: "99999999-9999-4999-8999-999999999999" },
+      "11111111-1111-4111-8111-111111111111",
+    );
+    expect(result).toEqual({ id: "new-id" });
+    expect(insertValues[0]).toMatchObject({
+      listingId: "11111111-1111-4111-8111-111111111111",
+      fromUserId: "99999999-9999-4999-8999-999999999999",
     });
   });
 });

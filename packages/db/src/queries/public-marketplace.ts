@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 
 import { db, dbRls } from "../client";
 import { buildPublicRlsToken } from "../rls";
-import { listingFlags, listingImages, listings } from "../schema/schema";
+import { listingFlags, listingImages, listingReplies, listings } from "../schema/schema";
 
 const LISTING_CATEGORIES = [
   "for_sale",
@@ -167,5 +167,42 @@ export async function addListingImage(
       .returning({ id: listingImages.id }),
   );
   if (!row) throw new Error("addListingImage: insert returned no row");
+  return row;
+}
+
+export interface ListingReplyTarget {
+  replyEmail: string;
+  title: string;
+  status: string;
+}
+
+/**
+ * Read a listing's reply target — the (column-revoked) `reply_email` plus title
+ * and status. Privileged read (dbAdmin) because anon/authenticated roles can't
+ * SELECT `reply_email`; used by the reply flow to notify the owner. Null if the
+ * listing doesn't exist.
+ */
+export async function getListingReplyTarget(listingId: string): Promise<ListingReplyTarget | null> {
+  const [row] = await db
+    .select({ replyEmail: listings.replyEmail, title: listings.title, status: listings.status })
+    .from(listings)
+    .where(eq(listings.id, listingId))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * Record a reply (a contact event) to a listing from a signed-in public account.
+ * dbRls binds `from_user_id` to the JWT's `sub` (`listing_replies_insert_own`).
+ * The reply message itself is not stored — it rides the notification email.
+ */
+export async function createListingReply(ctx: { supabaseUserId: string }, listingId: string): Promise<{ id: string }> {
+  const [row] = await dbRls.rls(buildPublicRlsToken(ctx), (tx) =>
+    tx
+      .insert(listingReplies)
+      .values({ listingId, fromUserId: ctx.supabaseUserId })
+      .returning({ id: listingReplies.id }),
+  );
+  if (!row) throw new Error("createListingReply: insert returned no row");
   return row;
 }
