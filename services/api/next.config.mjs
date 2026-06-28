@@ -14,6 +14,7 @@ const nextConfig = {
     "@playa-os/shared",
     "@playa-os/auth",
     "@playa-os/portal-infra",
+    "@playa-os/queue",
     "@playaos/api-client",
     "@playaos/mcp",
   ],

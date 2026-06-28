@@ -1422,6 +1422,9 @@ importers:
       '@playa-os/portal-infra':
         specifier: workspace:*
         version: link:../../packages/portal-infra
+      '@playa-os/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
       '@playa-os/shared':
         specifier: workspace:*
         version: link:../../packages/shared
