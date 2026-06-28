@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 
 import { db, dbRls } from "../client";
 import { buildPublicRlsToken } from "../rls";
-import { listingFlags, listings } from "../schema/schema";
+import { listingFlags, listingImages, listings } from "../schema/schema";
 
 const LISTING_CATEGORIES = [
   "for_sale",
@@ -138,4 +138,34 @@ export async function flagListing(
       .values({ listingId, userId: ctx.supabaseUserId, reason })
       .onConflictDoNothing({ target: [listingFlags.listingId, listingFlags.userId] }),
   );
+}
+
+/**
+ * Resolve a listing's owner id (the `global_accounts` / Supabase user id), or
+ * null if the listing doesn't exist. Privileged read (dbAdmin) used to gate
+ * image-upload-URL issuance to the listing's owner before the RLS-enforced
+ * attach step.
+ */
+export async function getListingOwnerId(listingId: string): Promise<string | null> {
+  const [row] = await db.select({ userId: listings.userId }).from(listings).where(eq(listings.id, listingId)).limit(1);
+  return row?.userId ?? null;
+}
+
+/**
+ * Attach an uploaded image to a listing as its owner. Runs through dbRls so the
+ * `listing_images_write_own` RLS policy enforces that the listing belongs to the
+ * caller; the unique `(listing_id, position)` constraint prevents duplicate slots.
+ */
+export async function addListingImage(
+  ctx: { supabaseUserId: string },
+  input: { listingId: string; storagePath: string; position: number },
+): Promise<{ id: string }> {
+  const [row] = await dbRls.rls(buildPublicRlsToken(ctx), (tx) =>
+    tx
+      .insert(listingImages)
+      .values({ listingId: input.listingId, storagePath: input.storagePath, position: input.position })
+      .returning({ id: listingImages.id }),
+  );
+  if (!row) throw new Error("addListingImage: insert returned no row");
+  return row;
 }

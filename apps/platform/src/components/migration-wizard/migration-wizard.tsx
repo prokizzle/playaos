@@ -35,7 +35,7 @@ export function canAdvanceStep(stepId: string | undefined, state: GateState): bo
   if (stepId === "map-fields") return state.validation !== null && state.validation.errors.length === 0;
   if (stepId === "execute") {
     const e = state.execute;
-    if (!e || e.status !== "done" || e.error) return false;
+    if (e?.status !== "done" || e.error) return false;
     // A run that processed zero tables (empty plan / empty `only`) is not a migration — don't advance.
     return e.tables.length > 0 && e.tables.every((t) => t.status === "done" || t.status === "error");
   }
