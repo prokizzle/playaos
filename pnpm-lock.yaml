@@ -79,6 +79,9 @@ importers:
       '@pipedream/sdk':
         specifier: ~3.1.1
         version: 3.1.1
+      '@playa-os/db':
+        specifier: workspace:*
+        version: link:packages/db
       '@playa-os/portal-data':
         specifier: workspace:*
         version: link:packages/portal-data
