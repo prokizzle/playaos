@@ -65,6 +65,7 @@
     "@getbrevo/brevo": "^5.0.4",
     "@heroicons/react": "^2.2.0",
     "@pipedream/sdk": "~3.1.1",
+    "@playa-os/db": "workspace:*",
     "@playa-os/portal-data": "workspace:*",
     "@playa-os/portal-infra": "workspace:*",
     "@playa-os/portal-ui": "workspace:*",
