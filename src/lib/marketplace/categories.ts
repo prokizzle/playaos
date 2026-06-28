@@ -1,6 +1,10 @@
+import type { ListingCategory } from "@playa-os/db";
+
 /**
- * Human labels for the marketplace listing categories (the DB-side enum lives in
- * @playa-os/db; these are the presentation labels for the public UI).
+ * Human labels for the marketplace listing categories. `satisfies` ties the
+ * value list to the DB-side `ListingCategory` enum (@playa-os/db) so the two
+ * can't drift — a DB category missing here is a compile error. These are the
+ * presentation labels for the public UI.
  */
 export const MARKETPLACE_CATEGORIES = [
   { value: "for_sale", label: "For Sale" },
@@ -13,9 +17,16 @@ export const MARKETPLACE_CATEGORIES = [
   { value: "rides", label: "Rides" },
   { value: "community", label: "Community" },
   { value: "missed_connections", label: "Missed Connections" },
-] as const;
+] as const satisfies readonly { value: ListingCategory; label: string }[];
 
 export type MarketplaceCategory = (typeof MARKETPLACE_CATEGORIES)[number]["value"];
+
+// Compile-time exhaustiveness: `satisfies` above rejects an invalid value, but
+// not a MISSING one. If a category is added to ListingCategory in @playa-os/db
+// without an entry above, `Exclude<…>` becomes non-never and fails the
+// `extends never` constraint here — a build error, not silent drift.
+type AssertNever<T extends never> = T;
+type _ExhaustiveCategories = AssertNever<Exclude<ListingCategory, MarketplaceCategory>>;
 
 export const CATEGORY_LABELS = Object.fromEntries(MARKETPLACE_CATEGORIES.map((c) => [c.value, c.label])) as Record<
   MarketplaceCategory,
