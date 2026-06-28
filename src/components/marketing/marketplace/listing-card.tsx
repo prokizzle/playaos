@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import type { PublicListing } from "@playa-os/db";
 
 import { categoryLabel } from "@/lib/marketplace/categories";
@@ -12,7 +14,10 @@ export function MarketplaceListingCard({ listing }: { listing: PublicListing }) 
     listing.body.length > EXCERPT_LENGTH ? `${listing.body.slice(0, EXCERPT_LENGTH).trimEnd()}…` : listing.body;
 
   return (
-    <article className="playa-card-sand flex flex-col rounded-2xl p-6 transition hover:-translate-y-0.5">
+    <Link
+      href={`/marketplace/${listing.id}`}
+      className="playa-card-sand flex flex-col rounded-2xl p-6 transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-burnt)]"
+    >
       <div className="flex items-start justify-between gap-3">
         <h3 className="font-semibold text-[var(--playa-night)] text-lg">{listing.title}</h3>
         {price ? (
@@ -30,6 +35,6 @@ export function MarketplaceListingCard({ listing }: { listing: PublicListing }) 
       </div>
 
       <p className="mt-3 line-clamp-3 text-[var(--playa-night)]/70 text-sm leading-relaxed">{excerpt}</p>
-    </article>
+    </Link>
   );
 }

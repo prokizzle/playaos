@@ -95,6 +95,20 @@ export async function listPublicListings(
 }
 
 /**
+ * Fetch a single ACTIVE listing by id with public-safe columns only (no
+ * `user_id` / `reply_email`). Returns null for a missing or non-active listing
+ * (the public detail page renders a 404 in that case). Anonymous, read-only.
+ */
+export async function getPublicListingById(id: string): Promise<PublicListing | null> {
+  const [row] = await db
+    .select(PUBLIC_COLUMNS)
+    .from(listings)
+    .where(and(eq(listings.id, id), eq(listings.status, "active")))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
  * Create a listing as a signed-in public account (M4 write path). Runs through
  * dbRls so the `listings_insert_own` RLS policy enforces `user_id = the caller`
  * — the row's owner is bound to the JWT's `sub`, not trusted from input.
