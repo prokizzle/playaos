@@ -8,7 +8,7 @@ export * from "./plan-limits";
 export * from "./plans";
 export * from "./queries";
 export * from "./rate-limits";
-export { buildRlsToken, type RlsToken } from "./rls";
+export { buildPublicRlsToken, buildRlsToken, type RlsToken } from "./rls";
 export * from "./schema/relations";
 export * from "./schema/schema";
 export * from "./schemas";

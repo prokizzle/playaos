@@ -31,6 +31,19 @@ export function buildRlsToken(ctx: { supabaseUserId: string; orgId: string }): R
   };
 }
 
+/**
+ * RLS token for a gift-layer PUBLIC account (a global_accounts row, no org).
+ * `org_id` is empty — public-surface policies (e.g. marketplace listings) key
+ * off `current_supabase_user_id()` (the `sub` claim) only, never `org_id`.
+ */
+export function buildPublicRlsToken(ctx: { supabaseUserId: string }): RlsToken {
+  return {
+    sub: ctx.supabaseUserId,
+    org_id: "",
+    role: "authenticated",
+  };
+}
+
 type Tx = Parameters<Parameters<PostgresJsDatabase<DbSchema>["transaction"]>[0]>[0];
 
 export type RlsClient = {
