@@ -17,6 +17,10 @@
     "./playa": {
       "types": "./src/playa.ts",
       "default": "./dist/playa.js"
+    },
+    "./storage": {
+      "types": "./src/storage.ts",
+      "default": "./dist/storage.js"
     }
   },
   "scripts": {

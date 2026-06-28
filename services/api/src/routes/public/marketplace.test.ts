@@ -15,12 +15,18 @@ vi.mock("@playa-os/db", () => ({
   ]),
   createListing: vi.fn(async () => ({ id: "new-id" })),
   flagListing: vi.fn(async () => undefined),
+  getListingOwnerId: vi.fn(async () => "user-1"),
+  addListingImage: vi.fn(async () => ({ id: "img-1" })),
   LISTING_FLAG_REASONS: ["spam", "prohibited", "other"],
+}));
+
+vi.mock("@playa-os/shared/storage", () => ({
+  getPresignedUploadUrl: vi.fn(async () => "https://signed.example/upload"),
 }));
 
 vi.mock("../../lib/public-account-auth", () => ({ getPublicAccount: vi.fn() }));
 
-import { createListing, flagListing, listPublicListings } from "@playa-os/db";
+import { addListingImage, createListing, flagListing, getListingOwnerId, listPublicListings } from "@playa-os/db";
 
 import { getPublicAccount } from "../../lib/public-account-auth";
 import { publicMarketplace } from "./marketplace";
@@ -126,5 +132,72 @@ describe("public marketplace endpoint", () => {
     const res = await post(`/listings/${LISTING_ID}/flag`, { reason: "spam" });
     expect(res.status).toBe(401);
     expect(vi.mocked(flagListing)).not.toHaveBeenCalled();
+  });
+
+  it("POST image-upload-url returns a signed URL + owner-namespaced path (201)", async () => {
+    authed();
+    vi.mocked(getListingOwnerId).mockResolvedValue(USER_ID);
+    const res = await post(`/listings/${LISTING_ID}/image-upload-url`, {});
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { uploadUrl: string; storagePath: string };
+    expect(body.uploadUrl).toBe("https://signed.example/upload");
+    expect(body.storagePath).toMatch(new RegExp(`^marketplace/${USER_ID}/${LISTING_ID}/`));
+  });
+
+  it("POST image-upload-url 403 when not the owner", async () => {
+    authed();
+    vi.mocked(getListingOwnerId).mockResolvedValue("33333333-3333-4333-8333-333333333333");
+    const res = await post(`/listings/${LISTING_ID}/image-upload-url`, {});
+    expect(res.status).toBe(403);
+  });
+
+  it("POST image-upload-url 404 when the listing is missing", async () => {
+    authed();
+    vi.mocked(getListingOwnerId).mockResolvedValue(null);
+    const res = await post(`/listings/${LISTING_ID}/image-upload-url`, {});
+    expect(res.status).toBe(404);
+  });
+
+  it("POST image-upload-url 400 on non-UUID listing id", async () => {
+    authed();
+    const res = await post("/listings/not-a-uuid/image-upload-url", {});
+    expect(res.status).toBe(400);
+    expect(vi.mocked(getListingOwnerId)).not.toHaveBeenCalled();
+  });
+
+  it("POST images attaches an image under the owner's prefix (201)", async () => {
+    authed();
+    vi.mocked(getListingOwnerId).mockResolvedValue(USER_ID);
+    const res = await post(`/listings/${LISTING_ID}/images`, {
+      storagePath: `marketplace/${USER_ID}/${LISTING_ID}/abc.jpg`,
+      position: 1,
+    });
+    expect(res.status).toBe(201);
+    expect(vi.mocked(addListingImage)).toHaveBeenCalledWith(
+      { supabaseUserId: USER_ID },
+      { listingId: LISTING_ID, storagePath: `marketplace/${USER_ID}/${LISTING_ID}/abc.jpg`, position: 1 },
+    );
+  });
+
+  it("POST images 403 when not the owner", async () => {
+    authed();
+    vi.mocked(getListingOwnerId).mockResolvedValue("33333333-3333-4333-8333-333333333333");
+    const res = await post(`/listings/${LISTING_ID}/images`, {
+      storagePath: `marketplace/${USER_ID}/${LISTING_ID}/abc.jpg`,
+      position: 1,
+    });
+    expect(res.status).toBe(403);
+    expect(vi.mocked(addListingImage)).not.toHaveBeenCalled();
+  });
+
+  it("POST images 400 when the storage path is outside the caller's prefix", async () => {
+    authed();
+    vi.mocked(getListingOwnerId).mockResolvedValue(USER_ID);
+    const res = await post(`/listings/${LISTING_ID}/images`, {
+      storagePath: "marketplace/someone-else/x.jpg",
+      position: 1,
+    });
+    expect(res.status).toBe(400);
+    expect(vi.mocked(addListingImage)).not.toHaveBeenCalled();
   });
 });
