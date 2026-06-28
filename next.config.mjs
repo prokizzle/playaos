@@ -30,6 +30,9 @@ const nextConfig = {
     "@playa-os/portal-data",
     "@playa-os/queue",
   ],
+  // `postgres` (used transitively via @playa-os/db) is a native driver — keep it
+  // out of the webpack bundle so it loads at runtime in server components.
+  serverExternalPackages: ["postgres"],
   reactCompiler: true,
   // Allow *.playaos.local hostnames for local dev (Caddy reverse proxy)
   allowedDevOrigins: ["playaos.local", "*.playaos.local"],
