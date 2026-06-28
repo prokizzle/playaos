@@ -73,6 +73,13 @@ export default async function MarketplacePage({
               Search
             </button>
           </form>
+
+          <Link
+            href="/marketplace/new"
+            className="mt-5 inline-block text-[var(--playa-alkali)]/70 text-sm underline-offset-4 transition hover:text-[var(--playa-alkali)] hover:underline"
+          >
+            + Post a listing
+          </Link>
         </div>
       </section>
 
