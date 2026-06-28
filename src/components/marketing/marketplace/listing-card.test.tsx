@@ -22,6 +22,7 @@ describe("MarketplaceListingCard", () => {
     expect(screen.getByText("$50")).toBeInTheDocument();
     expect(screen.getByText("For Sale")).toBeInTheDocument();
     expect(screen.getByText(/6:00 & Esplanade/)).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/marketplace/l1");
   });
 
   it("omits the price badge when price is null (e.g. free / wanted)", () => {

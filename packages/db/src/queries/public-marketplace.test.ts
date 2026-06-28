@@ -55,6 +55,7 @@ import {
   flagListing,
   getListingOwnerId,
   getListingReplyTarget,
+  getPublicListingById,
   listPublicListings,
 } from "./public-marketplace";
 
@@ -69,6 +70,14 @@ describe("listPublicListings", () => {
 
   it("accepts category + pagination without throwing", async () => {
     await expect(listPublicListings({ category: "for_sale", limit: 10, offset: 20 })).resolves.toEqual(mockRows);
+  });
+});
+
+describe("getPublicListingById", () => {
+  it("returns the active listing row when found", async () => {
+    await expect(getPublicListingById("11111111-1111-4111-8111-111111111111")).resolves.toMatchObject({
+      title: "Bike",
+    });
   });
 });
 
