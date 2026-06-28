@@ -13,12 +13,19 @@ const mockRows = [
   },
 ];
 
+const ownerRows = [{ userId: "44444444-4444-4444-8444-444444444444" }];
+// `limit()` is the terminal for getListingOwnerId (awaited directly → ownerRows)
+// but an intermediate for listPublicListings (followed by `.offset()` → rows).
+// A real Promise (so `await` works without a hand-rolled `then`) with `.offset`
+// attached serves both shapes.
+const limitResult = Object.assign(Promise.resolve(ownerRows), {
+  offset: () => Promise.resolve(mockRows),
+});
 const chain = {
   from: () => chain,
   where: () => chain,
   orderBy: () => chain,
-  limit: () => chain,
-  offset: () => Promise.resolve(mockRows),
+  limit: () => limitResult,
 };
 
 const insertValues: unknown[] = [];
@@ -37,7 +44,13 @@ vi.mock("../client", () => ({
   dbRls: { rls: (_token: unknown, fn: (tx: unknown) => unknown) => fn(mockTx) },
 }));
 
-import { createListing, flagListing, listPublicListings } from "./public-marketplace";
+import {
+  addListingImage,
+  createListing,
+  flagListing,
+  getListingOwnerId,
+  listPublicListings,
+} from "./public-marketplace";
 
 describe("listPublicListings", () => {
   it("returns active listings (newest-first path)", async () => {
@@ -81,6 +94,34 @@ describe("flagListing", () => {
       listingId: "11111111-1111-4111-8111-111111111111",
       userId: "99999999-9999-4999-8999-999999999999",
       reason: "spam",
+    });
+  });
+});
+
+describe("getListingOwnerId", () => {
+  it("returns the listing owner's user id", async () => {
+    await expect(getListingOwnerId("11111111-1111-4111-8111-111111111111")).resolves.toBe(
+      "44444444-4444-4444-8444-444444444444",
+    );
+  });
+});
+
+describe("addListingImage", () => {
+  it("inserts an image row for the listing", async () => {
+    insertValues.length = 0;
+    const result = await addListingImage(
+      { supabaseUserId: "99999999-9999-4999-8999-999999999999" },
+      {
+        listingId: "11111111-1111-4111-8111-111111111111",
+        storagePath: "marketplace/99999999-9999-4999-8999-999999999999/11111111-1111-4111-8111-111111111111/abc",
+        position: 1,
+      },
+    );
+    expect(result).toEqual({ id: "new-id" });
+    expect(insertValues[0]).toMatchObject({
+      listingId: "11111111-1111-4111-8111-111111111111",
+      storagePath: "marketplace/99999999-9999-4999-8999-999999999999/11111111-1111-4111-8111-111111111111/abc",
+      position: 1,
     });
   });
 });
