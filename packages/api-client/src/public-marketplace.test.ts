@@ -101,6 +101,26 @@ describe("createPublicMarketplaceClient", () => {
     await expect(client.listListingImages("listing-1")).rejects.toBeTruthy();
   });
 
+  it("flagListing POSTs the reason to /flag with the Bearer token", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    const client = createPublicMarketplaceClient({ baseUrl: "https://api.example", getToken: () => "jwt" });
+    await client.flagListing("listing-1", "spam");
+    const [url, init] = fetchMock.mock.calls[0] as [string, { body: string; headers: Record<string, string> }];
+    expect(url).toBe("https://api.example/api/public/marketplace/listings/listing-1/flag");
+    expect(JSON.parse(init.body)).toEqual({ reason: "spam" });
+    expect(init.headers.Authorization).toBe("Bearer jwt");
+  });
+
+  it("replyToListing POSTs the message to /reply", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    const client = createPublicMarketplaceClient({ baseUrl: "https://api.example", getToken: () => "jwt" });
+    await client.replyToListing("listing-1", "is this available?");
+    const [url, init] = fetchMock.mock.calls[0] as [string, { body: string; headers: Record<string, string> }];
+    expect(url).toBe("https://api.example/api/public/marketplace/listings/listing-1/reply");
+    expect(JSON.parse(init.body)).toEqual({ message: "is this available?" });
+    expect(init.headers.Authorization).toBe("Bearer jwt");
+  });
+
   it("attachImage rejects an out-of-range position without fetching", async () => {
     const client = createPublicMarketplaceClient({ baseUrl: "https://api.example", getToken: () => "jwt" });
     await expect(client.attachImage("listing-1", { storagePath: "p", position: 7 })).rejects.toThrow(

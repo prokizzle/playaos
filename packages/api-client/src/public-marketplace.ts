@@ -37,6 +37,9 @@ export interface ImageUploadTarget {
   storagePath: string;
 }
 
+/** Moderation flag reasons accepted by the API (mirrors the DB enum). */
+export type MarketplaceFlagReason = "spam" | "prohibited" | "other";
+
 export interface ListingImage {
   /** Short-lived signed download URL for the image. */
   url: string;
@@ -60,6 +63,10 @@ export interface PublicMarketplaceClient {
   ): Promise<{ id: string }>;
   /** Anonymous: list an active listing's images as short-lived signed URLs (for public display). */
   listListingImages(listingId: string, signal?: AbortSignal): Promise<{ images: ListingImage[] }>;
+  /** Flag a listing for moderation (signed-in). Idempotent per (listing, user). */
+  flagListing(listingId: string, reason: MarketplaceFlagReason, signal?: AbortSignal): Promise<{ ok: boolean }>;
+  /** Contact a listing's owner (signed-in); records the reply + queues a notification email. */
+  replyToListing(listingId: string, message: string | undefined, signal?: AbortSignal): Promise<{ ok: boolean }>;
 }
 
 export function createPublicMarketplaceClient(opts: PublicMarketplaceClientOptions): PublicMarketplaceClient {
@@ -106,5 +113,7 @@ export function createPublicMarketplaceClient(opts: PublicMarketplaceClientOptio
       return authedPost(`${seg(listingId)}/images`, input, signal);
     },
     listListingImages: (listingId, signal) => publicGet(`${seg(listingId)}/images`, signal),
+    flagListing: (listingId, reason, signal) => authedPost(`${seg(listingId)}/flag`, { reason }, signal),
+    replyToListing: (listingId, message, signal) => authedPost(`${seg(listingId)}/reply`, { message }, signal),
   };
 }
