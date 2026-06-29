@@ -178,6 +178,13 @@ describe("public marketplace endpoint", () => {
     expect(vi.mocked(getFirstImagesForListings)).not.toHaveBeenCalled();
   });
 
+  it("GET thumbnails dedupes repeated ids before querying", async () => {
+    vi.mocked(getFirstImagesForListings).mockResolvedValue(new Map());
+    const res = await publicMarketplace.request(`/thumbnails?ids=${LISTING_ID},${LISTING_ID},${LISTING_ID}`);
+    expect(res.status).toBe(200);
+    expect(vi.mocked(getFirstImagesForListings)).toHaveBeenCalledWith([LISTING_ID]);
+  });
+
   it("POST /listings creates a listing for a signed-in account (201)", async () => {
     authed();
     const res = await post("/listings", {

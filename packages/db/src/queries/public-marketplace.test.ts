@@ -99,9 +99,20 @@ describe("getPublicListingById", () => {
 });
 
 describe("getListingImages", () => {
-  it("returns the listing's image storage paths ordered by position", async () => {
+  it("projects every returned row to {storagePath, position}", async () => {
     const rows = await getListingImages("11111111-1111-4111-8111-111111111111");
-    expect(rows[0]).toMatchObject({ storagePath: "marketplace/u/a/first", position: 1 });
+    // The WHERE listingId / status='active' filter and ORDER BY position are
+    // SQL-enforced (asserted by the query construction, not observable through
+    // the static chain mock). What this function owns is the projection: it
+    // returns each row it gets, mapped to {storagePath, position}. Assert the
+    // count explicitly + exact mapped equality so a dropped/duplicated/reordered
+    // row fails (don't rely on toMatchObject's array-length semantics).
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => ({ storagePath: r.storagePath, position: r.position }))).toEqual([
+      { storagePath: "marketplace/u/a/first", position: 1 },
+      { storagePath: "marketplace/u/a/second", position: 2 },
+      { storagePath: "marketplace/u/b/first", position: 1 },
+    ]);
   });
 });
 
