@@ -12,9 +12,13 @@ export type DbSchema = typeof fullSchema;
 let _db: PostgresJsDatabase<DbSchema> | undefined;
 
 function createDb(): PostgresJsDatabase<DbSchema> {
-  const connectionString = process.env.DATABASE_URL;
+  // The marketing/public project (Vercel `playa-os`) provisions POSTGRES_URL
+  // (the Supabase pooler string) rather than DATABASE_URL — fall back to it so
+  // anonymous marketplace reads work there. Other projects set DATABASE_URL, so
+  // the fallback is only used when it's absent.
+  const connectionString = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
   if (!connectionString) {
-    throw new Error("DATABASE_URL must be set");
+    throw new Error("DATABASE_URL or POSTGRES_URL must be set");
   }
 
   const client = postgres(connectionString, { prepare: false });
