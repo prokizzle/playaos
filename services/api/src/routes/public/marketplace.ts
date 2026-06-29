@@ -3,15 +3,17 @@ import {
   createListing,
   createListingReply,
   flagListing,
+  getListingImages,
   getListingOwnerId,
   getListingReplyTarget,
+  getPublicListingById,
   LISTING_FLAG_REASONS,
   type ListingReplyTarget,
   listPublicListings,
 } from "@playa-os/db";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { type EmailQueuePayload, enqueue, isQueueEnabled } from "@playa-os/queue";
-import { getPresignedUploadUrl } from "@playa-os/shared/storage";
+import { getPresignedDownloadUrl, getPresignedUploadUrl } from "@playa-os/shared/storage";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -21,10 +23,12 @@ import { randomUUID } from "node:crypto";
 /**
  * Public marketplace (M4), served at /api/public/marketplace.
  *   GET  /listings                    — anonymous browse + FTS search (active, public-safe fields)
+ *   GET  /listings/:id/images         — anonymous: active listing's images as short-lived signed URLs
  *   POST /listings                    — create a listing (signed-in public account)
  *   POST /listings/:id/flag           — flag a listing for moderation (signed-in)
  *   POST /listings/:id/image-upload-url — presigned upload URL for an owner's image (signed-in)
  *   POST /listings/:id/images         — attach an uploaded image to a listing (signed-in owner)
+ *   POST /listings/:id/reply          — contact the owner; records the reply + queues an email (signed-in)
  * Writes are RLS-enforced (owner = the JWT's sub); the IP rate limit on the
  * parent public router also applies.
  */
@@ -117,6 +121,42 @@ publicMarketplace.get("/listings", async (c) => {
     offset: Number.isFinite(offset) ? offset : undefined,
   });
   return c.json({ listings });
+});
+
+publicMarketplace.get("/listings/:id/images", async (c) => {
+  const listingId = c.req.param("id");
+  if (!uuidParam.safeParse(listingId).success) {
+    return c.json({ error: "Invalid listing id" }, 400);
+  }
+
+  // Only expose images for an ACTIVE listing (404 otherwise — don't leak a
+  // removed listing's photos).
+  const listing = await getPublicListingById(listingId);
+  if (!listing) return c.json({ error: "Listing not found" }, 404);
+
+  // Resolve each stored path to a short-lived signed URL (the service role lives
+  // here, not on the marketing site). Signed + expiring → no durable hotlink /
+  // crawler-indexed asset → bounded Storage egress.
+  const rows = await getListingImages(listingId);
+  // allSettled, not all: one image's signing failure shouldn't 500 the whole
+  // gallery — return the ones that signed.
+  const settled = await Promise.allSettled(
+    rows.map(async (r) => ({ url: await getPresignedDownloadUrl(r.storagePath), position: r.position })),
+  );
+  const images = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
+  // Surface signing failures (e.g. misconfigured bucket/credentials) instead of
+  // silently looking like a listing with no images.
+  const signFailures = rows.length - images.length;
+  if (signFailures > 0) {
+    logError(new Error(`marketplace: ${signFailures}/${rows.length} image signings failed`), {
+      action: "marketplace.images.sign",
+      extra: { listingId },
+    });
+  }
+  // The URLs are short-lived + signed — never let an intermediary cache the JSON
+  // (would serve expired URLs and extend the replay window).
+  c.header("Cache-Control", "private, no-store");
+  return c.json({ images });
 });
 
 publicMarketplace.post("/listings", async (c) => {

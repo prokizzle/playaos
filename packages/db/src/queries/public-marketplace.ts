@@ -109,6 +109,22 @@ export async function getPublicListingById(id: string): Promise<PublicListing | 
 }
 
 /**
+ * List an ACTIVE listing's image storage paths, ordered by position. Privileged
+ * read (dbAdmin bypasses RLS), so the active check is enforced in the query via
+ * an inner join on `listings.status` — a listing that flips to non-active (e.g.
+ * a moderation removal) never leaks its images, even if it passed an earlier
+ * check. The caller resolves each path to a short-lived signed URL.
+ */
+export async function getListingImages(listingId: string): Promise<{ storagePath: string; position: number }[]> {
+  return db
+    .select({ storagePath: listingImages.storagePath, position: listingImages.position })
+    .from(listingImages)
+    .innerJoin(listings, eq(listingImages.listingId, listings.id))
+    .where(and(eq(listingImages.listingId, listingId), eq(listings.status, "active")))
+    .orderBy(listingImages.position);
+}
+
+/**
  * Create a listing as a signed-in public account (M4 write path). Runs through
  * dbRls so the `listings_insert_own` RLS policy enforces `user_id = the caller`
  * — the row's owner is bound to the JWT's `sub`, not trusted from input.

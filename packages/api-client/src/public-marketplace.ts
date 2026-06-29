@@ -37,6 +37,13 @@ export interface ImageUploadTarget {
   storagePath: string;
 }
 
+export interface ListingImage {
+  /** Short-lived signed download URL for the image. */
+  url: string;
+  /** 1-based display order. */
+  position: number;
+}
+
 export interface PublicMarketplaceClient {
   /**
    * Create a listing as the signed-in account. Throws a plain `Error` when there
@@ -51,6 +58,8 @@ export interface PublicMarketplaceClient {
     input: { storagePath: string; position: number },
     signal?: AbortSignal,
   ): Promise<{ id: string }>;
+  /** Anonymous: list an active listing's images as short-lived signed URLs (for public display). */
+  listListingImages(listingId: string, signal?: AbortSignal): Promise<{ images: ListingImage[] }>;
 }
 
 export function createPublicMarketplaceClient(opts: PublicMarketplaceClientOptions): PublicMarketplaceClient {
@@ -73,6 +82,17 @@ export function createPublicMarketplaceClient(opts: PublicMarketplaceClientOptio
     return res.json() as Promise<T>;
   }
 
+  async function publicGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+    // no-store: responses carry short-lived signed URLs — never let the framework
+    // (e.g. Next's fetch cache) memoize them and serve expired URLs. `cache` is a
+    // valid fetch option at runtime but absent from @types/node's RequestInit,
+    // so the init is typed with an intersection.
+    const init: RequestInit & { cache: "no-store" } = { signal, cache: "no-store" };
+    const res = await fetch(`${base}/api/public/marketplace${path}`, init);
+    if (!res.ok) throw await parseError(res);
+    return res.json() as Promise<T>;
+  }
+
   const seg = (listingId: string) => `/listings/${encodeURIComponent(listingId)}`;
 
   return {
@@ -85,5 +105,6 @@ export function createPublicMarketplaceClient(opts: PublicMarketplaceClientOptio
       }
       return authedPost(`${seg(listingId)}/images`, input, signal);
     },
+    listListingImages: (listingId, signal) => publicGet(`${seg(listingId)}/images`, signal),
   };
 }
