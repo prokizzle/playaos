@@ -112,14 +112,6 @@
       "types": "./src/google/*.ts",
       "default": "./src/google/*.ts"
     },
-    "./camp-list": {
-      "types": "./src/camp-list/index.ts",
-      "default": "./src/camp-list/index.ts"
-    },
-    "./camp-list/*": {
-      "types": "./src/camp-list/*.ts",
-      "default": "./src/camp-list/*.ts"
-    },
     "./meetings": {
       "types": "./src/meetings/index.ts",
       "default": "./src/meetings/index.ts"
