@@ -18,11 +18,13 @@
   /* Darker burnt for small/normal text on light bands (WCAG AA: ~5:1 on alkali). */
   --playa-burnt-text: #b03a0a;
 
-  /* Display serif (loaded locally in the marketing layout) */
-  --playa-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  /* Display face (Bricolage Grotesque, loaded locally in the marketing layout) */
+  --playa-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
 
   background-color: var(--playa-alkali);
   color: var(--playa-night);
+  /* Body font: Geist (from the shared font registry on <body>). */
+  font-family: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
 }
 
 .playa-display {
