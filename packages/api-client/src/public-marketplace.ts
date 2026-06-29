@@ -63,6 +63,8 @@ export interface PublicMarketplaceClient {
   ): Promise<{ id: string }>;
   /** Anonymous: list an active listing's images as short-lived signed URLs (for public display). */
   listListingImages(listingId: string, signal?: AbortSignal): Promise<{ images: ListingImage[] }>;
+  /** Anonymous: batch-fetch first-image signed thumbnail URLs (listingId -> url) for browse cards. */
+  listThumbnails(listingIds: string[], signal?: AbortSignal): Promise<{ thumbnails: Record<string, string> }>;
   /** Flag a listing for moderation (signed-in). Idempotent per (listing, user). */
   flagListing(listingId: string, reason: MarketplaceFlagReason, signal?: AbortSignal): Promise<{ ok: boolean }>;
   /** Contact a listing's owner (signed-in); records the reply + queues a notification email. */
@@ -113,6 +115,8 @@ export function createPublicMarketplaceClient(opts: PublicMarketplaceClientOptio
       return authedPost(`${seg(listingId)}/images`, input, signal);
     },
     listListingImages: (listingId, signal) => publicGet(`${seg(listingId)}/images`, signal),
+    listThumbnails: (listingIds, signal) =>
+      publicGet(`/thumbnails?ids=${encodeURIComponent(listingIds.join(","))}`, signal),
     flagListing: (listingId, reason, signal) => authedPost(`${seg(listingId)}/flag`, { reason }, signal),
     replyToListing: (listingId, message, signal) => authedPost(`${seg(listingId)}/reply`, { message }, signal),
   };

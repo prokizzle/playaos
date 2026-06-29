@@ -1,12 +1,30 @@
 import Link from "next/link";
 
 import { listPublicListings } from "@playa-os/db";
+import { createPublicMarketplaceClient } from "@playaos/api-client";
 
 import { MarketplaceListingCard } from "@/components/marketing/marketplace/listing-card";
 import { marketingMetadata } from "@/lib/marketing/metadata";
 import { isMarketplaceCategory, MARKETPLACE_CATEGORIES } from "@/lib/marketplace/categories";
 
 const MAX_QUERY_LENGTH = 100;
+
+/**
+ * Batch-fetch signed thumbnail URLs (first image per listing) from the public API,
+ * which holds the service role + signs them. Best-effort — cards render without a
+ * thumbnail if the API URL is unset or the call fails/stalls.
+ */
+async function loadThumbnails(ids: string[]): Promise<Record<string, string>> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (!baseUrl || ids.length === 0) return {};
+  try {
+    const client = createPublicMarketplaceClient({ baseUrl, getToken: () => null });
+    const { thumbnails } = await client.listThumbnails(ids, AbortSignal.timeout(2000));
+    return thumbnails;
+  } catch {
+    return {};
+  }
+}
 
 export const metadata = marketingMetadata(
   "Marketplace",
@@ -40,6 +58,7 @@ export default async function MarketplacePage({
   const category = isMarketplaceCategory(rawCategory) ? rawCategory : undefined;
   const q = first(sp.q)?.trim().slice(0, MAX_QUERY_LENGTH) || undefined;
   const listings = await listPublicListings({ category, query: q, limit: LISTING_LIMIT });
+  const thumbnails = await loadThumbnails(listings.map((l) => l.id));
 
   return (
     <>
@@ -118,7 +137,7 @@ export default async function MarketplacePage({
           {listings.length ? (
             <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {listings.map((listing) => (
-                <MarketplaceListingCard key={listing.id} listing={listing} />
+                <MarketplaceListingCard key={listing.id} listing={listing} thumbnailUrl={thumbnails[listing.id]} />
               ))}
             </div>
           ) : (
