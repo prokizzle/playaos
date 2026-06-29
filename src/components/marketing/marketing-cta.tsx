@@ -1,10 +1,9 @@
 import Link from "next/link";
 
-export interface MarketingCtaProps {
-  appUrl: string;
-}
+import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
 
-export function MarketingCta({ appUrl }: MarketingCtaProps) {
+export function MarketingCta() {
+  const loginUrl = getMarketingLoginUrl();
   return (
     <section className="playa-band-night px-4 py-20 lg:px-8 lg:py-24">
       <div className="mx-auto max-w-4xl">
@@ -17,7 +16,7 @@ export function MarketingCta({ appUrl }: MarketingCtaProps) {
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
             <a
-              href={`${appUrl}/login`}
+              href={loginUrl}
               className="inline-flex w-full items-center justify-center rounded-full bg-[var(--playa-ember)] px-8 py-3.5 font-semibold text-[var(--playa-night)] shadow-lg transition hover:bg-[var(--playa-alkali)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-ember)] focus-visible:outline-offset-2 sm:w-auto"
             >
               Start free
