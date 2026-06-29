@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { PlayaLogo } from "@/components/marketing/playa-logo";
+import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
 
 const NAV_LINKS = [
   { label: "Features", href: "/features" },
@@ -8,11 +9,8 @@ const NAV_LINKS = [
   { label: "About", href: "/about" },
 ] as const;
 
-export interface MarketingHeaderProps {
-  appUrl: string;
-}
-
-export function MarketingHeader({ appUrl }: MarketingHeaderProps) {
+export function MarketingHeader() {
+  const loginUrl = getMarketingLoginUrl();
   return (
     <header className="sticky top-0 z-50 border-[var(--playa-ember)]/15 border-b bg-[var(--playa-night)]/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 lg:px-8">
@@ -43,13 +41,13 @@ export function MarketingHeader({ appUrl }: MarketingHeaderProps) {
 
         <div className="hidden items-center gap-3 md:flex">
           <a
-            href={`${appUrl}/login`}
+            href={loginUrl}
             className="font-medium text-[var(--playa-alkali)]/80 text-sm transition hover:text-[var(--playa-alkali)]"
           >
             Log in
           </a>
           <a
-            href={`${appUrl}/login`}
+            href={loginUrl}
             className="inline-flex items-center justify-center rounded-full bg-[var(--playa-ember)] px-5 py-2 font-semibold text-[var(--playa-night)] text-sm transition hover:bg-[var(--playa-glow)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-ember)] focus-visible:outline-offset-2"
           >
             Get Started
@@ -84,10 +82,10 @@ export function MarketingHeader({ appUrl }: MarketingHeaderProps) {
               </a>
             </li>
             <li className="mt-2 border-[var(--playa-ember)]/15 border-t pt-2">
-              <a href={`${appUrl}/login`}>Log in</a>
+              <a href={loginUrl}>Log in</a>
             </li>
             <li>
-              <a href={`${appUrl}/login`} className="bg-[var(--playa-ember)] font-semibold text-[var(--playa-night)]">
+              <a href={loginUrl} className="bg-[var(--playa-ember)] font-semibold text-[var(--playa-night)]">
                 Get Started
               </a>
             </li>

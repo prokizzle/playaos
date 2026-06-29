@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { MarketingCta } from "@/components/marketing/marketing-cta";
-import { getMarketingAppUrl } from "@/lib/marketing/app-url";
+import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
 import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
@@ -42,7 +42,7 @@ function PlanCheck() {
 }
 
 export default function PricingPage() {
-  const appUrl = getMarketingAppUrl();
+  const loginUrl = getMarketingLoginUrl();
 
   return (
     <>
@@ -73,7 +73,7 @@ export default function PricingPage() {
               ))}
             </ul>
             <a
-              href={`${appUrl}/login`}
+              href={loginUrl}
               className="mt-8 inline-flex items-center justify-center rounded-full border border-[var(--playa-burnt)]/40 px-6 py-3 font-semibold text-[var(--playa-burnt-text)] transition hover:bg-[var(--playa-burnt)]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-burnt)] focus-visible:outline-offset-2"
             >
               Start free
@@ -122,7 +122,7 @@ export default function PricingPage() {
         </p>
       </section>
 
-      <MarketingCta appUrl={appUrl} />
+      <MarketingCta />
     </>
   );
 }

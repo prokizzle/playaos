@@ -1,5 +1,4 @@
 import { MarketingCta } from "@/components/marketing/marketing-cta";
-import { getMarketingAppUrl } from "@/lib/marketing/app-url";
 import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
@@ -27,8 +26,6 @@ const VALUES = [
 ] as const;
 
 export default function AboutPage() {
-  const appUrl = getMarketingAppUrl();
-
   return (
     <>
       <section className="playa-band-night px-4 py-20 lg:px-8 lg:py-28">
@@ -96,7 +93,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <MarketingCta appUrl={appUrl} />
+      <MarketingCta />
     </>
   );
 }

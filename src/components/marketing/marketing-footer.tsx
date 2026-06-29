@@ -1,13 +1,11 @@
 import Link from "next/link";
 
 import { PlayaLogo } from "@/components/marketing/playa-logo";
+import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
 
-export interface MarketingFooterProps {
-  appUrl: string;
-}
-
-export function MarketingFooter({ appUrl }: MarketingFooterProps) {
+export function MarketingFooter() {
   const currentYear = new Date().getFullYear();
+  const loginUrl = getMarketingLoginUrl();
 
   return (
     <footer className="mt-auto bg-[var(--playa-night-deep)] text-[var(--playa-alkali)]">
@@ -45,7 +43,7 @@ export function MarketingFooter({ appUrl }: MarketingFooterProps) {
               </li>
               <li>
                 <a
-                  href={`${appUrl}/login`}
+                  href={loginUrl}
                   className="text-[var(--playa-alkali)]/65 transition hover:text-[var(--playa-alkali)]"
                 >
                   Log in

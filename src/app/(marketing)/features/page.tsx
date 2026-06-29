@@ -1,6 +1,5 @@
 import { FEATURE_SECTIONS } from "@/components/marketing/features-content";
 import { MarketingCta } from "@/components/marketing/marketing-cta";
-import { getMarketingAppUrl } from "@/lib/marketing/app-url";
 import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
@@ -9,8 +8,6 @@ export const metadata = marketingMetadata(
 );
 
 export default function FeaturesPage() {
-  const appUrl = getMarketingAppUrl();
-
   return (
     <>
       <section className="playa-band-night px-4 py-20 lg:px-8 lg:py-28">
@@ -80,7 +77,7 @@ export default function FeaturesPage() {
         </div>
       </section>
 
-      <MarketingCta appUrl={appUrl} />
+      <MarketingCta />
     </>
   );
 }
