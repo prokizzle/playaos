@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { PostListingForm } from "@/components/marketing/marketplace/post-listing-form";
-import { getMarketplaceClient, marketplaceSignInUrl } from "@/lib/marketplace/client";
+import { getMarketplaceClient, marketplaceSignInUrl, uploadListingImages } from "@/lib/marketplace/client";
 import { createMarketplaceSupabaseClient } from "@/lib/marketplace/supabase-browser";
 
 type AuthState = { status: "loading" } | { status: "signed-out" } | { status: "signed-in"; email?: string };
@@ -75,11 +75,16 @@ export default function NewListingPage() {
           ) : (
             <PostListingForm
               defaultReplyEmail={auth.email}
-              onSubmit={async (input) => {
+              onSubmit={async (input, images) => {
                 const supabase = supabaseRef.current;
                 if (!supabase) throw new Error("Not ready — please retry in a moment.");
-                const { id } = await getMarketplaceClient(supabase).createListing(input);
-                router.push(`/marketplace/${id}`);
+                const client = getMarketplaceClient(supabase);
+                const { id } = await client.createListing(input);
+                // Best-effort image upload — the listing already exists, so a
+                // failure shouldn't error/retry (which would duplicate it). Signal
+                // a partial upload via the query param instead.
+                const { failed } = images.length > 0 ? await uploadListingImages(client, id, images) : { failed: [] };
+                router.push(`/marketplace/${id}${failed.length > 0 ? "?photos=incomplete" : ""}`);
               }}
             />
           )}

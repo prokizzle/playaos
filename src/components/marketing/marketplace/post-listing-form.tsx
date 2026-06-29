@@ -2,13 +2,13 @@
 
 import { type FormEvent, useState } from "react";
 
-import type { NewListingInput } from "@playaos/api-client";
+import { MAX_IMAGE_POSITION, type NewListingInput } from "@playaos/api-client";
 
 import { MARKETPLACE_CATEGORIES } from "@/lib/marketplace/categories";
 
 interface PostListingFormProps {
   defaultReplyEmail?: string;
-  onSubmit: (input: NewListingInput) => Promise<void>;
+  onSubmit: (input: NewListingInput, images: File[]) => Promise<void>;
 }
 
 const fieldClass =
@@ -36,8 +36,12 @@ export function PostListingForm({ defaultReplyEmail, onSubmit }: PostListingForm
       // Omit a non-numeric price rather than sending NaN (→ null on the wire).
       price: Number.isFinite(priceNum) ? priceNum : undefined,
     };
+    const imageInput = e.currentTarget.elements.namedItem("images") as HTMLInputElement | null;
+    const images = Array.from(imageInput?.files ?? [])
+      .filter((f) => f.size > 0)
+      .slice(0, MAX_IMAGE_POSITION);
     try {
-      await onSubmit(input);
+      await onSubmit(input, images);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     } finally {
@@ -89,6 +93,20 @@ export function PostListingForm({ defaultReplyEmail, onSubmit }: PostListingForm
           </label>
           <input id="location" name="location" maxLength={200} className={`${fieldClass} mt-1`} />
         </div>
+      </div>
+
+      <div>
+        <label htmlFor="images" className={labelClass}>
+          Photos (optional, up to {MAX_IMAGE_POSITION})
+        </label>
+        <input
+          id="images"
+          name="images"
+          type="file"
+          multiple
+          accept="image/*"
+          className="mt-1 block w-full text-[var(--playa-night)]/70 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-[var(--playa-burnt)]/12 file:px-4 file:py-1.5 file:font-medium file:text-[var(--playa-burnt-text)]"
+        />
       </div>
 
       <div>

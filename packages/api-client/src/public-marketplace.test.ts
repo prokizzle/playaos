@@ -50,4 +50,38 @@ describe("createPublicMarketplaceClient", () => {
     ).rejects.toThrow("Not signed in");
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("getImageUploadUrl POSTs to the listing's image-upload-url", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ uploadUrl: "https://signed/up", storagePath: "marketplace/u/l/x" }),
+    });
+    const client = createPublicMarketplaceClient({ baseUrl: "https://api.example", getToken: () => "jwt" });
+    const r = await client.getImageUploadUrl("listing-1");
+    expect(r).toEqual({ uploadUrl: "https://signed/up", storagePath: "marketplace/u/l/x" });
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://api.example/api/public/marketplace/listings/listing-1/image-upload-url",
+    );
+  });
+
+  it("attachImage POSTs the storagePath + position to /images", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ id: "img-1" }) });
+    const client = createPublicMarketplaceClient({ baseUrl: "https://api.example", getToken: () => "jwt" });
+    const r = await client.attachImage("listing-1", { storagePath: "marketplace/u/l/x", position: 1 });
+    expect(r).toEqual({ id: "img-1" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, { body: string }];
+    expect(url).toBe("https://api.example/api/public/marketplace/listings/listing-1/images");
+    expect(JSON.parse(init.body)).toMatchObject({ storagePath: "marketplace/u/l/x", position: 1 });
+  });
+
+  it("attachImage rejects an out-of-range position without fetching", async () => {
+    const client = createPublicMarketplaceClient({ baseUrl: "https://api.example", getToken: () => "jwt" });
+    await expect(client.attachImage("listing-1", { storagePath: "p", position: 7 })).rejects.toThrow(
+      "position must be",
+    );
+    await expect(client.attachImage("listing-1", { storagePath: "p", position: 0 })).rejects.toThrow(
+      "position must be",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
