@@ -66,7 +66,7 @@ type PreferencePersistenceConfig = {
  */
 export const PREFERENCE_DEFAULTS: PreferenceValueMap = {
   theme_mode: "system",
-  font: "inter",
+  font: "geist",
   content_layout: "centered",
   navbar_style: "sticky",
   sidebar_variant: "inset",

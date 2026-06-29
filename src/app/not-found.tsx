@@ -1,4 +1,4 @@
-import { Fraunces } from "next/font/google";
+import { Bricolage_Grotesque } from "next/font/google";
 import { headers } from "next/headers";
 import Link from "next/link";
 
@@ -12,12 +12,12 @@ import { isMarketingHost } from "@/lib/marketing/host";
 
 import "./(marketing)/marketing.css";
 
-// Mirror the marketing layout so the dusk theme + display serif resolve on the
+// Mirror the marketing layout so the dusk theme + display face resolve on the
 // marketing-host 404, which is rendered by the root layout (not the marketing one).
-const fraunces = Fraunces({
+const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-fraunces",
+  variable: "--font-bricolage",
 });
 
 export default async function NotFound() {
@@ -27,7 +27,7 @@ export default async function NotFound() {
     const appUrl = getMarketingAppUrl();
 
     return (
-      <div className={`${fraunces.variable} playa flex min-h-screen flex-col`}>
+      <div className={`${bricolage.variable} playa flex min-h-screen flex-col`}>
         <MarketingHeader appUrl={appUrl} />
         <main className="flex-1">
           <MarketingNotFound />
