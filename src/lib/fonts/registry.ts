@@ -13,12 +13,12 @@ import {
   Roboto,
 } from "next/font/google";
 
-// Critical fonts — preloaded on every page (Inter: default sans; Geist Mono: code/terminal UI)
+// Critical fonts — preloaded on every page (Geist: default sans; Geist Mono: code/terminal UI)
 
-const inter = Inter({
+const geist = Geist({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-inter",
+  variable: "--font-geist",
 });
 
 const geistMono = Geist_Mono({
@@ -44,10 +44,10 @@ const roboto = Roboto({
   preload: false,
 });
 
-const geist = Geist({
+const inter = Inter({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-geist",
+  variable: "--font-inter",
   preload: false,
 });
 
