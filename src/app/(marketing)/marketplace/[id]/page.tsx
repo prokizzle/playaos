@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getPublicListingById } from "@playa-os/db";
 import { createPublicMarketplaceClient, type ListingImage } from "@playaos/api-client";
 
+import { ListingActions } from "@/components/marketing/marketplace/listing-actions";
 import { marketingMetadata } from "@/lib/marketing/metadata";
 import { categoryLabel } from "@/lib/marketplace/categories";
 
@@ -102,6 +103,10 @@ export default async function ListingDetailPage({ params }: { params: Promise<{ 
 
           <div className="playa-card-sand whitespace-pre-wrap rounded-2xl p-6 text-[var(--playa-night)]/80 leading-relaxed sm:p-8">
             {listing.body}
+          </div>
+
+          <div className="mt-8">
+            <ListingActions listingId={id} />
           </div>
         </div>
       </section>

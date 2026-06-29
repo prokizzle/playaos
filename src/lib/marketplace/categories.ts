@@ -1,4 +1,4 @@
-import type { ListingCategory } from "@playa-os/db";
+import type { ListingCategory, ListingFlagReason } from "@playa-os/db";
 
 /**
  * Human labels for the marketplace listing categories. `satisfies` ties the
@@ -40,3 +40,10 @@ export function isMarketplaceCategory(value: string | undefined): value is Marke
 export function categoryLabel(value: string): string {
   return isMarketplaceCategory(value) ? CATEGORY_LABELS[value] : value;
 }
+
+/** Moderation flag reasons (UI labels). `satisfies` ties values to the DB enum. */
+export const FLAG_REASONS = [
+  { value: "spam", label: "Spam" },
+  { value: "prohibited", label: "Prohibited or unsafe" },
+  { value: "other", label: "Other" },
+] as const satisfies readonly { value: ListingFlagReason; label: string }[];

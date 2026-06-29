@@ -7,6 +7,7 @@ export {
   type ImageUploadTarget,
   type ListingImage,
   MAX_IMAGE_POSITION,
+  type MarketplaceFlagReason,
   type NewListingInput,
   type PublicMarketplaceClient,
   type PublicMarketplaceClientOptions,
