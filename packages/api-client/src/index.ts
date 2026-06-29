@@ -4,6 +4,8 @@ export type { ExchangeParams, ExchangeResult } from "./exchange.js";
 export { exchangeCode } from "./exchange.js";
 export {
   createPublicMarketplaceClient,
+  type ImageUploadTarget,
+  MAX_IMAGE_POSITION,
   type NewListingInput,
   type PublicMarketplaceClient,
   type PublicMarketplaceClientOptions,
