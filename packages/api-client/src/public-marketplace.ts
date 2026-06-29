@@ -1,5 +1,8 @@
 import { parseError } from "./error.js";
 
+/** A listing holds at most this many images (matches the DB's position 1–6 check). */
+export const MAX_IMAGE_POSITION = 6;
+
 /**
  * Typed client for the anonymous gift-layer marketplace API (`/api/public/marketplace/*`).
  *
@@ -27,12 +30,27 @@ export interface NewListingInput {
   replyEmail: string;
 }
 
+export interface ImageUploadTarget {
+  /** Supabase signed upload URL — PUT the file bytes here. */
+  uploadUrl: string;
+  /** Storage path to pass back to `attachImage` once the PUT succeeds. */
+  storagePath: string;
+}
+
 export interface PublicMarketplaceClient {
   /**
    * Create a listing as the signed-in account. Throws a plain `Error` when there
    * is no token (signed out), or `ApiClientError` on a non-2xx response.
    */
   createListing(input: NewListingInput, signal?: AbortSignal): Promise<{ id: string }>;
+  /** Request a signed upload URL for an image on a listing the caller owns. */
+  getImageUploadUrl(listingId: string, signal?: AbortSignal): Promise<ImageUploadTarget>;
+  /** Attach an already-uploaded image (by storage path) to a listing at a 1–6 position. */
+  attachImage(
+    listingId: string,
+    input: { storagePath: string; position: number },
+    signal?: AbortSignal,
+  ): Promise<{ id: string }>;
 }
 
 export function createPublicMarketplaceClient(opts: PublicMarketplaceClientOptions): PublicMarketplaceClient {
@@ -55,7 +73,17 @@ export function createPublicMarketplaceClient(opts: PublicMarketplaceClientOptio
     return res.json() as Promise<T>;
   }
 
+  const seg = (listingId: string) => `/listings/${encodeURIComponent(listingId)}`;
+
   return {
     createListing: (input, signal) => authedPost("/listings", input, signal),
+    getImageUploadUrl: (listingId, signal) => authedPost(`${seg(listingId)}/image-upload-url`, {}, signal),
+    attachImage: (listingId, input, signal) => {
+      // Fail fast on a misuse the API would otherwise reject with a vague 400.
+      if (!Number.isInteger(input.position) || input.position < 1 || input.position > MAX_IMAGE_POSITION) {
+        return Promise.reject(new Error(`attachImage: position must be 1–${MAX_IMAGE_POSITION}`));
+      }
+      return authedPost(`${seg(listingId)}/images`, input, signal);
+    },
   };
 }
