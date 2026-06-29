@@ -165,11 +165,16 @@ publicMarketplace.get("/listings/:id/images", async (c) => {
 
 publicMarketplace.get("/thumbnails", async (c) => {
   // Anonymous batch: first signed image per active listing, for browse cards.
-  const ids = (c.req.query("ids") ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter((id) => uuidParam.safeParse(id).success)
-    .slice(0, THUMBNAIL_LIMIT);
+  // Dedupe before the cap so repeated UUIDs can't waste DB/signing work or
+  // crowd out distinct listings from the capped batch.
+  const ids = [
+    ...new Set(
+      (c.req.query("ids") ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((id) => uuidParam.safeParse(id).success),
+    ),
+  ].slice(0, THUMBNAIL_LIMIT);
 
   c.header("Cache-Control", "private, no-store");
   if (ids.length === 0) return c.json({ thumbnails: {} });
