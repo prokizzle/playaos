@@ -88,12 +88,13 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
     icon: "instagram",
   },
   {
-    id: "browse_camp_list",
-    title: "Browse Camp List",
+    id: "browse_marketplace",
+    title: "Browse the Marketplace",
     description: "Community classifieds — find gear, share resources, and connect with campmates.",
     tier: "optional",
     trackable: false,
-    urlFromSettings: "camp_list_url",
+    // Same env as the member nav's Marketplace link (full URL); unset ⇒ omitted.
+    actionUrl: process.env.NEXT_PUBLIC_MARKETPLACE_URL,
     actionLabel: "Browse",
     icon: "shopping-bag",
   },

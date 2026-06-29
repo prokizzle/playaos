@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 import { DIMENSIONED_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
-import { createCampListShelterListing } from "@playa-os/portal-data/camp-list/client";
 import type { Result } from "@playa-os/portal-infra/errors";
 import { Button, Card } from "@playaos/ui-kit";
 import { useFormStatus } from "react-dom";
@@ -28,35 +27,12 @@ interface CreateShelterFormProps {
 export function CreateShelterForm({ actions }: CreateShelterFormProps) {
   const [shelterType, setShelterType] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [listSpace, setListSpace] = useState(false);
-  const [askingPrice, setAskingPrice] = useState("");
-  const [campListUrl, setCampListUrl] = useState<string | null>(null);
 
   async function handleSubmit(formData: FormData) {
     setError(null);
-    setCampListUrl("");
     const result = await actions.create(formData);
     if (!result.success) {
       setError(result.error);
-      return;
-    }
-
-    if (listSpace) {
-      const shelterTypeVal = (formData.get("shelter_type") as string) ?? "";
-      const nameVal = (formData.get("name") as string) ?? "";
-      const isRVType = shelterTypeVal === "rv" || shelterTypeVal === "trailer";
-      const price = Number(askingPrice);
-      const validPrice = !Number.isNaN(price) && price >= 0 ? price : undefined;
-      try {
-        const listing = await createCampListShelterListing({
-          shelterType: shelterTypeVal,
-          ownerName: nameVal || "Camper",
-          askingPrice: isRVType ? validPrice : undefined,
-        });
-        setCampListUrl(listing.shareUrl);
-      } catch {
-        // Non-critical: shelter was created successfully, Camp List listing is optional
-      }
     }
   }
 
@@ -87,12 +63,7 @@ export function CreateShelterForm({ actions }: CreateShelterFormProps) {
             name="shelter_type"
             className="select select-bordered w-full"
             value={shelterType}
-            onChange={(e) => {
-              setShelterType(e.target.value);
-              setListSpace(false);
-              setAskingPrice("");
-              setCampListUrl("");
-            }}
+            onChange={(e) => setShelterType(e.target.value)}
             required
           >
             <option value="">Select type</option>
@@ -239,66 +210,8 @@ export function CreateShelterForm({ actions }: CreateShelterFormProps) {
           />
         </fieldset>
 
-        {/* Camp List: list space for RV (with optional asking price) */}
-        {isRV && (
-          <div className="space-y-3 rounded-lg border border-base-300 p-3">
-            <label className="label cursor-pointer justify-start gap-3">
-              <input
-                type="checkbox"
-                className="checkbox checkbox-primary"
-                checked={listSpace}
-                onChange={(e) => {
-                  setListSpace(e.target.checked);
-                  if (!e.target.checked) setCampListUrl("");
-                }}
-              />
-              <span className="label-text font-medium">I have space available — list on Camp List</span>
-            </label>
-            {listSpace && (
-              <fieldset className="fieldset">
-                <label htmlFor="camp_list_asking_price" className="fieldset-legend">
-                  Asking Price (optional, USD)
-                </label>
-                <input
-                  id="camp_list_asking_price"
-                  type="number"
-                  className="input input-bordered w-full"
-                  placeholder="e.g., 500"
-                  min="0"
-                  value={askingPrice}
-                  onChange={(e) => setAskingPrice(e.target.value)}
-                />
-              </fieldset>
-            )}
-          </div>
-        )}
-
-        {/* Camp List: list space for tent/personal shelters */}
-        {!isRV && shelterType !== "" && (
-          <label className="label cursor-pointer justify-start gap-3">
-            <input
-              type="checkbox"
-              className="checkbox checkbox-primary"
-              checked={listSpace}
-              onChange={(e) => {
-                setListSpace(e.target.checked);
-                if (!e.target.checked) setCampListUrl("");
-              }}
-            />
-            <span className="label-text">I have space available — list on Camp List</span>
-          </label>
-        )}
-
         <SubmitButton />
       </form>
-
-      {campListUrl && (
-        <div className="alert alert-info mt-4">
-          <span>
-            Camp List integration coming soon. Your listing will be created automatically when the feature is live.
-          </span>
-        </div>
-      )}
     </Card>
   );
 }

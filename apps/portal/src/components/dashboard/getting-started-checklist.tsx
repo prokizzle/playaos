@@ -13,7 +13,6 @@ export interface OnboardingStatus {
 export interface CampSettings {
   whatsapp_invite_url?: string;
   instagram_url?: string;
-  camp_list_url?: string;
   timezone?: string;
 }
 
@@ -164,10 +163,13 @@ export function GettingStartedChecklist({
       isExternal: true,
     },
     {
-      id: "browse_camp_list",
-      title: "Browse Camp List",
+      id: "browse_marketplace",
+      title: "Browse the Marketplace",
       description: "Community classifieds — find gear, share resources, and connect with campmates.",
-      actionUrl: settings.camp_list_url,
+      // Same env + gating as the member nav's Marketplace link: an unset (or
+      // empty) NEXT_PUBLIC_MARKETPLACE_URL is falsy, so the suggestion-list
+      // filter below drops this item rather than emitting a broken link.
+      actionUrl: process.env.NEXT_PUBLIC_MARKETPLACE_URL,
       actionLabel: "Browse",
       isExternal: true,
     },
