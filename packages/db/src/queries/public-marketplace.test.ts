@@ -25,10 +25,18 @@ const ownerRows = [
 const limitResult = Object.assign(Promise.resolve(ownerRows), {
   offset: () => Promise.resolve(mockRows),
 });
+// `orderBy()` is the terminal for getListingImages (awaited → imageRows) but an
+// intermediate for listPublicListings (followed by `.limit()`), so it's a real
+// Promise with `.limit` attached.
+const imageRows = [{ storagePath: "marketplace/u/l/x", position: 1 }];
+const orderByResult = Object.assign(Promise.resolve(imageRows), {
+  limit: () => limitResult,
+});
 const chain = {
   from: () => chain,
+  innerJoin: () => chain,
   where: () => chain,
-  orderBy: () => chain,
+  orderBy: () => orderByResult,
   limit: () => limitResult,
 };
 
@@ -53,6 +61,7 @@ import {
   createListing,
   createListingReply,
   flagListing,
+  getListingImages,
   getListingOwnerId,
   getListingReplyTarget,
   getPublicListingById,
@@ -78,6 +87,14 @@ describe("getPublicListingById", () => {
     await expect(getPublicListingById("11111111-1111-4111-8111-111111111111")).resolves.toMatchObject({
       title: "Bike",
     });
+  });
+});
+
+describe("getListingImages", () => {
+  it("returns the listing's image storage paths ordered by position", async () => {
+    await expect(getListingImages("11111111-1111-4111-8111-111111111111")).resolves.toEqual([
+      { storagePath: "marketplace/u/l/x", position: 1 },
+    ]);
   });
 });
 
