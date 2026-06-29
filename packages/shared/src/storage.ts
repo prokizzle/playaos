@@ -33,6 +33,26 @@ export async function getPresignedDownloadUrl(key: string, expiresIn = 3600): Pr
   return data.signedUrl;
 }
 
+/**
+ * Batch-sign download URLs in a single Storage call — for lists (e.g. browse-card
+ * thumbnails) where signing each path separately would be N round-trips. Returns
+ * a `path -> signedUrl` map; paths that fail to sign are omitted (best-effort).
+ */
+export async function getPresignedDownloadUrls(keys: string[], expiresIn = 3600): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (keys.length === 0) return out;
+
+  const supabase = getSupabaseClient();
+  const bucket = process.env.STORAGE_BUCKET || "documents";
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrls(keys, expiresIn);
+
+  if (error) throw new Error(`Signed download URLs failed: ${error.message}`);
+  for (const item of data ?? []) {
+    if (item.path && item.signedUrl && !item.error) out.set(item.path, item.signedUrl);
+  }
+  return out;
+}
+
 export async function deleteFile(key: string): Promise<void> {
   const supabase = getSupabaseClient();
   const bucket = process.env.STORAGE_BUCKET || "documents";

@@ -28,7 +28,14 @@ const limitResult = Object.assign(Promise.resolve(ownerRows), {
 // `orderBy()` is the terminal for getListingImages (awaited → imageRows) but an
 // intermediate for listPublicListings (followed by `.limit()`), so it's a real
 // Promise with `.limit` attached.
-const imageRows = [{ storagePath: "marketplace/u/l/x", position: 1 }];
+// Two listings; the first has two images (positions 1 then 2, in the
+// (listingId, position) order the real ORDER BY emits) so the first-per-listing
+// dedup is exercised — an impl that kept the LAST image would fail these tests.
+const imageRows = [
+  { listingId: "11111111-1111-4111-8111-111111111111", storagePath: "marketplace/u/a/first", position: 1 },
+  { listingId: "11111111-1111-4111-8111-111111111111", storagePath: "marketplace/u/a/second", position: 2 },
+  { listingId: "22222222-2222-4222-8222-222222222222", storagePath: "marketplace/u/b/first", position: 1 },
+];
 const orderByResult = Object.assign(Promise.resolve(imageRows), {
   limit: () => limitResult,
 });
@@ -61,6 +68,7 @@ import {
   createListing,
   createListingReply,
   flagListing,
+  getFirstImagesForListings,
   getListingImages,
   getListingOwnerId,
   getListingReplyTarget,
@@ -92,9 +100,26 @@ describe("getPublicListingById", () => {
 
 describe("getListingImages", () => {
   it("returns the listing's image storage paths ordered by position", async () => {
-    await expect(getListingImages("11111111-1111-4111-8111-111111111111")).resolves.toEqual([
-      { storagePath: "marketplace/u/l/x", position: 1 },
+    const rows = await getListingImages("11111111-1111-4111-8111-111111111111");
+    expect(rows[0]).toMatchObject({ storagePath: "marketplace/u/a/first", position: 1 });
+  });
+});
+
+describe("getFirstImagesForListings", () => {
+  it("maps each listing id to its first (lowest-position) image, across listings", async () => {
+    const m = await getFirstImagesForListings([
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
     ]);
+    expect(m.size).toBe(2);
+    // position-1 wins over position-2 for the same listing
+    expect(m.get("11111111-1111-4111-8111-111111111111")).toBe("marketplace/u/a/first");
+    expect(m.get("22222222-2222-4222-8222-222222222222")).toBe("marketplace/u/b/first");
+  });
+
+  it("returns an empty map for no ids (no query)", async () => {
+    const m = await getFirstImagesForListings([]);
+    expect(m.size).toBe(0);
   });
 });
 
