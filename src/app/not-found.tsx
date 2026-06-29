@@ -7,7 +7,6 @@ import { Compass, Home, Search, User, Users } from "lucide-react";
 import { MarketingFooter } from "@/components/marketing/marketing-footer";
 import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { MarketingNotFound } from "@/components/marketing/marketing-not-found";
-import { getMarketingAppUrl } from "@/lib/marketing/app-url";
 import { isMarketingHost } from "@/lib/marketing/host";
 
 import "./(marketing)/marketing.css";
@@ -24,15 +23,13 @@ export default async function NotFound() {
   const host = (await headers()).get("host") ?? "";
 
   if (isMarketingHost(host)) {
-    const appUrl = getMarketingAppUrl();
-
     return (
       <div className={`${bricolage.variable} playa flex min-h-screen flex-col`}>
-        <MarketingHeader appUrl={appUrl} />
+        <MarketingHeader />
         <main className="flex-1">
           <MarketingNotFound />
         </main>
-        <MarketingFooter appUrl={appUrl} />
+        <MarketingFooter />
       </div>
     );
   }

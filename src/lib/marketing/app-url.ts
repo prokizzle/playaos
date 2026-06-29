@@ -1,10 +1,11 @@
 import { getAppUrl } from "@/lib/app-url";
 
+function getBaseDomain(): string {
+  return (process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+}
+
 function getDefaultAppUrl(): string {
-  const baseDomain = (process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app")
-    .replace(/^https?:\/\//, "")
-    .replace(/\/.*$/, "");
-  return `https://app.${baseDomain}`;
+  return `https://app.${getBaseDomain()}`;
 }
 
 /** App origin for marketing CTAs and block URL resolution. */
@@ -14,4 +15,16 @@ export function getMarketingAppUrl(): string {
     return fromEnv.replace(/\/+$/, "");
   }
   return getDefaultAppUrl();
+}
+
+/**
+ * Canonical login URL on the auth app (`auth.{BASE_DOMAIN}/login`). Marketing
+ * CTAs must NOT use `${getMarketingAppUrl()}/login` — that resolves to the
+ * marketing origin (window.location.origin) when NEXT_PUBLIC_APP_URL is unset,
+ * producing a `playaos.app/login` 404. Login lives only on the auth app.
+ */
+export function getMarketingLoginUrl(): string {
+  const baseDomain = getBaseDomain();
+  const proto = baseDomain.includes("localhost") ? "http" : "https";
+  return `${proto}://auth.${baseDomain}/login`;
 }

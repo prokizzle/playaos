@@ -2,7 +2,7 @@ import { FEATURE_SECTIONS } from "@/components/marketing/features-content";
 import { MarketingCta } from "@/components/marketing/marketing-cta";
 import { PlayaFeatureGrid } from "@/components/marketing/playa-feature-grid";
 import { PlayaHero } from "@/components/marketing/playa-hero";
-import { getMarketingAppUrl } from "@/lib/marketing/app-url";
+import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
 import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
@@ -13,7 +13,7 @@ export const metadata = marketingMetadata(
 const LIFECYCLE = ["Apply", "Vibe check", "Approve", "Dues", "Shelter", "Shifts", "Arrival", "Strike"] as const;
 
 export default function MarketingHomePage() {
-  const appUrl = getMarketingAppUrl();
+  const loginUrl = getMarketingLoginUrl();
 
   return (
     <>
@@ -25,7 +25,7 @@ export default function MarketingHomePage() {
           </>
         }
         subtitle="From the first vibe check to the final MOOP sweep, PlayaOS runs your roster, dues, shelter, and shifts for theme camps at Black Rock City and regional burns. Spend less of the year in spreadsheets and more of it building something people remember."
-        primaryCta={{ label: "Start free", href: `${appUrl}/login` }}
+        primaryCta={{ label: "Start free", href: loginUrl }}
         secondaryCta={{ label: "See pricing", href: "/pricing" }}
       />
 
@@ -83,7 +83,7 @@ export default function MarketingHomePage() {
         </div>
       </section>
 
-      <MarketingCta appUrl={appUrl} />
+      <MarketingCta />
     </>
   );
 }
