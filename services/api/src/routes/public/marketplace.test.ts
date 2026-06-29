@@ -21,12 +21,14 @@ vi.mock("@playa-os/db", () => ({
   createListingReply: vi.fn(async () => ({ id: "reply-1" })),
   getPublicListingById: vi.fn(async () => ({ id: "l1", title: "Bike", status: "active" })),
   getListingImages: vi.fn(async () => [{ storagePath: "marketplace/u/l/x", position: 1 }]),
+  getFirstImagesForListings: vi.fn(async () => new Map<string, string>()),
   LISTING_FLAG_REASONS: ["spam", "prohibited", "other"],
 }));
 
 vi.mock("@playa-os/shared/storage", () => ({
   getPresignedUploadUrl: vi.fn(async () => "https://signed.example/upload"),
   getPresignedDownloadUrl: vi.fn(async () => "https://signed.example/download"),
+  getPresignedDownloadUrls: vi.fn(async () => new Map<string, string>()),
 }));
 
 vi.mock("@playa-os/queue", () => ({
@@ -43,6 +45,7 @@ import {
   createListing,
   createListingReply,
   flagListing,
+  getFirstImagesForListings,
   getListingImages,
   getListingOwnerId,
   getListingReplyTarget,
@@ -50,7 +53,7 @@ import {
   listPublicListings,
 } from "@playa-os/db";
 import { enqueue, isQueueEnabled } from "@playa-os/queue";
-import { getPresignedDownloadUrl } from "@playa-os/shared/storage";
+import { getPresignedDownloadUrl, getPresignedDownloadUrls } from "@playa-os/shared/storage";
 
 import { getPublicAccount } from "../../lib/public-account-auth";
 import { publicMarketplace } from "./marketplace";
@@ -156,6 +159,23 @@ describe("public marketplace endpoint", () => {
     const res = await publicMarketplace.request("/listings/not-a-uuid/images");
     expect(res.status).toBe(400);
     expect(vi.mocked(getPublicListingById)).not.toHaveBeenCalled();
+  });
+
+  it("GET thumbnails returns signed first-image urls keyed by listing id", async () => {
+    vi.mocked(getFirstImagesForListings).mockResolvedValue(new Map([[LISTING_ID, "p1"]]));
+    vi.mocked(getPresignedDownloadUrls).mockResolvedValue(new Map([["p1", "https://signed.example/thumb"]]));
+    const res = await publicMarketplace.request(`/thumbnails?ids=${LISTING_ID}`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { thumbnails: Record<string, string> }).thumbnails).toEqual({
+      [LISTING_ID]: "https://signed.example/thumb",
+    });
+  });
+
+  it("GET thumbnails returns {} (no query) for no valid ids", async () => {
+    const res = await publicMarketplace.request("/thumbnails?ids=not-a-uuid");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { thumbnails: Record<string, string> }).thumbnails).toEqual({});
+    expect(vi.mocked(getFirstImagesForListings)).not.toHaveBeenCalled();
   });
 
   it("POST /listings creates a listing for a signed-in account (201)", async () => {

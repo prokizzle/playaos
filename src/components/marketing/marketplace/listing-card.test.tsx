@@ -29,4 +29,17 @@ describe("MarketplaceListingCard", () => {
     render(<MarketplaceListingCard listing={{ ...base, price: null }} />);
     expect(screen.queryByText(/\$/)).toBeNull();
   });
+
+  it("renders a decorative thumbnail when provided", () => {
+    const { container } = render(<MarketplaceListingCard listing={base} thumbnailUrl="https://signed/thumb" />);
+    const img = container.querySelector("img");
+    expect(img).toHaveAttribute("src", "https://signed/thumb");
+    // Decorative (alt="") — the title heading already names the listing.
+    expect(img).toHaveAttribute("alt", "");
+  });
+
+  it("omits the thumbnail when none is provided", () => {
+    const { container } = render(<MarketplaceListingCard listing={base} />);
+    expect(container.querySelector("img")).toBeNull();
+  });
 });

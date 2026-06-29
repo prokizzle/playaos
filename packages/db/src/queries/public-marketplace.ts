@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db, dbRls } from "../client";
 import { buildPublicRlsToken } from "../rls";
@@ -122,6 +122,30 @@ export async function getListingImages(listingId: string): Promise<{ storagePath
     .innerJoin(listings, eq(listingImages.listingId, listings.id))
     .where(and(eq(listingImages.listingId, listingId), eq(listings.status, "active")))
     .orderBy(listingImages.position);
+}
+
+/**
+ * First image (lowest position) per ACTIVE listing for a set of ids — for browse
+ * thumbnails. One query (inArray + active join); the caller batch-signs the
+ * paths. Returns a `listingId -> storagePath` map (listings without an image are
+ * absent).
+ */
+export async function getFirstImagesForListings(listingIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (listingIds.length === 0) return out;
+
+  const rows = await db
+    .select({ listingId: listingImages.listingId, storagePath: listingImages.storagePath })
+    .from(listingImages)
+    .innerJoin(listings, eq(listingImages.listingId, listings.id))
+    .where(and(inArray(listingImages.listingId, listingIds), eq(listings.status, "active")))
+    .orderBy(listingImages.listingId, listingImages.position);
+
+  // rows are ordered by (listingId, position) — keep the first (lowest position) per listing.
+  for (const r of rows) {
+    if (!out.has(r.listingId)) out.set(r.listingId, r.storagePath);
+  }
+  return out;
 }
 
 /**

@@ -6,7 +6,7 @@ import { categoryLabel } from "@/lib/marketplace/categories";
 
 const EXCERPT_LENGTH = 200;
 
-export function MarketplaceListingCard({ listing }: { listing: PublicListing }) {
+export function MarketplaceListingCard({ listing, thumbnailUrl }: { listing: PublicListing; thumbnailUrl?: string }) {
   const price = listing.price != null ? `$${listing.price.toLocaleString()}` : null;
   // Card shows a short excerpt — truncate server-side so the full body isn't
   // shipped in the list payload (the full text lives on the detail page).
@@ -18,6 +18,19 @@ export function MarketplaceListingCard({ listing }: { listing: PublicListing }) 
       href={`/marketplace/${listing.id}`}
       className="playa-card-sand flex flex-col rounded-2xl p-6 transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-burnt)]"
     >
+      {thumbnailUrl ? (
+        // Plain <img>: the signed URL expires, so it must not be cached/re-fetched
+        // by next/image (defeats the anti-hotlink expiry + adds egress).
+        <img
+          src={thumbnailUrl}
+          // Decorative: the <h3> below already names the listing, so an alt here
+          // would make screen readers announce the title twice.
+          alt=""
+          loading="lazy"
+          className="mb-4 aspect-[4/3] w-full rounded-xl object-cover"
+        />
+      ) : null}
+
       <div className="flex items-start justify-between gap-3">
         <h3 className="font-semibold text-[var(--playa-night)] text-lg">{listing.title}</h3>
         {price ? (

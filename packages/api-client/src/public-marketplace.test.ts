@@ -101,6 +101,16 @@ describe("createPublicMarketplaceClient", () => {
     await expect(client.listListingImages("listing-1")).rejects.toBeTruthy();
   });
 
+  it("listThumbnails GETs /thumbnails?ids= anonymously (no-store)", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ thumbnails: { l1: "https://s/1" } }) });
+    const client = createPublicMarketplaceClient({ baseUrl: "https://api.example", getToken: () => null });
+    const r = await client.listThumbnails(["l1", "l2"]);
+    expect(r.thumbnails).toEqual({ l1: "https://s/1" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, { cache?: string } | undefined];
+    expect(url).toBe("https://api.example/api/public/marketplace/thumbnails?ids=l1%2Cl2");
+    expect(init?.cache).toBe("no-store");
+  });
+
   it("flagListing POSTs the reason to /flag with the Bearer token", async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
     const client = createPublicMarketplaceClient({ baseUrl: "https://api.example", getToken: () => "jwt" });

@@ -3,6 +3,7 @@ import {
   createListing,
   createListingReply,
   flagListing,
+  getFirstImagesForListings,
   getListingImages,
   getListingOwnerId,
   getListingReplyTarget,
@@ -13,7 +14,7 @@ import {
 } from "@playa-os/db";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { type EmailQueuePayload, enqueue, isQueueEnabled } from "@playa-os/queue";
-import { getPresignedDownloadUrl, getPresignedUploadUrl } from "@playa-os/shared/storage";
+import { getPresignedDownloadUrl, getPresignedDownloadUrls, getPresignedUploadUrl } from "@playa-os/shared/storage";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -60,6 +61,9 @@ const flagSchema = z.object({ reason: z.enum(LISTING_FLAG_REASONS) });
 // `listings.id` is a UUID column — reject non-UUID path params with a clean 400
 // rather than letting a Postgres cast error surface as a 500.
 const uuidParam = z.string().uuid();
+
+// Cap the thumbnails batch so a crafted ?ids= can't request an unbounded sign set.
+const THUMBNAIL_LIMIT = 100;
 
 const attachImageSchema = z.object({
   storagePath: z.string().min(1),
@@ -157,6 +161,27 @@ publicMarketplace.get("/listings/:id/images", async (c) => {
   // (would serve expired URLs and extend the replay window).
   c.header("Cache-Control", "private, no-store");
   return c.json({ images });
+});
+
+publicMarketplace.get("/thumbnails", async (c) => {
+  // Anonymous batch: first signed image per active listing, for browse cards.
+  const ids = (c.req.query("ids") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((id) => uuidParam.safeParse(id).success)
+    .slice(0, THUMBNAIL_LIMIT);
+
+  c.header("Cache-Control", "private, no-store");
+  if (ids.length === 0) return c.json({ thumbnails: {} });
+
+  const firstByListing = await getFirstImagesForListings(ids);
+  const signed = await getPresignedDownloadUrls([...firstByListing.values()]);
+  const thumbnails: Record<string, string> = {};
+  for (const [listingId, path] of firstByListing) {
+    const url = signed.get(path);
+    if (url) thumbnails[listingId] = url;
+  }
+  return c.json({ thumbnails });
 });
 
 publicMarketplace.post("/listings", async (c) => {
