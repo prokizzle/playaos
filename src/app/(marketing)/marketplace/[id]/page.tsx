@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { getPublicListingById } from "@playa-os/db";
+import { createPublicMarketplaceClient, type ListingImage } from "@playaos/api-client";
 
 import { marketingMetadata } from "@/lib/marketing/metadata";
 import { categoryLabel } from "@/lib/marketplace/categories";
@@ -16,6 +17,25 @@ export const dynamic = "force-dynamic";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Load a listing's images as short-lived signed URLs from the public API (which
+ * holds the service role + signs them). Best-effort — if the API URL is unset or
+ * the call fails, the page renders without a gallery rather than erroring.
+ */
+async function loadListingImages(listingId: string): Promise<ListingImage[]> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (!baseUrl) return [];
+  try {
+    const client = createPublicMarketplaceClient({ baseUrl, getToken: () => null });
+    // Bound the call: a stalled (but accepting) API would otherwise hang the
+    // force-dynamic render for undici's ~300s default, not degrade gracefully.
+    const { images } = await client.listListingImages(listingId, AbortSignal.timeout(2000));
+    return images;
+  } catch {
+    return [];
+  }
+}
+
 export default async function ListingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // A non-UUID id can't be a listing — 404 rather than letting a Postgres cast error throw.
@@ -24,6 +44,7 @@ export default async function ListingDetailPage({ params }: { params: Promise<{ 
   const listing = await getPublicListingById(id);
   if (!listing) notFound();
 
+  const images = await loadListingImages(id);
   const price = listing.price != null ? `$${listing.price.toLocaleString()}` : null;
   const posted = listing.createdAt ? new Date(listing.createdAt).toLocaleDateString() : null;
 
@@ -61,6 +82,24 @@ export default async function ListingDetailPage({ params }: { params: Promise<{ 
 
       <section className="playa-band-sand px-4 py-14 lg:px-8 lg:py-20">
         <div className="mx-auto max-w-3xl">
+          {images.length > 0 ? (
+            <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {images.map((img, i) => (
+                // Plain <img>: signed URLs expire, so they must not be cached/re-fetched
+                // by next/image (which would defeat the anti-hotlink expiry + add egress).
+                <img
+                  key={img.position}
+                  src={img.url}
+                  alt={`${listing.title} (${i + 1} of ${images.length})`}
+                  // Eager-load the (likely above-the-fold) first image for LCP; lazy the rest.
+                  loading={i === 0 ? "eager" : "lazy"}
+                  fetchPriority={i === 0 ? "high" : undefined}
+                  className="aspect-square w-full rounded-xl object-cover"
+                />
+              ))}
+            </div>
+          ) : null}
+
           <div className="playa-card-sand whitespace-pre-wrap rounded-2xl p-6 text-[var(--playa-night)]/80 leading-relaxed sm:p-8">
             {listing.body}
           </div>

@@ -19,11 +19,14 @@ vi.mock("@playa-os/db", () => ({
   addListingImage: vi.fn(async () => ({ id: "img-1" })),
   getListingReplyTarget: vi.fn(async () => ({ replyEmail: "seller@example.com", title: "Bike", status: "active" })),
   createListingReply: vi.fn(async () => ({ id: "reply-1" })),
+  getPublicListingById: vi.fn(async () => ({ id: "l1", title: "Bike", status: "active" })),
+  getListingImages: vi.fn(async () => [{ storagePath: "marketplace/u/l/x", position: 1 }]),
   LISTING_FLAG_REASONS: ["spam", "prohibited", "other"],
 }));
 
 vi.mock("@playa-os/shared/storage", () => ({
   getPresignedUploadUrl: vi.fn(async () => "https://signed.example/upload"),
+  getPresignedDownloadUrl: vi.fn(async () => "https://signed.example/download"),
 }));
 
 vi.mock("@playa-os/queue", () => ({
@@ -40,11 +43,14 @@ import {
   createListing,
   createListingReply,
   flagListing,
+  getListingImages,
   getListingOwnerId,
   getListingReplyTarget,
+  getPublicListingById,
   listPublicListings,
 } from "@playa-os/db";
 import { enqueue, isQueueEnabled } from "@playa-os/queue";
+import { getPresignedDownloadUrl } from "@playa-os/shared/storage";
 
 import { getPublicAccount } from "../../lib/public-account-auth";
 import { publicMarketplace } from "./marketplace";
@@ -86,6 +92,17 @@ describe("public marketplace endpoint", () => {
       status: "active",
     });
     vi.mocked(isQueueEnabled).mockReturnValue(true);
+    vi.mocked(getPublicListingById).mockResolvedValue({
+      id: "l1",
+      category: "for_sale",
+      subcategory: null,
+      title: "Bike",
+      body: "b",
+      price: null,
+      location: null,
+      createdAt: null,
+    });
+    vi.mocked(getListingImages).mockResolvedValue([{ storagePath: "marketplace/u/l/x", position: 1 }]);
   });
 
   it("GET /listings lists active listings anonymously", async () => {
@@ -103,6 +120,42 @@ describe("public marketplace endpoint", () => {
       limit: 10,
       offset: 20,
     });
+  });
+
+  it("GET images returns signed URLs for an active listing (no-store)", async () => {
+    const res = await publicMarketplace.request(`/listings/${LISTING_ID}/images`);
+    expect(res.status).toBe(200);
+    // Signed URLs expire — the response must not be cacheable.
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    const body = (await res.json()) as { images: Array<{ url: string; position: number }> };
+    expect(body.images).toEqual([{ url: "https://signed.example/download", position: 1 }]);
+  });
+
+  it("GET images skips an image whose signing fails (partial, not 500)", async () => {
+    vi.mocked(getListingImages).mockResolvedValue([
+      { storagePath: "p1", position: 1 },
+      { storagePath: "p2", position: 2 },
+    ]);
+    vi.mocked(getPresignedDownloadUrl)
+      .mockResolvedValueOnce("https://signed.example/1")
+      .mockRejectedValueOnce(new Error("sign failed"));
+    const res = await publicMarketplace.request(`/listings/${LISTING_ID}/images`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { images: Array<{ url: string; position: number }> };
+    expect(body.images).toEqual([{ url: "https://signed.example/1", position: 1 }]);
+  });
+
+  it("GET images 404 for a missing/inactive listing", async () => {
+    vi.mocked(getPublicListingById).mockResolvedValue(null);
+    const res = await publicMarketplace.request(`/listings/${LISTING_ID}/images`);
+    expect(res.status).toBe(404);
+    expect(vi.mocked(getListingImages)).not.toHaveBeenCalled();
+  });
+
+  it("GET images 400 on a non-UUID listing id", async () => {
+    const res = await publicMarketplace.request("/listings/not-a-uuid/images");
+    expect(res.status).toBe(400);
+    expect(vi.mocked(getPublicListingById)).not.toHaveBeenCalled();
   });
 
   it("POST /listings creates a listing for a signed-in account (201)", async () => {

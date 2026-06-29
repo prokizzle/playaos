@@ -74,6 +74,33 @@ describe("createPublicMarketplaceClient", () => {
     expect(JSON.parse(init.body)).toMatchObject({ storagePath: "marketplace/u/l/x", position: 1 });
   });
 
+  it("listListingImages GETs anonymously (no token, no Authorization header)", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ images: [{ url: "https://s/1", position: 1 }] }) });
+    const client = createPublicMarketplaceClient({
+      baseUrl: "https://api.example",
+      getToken: () => {
+        throw new Error("getToken should not be called for an anonymous read");
+      },
+    });
+    const r = await client.listListingImages("listing-1");
+    expect(r.images).toEqual([{ url: "https://s/1", position: 1 }]);
+    const [url, init] = fetchMock.mock.calls[0] as [
+      string,
+      (RequestInit & { cache?: string; headers?: unknown }) | undefined,
+    ];
+    expect(url).toBe("https://api.example/api/public/marketplace/listings/listing-1/images");
+    expect(init?.method).toBeUndefined();
+    expect(init?.headers).toBeUndefined();
+    // Signed URLs must not be cached by the framework.
+    expect(init?.cache).toBe("no-store");
+  });
+
+  it("listListingImages rejects on a non-2xx response", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: "Listing not found" }) });
+    const client = createPublicMarketplaceClient({ baseUrl: "https://api.example", getToken: () => null });
+    await expect(client.listListingImages("listing-1")).rejects.toBeTruthy();
+  });
+
   it("attachImage rejects an out-of-range position without fetching", async () => {
     const client = createPublicMarketplaceClient({ baseUrl: "https://api.example", getToken: () => "jwt" });
     await expect(client.attachImage("listing-1", { storagePath: "p", position: 7 })).rejects.toThrow(
