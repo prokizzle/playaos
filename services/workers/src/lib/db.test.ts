@@ -33,7 +33,7 @@ describe("workers getDb", () => {
 
     const { getDb } = await import("./db");
 
-    expect(() => getDb()).toThrow("DATABASE_URL or POSTGRES_URL environment variable is required");
+    expect(() => getDb()).toThrow("DATABASE_URL or POSTGRES_URL must be set");
     expect(postgresMock).not.toHaveBeenCalled();
   });
 
