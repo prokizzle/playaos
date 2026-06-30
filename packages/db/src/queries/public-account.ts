@@ -1,0 +1,71 @@
+import { eq } from "drizzle-orm";
+
+import { db } from "../client";
+import { globalAccounts, organizations, profiles } from "../schema/schema";
+
+export interface GlobalAccount {
+  id: string;
+  email: string | null;
+  firstName: string | null;
+  lastName: string | null;
+}
+
+/**
+ * Read-or-create the `global_accounts` row for a signed-in gift-layer user.
+ * Idempotent: the insert is a no-op when the row already exists (apps/auth may
+ * also provision it on first sign-in; this guarantees the dashboard works on a
+ * first visit regardless). `id` is the Supabase `auth.users` id.
+ */
+export async function getOrCreateGlobalAccount(input: { id: string; email: string | null }): Promise<GlobalAccount> {
+  await db
+    .insert(globalAccounts)
+    .values({ id: input.id, email: input.email })
+    .onConflictDoNothing({ target: globalAccounts.id });
+
+  const [row] = await db
+    .select({
+      id: globalAccounts.id,
+      email: globalAccounts.email,
+      firstName: globalAccounts.firstName,
+      lastName: globalAccounts.lastName,
+    })
+    .from(globalAccounts)
+    .where(eq(globalAccounts.id, input.id))
+    .limit(1);
+
+  // The row was just upserted, so it exists; fall back defensively.
+  return row ?? { id: input.id, email: input.email, firstName: null, lastName: null };
+}
+
+export interface UserCamp {
+  orgId: string;
+  name: string;
+  slug: string;
+  role: string | null;
+}
+
+// A membership in any of these roles can reach the platform console.
+const PLATFORM_ROLES = new Set(["admin", "super_admin"]);
+
+/**
+ * List the camps (orgs) a Supabase user belongs to, plus whether any membership
+ * is platform-capable — for the dashboard's role-aware home. Mirrors the auth
+ * app's post-auth-destination logic. Privileged read (`db`/`dbAdmin`); the
+ * dashboard only renders the caller's own camps.
+ */
+export async function listUserCamps(supabaseUserId: string): Promise<{ camps: UserCamp[]; isPlatformAdmin: boolean }> {
+  const camps = await db
+    .select({
+      orgId: organizations.id,
+      name: organizations.name,
+      slug: organizations.slug,
+      role: profiles.role,
+    })
+    .from(profiles)
+    .innerJoin(organizations, eq(profiles.orgId, organizations.id))
+    .where(eq(profiles.supabaseUserId, supabaseUserId))
+    .orderBy(organizations.name);
+
+  const isPlatformAdmin = camps.some((c) => c.role != null && PLATFORM_ROLES.has(c.role));
+  return { camps, isPlatformAdmin };
+}

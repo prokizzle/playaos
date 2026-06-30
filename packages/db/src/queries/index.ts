@@ -11,6 +11,7 @@ export * from "./notifications";
 export * from "./org";
 export * from "./payments";
 export * from "./profiles";
+export * from "./public-account";
 export * from "./public-directory";
 export * from "./public-marketplace";
 export * from "./referrals";
