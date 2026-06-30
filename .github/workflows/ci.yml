@@ -40,7 +40,7 @@ jobs:
         continue-on-error: true
         # Pinned to v0.0.10 (SHA) for supply-chain + reproducibility.
         # Bump deliberately when reviewing a newer release.
-        uses: withgraphite/graphite-ci-action@b87de3d800df90082f5f1ba2817f4e1a6f3b0a7b
+        uses: withgraphite/graphite-ci-action@402a89bc8aa6db18ae1f9c61953d001d5f9d828f
         with:
           graphite_token: ${{ secrets.GRAPHITE_TOKEN }}
 
