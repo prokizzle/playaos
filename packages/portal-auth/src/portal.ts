@@ -8,6 +8,7 @@ import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { and, eq } from "drizzle-orm";
 
 import { resolveOrgFromHost } from "./org-context";
+import { withTransientDbRetry } from "./transient-db-retry";
 
 interface SupabaseHeaderContext {
   supabaseUserId: string;
@@ -62,9 +63,11 @@ async function buildSupabasePortalContext(
   // session does not need to carry an org_id claim — this is what fixes the
   // direct-login redirect loop (PLA-647). A signed-in user with no profile in
   // this camp resolves to null → AuthError (handled), not a loop.
-  const profile = await db.query.profiles.findFirst({
-    where: and(eq(profiles.orgId, org.id), eq(profiles.supabaseUserId, context.supabaseUserId)),
-  });
+  const profile = await withTransientDbRetry(() =>
+    db.query.profiles.findFirst({
+      where: and(eq(profiles.orgId, org.id), eq(profiles.supabaseUserId, context.supabaseUserId)),
+    }),
+  );
   if (!profile) throw AuthError.profileNotFound();
 
   const ability = await buildAbilityForProfile(org.id, profile.role ?? "member");
@@ -82,9 +85,11 @@ async function buildSupabasePortalContext(
 }
 
 async function buildAbilityForProfile(orgId: string, role: string) {
-  const rules = await db.query.orgAbilities.findMany({
-    where: and(eq(orgAbilities.orgId, orgId), eq(orgAbilities.role, role)),
-  });
+  const rules = await withTransientDbRetry(() =>
+    db.query.orgAbilities.findMany({
+      where: and(eq(orgAbilities.orgId, orgId), eq(orgAbilities.role, role)),
+    }),
+  );
 
   return buildOrgAbility(
     role,
