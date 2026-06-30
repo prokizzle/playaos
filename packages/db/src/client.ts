@@ -16,7 +16,7 @@ function createDb(): PostgresJsDatabase<DbSchema> {
   // (the Supabase pooler string) rather than DATABASE_URL — fall back to it so
   // anonymous marketplace reads work there. Other projects set DATABASE_URL, so
   // the fallback is only used when it's absent.
-  const connectionString = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
+  const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   if (!connectionString) {
     throw new Error("DATABASE_URL or POSTGRES_URL must be set");
   }
