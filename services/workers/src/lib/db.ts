@@ -13,9 +13,9 @@ let _db: PostgresJsDatabase<typeof schema> | undefined;
 
 export function getDb(): PostgresJsDatabase<typeof schema> {
   if (!_db) {
-    const connectionString = process.env.DATABASE_URL;
+    const connectionString = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
     if (!connectionString) {
-      throw new Error("DATABASE_URL environment variable is required");
+      throw new Error("DATABASE_URL or POSTGRES_URL environment variable is required");
     }
     const client = postgres(connectionString, { prepare: false });
     _db = drizzle(client, { schema });

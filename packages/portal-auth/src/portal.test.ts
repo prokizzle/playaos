@@ -71,8 +71,14 @@ beforeEach(() => {
   mockHeaders.mockReset();
   mockResolveOrgFromHost.mockReset();
   mockProfilesFindFirst.mockReset();
+  mockOrgAbilitiesFindMany.mockReset();
+  mockBuildOrgAbility.mockReset();
+  mockIsPlainFeaturesObject.mockReset();
   mockVerifySupabaseJwt.mockReset();
   mockSupabaseClaimsToOrgContext.mockReset();
+  mockOrgAbilitiesFindMany.mockResolvedValue([]);
+  mockBuildOrgAbility.mockReturnValue({ rules: [] });
+  mockIsPlainFeaturesObject.mockReturnValue(false);
   mockVerifySupabaseJwt.mockResolvedValue({ ok: false, reason: "invalid_signature" });
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
 });
@@ -260,6 +266,55 @@ describe("requirePortalAuth", () => {
     mockProfilesFindFirst.mockResolvedValueOnce(undefined);
 
     await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+  });
+
+  it("retries once when the profile lookup hits a transient database connection failure", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        "x-playaos-auth-provider": "supabase",
+        "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockProfilesFindFirst
+      .mockRejectedValueOnce(new Error("Failed to connect to database: {:error, :db_connection_closed_in_auth}"))
+      .mockResolvedValueOnce({
+        id: "profile-1",
+        email: "test@example.com",
+        role: "member",
+        supabaseUserId: "00000000-0000-4000-8000-000000000001",
+      });
+
+    const result = await requirePortalAuth();
+
+    expect(result.profileId).toBe("profile-1");
+    expect(mockProfilesFindFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries once when the org ability lookup hits a transient database connection failure", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        "x-playaos-auth-provider": "supabase",
+        "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockProfilesFindFirst.mockResolvedValueOnce({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      supabaseUserId: "00000000-0000-4000-8000-000000000001",
+    });
+    mockOrgAbilitiesFindMany
+      .mockRejectedValueOnce(new Error("Failed to connect to database: {:error, :db_connection_closed_in_auth}"))
+      .mockResolvedValueOnce([]);
+
+    const result = await requirePortalAuth();
+
+    expect(result.profileId).toBe("profile-1");
+    expect(mockOrgAbilitiesFindMany).toHaveBeenCalledTimes(2);
   });
 
   it("resolves a session-mode bearer token (no org claims) by supabaseUserId + host", async () => {

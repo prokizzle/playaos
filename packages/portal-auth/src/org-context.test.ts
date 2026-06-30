@@ -91,6 +91,17 @@ describe("resolveOrgFromHost", () => {
     expect(org?.plan).toBe("free");
   });
 
+  it("retries once for transient database connection failures", async () => {
+    mockFindFirst
+      .mockRejectedValueOnce(new Error("Failed to connect to database: {:error, :db_connection_closed_in_auth}"))
+      .mockResolvedValueOnce({ ...ORG_ROW, plan: null });
+
+    const org = await resolveOrgFromHost("camp.playaos.app");
+
+    expect(org?.id).toBe("org-1");
+    expect(mockFindFirst).toHaveBeenCalledTimes(2);
+  });
+
   it("looks up by customDomain for a non-base hostname", async () => {
     mockFindFirst.mockResolvedValueOnce({ ...ORG_ROW, customDomain: "other.example.com", plan: "pro" });
     const org = await resolveOrgFromHost("other.example.com");
