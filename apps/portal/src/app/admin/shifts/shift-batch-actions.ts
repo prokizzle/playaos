@@ -197,6 +197,7 @@ export async function publishShiftAssignments() {
       const allUserIds = [...memberShifts.values()].map((m) => m.userId);
       sendPush({
         userIds: allUserIds,
+        orgId,
         title: "Shift Assignments Published",
         body: "Your shift assignments are available",
         category: "shift_assignment_notification",

@@ -38,6 +38,7 @@ async function notifyMemberOfShiftAssignment(shiftId: string, userId: string, or
 
   sendPush({
     userIds: [userId],
+    orgId,
     title: "Shift assignment",
     body: `${shiftTypeName} on ${shiftDateFormatted} at ${startTime}`,
     category: "shift_assignment_notification",
