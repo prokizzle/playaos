@@ -2,6 +2,8 @@ import { db } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
 import { eq, type SQL } from "drizzle-orm";
 
+import { withTransientDbRetry } from "./transient-db-retry";
+
 const RESERVED_SUBDOMAINS = new Set(["app", "www", "api", "studio", "status", "docs", "help", "admin"]);
 const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
@@ -54,7 +56,7 @@ const ORG_COLUMNS = {
  * jsonb `features` + nullable `plan` fields so callers can rely on a stable shape.
  */
 async function loadOrg(where: SQL): Promise<ResolvedOrg | null> {
-  const row = await db.query.organizations.findFirst({ where, columns: ORG_COLUMNS });
+  const row = await withTransientDbRetry(() => db.query.organizations.findFirst({ where, columns: ORG_COLUMNS }));
   if (!row) return null;
   return {
     ...row,
