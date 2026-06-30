@@ -1,0 +1,56 @@
+import { cookies } from "next/headers";
+
+import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
+
+// Server-side Supabase client for the authed dashboard (RSC / server actions).
+// Cookie options mirror the browser client + the auth app so the
+// `.{BASE_DOMAIN}`-scoped session set by auth.playaos.app is readable here.
+
+function validatedBaseDomain(): string | null {
+  const raw = process.env.NEXT_PUBLIC_BASE_DOMAIN;
+  if (!raw) return null;
+  const baseDomain = raw.replace(/:\d+$/, "");
+  if (!/^[a-z0-9.-]+$/i.test(baseDomain)) {
+    throw new Error("NEXT_PUBLIC_BASE_DOMAIN must be a bare hostname");
+  }
+  return baseDomain;
+}
+
+function cookieOptions(): CookieOptionsWithName {
+  const base = { path: "/", sameSite: "lax" as const };
+  const baseDomain = validatedBaseDomain();
+  if (!baseDomain || baseDomain === "localhost" || baseDomain.endsWith(".localhost")) return base;
+  return { ...base, domain: `.${baseDomain}`, secure: true };
+}
+
+export async function createDashboardSupabaseClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) {
+    throw new Error(
+      "NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY) are required",
+    );
+  }
+
+  const cookieStore = await cookies();
+  return createServerClient(url, key, {
+    cookieOptions: cookieOptions(),
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        // A Server Component can't write cookies; token refresh would need
+        // middleware or a route handler. Reading the shared (fresh) session is
+        // enough for the dashboard, so swallow the write here.
+        try {
+          for (const { name, value, options } of cookiesToSet) {
+            cookieStore.set(name, value, options);
+          }
+        } catch {
+          // Called from an RSC render — cookie store is read-only. Safe to ignore.
+        }
+      },
+    },
+  });
+}

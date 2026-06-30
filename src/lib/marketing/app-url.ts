@@ -28,3 +28,10 @@ export function getMarketingLoginUrl(): string {
   const proto = baseDomain.includes("localhost") ? "http" : "https";
   return `${proto}://auth.${baseDomain}/login`;
 }
+
+/** A camp portal's URL (`{slug}.{BASE_DOMAIN}`) — for the dashboard's camps list. */
+export function getCampPortalUrl(slug: string): string {
+  const baseDomain = getBaseDomain();
+  const proto = baseDomain.includes("localhost") ? "http" : "https";
+  return `${proto}://${slug}.${baseDomain}`;
+}
