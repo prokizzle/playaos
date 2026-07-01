@@ -65,6 +65,36 @@ export async function createPublicApiKey(
   return { id: row.id, raw, prefix };
 }
 
+export interface VerifiedPublicApiKey {
+  supabaseUserId: string;
+  keyId: string;
+}
+
+/**
+ * Verify a raw `pk_user_*` key: look it up by SHA-256 hash, reject if unknown or
+ * revoked, best-effort bump `last_used_at`, and return the owning account. Used
+ * by the public API / MCP to authenticate an agent AS the account. Returns null
+ * for any invalid/revoked key (never distinguish the reason to the caller).
+ */
+export async function verifyPublicApiKey(rawKey: string): Promise<VerifiedPublicApiKey | null> {
+  if (!rawKey.startsWith(PREFIX)) return null;
+  const hashed = hashKey(rawKey);
+  const [row] = await db
+    .select({ id: publicApiKeys.id, supabaseUserId: publicApiKeys.supabaseUserId })
+    .from(publicApiKeys)
+    .where(and(eq(publicApiKeys.keyHash, hashed), isNull(publicApiKeys.revokedAt)))
+    .limit(1);
+  if (!row) return null;
+  // Best-effort last-used timestamp — fire-and-forget so a transient write
+  // failure can neither reject a valid key nor sit on the request's hot path.
+  void db
+    .update(publicApiKeys)
+    .set({ lastUsedAt: new Date().toISOString() })
+    .where(eq(publicApiKeys.id, row.id))
+    .catch(() => undefined);
+  return { supabaseUserId: row.supabaseUserId, keyId: row.id };
+}
+
 /** Revoke an API key by ID (owner-scoped). */
 export async function revokePublicApiKey(supabaseUserId: string, id: string): Promise<void> {
   await db
