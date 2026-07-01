@@ -36,22 +36,33 @@ export async function submitItem(formData: FormData) {
   const category = isValidCategory ? (categoryStr as PackingCategory) : null;
 
   if (!name || !category) return;
+  // This writes to the SHARED public catalog — bound the free-text fields so a
+  // single account can't spam huge names/descriptions/tag lists.
+  if (name.length > 120) return;
+  if (description && description.length > 1000) return;
+  // Bound the raw tag string before splitting so a huge payload isn't processed.
+  if (tagsStr.length > 500) return;
+  const tags = tagsStr
+    ? tagsStr
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean)
+    : [];
+  if (tags.length > 15 || tags.some((t) => t.length > 40)) return;
 
   await createPackingCatalogItem(account.id, {
     name,
     category,
     description: description || null,
-    tags: tagsStr
-      ? tagsStr
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean)
-      : [],
+    tags,
   });
   invalidate.dashboardPacking();
 }
 
 export async function voteItem(catalogItemId: string, value: 1 | -1) {
+  // Guard the client-supplied value at runtime — the 1 | -1 type isn't enforced
+  // across the server-action boundary.
+  if (value !== 1 && value !== -1) return;
   const account = await requirePublicAccount();
   await voteOnCatalogItem(account.id, catalogItemId, value);
   invalidate.dashboardPacking();
