@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/auth", () => ({
   extractBearerToken: (h: string | null | undefined) => (h?.startsWith("Bearer ") ? h.slice(7) : null),
@@ -6,13 +6,18 @@ vi.mock("@playa-os/auth", () => ({
   verifySupabaseJwt: vi.fn(),
 }));
 
+vi.mock("@playa-os/db", () => ({ verifyPublicApiKey: vi.fn() }));
+
 import { verifySupabaseJwt } from "@playa-os/auth";
+import { verifyPublicApiKey } from "@playa-os/db";
 
 import { getPublicAccount } from "./public-account-auth";
 
 type VerifyResult = Awaited<ReturnType<typeof verifySupabaseJwt>>;
 
 describe("getPublicAccount", () => {
+  beforeEach(() => vi.clearAllMocks());
+
   it("401 when there is no bearer token", async () => {
     const r = await getPublicAccount(null);
     expect(r).toMatchObject({ account: null, error: expect.any(String), status: 401 });
@@ -36,5 +41,21 @@ describe("getPublicAccount", () => {
     } as VerifyResult);
     const r = await getPublicAccount("Bearer eyABC");
     expect(r.account).toEqual({ supabaseUserId: "22222222-2222-4222-8222-222222222222", email: "a@b.com" });
+  });
+
+  it("resolves the account from a valid pk_user_* key (no JWT verification)", async () => {
+    vi.mocked(verifyPublicApiKey).mockResolvedValue({
+      supabaseUserId: "33333333-3333-4333-8333-333333333333",
+      keyId: "k1",
+    });
+    const r = await getPublicAccount("Bearer pk_user_abc123");
+    expect(r.account).toEqual({ supabaseUserId: "33333333-3333-4333-8333-333333333333", email: null });
+    expect(vi.mocked(verifySupabaseJwt)).not.toHaveBeenCalled();
+  });
+
+  it("401 on an invalid/revoked pk_user_* key", async () => {
+    vi.mocked(verifyPublicApiKey).mockResolvedValue(null);
+    const r = await getPublicAccount("Bearer pk_user_revoked");
+    expect(r).toMatchObject({ account: null, status: 401 });
   });
 });
