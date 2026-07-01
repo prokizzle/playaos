@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 
-import { db } from "../client";
+import { db, dbAdmin } from "../client";
 import { organizations } from "../schema/schema";
 
 /**
@@ -23,4 +23,18 @@ export async function getOrgConfig(orgId: string) {
       logoUrl: true,
     },
   });
+}
+
+/**
+ * Resolve the org that owns a Stripe customer, or null. Used by the Stripe
+ * webhook (M5) for subscription events whose payload carries only the customer
+ * id (e.g. customer.subscription.deleted), where checkout metadata isn't present.
+ */
+export async function getOrgIdByStripeCustomerId(customerId: string): Promise<string | null> {
+  // dbAdmin (RLS-bypass) — the Stripe webhook is an unauthenticated system caller.
+  const row = await dbAdmin.query.organizations.findFirst({
+    where: eq(organizations.stripeCustomerId, customerId),
+    columns: { id: true },
+  });
+  return row?.id ?? null;
 }
