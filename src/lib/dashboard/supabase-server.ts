@@ -42,13 +42,26 @@ export async function createDashboardSupabaseClient() {
       setAll(cookiesToSet) {
         // A Server Component can't write cookies; token refresh would need
         // middleware or a route handler. Reading the shared (fresh) session is
-        // enough for the dashboard, so swallow the write here.
+        // enough for the dashboard. Only swallow the expected RSC error —
+        // rethrow unexpected failures so they surface instead of silently
+        // hiding a real cookie/config issue.
         try {
           for (const { name, value, options } of cookiesToSet) {
             cookieStore.set(name, value, options);
           }
-        } catch {
-          // Called from an RSC render — cookie store is read-only. Safe to ignore.
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "";
+          if (
+            msg.includes("cookies can only be modified in a Server Action") ||
+            msg.includes("cookies() can only be modified") ||
+            msg.includes("static generation store")
+          ) {
+            // Expected: RSC render can't write cookies. Safe to ignore.
+            return;
+          }
+          // Unexpected: cookie write failed in a Server Action / Route Handler.
+          // Re-throw so the caller can handle rather than silently ignore.
+          throw err;
         }
       },
     },

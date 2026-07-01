@@ -1,10 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const accountRows = [{ id: "u1", email: "camper@example.com", firstName: "Ada", lastName: null, status: "active" }];
-const campRows = [
+// A listUserCamps test reassigns `campRows` to a member-only set; the
+// listUserCamps suite resets it before each test (see beforeEach) so the tests
+// stay order-independent.
+const DEFAULT_CAMP_ROWS = [
   { orgId: "o1", name: "Alpha Camp", slug: "alpha", role: "member" },
   { orgId: "o2", name: "Beta Camp", slug: "beta", role: "super_admin" },
 ];
+let campRows = [...DEFAULT_CAMP_ROWS];
 
 // `limit()` is the terminal for getOrCreateGlobalAccount (→ accountRows);
 // `orderBy()` is the terminal for listUserCamps (→ campRows). Both are real
@@ -14,7 +18,7 @@ const selectChain = {
   innerJoin: () => selectChain,
   where: () => selectChain,
   limit: () => Promise.resolve(accountRows),
-  orderBy: () => Promise.resolve(campRows),
+  orderBy: () => Promise.resolve([...campRows]),
 };
 
 // update().set() → { where() → deferred }
@@ -107,6 +111,10 @@ describe("deactivateGlobalAccount", () => {
 });
 
 describe("listUserCamps", () => {
+  beforeEach(() => {
+    campRows = [...DEFAULT_CAMP_ROWS];
+  });
+
   it("returns the user's camps and flags platform-capable membership", async () => {
     const { camps, isPlatformAdmin } = await listUserCamps("u1");
     expect(camps).toHaveLength(2);
@@ -115,10 +123,13 @@ describe("listUserCamps", () => {
     expect(isPlatformAdmin).toBe(true);
   });
 
-  it("is not platform-admin when no membership has an admin role", () => {
-    // Pure logic check independent of the mock's row set.
-    const roles = ["member", "viewer", null];
-    const platform = roles.some((r) => r != null && new Set(["admin", "super_admin"]).has(r));
-    expect(platform).toBe(false);
+  it("is not platform-admin when all memberships are member-only", async () => {
+    campRows = [
+      { orgId: "o1", name: "Alpha Camp", slug: "alpha", role: "member" },
+      { orgId: "o2", name: "Beta Camp", slug: "beta", role: "member" },
+    ];
+    const { camps, isPlatformAdmin } = await listUserCamps("u1");
+    expect(camps).toHaveLength(2);
+    expect(isPlatformAdmin).toBe(false);
   });
 });

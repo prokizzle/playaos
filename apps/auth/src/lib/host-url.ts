@@ -34,3 +34,17 @@ export function platformAppUrl(path = "/"): string | null {
 export function campHostUrl(slug: string, path = "/"): string | null {
   return buildSubdomainUrl(slug, path);
 }
+
+/** Apex (marketing/dashboard) URL (`https://{BASE_DOMAIN}{path}`). */
+export function marketingAppUrl(path = "/"): string | null {
+  const rawBaseDomain = process.env.NEXT_PUBLIC_BASE_DOMAIN;
+  if (!rawBaseDomain) return null;
+  // Validate the host without the port, but preserve the port when building the
+  // URL so dev (`localhost:3200`) redirects to :3200, not :80.
+  const portMatch = rawBaseDomain.match(/:(\d+)$/);
+  const baseDomainNoPort = rawBaseDomain.replace(/:\d+$/, "");
+  if (!/^[a-z0-9.-]+$/i.test(baseDomainNoPort)) return null;
+  const proto = baseDomainNoPort.includes("localhost") ? "http" : "https";
+  const port = portMatch ? `:${portMatch[1]}` : "";
+  return `${proto}://${baseDomainNoPort}${port}${path}`;
+}
