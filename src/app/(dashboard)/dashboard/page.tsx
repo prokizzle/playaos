@@ -47,9 +47,9 @@ export default async function DashboardHomePage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <DashboardCard title="Marketplace" description="Browse community classifieds and post your own listings.">
-          <Link href="/marketplace" className="btn btn-primary btn-sm">
-            Open marketplace
+        <DashboardCard title="Marketplace" description="Your listings and replies from the community marketplace.">
+          <Link href="/dashboard/marketplace" className="btn btn-primary btn-sm">
+            My marketplace
           </Link>
         </DashboardCard>
 
@@ -95,11 +95,15 @@ export default async function DashboardHomePage() {
         </DashboardCard>
 
         <DashboardCard title="Packing list" description="Crowdsourced essentials + your personal packing organizer.">
-          <span className="badge badge-ghost badge-sm">Coming soon</span>
+          <Link href="/dashboard/packing" className="btn btn-primary btn-sm">
+            Browse catalog
+          </Link>
         </DashboardCard>
 
         <DashboardCard title="Developer" description="Personal API & MCP keys for your CLI and agents.">
-          <span className="badge badge-ghost badge-sm">Coming soon</span>
+          <Link href="/dashboard/developer" className="btn btn-primary btn-sm">
+            Manage keys
+          </Link>
         </DashboardCard>
       </div>
     </div>

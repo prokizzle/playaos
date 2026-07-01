@@ -26,6 +26,12 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
             {account.email ? (
               <span className="hidden text-base-content/60 text-sm sm:inline">{account.email}</span>
             ) : null}
+            <Link
+              href="/dashboard/settings"
+              className="hidden text-base-content/60 text-sm hover:text-base-content sm:inline"
+            >
+              Settings
+            </Link>
             <SignOutButton />
           </div>
         </div>

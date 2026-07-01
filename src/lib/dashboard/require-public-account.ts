@@ -11,9 +11,11 @@ import { createDashboardSupabaseClient } from "./supabase-server";
 /**
  * Resolve the signed-in public (gift-layer) account for a dashboard RSC or
  * server action. Redirects to the canonical auth login when there's no valid
- * session. Read-or-creates the `global_accounts` row so the dashboard works on
- * a first visit. Wrapped in React `cache` so the layout + page in one render
- * share a single session check + upsert.
+ * session, or to the marketing homepage for deactivated accounts (redirecting
+ * to the auth login would loop since the auth app auto-forwards signed-in
+ * users back to the dashboard). Read-or-creates the `global_accounts` row so
+ * the dashboard works on a first visit. Wrapped in React `cache` so the layout
+ * + page in one render share a single session check + upsert.
  */
 export const requirePublicAccount = cache(async (): Promise<GlobalAccount> => {
   const supabase = await createDashboardSupabaseClient();
@@ -21,5 +23,9 @@ export const requirePublicAccount = cache(async (): Promise<GlobalAccount> => {
   if (error || !data.user) {
     redirect(getMarketingLoginUrl());
   }
-  return getOrCreateGlobalAccount({ id: data.user.id, email: data.user.email ?? null });
+  const account = await getOrCreateGlobalAccount({ id: data.user.id, email: data.user.email ?? null });
+  if (account.status !== "active") {
+    redirect("/");
+  }
+  return account;
 });
