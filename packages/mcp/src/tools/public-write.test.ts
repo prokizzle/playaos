@@ -1,0 +1,101 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockCreateListing = vi.fn();
+const mockVote = vi.fn();
+const mockCreatePersonalItem = vi.fn();
+
+vi.mock("@playa-os/db", () => ({
+  createListing: (...a: unknown[]) => mockCreateListing(...a),
+  voteOnCatalogItem: (...a: unknown[]) => mockVote(...a),
+  createPersonalItem: (...a: unknown[]) => mockCreatePersonalItem(...a),
+}));
+
+import { registerPublicWriteTools } from "./public-write";
+
+type ToolResult = { content: Array<{ text: string }>; isError?: boolean; structuredContent?: Record<string, unknown> };
+
+function makeServer(): McpServer {
+  const server = new McpServer({ name: "test", version: "0.0.0" });
+  registerPublicWriteTools(server);
+  return server;
+}
+
+function callTool(server: McpServer, name: string, args: Record<string, unknown>, extra: unknown): Promise<ToolResult> {
+  const handlers = (
+    server as unknown as {
+      _registeredTools: Record<string, { handler: (args: unknown, extra: unknown) => Promise<ToolResult> }>;
+    }
+  )._registeredTools;
+  return handlers[name].handler(args, extra);
+}
+
+const AUTHED = { authInfo: { extra: { supabaseUserId: "11111111-1111-4111-8111-111111111111" } } };
+const ANON = {};
+
+describe("registerPublicWriteTools", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("create_listing errors (does not write) without a pk_user_ key", async () => {
+    const r = await callTool(
+      makeServer(),
+      "playaos_create_listing",
+      { category: "free", title: "t", body: "b", replyEmail: "a@b.com" },
+      ANON,
+    );
+    expect(r.isError).toBe(true);
+    expect(mockCreateListing).not.toHaveBeenCalled();
+  });
+
+  it("create_listing posts as the account when authed", async () => {
+    mockCreateListing.mockResolvedValue({ id: "L1" });
+    const r = await callTool(
+      makeServer(),
+      "playaos_create_listing",
+      { category: "free", title: "Free bike", body: "Take it", replyEmail: "a@b.com" },
+      AUTHED,
+    );
+    expect(mockCreateListing).toHaveBeenCalledWith(
+      { supabaseUserId: "11111111-1111-4111-8111-111111111111" },
+      expect.objectContaining({ category: "free", title: "Free bike", replyEmail: "a@b.com" }),
+    );
+    expect(r.isError).toBeFalsy();
+  });
+
+  it("vote requires a key and otherwise votes as the account", async () => {
+    const anon = await callTool(
+      makeServer(),
+      "playaos_vote_packing_item",
+      { catalogItemId: "22222222-2222-4222-8222-222222222222", value: 1 },
+      ANON,
+    );
+    expect(anon.isError).toBe(true);
+    expect(mockVote).not.toHaveBeenCalled();
+
+    mockVote.mockResolvedValue(undefined);
+    await callTool(
+      makeServer(),
+      "playaos_vote_packing_item",
+      { catalogItemId: "22222222-2222-4222-8222-222222222222", value: -1 },
+      AUTHED,
+    );
+    expect(mockVote).toHaveBeenCalledWith(
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      -1,
+    );
+  });
+
+  it("add_packing_item requires a key and otherwise posts to the account's list (default qty 1)", async () => {
+    const anon = await callTool(makeServer(), "playaos_add_packing_item", { name: "Tent", category: "shelter" }, ANON);
+    expect(anon.isError).toBe(true);
+    expect(mockCreatePersonalItem).not.toHaveBeenCalled();
+
+    mockCreatePersonalItem.mockResolvedValue({ id: "I1" });
+    await callTool(makeServer(), "playaos_add_packing_item", { name: "Tent", category: "shelter" }, AUTHED);
+    expect(mockCreatePersonalItem).toHaveBeenCalledWith(
+      "11111111-1111-4111-8111-111111111111",
+      expect.objectContaining({ name: "Tent", category: "shelter", qty: 1 }),
+    );
+  });
+});
