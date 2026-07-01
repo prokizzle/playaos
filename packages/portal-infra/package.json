@@ -104,7 +104,8 @@
     "@supabase/supabase-js": "^2.108.2",
     "drizzle-orm": "^0.45.2",
     "next-axiom": "^1.10.0",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "stripe": "^22.3.0"
   },
   "peerDependencies": {
     "next": ">=14.0.0"
