@@ -65,7 +65,12 @@ describe("ConnectPanel", () => {
 
     fillAndConnect();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("The service role key was rejected.");
+    // Longer timeout: the alert renders after the async action resolves + a
+    // re-render, which occasionally exceeds the 1s default under CI load
+    // (this test was intermittently dropping PRs from the merge queue).
+    expect(await screen.findByRole("alert", {}, { timeout: 5000 })).toHaveTextContent(
+      "The service role key was rejected.",
+    );
     expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
   });
 
@@ -75,7 +80,7 @@ describe("ConnectPanel", () => {
 
     fillAndConnect();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(await screen.findByRole("alert", {}, { timeout: 5000 })).toHaveTextContent("Something went wrong");
     expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
   });
 });
