@@ -32,7 +32,7 @@ export type Tx = PgTransaction<PostgresJsQueryResultHKT, DbSchema, ExtractTables
 // be consumed without importing the DB client.
 export { getPlanLimitNoun };
 
-export type LimitName = "members" | "admins" | "broadcasts" | "customDomain";
+export type LimitName = "members" | "admins" | "broadcasts" | "customDomain" | "campScopedMarketplace";
 
 export { PlanLimitError, type PlanLimitErrorDetails };
 
@@ -83,6 +83,14 @@ export async function checkPlanLimit(orgId: string, limitName: LimitName, tx?: T
   // Boolean gate for customDomain
   if (limitName === "customDomain") {
     if (!plan.customDomain) {
+      throw new PlanLimitError({ limitName, currentCount: 0, maxAllowed: 0, planName: plan.name });
+    }
+    return;
+  }
+
+  // Boolean gate for the camp-scoped members-only marketplace (M5, paid feature).
+  if (limitName === "campScopedMarketplace") {
+    if (!plan.campScopedMarketplace) {
       throw new PlanLimitError({ limitName, currentCount: 0, maxAllowed: 0, planName: plan.name });
     }
     return;

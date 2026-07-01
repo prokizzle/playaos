@@ -79,6 +79,18 @@ describe("checkPlanLimit", () => {
     await expect(checkPlanLimit("org-1", "customDomain")).resolves.toBeUndefined();
   });
 
+  it("throws for campScopedMarketplace boolean gate on free plan", async () => {
+    mockFindFirst.mockResolvedValue({ plan: "free" });
+
+    await expect(checkPlanLimit("org-1", "campScopedMarketplace")).rejects.toThrow("camp-scoped marketplace");
+  });
+
+  it("passes for campScopedMarketplace on camp plan", async () => {
+    mockFindFirst.mockResolvedValue({ plan: "camp" });
+
+    await expect(checkPlanLimit("org-1", "campScopedMarketplace")).resolves.toBeUndefined();
+  });
+
   it("checks admin count for admins limit", async () => {
     mockFindFirst.mockResolvedValue({ plan: "free" });
     const chain = mockCountChain();
