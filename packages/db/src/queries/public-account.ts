@@ -8,6 +8,7 @@ export interface GlobalAccount {
   email: string | null;
   firstName: string | null;
   lastName: string | null;
+  status: string;
 }
 
 /**
@@ -28,13 +29,43 @@ export async function getOrCreateGlobalAccount(input: { id: string; email: strin
       email: globalAccounts.email,
       firstName: globalAccounts.firstName,
       lastName: globalAccounts.lastName,
+      status: globalAccounts.status,
     })
     .from(globalAccounts)
     .where(eq(globalAccounts.id, input.id))
     .limit(1);
 
   // The row was just upserted, so it exists; fall back defensively.
-  return row ?? { id: input.id, email: input.email, firstName: null, lastName: null };
+  return row ?? { id: input.id, email: input.email, firstName: null, lastName: null, status: "active" };
+}
+
+export async function updateGlobalAccount(
+  id: string,
+  patch: { firstName?: string | null; lastName?: string | null },
+): Promise<GlobalAccount> {
+  const [row] = await db.update(globalAccounts).set(patch).where(eq(globalAccounts.id, id)).returning({
+    id: globalAccounts.id,
+    email: globalAccounts.email,
+    firstName: globalAccounts.firstName,
+    lastName: globalAccounts.lastName,
+    status: globalAccounts.status,
+  });
+
+  if (!row) throw new Error(`Global account ${id} not found`);
+  return row;
+}
+
+export async function deactivateGlobalAccount(id: string): Promise<GlobalAccount> {
+  const [row] = await db.update(globalAccounts).set({ status: "inactive" }).where(eq(globalAccounts.id, id)).returning({
+    id: globalAccounts.id,
+    email: globalAccounts.email,
+    firstName: globalAccounts.firstName,
+    lastName: globalAccounts.lastName,
+    status: globalAccounts.status,
+  });
+
+  if (!row) throw new Error(`Global account ${id} not found`);
+  return row;
 }
 
 export interface UserCamp {
