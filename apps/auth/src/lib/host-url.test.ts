@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { campHostUrl, platformAppUrl } from "./host-url";
+import { campHostUrl, marketingAppUrl, platformAppUrl } from "./host-url";
 
 interface Case {
   name: string;
@@ -105,6 +105,26 @@ describe("host-url", () => {
 
     it("campHostUrl appends the supplied path", () => {
       expect(campHostUrl("camp1", "/dashboard")).toBe("https://camp1.playaos.app/dashboard");
+    });
+  });
+
+  // Unlike the subdomain builders, the apex is served directly at the base
+  // domain — including the port in dev — so marketingAppUrl PRESERVES the port
+  // (the dev dashboard lives at localhost:3200, not :80).
+  describe("marketingAppUrl", () => {
+    it("uses the apex host over https in production", () => {
+      vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "playaos.app");
+      expect(marketingAppUrl("/dashboard")).toBe("https://playaos.app/dashboard");
+    });
+
+    it("preserves the port for localhost dev", () => {
+      vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "localhost:3200");
+      expect(marketingAppUrl("/dashboard")).toBe("http://localhost:3200/dashboard");
+    });
+
+    it("rejects a scheme-prefixed env", () => {
+      vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "https://playaos.app");
+      expect(marketingAppUrl()).toBeNull();
     });
   });
 });

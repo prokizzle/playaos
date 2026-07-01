@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   mockCampHostUrl: vi.fn(),
   mockPlatformAppUrl: vi.fn(),
+  mockMarketingAppUrl: vi.fn(),
   mockResolveDirectLoginDestination: vi.fn(),
   mockGetSupabaseUser: vi.fn(),
 }));
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../lib/host-url", () => ({
   campHostUrl: mocks.mockCampHostUrl,
   platformAppUrl: mocks.mockPlatformAppUrl,
+  marketingAppUrl: mocks.mockMarketingAppUrl,
 }));
 
 vi.mock("../../lib/post-auth-destination", () => ({
@@ -30,6 +32,7 @@ describe("resolveNeutralLoginRedirect", () => {
     mocks.mockGetSupabaseUser.mockResolvedValue({ id: "supabase-user-1" });
     mocks.mockPlatformAppUrl.mockReturnValue("https://app.playaos.app/");
     mocks.mockCampHostUrl.mockReturnValue("https://camp-one.playaos.app/");
+    mocks.mockMarketingAppUrl.mockReturnValue("https://playaos.app/dashboard");
   });
 
   it("returns not_signed_in when Supabase has no authenticated user", async () => {
@@ -39,17 +42,17 @@ describe("resolveNeutralLoginRedirect", () => {
     expect(mocks.mockResolveDirectLoginDestination).not.toHaveBeenCalled();
   });
 
-  it("routes platform users to the platform host", async () => {
-    mocks.mockResolveDirectLoginDestination.mockResolvedValue({ type: "platform" });
+  it("routes all users to the dashboard", async () => {
+    mocks.mockResolveDirectLoginDestination.mockResolvedValue({ type: "dashboard" });
 
     await expect(resolveNeutralLoginRedirect()).resolves.toEqual({
       ok: true,
-      redirectTo: "https://app.playaos.app/",
+      redirectTo: "https://playaos.app/dashboard",
     });
-    expect(mocks.mockPlatformAppUrl).toHaveBeenCalledWith("/");
+    expect(mocks.mockMarketingAppUrl).toHaveBeenCalledWith("/dashboard");
   });
 
-  it("routes single-camp users to their camp host", async () => {
+  it("routes single-camp users to their camp host (legacy direct-camp path)", async () => {
     mocks.mockResolveDirectLoginDestination.mockResolvedValue({ type: "camp", camp: { slug: "camp-one" } });
 
     await expect(resolveNeutralLoginRedirect()).resolves.toEqual({
@@ -59,15 +62,15 @@ describe("resolveNeutralLoginRedirect", () => {
     expect(mocks.mockCampHostUrl).toHaveBeenCalledWith("camp-one", "/");
   });
 
-  it("routes multi-camp users to the camp chooser", async () => {
+  it("routes multi-camp chooser users to /camps (legacy chooser path)", async () => {
     mocks.mockResolveDirectLoginDestination.mockResolvedValue({ type: "chooser" });
 
     await expect(resolveNeutralLoginRedirect()).resolves.toEqual({ ok: true, redirectTo: "/camps" });
   });
 
-  it("returns invalid_base_domain when cross-host URL construction fails", async () => {
-    mocks.mockResolveDirectLoginDestination.mockResolvedValue({ type: "platform" });
-    mocks.mockPlatformAppUrl.mockReturnValue(null);
+  it("returns invalid_base_domain when dashboard URL construction fails", async () => {
+    mocks.mockResolveDirectLoginDestination.mockResolvedValue({ type: "dashboard" });
+    mocks.mockMarketingAppUrl.mockReturnValue(null);
 
     await expect(resolveNeutralLoginRedirect()).resolves.toEqual({ ok: false, error: "invalid_base_domain" });
   });
