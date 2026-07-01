@@ -8,6 +8,8 @@ import { createRequire } from "node:module";
 // Re-exported so a transport host (e.g. mcp-handler in services/api) can register
 // the anonymous public tools onto its own McpServer (PLA-848 / M2).
 export { registerPublicTools } from "./tools/public.js";
+// Authenticated public tools (M6.8) — require a per-request pk_user_* key.
+export { registerPublicWriteTools } from "./tools/public-write.js";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json") as { version: string };
