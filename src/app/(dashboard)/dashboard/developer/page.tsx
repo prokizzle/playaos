@@ -79,16 +79,19 @@ export default async function DeveloperPage() {
 
       <section className="card bg-base-100 shadow-sm">
         <div className="card-body gap-4">
-          <h2 className="card-title text-base">AI agent connection</h2>
+          <h2 className="card-title text-base">
+            AI agent connection <span className="badge badge-ghost badge-sm align-middle">Coming soon</span>
+          </h2>
           <p className="text-base-content/60 text-sm">
-            Paste this into your agent's config to give it access to your PlayaOS account via the public MCP server.
+            Personal-token access to the public MCP server (marketplace, packing, and other gift-layer tools, scoped to
+            your account) is not live yet — keys you create here will activate once it ships. The config will look like:
           </p>
           <div className="mockup-code">
             <pre className="px-4 py-3 text-xs">
               <code>{`{
   "mcpServers": {
     "playaos": {
-      "url": "https://playaos.app/api/mcp",
+      "url": "https://api.playaos.app/mcp",
       "headers": {
         "Authorization": "Bearer pk_user_YOUR_KEY_HERE"
       }
@@ -97,10 +100,6 @@ export default async function DeveloperPage() {
 }`}</code>
             </pre>
           </div>
-          <p className="text-base-content/50 text-xs">
-            Create a key above and replace <code>pk_user_YOUR_KEY_HERE</code> with it. The MCP server gives your agent
-            access to marketplace, packing, and other gift-layer tools — scoped to your account.
-          </p>
         </div>
       </section>
     </div>

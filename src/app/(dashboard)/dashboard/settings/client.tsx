@@ -26,6 +26,7 @@ export function NameForm({ firstName, lastName }: { firstName: string | null; la
             name="firstName"
             type="text"
             defaultValue={firstName ?? ""}
+            maxLength={100}
             className="input input-bordered w-full"
             disabled={pending}
             onChange={() => setSaved(false)}
@@ -37,6 +38,7 @@ export function NameForm({ firstName, lastName }: { firstName: string | null; la
             name="lastName"
             type="text"
             defaultValue={lastName ?? ""}
+            maxLength={100}
             className="input input-bordered w-full"
             disabled={pending}
             onChange={() => setSaved(false)}

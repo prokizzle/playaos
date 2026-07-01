@@ -72,3 +72,11 @@ export async function revokePublicApiKey(supabaseUserId: string, id: string): Pr
     .set({ revokedAt: new Date().toISOString() })
     .where(and(eq(publicApiKeys.id, id), eq(publicApiKeys.supabaseUserId, supabaseUserId)));
 }
+
+/** Revoke all of a user's still-active keys (e.g. on account deactivation). */
+export async function revokeAllPublicApiKeys(supabaseUserId: string): Promise<void> {
+  await db
+    .update(publicApiKeys)
+    .set({ revokedAt: new Date().toISOString() })
+    .where(and(eq(publicApiKeys.supabaseUserId, supabaseUserId), isNull(publicApiKeys.revokedAt)));
+}
