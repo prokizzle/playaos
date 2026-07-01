@@ -301,7 +301,9 @@ export const packingCatalogVotes = pgTable(
     catalogItemId: uuid("catalog_item_id")
       .notNull()
       .references(() => packingCatalogItems.id, { onDelete: "cascade" }),
-    supabaseUserId: uuid("supabase_user_id").notNull(),
+    supabaseUserId: uuid("supabase_user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
     value: integer().notNull(), // +1 or -1
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
@@ -329,7 +331,9 @@ export const personalItems = pgTable(
   "personal_items",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    supabaseUserId: uuid("supabase_user_id").notNull(),
+    supabaseUserId: uuid("supabase_user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
     catalogItemId: uuid("catalog_item_id").references(() => packingCatalogItems.id, { onDelete: "set null" }),
     name: text().notNull(),
     category: text().notNull(),
@@ -377,7 +381,9 @@ export const containers = pgTable(
   "containers",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    supabaseUserId: uuid("supabase_user_id").notNull(),
+    supabaseUserId: uuid("supabase_user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
     name: text().notNull(),
     type: text().default("other").notNull(), // hdx_tote, suitcase, box, bag, other
     size: text(),
