@@ -19,6 +19,7 @@ export const invalidate = {
   memberPayRvFees: () => revalidatePath("/member/pay-rv-fees"),
   memberCommitments: () => revalidatePath("/member/commitments"),
   memberRideshare: () => revalidatePath("/member/rideshare"),
+  memberMarketplace: () => revalidatePath("/member/marketplace"),
 
   // Admin paths
   adminAccounts: () => revalidatePath("/admin/accounts"),

@@ -71,6 +71,7 @@ const navSections: SidebarNavSection[] = [
       { href: "/member/directory", label: "Directory", icon: Users },
       { href: "/member/playa", label: "Playa Resources", icon: Flame },
       { href: "/member/bikes", label: "Bikes", icon: Bike },
+      { href: "/member/marketplace", label: "Camp Marketplace", icon: Store },
       ...(marketplaceUrl ? [{ href: marketplaceUrl, label: "Marketplace", icon: Store, external: true }] : []),
     ],
   },
