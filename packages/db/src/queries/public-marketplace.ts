@@ -68,7 +68,10 @@ export async function listPublicListings(
   const limit = Math.min(Math.max(1, opts.limit ?? DEFAULT_LIMIT), MAX_LIMIT);
   const offset = Math.max(0, opts.offset ?? 0);
 
-  const filters = [eq(listings.status, "active")];
+  // scope='public' is REQUIRED here, not just RLS: these run on `db` (dbAdmin,
+  // bypasses RLS), so camp-scoped listings would otherwise leak into the
+  // anonymous public browse.
+  const filters = [eq(listings.status, "active"), eq(listings.scope, "public")];
   if (opts.category) {
     filters.push(eq(listings.category, opts.category));
   }
@@ -103,7 +106,7 @@ export async function getPublicListingById(id: string): Promise<PublicListing | 
   const [row] = await db
     .select(PUBLIC_COLUMNS)
     .from(listings)
-    .where(and(eq(listings.id, id), eq(listings.status, "active")))
+    .where(and(eq(listings.id, id), eq(listings.status, "active"), eq(listings.scope, "public")))
     .limit(1);
   return row ?? null;
 }
@@ -120,7 +123,7 @@ export async function getListingImages(listingId: string): Promise<{ storagePath
     .select({ storagePath: listingImages.storagePath, position: listingImages.position })
     .from(listingImages)
     .innerJoin(listings, eq(listingImages.listingId, listings.id))
-    .where(and(eq(listingImages.listingId, listingId), eq(listings.status, "active")))
+    .where(and(eq(listingImages.listingId, listingId), eq(listings.status, "active"), eq(listings.scope, "public")))
     .orderBy(listingImages.position);
 }
 
@@ -138,7 +141,9 @@ export async function getFirstImagesForListings(listingIds: string[]): Promise<M
     .select({ listingId: listingImages.listingId, storagePath: listingImages.storagePath })
     .from(listingImages)
     .innerJoin(listings, eq(listingImages.listingId, listings.id))
-    .where(and(inArray(listingImages.listingId, listingIds), eq(listings.status, "active")))
+    .where(
+      and(inArray(listingImages.listingId, listingIds), eq(listings.status, "active"), eq(listings.scope, "public")),
+    )
     .orderBy(listingImages.listingId, listingImages.position);
 
   // rows are ordered by (listingId, position) — keep the first (lowest position) per listing.

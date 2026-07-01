@@ -85,6 +85,10 @@ export const listings = pgTable(
     location: text(),
     replyEmail: citext("reply_email").notNull(),
     status: text().default("active").notNull(),
+    // Camp-scoped marketplace (PLA-873): "public" listings are world-readable; "camp"
+    // listings belong to orgId and are members-only (RLS). Gated by campScopedMarketplace.
+    scope: text().default("public").notNull(),
+    orgId: uuid("org_id").references(() => organizations.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     searchVector: tsvector("search_vector").generatedAlwaysAs(
@@ -95,7 +99,17 @@ export const listings = pgTable(
   (table) => [
     index("idx_listings_search").using("gin", table.searchVector),
     index("idx_listings_active_created").on(table.createdAt.desc()).where(sql`status = 'active'`),
-    pgPolicy("listings_select_active", { as: "permissive", for: "select", using: sql`status = 'active'` }),
+    pgPolicy("listings_select_active", {
+      as: "permissive",
+      for: "select",
+      using: sql`status = 'active' AND scope = 'public'`,
+    }),
+    pgPolicy("listings_select_camp_member", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`scope = 'camp' AND status = 'active' AND org_id = current_org_id()`,
+    }),
     pgPolicy("listings_select_own", {
       as: "permissive",
       for: "select",
@@ -106,14 +120,14 @@ export const listings = pgTable(
       as: "permissive",
       for: "insert",
       to: ["authenticated"],
-      withCheck: sql`user_id = current_supabase_user_id()`,
+      withCheck: sql`user_id = current_supabase_user_id() AND ((scope = 'public' AND org_id IS NULL) OR (scope = 'camp' AND org_id = current_org_id()))`,
     }),
     pgPolicy("listings_update_own", {
       as: "permissive",
       for: "update",
       to: ["authenticated"],
       using: sql`user_id = current_supabase_user_id()`,
-      withCheck: sql`user_id = current_supabase_user_id()`,
+      withCheck: sql`user_id = current_supabase_user_id() AND ((scope = 'public' AND org_id IS NULL) OR (scope = 'camp' AND org_id = current_org_id()))`,
     }),
     pgPolicy("listings_delete_own", {
       as: "permissive",
@@ -128,6 +142,11 @@ export const listings = pgTable(
       sql`category = ANY (ARRAY['for_sale','free','wanted','services','gigs','housing','lost_found','rides','community','missed_connections']::text[])`,
     ),
     check("listings_status_check", sql`status = ANY (ARRAY['active','removed']::text[])`),
+    check("listings_scope_check", sql`scope = ANY (ARRAY['public','camp']::text[])`),
+    check(
+      "listings_scope_org_check",
+      sql`(scope = 'public' AND org_id IS NULL) OR (scope = 'camp' AND org_id IS NOT NULL)`,
+    ),
   ],
 );
 
@@ -147,7 +166,10 @@ export const listingImages = pgTable(
     pgPolicy("listing_images_select", {
       as: "permissive",
       for: "select",
-      using: sql`EXISTS (SELECT 1 FROM public.listings l WHERE l.id = listing_id AND l.status = 'active')`,
+      // Images follow their parent's visibility: public images for everyone, camp
+      // images only for members of the owning org (self-contained, not relying on
+      // listings-RLS inheritance into the subquery).
+      using: sql`EXISTS (SELECT 1 FROM public.listings l WHERE l.id = listing_id AND l.status = 'active' AND (l.scope = 'public' OR l.org_id = current_org_id()))`,
     }),
     pgPolicy("listing_images_write_own", {
       as: "permissive",
