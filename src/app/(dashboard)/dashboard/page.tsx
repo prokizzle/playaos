@@ -56,19 +56,23 @@ export default async function DashboardHomePage() {
         {camps.length > 0 ? (
           <DashboardCard title="Your camps" description="Camps you belong to. Each opens its portal in a new tab.">
             <ul className="space-y-2">
-              {camps.map((camp) => (
-                <li key={camp.orgId}>
-                  <a
-                    href={getCampPortalUrl(camp.slug)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-medium text-primary text-sm hover:underline"
-                  >
-                    {camp.name}
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                </li>
-              ))}
+              {camps.map((camp) => {
+                const portalUrl = getCampPortalUrl(camp.slug);
+                if (!portalUrl) return null;
+                return (
+                  <li key={camp.orgId}>
+                    <a
+                      href={portalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 font-medium text-primary text-sm hover:underline"
+                    >
+                      {camp.name}
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </li>
+                );
+              })}
             </ul>
           </DashboardCard>
         ) : null}

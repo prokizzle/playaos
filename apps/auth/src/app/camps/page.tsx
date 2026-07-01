@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { Button, Card } from "@playaos/ui-kit";
 
-import { campHostUrl, platformAppUrl } from "@/lib/host-url";
+import { campHostUrl, marketingAppUrl, platformAppUrl } from "@/lib/host-url";
 import { resolveDirectLoginDestination } from "@/lib/post-auth-destination";
 import { getSupabaseUser } from "@/lib/supabase/server";
 
@@ -12,6 +12,11 @@ export default async function CampsPage() {
   if (!user) redirect("/login");
 
   const destination = await resolveDirectLoginDestination(user.id);
+  if (destination.type === "dashboard") {
+    const dashboardUrl = marketingAppUrl("/dashboard");
+    if (dashboardUrl) redirect(dashboardUrl);
+    throw new Error("Invalid NEXT_PUBLIC_BASE_DOMAIN; refusing dashboard redirect");
+  }
   if (destination.type === "platform") {
     const platformUrl = platformAppUrl("/");
     if (platformUrl) redirect(platformUrl);

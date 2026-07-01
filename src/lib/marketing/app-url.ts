@@ -29,8 +29,14 @@ export function getMarketingLoginUrl(): string {
   return `${proto}://auth.${baseDomain}/login`;
 }
 
-/** A camp portal's URL (`{slug}.{BASE_DOMAIN}`) — for the dashboard's camps list. */
-export function getCampPortalUrl(slug: string): string {
+/**
+ * A camp portal's URL (`{slug}.{BASE_DOMAIN}`) — for the dashboard's camps list.
+ * Returns `null` for a slug that fails the open-redirect / fragment-injection
+ * guard (e.g. `evil.com#` → `https://evil.com#.playaos.app/`); the caller skips
+ * it. Returning null (not throwing) avoids crashing the dashboard render.
+ */
+export function getCampPortalUrl(slug: string): string | null {
+  if (!/^[a-z0-9-]+$/.test(slug)) return null;
   const baseDomain = getBaseDomain();
   const proto = baseDomain.includes("localhost") ? "http" : "https";
   return `${proto}://${slug}.${baseDomain}`;
