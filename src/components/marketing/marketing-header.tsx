@@ -5,6 +5,8 @@ import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
 
 const NAV_LINKS = [
   { label: "Features", href: "/features" },
+  { label: "Events", href: "/events" },
+  { label: "Art", href: "/art" },
   { label: "Pricing", href: "/pricing" },
   { label: "About", href: "/about" },
 ] as const;
