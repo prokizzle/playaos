@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { requirePublicAccount } from "@/lib/dashboard/require-public-account";
 
-import { AddItemButton, ContainerSelect, OrganizerTabs, ToggleItemButton } from "./client";
+import { AddContainerButton, AddItemButton, ContainerSelect, OrganizerTabs, ToggleItemButton } from "./client";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,6 @@ export default async function OrganizerPage({ searchParams }: { searchParams: Pr
   const [containers, items] = await Promise.all([listContainers(account.id), listPersonalItems(account.id)]);
 
   const needItems = items.filter((i: { status: string }) => i.status === "need");
-  const containerItems = items.filter((i: { containerId: string | null }) => i.containerId);
 
   return (
     <div className="space-y-8">
@@ -46,7 +45,10 @@ export default async function OrganizerPage({ searchParams }: { searchParams: Pr
             Personal packing list. Add items, check them off, assign to containers.
           </p>
         </div>
-        <AddItemButton />
+        <div className="flex shrink-0 gap-2">
+          <AddContainerButton />
+          <AddItemButton />
+        </div>
       </div>
 
       <OrganizerTabs active={tab} />
@@ -56,7 +58,7 @@ export default async function OrganizerPage({ searchParams }: { searchParams: Pr
       ) : tab === "shopping" ? (
         <ItemList items={needItems} containers={containers} />
       ) : (
-        <OrganizerView items={containerItems} containers={containers} />
+        <OrganizerView items={items} containers={containers} />
       )}
     </div>
   );

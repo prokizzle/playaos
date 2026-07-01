@@ -72,7 +72,7 @@ export function SubmitItemButton() {
             <form ref={formRef} action={handleSubmit} className="mt-4 space-y-3">
               <label className="form-control">
                 <span className="label label-text">Name</span>
-                <input name="name" type="text" required className="input input-bordered w-full" />
+                <input name="name" type="text" required maxLength={120} className="input input-bordered w-full" />
               </label>
               <label className="form-control">
                 <span className="label label-text">Category</span>
@@ -89,7 +89,7 @@ export function SubmitItemButton() {
               </label>
               <label className="form-control">
                 <span className="label label-text">Description (optional)</span>
-                <textarea name="description" className="textarea textarea-bordered w-full" rows={2} />
+                <textarea name="description" maxLength={1000} className="textarea textarea-bordered w-full" rows={2} />
               </label>
               <label className="form-control">
                 <span className="label label-text">Tags (comma-separated)</span>

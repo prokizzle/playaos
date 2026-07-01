@@ -54,7 +54,7 @@ export function AddItemButton() {
             <form ref={formRef} action={handleSubmit} className="mt-4 space-y-3">
               <label className="form-control">
                 <span className="label label-text">Name</span>
-                <input name="name" type="text" required className="input input-bordered w-full" />
+                <input name="name" type="text" required maxLength={100} className="input input-bordered w-full" />
               </label>
               <label className="form-control">
                 <span className="label label-text">Category</span>
@@ -154,5 +154,74 @@ export function ContainerSelect({
         </option>
       ))}
     </select>
+  );
+}
+
+export function AddContainerButton() {
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+  const router = useRouter();
+
+  const handleSubmit = useCallback(
+    (formData: FormData) => {
+      startTransition(async () => {
+        const { addContainer } = await import("./actions");
+        await addContainer(formData);
+        setOpen(false);
+        formRef.current?.reset();
+        router.refresh();
+      });
+    },
+    [router],
+  );
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="btn btn-outline btn-sm">
+        + Container
+      </button>
+      {open ? (
+        <dialog open className="modal modal-open">
+          <div className="modal-box">
+            <h3 className="font-semibold text-lg">Add container</h3>
+            <form ref={formRef} action={handleSubmit} className="mt-4 space-y-3">
+              <label className="form-control">
+                <span className="label label-text">Name</span>
+                <input name="name" type="text" required maxLength={100} className="input input-bordered w-full" />
+              </label>
+              <label className="form-control">
+                <span className="label label-text">Type</span>
+                <select name="type" defaultValue="hdx_tote" className="select select-bordered w-full">
+                  <option value="hdx_tote">HDX tote</option>
+                  <option value="suitcase">Suitcase</option>
+                  <option value="box">Box</option>
+                  <option value="bag">Bag</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <label className="form-control">
+                <span className="label label-text">Size (optional)</span>
+                <input
+                  name="size"
+                  type="text"
+                  maxLength={60}
+                  className="input input-bordered w-full"
+                  placeholder="27 gal, large, …"
+                />
+              </label>
+              <div className="modal-action">
+                <button type="button" onClick={() => setOpen(false)} className="btn btn-ghost btn-sm">
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>
+                  {pending ? "Adding…" : "Add"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </dialog>
+      ) : null}
+    </>
   );
 }
