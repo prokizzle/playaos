@@ -260,3 +260,82 @@ export async function createListingReply(ctx: { supabaseUserId: string }, listin
   if (!row) throw new Error("createListingReply: insert returned no row");
   return row;
 }
+
+// ─── Dashboard owner views ───────────────────────────────────────────────
+
+export interface OwnerListing {
+  id: string;
+  category: string;
+  subcategory: string | null;
+  title: string;
+  body: string;
+  price: number | null;
+  location: string | null;
+  status: string;
+  createdAt: string | null;
+}
+
+/** List all listings owned by a public account (any status). Privileged read. */
+export async function listListingsByOwner(supabaseUserId: string): Promise<OwnerListing[]> {
+  return db
+    .select({
+      id: listings.id,
+      category: listings.category,
+      subcategory: listings.subcategory,
+      title: listings.title,
+      body: listings.body,
+      price: listings.price,
+      location: listings.location,
+      status: listings.status,
+      createdAt: listings.createdAt,
+    })
+    .from(listings)
+    .where(eq(listings.userId, supabaseUserId))
+    .orderBy(desc(listings.createdAt));
+}
+
+export interface OwnerReply {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  sentAt: string | null;
+}
+
+/** List replies received on listings owned by a public account. Privileged read. */
+export async function listRepliesForOwner(supabaseUserId: string): Promise<OwnerReply[]> {
+  return db
+    .select({
+      id: listingReplies.id,
+      listingId: listingReplies.listingId,
+      listingTitle: listings.title,
+      sentAt: listingReplies.sentAt,
+    })
+    .from(listingReplies)
+    .innerJoin(listings, eq(listingReplies.listingId, listings.id))
+    .where(eq(listings.userId, supabaseUserId))
+    .orderBy(desc(listingReplies.sentAt));
+}
+
+/** Update editable fields of your own listing. Privileged write — scoped to owner. */
+export async function updateListing(
+  supabaseUserId: string,
+  id: string,
+  patch: { title?: string; body?: string; price?: number | null; category?: string; subcategory?: string | null },
+): Promise<{ updated: boolean }> {
+  const [result] = await db
+    .update(listings)
+    .set(patch)
+    .where(and(eq(listings.id, id), eq(listings.userId, supabaseUserId)))
+    .returning({ id: listings.id });
+  return { updated: !!result };
+}
+
+/** Soft-delete your own listing (set status to removed). Privileged write — scoped to owner. */
+export async function deactivateListing(supabaseUserId: string, id: string): Promise<{ removed: boolean }> {
+  const [result] = await db
+    .update(listings)
+    .set({ status: "removed" })
+    .where(and(eq(listings.id, id), eq(listings.userId, supabaseUserId)))
+    .returning({ id: listings.id });
+  return { removed: !!result };
+}

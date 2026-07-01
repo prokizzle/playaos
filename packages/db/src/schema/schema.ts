@@ -221,6 +221,200 @@ export const listingReplies = pgTable(
   ],
 );
 
+// M6.5 personal API keys — pk_user_* Bearer tokens for CLI/agent access.
+// The hashed token is stored; the raw key is shown once on creation.
+export const publicApiKeys = pgTable(
+  "public_api_keys",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    supabaseUserId: uuid("supabase_user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
+    label: text().notNull(),
+    keyHash: text("key_hash").notNull().unique(),
+    keyPrefix: text("key_prefix").notNull(), // "pk_user_" + 8 hex chars for display
+    scopes: text().array().notNull().default(sql`ARRAY[]::text[]`),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true, mode: "string" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_public_api_keys_user").on(table.supabaseUserId),
+    pgPolicy("public_api_keys_select_own", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("public_api_keys_insert_own", {
+      as: "permissive",
+      for: "insert",
+      to: ["authenticated"],
+      withCheck: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("public_api_keys_update_own", {
+      as: "permissive",
+      for: "update",
+      to: ["authenticated"],
+      using: sql`supabase_user_id = current_supabase_user_id()`,
+      withCheck: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+  ],
+);
+
+// M6.6 packing catalog (crowdsourced) + per-user votes (Product Hunt style).
+export const packingCatalogItems = pgTable(
+  "packing_catalog_items",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    submitterId: uuid("submitter_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    category: text().notNull(),
+    tags: text().array().notNull().default(sql`ARRAY[]::text[]`),
+    description: text(),
+    defaultQty: integer("default_qty").default(1).notNull(),
+    unit: text(),
+    voteScore: integer("vote_score").default(0).notNull(),
+    status: text().default("active").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_packing_catalog_category").on(table.category),
+    index("idx_packing_catalog_score").on(table.voteScore.desc()),
+    pgPolicy("packing_catalog_select", { as: "permissive", for: "select", using: sql`status = 'active'` }),
+    pgPolicy("packing_catalog_insert_own", {
+      as: "permissive",
+      for: "insert",
+      to: ["authenticated"],
+      withCheck: sql`submitter_id = current_supabase_user_id()`,
+    }),
+    check("packing_catalog_status_check", sql`status = ANY (ARRAY['active','removed']::text[])`),
+  ],
+);
+
+export const packingCatalogVotes = pgTable(
+  "packing_catalog_votes",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    catalogItemId: uuid("catalog_item_id")
+      .notNull()
+      .references(() => packingCatalogItems.id, { onDelete: "cascade" }),
+    supabaseUserId: uuid("supabase_user_id").notNull(),
+    value: integer().notNull(), // +1 or -1
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("packing_catalog_votes_item_user_key").on(table.catalogItemId, table.supabaseUserId),
+    pgPolicy("packing_catalog_votes_insert_own", {
+      as: "permissive",
+      for: "insert",
+      to: ["authenticated"],
+      withCheck: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("packing_catalog_votes_update_own", {
+      as: "permissive",
+      for: "update",
+      to: ["authenticated"],
+      using: sql`supabase_user_id = current_supabase_user_id()`,
+      withCheck: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    check("packing_catalog_votes_value_check", sql`value = 1 OR value = -1`),
+  ],
+);
+
+// M6.7 personal packing: items + containers, both RLS-scoped to supabase_user_id.
+export const personalItems = pgTable(
+  "personal_items",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    supabaseUserId: uuid("supabase_user_id").notNull(),
+    catalogItemId: uuid("catalog_item_id").references(() => packingCatalogItems.id, { onDelete: "set null" }),
+    name: text().notNull(),
+    category: text().notNull(),
+    tags: text().array().notNull().default(sql`ARRAY[]::text[]`),
+    qty: integer().default(1).notNull(),
+    unit: text(),
+    status: text().default("need").notNull(), // "need" | "have"
+    containerId: uuid("container_id").references(() => containers.id, { onDelete: "set null" }),
+    notes: text(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_personal_items_user").on(table.supabaseUserId),
+    index("idx_personal_items_container").on(table.containerId),
+    pgPolicy("personal_items_select_own", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("personal_items_insert_own", {
+      as: "permissive",
+      for: "insert",
+      to: ["authenticated"],
+      withCheck: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("personal_items_update_own", {
+      as: "permissive",
+      for: "update",
+      to: ["authenticated"],
+      using: sql`supabase_user_id = current_supabase_user_id()`,
+      withCheck: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("personal_items_delete_own", {
+      as: "permissive",
+      for: "delete",
+      to: ["authenticated"],
+      using: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    check("personal_items_status_check", sql`status = ANY (ARRAY['need','have']::text[])`),
+  ],
+);
+
+export const containers = pgTable(
+  "containers",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    supabaseUserId: uuid("supabase_user_id").notNull(),
+    name: text().notNull(),
+    type: text().default("other").notNull(), // hdx_tote, suitcase, box, bag, other
+    size: text(),
+    notes: text(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_containers_user").on(table.supabaseUserId),
+    pgPolicy("containers_select_own", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("containers_insert_own", {
+      as: "permissive",
+      for: "insert",
+      to: ["authenticated"],
+      withCheck: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("containers_update_own", {
+      as: "permissive",
+      for: "update",
+      to: ["authenticated"],
+      using: sql`supabase_user_id = current_supabase_user_id()`,
+      withCheck: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    pgPolicy("containers_delete_own", {
+      as: "permissive",
+      for: "delete",
+      to: ["authenticated"],
+      using: sql`supabase_user_id = current_supabase_user_id()`,
+    }),
+    check("containers_type_check", sql`type = ANY (ARRAY['hdx_tote','suitcase','box','bag','other']::text[])`),
+  ],
+);
+
 export const appRole = pgEnum("app_role", ["applicant", "member", "admin", "super_admin"]);
 export const bikeOwnership = pgEnum("bike_ownership", ["camp_owned", "member_stored"]);
 export const budgetCategory = pgEnum("budget_category", [
