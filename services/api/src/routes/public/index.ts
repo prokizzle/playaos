@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { publicRateLimit } from "../../middleware/public-rate-limit";
 import { publicDirectory } from "./directory";
 import { publicMarketplace } from "./marketplace";
+import { publicPacking } from "./packing";
 import { publicPackingList } from "./packing-list";
 import { publicPlaya } from "./playa";
 
@@ -27,6 +28,9 @@ publicRouter.get("/health", (c) => c.json({ ok: true, service: "public" }));
 
 // Canonical Burning Man packing list (PLA-850).
 publicRouter.route("/packing-list", publicPackingList);
+
+// Crowdsourced packing catalog + personal items — browse/vote/add (M6.8).
+publicRouter.route("/packing", publicPacking);
 
 // Burning Man events + art (PLA-846 / PLA-847).
 publicRouter.route("/playa", publicPlaya);
