@@ -4976,6 +4976,9 @@ export const organizations = pgTable(
     contactEmail: text("contact_email"),
     stripeCustomerId: text("stripe_customer_id"),
     stripeSubscriptionId: text("stripe_subscription_id"),
+    // `created` time of the last Stripe event applied to this org's plan — the
+    // monotonic guard against re-applying a redelivered older event (PLA-888).
+    lastStripeEventAt: timestamp("last_stripe_event_at", { withTimezone: true, mode: "string" }),
     crowdedOrgId: text("crowded_org_id"),
     crowdedChapterId: text("crowded_chapter_id"),
     financialProvider: text("financial_provider"),

@@ -5,7 +5,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { organizations, webhookLogs } from "@playa-os/db/schema";
 import { getStripe } from "@playa-os/portal-infra/billing/stripe";
 import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, lt, or } from "drizzle-orm";
 import type Stripe from "stripe";
 
 /**
@@ -141,22 +141,40 @@ export async function POST(request: NextRequest): Promise<Response> {
       return Response.json({ received: true, duplicate: true }, { status: 200 });
     }
     // Fall through to re-process a pending/failed prior attempt (transient-failure retry).
-    // KNOWN LIMITATION (PLA-888): this status-code idempotency has no event-ORDER guard,
-    // so in a rare interleaving — a checkout that 500'd after the org write, then a
-    // subscription.deleted downgrade, then Stripe redelivering the old checkout — the stale
-    // upgrade could re-apply over the downgrade. Robust fix is a monotonic guard on the
-    // event's `created` (a shared organizations column), tracked as its own slice since the
-    // givebutter webhook shares this pattern.
   }
 
+  // Event-ordering guard (PLA-888): Stripe gives no delivery-order guarantee and retries
+  // for days, so a redelivered OLDER event could re-apply a stale plan over a newer state
+  // (e.g. a superseded checkout redelivered after a cancellation). Skip when a strictly
+  // newer event has already been applied to this org. Same-event redelivery is handled
+  // above by the (provider, event id) idempotency; this guards DIFFERENT, out-of-order events.
+  //
+  // Atomic compare-and-set: apply the plan change (and stamp lastStripeEventAt) ONLY when
+  // this event is newer than the last one applied. A single conditional UPDATE is
+  // concurrency-safe — unlike a read-then-update, two events processed in parallel can't
+  // both pass a stale check and let the older one clobber the newer.
+  const eventAtIso = new Date(event.created * 1000).toISOString();
   try {
-    // The plan write is idempotent (a straight column set), so re-processing a retried
-    // event is safe. mark-processed keys on (provider, event id), updating whichever row exists.
-    await dbAdmin.update(organizations).set(update.set).where(eq(organizations.id, update.orgId));
+    const applied = await dbAdmin
+      .update(organizations)
+      .set({ ...update.set, lastStripeEventAt: eventAtIso })
+      .where(
+        and(
+          eq(organizations.id, update.orgId),
+          or(isNull(organizations.lastStripeEventAt), lt(organizations.lastStripeEventAt, eventAtIso)),
+        ),
+      )
+      .returning({ id: organizations.id });
+
     await dbAdmin
       .update(webhookLogs)
       .set({ processingStatus: "processed", processedAt: new Date().toISOString() })
       .where(and(eq(webhookLogs.provider, "stripe"), eq(webhookLogs.providerEventId, event.id)));
+
+    // 0 rows updated → a strictly-newer event already applied; this one is superseded.
+    if (applied.length === 0) {
+      return Response.json({ received: true, superseded: true }, { status: 200 });
+    }
   } catch (err) {
     logError(err, { action: "webhook:stripe", extra: { orgId: update.orgId, eventType: event.type } });
     await dbAdmin

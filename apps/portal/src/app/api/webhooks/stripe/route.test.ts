@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const constructEvent = vi.hoisted(() => vi.fn());
 const insertValues = vi.hoisted(() => vi.fn());
 const webhookFindFirst = vi.hoisted(() => vi.fn());
+const orgFindFirst = vi.hoisted(() => vi.fn());
 const getOrgIdByCustomer = vi.hoisted(() => vi.fn());
 const updateWhere = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const orgReturning = vi.hoisted(() => vi.fn());
 const setPayloads = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
 vi.mock("@playa-os/db", () => ({
@@ -19,10 +21,22 @@ vi.mock("@playa-os/db/client", () => ({
     update: () => ({
       set: (payload: Record<string, unknown>) => {
         setPayloads.push(payload);
-        return { where: (...args: unknown[]) => updateWhere(...args) };
+        return {
+          // Thenable (webhook_logs updates await where()) that also exposes .returning()
+          // for the org conditional-update compare-and-set.
+          where: (...args: unknown[]) => {
+            updateWhere(...args);
+            return Object.assign(Promise.resolve(undefined), {
+              returning: (...r: unknown[]) => orgReturning(...r),
+            });
+          },
+        };
       },
     }),
-    query: { webhookLogs: { findFirst: (...args: unknown[]) => webhookFindFirst(...args) } },
+    query: {
+      webhookLogs: { findFirst: (...args: unknown[]) => webhookFindFirst(...args) },
+      organizations: { findFirst: (...args: unknown[]) => orgFindFirst(...args) },
+    },
   },
 }));
 
@@ -60,6 +74,9 @@ beforeEach(() => {
   process.env.STRIPE_SECRET_KEY = "sk_test_x";
   insertValues.mockResolvedValue(undefined);
   updateWhere.mockImplementation(() => Promise.resolve());
+  orgFindFirst.mockResolvedValue({ lastStripeEventAt: null });
+  // Default: the conditional org UPDATE affects one row (event applied).
+  orgReturning.mockResolvedValue([{ id: ORG_ID }]);
 });
 
 afterEach(() => {
@@ -101,6 +118,7 @@ describe("stripe webhook POST", () => {
     constructEvent.mockReturnValue({
       id: "evt_2",
       type: "checkout.session.completed",
+      created: 1700000000,
       data: { object: { metadata: { orgId: ORG_ID, plan: "camp" }, customer: "cus_1", subscription: "sub_1" } },
     });
     const res = await POST(makeRequest());
@@ -108,13 +126,14 @@ describe("stripe webhook POST", () => {
     expect(insertValues).toHaveBeenCalledWith(
       expect.objectContaining({ provider: "stripe", providerEventId: "evt_2", orgId: ORG_ID }),
     );
-    expect(orgSet()).toEqual({ plan: "camp", stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1" });
+    expect(orgSet()).toMatchObject({ plan: "camp", stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1" });
   });
 
   it("extracts ids from expanded customer/subscription objects", async () => {
     constructEvent.mockReturnValue({
       id: "evt_8",
       type: "checkout.session.completed",
+      created: 1700000000,
       data: {
         object: {
           metadata: { orgId: ORG_ID, plan: "camp" },
@@ -125,7 +144,7 @@ describe("stripe webhook POST", () => {
     });
     const res = await POST(makeRequest());
     expect(res.status).toBe(200);
-    expect(orgSet()).toEqual({ plan: "camp", stripeCustomerId: "cus_exp", stripeSubscriptionId: "sub_exp" });
+    expect(orgSet()).toMatchObject({ plan: "camp", stripeCustomerId: "cus_exp", stripeSubscriptionId: "sub_exp" });
   });
 
   it("does not null existing customer/subscription ids when the checkout omits them", async () => {
@@ -134,17 +153,19 @@ describe("stripe webhook POST", () => {
     constructEvent.mockReturnValue({
       id: "evt_9",
       type: "checkout.session.completed",
+      created: 1700000000,
       data: { object: { metadata: { orgId: ORG_ID, plan: "camp" } } },
     });
     const res = await POST(makeRequest());
     expect(res.status).toBe(200);
-    expect(orgSet()).toEqual({ plan: "camp" });
+    expect(orgSet()).toMatchObject({ plan: "camp" });
   });
 
   it("does not downgrade a payer when the checkout carries no valid paid plan", async () => {
     constructEvent.mockReturnValue({
       id: "evt_3",
       type: "checkout.session.completed",
+      created: 1700000000,
       data: { object: { metadata: { orgId: ORG_ID }, customer: "cus_1" } },
     });
     const res = await POST(makeRequest());
@@ -159,12 +180,13 @@ describe("stripe webhook POST", () => {
     constructEvent.mockReturnValue({
       id: "evt_4",
       type: "customer.subscription.deleted",
+      created: 1700000000,
       data: { object: { customer: "cus_1" } },
     });
     const res = await POST(makeRequest());
     expect(res.status).toBe(200);
     expect(getOrgIdByCustomer).toHaveBeenCalledWith("cus_1");
-    expect(orgSet()).toEqual({ plan: "free", stripeSubscriptionId: null });
+    expect(orgSet()).toMatchObject({ plan: "free", stripeSubscriptionId: null });
   });
 
   it("ACKs as duplicate when the event was already processed", async () => {
@@ -173,6 +195,7 @@ describe("stripe webhook POST", () => {
     constructEvent.mockReturnValue({
       id: "evt_2",
       type: "checkout.session.completed",
+      created: 1700000000,
       data: { object: { metadata: { orgId: ORG_ID, plan: "camp" }, customer: "cus_1", subscription: "sub_1" } },
     });
     const res = await POST(makeRequest());
@@ -187,11 +210,12 @@ describe("stripe webhook POST", () => {
     constructEvent.mockReturnValue({
       id: "evt_2",
       type: "checkout.session.completed",
+      created: 1700000000,
       data: { object: { metadata: { orgId: ORG_ID, plan: "network" }, customer: "cus_1", subscription: "sub_1" } },
     });
     const res = await POST(makeRequest());
     expect(res.status).toBe(200);
-    expect(orgSet()).toEqual({ plan: "network", stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1" });
+    expect(orgSet()).toMatchObject({ plan: "network", stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1" });
   });
 
   it("re-processes when a prior attempt is 'failed' (recovers a transient DB error)", async () => {
@@ -200,11 +224,12 @@ describe("stripe webhook POST", () => {
     constructEvent.mockReturnValue({
       id: "evt_2",
       type: "checkout.session.completed",
+      created: 1700000000,
       data: { object: { metadata: { orgId: ORG_ID, plan: "camp" }, customer: "cus_1", subscription: "sub_1" } },
     });
     const res = await POST(makeRequest());
     expect(res.status).toBe(200);
-    expect(orgSet()).toEqual({ plan: "camp", stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1" });
+    expect(orgSet()).toMatchObject({ plan: "camp", stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1" });
   });
 
   it("resolves the org from the customer when checkout carries no orgId metadata", async () => {
@@ -212,18 +237,20 @@ describe("stripe webhook POST", () => {
     constructEvent.mockReturnValue({
       id: "evt_5",
       type: "checkout.session.completed",
+      created: 1700000000,
       data: { object: { metadata: { plan: "camp" }, customer: "cus_1", subscription: "sub_1" } },
     });
     const res = await POST(makeRequest());
     expect(res.status).toBe(200);
     expect(getOrgIdByCustomer).toHaveBeenCalledWith("cus_1");
-    expect(orgSet()).toEqual({ plan: "camp", stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1" });
+    expect(orgSet()).toMatchObject({ plan: "camp", stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1" });
   });
 
   it("ACKs unmapped when a checkout has neither orgId metadata nor a resolvable customer", async () => {
     constructEvent.mockReturnValue({
       id: "evt_6",
       type: "checkout.session.completed",
+      created: 1700000000,
       data: { object: { metadata: { plan: "camp" } } },
     });
     const res = await POST(makeRequest());
@@ -234,14 +261,42 @@ describe("stripe webhook POST", () => {
   });
 
   it("500s and marks the event 'failed' when the plan write throws (so Stripe retries)", async () => {
-    updateWhere.mockRejectedValueOnce(new Error("db down"));
+    orgReturning.mockRejectedValueOnce(new Error("db down"));
     constructEvent.mockReturnValue({
       id: "evt_7",
       type: "checkout.session.completed",
+      created: 1700000000,
       data: { object: { metadata: { orgId: ORG_ID, plan: "camp" }, customer: "cus_1", subscription: "sub_1" } },
     });
     const res = await POST(makeRequest());
     expect(res.status).toBe(500);
     expect(setPayloads.some((p) => p.processingStatus === "failed")).toBe(true);
+  });
+
+  it("stamps lastStripeEventAt with the event's created time on apply (PLA-888)", async () => {
+    constructEvent.mockReturnValue({
+      id: "evt_10",
+      type: "checkout.session.completed",
+      created: 1700000000,
+      data: { object: { metadata: { orgId: ORG_ID, plan: "camp" }, customer: "cus_1", subscription: "sub_1" } },
+    });
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(200);
+    expect(orgSet()?.lastStripeEventAt).toBe(new Date(1700000000 * 1000).toISOString());
+  });
+
+  it("skips a superseded (older) event — the conditional update matches 0 rows (PLA-888)", async () => {
+    // The atomic compare-and-set (org_id + lastStripeEventAt < eventAt) matched no row,
+    // i.e. a strictly-newer event already applied → superseded.
+    orgReturning.mockResolvedValueOnce([]);
+    constructEvent.mockReturnValue({
+      id: "evt_11",
+      type: "checkout.session.completed",
+      created: 1700000000,
+      data: { object: { metadata: { orgId: ORG_ID, plan: "camp" }, customer: "cus_1", subscription: "sub_1" } },
+    });
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ superseded: true });
   });
 });
