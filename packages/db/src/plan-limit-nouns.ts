@@ -9,6 +9,7 @@ const PLAN_LIMIT_NOUNS: Record<string, { singular: string; plural: string }> = {
   camps: { singular: "organization", plural: "organizations" },
   broadcasts: { singular: "monthly broadcast", plural: "monthly broadcasts" },
   customDomain: { singular: "custom domain", plural: "custom domains" },
+  campScopedMarketplace: { singular: "camp-scoped marketplace", plural: "camp-scoped marketplaces" },
   email: { singular: "email integration", plural: "email integrations" },
 };
 

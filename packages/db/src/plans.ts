@@ -22,6 +22,7 @@ export interface PlanDefinition {
   maxBroadcasts: number;
   memberPortal: boolean; // applications, dues, member-facing features
   customDomain: boolean;
+  campScopedMarketplace: boolean; // members-only, camp-scoped marketplace (M5, paid feature)
   support: string;
 }
 
@@ -43,6 +44,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     maxBroadcasts: 0,
     memberPortal: false,
     customDomain: false,
+    campScopedMarketplace: false,
     support: "Community",
   },
   camp: {
@@ -57,6 +59,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     maxBroadcasts: 1000,
     memberPortal: true,
     customDomain: true,
+    campScopedMarketplace: true,
     support: "Email",
   },
   network: {
@@ -71,6 +74,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     maxBroadcasts: Number.POSITIVE_INFINITY,
     memberPortal: true,
     customDomain: true,
+    campScopedMarketplace: true,
     support: "Priority",
   },
 };
