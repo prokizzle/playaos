@@ -21,6 +21,13 @@ import { applyGenerator, applySplit, deriveFanoutYear, generateUuid, resolveMemb
 export type SourceRow = Record<string, unknown>;
 export type TargetRow = Record<string, unknown>;
 
+/** A source member with no PlayaOS auth user yet (`auth_user_id IS NULL`) — needs one provisioned. */
+export interface OrphanMember {
+  sourceMemberId: string;
+  email: string;
+  name: string | null;
+}
+
 /** Target FK-dependency order: profiles first, then rows that reference them, then join tables. */
 export const TARGET_ORDER: readonly TargetTableName[] = [
   "profiles",
@@ -47,6 +54,13 @@ export interface RunnerPorts {
   recordMappings(mapKey: string, entries: { sourceUuid: string; targetId: string }[]): Promise<void>;
   /** The (sourceUuid → targetId) map already recorded under a key (PLA-836). */
   loadLookup(mapKey: string): Promise<Map<string, string>>;
+  /**
+   * Provision (or resolve an existing) Supabase auth user for each orphan member, returning a
+   * `sourceMemberId → auth user id` map (PLA-835). Idempotent + duplicate-email safe: a member whose
+   * email already has an auth user links to it; a member that can't be provisioned (e.g. no email) is
+   * simply absent from the returned map, and the runner then skips that profile.
+   */
+  provisionAuthUsers(members: OrphanMember[]): Promise<Map<string, string>>;
 }
 
 export interface TableResult {
@@ -75,6 +89,8 @@ export interface RunResult {
 export type ProgressEvent =
   | { type: "run_started"; tables: { targetTable: TargetTableName; sourceTable: string }[] }
   | { type: "table_started"; targetTable: TargetTableName; sourceTable: string }
+  | { type: "auth_provision_started"; count: number }
+  | { type: "auth_provision_done"; provisioned: number }
   | { type: "table_done"; result: TableResult }
   | { type: "table_error"; targetTable: TargetTableName; sourceTable: string; error: string }
   | { type: "run_done"; result: RunResult }
@@ -140,6 +156,7 @@ function transformMain(
   orgId: string,
   memberLookup: ReadonlyMap<string, string>,
   targetId: string,
+  isMemberSource: boolean,
 ): MainOutcome {
   const row = applyColumns(mapping.columns, source, orgId);
   for (const fk of mapping.fkRemaps) {
@@ -148,6 +165,10 @@ function transformMain(
     row[fk.targetColumn] = res.value;
   }
   row.id = targetId;
+  // A member profile links to its Supabase auth user: `profiles.id` is the WAFW auth user id (or the
+  // one just provisioned for an orphan), and `supabase_user_id` must carry the same id for the
+  // auth-link unique index to resolve logins/RLS (PLA-835). Snake-case key → remapped on insert.
+  if (isMemberSource) row.supabase_user_id = targetId;
   return { kind: "row", row };
 }
 
@@ -180,24 +201,84 @@ async function recordInserted(
   if (recorded.length > 0) await ports.recordMappings(mapKey, recorded);
 }
 
+const EMPTY_MAP: ReadonlyMap<string, string> = new Map();
+
+/**
+ * Provision (or resolve existing) Supabase auth users for the newly-imported orphan members
+ * (`auth_user_id IS NULL`, and with an email), emitting progress. Returns sourceMemberId → auth id.
+ * Already-imported members are excluded (their profile is skipped anyway); the adapter dedups.
+ */
+async function provisionOrphans(
+  sourceRows: SourceRow[],
+  alreadyImported: ReadonlyMap<string, string>,
+  ports: RunnerPorts,
+  emit: (event: ProgressEvent) => void,
+): Promise<Map<string, string>> {
+  const orphans: OrphanMember[] = sourceRows
+    .filter((s) => !alreadyImported.has(str(s.id)) && !str(s.auth_user_id) && str(s.email).trim())
+    .map((s) => ({ sourceMemberId: str(s.id), email: str(s.email).trim(), name: (s.name as string | null) ?? null }));
+  if (orphans.length === 0) return new Map();
+  emit({ type: "auth_provision_started", count: orphans.length });
+  const provisioned = await ports.provisionAuthUsers(orphans);
+  emit({ type: "auth_provision_done", provisioned: provisioned.size });
+  return provisioned;
+}
+
 async function runTable(
   mapping: TableMapping,
   orgId: string,
   ports: RunnerPorts,
   memberLookup: Map<string, string>,
   isMemberSource: boolean,
+  emit: (event: ProgressEvent) => void,
 ): Promise<TableResult> {
+  // Auth provisioning + the supabase_user_id stamp are only correct when a member's profile id IS its
+  // auth user id — i.e. profiles uses a source_column id strategy (the WAFW auth_user_id). Fail fast on
+  // a misconfigured plan rather than importing profiles with fabricated auth ids (PLA-835).
+  if (isMemberSource && mapping.idStrategy.kind !== "source_column") {
+    throw new Error("profiles must use a source_column id strategy (the auth user id) for auth provisioning");
+  }
+
   const sourceRows = await ports.readSource(mapping.sourceTable);
   const alreadyImported = await ports.loadLookup(mapping.sourceTable);
 
+  // Orphan members (no auth user) get one provisioned before target ids are assigned — a member's
+  // profile id IS its auth user id (PLA-835). Unprovisionable orphans are absent from this map.
+  const provisioned = isMemberSource ? await provisionOrphans(sourceRows, alreadyImported, ports, emit) : EMPTY_MAP;
+
   // Deterministic target id per source row — computed once and reused for the lookup pre-seed, the
-  // row build, and the recorded mapping, so an `auto`-strategy id can't drift between them.
+  // row build, and the recorded mapping. For a member it is the WAFW `auth_user_id` or the
+  // just-provisioned id; an orphan we could not provision (or whose id is already claimed) resolves to
+  // "" and is skipped below.
   const targetIdBySource = new Map<string, string>();
-  for (const s of sourceRows) targetIdBySource.set(str(s.id), resolveTargetId(mapping, s));
+  if (!isMemberSource) {
+    for (const s of sourceRows) targetIdBySource.set(str(s.id), resolveTargetId(mapping, s));
+  } else {
+    // Two members must never write a profile with the same PK — dedupe, but deterministically: a
+    // member with an explicit `auth_user_id` OWNS that id, so it claims first (pass 1) and an orphan's
+    // provisioned link (pass 2) can't steal it regardless of source row order. Within a pass, first
+    // wins. A dropped member resolves to "" and is skipped, so its children drop too (never merge).
+    const claimedMemberIds = new Set<string>();
+    for (const s of sourceRows) {
+      const baseId = resolveTargetId(mapping, s);
+      if (!baseId) continue;
+      const tid = claimedMemberIds.has(baseId) ? "" : baseId;
+      if (tid) claimedMemberIds.add(tid);
+      targetIdBySource.set(str(s.id), tid);
+    }
+    for (const s of sourceRows) {
+      const sid = str(s.id);
+      if (targetIdBySource.has(sid)) continue; // an explicit-`auth_user_id` member, handled in pass 1
+      const prov = provisioned.get(sid) ?? "";
+      const tid = prov && !claimedMemberIds.has(prov) ? prov : "";
+      if (tid) claimedMemberIds.add(tid);
+      targetIdBySource.set(sid, tid);
+    }
+  }
 
   // Publish this run's member ids so a self-referential FK (referred_by) resolves in any order.
-  // (memberLookup is already seeded from the id-map in runMigration for prior-run members.)
-  if (isMemberSource) for (const [sid, tid] of targetIdBySource) memberLookup.set(sid, tid);
+  // Members with no resolved id (unprovisionable orphans) are not seeded — they aren't imported.
+  if (isMemberSource) for (const [sid, tid] of targetIdBySource) if (tid) memberLookup.set(sid, tid);
 
   // ── Main rows ──
   const rows: TargetRow[] = [];
@@ -210,7 +291,13 @@ async function runTable(
       continue;
     }
     const targetId = targetIdBySource.get(sid) ?? resolveTargetId(mapping, s);
-    const outcome = transformMain(mapping, s, orgId, memberLookup, targetId);
+    // An orphan member with no auth user (missing/duplicate email) has no id to write — skip it, and
+    // its children skip too because its memberLookup entry was never seeded.
+    if (isMemberSource && !targetId) {
+      skipped++;
+      continue;
+    }
+    const outcome = transformMain(mapping, s, orgId, memberLookup, targetId, isMemberSource);
     if (outcome.kind === "skip") {
       skipped++;
       continue;
@@ -301,7 +388,7 @@ export async function runMigration(
     if (signal?.aborted) break;
     emit({ type: "table_started", targetTable: mapping.targetTable, sourceTable: mapping.sourceTable });
     try {
-      const result = await runTable(mapping, orgId, ports, memberLookup, mapping.sourceTable === memberSource);
+      const result = await runTable(mapping, orgId, ports, memberLookup, mapping.sourceTable === memberSource, emit);
       tables.push(result);
       emit({ type: "table_done", result });
     } catch (err) {
