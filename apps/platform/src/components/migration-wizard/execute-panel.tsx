@@ -62,6 +62,14 @@ export function ExecutePanel({ executeUrl }: ExecutePanelProps) {
         </Button>
       ) : null}
 
+      {execute?.authProvision ? (
+        <p className="mt-4 text-sm" data-testid="execute-auth-provision">
+          {execute.authProvision.provisioned === undefined
+            ? `Provisioning ${num(execute.authProvision.count)} member sign-in account${execute.authProvision.count === 1 ? "" : "s"}…`
+            : `Provisioned ${num(execute.authProvision.provisioned)} of ${num(execute.authProvision.count)} member sign-in account${execute.authProvision.count === 1 ? "" : "s"}.`}
+        </p>
+      ) : null}
+
       {execute ? (
         <div className="mt-4 overflow-x-auto">
           <table className="table table-sm">

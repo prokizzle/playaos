@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
-import { type ProgressEvent, type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
+import {
+  type OrphanMember,
+  type ProgressEvent,
+  type RunnerPorts,
+  runMigration,
+  type SourceRow,
+  type TargetRow,
+} from "./migration-runner";
 
 const PROFILES: TableMapping = {
   sourceTable: "members",
@@ -59,9 +66,18 @@ function plan(tables: TableMapping[]): MappingPlan {
   return { version: 1, sourceProfile: "wafw", unmappedSourcePolicy: "warn", tables };
 }
 
-function fakePorts(sources: Record<string, SourceRow[]>, seeded: Record<string, Map<string, string>> = {}) {
+/** Default provisioner: gives every orphan a deterministic `prov-<id>` auth id. */
+const provisionAll = (members: OrphanMember[]): Map<string, string> =>
+  new Map(members.map((m) => [m.sourceMemberId, `prov-${m.sourceMemberId}`]));
+
+function fakePorts(
+  sources: Record<string, SourceRow[]>,
+  seeded: Record<string, Map<string, string>> = {},
+  provision: (members: OrphanMember[]) => Map<string, string> = provisionAll,
+) {
   const writes: { table: string; rows: TargetRow[] }[] = [];
   const recorded: Record<string, Map<string, string>> = { ...seeded };
+  const provisionCalls: OrphanMember[][] = [];
   const ports: RunnerPorts = {
     readSource: async (t) => sources[t] ?? [],
     writeRows: async (t, rows) => {
@@ -75,8 +91,12 @@ function fakePorts(sources: Record<string, SourceRow[]>, seeded: Record<string, 
       recorded[t] = m;
     },
     loadLookup: async (t) => recorded[t] ?? new Map(),
+    provisionAuthUsers: async (members) => {
+      provisionCalls.push(members);
+      return provision(members);
+    },
   };
-  return { ports, writes, recorded };
+  return { ports, writes, recorded, provisionCalls };
 }
 
 describe("runMigration", () => {
@@ -323,5 +343,143 @@ describe("runMigration", () => {
     expect(writes).toHaveLength(0);
     // run_started + run_done still bracket the (empty) run — no table_started for the aborted table.
     expect(events.map((e) => e.type)).toEqual(["run_started", "run_done"]);
+  });
+
+  it("provisions an auth user for an orphan member and stamps supabase_user_id + the child FK", async () => {
+    const { ports, writes, provisionCalls } = fakePorts({
+      members: [{ id: "m1", auth_user_id: null, email: "new@x.co", name: "New Member" }],
+      member_camp_years: [{ id: "y1", member_id: "m1", year: 2024 }],
+    });
+
+    await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    // The orphan was sent to provisioning with its email + name.
+    expect(provisionCalls).toEqual([[{ sourceMemberId: "m1", email: "new@x.co", name: "New Member" }]]);
+    // profile.id AND supabase_user_id both carry the provisioned auth id.
+    expect(writes.find((w) => w.table === "profiles")?.rows[0]).toMatchObject({
+      id: "prov-m1",
+      supabase_user_id: "prov-m1",
+      org_id: "org-1",
+      email: "new@x.co",
+    });
+    // The child resolves its member FK to the provisioned id.
+    expect(writes.find((w) => w.table === "member_camp_years")?.rows[0]).toMatchObject({ user_id: "prov-m1" });
+  });
+
+  it("does not provision a member that already has an auth user, but still stamps supabase_user_id", async () => {
+    const { ports, writes, provisionCalls } = fakePorts({
+      members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co" }],
+    });
+
+    await runMigration(plan([PROFILES]), "org-1", ports);
+
+    expect(provisionCalls).toEqual([]); // no orphans → provisioner never called
+    expect(writes.find((w) => w.table === "profiles")?.rows[0]).toMatchObject({ id: "u1", supabase_user_id: "u1" });
+  });
+
+  it("skips an unprovisionable orphan member and its children", async () => {
+    const { ports, writes } = fakePorts(
+      {
+        members: [{ id: "m1", auth_user_id: null, email: "bad@x.co", name: null }],
+        member_camp_years: [{ id: "y1", member_id: "m1", year: 2024 }],
+      },
+      {},
+      () => new Map(), // provisioner resolves nothing for the orphan
+    );
+
+    const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    expect(writes.find((w) => w.table === "profiles")?.rows ?? []).toHaveLength(0);
+    expect(result.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ inserted: 0, skipped: 1 });
+    // The child drops because its member FK never resolved (memberLookup unseeded).
+    expect(writes.find((w) => w.table === "member_camp_years")?.rows ?? []).toHaveLength(0);
+  });
+
+  it("emits auth_provision_started/done around orphan provisioning, inside the profiles table run", async () => {
+    const { ports } = fakePorts({
+      members: [
+        { id: "m1", auth_user_id: null, email: "new1@x.co", name: "One" },
+        { id: "m2", auth_user_id: "u2", email: "two@x.co" },
+      ],
+    });
+    const events: ProgressEvent[] = [];
+
+    await runMigration(plan([PROFILES]), "org-1", ports, { onProgress: (e) => events.push(e) });
+
+    const types = events.map((e) => e.type);
+    expect(events.find((e) => e.type === "auth_provision_started")).toMatchObject({ count: 1 }); // only the orphan
+    expect(events.find((e) => e.type === "auth_provision_done")).toMatchObject({ provisioned: 1 });
+    expect(types.indexOf("table_started")).toBeLessThan(types.indexOf("auth_provision_started"));
+    expect(types.indexOf("auth_provision_started")).toBeLessThan(types.indexOf("auth_provision_done"));
+    expect(types.indexOf("auth_provision_done")).toBeLessThan(types.indexOf("table_done"));
+  });
+
+  it("drops a second member that resolves to the same auth id (shared-email link)", async () => {
+    // Two orphans whose (shared) email links BOTH to the same existing auth id.
+    const { ports, writes } = fakePorts(
+      {
+        members: [
+          { id: "m1", auth_user_id: null, email: "shared@x.co", name: "A" },
+          { id: "m2", auth_user_id: null, email: "shared@x.co", name: "B" },
+        ],
+        member_camp_years: [{ id: "y2", member_id: "m2", year: 2024 }],
+      },
+      {},
+      () =>
+        new Map([
+          ["m1", "AUTH1"],
+          ["m2", "AUTH1"],
+        ]),
+    );
+
+    const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    // Only ONE profile row with id AUTH1 is written (the first claimant); the second is skipped.
+    const profileRows = writes.find((w) => w.table === "profiles")?.rows ?? [];
+    expect(profileRows).toHaveLength(1);
+    expect(profileRows[0]).toMatchObject({ id: "AUTH1" });
+    expect(result.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ inserted: 1, skipped: 1 });
+    // m2's child does NOT merge into m1's profile — it drops (m2 was never seeded into memberLookup).
+    expect(writes.find((w) => w.table === "member_camp_years")?.rows ?? []).toHaveLength(0);
+  });
+
+  it("prefers an explicit auth_user_id member over an orphan provisioned to the same id (order-independent)", async () => {
+    // Orphan m1 is FIRST and (artificially) provisions to AUTH1; m2 (second) OWNS AUTH1 explicitly.
+    // Distinct emails let the written profile identify the winner.
+    const { ports, writes } = fakePorts(
+      {
+        members: [
+          { id: "m1", auth_user_id: null, email: "orphan@x.co", name: "Orphan" },
+          { id: "m2", auth_user_id: "AUTH1", email: "owner@x.co", name: "RealOwner" },
+        ],
+        member_camp_years: [
+          { id: "y1", member_id: "m1", year: 2024 },
+          { id: "y2", member_id: "m2", year: 2024 },
+        ],
+      },
+      {},
+      () => new Map([["m1", "AUTH1"]]),
+    );
+
+    await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    // One profile with id AUTH1, and it's the explicit owner m2 (email owner@x.co) — not the orphan m1
+    // — despite m1 coming first in source order.
+    const profileRows = writes.find((w) => w.table === "profiles")?.rows ?? [];
+    expect(profileRows).toHaveLength(1);
+    expect(profileRows[0]).toMatchObject({ id: "AUTH1", email: "owner@x.co" });
+    // Exactly one child imports (m2's, → AUTH1); the dropped m1's child drops with it.
+    const campRows = writes.find((w) => w.table === "member_camp_years")?.rows ?? [];
+    expect(campRows).toHaveLength(1);
+    expect(campRows[0]).toMatchObject({ user_id: "AUTH1" });
+  });
+
+  it("errors the profiles table when its id strategy is not source_column (auth-provision invariant)", async () => {
+    const badProfiles: TableMapping = { ...PROFILES, idStrategy: { kind: "auto" } };
+    const { ports } = fakePorts({ members: [{ id: "m1", auth_user_id: null, email: "a@x.co", name: "A" }] });
+
+    const result = await runMigration(plan([badProfiles]), "org-1", ports);
+
+    expect(result.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ status: "error" });
   });
 });

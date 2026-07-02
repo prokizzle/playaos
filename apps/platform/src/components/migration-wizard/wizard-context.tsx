@@ -28,6 +28,8 @@ export interface ExecuteState {
   tables: ExecuteTable[];
   /** Set when the whole run failed (the SSE `run_failed` event), distinct from a per-table error. */
   error?: string;
+  /** Orphan-member auth provisioning sub-phase (PLA-835): `count` to provision, `provisioned` once done. */
+  authProvision?: { count: number; provisioned?: number };
 }
 
 export interface WizardState {
@@ -104,6 +106,15 @@ export function applyExecuteEvent(prev: ExecuteState | null, event: ProgressEven
       }
       return { status: "running", tables, error: undefined };
     }
+    case "auth_provision_started":
+      return prev ? { ...prev, authProvision: { count: event.count } } : prev;
+    case "auth_provision_done":
+      return prev
+        ? {
+            ...prev,
+            authProvision: { count: prev.authProvision?.count ?? event.provisioned, provisioned: event.provisioned },
+          }
+        : prev;
     case "table_started":
       return updateTable(prev, event.targetTable, (t) => ({ ...t, status: "running" }));
     case "table_done":
