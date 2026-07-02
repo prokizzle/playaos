@@ -157,6 +157,14 @@ describe("applyExecuteEvent", () => {
     expect(state?.tables.find((t) => t.targetTable === "payments")).toMatchObject({ status: "error", error: "nope" });
   });
 
+  it("auth_provision_started/done fold the orphan provisioning sub-phase", () => {
+    let state = started();
+    state = applyExecuteEvent(state, { type: "auth_provision_started", count: 3 });
+    expect(state?.authProvision).toEqual({ count: 3 });
+    state = applyExecuteEvent(state, { type: "auth_provision_done", provisioned: 2 });
+    expect(state?.authProvision).toEqual({ count: 3, provisioned: 2 });
+  });
+
   it("run_done finishes the run, even with a failed table still recorded", () => {
     let state = started();
     state = applyExecuteEvent(state, {

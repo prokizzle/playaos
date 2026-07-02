@@ -20,13 +20,16 @@ import {
   shelters,
   type Tx,
 } from "@playa-os/db";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
+import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { getTableColumns } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
 import { toDrizzleRow } from "./migration-column-remap";
 import { loadLookup as loadIdMap, recordMappings as recordIdMap } from "./migration-id-map";
 import type { TargetTableName } from "./migration-mapping-types";
-import type { RunnerPorts, SourceRow, TargetRow } from "./migration-runner";
+import type { OrphanMember, RunnerPorts, SourceRow, TargetRow } from "./migration-runner";
 import type { MigrationSessionPayload } from "./migration-session";
 import { migrationSourceFetch, normalizeSourceUrl, parseContentRangeCount } from "./migration-source";
 
@@ -72,7 +75,107 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
         ),
       ),
     loadLookup: (mapKey) => dbAdmin.transaction((tx) => loadIdMap(tx, orgId, mapKey)),
+    provisionAuthUsers: (members) => provisionAuthUsers(orgId, members),
   };
+}
+
+/** id-map key under which provisioned auth users are recorded, so re-runs never duplicate them. */
+const AUTH_USER_MAP_KEY = "authuser:members";
+
+/** Best-effort first/last split of a display name for Supabase user metadata. */
+function splitName(name: string | null): { firstName: string; lastName: string } {
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  return { firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") };
+}
+
+/** A lazily-paginated email→authId cache, shared across the member loop so duplicates don't re-scan. */
+interface UserEmailCache {
+  byEmail: Map<string, string>;
+  nextPage: number;
+  exhausted: boolean;
+}
+
+/**
+ * Resolve an existing auth user id by email (the duplicate-email link), paginating `admin.listUsers`
+ * lazily into a shared cache so a run with many duplicates doesn't re-scan every user each time.
+ * Throws on a listUsers API error — swallowing it would silently drop a member the system knows exists.
+ */
+async function findAuthUserIdByEmail(
+  supabase: ReturnType<typeof createServiceClient>,
+  email: string,
+  cache: UserEmailCache,
+): Promise<string | null> {
+  const target = email.toLowerCase();
+  if (cache.byEmail.has(target)) return cache.byEmail.get(target) ?? null;
+  const perPage = 1000;
+  while (!cache.exhausted) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page: cache.nextPage, perPage });
+    if (error) throw error;
+    cache.nextPage++;
+    for (const u of data.users) if (u.email && u.id) cache.byEmail.set(u.email.toLowerCase(), u.id);
+    if (cache.byEmail.has(target)) return cache.byEmail.get(target) ?? null;
+    if (data.users.length < perPage) cache.exhausted = true;
+  }
+  return null;
+}
+
+/**
+ * Provision (or resolve an existing) Supabase auth user for each orphan member in the TARGET project,
+ * recording `sourceMemberId → authId` under {@link AUTH_USER_MAP_KEY} so re-runs reuse the ids and
+ * never create duplicate `auth.users` rows (PLA-835). A member whose email already has an auth user
+ * links to it; one that can't be created or resolved is left out of the map (and logged), and the
+ * runner skips its profile. Uses `createServiceClient()` (the TARGET project's service role), NOT the
+ * source session key.
+ */
+async function provisionAuthUsers(orgId: string, members: OrphanMember[]): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  if (members.length === 0) return result;
+
+  const existing = await dbAdmin.transaction((tx) => loadIdMap(tx, orgId, AUTH_USER_MAP_KEY));
+  const supabase = createServiceClient();
+  const userCache: UserEmailCache = { byEmail: new Map(), nextPage: 1, exhausted: false };
+  const toRecord: { sourceTable: string; sourceUuid: string; targetId: string }[] = [];
+
+  for (const m of members) {
+    const prior = existing.get(m.sourceMemberId);
+    if (prior) {
+      result.set(m.sourceMemberId, prior);
+      continue;
+    }
+    const { firstName, lastName } = splitName(m.name);
+    let authId: string | null = null;
+    const { data, error } = await supabase.auth.admin.createUser({
+      email: m.email,
+      email_confirm: true,
+      user_metadata: buildSupabaseUserMetadata(firstName, lastName),
+    });
+    if (error) {
+      if (isDuplicateSupabaseUserError(error)) {
+        authId = await findAuthUserIdByEmail(supabase, m.email, userCache);
+        if (!authId) {
+          logError(error, {
+            action: "provisionAuthUsers.duplicateNotResolved",
+            extra: { email: m.email, sourceMemberId: m.sourceMemberId },
+          });
+        }
+      } else {
+        // A non-duplicate failure (bad email, rate limit, quota) — the member is skipped; surface why.
+        logError(error, {
+          action: "provisionAuthUsers.createUser",
+          extra: { email: m.email, sourceMemberId: m.sourceMemberId },
+        });
+      }
+    } else {
+      authId = data.user?.id ?? null;
+    }
+    if (authId) {
+      result.set(m.sourceMemberId, authId);
+      toRecord.push({ sourceTable: AUTH_USER_MAP_KEY, sourceUuid: m.sourceMemberId, targetId: authId });
+    }
+  }
+
+  if (toRecord.length > 0) await dbAdmin.transaction((tx) => recordIdMap(tx, orgId, toRecord));
+  return result;
 }
 
 /**
