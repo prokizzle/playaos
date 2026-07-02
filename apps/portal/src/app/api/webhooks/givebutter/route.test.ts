@@ -172,6 +172,8 @@ describe("POST /api/webhooks/givebutter", () => {
       profileId: "new-profile-1",
       email: "attendee@example.com",
       name: null,
+      // Origin derived from the org slug (the webhook host is camp.playaos.app), not getAppUrl().
+      origin: "https://camp.playaos.app",
     });
   });
 

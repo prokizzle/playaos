@@ -9,8 +9,10 @@ vi.mock("@playa-os/portal-infra/supabase/server", () => ({
 }));
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { adminProfiles: mockAdminProfiles } }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mockLogError }));
-vi.mock("@/lib/app-url", () => ({ getAppUrl: () => "https://app.playaos.app" }));
 vi.mock("@playa-os/db/schema", () => ({ profiles: { id: "profiles.id", orgId: "profiles.orgId" } }));
+
+// The camp's canonical origin, captured at the call site and passed in (PLA-825).
+const ORIGIN = "https://waffles.playaos.app";
 
 // Capture the values interpolated into the pgmq `sql` template so tests can read the
 // enqueued email payload without depending on drizzle's internal SQL representation.
@@ -54,8 +56,16 @@ describe("enqueueInviteEmail", () => {
   it("enqueues a welcome email with the magic link and stamps invitedAt by default", async () => {
     const { db, execute, update } = createDb();
 
-    await enqueueInviteEmail(db, { orgId: "org-1", profileId: "p1", email: "ann@example.com", name: "Ann" });
+    await enqueueInviteEmail(db, {
+      orgId: "org-1",
+      profileId: "p1",
+      email: "ann@example.com",
+      name: "Ann",
+      origin: ORIGIN,
+    });
 
+    // The magic-link redirect resolves to the camp origin, not a build-time host.
+    expect(mockGenerateLink).toHaveBeenCalledWith(expect.objectContaining({ options: { redirectTo: ORIGIN } }));
     expect(execute).toHaveBeenCalledTimes(1);
     const payload = enqueuedPayload(execute);
     expect(payload).toMatchObject({
@@ -78,6 +88,7 @@ describe("enqueueInviteEmail", () => {
       profileId: "p1",
       email: "a@example.com",
       name: null,
+      origin: ORIGIN,
       updateInvitedAt: false,
     });
 
@@ -88,17 +99,29 @@ describe("enqueueInviteEmail", () => {
     mockGenerateLink.mockResolvedValue({ data: null, error: new Error("user not found") });
     const { db, execute } = createDb();
 
-    await enqueueInviteEmail(db, { orgId: "org-1", profileId: "p1", email: "a@example.com", name: null });
+    await enqueueInviteEmail(db, {
+      orgId: "org-1",
+      profileId: "p1",
+      email: "a@example.com",
+      name: null,
+      origin: ORIGIN,
+    });
 
     const payload = enqueuedPayload(execute);
-    expect(payload.html).toContain("https://app.playaos.app/login");
+    expect(payload.html).toContain("https://waffles.playaos.app/login");
     expect(mockLogError).toHaveBeenCalled();
   });
 
   it("escapes the recipient name in the email body", async () => {
     const { db, execute } = createDb();
 
-    await enqueueInviteEmail(db, { orgId: "org-1", profileId: "p1", email: "x@example.com", name: "<b>Ann</b>" });
+    await enqueueInviteEmail(db, {
+      orgId: "org-1",
+      profileId: "p1",
+      email: "x@example.com",
+      name: "<b>Ann</b>",
+      origin: ORIGIN,
+    });
 
     expect(enqueuedPayload(execute).html).toContain("&lt;b&gt;Ann&lt;/b&gt;");
   });
@@ -108,7 +131,7 @@ describe("enqueueInviteEmail", () => {
     execute.mockRejectedValueOnce(new Error("queue down"));
 
     await expect(
-      enqueueInviteEmail(db, { orgId: "org-1", profileId: "p1", email: "a@example.com", name: null }),
+      enqueueInviteEmail(db, { orgId: "org-1", profileId: "p1", email: "a@example.com", name: null, origin: ORIGIN }),
     ).rejects.toThrow("Failed to send invite email");
     expect(mockLogError).toHaveBeenCalled();
     expect(mockAdminProfiles).toHaveBeenCalled();

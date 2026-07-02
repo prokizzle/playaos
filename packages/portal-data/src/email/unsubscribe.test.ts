@@ -1,10 +1,6 @@
 // src/lib/email/unsubscribe.test.ts
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../config/app-url", () => ({
-  getAppUrl: vi.fn().mockReturnValue("https://app.example.com"),
-}));
-
 // Mock jose before importing the module
 vi.mock("jose", () => ({
   SignJWT: class {
@@ -64,8 +60,8 @@ describe("unsubscribe tokens", () => {
 });
 
 describe("generateUnsubscribeUrl", () => {
-  it("returns a URL with the token as a query param", () => {
-    const url = generateUnsubscribeUrl("user-123", "my-token");
-    expect(url).toBe("https://app.example.com/api/unsubscribe?token=my-token");
+  it("builds the URL from the passed org origin, not a build-time host", () => {
+    const url = generateUnsubscribeUrl("user-123", "my-token", "https://waffles.playaos.app");
+    expect(url).toBe("https://waffles.playaos.app/api/unsubscribe?token=my-token");
   });
 });

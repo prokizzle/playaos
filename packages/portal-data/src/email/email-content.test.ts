@@ -1,3 +1,4 @@
+import { BASE_DOMAIN } from "@playa-os/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -33,7 +34,7 @@ describe("getEmailBaseDefaults", () => {
     expect(defaults.noreplyText).toContain("info@testcamp.com");
   });
 
-  it("falls back to appUrl when siteUrl is empty", async () => {
+  it("falls back to the brand host (never the internal appUrl) when siteUrl is empty", async () => {
     const { getCampBranding } = await import("@playa-os/portal-data/config/camp");
     vi.mocked(getCampBranding).mockReturnValueOnce({
       name: "TestCamp",
@@ -43,8 +44,12 @@ describe("getEmailBaseDefaults", () => {
     } as ReturnType<typeof getCampBranding>);
 
     const defaults = getEmailBaseDefaults();
-    expect(defaults.footerUrl).toBe("https://app.testcamp.com");
-    expect(defaults.footerUrlText).toBe("");
+    // appUrl resolves to the internal VERCEL_URL when NEXT_PUBLIC_APP_URL is unset —
+    // it must never leak into an email footer (PLA-825). Fall back to the brand host
+    // (derived from BASE_DOMAIN, so this holds whether or not the env var is set).
+    expect(defaults.footerUrl).toBe(`https://${BASE_DOMAIN}`);
+    expect(defaults.footerUrl).not.toBe("https://app.testcamp.com");
+    expect(defaults.footerUrlText).toBe(BASE_DOMAIN);
   });
 
   it("returns empty footerUrlText when siteUrl is an invalid URL", async () => {

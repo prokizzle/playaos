@@ -37,16 +37,13 @@ import { emitApplicationStatusChanged } from "@playa-os/portal-data/webhooks/emi
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { orgOrigin } from "@playa-os/shared";
 import { and, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { getAppUrl } from "@/lib/app-url";
-
 import { sendApplicantStatusEmail } from "./notifications";
 
-const BOOKING_BASE_URL = `${getAppUrl()}/book/interview`;
 const GIVEBUTTER_LINK = getCampBranding().givebutterUrl;
-const MEMBER_PAY_DUES_LINK = `${getAppUrl()}/member/pay-dues`;
 const CAMP_CAPACITY = parseInt(process.env.CAMP_CAPACITY || "0", 10); // 0 = no limit
 
 interface ApplicationFilters {
@@ -150,7 +147,7 @@ export async function getApplications(statusOrFilters?: string | ApplicationFilt
 }
 
 export async function sendInterviewInvite(applicationId: string) {
-  const { orgId, userId: actorUserId } = await requireOrgContext();
+  const { orgId, orgSlug, userId: actorUserId } = await requireOrgContext();
 
   const INBOUND_DOMAIN = getCampBranding().inboundDomain;
   let interviewerId: string | null = null;
@@ -206,7 +203,7 @@ export async function sendInterviewInvite(applicationId: string) {
         throw new ValidationError("No active interviewers available");
       }
 
-      let bookingUrl: string | null = `${BOOKING_BASE_URL}?applicationId=${applicationId}`;
+      let bookingUrl: string | null = `${orgOrigin(orgSlug)}/book/interview?applicationId=${applicationId}`;
       let isManualScheduling = false;
       let emailReplyTo: string | null = null;
       const [interviewer] = await tx
@@ -329,7 +326,8 @@ export async function sendInterviewInvite(applicationId: string) {
 }
 
 export async function approveApplication(applicationId: string) {
-  const { orgId, userId: actorUserId } = await requireOrgContext();
+  const { orgId, orgSlug, userId: actorUserId } = await requireOrgContext();
+  const memberPayDuesLink = `${orgOrigin(orgSlug)}/member/pay-dues`;
 
   const currentYear = new Date().getFullYear();
 
@@ -492,10 +490,10 @@ export async function approveApplication(applicationId: string) {
       firstName,
       status: "approved",
       templateId: "application_status_approved",
-      templateVars: { firstName, paymentLink: MEMBER_PAY_DUES_LINK },
+      templateVars: { firstName, paymentLink: memberPayDuesLink },
       defaultSubject: `WELCOME HOME! You're officially invited to ${getCampBranding().name}! 🎉`,
       emailType: "application_approved",
-      extras: { paymentLink: MEMBER_PAY_DUES_LINK },
+      extras: { paymentLink: memberPayDuesLink },
     });
 
     sendPush({
