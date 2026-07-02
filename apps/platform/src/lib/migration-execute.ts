@@ -23,6 +23,7 @@ import {
 import { getTableColumns } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
+import { toDrizzleRow } from "./migration-column-remap";
 import { loadLookup as loadIdMap, recordMappings as recordIdMap } from "./migration-id-map";
 import type { TargetTableName } from "./migration-mapping-types";
 import type { RunnerPorts, SourceRow, TargetRow } from "./migration-runner";
@@ -151,11 +152,13 @@ async function writeTargetRows(targetTable: TargetTableName, rows: TargetRow[]):
  * wire) while letting the runner record an id-map entry for exactly the rows it wrote.
  */
 async function insertChunk(tx: Tx, table: PgTable, chunk: TargetRow[]): Promise<string[]> {
-  const idColumn = getTableColumns(table).id;
+  // The plan addresses columns by DB (snake_case) name; Drizzle `.values()` keys off the schema
+  // property (camelCase) name, so remap or the columns silently drop (see toDrizzleRow / PLA-835).
+  const rows = chunk.map((r) => toDrizzleRow(table, r));
   const inserted = await tx
     .insert(table)
-    .values(chunk as unknown as (typeof table.$inferInsert)[])
+    .values(rows as unknown as (typeof table.$inferInsert)[])
     .onConflictDoNothing()
-    .returning({ id: idColumn });
+    .returning({ id: getTableColumns(table).id });
   return inserted.map((r) => String(r.id));
 }
