@@ -13,3 +13,19 @@
  * module intentionally only encodes the production default.
  */
 export const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
+
+/**
+ * Canonical public origin for a camp org — `https://{slug}.{BASE_DOMAIN}`.
+ *
+ * Use this for anything embedded in an outbound artifact (email links, webhook
+ * payloads) so it resolves to the right camp. Do NOT use `getAppUrl()` there: it
+ * is build-time/env based and falls back to the internal `VERCEL_URL` (PLA-825).
+ *
+ * The slug is validated against the same `[a-z0-9-]` shape orgs are constrained to
+ * at creation — a malformed slug would otherwise inject an arbitrary host into the
+ * URL (e.g. `evil.com/x` → `https://evil.com/x.playaos.app`), so fail fast instead.
+ */
+export function orgOrigin(slug: string): string {
+  if (!/^[a-z0-9-]+$/.test(slug)) throw new Error(`orgOrigin: invalid org slug "${slug}"`);
+  return `https://${slug}.${BASE_DOMAIN}`;
+}

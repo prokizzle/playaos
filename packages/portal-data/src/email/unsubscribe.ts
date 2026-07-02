@@ -3,8 +3,6 @@
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { jwtVerify, SignJWT } from "jose";
 
-import { getAppUrl } from "../config/app-url";
-
 function getJwtSecret() {
   if (process.env.UNSUBSCRIBE_JWT_SECRET) return process.env.UNSUBSCRIBE_JWT_SECRET;
 
@@ -53,8 +51,11 @@ export async function verifyUnsubscribeToken(token: string): Promise<string | nu
 }
 
 /**
- * Generate a full unsubscribe URL for use in email footers.
+ * Generate a full unsubscribe URL for use in email footers. `origin` is the camp's
+ * canonical origin (`orgOrigin(slug)`), captured at the call site — emails are sent
+ * outside a request context, so the link must not come from build-time `getAppUrl()`
+ * (which falls back to the internal `VERCEL_URL`, PLA-825).
  */
-export function generateUnsubscribeUrl(_userId: string, token: string): string {
-  return `${getAppUrl()}/api/unsubscribe?token=${token}`;
+export function generateUnsubscribeUrl(_userId: string, token: string, origin: string): string {
+  return `${origin}/api/unsubscribe?token=${token}`;
 }

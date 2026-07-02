@@ -128,11 +128,6 @@ vi.mock("@playa-os/portal-data/contracts", () => ({
   }),
 }));
 
-// Mock app-url
-vi.mock("@/lib/app-url", () => ({
-  getAppUrl: vi.fn(() => "https://example.com"),
-}));
-
 // Mock camp config
 vi.mock("@playa-os/portal-data/config/camp", () => ({
   getCampBranding: vi.fn(() => ({
@@ -146,19 +141,17 @@ vi.mock("@playa-os/portal-data/config/camp", () => ({
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
+    orgSlug: "test-camp",
     profileId: "admin-user",
     userId: "admin-user",
-    clerkUserId: "clerk-admin",
-    clerkOrgId: "clerk-org-1",
     role: "admin",
     email: "admin@test.com",
   }),
   requireAdminContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
+    orgSlug: "test-camp",
     profileId: "admin-user",
     userId: "admin-user",
-    clerkUserId: "clerk-admin",
-    clerkOrgId: "clerk-org-1",
     role: "admin",
     email: "admin@test.com",
   }),
