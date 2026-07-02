@@ -74,6 +74,7 @@ async function buildSupabasePortalContext(
 
   return {
     orgId: org.id,
+    orgSlug: org.slug,
     profileId: profile.id,
     userId: profile.id,
     supabaseUserId: context.supabaseUserId,

@@ -6,8 +6,6 @@ import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, eq, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-import { getAppUrl } from "@/lib/app-url";
-
 function escapeHtml(str: string): string {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
@@ -17,6 +15,12 @@ export interface EnqueueInviteEmailParams {
   profileId: string;
   email: string;
   name: string | null;
+  /**
+   * The camp's canonical origin (`https://{slug}.{BASE_DOMAIN}`), captured at the
+   * call site — the email is delivered from a queue/webhook with no request host,
+   * so the sign-in link must not be derived from build-time `getAppUrl()` (PLA-825).
+   */
+  origin: string;
   /** Defaults to true. Pass false on resend so the original invite timestamp is preserved. */
   updateInvitedAt?: boolean;
 }
@@ -35,7 +39,7 @@ export async function enqueueInviteEmail(
   db: PostgresJsDatabase<DbSchema>,
   params: EnqueueInviteEmailParams,
 ): Promise<void> {
-  const { orgId, profileId, email, name, updateInvitedAt } = params;
+  const { orgId, profileId, email, name, origin, updateInvitedAt } = params;
 
   // Generate a Supabase magic link for passwordless first-time sign-in
   let magicLink: string | null = null;
@@ -44,7 +48,7 @@ export async function enqueueInviteEmail(
     const { data, error: linkError } = await supabase.auth.admin.generateLink({
       type: "magiclink",
       email,
-      options: { redirectTo: `${getAppUrl()}` },
+      options: { redirectTo: origin },
     });
     if (linkError) throw linkError;
     magicLink = data.properties?.action_link ?? null;
@@ -55,7 +59,7 @@ export async function enqueueInviteEmail(
   try {
     // Enqueue welcome email via pgmq for the edge function to process
     const escapedName = escapeHtml(name ?? email.split("@")[0] ?? "there");
-    const signInLink = magicLink ?? `${getAppUrl()}/login`;
+    const signInLink = magicLink ?? `${origin}/login`;
     const escapedLink = escapeHtml(signInLink);
     await db.execute(
       sql`SELECT pgmq.send('playaos_email_queue', ${JSON.stringify({

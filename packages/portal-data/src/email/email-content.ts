@@ -5,6 +5,7 @@
  */
 
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
+import { BASE_DOMAIN } from "@playa-os/shared";
 
 import type { EmailPreviewId } from "./preview-metadata";
 
@@ -42,20 +43,22 @@ export interface EmailTemplateDraftResult {
 
 export function getEmailBaseDefaults(): EmailBaseContent {
   const c = getCampBranding();
+  // Brand/home footer link. Never fall back to `c.appUrl` — it resolves to the
+  // internal `VERCEL_URL` when `NEXT_PUBLIC_APP_URL` is unset, which would leak
+  // into every email footer (PLA-825). Default to the public brand host instead.
+  const footerUrl = c.siteUrl || `https://${BASE_DOMAIN}`;
   return {
     logoImage: "",
     logoText: c.name,
     footerText: `${c.name} • Burning Man`,
-    footerUrl: c.siteUrl || c.appUrl,
-    footerUrlText: c.siteUrl
-      ? (() => {
-          try {
-            return new URL(c.siteUrl).hostname;
-          } catch {
-            return "";
-          }
-        })()
-      : "",
+    footerUrl,
+    footerUrlText: (() => {
+      try {
+        return new URL(footerUrl).hostname;
+      } catch {
+        return "";
+      }
+    })(),
     noreplyText: `This email was sent from a no-reply address. Please do not reply directly to this message. If you have questions, reach out to ${c.contactEmail}.`,
     contactEmail: c.contactEmail,
   };

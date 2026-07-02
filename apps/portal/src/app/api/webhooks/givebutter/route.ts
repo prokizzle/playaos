@@ -21,6 +21,7 @@ import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { verifyGivebutterSignature } from "@playa-os/portal-infra/webhooks/givebutter";
 import type { GivebutterRefundPayload } from "@playa-os/queue";
 import { enqueue } from "@playa-os/queue";
+import { orgOrigin } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
 
 import { enqueueInviteEmail } from "@/lib/members/invite-email";
@@ -151,6 +152,9 @@ export async function POST(request: NextRequest) {
             profileId: created.value.profileId,
             email: event.data.email,
             name: null,
+            // `subdomain` is the org's slug (the org was resolved by `slug === subdomain`);
+            // the webhook host is the API host, so derive the camp origin from the slug.
+            origin: orgOrigin(subdomain),
           });
         } catch (inviteError) {
           logWarning("Givebutter auto-created a member but the invite email enqueue failed", {

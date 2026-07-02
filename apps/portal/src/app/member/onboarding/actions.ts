@@ -22,9 +22,9 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { orgOrigin } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
 
-import { getAppUrl } from "@/lib/app-url";
 import { signShelterInviteToken } from "@/lib/tokens/shelter-invite";
 
 import { createServerSupabaseClient } from "../../../lib/supabase-server";
@@ -310,7 +310,7 @@ export async function markShelterWizardDone() {
 export async function requestShelterJoin(shelterId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireOrgContext();
+      const { orgId, orgSlug, userId } = await requireOrgContext();
       const currentYear = new Date().getFullYear();
 
       // Fetch shelter + owner info in one query
@@ -372,7 +372,7 @@ export async function requestShelterJoin(shelterId: string) {
 
       // Build magic-link tokens for confirm + decline (embed orgId so confirm page can scope queries)
       const token = signShelterInviteToken(shelterId, userId, orgId);
-      const baseUrl = getAppUrl();
+      const baseUrl = orgOrigin(orgSlug);
       const confirmUrl = `${baseUrl}/confirm/shelter/${token}?action=confirm`;
       const declineUrl = `${baseUrl}/confirm/shelter/${token}?action=decline`;
 

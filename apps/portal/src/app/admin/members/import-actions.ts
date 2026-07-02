@@ -15,6 +15,7 @@ import { PlanLimitError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
+import { orgOrigin } from "@playa-os/shared";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { enqueueInviteEmail } from "@/lib/members/invite-email";
@@ -234,7 +235,7 @@ function isInviteListEmail(email: string | null | undefined): email is string {
 }
 
 export async function sendInviteToMember(userId: string): Promise<{ success: boolean; error?: string }> {
-  const { orgId } = await requireAdminContext();
+  const { orgId, orgSlug } = await requireAdminContext();
 
   const profile = await db.query.profiles.findFirst({
     where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
@@ -246,7 +247,13 @@ export async function sendInviteToMember(userId: string): Promise<{ success: boo
   if (!isInviteListEmail(profile.email)) return { success: false, error: "Member does not have a valid email address" };
 
   try {
-    await enqueueInviteEmail(db, { orgId, profileId: profile.id, email: profile.email, name: profile.name });
+    await enqueueInviteEmail(db, {
+      orgId,
+      profileId: profile.id,
+      email: profile.email,
+      name: profile.name,
+      origin: orgOrigin(orgSlug),
+    });
   } catch (err) {
     logError(err, { action: "sendInviteToMember.enqueue" });
     return { success: false, error: "Failed to send invite email. Please try again." };
@@ -256,7 +263,7 @@ export async function sendInviteToMember(userId: string): Promise<{ success: boo
 }
 
 export async function resendInviteToMember(userId: string): Promise<{ success: boolean; error?: string }> {
-  const { orgId } = await requireAdminContext();
+  const { orgId, orgSlug } = await requireAdminContext();
 
   const profile = await db.query.profiles.findFirst({
     where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
@@ -274,6 +281,7 @@ export async function resendInviteToMember(userId: string): Promise<{ success: b
       profileId: profile.id,
       email: profile.email,
       name: profile.name,
+      origin: orgOrigin(orgSlug),
       updateInvitedAt: false,
     });
   } catch (err) {
