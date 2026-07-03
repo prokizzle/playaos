@@ -1,7 +1,17 @@
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 
-import { db } from "../client";
-import { listingFlags, listings } from "../schema/schema";
+import { dbAdmin } from "../client";
+import { listingFlags, listings, platformStaff } from "../schema/schema";
+
+/** Whether a Supabase auth user is PlayaOS platform staff — the marketplace-moderation gate (PLA-869). */
+export async function isPlatformStaff(supabaseUserId: string): Promise<boolean> {
+  const [row] = await dbAdmin
+    .select({ id: platformStaff.supabaseUserId })
+    .from(platformStaff)
+    .where(eq(platformStaff.supabaseUserId, supabaseUserId))
+    .limit(1);
+  return row !== undefined;
+}
 
 /**
  * Admin moderation of the public marketplace (PLA-869). Cross-camp, platform-staff surface — all reads
@@ -30,7 +40,7 @@ export interface FlaggedListing {
 export async function getFlaggedListings(
   limit = MODERATION_QUEUE_LIMIT,
 ): Promise<{ items: FlaggedListing[]; truncated: boolean }> {
-  const rows = await db
+  const rows = await dbAdmin
     .select({
       id: listings.id,
       title: listings.title,
@@ -60,19 +70,27 @@ export async function getFlaggedListings(
  * clears its flags (so a stale count doesn't instantly re-hide it); `remove` marks it `removed`
  * (terminal). Scoped to `scope = 'public'` so this privileged path can't mutate a camp listing even if
  * mis-called; `restore` only affects a `hidden` listing, so an admin-`removed` one can't be un-removed.
+ *
+ * Returns `true` when a row actually changed — `false` means the id didn't match the required
+ * status/scope (e.g. restoring a listing that isn't hidden), so the caller can report a no-op rather
+ * than a silent success.
  */
-export async function moderateListing(listingId: string, action: "restore" | "remove"): Promise<void> {
-  await db.transaction(async (tx) => {
+export async function moderateListing(listingId: string, action: "restore" | "remove"): Promise<boolean> {
+  return dbAdmin.transaction(async (tx) => {
     const target =
       action === "restore"
         ? and(eq(listings.id, listingId), eq(listings.status, "hidden"), eq(listings.scope, "public"))
-        : and(eq(listings.id, listingId), eq(listings.scope, "public"));
-    await tx
+        : // Exclude already-`removed` rows: a same-value UPDATE still counts as affected, which would
+          // wrongly report a change for an already-resolved listing (PLA-869).
+          and(eq(listings.id, listingId), eq(listings.scope, "public"), ne(listings.status, "removed"));
+    const changed = await tx
       .update(listings)
       .set({ status: action === "restore" ? "active" : "removed" })
-      .where(target);
-    if (action === "restore") {
+      .where(target)
+      .returning({ id: listings.id });
+    if (action === "restore" && changed.length > 0) {
       await tx.delete(listingFlags).where(eq(listingFlags.listingId, listingId));
     }
+    return changed.length > 0;
   });
 }

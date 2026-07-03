@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
-import { db, organizations, profiles } from "@playa-os/db";
+import { db, isPlatformStaff, organizations, profiles } from "@playa-os/db";
 import type { User } from "@supabase/supabase-js";
 import { and, eq } from "drizzle-orm";
 
@@ -32,6 +32,17 @@ export async function getPlatformUser(): Promise<PlatformUser | null> {
 export async function requirePlatformUser(): Promise<PlatformUser> {
   const user = await getPlatformUser();
   if (!user) redirect("/login");
+  return user;
+}
+
+/**
+ * Gate a route to PlayaOS platform staff (the cross-camp marketplace-moderation surface, PLA-869).
+ * Requires a platform session, then membership in `platform_staff`. A non-staff (but authenticated)
+ * user gets a 404 — the route's existence isn't revealed.
+ */
+export async function requirePlatformStaff(): Promise<PlatformUser> {
+  const user = await requirePlatformUser();
+  if (!(await isPlatformStaff(user.id))) notFound();
   return user;
 }
 

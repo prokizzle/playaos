@@ -214,6 +214,15 @@ export const listingFlags = pgTable(
   ],
 );
 
+// PlayaOS internal staff who moderate the cross-camp public marketplace (PLA-869). Membership (by
+// Supabase auth user id) is the platform-staff gate. Server-only: RLS on, no policies — only the
+// privileged server client reads it.
+export const platformStaff = pgTable("platform_staff", {
+  supabaseUserId: uuid("supabase_user_id").primaryKey().notNull(),
+  note: text(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+}).enableRLS();
+
 export const listingReplies = pgTable(
   "listing_replies",
   {
