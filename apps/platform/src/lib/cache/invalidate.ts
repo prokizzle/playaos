@@ -4,4 +4,7 @@ export const invalidate = {
   platformSession() {
     revalidatePath("/", "layout");
   },
+  moderationQueue() {
+    revalidatePath("/moderation");
+  },
 };
