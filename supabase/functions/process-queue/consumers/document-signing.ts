@@ -144,7 +144,7 @@ async function overlaySignature(
 /** Process a single document-signing queue message by generating a signed PDF. */
 export async function processDocumentSigningMessage(message: Record<string, unknown>): Promise<void> {
   const { signatureId, documentId, profileId, orgId, signatureImagePath, signerName, ipAddress, signedAt } =
-    message as DocumentSigningMessage;
+    message as unknown as DocumentSigningMessage;
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
