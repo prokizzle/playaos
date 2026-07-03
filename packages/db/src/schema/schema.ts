@@ -2523,11 +2523,20 @@ export const emailLogs = pgTable(
     clickedAt: timestamp("clicked_at", { withTimezone: true, mode: "string" }),
     userId: uuid("user_id"),
     orgId: uuid("org_id").notNull(),
+    sesMessageId: text("ses_message_id"),
+    status: text("status").default("sent").notNull(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true, mode: "string" }),
+    bouncedAt: timestamp("bounced_at", { withTimezone: true, mode: "string" }),
+    complainedAt: timestamp("complained_at", { withTimezone: true, mode: "string" }),
+    bounceType: text("bounce_type"),
   },
   (table) => [
     index("idx_email_logs_broadcast").using("btree", table.broadcastId.asc().nullsLast().op("uuid_ops")),
     index("idx_email_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     index("idx_email_logs_sent_at").using("btree", table.sentAt.asc().nullsLast().op("timestamptz_ops")),
+    uniqueIndex("idx_email_logs_ses_message_id")
+      .using("btree", table.sesMessageId.asc().nullsLast().op("text_ops"))
+      .where(sql`ses_message_id IS NOT NULL`),
     index("idx_email_logs_type").using("btree", table.emailType.asc().nullsLast().op("text_ops")),
     index("idx_email_logs_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
     foreignKey({

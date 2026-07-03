@@ -170,6 +170,19 @@ if command -v aws >/dev/null 2>&1; then
     $LOCALSTACK sqs create-queue --queue-name playaos-webhooks 2>/dev/null || true
     $LOCALSTACK sqs create-queue --queue-name playaos-webhooks-dlq 2>/dev/null || true
     ok "SQS queues created"
+
+    # SES configuration set + SNS topic + SQS queue (+ DLQ) for delivery-event ingestion (PLA-798)
+    $LOCALSTACK ses create-configuration-set --configuration-set "Name=playaos-email" 2>/dev/null || true
+    EVT_TOPIC=$($LOCALSTACK sns create-topic --name playaos-ses-events --query 'TopicArn' --output text 2>/dev/null)
+    DLQ_URL=$($LOCALSTACK sqs create-queue --queue-name playaos-ses-events-dlq --query 'QueueUrl' --output text 2>/dev/null)
+    DLQ_ARN=$($LOCALSTACK sqs get-queue-attributes --queue-url "$DLQ_URL" --attribute-names QueueArn --query 'Attributes.QueueArn' --output text 2>/dev/null)
+    EVT_URL=$($LOCALSTACK sqs create-queue --queue-name playaos-ses-events \
+      --attributes "{\"VisibilityTimeout\":\"60\",\"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"$DLQ_ARN\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}" \
+      --query 'QueueUrl' --output text 2>/dev/null)
+    EVT_ARN=$($LOCALSTACK sqs get-queue-attributes --queue-url "$EVT_URL" --attribute-names QueueArn --query 'Attributes.QueueArn' --output text 2>/dev/null)
+    $LOCALSTACK sns subscribe --topic-arn "$EVT_TOPIC" --protocol sqs --notification-endpoint "$EVT_ARN" \
+      --attributes '{"RawMessageDelivery":"true"}' 2>/dev/null || true
+    ok "SES config set + SNS→SQS (raw) events pipeline created (queue: $EVT_URL)"
   fi
 else
   warn "Skipping LocalStack setup (AWS CLI not installed)"

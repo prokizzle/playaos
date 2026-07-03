@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
       try {
         switch (queue) {
           case "email":
-            await processEmailMessage(msg.message);
+            await processEmailMessage(msg.message, supabase);
             break;
           case "push":
             // PLA-532: OneSignal removed and the push consumer deleted. Ack-drain any

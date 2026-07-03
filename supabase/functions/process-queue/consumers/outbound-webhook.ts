@@ -60,7 +60,7 @@ async function signBody(secret: string, body: string): Promise<string> {
 
 /** Process a single outbound webhook delivery message. */
 export async function processOutboundWebhookMessage(message: Record<string, unknown>): Promise<void> {
-  const { deliveryId, endpointId, orgId, body } = message as OutboundWebhookMessage;
+  const { deliveryId, endpointId, orgId, body } = message as unknown as OutboundWebhookMessage;
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
