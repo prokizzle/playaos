@@ -3,6 +3,7 @@ import { campKeys } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { AuthorizeClient } from "./authorize-client";
+import { isAllowedEmbedOrigin } from "./origin-allowlist";
 
 interface PageProps {
   searchParams: Promise<{ camp_key?: string; origin?: string }>;
@@ -80,16 +81,7 @@ export default async function EmbedAuthorizePage({ searchParams }: PageProps) {
     );
   }
 
-  const allowed = keyRow.allowedEmbedOrigins.some((o) => {
-    // Exact match: https://example.com
-    if (normalizedOrigin === o) return true;
-    // Subdomain wildcard: *.example.com → any subdomain
-    if (o.startsWith("*.") && normalizedOrigin.endsWith(o.slice(1))) return true;
-    // Path wildcard: https://example.com/* → any path
-    if (o.endsWith("/*") && normalizedOrigin.startsWith(o.slice(0, -2))) return true;
-    return false;
-  });
-  if (!allowed) {
+  if (!isAllowedEmbedOrigin(normalizedOrigin, keyRow.allowedEmbedOrigins)) {
     return (
       <div style={{ padding: "2rem", textAlign: "center" }}>
         <p>Origin not in allowed embed origins for this camp key.</p>
