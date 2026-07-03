@@ -1,7 +1,17 @@
 import type { DuesWidget, OrgConfig } from "./config";
 import { PlayaosElement } from "./playaos-element";
 
-export { clearAuth, getAuthState, getToken, openAuthPopup, setToken } from "./auth";
+export {
+  clearAuth,
+  ensureFreshToken,
+  getAuthState,
+  getToken,
+  isExpired,
+  isExpiring,
+  openAuthPopup,
+  refreshAuth,
+  setToken,
+} from "./auth";
 export { fetchConfig } from "./config";
 export { PlayaosElement };
 
