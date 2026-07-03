@@ -181,10 +181,35 @@ export async function createListing(
   return row;
 }
 
+/** A public listing auto-hides for admin review once it reaches this many distinct flags (PLA-869). */
+export const AUTO_HIDE_FLAG_THRESHOLD = 3;
+
+/**
+ * Auto-hide a listing once it reaches {@link AUTO_HIDE_FLAG_THRESHOLD} distinct flags (PLA-869). Runs
+ * on the privileged client — the flagger is not the owner, so this bypasses the owner-only update RLS.
+ * Only transitions an `active` listing to `hidden` (never touches a `removed`/already-`hidden` one).
+ * Best-effort: a race between two concurrent flags at the boundary self-heals on the next flag.
+ */
+async function maybeAutoHideListing(listingId: string): Promise<void> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(listingFlags)
+    .where(eq(listingFlags.listingId, listingId));
+  if ((row?.count ?? 0) >= AUTO_HIDE_FLAG_THRESHOLD) {
+    // Only auto-hide a PUBLIC, currently-active listing — camp-scoped listings aren't part of the
+    // public moderation surface (a stray flag on a camp listing UUID must not hide it cross-tenant).
+    await db
+      .update(listings)
+      .set({ status: "hidden" })
+      .where(and(eq(listings.id, listingId), eq(listings.status, "active"), eq(listings.scope, "public")));
+  }
+}
+
 /**
  * Flag a listing for moderation as a signed-in public account. One flag per
  * (listing, user) — a repeat flag is a no-op (the unique constraint). RLS
- * (`listing_flags_insert_own`) binds the flagger to the JWT's `sub`.
+ * (`listing_flags_insert_own`) binds the flagger to the JWT's `sub`. Once a
+ * listing crosses the flag threshold it auto-hides pending admin review (PLA-869).
  */
 export async function flagListing(
   ctx: { supabaseUserId: string },
@@ -197,6 +222,7 @@ export async function flagListing(
       .values({ listingId, userId: ctx.supabaseUserId, reason })
       .onConflictDoNothing({ target: [listingFlags.listingId, listingFlags.userId] }),
   );
+  await maybeAutoHideListing(listingId);
 }
 
 /**

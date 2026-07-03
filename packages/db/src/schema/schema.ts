@@ -141,7 +141,7 @@ export const listings = pgTable(
       "listings_category_check",
       sql`category = ANY (ARRAY['for_sale','free','wanted','services','gigs','housing','lost_found','rides','community','missed_connections']::text[])`,
     ),
-    check("listings_status_check", sql`status = ANY (ARRAY['active','removed']::text[])`),
+    check("listings_status_check", sql`status = ANY (ARRAY['active','removed','hidden']::text[])`),
     check("listings_scope_check", sql`scope = ANY (ARRAY['public','camp']::text[])`),
     check(
       "listings_scope_org_check",
