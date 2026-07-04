@@ -2,7 +2,10 @@
  * Public API endpoint for fetching org configuration by camp key.
  * Custom elements call this on mount to discover their org context.
  */
-const CONFIG_ENDPOINT = "https://api.playaos.app/api/embed/v1/config";
+/** Shared base for all embed v1 API endpoints (config, dues/me, …). Single source of truth. */
+export const EMBED_API_BASE = "https://api.playaos.app/api/embed/v1";
+
+const CONFIG_ENDPOINT = `${EMBED_API_BASE}/config`;
 
 export interface DuesWidget {
   tierKey: string;

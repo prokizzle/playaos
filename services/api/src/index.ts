@@ -18,6 +18,7 @@ import { embedAdminSchedulingCalendar } from "./routes/embed/admin/scheduling-ca
 import { embedApplications } from "./routes/embed/applications";
 import { embedCommitments } from "./routes/embed/commitments";
 import { embedConfig } from "./routes/embed/config";
+import { embedDues } from "./routes/embed/dues";
 import { embedMembers } from "./routes/embed/members";
 import { embedSchedule } from "./routes/embed/schedule";
 import { embedShifts } from "./routes/embed/shifts";
@@ -88,6 +89,7 @@ app.route("/api/embed/v1/commitments", embedCommitments);
 app.route("/api/embed/v1/applications", embedApplications);
 app.route("/api/embed/v1/waivers", embedWaivers);
 app.route("/api/embed/v1/members", embedMembers);
+app.route("/api/embed/v1/dues", embedDues);
 app.route("/api/embed/v1/shifts", embedShifts);
 app.route("/api/embed/v1/admin/applications", embedAdminApplications);
 app.route("/api/embed/v1/admin/members", embedAdminMembers);
