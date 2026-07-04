@@ -1,4 +1,5 @@
 import type { DuesWidget, OrgConfig } from "./config";
+import { getMyDuesStatus } from "./dues-status";
 import { PlayaosElement } from "./playaos-element";
 
 export {
@@ -123,6 +124,11 @@ class PlayaosDuesElement extends PlayaosElement {
       return;
     }
 
+    // Wrap the Givebutter widget (and optional tier selector) in a group so it
+    // can be hidden as a unit when the member's dues are confirmed paid.
+    const widgetGroup = document.createElement("div");
+    widgetGroup.setAttribute("data-testid", "dues-widget-group");
+
     const mount = document.createElement("div");
     mount.setAttribute("data-widget-mount", "");
 
@@ -146,10 +152,62 @@ class PlayaosDuesElement extends PlayaosElement {
         });
         tierGroup.appendChild(button);
       }
-      root.appendChild(tierGroup);
+      widgetGroup.appendChild(tierGroup);
     }
 
-    root.appendChild(mount);
+    widgetGroup.appendChild(mount);
+    root.appendChild(widgetGroup);
+
+    // Auth-gated dues status section — always rendered alongside the widget.
+    // The Givebutter widget is anonymous (no login required); this section lets
+    // signed-in members confirm their status and, when paid, hides the widget.
+    const statusSection = document.createElement("div");
+    statusSection.className = "playaos-dues-status";
+
+    const signInBtn = document.createElement("button");
+    signInBtn.type = "button";
+    signInBtn.setAttribute("data-testid", "dues-status-signin");
+    signInBtn.textContent = "Sign in to check your dues status";
+
+    const result = document.createElement("div");
+    result.setAttribute("data-testid", "dues-status-result");
+    result.setAttribute("aria-live", "polite");
+
+    // Capture campKey at render time from the element attribute.
+    const campKey = this.getAttribute("camp-key") ?? "";
+
+    signInBtn.addEventListener("click", async () => {
+      if (!campKey) {
+        result.textContent = "Couldn't load your status — please try again";
+        return;
+      }
+      signInBtn.disabled = true;
+      const prev = signInBtn.textContent;
+      signInBtn.textContent = "Checking…";
+      try {
+        const s = await getMyDuesStatus(campKey);
+        if (s.paymentStatus === "paid") {
+          result.textContent = "Paid ✓";
+          widgetGroup.setAttribute("hidden", "");
+        } else if (s.paymentStatus === "partial") {
+          result.textContent = `You've paid $${s.amountPaid ?? "0"} of $${s.amountOwed ?? "0"} — $${s.balance ?? "0"} remaining`;
+        } else if (s.paymentStatus === "unpaid") {
+          result.textContent = `You owe $${s.amountOwed ?? "0"}`;
+        } else {
+          result.textContent = "No dues on file for your account";
+        }
+        signInBtn.hidden = true;
+      } catch {
+        result.textContent = "Couldn't load your status — please try again";
+        signInBtn.disabled = false;
+        signInBtn.textContent = prev;
+      }
+    });
+
+    statusSection.appendChild(signInBtn);
+    statusSection.appendChild(result);
+    root.appendChild(statusSection);
+
     this.shadow.appendChild(root);
   }
 }

@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { OrgConfig } from "../config";
+
+vi.mock("../dues-status", () => ({ getMyDuesStatus: vi.fn() }));
+
+import { getMyDuesStatus } from "../dues-status";
+
 // Importing the entry point self-registers the custom elements (side effect).
 import "../index";
 
@@ -23,11 +28,20 @@ function renderDues(config: OrgConfig): HTMLElement {
   return el;
 }
 
+// Render with camp-key set so the status-section click handler has a campKey.
+function renderDuesWithKey(campKey: string, config: OrgConfig): HTMLElement {
+  const el = document.createElement("playaos-dues") as HTMLElement & { render: (c: OrgConfig) => void };
+  el.setAttribute("camp-key", campKey);
+  el.render(config);
+  return el;
+}
+
 describe("<playaos-dues>", () => {
   // The Givebutter loader is idempotent by src; remove it between tests so each
   // mount appends a fresh script (with its own error listener).
   afterEach(() => {
     document.head.querySelector('script[src*="givebutter"]')?.remove();
+    vi.mocked(getMyDuesStatus).mockReset();
   });
 
   it("is registered as a custom element", () => {
@@ -100,5 +114,67 @@ describe("<playaos-dues>", () => {
 
     expect(first.shadowRoot?.textContent).toContain("failed to load");
     expect(second.shadowRoot?.textContent).toContain("failed to load");
+  });
+
+  describe("dues status section", () => {
+    const withWidget = baseConfig({ dues: { widgets: [{ tierKey: "default", widgetId: "abc123", label: null }] } });
+
+    it("renders a sign-in button when widgets are configured", () => {
+      const el = renderDues(withWidget);
+      const btn = el.shadowRoot?.querySelector("[data-testid='dues-status-signin']");
+      expect(btn).not.toBeNull();
+    });
+
+    it("does not render a sign-in button when dues feature is off", () => {
+      const el = renderDues(baseConfig({ features: { dues: false, directory: true, apply: true } }));
+      expect(el.shadowRoot?.querySelector("[data-testid='dues-status-signin']")).toBeNull();
+    });
+
+    it("shows Paid text and hides widget group when paymentStatus is paid", async () => {
+      vi.mocked(getMyDuesStatus).mockResolvedValueOnce({
+        paymentStatus: "paid",
+        year: 2026,
+        amountOwed: "100.00",
+        amountPaid: "100.00",
+        balance: "0.00",
+      });
+      const el = renderDuesWithKey("camp-1", withWidget);
+      const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='dues-status-signin']");
+      expect(btn).not.toBeNull();
+      btn?.click();
+      await vi.waitFor(() => {
+        expect(el.shadowRoot?.querySelector("[data-testid='dues-status-result']")?.textContent).toContain("Paid");
+      });
+      expect(el.shadowRoot?.querySelector("[data-testid='dues-widget-group']")?.hasAttribute("hidden")).toBe(true);
+    });
+
+    it("shows an amount owed for unpaid and leaves the widget visible", async () => {
+      vi.mocked(getMyDuesStatus).mockResolvedValueOnce({
+        paymentStatus: "unpaid",
+        year: 2026,
+        amountOwed: "80.00",
+        amountPaid: "0.00",
+        balance: "80.00",
+      });
+      const el = renderDuesWithKey("camp-1", withWidget);
+      el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='dues-status-signin']")?.click();
+      await vi.waitFor(() => {
+        expect(el.shadowRoot?.querySelector("[data-testid='dues-status-result']")?.textContent).toContain("80.00");
+      });
+      expect(el.shadowRoot?.querySelector("[data-testid='dues-widget-group']")?.hasAttribute("hidden")).toBe(false);
+    });
+
+    it("re-enables the button on error and does not hide the widget group", async () => {
+      vi.mocked(getMyDuesStatus).mockRejectedValueOnce(new Error("network error"));
+      const el = renderDuesWithKey("camp-1", withWidget);
+      const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='dues-status-signin']");
+      expect(btn).not.toBeNull();
+      btn?.click();
+      await vi.waitFor(() => {
+        expect(el.shadowRoot?.querySelector("[data-testid='dues-status-result']")?.textContent).toContain("Couldn't");
+      });
+      expect(btn?.disabled).toBe(false);
+      expect(el.shadowRoot?.querySelector("[data-testid='dues-widget-group']")?.hasAttribute("hidden")).toBe(false);
+    });
   });
 });
