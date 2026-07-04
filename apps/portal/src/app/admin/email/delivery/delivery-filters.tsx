@@ -12,7 +12,7 @@ import { buildDeliveryQuery } from "./delivery-filters-helpers";
  * from outside this component (status tab, pagination, browser back/forward).
  * Pushes `?from=&to=&q=` preserving the active status and resetting to page 1.
  */
-export function DeliveryFilters() {
+export function DeliveryFilters({ showSearch = true }: { showSearch?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -101,14 +101,16 @@ export function DeliveryFilters() {
           className="input input-bordered input-sm"
         />
       </label>
-      <input
-        type="search"
-        value={search}
-        onChange={(e) => onSearchChange(e.target.value)}
-        placeholder="Search recipient…"
-        aria-label="Search by recipient"
-        className="input input-bordered input-sm w-full max-w-xs"
-      />
+      {showSearch && (
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder="Search recipient…"
+          aria-label="Search by recipient"
+          className="input input-bordered input-sm w-full max-w-xs"
+        />
+      )}
     </div>
   );
 }
