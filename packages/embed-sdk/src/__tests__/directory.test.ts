@@ -1,0 +1,29 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../auth", () => ({ ensureFreshToken: vi.fn().mockResolvedValue("tok-1") }));
+
+import { ensureFreshToken } from "../auth";
+import { EmbedDirectoryError, getDirectory } from "../directory";
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("getDirectory", () => {
+  it("fetches with token + camp key and returns the list", async () => {
+    const rows = [
+      { displayName: "Ada X.", photoUrl: null, homeCity: "SF", role: "member", adminTitle: null, is747: false },
+    ];
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(rows), { status: 200 }));
+    const res = await getDirectory("camp-1");
+    expect(ensureFreshToken).toHaveBeenCalledWith("camp-1");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("https://api.playaos.app/api/embed/v1/directory");
+    expect((init as RequestInit).headers).toMatchObject({ Authorization: "Bearer tok-1", "X-Camp-Key": "camp-1" });
+    expect(res).toEqual(rows);
+  });
+  it("throws EmbedDirectoryError on non-ok", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 401 }));
+    await expect(getDirectory("camp-1")).rejects.toBeInstanceOf(EmbedDirectoryError);
+  });
+});
