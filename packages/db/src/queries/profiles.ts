@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 
 import { db, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
@@ -94,6 +94,55 @@ export async function listProfiles(orgId: string, filters: ProfileFilters = {}) 
  * resource to render a compact summary without pulling full profile rows
  * (PII like email, phone, etc.). The aggregation runs in Postgres.
  */
+/** Directory display name — exact parity with the portal's getDirectoryDisplayName
+ *  (member/directory/page.tsx). "First L." default; playa_name / both variants. */
+export function directoryDisplayName(name: string | null, playaName: string | null, preference: string | null): string {
+  const parts = (name || "").trim().split(/\s+/);
+  const shortName = parts.length <= 1 ? parts[0] || "Unknown" : `${parts[0]} ${parts[parts.length - 1][0]}.`;
+  switch (preference) {
+    case "playa_name":
+      return playaName?.trim() || shortName;
+    case "both":
+      return playaName?.trim() ? `${shortName} "${playaName.trim()}"` : shortName;
+    default:
+      return shortName;
+  }
+}
+
+export interface DirectoryProfileRow {
+  id: string;
+  name: string | null;
+  playaName: string | null;
+  directoryNameDisplay: string | null;
+  profilePhotoPath: string | null;
+  homeCity: string | null;
+  role: string | null;
+  adminTitle: string | null;
+  is747: boolean;
+}
+
+const DIRECTORY_ROLES = ["member", "admin", "super_admin"];
+
+/** Safe-projection directory list for an org. Selects ONLY display-safe columns (no PII).
+ *  Excludes test accounts; restricts to directory roles; name-ordered. */
+export async function listDirectoryProfiles(orgId: string): Promise<DirectoryProfileRow[]> {
+  return db
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      playaName: profiles.playaName,
+      directoryNameDisplay: profiles.directoryNameDisplay,
+      profilePhotoPath: profiles.profilePhotoPath,
+      homeCity: profiles.homeCity,
+      role: profiles.role,
+      adminTitle: profiles.adminTitle,
+      is747: sql<boolean>`coalesce((${profiles.customFields} ->> 'is747Alumni')::boolean, false)`,
+    })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), inArray(profiles.role, DIRECTORY_ROLES), eq(profiles.isTestAccount, false)))
+    .orderBy(asc(profiles.name));
+}
+
 export async function countProfilesByRoleAndStatus(
   orgId: string,
 ): Promise<Array<{ role: string | null; status: string | null; count: number }>> {

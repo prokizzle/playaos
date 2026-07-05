@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockFindFirst = vi.fn();
 const mockFindMany = vi.fn();
 const mockGroupBy = vi.fn();
-const mockWhere = vi.fn(() => ({ groupBy: () => mockGroupBy() }));
-const mockFrom = vi.fn(() => ({ where: () => mockWhere() }));
-const mockSelect = vi.fn(() => ({ from: () => mockFrom() }));
+const mockOrderBy = vi.fn();
+const mockWhere = vi.fn(() => ({ groupBy: () => mockGroupBy(), orderBy: (...a: unknown[]) => mockOrderBy(...a) }));
+const mockFrom = vi.fn(() => ({ where: (...a: unknown[]) => mockWhere(...a) }));
+const mockSelect = vi.fn(() => ({ from: (...a: unknown[]) => mockFrom(...a) }));
 
 vi.mock("../client", () => ({
   db: {
@@ -21,9 +22,11 @@ vi.mock("../client", () => ({
 
 import {
   countProfilesByRoleAndStatus,
+  directoryDisplayName,
   getProfileByEmail,
   getProfileById,
   getProfileIdBySupabaseUser,
+  listDirectoryProfiles,
   listProfiles,
 } from "./profiles";
 
@@ -35,7 +38,14 @@ describe("profile queries", () => {
     mockFrom.mockReset();
     mockWhere.mockReset();
     mockGroupBy.mockReset();
+    mockOrderBy.mockReset();
     mockGroupBy.mockResolvedValue([{ role: "member", status: "active", count: 3 }]);
+    mockWhere.mockReturnValue({
+      groupBy: (...a: unknown[]) => mockGroupBy(...a),
+      orderBy: (...a: unknown[]) => mockOrderBy(...a),
+    });
+    mockFrom.mockReturnValue({ where: (...a: unknown[]) => mockWhere(...a) });
+    mockSelect.mockReturnValue({ from: (...a: unknown[]) => mockFrom(...a) });
   });
 
   it("getProfileById queries by id and org", async () => {
@@ -80,5 +90,45 @@ describe("profile queries", () => {
     const rows = await countProfilesByRoleAndStatus("org-1");
     expect(rows).toEqual([{ role: "member", status: "active", count: 3 }]);
     expect(mockSelect).toHaveBeenCalled();
+  });
+});
+
+describe("directoryDisplayName", () => {
+  it("shortens to First L. by default", () => {
+    expect(directoryDisplayName("Ada Lovelace", null, "name")).toBe("Ada L.");
+    expect(directoryDisplayName("Ada Lovelace", "Sparkle", null)).toBe("Ada L.");
+  });
+  it("single word or empty", () => {
+    expect(directoryDisplayName("Ada", null, "name")).toBe("Ada");
+    expect(directoryDisplayName("", null, "name")).toBe("Unknown");
+  });
+  it("playa_name prefers playaName, falls back to short", () => {
+    expect(directoryDisplayName("Ada Lovelace", "Sparkle", "playa_name")).toBe("Sparkle");
+    expect(directoryDisplayName("Ada Lovelace", null, "playa_name")).toBe("Ada L.");
+  });
+  it("both combines", () => {
+    expect(directoryDisplayName("Ada Lovelace", "Sparkle", "both")).toBe('Ada L. "Sparkle"');
+    expect(directoryDisplayName("Ada Lovelace", null, "both")).toBe("Ada L.");
+  });
+});
+
+describe("listDirectoryProfiles", () => {
+  it("returns the org's safe rows", async () => {
+    const row = {
+      id: "p1",
+      name: "Ada Lovelace",
+      playaName: null,
+      directoryNameDisplay: "name",
+      profilePhotoPath: null,
+      homeCity: "SF",
+      role: "member",
+      adminTitle: null,
+      is747: false,
+    };
+    mockOrderBy.mockResolvedValue([row]);
+    const rows = await listDirectoryProfiles("org-1");
+    expect(rows).toEqual([row]);
+    expect(mockWhere).toHaveBeenCalled();
+    expect(mockOrderBy).toHaveBeenCalled();
   });
 });
