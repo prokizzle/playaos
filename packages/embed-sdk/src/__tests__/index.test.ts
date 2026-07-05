@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OrgConfig } from "../config";
 
 vi.mock("../dues-status", () => ({ getMyDuesStatus: vi.fn() }));
+vi.mock("../directory", () => ({ getDirectory: vi.fn() }));
 
+import { getDirectory } from "../directory";
 import { getMyDuesStatus } from "../dues-status";
 
 // Importing the entry point self-registers the custom elements (side effect).
@@ -176,5 +178,96 @@ describe("<playaos-dues>", () => {
       expect(btn?.disabled).toBe(false);
       expect(el.shadowRoot?.querySelector("[data-testid='dues-widget-group']")?.hasAttribute("hidden")).toBe(false);
     });
+  });
+});
+
+// Render <playaos-directory> with camp-key set so the click handler has a campKey.
+function renderDirectoryWithKey(campKey: string, config: OrgConfig): HTMLElement {
+  const el = document.createElement("playaos-directory") as HTMLElement & { render: (c: OrgConfig) => void };
+  el.setAttribute("camp-key", campKey);
+  el.render(config);
+  return el;
+}
+
+const configWithDirectory = baseConfig();
+const configDirectoryOff = baseConfig({ features: { dues: true, directory: false, apply: true } });
+
+describe("<playaos-directory>", () => {
+  afterEach(() => {
+    vi.mocked(getDirectory).mockReset();
+  });
+
+  it("is registered as a custom element", () => {
+    expect(customElements.get("playaos-directory")).toBeDefined();
+  });
+
+  it("shows a sign-in button when directory feature is on", () => {
+    const el = renderDirectoryWithKey("camp-1", configWithDirectory);
+    const btn = el.shadowRoot?.querySelector("[data-testid='directory-signin']");
+    expect(btn).not.toBeNull();
+    expect(btn?.textContent).toBe("Sign in to view the directory");
+  });
+
+  it("shows the disabled message and no sign-in button when features.directory is off", () => {
+    const el = renderDirectoryWithKey("camp-1", configDirectoryOff);
+    expect(el.shadowRoot?.textContent).toContain("Feature is disabled");
+    expect(el.shadowRoot?.querySelector("[data-testid='directory-signin']")).toBeNull();
+  });
+
+  it("renders N member cards after clicking the sign-in button", async () => {
+    vi.mocked(getDirectory).mockResolvedValueOnce([
+      { displayName: "Ada X.", photoUrl: null, homeCity: "SF", role: "member", adminTitle: null, is747: true },
+      {
+        displayName: "Bo Y.",
+        photoUrl: "https://cdn/b.jpg",
+        homeCity: null,
+        role: "admin",
+        adminTitle: "Lead",
+        is747: false,
+      },
+    ]);
+    const el = renderDirectoryWithKey("camp-1", configWithDirectory);
+    const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']");
+    expect(btn).not.toBeNull();
+    btn?.click();
+    await vi.waitFor(() => {
+      expect(el.shadowRoot?.querySelectorAll("[data-testid='directory-card']").length).toBe(2);
+    });
+    const list = el.shadowRoot?.querySelector("[data-testid='directory-list']");
+    expect(list?.textContent).toContain("Ada X.");
+    expect(list?.textContent).toContain("Bo Y.");
+    const cards = el.shadowRoot?.querySelectorAll("[data-testid='directory-card']");
+    // Ada (no photo) → initials placeholder, no <img>
+    expect(cards?.[0].querySelector("img")).toBeNull();
+    // Bo (photo) → <img> with the src
+    expect(cards?.[1].querySelector("img")?.getAttribute("src")).toBe("https://cdn/b.jpg");
+    // 747 badge rendered for first card only
+    expect(cards?.[0].textContent).toContain("747");
+    expect(cards?.[1].textContent).not.toContain("747");
+  });
+
+  it("shows 'No members to show.' when the list is empty", async () => {
+    vi.mocked(getDirectory).mockResolvedValueOnce([]);
+    const el = renderDirectoryWithKey("camp-1", configWithDirectory);
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.click();
+    await vi.waitFor(() => {
+      expect(el.shadowRoot?.querySelector("[data-testid='directory-list']")?.textContent).toContain(
+        "No members to show.",
+      );
+    });
+    // sign-in button should be hidden
+    expect(el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.hidden).toBe(true);
+  });
+
+  it("re-enables the button and shows an error message on failure", async () => {
+    vi.mocked(getDirectory).mockRejectedValueOnce(new Error("network error"));
+    const el = renderDirectoryWithKey("camp-1", configWithDirectory);
+    const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']");
+    expect(btn).not.toBeNull();
+    btn?.click();
+    await vi.waitFor(() => {
+      expect(el.shadowRoot?.querySelector("[data-testid='directory-list']")?.textContent).toContain("Couldn't");
+    });
+    expect(btn?.disabled).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import type { DuesWidget, OrgConfig } from "./config";
+import { getDirectory } from "./directory";
 import { getMyDuesStatus } from "./dues-status";
 import { PlayaosElement } from "./playaos-element";
 
@@ -215,8 +216,74 @@ class PlayaosDuesElement extends PlayaosElement {
 class PlayaosDirectoryElement extends PlayaosElement {
   render(config: OrgConfig): void {
     const root = _widgetContainer("directory", config.theme.fontFamily);
-    root.appendChild(_orgNameP("Directory widget for", config.org.name));
-    if (!config.features.directory) root.appendChild(_disabledP());
+
+    if (!config.features.directory) {
+      root.appendChild(_disabledP());
+      this.shadow.appendChild(root);
+      return;
+    }
+
+    const list = document.createElement("div");
+    list.setAttribute("data-testid", "directory-list");
+    list.setAttribute("aria-live", "polite");
+
+    const signInBtn = document.createElement("button");
+    signInBtn.type = "button";
+    signInBtn.setAttribute("data-testid", "directory-signin");
+    signInBtn.textContent = "Sign in to view the directory";
+
+    const campKey = this.getAttribute("camp-key") ?? "";
+
+    signInBtn.addEventListener("click", async () => {
+      if (!campKey) {
+        list.textContent = "Couldn't load the directory — please try again";
+        return;
+      }
+      signInBtn.disabled = true;
+      const prev = signInBtn.textContent;
+      signInBtn.textContent = "Loading…";
+      try {
+        const members = await getDirectory(campKey);
+        signInBtn.hidden = true;
+        list.textContent = "";
+        if (members.length === 0) {
+          list.textContent = "No members to show.";
+          return;
+        }
+        for (const m of members) {
+          const card = document.createElement("div");
+          card.setAttribute("data-testid", "directory-card");
+          if (m.photoUrl) {
+            const avatar = document.createElement("img");
+            avatar.src = m.photoUrl;
+            avatar.alt = "";
+            card.appendChild(avatar);
+          } else {
+            const avatar = document.createElement("div");
+            avatar.setAttribute("aria-hidden", "true");
+            avatar.textContent = (m.displayName.trim()[0] ?? "?").toUpperCase();
+            card.appendChild(avatar);
+          }
+          const name = document.createElement("div");
+          name.textContent = m.displayName;
+          const meta = document.createElement("div");
+          meta.textContent = [m.adminTitle ?? m.role, m.homeCity].filter(Boolean).join(" · ");
+          card.append(name, meta);
+          if (m.is747) {
+            const badge = document.createElement("span");
+            badge.textContent = "747";
+            card.appendChild(badge);
+          }
+          list.appendChild(card);
+        }
+      } catch {
+        signInBtn.disabled = false;
+        signInBtn.textContent = prev;
+        list.textContent = "Couldn't load the directory — please try again";
+      }
+    });
+
+    root.append(signInBtn, list);
     this.shadow.appendChild(root);
   }
 }
