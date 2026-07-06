@@ -201,6 +201,18 @@ describe("public marketplace endpoint", () => {
     );
   });
 
+  it("POST /listings rejects a reply email that does not match the signed-in account", async () => {
+    authed();
+    const res = await post("/listings", {
+      category: "for_sale",
+      title: "Bike",
+      body: "Nice bike",
+      replyEmail: "victim@example.com",
+    });
+    expect(res.status).toBe(400);
+    expect(vi.mocked(createListing)).not.toHaveBeenCalled();
+  });
+
   it("POST /listings 401 without auth", async () => {
     unauthed();
     const res = await post("/listings", { category: "for_sale", title: "x", body: "y", replyEmail: "a@b.com" });
