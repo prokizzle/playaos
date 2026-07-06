@@ -72,6 +72,10 @@ const attachImageSchema = z.object({
 
 const replySchema = z.object({ message: z.string().max(2000).optional() });
 
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 function escapeHtml(s: string): string {
   return s.replace(
     /[&<>"']/g,
@@ -198,7 +202,14 @@ publicMarketplace.post("/listings", async (c) => {
     return c.json({ error: "Invalid listing", issues: parsed.error.issues }, 400);
   }
 
-  const { id } = await createListing({ supabaseUserId: auth.account.supabaseUserId }, parsed.data);
+  if (!auth.account.email || normalizeEmail(parsed.data.replyEmail) !== normalizeEmail(auth.account.email)) {
+    return c.json({ error: "Reply email must match the signed-in account email" }, 400);
+  }
+
+  const { id } = await createListing(
+    { supabaseUserId: auth.account.supabaseUserId },
+    { ...parsed.data, replyEmail: auth.account.email.trim() },
+  );
   return c.json({ id }, 201);
 });
 
