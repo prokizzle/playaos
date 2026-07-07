@@ -214,7 +214,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@getbrevo/brevo": "^5.0.4",
+    "@getbrevo/brevo": "^6.0.2",
     "@playa-os/auth": "workspace:*",
     "@playa-os/casl": "workspace:*",
     "@playa-os/db": "workspace:*",
