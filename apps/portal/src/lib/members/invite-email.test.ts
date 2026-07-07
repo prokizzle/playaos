@@ -78,7 +78,7 @@ describe("enqueueInviteEmail", () => {
       from: "noreply@playaos.app",
       subject: "Welcome to PlayaOS!",
       type: "email",
-      emailType: "bulk_import_welcome",
+      emailType: "member_invite",
       memberId: "p1",
       orgId: "org-1",
       retryCount: 0,
@@ -103,6 +103,21 @@ describe("enqueueInviteEmail", () => {
     });
 
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it("uses the caller-supplied emailType when provided", async () => {
+    const { db, execute } = createDb();
+
+    await enqueueInviteEmail(db, {
+      orgId: "org-1",
+      profileId: "p1",
+      email: "a@example.com",
+      name: null,
+      origin: ORIGIN,
+      emailType: "application_approved",
+    });
+
+    expect(enqueuedPayload(execute)).toMatchObject({ emailType: "application_approved" });
   });
 
   it("falls back to a plain sign-in link when magic-link generation fails", async () => {
