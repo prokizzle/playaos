@@ -62,7 +62,7 @@
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@getbrevo/brevo": "^5.0.4",
+    "@getbrevo/brevo": "^6.0.2",
     "@heroicons/react": "^2.2.0",
     "@pipedream/sdk": "~3.1.1",
     "@playa-os/db": "workspace:*",
