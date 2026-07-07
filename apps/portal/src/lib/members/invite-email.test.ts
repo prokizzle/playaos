@@ -39,6 +39,11 @@ function enqueuedPayload(execute: ReturnType<typeof vi.fn>): {
   from: string;
   subject: string;
   html: string;
+  type: string;
+  emailType: string;
+  memberId: string;
+  orgId: string;
+  retryCount: number;
 } {
   const sqlArg = execute.mock.calls[0]?.[0] as { values: string[] };
   return JSON.parse(sqlArg.values[0]);
@@ -72,6 +77,11 @@ describe("enqueueInviteEmail", () => {
       to: "ann@example.com",
       from: "noreply@playaos.app",
       subject: "Welcome to PlayaOS!",
+      type: "email",
+      emailType: "bulk_import_welcome",
+      memberId: "p1",
+      orgId: "org-1",
+      retryCount: 0,
     });
     // The link is HTML-escaped everywhere it appears (href + the visible plain-text URL).
     expect(payload.html).toContain("https://app.playaos.app/auth?token=a&amp;b=2");

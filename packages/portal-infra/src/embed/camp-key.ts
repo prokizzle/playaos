@@ -1,12 +1,12 @@
 import { db } from "@playa-os/db/client";
-import { apiKeys } from "@playa-os/db/schema";
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { campKeys } from "@playa-os/db/schema";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { createHash } from "node:crypto";
 
 /**
  * Hash a raw camp key (pk_live_*) with SHA-256.
- * The api_keys table stores only the hash; the raw key never persists.
+ * Kept for legacy api_keys callers; embed camp keys are stored in camp_keys.
  */
 export function hashCampKey(rawKey: string): string {
   return createHash("sha256").update(rawKey).digest("hex");
@@ -68,14 +68,9 @@ export async function resolveCampKey(rawKey: string | null | undefined): Promise
     return cached.orgId;
   }
 
-  const hash = hashCampKey(rawKey);
-  const row = await db.query.apiKeys.findFirst({
+  const row = await db.query.campKeys.findFirst({
     columns: { orgId: true },
-    where: and(
-      eq(apiKeys.keyHash, hash),
-      isNull(apiKeys.revokedAt),
-      or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, new Date().toISOString())),
-    ),
+    where: and(eq(campKeys.key, rawKey), isNull(campKeys.revokedAt)),
   });
 
   const orgId = row?.orgId ?? null;
