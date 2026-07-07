@@ -54,7 +54,7 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.4",
-    "@ai-sdk/react": "^3.0.210",
+    "@ai-sdk/react": "^4.0.10",
     "@aws-sdk/client-bedrock-runtime": "^3.1075.0",
     "@casl/ability": "^7.0.0",
     "@cyntler/react-doc-viewer": "1.17.1",
@@ -92,7 +92,7 @@
     "@tiptap/starter-kit": "^3.27.1",
     "@userback/widget": "^0.3.12",
     "@vercel/toolbar": "^0.2.6",
-    "ai": "^6.0.208",
+    "ai": "^7.0.9",
     "axios": "^1.18.1",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
