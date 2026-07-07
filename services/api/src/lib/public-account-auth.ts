@@ -31,9 +31,7 @@ export async function getPublicAccount(authorizationHeader: string | null | unde
     if (!verified) {
       return { account: null, error: "Invalid or revoked API key", status: 401 };
     }
-    // Email isn't carried by the key; writes that need it read the form's
-    // reply email, not the account's.
-    return { account: { supabaseUserId: verified.supabaseUserId, email: null }, error: null };
+    return { account: { supabaseUserId: verified.supabaseUserId, email: verified.email }, error: null };
   }
 
   // Supabase JWT path (the web session).

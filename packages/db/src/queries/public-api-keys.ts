@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 
 import { db } from "../client";
-import { publicApiKeys } from "../schema/schema";
+import { globalAccounts, publicApiKeys } from "../schema/schema";
 import { createHash, randomBytes } from "node:crypto";
 
 export interface PublicApiKey {
@@ -68,6 +68,7 @@ export async function createPublicApiKey(
 export interface VerifiedPublicApiKey {
   supabaseUserId: string;
   keyId: string;
+  email: string | null;
 }
 
 /**
@@ -80,8 +81,9 @@ export async function verifyPublicApiKey(rawKey: string): Promise<VerifiedPublic
   if (!rawKey.startsWith(PREFIX)) return null;
   const hashed = hashKey(rawKey);
   const [row] = await db
-    .select({ id: publicApiKeys.id, supabaseUserId: publicApiKeys.supabaseUserId })
+    .select({ id: publicApiKeys.id, supabaseUserId: publicApiKeys.supabaseUserId, email: globalAccounts.email })
     .from(publicApiKeys)
+    .innerJoin(globalAccounts, eq(publicApiKeys.supabaseUserId, globalAccounts.id))
     .where(and(eq(publicApiKeys.keyHash, hashed), isNull(publicApiKeys.revokedAt)))
     .limit(1);
   if (!row) return null;
@@ -92,7 +94,7 @@ export async function verifyPublicApiKey(rawKey: string): Promise<VerifiedPublic
     .set({ lastUsedAt: new Date().toISOString() })
     .where(eq(publicApiKeys.id, row.id))
     .catch(() => undefined);
-  return { supabaseUserId: row.supabaseUserId, keyId: row.id };
+  return { supabaseUserId: row.supabaseUserId, keyId: row.id, email: row.email };
 }
 
 /** Revoke an API key by ID (owner-scoped). */

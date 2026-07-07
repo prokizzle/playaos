@@ -37,7 +37,7 @@ async function verifyPkUserToken(_req: Request, bearerToken?: string): Promise<A
     token: bearerToken,
     clientId: verified.keyId,
     scopes: ["public:write"],
-    extra: { supabaseUserId: verified.supabaseUserId },
+    extra: { supabaseUserId: verified.supabaseUserId, email: verified.email },
   };
 }
 
