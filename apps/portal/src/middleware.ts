@@ -22,7 +22,7 @@ import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
  */
 
 // Platform-console paths that must not be served on an org portal host.
-const PUBLIC_ROUTES = ["/login", "/login/sso-callback", "/apply", "/api/health", "/api/status"];
+const PUBLIC_ROUTES = ["/login", "/login/sso-callback", "/apply", "/api/health", "/api/status", "/api/webhooks"];
 const PLATFORM_ROUTES = ["/dashboard", "/billing", "/orgs", "/settings", "/team"];
 
 function isRoute(pathname: string, route: string): boolean {
