@@ -10,6 +10,8 @@ const mockProcessGivebutterPayment = vi.hoisted(() => vi.fn());
 const mockEnqueue = vi.hoisted(() => vi.fn());
 const mockEnqueueInviteEmail = vi.hoisted(() => vi.fn());
 const mockCreateMemberForOrg = vi.hoisted(() => vi.fn());
+const mockGetSupabaseUserIdByEmail = vi.hoisted(() => vi.fn());
+const mockProvisionMembership = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -37,6 +39,14 @@ vi.mock("@playa-os/portal-data/givebutter/processors/process-ticket", () => ({
 
 vi.mock("@playa-os/portal-data/members/admin", () => ({
   createMemberForOrg: (...args: unknown[]) => mockCreateMemberForOrg(...args),
+}));
+
+vi.mock("@playa-os/db/queries", () => ({
+  getSupabaseUserIdByEmail: (...args: unknown[]) => mockGetSupabaseUserIdByEmail(...args),
+}));
+
+vi.mock("@playa-os/portal-data/members/provision", () => ({
+  provisionMembership: (...args: unknown[]) => mockProvisionMembership(...args),
 }));
 
 vi.mock("@/lib/members/invite-email", () => ({
@@ -112,6 +122,8 @@ describe("POST /api/webhooks/givebutter", () => {
     mockEnqueue.mockResolvedValue({ msgId: 1 });
     mockEnqueueInviteEmail.mockResolvedValue(undefined);
     mockCreateMemberForOrg.mockResolvedValue({ ok: true, value: { profileId: "new-profile-1" } });
+    mockGetSupabaseUserIdByEmail.mockResolvedValue(null);
+    mockProvisionMembership.mockResolvedValue({ profileId: "linked-profile-1" });
   });
 
   it("verifies against the per-org webhook secret and accepts a valid signature", async () => {
@@ -177,14 +189,60 @@ describe("POST /api/webhooks/givebutter", () => {
     });
   });
 
-  it("acks (200) without inviting or re-processing when member auto-create fails (e.g. conflict)", async () => {
+  it("links an existing Supabase user, re-processes, and invites when auto-create conflicts (PLA-826)", async () => {
+    mockProcessGivebutterTicket
+      .mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" })
+      .mockResolvedValueOnce({ success: true, userId: "linked-profile-1", category: "base_dues" });
+    mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "conflict", error: "already exists" });
+    mockGetSupabaseUserIdByEmail.mockResolvedValueOnce("sb-existing-1");
+    mockProvisionMembership.mockResolvedValueOnce({ profileId: "linked-profile-1" });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+    expect(mockGetSupabaseUserIdByEmail).toHaveBeenCalledWith(expect.anything(), "attendee@example.com");
+    expect(mockProvisionMembership).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        supabaseUserId: "sb-existing-1",
+        orgId: "org-1",
+        email: "attendee@example.com",
+        status: "invite_sent",
+      }),
+    );
+    expect(mockProcessGivebutterTicket).toHaveBeenCalledTimes(2);
+    expect(mockEnqueueInviteEmail).toHaveBeenCalledWith(expect.anything(), {
+      orgId: "org-1",
+      profileId: "linked-profile-1",
+      email: "attendee@example.com",
+      name: null,
+      origin: "https://camp.playaos.app",
+    });
+  });
+
+  it("returns 500 when linking an existing auth user fails so Givebutter retries", async () => {
     mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" });
     mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "conflict", error: "already exists" });
+    mockGetSupabaseUserIdByEmail.mockResolvedValueOnce("sb-existing-1");
+    mockProvisionMembership.mockRejectedValueOnce(new Error("connection reset"));
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(500);
+    expect(mockProcessGivebutterTicket).toHaveBeenCalledTimes(1);
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("acks without inviting when conflict and no auth user exists for the email", async () => {
+    mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" });
+    mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "conflict", error: "already exists" });
+    mockGetSupabaseUserIdByEmail.mockResolvedValueOnce(null);
 
     const res = await POST(makeRequest(ticketBody));
 
     expect(res.status).toBe(200);
     expect(mockProcessGivebutterTicket).toHaveBeenCalledTimes(1);
+    expect(mockProvisionMembership).not.toHaveBeenCalled();
     expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
   });
 

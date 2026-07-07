@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { getSupabaseUserIdByEmail } from "@playa-os/db/queries";
 import { givebutterIntegrations, organizations } from "@playa-os/db/schema";
 import {
   type GivebutterPaymentPayload,
@@ -17,6 +18,7 @@ import {
   processGivebutterTicket,
 } from "@playa-os/portal-data/givebutter/processors/process-ticket";
 import { createMemberForOrg } from "@playa-os/portal-data/members/admin";
+import { provisionMembership } from "@playa-os/portal-data/members/provision";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { verifyGivebutterSignature } from "@playa-os/portal-infra/webhooks/givebutter";
 import type { GivebutterRefundPayload } from "@playa-os/queue";
@@ -140,16 +142,16 @@ export async function POST(request: NextRequest) {
         status: "invite_sent",
       });
 
-      if (created.ok) {
-        // The member (profile + Supabase auth user) now exists, so they can sign in — send the
-        // welcome/invite. The invite is about account access, not this ticket's dues line, so it
-        // is intentionally sent on member creation and NOT gated on the dues re-process below:
-        // best-effort (logged, never 500'd), and a retry won't re-enter this branch (the member
-        // already exists), so exactly one invite goes out. Then record the dues line.
+      const sendInviteAndReprocess = async (profileId: string) => {
+        // The member profile now exists in this org — send the welcome/invite. The invite is about
+        // account access, not this ticket's dues line, so it is intentionally sent on member
+        // creation and NOT gated on the dues re-process below: best-effort (logged, never 500'd),
+        // and a retry won't re-enter this branch (the member already exists), so exactly one invite
+        // goes out. Then record the dues line.
         try {
           await enqueueInviteEmail(dbAdmin, {
             orgId,
-            profileId: created.value.profileId,
+            profileId,
             email: event.data.email,
             name: null,
             // `subdomain` is the org's slug (the org was resolved by `slug === subdomain`);
@@ -162,18 +164,52 @@ export async function POST(request: NextRequest) {
             extra: {
               host,
               orgId,
-              profileId: created.value.profileId,
+              profileId,
               error: inviteError instanceof Error ? inviteError.message : "unknown",
             },
           });
         }
-        result = await processGivebutterTicket({ db: dbAdmin }, event, orgId);
+        return processGivebutterTicket({ db: dbAdmin }, event, orgId);
+      };
+
+      if (created.ok) {
+        result = await sendInviteAndReprocess(created.value.profileId);
+      } else if (created.code === "conflict") {
+        // PLA-826: the email already has a Supabase auth user (multi-camp buyer with no profile in
+        // this org). Link the existing auth user instead of creating a duplicate.
+        const supabaseUserId = await getSupabaseUserIdByEmail(dbAdmin, event.data.email);
+        if (supabaseUserId) {
+          try {
+            const { profileId } = await provisionMembership(dbAdmin, {
+              supabaseUserId,
+              email: event.data.email,
+              firstName: "",
+              lastName: "",
+              role: "member",
+              status: "invite_sent",
+              orgId,
+            });
+            result = await sendInviteAndReprocess(profileId);
+          } catch (provisionError) {
+            logWarning("Givebutter conflict: found auth user but linking the profile failed", {
+              action: "webhook:givebutter",
+              extra: {
+                host,
+                orgId,
+                supabaseUserId,
+                error: provisionError instanceof Error ? provisionError.message : "unknown",
+              },
+            });
+            // Transient DB failures during linking must retry — don't ack as attendee-not-found.
+            result = { success: false, error: "Failed to link Givebutter attendee to org" };
+          }
+        } else {
+          logWarning("Givebutter ticket attendee unknown and auth user lookup by email failed", {
+            action: "webhook:givebutter",
+            extra: { host, orgId, email: event.data.email },
+          });
+        }
       } else {
-        // Could not create the member. In practice this is a `conflict`: the email already has a
-        // Supabase auth user (an existing PlayaOS user with no profile in THIS org yet — the
-        // multi-camp case tracked in PLA-826). "invite_sent" never counts against the member cap,
-        // so a plan limit can't occur here. Ack so Givebutter doesn't retry a case that won't
-        // self-resolve; the warning is logged for follow-up.
         logWarning("Givebutter ticket attendee unknown and member auto-create did not succeed", {
           action: "webhook:givebutter",
           extra: { host, orgId, code: created.code, error: created.error },
