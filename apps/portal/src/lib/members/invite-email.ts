@@ -23,6 +23,12 @@ export interface EnqueueInviteEmailParams {
   origin: string;
   /** Defaults to true. Pass false on resend so the original invite timestamp is preserved. */
   updateInvitedAt?: boolean;
+  /**
+   * Categorizes the email in the delivery dashboard. Defaults to
+   * `"member_invite"` for single-member admin and webhook invites; pass
+   * `"bulk_import_welcome"` explicitly for bulk-import flows.
+   */
+  emailType?: string;
 }
 
 /**
@@ -67,7 +73,7 @@ export async function enqueueInviteEmail(
         to: email,
         from: "noreply@playaos.app",
         subject: "Welcome to PlayaOS!",
-        emailType: "bulk_import_welcome",
+        emailType: params.emailType ?? "member_invite",
         memberId: profileId,
         orgId,
         retryCount: 0,
