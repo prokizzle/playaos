@@ -85,6 +85,15 @@ describe("portal middleware", () => {
     expect(mockGetSession).not.toHaveBeenCalled();
   });
 
+  it("passes Stripe webhooks without checking Supabase auth", async () => {
+    const req = makeRequest("/api/webhooks/stripe", "my-camp.playaos.app");
+    const res = await middleware(req);
+
+    expect(mockGetSession).not.toHaveBeenCalled();
+    expect(res.status).not.toBe(307);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
   it("redirects protected routes without a Supabase session", async () => {
     const req = makeRequest("/admin/dashboard");
     const res = await middleware(req);

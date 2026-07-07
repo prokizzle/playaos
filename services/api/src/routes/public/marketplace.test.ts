@@ -248,12 +248,14 @@ describe("public marketplace endpoint", () => {
     authed();
     const res = await post(`/listings/${LISTING_ID}/flag`, { reason: "spam" });
     expect(res.status).toBe(201);
+    expect(vi.mocked(getPublicListingById)).toHaveBeenCalledWith(LISTING_ID);
     expect(vi.mocked(flagListing)).toHaveBeenCalledWith({ supabaseUserId: USER_ID }, LISTING_ID, "spam");
   });
 
-  it("POST flag 404 for a non-public listing", async () => {
+  it("POST flag 404s for non-public listings", async () => {
     authed();
     vi.mocked(getPublicListingById).mockResolvedValue(null);
+
     const res = await post(`/listings/${LISTING_ID}/flag`, { reason: "spam" });
     expect(res.status).toBe(404);
     expect(vi.mocked(flagListing)).not.toHaveBeenCalled();
@@ -284,9 +286,20 @@ describe("public marketplace endpoint", () => {
     vi.mocked(getListingOwnerId).mockResolvedValue(USER_ID);
     const res = await post(`/listings/${LISTING_ID}/image-upload-url`, {});
     expect(res.status).toBe(201);
+    expect(vi.mocked(getPublicListingById)).toHaveBeenCalledWith(LISTING_ID);
     const body = (await res.json()) as { uploadUrl: string; storagePath: string };
     expect(body.uploadUrl).toBe("https://signed.example/upload");
     expect(body.storagePath).toMatch(new RegExp(`^marketplace/${USER_ID}/${LISTING_ID}/`));
+  });
+
+  it("POST image-upload-url 404s for non-public listings before owner lookup", async () => {
+    authed();
+    vi.mocked(getPublicListingById).mockResolvedValue(null);
+
+    const res = await post(`/listings/${LISTING_ID}/image-upload-url`, {});
+
+    expect(res.status).toBe(404);
+    expect(vi.mocked(getListingOwnerId)).not.toHaveBeenCalled();
   });
 
   it("POST image-upload-url 403 when not the owner", async () => {
@@ -326,10 +339,25 @@ describe("public marketplace endpoint", () => {
       position: 1,
     });
     expect(res.status).toBe(201);
+    expect(vi.mocked(getPublicListingById)).toHaveBeenCalledWith(LISTING_ID);
     expect(vi.mocked(addListingImage)).toHaveBeenCalledWith(
       { supabaseUserId: USER_ID },
       { listingId: LISTING_ID, storagePath: `marketplace/${USER_ID}/${LISTING_ID}/abc.jpg`, position: 1 },
     );
+  });
+
+  it("POST images 404s for non-public listings before owner lookup", async () => {
+    authed();
+    vi.mocked(getPublicListingById).mockResolvedValue(null);
+
+    const res = await post(`/listings/${LISTING_ID}/images`, {
+      storagePath: `marketplace/${USER_ID}/${LISTING_ID}/abc.jpg`,
+      position: 1,
+    });
+
+    expect(res.status).toBe(404);
+    expect(vi.mocked(getListingOwnerId)).not.toHaveBeenCalled();
+    expect(vi.mocked(addListingImage)).not.toHaveBeenCalled();
   });
 
   it("POST images 403 when not the owner", async () => {
@@ -370,6 +398,7 @@ describe("public marketplace endpoint", () => {
     authed();
     const res = await post(`/listings/${LISTING_ID}/reply`, { message: "Is this available?" });
     expect(res.status).toBe(201);
+    expect(vi.mocked(getPublicListingById)).toHaveBeenCalledWith(LISTING_ID);
     expect(vi.mocked(createListingReply)).toHaveBeenCalledWith({ supabaseUserId: USER_ID }, LISTING_ID);
     expect(vi.mocked(enqueue)).toHaveBeenCalledWith(
       "email",
@@ -377,16 +406,17 @@ describe("public marketplace endpoint", () => {
     );
   });
 
-  it("POST reply 404 for a non-public listing", async () => {
+  it("POST reply 404s for non-public listings before reading the reply target", async () => {
     authed();
     vi.mocked(getPublicListingById).mockResolvedValue(null);
-    const res = await post(`/listings/${LISTING_ID}/reply`, { message: "Is this available?" });
+
+    const res = await post(`/listings/${LISTING_ID}/reply`, {});
     expect(res.status).toBe(404);
     expect(vi.mocked(getListingReplyTarget)).not.toHaveBeenCalled();
     expect(vi.mocked(createListingReply)).not.toHaveBeenCalled();
   });
 
-  it("POST reply 404 when the listing is missing", async () => {
+  it("POST reply 404 when getListingReplyTarget returns null after the public guard", async () => {
     authed();
     vi.mocked(getListingReplyTarget).mockResolvedValue(null);
     const res = await post(`/listings/${LISTING_ID}/reply`, {});

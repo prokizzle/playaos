@@ -230,8 +230,8 @@ publicMarketplace.post("/listings/:id/flag", async (c) => {
     return c.json({ error: "Invalid flag reason" }, 400);
   }
 
-  const publicListing = await getPublicListingById(listingId);
-  if (!publicListing) return c.json({ error: "Listing not found" }, 404);
+  const listing = await getPublicListingById(listingId);
+  if (!listing) return c.json({ error: "Listing not found" }, 404);
 
   await flagListing({ supabaseUserId: auth.account.supabaseUserId }, listingId, parsed.data.reason);
   return c.json({ ok: true }, 201);
@@ -246,8 +246,8 @@ publicMarketplace.post("/listings/:id/image-upload-url", async (c) => {
     return c.json({ error: "Invalid listing id" }, 400);
   }
 
-  const publicListing = await getPublicListingById(listingId);
-  if (!publicListing) return c.json({ error: "Listing not found" }, 404);
+  const listing = await getPublicListingById(listingId);
+  if (!listing) return c.json({ error: "Listing not found" }, 404);
 
   const ownerId = await getListingOwnerId(listingId);
   if (!ownerId) return c.json({ error: "Listing not found" }, 404);
@@ -274,8 +274,8 @@ publicMarketplace.post("/listings/:id/images", async (c) => {
     return c.json({ error: "Invalid image", issues: parsed.error.issues }, 400);
   }
 
-  const publicListing = await getPublicListingById(listingId);
-  if (!publicListing) return c.json({ error: "Listing not found" }, 404);
+  const listing = await getPublicListingById(listingId);
+  if (!listing) return c.json({ error: "Listing not found" }, 404);
 
   // Verify ownership up front so a non-owner gets a clean 403 rather than an RLS
   // insert failure surfacing as a 500.
@@ -310,8 +310,8 @@ publicMarketplace.post("/listings/:id/reply", async (c) => {
     return c.json({ error: "Invalid reply" }, 400);
   }
 
-  const publicListing = await getPublicListingById(listingId);
-  if (!publicListing) return c.json({ error: "Listing not found" }, 404);
+  const listing = await getPublicListingById(listingId);
+  if (!listing) return c.json({ error: "Listing not found" }, 404);
 
   const target = await getListingReplyTarget(listingId);
   if (!target) return c.json({ error: "Listing not found" }, 404);
