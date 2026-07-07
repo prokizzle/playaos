@@ -233,6 +233,14 @@ describe("public marketplace endpoint", () => {
     expect(vi.mocked(flagListing)).toHaveBeenCalledWith({ supabaseUserId: USER_ID }, LISTING_ID, "spam");
   });
 
+  it("POST flag 404 for a non-public listing", async () => {
+    authed();
+    vi.mocked(getPublicListingById).mockResolvedValue(null);
+    const res = await post(`/listings/${LISTING_ID}/flag`, { reason: "spam" });
+    expect(res.status).toBe(404);
+    expect(vi.mocked(flagListing)).not.toHaveBeenCalled();
+  });
+
   it("POST flag 400 on invalid reason", async () => {
     authed();
     const res = await post(`/listings/${LISTING_ID}/flag`, { reason: "bogus" });
@@ -277,6 +285,14 @@ describe("public marketplace endpoint", () => {
     expect(res.status).toBe(404);
   });
 
+  it("POST image-upload-url 404 for a non-public listing", async () => {
+    authed();
+    vi.mocked(getPublicListingById).mockResolvedValue(null);
+    const res = await post(`/listings/${LISTING_ID}/image-upload-url`, {});
+    expect(res.status).toBe(404);
+    expect(vi.mocked(getListingOwnerId)).not.toHaveBeenCalled();
+  });
+
   it("POST image-upload-url 400 on non-UUID listing id", async () => {
     authed();
     const res = await post("/listings/not-a-uuid/image-upload-url", {});
@@ -309,6 +325,18 @@ describe("public marketplace endpoint", () => {
     expect(vi.mocked(addListingImage)).not.toHaveBeenCalled();
   });
 
+  it("POST images 404 for a non-public listing", async () => {
+    authed();
+    vi.mocked(getPublicListingById).mockResolvedValue(null);
+    const res = await post(`/listings/${LISTING_ID}/images`, {
+      storagePath: `marketplace/${USER_ID}/${LISTING_ID}/abc.jpg`,
+      position: 1,
+    });
+    expect(res.status).toBe(404);
+    expect(vi.mocked(getListingOwnerId)).not.toHaveBeenCalled();
+    expect(vi.mocked(addListingImage)).not.toHaveBeenCalled();
+  });
+
   it("POST images 400 when the storage path is outside the caller's prefix", async () => {
     authed();
     vi.mocked(getListingOwnerId).mockResolvedValue(USER_ID);
@@ -329,6 +357,15 @@ describe("public marketplace endpoint", () => {
       "email",
       expect.objectContaining({ to: "seller@example.com", emailType: "marketplace_reply", replyTo: "a@b.com" }),
     );
+  });
+
+  it("POST reply 404 for a non-public listing", async () => {
+    authed();
+    vi.mocked(getPublicListingById).mockResolvedValue(null);
+    const res = await post(`/listings/${LISTING_ID}/reply`, { message: "Is this available?" });
+    expect(res.status).toBe(404);
+    expect(vi.mocked(getListingReplyTarget)).not.toHaveBeenCalled();
+    expect(vi.mocked(createListingReply)).not.toHaveBeenCalled();
   });
 
   it("POST reply 404 when the listing is missing", async () => {
