@@ -264,9 +264,14 @@ describe("<playaos-directory>", () => {
     const el = renderDirectoryWithKey("camp-1", configWithDirectory);
     const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']");
     expect(btn).not.toBeNull();
+    // Capture the list element before the click — the catch handler mutates it in-place
+    // via a direct closure reference. Using querySelector inside waitFor can race with
+    // shadow DOM re-renders in jsdom, producing a confusing undefined.toContain error.
+    const list = el.shadowRoot?.querySelector("[data-testid='directory-list']");
+    expect(list).not.toBeNull();
     btn?.click();
     await vi.waitFor(() => {
-      expect(el.shadowRoot?.querySelector("[data-testid='directory-list']")?.textContent).toContain("Couldn't");
+      expect(list?.textContent).toContain("Couldn't");
     });
     expect(btn?.disabled).toBe(false);
   });
