@@ -9,6 +9,9 @@ export interface ImportantDate {
   category: string | null;
 }
 
+/** De-facto camp timezone until org-wide tz is stored. */
+export const DEFAULT_CAMP_TZ = "America/Los_Angeles";
+
 export const categoryColors: Record<string, string> = {
   dues: "badge-primary",
   documents: "badge-secondary",
@@ -76,6 +79,21 @@ export function currentDateInTz(timeZone: string, now: Date = new Date()): strin
  * and formatted in UTC) — it must show the same day to every viewer regardless
  * of timezone. (Timezone matters only for "today"; see `currentDateInTz`.)
  */
+/**
+ * Summarize not-past important dates for hub tiles: count and the earliest title
+ * still active or upcoming relative to camp-tz `today`. Preserves `dates` sort order.
+ */
+export function summarizeNotPastImportantDates(
+  dates: Pick<ImportantDate, "title" | "date" | "endDate">[],
+  today: string,
+): { count: number; nextTitle: string | null } {
+  const notPast = dates.filter((d) => {
+    const end = d.endDate ?? d.date;
+    return end >= today;
+  });
+  return { count: notPast.length, nextTitle: notPast[0]?.title ?? null };
+}
+
 export function formatDateRange(date: string, endDate: string | null): string {
   const fmt = (d: string) => formatInTimeZone(new Date(`${d}T00:00:00Z`), "UTC", "EEE, MMM d");
   return endDate ? `${fmt(date)} – ${fmt(endDate)}` : fmt(date);
