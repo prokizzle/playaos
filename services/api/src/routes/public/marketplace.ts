@@ -72,8 +72,8 @@ const attachImageSchema = z.object({
 
 const replySchema = z.object({ message: z.string().max(2000).optional() });
 
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
+function emailsMatch(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
 }
 
 function escapeHtml(s: string): string {
@@ -202,13 +202,16 @@ publicMarketplace.post("/listings", async (c) => {
     return c.json({ error: "Invalid listing", issues: parsed.error.issues }, 400);
   }
 
-  if (!auth.account.email || normalizeEmail(parsed.data.replyEmail) !== normalizeEmail(auth.account.email)) {
+  if (!auth.account.email) {
+    return c.json({ error: "Account email required to create a listing" }, 400);
+  }
+  if (!emailsMatch(parsed.data.replyEmail, auth.account.email)) {
     return c.json({ error: "Reply email must match the signed-in account email" }, 400);
   }
 
   const { id } = await createListing(
     { supabaseUserId: auth.account.supabaseUserId },
-    { ...parsed.data, replyEmail: auth.account.email.trim() },
+    { ...parsed.data, replyEmail: auth.account.email },
   );
   return c.json({ id }, 201);
 });

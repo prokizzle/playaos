@@ -30,11 +30,24 @@ const LISTING_CATEGORIES = [
 
 const REQUIRES_KEY =
   "This tool acts on your account and requires a personal API key. Send it as `Authorization: Bearer pk_user_...` (create one at https://playaos.app/dashboard/developer).";
+const REQUIRES_EMAIL = "This tool requires your account to have an email address before creating a listing.";
+const REPLY_EMAIL_MISMATCH = "replyEmail must match the email address on your account.";
 
-/** The signed-in account id, if the request carried a valid pk_user_* key. */
-function resolveAccountId(extra: { authInfo?: { extra?: Record<string, unknown> } }): string | null {
+interface ResolvedAccount {
+  supabaseUserId: string;
+  email: string | null;
+}
+
+/** The signed-in account, if the request carried a valid pk_user_* key. */
+function resolveAccount(extra: { authInfo?: { extra?: Record<string, unknown> } }): ResolvedAccount | null {
   const id = extra.authInfo?.extra?.supabaseUserId;
-  return typeof id === "string" ? id : null;
+  if (typeof id !== "string") return null;
+  const email = extra.authInfo?.extra?.email;
+  return { supabaseUserId: id, email: typeof email === "string" ? email : null };
+}
+
+function emailsMatch(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
 }
 
 export function registerPublicWriteTools(server: McpServer): void {
@@ -56,16 +69,19 @@ export function registerPublicWriteTools(server: McpServer): void {
       },
     },
     async (input, extra) => {
-      const supabaseUserId = resolveAccountId(extra);
-      if (!supabaseUserId) return toolError(REQUIRES_KEY);
+      const account = resolveAccount(extra);
+      if (!account) return toolError(REQUIRES_KEY);
+      if (!account.email) return toolError(REQUIRES_EMAIL);
+      const accountEmail = account.email;
+      if (!emailsMatch(input.replyEmail, accountEmail)) return toolError(REPLY_EMAIL_MISMATCH);
       return safeHandler(async () => {
         const { id } = await createListing(
-          { supabaseUserId },
+          { supabaseUserId: account.supabaseUserId },
           {
             category: input.category,
             title: input.title,
             body: input.body,
-            replyEmail: input.replyEmail,
+            replyEmail: accountEmail,
             price: input.price ?? null,
             location: input.location ?? null,
             subcategory: input.subcategory ?? null,
@@ -89,7 +105,7 @@ export function registerPublicWriteTools(server: McpServer): void {
       },
     },
     async (input, extra) => {
-      const supabaseUserId = resolveAccountId(extra);
+      const supabaseUserId = resolveAccount(extra)?.supabaseUserId;
       if (!supabaseUserId) return toolError(REQUIRES_KEY);
       return safeHandler(async () => {
         await voteOnCatalogItem(supabaseUserId, input.catalogItemId, input.value);
@@ -112,7 +128,7 @@ export function registerPublicWriteTools(server: McpServer): void {
       },
     },
     async (input, extra) => {
-      const supabaseUserId = resolveAccountId(extra);
+      const supabaseUserId = resolveAccount(extra)?.supabaseUserId;
       if (!supabaseUserId) return toolError(REQUIRES_KEY);
       return safeHandler(async () => {
         const { id } = await createPersonalItem(supabaseUserId, {
