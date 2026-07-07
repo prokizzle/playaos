@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { notificationLog, organizations, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -15,7 +15,7 @@ async function getDefaultOrgId(): Promise<string> {
   logError(new Error("sendPush invoked without orgId — falling back to first organization"), {
     action: "sendPush.getDefaultOrgId",
   });
-  const org = await db.query.organizations.findFirst({
+  const org = await dbAdmin.query.organizations.findFirst({
     orderBy: [sql`${organizations.createdAt} asc nulls last`, asc(organizations.id)],
   });
   if (!org) throw new Error("No organization found");
@@ -69,7 +69,7 @@ export async function sendPush(options: SendPushOptions): Promise<void> {
         });
         return;
       }
-      const roleProfiles = await db.query.profiles.findMany({
+      const roleProfiles = await dbAdmin.query.profiles.findMany({
         where: and(eq(profiles.role, role), eq(profiles.orgId, orgId)),
         columns: { id: true },
       });
@@ -80,7 +80,7 @@ export async function sendPush(options: SendPushOptions): Promise<void> {
     // Audit log — the trail callers rely on. Best-effort.
     try {
       const auditOrgId = orgId ?? (await getDefaultOrgId());
-      await db.insert(notificationLog).values({
+      await dbAdmin.insert(notificationLog).values({
         userIds: resolvedUserIds ?? [],
         category,
         title,

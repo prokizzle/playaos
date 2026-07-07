@@ -5,7 +5,7 @@ const webhookLimit = vi.fn();
 const webhookOrderBy = vi.fn((..._a: unknown[]) => ({ limit: (...a: unknown[]) => webhookLimit(...a) }));
 
 vi.mock("@playa-os/db", () => ({
-  db: {
+  dbAdmin: {
     query: { emailLogs: { findMany: (...a: unknown[]) => emailFindMany(...a) } },
     select: vi.fn(() => ({
       from: vi.fn(() => ({

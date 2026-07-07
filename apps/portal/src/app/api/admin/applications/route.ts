@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
       : undefined;
     const whereCondition = searchCondition ? and(...conditions, searchCondition) : and(...conditions);
 
-    const results = await db
+    const results = await dbAdmin
       .select({
         id: applications.id,
         status: applications.status,
@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
       .offset(offset);
 
     // Get total count
-    const countResult = await db
+    const countResult = await dbAdmin
       .select({ count: sql<number>`count(*)` })
       .from(applications)
       .leftJoin(applicantProfile, eq(applications.userId, applicantProfile.id))

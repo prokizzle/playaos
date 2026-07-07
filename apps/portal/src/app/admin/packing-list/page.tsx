@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberPackingItems, packingListCategories, packingListItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { asc, count, eq } from "drizzle-orm";
@@ -23,7 +23,7 @@ export default async function AdminPackingListPage() {
   const { orgId } = await requireAdminContext();
 
   // Get all categories
-  const categoriesData = await db
+  const categoriesData = await dbAdmin
     .select({
       id: packingListCategories.id,
       name: packingListCategories.name,
@@ -39,7 +39,7 @@ export default async function AdminPackingListPage() {
   }));
 
   // Get all items with category info
-  const itemsData = await db
+  const itemsData = await dbAdmin
     .select({
       id: packingListItems.id,
       category_id: packingListItems.categoryId,
@@ -59,7 +59,7 @@ export default async function AdminPackingListPage() {
   // Count usage per item. Aggregated in SQL (GROUP BY) instead of fetching
   // one row per member packing item and counting in JS — keeps the page
   // O(distinct items) even for large orgs.
-  const usageCountsData = await db
+  const usageCountsData = await dbAdmin
     .select({ item_id: memberPackingItems.itemId, n: count() })
     .from(memberPackingItems)
     .where(eq(memberPackingItems.orgId, orgId))

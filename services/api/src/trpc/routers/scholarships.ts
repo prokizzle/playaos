@@ -53,7 +53,7 @@ export const scholarshipsRouter = router({
       // 1. Create the discount_code entry first
       let discountCode: { id: string };
       try {
-        const [result] = await ctx.db
+        const [result] = await ctx.dbAdmin
           .insert(discountCodes)
           .values({
             code,
@@ -79,7 +79,7 @@ export const scholarshipsRouter = router({
       }
 
       // 2. Create the scholarship linked to the discount code
-      const [scholarship] = await ctx.db
+      const [scholarship] = await ctx.dbAdmin
         .insert(scholarships)
         .values({
           userId: input.userId,
@@ -114,7 +114,7 @@ export const scholarshipsRouter = router({
 
       let discountCode: { id: string };
       try {
-        const [result] = await ctx.db
+        const [result] = await ctx.dbAdmin
           .insert(discountCodes)
           .values({
             code,
@@ -139,7 +139,7 @@ export const scholarshipsRouter = router({
         throw err;
       }
 
-      await ctx.db.insert(scholarships).values({
+      await ctx.dbAdmin.insert(scholarships).values({
         userId: input.userId,
         promoCode: code,
         discountAmount: input.discountAmount.toString(),
@@ -161,7 +161,7 @@ export const scholarshipsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       // Fetch existing scholarship
-      const [existing] = await ctx.db
+      const [existing] = await ctx.dbAdmin
         .select({
           id: scholarships.id,
           userId: scholarships.userId,
@@ -179,7 +179,7 @@ export const scholarshipsRouter = router({
 
       const usedAt = input.status === "used" ? new Date().toISOString() : null;
 
-      const [scholarship] = await ctx.db
+      const [scholarship] = await ctx.dbAdmin
         .update(scholarships)
         .set({ status: input.status, usedAt })
         .where(and(eq(scholarships.id, input.scholarshipId), eq(scholarships.orgId, ctx.orgId)))
@@ -190,12 +190,12 @@ export const scholarshipsRouter = router({
       // Sync linked discount_code lifecycle
       if (existing.discountCodeId) {
         if (input.status === "expired") {
-          await ctx.db
+          await ctx.dbAdmin
             .update(discountCodes)
             .set({ isActive: false })
             .where(eq(discountCodes.id, existing.discountCodeId));
         } else if (input.status === "assigned") {
-          await ctx.db
+          await ctx.dbAdmin
             .update(discountCodes)
             .set({ isActive: true })
             .where(eq(discountCodes.id, existing.discountCodeId));
@@ -208,7 +208,7 @@ export const scholarshipsRouter = router({
 
   /** Port from scholarships/actions.ts — markScholarshipExpired */
   markExpired: protectedProcedure.input(z.object({ scholarshipId: z.string() })).mutation(async ({ ctx, input }) => {
-    const [existing] = await ctx.db
+    const [existing] = await ctx.dbAdmin
       .select({ id: scholarships.id, discountCodeId: scholarships.discountCodeId, status: scholarships.status })
       .from(scholarships)
       .where(and(eq(scholarships.id, input.scholarshipId), eq(scholarships.orgId, ctx.orgId)))
@@ -218,19 +218,22 @@ export const scholarshipsRouter = router({
 
     assertValidScholarshipTransition(existing.status, "expired");
 
-    await ctx.db
+    await ctx.dbAdmin
       .update(scholarships)
       .set({ status: "expired" })
       .where(and(eq(scholarships.id, input.scholarshipId), eq(scholarships.orgId, ctx.orgId)));
 
     if (existing.discountCodeId) {
-      await ctx.db.update(discountCodes).set({ isActive: false }).where(eq(discountCodes.id, existing.discountCodeId));
+      await ctx.dbAdmin
+        .update(discountCodes)
+        .set({ isActive: false })
+        .where(eq(discountCodes.id, existing.discountCodeId));
     }
   }),
 
   /** Port from scholarships/actions.ts — markScholarshipUsed */
   markUsed: protectedProcedure.input(z.object({ scholarshipId: z.string() })).mutation(async ({ ctx, input }) => {
-    const [existing] = await ctx.db
+    const [existing] = await ctx.dbAdmin
       .select({
         id: scholarships.id,
         userId: scholarships.userId,
@@ -246,7 +249,7 @@ export const scholarshipsRouter = router({
 
     assertValidScholarshipTransition(existing.status, "used");
 
-    await ctx.db
+    await ctx.dbAdmin
       .update(scholarships)
       .set({ status: "used", usedAt: new Date().toISOString() })
       .where(and(eq(scholarships.id, input.scholarshipId), eq(scholarships.orgId, ctx.orgId)));
@@ -256,7 +259,7 @@ export const scholarshipsRouter = router({
 
   /** Port from scholarships/actions.ts — deleteScholarship */
   delete: protectedProcedure.input(z.object({ scholarshipId: z.string() })).mutation(async ({ ctx, input }) => {
-    const [existing] = await ctx.db
+    const [existing] = await ctx.dbAdmin
       .select({ id: scholarships.id, discountCodeId: scholarships.discountCodeId })
       .from(scholarships)
       .where(and(eq(scholarships.id, input.scholarshipId), eq(scholarships.orgId, ctx.orgId)))
@@ -264,19 +267,22 @@ export const scholarshipsRouter = router({
 
     if (!existing) throw new NotFoundError("scholarship", input.scholarshipId);
 
-    await ctx.db
+    await ctx.dbAdmin
       .delete(scholarships)
       .where(and(eq(scholarships.id, input.scholarshipId), eq(scholarships.orgId, ctx.orgId)));
 
     // Deactivate linked discount code (don't delete — preserve audit trail)
     if (existing.discountCodeId) {
-      await ctx.db.update(discountCodes).set({ isActive: false }).where(eq(discountCodes.id, existing.discountCodeId));
+      await ctx.dbAdmin
+        .update(discountCodes)
+        .set({ isActive: false })
+        .where(eq(discountCodes.id, existing.discountCodeId));
     }
   }),
 
   /** Port from scholarships/actions.ts — deleteScholarshipFromForm (delegates to delete logic) */
   deleteFromForm: protectedProcedure.input(z.object({ scholarshipId: z.string() })).mutation(async ({ ctx, input }) => {
-    const [existing] = await ctx.db
+    const [existing] = await ctx.dbAdmin
       .select({ id: scholarships.id, discountCodeId: scholarships.discountCodeId })
       .from(scholarships)
       .where(and(eq(scholarships.id, input.scholarshipId), eq(scholarships.orgId, ctx.orgId)))
@@ -284,12 +290,15 @@ export const scholarshipsRouter = router({
 
     if (!existing) throw new NotFoundError("scholarship", input.scholarshipId);
 
-    await ctx.db
+    await ctx.dbAdmin
       .delete(scholarships)
       .where(and(eq(scholarships.id, input.scholarshipId), eq(scholarships.orgId, ctx.orgId)));
 
     if (existing.discountCodeId) {
-      await ctx.db.update(discountCodes).set({ isActive: false }).where(eq(discountCodes.id, existing.discountCodeId));
+      await ctx.dbAdmin
+        .update(discountCodes)
+        .set({ isActive: false })
+        .where(eq(discountCodes.id, existing.discountCodeId));
     }
   }),
 
@@ -299,7 +308,7 @@ export const scholarshipsRouter = router({
     .query(async ({ ctx, input }) => {
       const targetYear = input?.year || new Date().getFullYear();
 
-      const scholarshipRows = await ctx.db
+      const scholarshipRows = await ctx.dbAdmin
         .select({
           id: scholarships.id,
           status: scholarships.status,

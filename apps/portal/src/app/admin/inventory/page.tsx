@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { inventoryItems, inventoryLocations, inventoryShoppingList } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { requireUUID } from "@playa-os/portal-data/contracts";
@@ -42,7 +42,7 @@ async function createItem(formData: FormData): Promise<{ error?: string }> {
   requireUUID(locationId, "locationId");
 
   try {
-    await db.insert(inventoryItems).values({
+    await dbAdmin.insert(inventoryItems).values({
       name,
       description: (formData.get("description") as string) || null,
       category,
@@ -78,7 +78,7 @@ async function updateItem(formData: FormData): Promise<{ error?: string }> {
   requireUUID(locationId, "locationId");
 
   try {
-    await db
+    await dbAdmin
       .update(inventoryItems)
       .set({
         name,
@@ -108,7 +108,7 @@ async function deleteItem(formData: FormData): Promise<{ error?: string }> {
   requireUUID(itemId, "itemId");
 
   try {
-    await db.delete(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
+    await dbAdmin.delete(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
   } catch (error) {
     // The UI used to log + return as if delete succeeded, then the modal
     // would close on a still-existing row. Propagate so the caller can
@@ -150,7 +150,7 @@ export default async function AdminInventoryPage(props: {
   const isShoppingView = searchParams.view === "shopping";
 
   const [items, locations, shoppingList] = await Promise.all([
-    db
+    dbAdmin
       .select({
         id: inventoryItems.id,
         name: inventoryItems.name,
@@ -171,7 +171,7 @@ export default async function AdminInventoryPage(props: {
       )
       .where(and(...conditions))
       .orderBy(inventoryItems.category, inventoryItems.name),
-    db
+    dbAdmin
       .select({
         id: inventoryLocations.id,
         name: inventoryLocations.name,
@@ -182,7 +182,7 @@ export default async function AdminInventoryPage(props: {
       .where(eq(inventoryLocations.orgId, orgId))
       .orderBy(asc(inventoryLocations.sortOrder)),
     isShoppingView
-      ? db.select().from(inventoryShoppingList).where(eq(inventoryShoppingList.orgId, orgId))
+      ? dbAdmin.select().from(inventoryShoppingList).where(eq(inventoryShoppingList.orgId, orgId))
       : Promise.resolve(null),
   ]);
 

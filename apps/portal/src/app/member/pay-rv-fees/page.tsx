@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { givebutterWidgets, memberDuesStatus, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import {
@@ -23,7 +23,7 @@ export default async function PayRvFeesPage() {
   const year = new Date().getFullYear();
 
   // Get dues payment status
-  const [duesStatusRow] = await db
+  const [duesStatusRow] = await dbAdmin
     .select({ hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
     .from(memberDuesStatus)
     .where(
@@ -34,7 +34,7 @@ export default async function PayRvFeesPage() {
   const hasPaidRvDues = duesStatusRow?.hasPaidRvDues === true;
 
   // Check if user OWNS an RV shelter (matches gate system logic in portal-data gates/server)
-  const rvShelterRow = await db
+  const rvShelterRow = await dbAdmin
     .select({ id: shelters.id, rvAmperage: shelters.rvAmperage })
     .from(shelters)
     .where(
@@ -51,7 +51,7 @@ export default async function PayRvFeesPage() {
   const hasRV = !!rvShelter;
 
   // Fetch active Givebutter widget configs for the current year
-  const widgetRows = await db
+  const widgetRows = await dbAdmin
     .select({
       id: givebutterWidgets.id,
       category: givebutterWidgets.category,

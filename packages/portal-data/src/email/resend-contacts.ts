@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { getDefaultOrgId } from "@playa-os/portal-auth/context";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -16,7 +16,7 @@ const CONTACT_SYNC_UNAVAILABLE_MESSAGE =
 export async function syncAllContacts(): Promise<{ synced: number; failed: number }> {
   const orgId = await getDefaultOrgId();
 
-  const profileRows = await db.query.profiles.findMany({
+  const profileRows = await dbAdmin.query.profiles.findMany({
     columns: { id: true },
     where: and(eq(profiles.orgId, orgId), inArray(profiles.status, ["active", "approved"])),
     orderBy: [asc(profiles.createdAt)],

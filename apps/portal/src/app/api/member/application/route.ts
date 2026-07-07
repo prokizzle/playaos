@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import {
   assertApplicationProfileSync,
@@ -78,12 +78,12 @@ export async function GET(request: NextRequest) {
     const orgId = user.orgId;
 
     // Get current year's application
-    const application = await db.query.applications.findFirst({
+    const application = await dbAdmin.query.applications.findFirst({
       where: and(eq(applications.userId, user.id), eq(applications.year, CURRENT_YEAR), eq(applications.orgId, orgId)),
     });
 
     // Get profile for name info
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { name: true, email: true, phone: true, status: true, role: true },
       where: eq(profiles.id, user.id),
     });
@@ -176,7 +176,7 @@ export async function POST(request: NextRequest) {
     const data = validated.data;
 
     // Check for existing application this year
-    const existing = await db.query.applications.findFirst({
+    const existing = await dbAdmin.query.applications.findFirst({
       columns: { id: true, status: true },
       where: and(eq(applications.userId, user.id), eq(applications.year, CURRENT_YEAR), eq(applications.orgId, orgId)),
     });
@@ -188,7 +188,7 @@ export async function POST(request: NextRequest) {
     // Look up referral code if provided
     let referredByUserId: string | null = null;
     if (data.referralCode) {
-      const referrer = await db.query.profiles.findFirst({
+      const referrer = await dbAdmin.query.profiles.findFirst({
         columns: { id: true },
         where: and(eq(profiles.referralCode, data.referralCode), eq(profiles.orgId, orgId)),
       });
@@ -196,7 +196,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Update profile name
-    await db
+    await dbAdmin
       .update(profiles)
       .set({ firstName: data.firstName, lastName: data.lastName, phone: data.phone })
       .where(eq(profiles.id, user.id));
@@ -227,7 +227,7 @@ export async function POST(request: NextRequest) {
     let resultId: string;
     if (existing) {
       // Update existing draft
-      const [updated] = await db
+      const [updated] = await dbAdmin
         .update(applications)
         .set(applicationData)
         .where(eq(applications.id, existing.id))
@@ -235,19 +235,19 @@ export async function POST(request: NextRequest) {
       resultId = updated.id;
     } else {
       // Create new application
-      const [inserted] = await db.insert(applications).values(applicationData).returning({ id: applications.id });
+      const [inserted] = await dbAdmin.insert(applications).values(applicationData).returning({ id: applications.id });
       resultId = inserted.id;
     }
 
     // Contract: Validate profile status transition (registered -> pending)
-    const profileForTransition = await db.query.profiles.findFirst({
+    const profileForTransition = await dbAdmin.query.profiles.findFirst({
       columns: { status: true },
       where: eq(profiles.id, user.id),
     });
     assertValidProfileTransition((profileForTransition?.status ?? null) as ProfileStatus | null, "pending");
 
     // Update profile status to pending
-    await db.update(profiles).set({ status: "pending" }).where(eq(profiles.id, user.id));
+    await dbAdmin.update(profiles).set({ status: "pending" }).where(eq(profiles.id, user.id));
 
     // Postcondition: application and profile statuses are in sync
     assertApplicationProfileSync("pending", "pending");
@@ -283,7 +283,7 @@ export async function PATCH(request: NextRequest) {
 
     // Update profile name if provided
     if (data.firstName || data.lastName) {
-      const existingProfile = await db.query.profiles.findFirst({
+      const existingProfile = await dbAdmin.query.profiles.findFirst({
         columns: { firstName: true, lastName: true },
         where: eq(profiles.id, user.id),
       });
@@ -294,7 +294,7 @@ export async function PATCH(request: NextRequest) {
       if (firstName || lastName) {
         const profileUpdate: Partial<typeof profiles.$inferInsert> = { firstName, lastName };
         if (data.phone !== undefined) profileUpdate.phone = data.phone;
-        await db.update(profiles).set(profileUpdate).where(eq(profiles.id, user.id));
+        await dbAdmin.update(profiles).set(profileUpdate).where(eq(profiles.id, user.id));
       }
     }
 
@@ -320,7 +320,7 @@ export async function PATCH(request: NextRequest) {
     if (data.agreesToPrinciples !== undefined) updateData.agreesToPrinciples = data.agreesToPrinciples;
 
     // Check for existing application
-    const existing = await db.query.applications.findFirst({
+    const existing = await dbAdmin.query.applications.findFirst({
       columns: { id: true, status: true },
       where: and(eq(applications.userId, user.id), eq(applications.year, CURRENT_YEAR), eq(applications.orgId, orgId)),
     });
@@ -331,14 +331,14 @@ export async function PATCH(request: NextRequest) {
 
     let resultId: string;
     if (existing) {
-      const [updated] = await db
+      const [updated] = await dbAdmin
         .update(applications)
         .set(updateData)
         .where(eq(applications.id, existing.id))
         .returning({ id: applications.id });
       resultId = updated.id;
     } else {
-      const [inserted] = await db
+      const [inserted] = await dbAdmin
         .insert(applications)
         .values({ ...updateData, userId: user.id, year: CURRENT_YEAR, orgId })
         .returning({ id: applications.id });

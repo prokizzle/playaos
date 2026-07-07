@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { profiles, referrals } from "../schema/schema";
 
 type ReferralInput = {
@@ -11,7 +11,7 @@ type ReferralInput = {
 
 /** List all referrals for an org, newest first. */
 export async function listReferrals(orgId: string) {
-  return db.query.referrals.findMany({
+  return dbAdmin.query.referrals.findMany({
     where: eq(referrals.orgId, orgId),
     orderBy: desc(referrals.createdAt),
   });
@@ -19,7 +19,7 @@ export async function listReferrals(orgId: string) {
 
 /** Get a single referral by ID, scoped to the org. */
 export async function getReferralById(id: string, orgId: string) {
-  return db.query.referrals.findFirst({
+  return dbAdmin.query.referrals.findFirst({
     where: and(eq(referrals.id, id), eq(referrals.orgId, orgId)),
   });
 }
@@ -30,7 +30,7 @@ export async function getReferralById(id: string, orgId: string) {
  * referrer_id references — the API key's org must own the referrer).
  */
 export async function createReferral(orgId: string, input: ReferralInput) {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     const referrer = await tx.query.profiles.findFirst({
       columns: { id: true },
       where: and(eq(profiles.id, input.referrerId), eq(profiles.orgId, orgId)),

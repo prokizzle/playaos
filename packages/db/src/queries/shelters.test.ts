@@ -15,7 +15,7 @@ const {
 }));
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       shelters: {
         findFirst: mockSheltersFindFirst,

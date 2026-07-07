@@ -7,7 +7,7 @@ const SUPABASE_USER_ID = "11111111-1111-4111-8111-111111111111";
 
 function makeCtx(db: unknown): TRPCContext {
   return {
-    db: db as TRPCContext["db"],
+    dbAdmin: db as TRPCContext["dbAdmin"],
     user: {
       sub: SUPABASE_USER_ID,
       email: "owner@example.com",

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   dailyHeadcount,
   kitchenAllergyAlerts,
@@ -30,7 +30,7 @@ export default async function KitchenPage() {
   const currentYear = new Date().getFullYear();
 
   // Fetch menu items for current year with ingredients
-  const menuItemRows = await db
+  const menuItemRows = await dbAdmin
     .select()
     .from(menuItems)
     .where(and(eq(menuItems.year, currentYear), eq(menuItems.orgId, orgId), eq(menuItems.isActive, true)))
@@ -40,7 +40,7 @@ export default async function KitchenPage() {
   const menuItemIds = menuItemRows.map((item) => item.id);
   const ingredientRows =
     menuItemIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select()
           .from(menuIngredients)
           .where(and(eq(menuIngredients.orgId, orgId), inArray(menuIngredients.menuItemId, menuItemIds)))
@@ -77,17 +77,20 @@ export default async function KitchenPage() {
   }));
 
   // Fetch daily notes
-  const dailyNoteRows = await db
+  const dailyNoteRows = await dbAdmin
     .select()
     .from(kitchenDailyNotes)
     .where(and(eq(kitchenDailyNotes.year, currentYear), eq(kitchenDailyNotes.orgId, orgId)))
     .orderBy(asc(kitchenDailyNotes.date));
 
   // Fetch allergy alerts view (filtered to this org)
-  const allergyAlertRows = await db.select().from(kitchenAllergyAlerts).where(eq(kitchenAllergyAlerts.orgId, orgId));
+  const allergyAlertRows = await dbAdmin
+    .select()
+    .from(kitchenAllergyAlerts)
+    .where(eq(kitchenAllergyAlerts.orgId, orgId));
 
   // Fetch daily headcount from existing view for context (filtered to this org)
-  const headcountRows = await db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId));
+  const headcountRows = await dbAdmin.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId));
 
   return (
     <div className="space-y-8">

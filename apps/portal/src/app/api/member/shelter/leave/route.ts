@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { shelterAssignments } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     const orgId = user.orgId;
 
     // Check assignment belongs to user and isn't owner
-    const assignment = await db.query.shelterAssignments.findFirst({
+    const assignment = await dbAdmin.query.shelterAssignments.findFirst({
       columns: { id: true, isOwner: true },
       where: and(
         eq(shelterAssignments.id, assignmentId),
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     if (!assignment) return apiError("Assignment not found", 404);
     if (assignment.isOwner) return apiError("Owners cannot leave their shelter", 403);
 
-    await db
+    await dbAdmin
       .delete(shelterAssignments)
       .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
 

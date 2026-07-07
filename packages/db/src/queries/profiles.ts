@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 
-import { db, dbRls } from "../client";
+import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
 import { campYears, memberDuesStatus, profiles } from "../schema/schema";
 
@@ -15,7 +15,7 @@ type ProfileFilters = {
  * Get a profile by user ID.
  */
 export async function getProfileById(id: string, orgId: string) {
-  return db.query.profiles.findFirst({
+  return dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
   });
 }
@@ -48,7 +48,7 @@ export async function getProfileByIdRls(id: string, ctx: { supabaseUserId: strin
  * the Supabase auth user id.
  */
 export async function getProfileIdBySupabaseUser(supabaseUserId: string, orgId: string): Promise<string | null> {
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     columns: { id: true },
     where: and(eq(profiles.supabaseUserId, supabaseUserId), eq(profiles.orgId, orgId)),
   });
@@ -59,7 +59,7 @@ export async function getProfileIdBySupabaseUser(supabaseUserId: string, orgId: 
  * Get a profile by email address.
  */
 export async function getProfileByEmail(email: string, orgId: string) {
-  return db.query.profiles.findFirst({
+  return dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
   });
 }
@@ -81,7 +81,7 @@ export async function listProfiles(orgId: string, filters: ProfileFilters = {}) 
   }
 
   // Stable order (newest first, id tiebreak) so cursor (offset) pagination is deterministic.
-  return db.query.profiles.findMany({
+  return dbAdmin.query.profiles.findMany({
     where: and(...conditions),
     orderBy: [desc(profiles.createdAt), asc(profiles.id)],
     limit: filters.limit,
@@ -126,7 +126,7 @@ const DIRECTORY_ROLES = ["member", "admin", "super_admin"];
 /** Safe-projection directory list for an org. Selects ONLY display-safe columns (no PII).
  *  Excludes test accounts; restricts to directory roles; name-ordered. */
 export async function listDirectoryProfiles(orgId: string): Promise<DirectoryProfileRow[]> {
-  return db
+  return dbAdmin
     .select({
       id: profiles.id,
       name: profiles.name,
@@ -144,7 +144,7 @@ export async function listDirectoryProfiles(orgId: string): Promise<DirectoryPro
 }
 
 export async function canAccessMemberDirectory(orgId: string, profileId: string): Promise<boolean> {
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     columns: { role: true },
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
   });
@@ -152,13 +152,13 @@ export async function canAccessMemberDirectory(orgId: string, profileId: string)
   if (!profile) return false;
   if (profile.role === "admin" || profile.role === "super_admin") return true;
 
-  const activeYear = await db.query.campYears.findFirst({
+  const activeYear = await dbAdmin.query.campYears.findFirst({
     columns: { year: true },
     where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
   });
   const year = activeYear?.year ?? new Date().getFullYear();
 
-  const [duesStatus] = await db
+  const [duesStatus] = await dbAdmin
     .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
     .from(memberDuesStatus)
     .where(
@@ -172,7 +172,7 @@ export async function canAccessMemberDirectory(orgId: string, profileId: string)
 export async function countProfilesByRoleAndStatus(
   orgId: string,
 ): Promise<Array<{ role: string | null; status: string | null; count: number }>> {
-  return db
+  return dbAdmin
     .select({
       role: profiles.role,
       status: profiles.status,

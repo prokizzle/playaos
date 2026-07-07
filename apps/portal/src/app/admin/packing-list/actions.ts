@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { packingListCategories, packingListItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -12,7 +12,7 @@ async function assertCategoryBelongsToOrg(categoryId: string, orgId: string): Pr
   if (!categoryId) {
     throw new ValidationError("categoryId is required");
   }
-  const row = await db.query.packingListCategories.findFirst({
+  const row = await dbAdmin.query.packingListCategories.findFirst({
     where: and(eq(packingListCategories.id, categoryId), eq(packingListCategories.orgId, orgId)),
     columns: { id: true },
   });
@@ -29,7 +29,7 @@ export async function createCategory(formData: FormData) {
       const name = formData.get("name") as string;
       const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
 
-      await db.insert(packingListCategories).values({
+      await dbAdmin.insert(packingListCategories).values({
         name,
         sortOrder,
         orgId,
@@ -50,7 +50,7 @@ export async function updateCategory(formData: FormData) {
       const name = formData.get("name") as string;
       const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
 
-      await db
+      await dbAdmin
         .update(packingListCategories)
         .set({ name, sortOrder })
         .where(and(eq(packingListCategories.id, id), eq(packingListCategories.orgId, orgId)));
@@ -68,7 +68,7 @@ export async function deleteCategory(categoryId: string) {
 
       // Server-side guard so UI check can't be bypassed: refuse to delete a
       // category that still has items in it.
-      const existingItem = await db.query.packingListItems.findFirst({
+      const existingItem = await dbAdmin.query.packingListItems.findFirst({
         where: and(eq(packingListItems.categoryId, categoryId), eq(packingListItems.orgId, orgId)),
         columns: { id: true },
       });
@@ -76,7 +76,7 @@ export async function deleteCategory(categoryId: string) {
         throw new ConflictError("Cannot delete a category that still has items");
       }
 
-      await db
+      await dbAdmin
         .delete(packingListCategories)
         .where(and(eq(packingListCategories.id, categoryId), eq(packingListCategories.orgId, orgId)));
 
@@ -101,7 +101,7 @@ export async function createItem(formData: FormData) {
       const notes = (formData.get("notes") as string) || null;
       const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
 
-      await db.insert(packingListItems).values({
+      await dbAdmin.insert(packingListItems).values({
         categoryId,
         name,
         notes,
@@ -128,7 +128,7 @@ export async function updateItem(formData: FormData) {
       const notes = (formData.get("notes") as string) || null;
       const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
 
-      await db
+      await dbAdmin
         .update(packingListItems)
         .set({
           categoryId,
@@ -149,7 +149,9 @@ export async function deleteItem(itemId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db.delete(packingListItems).where(and(eq(packingListItems.id, itemId), eq(packingListItems.orgId, orgId)));
+      await dbAdmin
+        .delete(packingListItems)
+        .where(and(eq(packingListItems.id, itemId), eq(packingListItems.orgId, orgId)));
 
       invalidate.adminPackingList();
     },

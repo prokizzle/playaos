@@ -8,7 +8,7 @@ const mockFindFirst = vi.fn();
 const mockFindMany = vi.fn();
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     insert: () => mockInsert(),
     query: {
       memberCampYears: {

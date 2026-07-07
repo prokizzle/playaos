@@ -20,7 +20,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { db } from "./client";
+import { dbAdmin } from "./client";
 import { randomUUID } from "node:crypto";
 
 const hasDb = !!process.env.DATABASE_URL;
@@ -37,21 +37,21 @@ describe.skipIf(!hasDb)("payment-status ledger functions (integration)", () => {
   const refundPaymentIds: string[] = [];
 
   async function getAmountOwed(): Promise<number | null> {
-    const rows = await db.execute<{ owed: string | null }>(
+    const rows = await dbAdmin.execute<{ owed: string | null }>(
       sql`SELECT public.get_amount_owed(${profileId}::uuid, ${TEST_YEAR}::int) AS owed`,
     );
     return rows[0]?.owed == null ? null : Number(rows[0].owed);
   }
 
   async function getAmountPaid(): Promise<number> {
-    const rows = await db.execute<{ paid: string }>(
+    const rows = await dbAdmin.execute<{ paid: string }>(
       sql`SELECT public.get_amount_paid(${profileId}::uuid, ${TEST_YEAR}::int) AS paid`,
     );
     return Number(rows[0]?.paid ?? 0);
   }
 
   async function getPaymentStatus(): Promise<string> {
-    const rows = await db.execute<{ status: string }>(
+    const rows = await dbAdmin.execute<{ status: string }>(
       sql`SELECT public.get_payment_status(${profileId}::uuid, ${TEST_YEAR}::int) AS status`,
     );
     const status = rows[0]?.status;
@@ -66,11 +66,11 @@ describe.skipIf(!hasDb)("payment-status ledger functions (integration)", () => {
   // Returns the payments row id.
   async function appendLedgerRow(amount: number, year = TEST_YEAR): Promise<string> {
     const paymentId = randomUUID();
-    await db.execute(sql`
+    await dbAdmin.execute(sql`
       INSERT INTO payments (id, user_id, org_id, amount, payment_status, payment_date)
       VALUES (${paymentId}, ${profileId}, ${orgId}, ${amount}, 'succeeded', ${`${year}-06-01T00:00:00Z`})
     `);
-    await db.execute(sql`
+    await dbAdmin.execute(sql`
       INSERT INTO dues_payments (id, payment_id, user_id, org_id, year, description, price, total)
       VALUES (${randomUUID()}, ${paymentId}, ${profileId}, ${orgId}, ${year}, 'ledger test', ${amount}, ${amount})
     `);
@@ -81,7 +81,7 @@ describe.skipIf(!hasDb)("payment-status ledger functions (integration)", () => {
     // Clearly integration-test-only identifiers, keyed on clerk_org_id (like the
     // rate-limits integration test) so this can never collide with or overwrite a
     // real org in a developer DB.
-    const orgRows = await db.execute<{ id: string }>(sql`
+    const orgRows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO organizations (clerk_org_id, name, slug)
       VALUES (
         ${`integration_test_${SUFFIX}`},
@@ -97,14 +97,14 @@ describe.skipIf(!hasDb)("payment-status ledger functions (integration)", () => {
     // order (payments + fee_assignments → fee_tiers → profiles). The profiles
     // (supabase_user_id, org_id) unique index is partial, so ON CONFLICT can't
     // infer it — pre-delete + plain INSERT is the robust seed.
-    await db.execute(sql`DELETE FROM payments WHERE org_id = ${orgId}`);
-    await db.execute(sql`DELETE FROM fee_assignments WHERE org_id = ${orgId}`);
-    await db.execute(sql`DELETE FROM fee_tiers WHERE org_id = ${orgId}`);
-    await db.execute(sql`DELETE FROM profiles WHERE org_id = ${orgId}`);
+    await dbAdmin.execute(sql`DELETE FROM payments WHERE org_id = ${orgId}`);
+    await dbAdmin.execute(sql`DELETE FROM fee_assignments WHERE org_id = ${orgId}`);
+    await dbAdmin.execute(sql`DELETE FROM fee_tiers WHERE org_id = ${orgId}`);
+    await dbAdmin.execute(sql`DELETE FROM profiles WHERE org_id = ${orgId}`);
 
     // supabase_user_id is omitted (nullable; FK → auth.users) — these functions
     // key off profiles.id, not the auth link.
-    const profileRows = await db.execute<{ id: string }>(sql`
+    const profileRows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO profiles (id, email, referral_code, org_id, first_name, last_name)
       VALUES (
         ${randomUUID()},
@@ -119,14 +119,14 @@ describe.skipIf(!hasDb)("payment-status ledger functions (integration)", () => {
     profileId = profileRows[0].id;
 
     // Fee tier of $100 and a base fee assignment → get_amount_owed = 100.
-    const feeTierRows = await db.execute<{ id: string }>(sql`
+    const feeTierRows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO fee_tiers (id, name, display_name, amount, year, org_id)
       VALUES (${randomUUID()}, ${`tier-${SUFFIX}`}, 'PLA-789 Base Tier', 100, ${TEST_YEAR}, ${orgId})
       RETURNING id
     `);
     feeTierId = feeTierRows[0].id;
 
-    await db.execute(sql`
+    await dbAdmin.execute(sql`
       INSERT INTO fee_assignments (id, user_id, year, fee_tier_id, fee_type, org_id)
       VALUES (${randomUUID()}, ${profileId}, ${TEST_YEAR}, ${feeTierId}, 'base', ${orgId})
     `);
@@ -137,12 +137,12 @@ describe.skipIf(!hasDb)("payment-status ledger functions (integration)", () => {
 
   afterAll(async () => {
     if (profileId) {
-      await db.execute(sql`DELETE FROM payments WHERE user_id = ${profileId} AND org_id = ${orgId}`);
-      await db.execute(sql`DELETE FROM fee_assignments WHERE user_id = ${profileId}`);
+      await dbAdmin.execute(sql`DELETE FROM payments WHERE user_id = ${profileId} AND org_id = ${orgId}`);
+      await dbAdmin.execute(sql`DELETE FROM fee_assignments WHERE user_id = ${profileId}`);
     }
-    if (feeTierId) await db.execute(sql`DELETE FROM fee_tiers WHERE id = ${feeTierId}`);
-    if (profileId) await db.execute(sql`DELETE FROM profiles WHERE id = ${profileId}`);
-    if (orgId) await db.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
+    if (feeTierId) await dbAdmin.execute(sql`DELETE FROM fee_tiers WHERE id = ${feeTierId}`);
+    if (profileId) await dbAdmin.execute(sql`DELETE FROM profiles WHERE id = ${profileId}`);
+    if (orgId) await dbAdmin.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
   });
 
   it("get_amount_owed sums the member's assigned fee-tier amounts", async () => {
@@ -175,7 +175,7 @@ describe.skipIf(!hasDb)("payment-status ledger functions (integration)", () => {
       expect(await getPaymentStatus()).toBe("unpaid");
     } finally {
       // Deleting the payment cascades to its dues_payments row.
-      await db.execute(sql`DELETE FROM payments WHERE id = ${otherYearId}`);
+      await dbAdmin.execute(sql`DELETE FROM payments WHERE id = ${otherYearId}`);
     }
   });
 
@@ -183,7 +183,7 @@ describe.skipIf(!hasDb)("payment-status ledger functions (integration)", () => {
     // Exercises the NULL-owed path: SUM over an empty fee_assignments set is NULL,
     // coalesced to 0, with zero paid → owed=0 AND paid=0 → 'unpaid'.
     const ghost = randomUUID();
-    const rows = await db.execute<{ status: string }>(
+    const rows = await dbAdmin.execute<{ status: string }>(
       sql`SELECT public.get_payment_status(${ghost}::uuid, ${TEST_YEAR}::int) AS status`,
     );
     expect(rows[0]?.status).toBe("unpaid");
@@ -191,7 +191,7 @@ describe.skipIf(!hasDb)("payment-status ledger functions (integration)", () => {
 
   // Keep last: this mutates the seeded profile (drops its fee assignment).
   it("a positive payment with no fee assignment (owed=0) reads as 'paid'", async () => {
-    await db.execute(sql`DELETE FROM fee_assignments WHERE user_id = ${profileId}`);
+    await dbAdmin.execute(sql`DELETE FROM fee_assignments WHERE user_id = ${profileId}`);
     await appendLedgerRow(100); // net paid for the year is now 100, owed is now 0
     expect(await getAmountOwed()).toBeNull(); // SUM over no fee assignments
     expect(await getPaymentStatus()).toBe("paid");

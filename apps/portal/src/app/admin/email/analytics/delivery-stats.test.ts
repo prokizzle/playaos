@@ -18,7 +18,7 @@ const { groupBy, limit, where, select } = vi.hoisted(() => {
 });
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     select: (...a: unknown[]) => select(...a),
   },
 }));

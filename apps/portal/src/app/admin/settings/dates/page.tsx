@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Button, Card, Field, Input, PageHeader, Select } from "@playaos/ui-kit";
@@ -11,7 +11,7 @@ export default async function AdminDatesPage() {
   const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const dates = await db
+  const dates = await dbAdmin
     .select()
     .from(importantDates)
     .where(and(eq(importantDates.year, year), eq(importantDates.orgId, orgId)))

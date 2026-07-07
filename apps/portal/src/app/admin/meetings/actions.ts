@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { meetingDateOptions, meetings } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
@@ -78,7 +78,7 @@ export async function createMeeting(formData: FormData) {
         throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
       }
 
-      const meetingId = await db.transaction(async (tx) => {
+      const meetingId = await dbAdmin.transaction(async (tx) => {
         const [meeting] = await tx
           .insert(meetings)
           .values({
@@ -124,7 +124,7 @@ export async function deleteMeeting(meetingId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const updated = await db
+      const updated = await dbAdmin
         .update(meetings)
         .set({ isActive: false })
         .where(and(eq(meetings.id, meetingId), eq(meetings.orgId, orgId)))

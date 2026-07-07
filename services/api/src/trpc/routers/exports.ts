@@ -31,7 +31,7 @@ export const exportsRouter = router({
   exportMasterPacket: adminProcedure.mutation(async ({ ctx }): Promise<ExportResult> => {
     const year = new Date().getFullYear();
 
-    const campYears = await ctx.db
+    const campYears = await ctx.dbAdmin
       .select({
         userId: memberCampYears.userId,
         arrivalDate: memberCampYears.arrivalDate,
@@ -45,7 +45,7 @@ export const exportsRouter = router({
 
     const memberProfiles =
       attendingIds.length > 0
-        ? await ctx.db
+        ? await ctx.dbAdmin
             .select({
               id: profiles.id,
               name: profiles.name,
@@ -59,7 +59,7 @@ export const exportsRouter = router({
             .orderBy(profiles.name)
         : [];
 
-    const vendorList = await ctx.db
+    const vendorList = await ctx.dbAdmin
       .select({
         name: vendors.name,
         serviceType: vendors.serviceType,
@@ -116,7 +116,7 @@ export const exportsRouter = router({
   exportKitchenPacket: adminProcedure.mutation(async ({ ctx }): Promise<ExportResult> => {
     const year = new Date().getFullYear();
 
-    const attendingCampYears = await ctx.db
+    const attendingCampYears = await ctx.dbAdmin
       .select({ userId: memberCampYears.userId })
       .from(memberCampYears)
       .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, ctx.orgId)));
@@ -124,7 +124,7 @@ export const exportsRouter = router({
 
     const members =
       attendingUserIds.length > 0
-        ? await ctx.db
+        ? await ctx.dbAdmin
             .select({ name: profiles.name, dietaryRestrictions: profiles.dietaryRestrictions })
             .from(profiles)
             .where(
@@ -137,7 +137,7 @@ export const exportsRouter = router({
             .orderBy(profiles.name)
         : [];
 
-    const menuItemsList = await ctx.db
+    const menuItemsList = await ctx.dbAdmin
       .select({
         date: menuItems.date,
         mealType: menuItems.mealType,
@@ -170,7 +170,7 @@ export const exportsRouter = router({
   exportInfrastructurePacket: adminProcedure.mutation(async ({ ctx }): Promise<ExportResult> => {
     const year = new Date().getFullYear();
 
-    const shelterList = await ctx.db
+    const shelterList = await ctx.dbAdmin
       .select({
         id: shelters.id,
         name: shelters.name,
@@ -186,7 +186,7 @@ export const exportsRouter = router({
     const shelterIds = shelterList.map((s) => s.id);
     const assignmentsList =
       shelterIds.length > 0
-        ? await ctx.db
+        ? await ctx.dbAdmin
             .select({
               shelterId: shelterAssignments.shelterId,
               profileName: profiles.name,
@@ -241,7 +241,7 @@ export const exportsRouter = router({
   exportBuildStrikePacket: adminProcedure.mutation(async ({ ctx }): Promise<ExportResult> => {
     const year = new Date().getFullYear();
 
-    const taskList = await ctx.db
+    const taskList = await ctx.dbAdmin
       .select({
         title: tasks.title,
         description: tasks.description,
@@ -255,7 +255,7 @@ export const exportsRouter = router({
       .where(and(eq(tasks.year, year), eq(tasks.orgId, ctx.orgId), inArray(tasks.phase, ["build_week", "strike"])))
       .orderBy(tasks.dueDate, tasks.phase);
 
-    const inventory = await ctx.db
+    const inventory = await ctx.dbAdmin
       .select({
         name: inventoryItems.name,
         category: inventoryItems.category,

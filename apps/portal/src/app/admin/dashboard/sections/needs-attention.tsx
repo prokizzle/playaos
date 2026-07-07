@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents, memberDuesStatus, profiles, shifts } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
@@ -17,7 +17,7 @@ export async function NeedsAttention() {
     const activeYear = await getActiveYear(orgId);
     const year = activeYear?.year ?? new Date().getFullYear();
     const [unpaidRow, shiftGapRow, docsRow, memberCountRow, signaturesRow] = await Promise.all([
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(memberDuesStatus)
         .where(
@@ -29,7 +29,7 @@ export async function NeedsAttention() {
         )
         .then((r) => r[0]),
       // Counts all upcoming shifts — fill-status filtering requires shift signup data
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(shifts)
         .where(
@@ -40,7 +40,7 @@ export async function NeedsAttention() {
           ),
         )
         .then((r) => r[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(documents)
         .where(
@@ -52,12 +52,12 @@ export async function NeedsAttention() {
           ),
         )
         .then((r) => r[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(profiles)
         .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active")))
         .then((r) => r[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(documentSignatures)
         .innerJoin(

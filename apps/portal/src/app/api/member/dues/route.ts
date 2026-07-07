@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   addOns,
   commitments,
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
 
     // Resolve the tier against the org's active fee_tiers and fetch its
     // eligibility rules in one round-trip.
-    const tierRows = await db
+    const tierRows = await dbAdmin
       .select({
         id: feeTiers.id,
         name: feeTiers.name,
@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
       return apiError("Invalid tier", 400);
     }
 
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { id: true, selectedDuesTier: true },
       where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
     });
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
 
     // Build the eligibility context from the same sources as saveDuesTier.
     const [campYear, commitmentDefs, memberCommitmentRows, purchasedAddOnRows, addOnDefs] = await Promise.all([
-      db.query.memberCampYears.findFirst({
+      dbAdmin.query.memberCampYears.findFirst({
         columns: { transportMode: true },
         where: and(
           eq(memberCampYears.userId, userId),
@@ -100,11 +100,11 @@ export async function POST(request: NextRequest) {
           eq(memberCampYears.orgId, orgId),
         ),
       }),
-      db
+      dbAdmin
         .select({ id: commitments.id, name: commitments.name, displayName: commitments.displayName })
         .from(commitments)
         .where(and(eq(commitments.orgId, orgId), eq(commitments.year, currentYear), eq(commitments.isActive, true))),
-      db
+      dbAdmin
         .select({ commitmentId: memberCommitments.commitmentId, value: memberCommitments.value })
         .from(memberCommitments)
         .where(
@@ -114,7 +114,7 @@ export async function POST(request: NextRequest) {
             eq(memberCommitments.year, currentYear),
           ),
         ),
-      db
+      dbAdmin
         .select({ id: memberAddOns.addOnId })
         .from(memberAddOns)
         .where(
@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
             eq(memberAddOns.status, "purchased"),
           ),
         ),
-      db
+      dbAdmin
         .select({ id: addOns.id, displayName: addOns.displayName })
         .from(addOns)
         .where(and(eq(addOns.orgId, orgId), eq(addOns.year, currentYear), eq(addOns.isActive, true))),
@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Update the selected tier
-    await db
+    await dbAdmin
       .update(profiles)
       .set({ selectedDuesTier: tier })
       .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));

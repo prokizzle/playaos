@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
@@ -32,7 +32,7 @@ export async function checkoutBike(rentalId: string, bikeInventoryId: string) {
       // Wrap coupled writes in a transaction with state guards so a partial
       // failure (or a concurrent checkout claiming the same bike) cannot
       // leave the bike + rental in inconsistent states.
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         const rental = await tx.query.bikeRentals.findFirst({
           where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)),
           columns: { memberId: true, status: true },
@@ -86,7 +86,7 @@ export async function returnBike(rentalId: string, depositStatus: "refunded" | "
     async () => {
       const { orgId, profileId } = await requireAdminContext();
 
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         const rental = await tx.query.bikeRentals.findFirst({
           where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)),
           columns: { bikeId: true, status: true },
@@ -151,7 +151,7 @@ export async function addBikeToInventory(formData: FormData) {
         throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
       }
 
-      await db.insert(bikeInventory).values({
+      await dbAdmin.insert(bikeInventory).values({
         bikeId: parsed.data.bike_id,
         typeId: parsed.data.type_id,
         notes: parsed.data.notes || null,
@@ -174,7 +174,7 @@ export async function updateBikeStatus(bikeId: string, status: string, notes?: s
         throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
       }
 
-      await db
+      await dbAdmin
         .update(bikeInventory)
         .set({
           status: parsed.data.status,

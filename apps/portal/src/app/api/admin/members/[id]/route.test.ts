@@ -30,7 +30,7 @@ vi.mock("@sentry/nextjs", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: { findFirst: (...args: unknown[]) => mockQueryProfilesFindFirst(...args) },
     },

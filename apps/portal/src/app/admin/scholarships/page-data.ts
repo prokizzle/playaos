@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { duesPayments, profiles, scholarships } from "@playa-os/db/schema";
 import { tryUsersWithSucceededPayment } from "@playa-os/portal-data/payments/succeeded-payments";
 import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
@@ -60,7 +60,7 @@ export interface AdminScholarshipsData {
 
 export async function loadAdminScholarshipsData(orgId: string, year: number): Promise<AdminScholarshipsData> {
   const scholarshipProfiles = alias(profiles, "scholarship_profiles");
-  const scholarshipRows: ScholarshipRow[] = await db
+  const scholarshipRows: ScholarshipRow[] = await dbAdmin
     .select({
       id: scholarships.id,
       userId: scholarships.userId,
@@ -84,7 +84,7 @@ export async function loadAdminScholarshipsData(orgId: string, year: number): Pr
     .where(and(eq(scholarships.year, year), eq(scholarships.orgId, orgId)))
     .orderBy(desc(scholarships.createdAt));
 
-  const memberRows = await db
+  const memberRows = await dbAdmin
     .select({ id: profiles.id, name: profiles.name, email: profiles.email })
     .from(profiles)
     .where(and(inArray(profiles.status, ["approved", "active"]), eq(profiles.orgId, orgId)))
@@ -94,7 +94,7 @@ export async function loadAdminScholarshipsData(orgId: string, year: number): Pr
   const availableMembers = memberRows.filter((m) => !membersWithScholarship.has(m.id));
 
   const discountProfiles = alias(profiles, "discount_profiles");
-  const discountsApplied: DiscountApplied[] = await db
+  const discountsApplied: DiscountApplied[] = await dbAdmin
     .select({
       id: duesPayments.id,
       description: duesPayments.description,
@@ -125,7 +125,7 @@ export async function loadAdminScholarshipsData(orgId: string, year: number): Pr
     .filter((s) => s.status === "assigned" && s.userId)
     .map((s) => s.userId as string);
   const { users: usersWithSucceededPayment, errorMessage: paymentLookupErrorMessage } =
-    await tryUsersWithSucceededPayment(db, assignedUserIds, orgId);
+    await tryUsersWithSucceededPayment(dbAdmin, assignedUserIds, orgId);
 
   return {
     scholarshipRows,

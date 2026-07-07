@@ -48,7 +48,7 @@ const mockUpdateChain = vi.fn();
 const mockDeleteChain = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       shelters: { findFirst: (...args: unknown[]) => mockFindFirstShelter(...args) },
       profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },

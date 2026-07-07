@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { appConfig } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { createCalendar, listCalendars } from "@playa-os/portal-data/google/calendar";
@@ -27,7 +27,7 @@ export async function saveCampCalendar(calendarId: string, calendarName: string)
       const { orgId, role } = await requireOrgContext();
       if (role !== "super_admin") throw new AuthError("Only super admins can configure the camp calendar");
 
-      await db
+      await dbAdmin
         .insert(appConfig)
         .values({
           orgId,
@@ -59,7 +59,7 @@ export async function createAndSaveCampCalendar(calendarName: string) {
       const accessToken = await getValidGoogleAccessToken(userId);
       const calendar = await createCalendar(accessToken, calendarName);
 
-      await db
+      await dbAdmin
         .insert(appConfig)
         .values({
           orgId,

@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { addOns, memberAddOns } from "@playa-os/db/schema";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { and, asc, eq } from "drizzle-orm";
@@ -36,7 +36,7 @@ export async function MemberAddOnsPanel({ memberId, orgId }: MemberAddOnsPanelPr
   const year = activeYear?.year ?? new Date().getFullYear();
 
   const [orgAddOns, memberRows] = await Promise.all([
-    db
+    dbAdmin
       .select({
         id: addOns.id,
         name: addOns.name,
@@ -47,7 +47,7 @@ export async function MemberAddOnsPanel({ memberId, orgId }: MemberAddOnsPanelPr
       .from(addOns)
       .where(and(eq(addOns.orgId, orgId), eq(addOns.year, year)))
       .orderBy(asc(addOns.displayName)),
-    db
+    dbAdmin
       .select({
         addOnId: memberAddOns.addOnId,
         status: memberAddOns.status,

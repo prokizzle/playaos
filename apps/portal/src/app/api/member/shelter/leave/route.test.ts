@@ -18,7 +18,7 @@ const mockFindFirstAssignment = vi.fn();
 const mockDeleteChain = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       shelterAssignments: { findFirst: (...args: unknown[]) => mockFindFirstAssignment(...args) },
     },

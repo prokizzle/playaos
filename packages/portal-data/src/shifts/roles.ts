@@ -3,12 +3,12 @@
  * provides fetching and formatting so UI and emails use labels from DB.
  *
  * NOTE: shift_roles table is not yet in the Drizzle schema. Queries use
- * db.execute (raw SQL) until the table is migrated with multi-tenant support.
+ * dbAdmin.execute (raw SQL) until the table is migrated with multi-tenant support.
  */
 
 import { unstable_cache } from "next/cache";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { sql } from "drizzle-orm";
 
 export interface ShiftRole {
@@ -25,7 +25,7 @@ const CACHE_TTL = 60; // 1 min; roles are edited rarely
 
 async function fetchShiftRolesUncached(): Promise<ShiftRole[]> {
   try {
-    const result = await db.execute(
+    const result = await dbAdmin.execute(
       sql`SELECT id, slug, label, role_group, is_lead_role, sort_order FROM shift_roles ORDER BY sort_order ASC`,
     );
     const rows = (result ?? []) as unknown as ShiftRole[];

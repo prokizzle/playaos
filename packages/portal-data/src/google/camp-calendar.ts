@@ -3,7 +3,7 @@
 // path during the back-compat window (no token auto-migration — re-connect
 // required). See ADR-027 and the dual-auth design.
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { appConfig } from "@playa-os/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -39,7 +39,7 @@ export async function resolveCampCalendarSelection(orgId: string): Promise<CampC
     };
   }
 
-  const config = await db.query.appConfig.findFirst({
+  const config = await dbAdmin.query.appConfig.findFirst({
     where: eq(appConfig.orgId, orgId),
     columns: { campGoogleCalendarId: true, campGoogleCalendarName: true },
   });

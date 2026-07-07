@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberDuesStatus, payments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
@@ -13,7 +13,7 @@ export default async function MemberPaymentsPage() {
   const currentYear = new Date().getFullYear();
 
   // Get dues status from the member_dues_status view
-  const duesStatusRow = await db
+  const duesStatusRow = await dbAdmin
     .select({
       hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
       hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
@@ -35,7 +35,7 @@ export default async function MemberPaymentsPage() {
 
   if (!duesStatusRow) redirect("/apply");
 
-  const paymentsRaw = await db
+  const paymentsRaw = await dbAdmin
     .select({
       id: payments.id,
       amount: payments.amount,

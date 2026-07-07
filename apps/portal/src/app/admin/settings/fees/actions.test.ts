@@ -44,13 +44,13 @@ const mockInsertValues = vi.fn();
 const mockUpdateWhere = vi.fn();
 const mockUpdateReturning = vi.fn();
 const mockDeleteReturning = vi.fn();
-// FIFO queue of results for the chained `db.select().from().where().limit()` —
+// FIFO queue of results for the chained `dbAdmin.select().from().where().limit()` —
 // deleteFeeTier issues three such selects (duesPayments, feeAssignments,
 // pricingWindows) in parallel.
 const mockSelectQueue: Array<Array<{ id?: string; name?: string; year?: number }>> = [];
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     insert: () => ({
       values: (...args: unknown[]) => mockInsertValues(...args),
     }),

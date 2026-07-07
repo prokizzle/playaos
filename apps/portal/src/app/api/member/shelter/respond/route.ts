@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { shelterAssignments } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     const orgId = user.orgId;
 
     // Verify assignment belongs to user and is an invitation
-    const assignment = await db.query.shelterAssignments.findFirst({
+    const assignment = await dbAdmin.query.shelterAssignments.findFirst({
       columns: { id: true, status: true, userId: true },
       where: and(
         eq(shelterAssignments.id, assignmentId),
@@ -44,12 +44,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (accept) {
-      await db
+      await dbAdmin
         .update(shelterAssignments)
         .set({ status: "confirmed" })
         .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
     } else {
-      await db
+      await dbAdmin
         .delete(shelterAssignments)
         .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
     }

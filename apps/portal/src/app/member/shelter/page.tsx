@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { checkShelterGate } from "@playa-os/portal-data/gates";
@@ -35,7 +35,7 @@ export default async function MemberShelterPage() {
   // Check if user has an assignment in the current year shelter
   let myShelterId: string | null = null;
   try {
-    const myAssignmentRow = await db
+    const myAssignmentRow = await dbAdmin
       .select({ shelterId: shelterAssignments.shelterId })
       .from(shelterAssignments)
       .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
@@ -50,7 +50,7 @@ export default async function MemberShelterPage() {
   }
 
   // Get all available shelters to join for the current year
-  const sheltersData = await db
+  const sheltersData = await dbAdmin
     .select({
       id: shelters.id,
       name: shelters.name,
@@ -74,7 +74,7 @@ export default async function MemberShelterPage() {
 
   const allAssignmentsData =
     shelterIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({
             id: shelterAssignments.id,
             shelterId: shelterAssignments.shelterId,
@@ -106,7 +106,7 @@ export default async function MemberShelterPage() {
 
   // Get pending invitations for this user (status = 'invited')
   const ownerProfiles = alias(profiles, "owner_profile");
-  const pendingInvitesRaw = await db
+  const pendingInvitesRaw = await dbAdmin
     .select({
       id: shelterAssignments.id,
       shelterName: shelters.name,

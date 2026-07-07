@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
@@ -16,7 +16,7 @@ export async function reserveBike(bikeTypeId: string) {
       const { orgId, userId } = await requireOrgContext();
 
       // Get bike type details for deposit amount
-      const bikeType = await db.query.bikeTypes.findFirst({
+      const bikeType = await dbAdmin.query.bikeTypes.findFirst({
         where: and(eq(bikeTypes.id, bikeTypeId), eq(bikeTypes.orgId, orgId)),
         columns: { depositAmount: true },
       });
@@ -26,7 +26,7 @@ export async function reserveBike(bikeTypeId: string) {
       }
 
       // Check if user already has an active rental
-      const existingRental = await db.query.bikeRentals.findFirst({
+      const existingRental = await dbAdmin.query.bikeRentals.findFirst({
         where: and(
           eq(bikeRentals.memberId, userId),
           eq(bikeRentals.year, new Date().getFullYear()),
@@ -41,7 +41,7 @@ export async function reserveBike(bikeTypeId: string) {
       }
 
       // Check if user has signed the bike waiver
-      const waiverDoc = await db.query.documents.findFirst({
+      const waiverDoc = await dbAdmin.query.documents.findFirst({
         where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
         columns: { id: true },
       });
@@ -50,7 +50,7 @@ export async function reserveBike(bikeTypeId: string) {
       let waiverDocId: string | null = null;
 
       if (waiverDoc) {
-        const signature = await db.query.documentSignatures.findFirst({
+        const signature = await dbAdmin.query.documentSignatures.findFirst({
           where: and(
             eq(documentSignatures.documentId, waiverDoc.id),
             eq(documentSignatures.userId, userId),
@@ -63,7 +63,7 @@ export async function reserveBike(bikeTypeId: string) {
         waiverDocId = waiverDoc.id;
       }
 
-      await db.insert(bikeRentals).values({
+      await dbAdmin.insert(bikeRentals).values({
         memberId: userId,
         typeId: bikeTypeId,
         year: new Date().getFullYear(),
@@ -86,7 +86,7 @@ export async function cancelBikeRental(rentalId: string) {
     async () => {
       const { orgId, userId } = await requireOrgContext();
 
-      const rental = await db.query.bikeRentals.findFirst({
+      const rental = await dbAdmin.query.bikeRentals.findFirst({
         where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.memberId, userId), eq(bikeRentals.orgId, orgId)),
         columns: { status: true },
       });
@@ -94,7 +94,7 @@ export async function cancelBikeRental(rentalId: string) {
 
       assertValidRentalStatusTransition(rental.status as RentalStatus, "cancelled");
 
-      await db
+      await dbAdmin
         .update(bikeRentals)
         .set({ status: "cancelled" })
         .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.memberId, userId), eq(bikeRentals.orgId, orgId)));

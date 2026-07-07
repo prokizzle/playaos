@@ -15,7 +15,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: { emailLogs: { findMany: mockEmailFindMany } },
     select: mockSelect,
   },

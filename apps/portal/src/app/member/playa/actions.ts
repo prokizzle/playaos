@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { playaResources } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -21,7 +21,7 @@ export async function getPlayaResources(isFirstTimer: boolean): Promise<PlayaRes
   const { orgId } = await requireOrgContext();
 
   try {
-    const rows = await db.query.playaResources.findMany({
+    const rows = await dbAdmin.query.playaResources.findMany({
       columns: {
         id: true,
         title: true,

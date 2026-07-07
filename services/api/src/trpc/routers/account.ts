@@ -44,19 +44,23 @@ export const accountRouter = router({
 
     // Clean up related data
     try {
-      await ctx.db.delete(applications).where(and(eq(applications.userId, userId), eq(applications.orgId, ctx.orgId)));
+      await ctx.dbAdmin
+        .delete(applications)
+        .where(and(eq(applications.userId, userId), eq(applications.orgId, ctx.orgId)));
     } catch (_error) {
       // best-effort cleanup; ignore errors
     }
 
     try {
-      await ctx.db.delete(shiftSignups).where(and(eq(shiftSignups.userId, userId), eq(shiftSignups.orgId, ctx.orgId)));
+      await ctx.dbAdmin
+        .delete(shiftSignups)
+        .where(and(eq(shiftSignups.userId, userId), eq(shiftSignups.orgId, ctx.orgId)));
     } catch (_error) {
       // best-effort cleanup; ignore errors
     }
 
     // Auth user deletion is handled by the auth service; the API removes profile-scoped data.
-    await ctx.db.delete(profiles).where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
+    await ctx.dbAdmin.delete(profiles).where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
 
     // TODO: Remove from email service (Resend contacts) when integrated
   }),

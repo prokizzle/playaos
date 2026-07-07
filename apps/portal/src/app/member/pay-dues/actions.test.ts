@@ -100,7 +100,7 @@ vi.mock("@playa-os/db/client", () => {
   }
 
   return {
-    db: {
+    dbAdmin: {
       query: {
         memberCampYears: {
           findFirst: (...args: unknown[]) => memberCampYearsFindFirst(...args),

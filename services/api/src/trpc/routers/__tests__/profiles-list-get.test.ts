@@ -40,7 +40,7 @@ import { profilesRouter } from "../profiles";
 
 const ORG_ID = "org-list-1";
 
-function withAdminRoleQuery(db: unknown): TRPCContext["db"] {
+function withAdminRoleQuery(db: unknown): TRPCContext["dbAdmin"] {
   return {
     ...(db as object),
     query: {
@@ -48,12 +48,12 @@ function withAdminRoleQuery(db: unknown): TRPCContext["db"] {
         findFirst: vi.fn().mockResolvedValue({ role: "admin" }),
       },
     },
-  } as unknown as TRPCContext["db"];
+  } as unknown as TRPCContext["dbAdmin"];
 }
 
 function makeAdminCtx(db: unknown): TRPCContext {
   return {
-    db: withAdminRoleQuery(db),
+    dbAdmin: withAdminRoleQuery(db),
     user: { sub: "user-1", email: "admin@test.com", role: "admin", profileId: "caller-1" },
     orgId: ORG_ID,
     profileId: "caller-1",
@@ -62,7 +62,7 @@ function makeAdminCtx(db: unknown): TRPCContext {
 
 function makeMemberCtx(db: unknown, profileId: string): TRPCContext {
   return {
-    db: db as TRPCContext["db"],
+    dbAdmin: db as TRPCContext["dbAdmin"],
     user: { sub: "user-1", email: "member@test.com", role: "member", profileId },
     orgId: ORG_ID,
     profileId,
@@ -562,7 +562,7 @@ describe("profilesRouter.updateSelf", () => {
   it("rejects when profile id is missing from context", async () => {
     const db = { select: vi.fn(), update: vi.fn() };
     const ctx: TRPCContext = {
-      db: db as unknown as TRPCContext["db"],
+      dbAdmin: db as unknown as TRPCContext["dbAdmin"],
       user: { sub: "u", email: "x@x.com", role: "member", profileId: null },
       orgId: ORG_ID,
       profileId: null,

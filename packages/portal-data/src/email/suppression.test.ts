@@ -17,7 +17,7 @@ const mockSchema = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@playa-os/db/client", () => ({ db: mockDb }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: mockDb }));
 vi.mock("@playa-os/db/schema", () => mockSchema);
 vi.mock("drizzle-orm", () => mockOperators);
 

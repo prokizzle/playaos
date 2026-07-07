@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -22,7 +22,7 @@ export default async function YearArchivePage() {
   const { orgId } = await requireAdminContext();
 
   // Fetch all finalized years
-  const finalizedYears = await db.query.campYears.findMany({
+  const finalizedYears = await dbAdmin.query.campYears.findMany({
     where: and(eq(campYears.orgId, orgId), eq(campYears.status, "finalized")),
     orderBy: [desc(campYears.year)],
   });

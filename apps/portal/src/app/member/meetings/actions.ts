@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { meetingRsvps } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
@@ -14,7 +14,7 @@ export async function rsvpToMeeting(meetingId: string, dateOptionId: string) {
       const { profileId, orgId } = await requireOrgContext();
 
       // Upsert: if they already RSVPed to this meeting, update their choice
-      await db
+      await dbAdmin
         .insert(meetingRsvps)
         .values({
           meetingId,
@@ -40,7 +40,7 @@ export async function cancelRsvp(meetingId: string) {
     async () => {
       const { profileId, orgId } = await requireOrgContext();
 
-      await db
+      await dbAdmin
         .delete(meetingRsvps)
         .where(
           and(eq(meetingRsvps.meetingId, meetingId), eq(meetingRsvps.userId, profileId), eq(meetingRsvps.orgId, orgId)),

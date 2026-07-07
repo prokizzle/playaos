@@ -63,7 +63,7 @@ export const orgsRouter = router({
       }
 
       // Check slug availability
-      const [existing] = await ctx.db
+      const [existing] = await ctx.dbAdmin
         .select({ id: organizations.id })
         .from(organizations)
         .where(eq(organizations.slug, slug))
@@ -74,7 +74,7 @@ export const orgsRouter = router({
       }
 
       // Insert org row
-      const [org] = await ctx.db
+      const [org] = await ctx.dbAdmin
         .insert(organizations)
         .values({
           name,
@@ -90,7 +90,7 @@ export const orgsRouter = router({
 
       // Create owner's super_admin profile in the new org
       const profileId = crypto.randomUUID();
-      await ctx.db
+      await ctx.dbAdmin
         .insert(profiles)
         .values({
           id: profileId,
@@ -124,7 +124,7 @@ export const orgsRouter = router({
       // TODO: Check plan limit for custom domain feature
 
       // Save to DB
-      await ctx.db
+      await ctx.dbAdmin
         .update(organizations)
         .set({ customDomain: input.customDomain })
         .where(eq(organizations.id, ctx.orgId));
@@ -154,14 +154,14 @@ export const orgsRouter = router({
       const credentials = { apiKey: input.apiKey };
 
       // Upsert: the unique index uses COALESCE so onConflictDoUpdate won't work directly
-      const [existing] = await ctx.db
+      const [existing] = await ctx.dbAdmin
         .select({ id: orgIntegrations.id })
         .from(orgIntegrations)
         .where(and(eq(orgIntegrations.orgId, ctx.orgId), eq(orgIntegrations.provider, "resend")))
         .limit(1);
 
       if (existing) {
-        await ctx.db
+        await ctx.dbAdmin
           .update(orgIntegrations)
           .set({
             credentials,
@@ -171,7 +171,7 @@ export const orgsRouter = router({
           })
           .where(eq(orgIntegrations.id, existing.id));
       } else {
-        await ctx.db.insert(orgIntegrations).values({
+        await ctx.dbAdmin.insert(orgIntegrations).values({
           orgId: ctx.orgId,
           scope: "org",
           provider: "resend",
@@ -207,14 +207,14 @@ export const orgsRouter = router({
       };
 
       // Upsert: the unique index uses COALESCE so onConflictDoUpdate won't work directly
-      const [existing] = await ctx.db
+      const [existing] = await ctx.dbAdmin
         .select({ id: orgIntegrations.id })
         .from(orgIntegrations)
         .where(and(eq(orgIntegrations.orgId, ctx.orgId), eq(orgIntegrations.provider, "smtp")))
         .limit(1);
 
       if (existing) {
-        await ctx.db
+        await ctx.dbAdmin
           .update(orgIntegrations)
           .set({
             credentials,
@@ -224,7 +224,7 @@ export const orgsRouter = router({
           })
           .where(eq(orgIntegrations.id, existing.id));
       } else {
-        await ctx.db.insert(orgIntegrations).values({
+        await ctx.dbAdmin.insert(orgIntegrations).values({
           orgId: ctx.orgId,
           scope: "org",
           provider: "smtp",
@@ -259,14 +259,14 @@ export const orgsRouter = router({
       };
 
       // Upsert: the unique index uses COALESCE so onConflictDoUpdate won't work directly
-      const [existing] = await ctx.db
+      const [existing] = await ctx.dbAdmin
         .select({ id: orgIntegrations.id })
         .from(orgIntegrations)
         .where(and(eq(orgIntegrations.orgId, ctx.orgId), eq(orgIntegrations.provider, "resend")))
         .limit(1);
 
       if (existing) {
-        await ctx.db
+        await ctx.dbAdmin
           .update(orgIntegrations)
           .set({
             metadata,
@@ -275,7 +275,7 @@ export const orgsRouter = router({
           })
           .where(eq(orgIntegrations.id, existing.id));
       } else {
-        await ctx.db.insert(orgIntegrations).values({
+        await ctx.dbAdmin.insert(orgIntegrations).values({
           orgId: ctx.orgId,
           scope: "org",
           provider: "resend",
@@ -291,7 +291,7 @@ export const orgsRouter = router({
 
   /** Port from orgs/[orgId]/integrations/actions.ts — verifyResendDomain */
   verifyResendDomain: protectedProcedure.mutation(async ({ ctx }) => {
-    const [integration] = await ctx.db
+    const [integration] = await ctx.dbAdmin
       .select({
         id: orgIntegrations.id,
         metadata: orgIntegrations.metadata,
@@ -326,7 +326,7 @@ export const orgsRouter = router({
     // For now, return pending — actual verification requires SES integration
     const verified = false;
 
-    await ctx.db
+    await ctx.dbAdmin
       .update(orgIntegrations)
       .set({
         isActive: verified,
@@ -343,7 +343,7 @@ export const orgsRouter = router({
   disconnectIntegration: protectedProcedure
     .input(z.object({ provider: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .delete(orgIntegrations)
         .where(and(eq(orgIntegrations.orgId, ctx.orgId), eq(orgIntegrations.provider, input.provider)));
 

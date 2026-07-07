@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -31,7 +31,7 @@ export default async function AdminBikesPage() {
   const year = activeYear.year;
 
   // Fetch all bike inventory
-  const inventory = await db.query.bikeInventory.findMany({
+  const inventory = await dbAdmin.query.bikeInventory.findMany({
     where: eq(bikeInventory.orgId, orgId),
     orderBy: [asc(bikeInventory.bikeId)],
     with: {
@@ -45,7 +45,7 @@ export default async function AdminBikesPage() {
   });
 
   // Fetch bike types for name lookup
-  const allBikeTypes = await db.query.bikeTypes.findMany({
+  const allBikeTypes = await dbAdmin.query.bikeTypes.findMany({
     where: eq(bikeTypes.orgId, orgId),
     columns: { id: true, name: true },
   });
@@ -54,7 +54,7 @@ export default async function AdminBikesPage() {
   // Fetch all active rentals for this year (use select+join to avoid Drizzle relational type issues).
   // V1: scope JOIN to orgId so a cross-tenant memberId would not leak member name/email.
   const memberProfiles = alias(profiles, "member_profile");
-  const rentals = await db
+  const rentals = await dbAdmin
     .select({
       id: bikeRentals.id,
       memberId: bikeRentals.memberId,

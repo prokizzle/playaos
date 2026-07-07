@@ -20,12 +20,12 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
     }),
 }));
 
-// We mock db.select to be a function that returns a chainable builder
+// We mock dbAdmin.select to be a function that returns a chainable builder
 // and resolves to the data we configure per call.
 const mockSelectCall = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     select: (...args: unknown[]) => mockSelectCall(...args),
   },
 }));

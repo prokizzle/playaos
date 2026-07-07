@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { feeAssignments, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import {
   assertValidShelterData,
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
     const year = new Date().getFullYear();
 
     // Get user's shelter assignments with shelter details via explicit join
-    const assignmentRows = await db
+    const assignmentRows = await dbAdmin
       .select({
         assignmentId: shelterAssignments.id,
         shelterId: shelterAssignments.shelterId,
@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
     const currentYearAssignmentRows = assignmentRows.filter((a) => a.shelterYear === year);
 
     // Get all shelters for the year (for browsing/joining)
-    const allShelterRows = await db
+    const allShelterRows = await dbAdmin
       .select({
         id: shelters.id,
         name: shelters.name,
@@ -106,7 +106,7 @@ export async function GET(request: NextRequest) {
     const allShelterIds = allShelterRows.map((s) => s.id);
     const occupantCounts =
       allShelterIds.length > 0
-        ? await db
+        ? await dbAdmin
             .select({ shelterId: shelterAssignments.shelterId, cnt: count() })
             .from(shelterAssignments)
             .where(and(inArray(shelterAssignments.shelterId, allShelterIds), eq(shelterAssignments.orgId, orgId)))
@@ -199,7 +199,7 @@ export async function POST(request: NextRequest) {
     const year = new Date().getFullYear();
 
     // Check if user already owns a shelter this year
-    const existingShelter = await db.query.shelters.findFirst({
+    const existingShelter = await dbAdmin.query.shelters.findFirst({
       columns: { id: true },
       where: and(eq(shelters.ownerUserId, user.id), eq(shelters.year, year), eq(shelters.orgId, orgId)),
     });
@@ -209,7 +209,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Create shelter
-    const [shelter] = await db
+    const [shelter] = await dbAdmin
       .insert(shelters)
       .values({
         ownerUserId: user.id,
@@ -232,7 +232,7 @@ export async function POST(request: NextRequest) {
     if (!shelter) throw new Error("Failed to create shelter");
 
     // Create owner assignment
-    await db.insert(shelterAssignments).values({
+    await dbAdmin.insert(shelterAssignments).values({
       shelterId: shelter.id,
       userId: user.id,
       isOwner: true,
@@ -247,7 +247,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Fire-and-forget admin notification
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { name: true },
       where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
     });
@@ -284,7 +284,7 @@ export async function PATCH(request: NextRequest) {
     const orgId = user.orgId;
 
     // Verify user owns this shelter
-    const shelter = await db.query.shelters.findFirst({
+    const shelter = await dbAdmin.query.shelters.findFirst({
       columns: { id: true, ownerUserId: true, shelterType: true },
       where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
     });
@@ -335,13 +335,13 @@ export async function PATCH(request: NextRequest) {
       updates.shelterDescription = updateFields.shelterDescription ?? null;
     }
 
-    await db
+    await dbAdmin
       .update(shelters)
-      .set(updates as Parameters<ReturnType<typeof db.update>["set"]>[0])
+      .set(updates as Parameters<ReturnType<typeof dbAdmin.update>["set"]>[0])
       .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
     // Fire-and-forget admin notification
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { name: true },
       where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
     });
@@ -379,7 +379,7 @@ export async function DELETE(request: NextRequest) {
     const orgId = user.orgId;
 
     // Verify user owns this shelter
-    const shelter = await db.query.shelters.findFirst({
+    const shelter = await dbAdmin.query.shelters.findFirst({
       columns: { id: true, ownerUserId: true, shelterType: true, rvAmperage: true, name: true },
       where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
     });
@@ -389,7 +389,7 @@ export async function DELETE(request: NextRequest) {
 
     // Clean up RV/trailer addon fee assignment
     if (isRvType(shelter.shelterType as ShelterType)) {
-      await db
+      await dbAdmin
         .delete(feeAssignments)
         .where(
           and(
@@ -402,10 +402,10 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Delete shelter (assignments cascade)
-    await db.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+    await dbAdmin.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
     // Fire-and-forget admin notification
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { name: true },
       where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
     });

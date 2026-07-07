@@ -10,7 +10,7 @@ import {
 import { createHash } from "node:crypto";
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       campKeys: {
         findFirst: vi.fn(),
@@ -19,8 +19,8 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-const { db } = await import("@playa-os/db/client");
-const mockFindFirst = vi.mocked(db.query.campKeys.findFirst);
+const { dbAdmin } = await import("@playa-os/db/client");
+const mockFindFirst = vi.mocked(dbAdmin.query.campKeys.findFirst);
 
 describe("hashCampKey", () => {
   it("returns SHA-256 hex of the raw key", () => {

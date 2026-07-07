@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { getSupabaseUserIdByEmail } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
@@ -24,7 +24,7 @@ import { enqueueInviteEmail } from "@/lib/members/invite-email";
 export async function validateImportEmails(emails: string[]): Promise<{ duplicates: string[] } | { error: string }> {
   const { orgId } = await requireAdminContext();
   try {
-    const existing = await db.query.profiles.findMany({
+    const existing = await dbAdmin.query.profiles.findMany({
       where: and(eq(profiles.orgId, orgId), inArray(profiles.email, emails)),
       columns: { email: true },
     });
@@ -95,7 +95,7 @@ export async function bulkCreateUsers(
       });
       if (error) {
         if (!isDuplicateSupabaseUserError(error)) throw error;
-        const existingUserId = await getSupabaseUserIdByEmail(db, row.email);
+        const existingUserId = await getSupabaseUserIdByEmail(dbAdmin, row.email);
         if (!existingUserId) throw error;
         supabaseUserId = existingUserId;
       } else {
@@ -112,7 +112,7 @@ export async function bulkCreateUsers(
     // Create/upsert the profile in DB
     const profileId = crypto.randomUUID();
     try {
-      const [inserted] = await db
+      const [inserted] = await dbAdmin
         .insert(profiles)
         .values({
           id: profileId,
@@ -190,7 +190,7 @@ function isInviteListEmail(email: string | null | undefined): email is string {
 export async function sendInviteToMember(userId: string): Promise<{ success: boolean; error?: string }> {
   const { orgId, orgSlug } = await requireAdminContext();
 
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
     columns: { id: true, name: true, email: true, invitedAt: true },
   });
@@ -200,7 +200,7 @@ export async function sendInviteToMember(userId: string): Promise<{ success: boo
   if (!isInviteListEmail(profile.email)) return { success: false, error: "Member does not have a valid email address" };
 
   try {
-    await enqueueInviteEmail(db, {
+    await enqueueInviteEmail(dbAdmin, {
       orgId,
       profileId: profile.id,
       email: profile.email,
@@ -218,7 +218,7 @@ export async function sendInviteToMember(userId: string): Promise<{ success: boo
 export async function resendInviteToMember(userId: string): Promise<{ success: boolean; error?: string }> {
   const { orgId, orgSlug } = await requireAdminContext();
 
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
     columns: { id: true, name: true, email: true, invitedAt: true },
   });
@@ -229,7 +229,7 @@ export async function resendInviteToMember(userId: string): Promise<{ success: b
 
   try {
     // Don't update invitedAt on resend — preserve original invite timestamp
-    await enqueueInviteEmail(db, {
+    await enqueueInviteEmail(dbAdmin, {
       orgId,
       profileId: profile.id,
       email: profile.email,

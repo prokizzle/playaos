@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { notificationLog, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
@@ -46,7 +46,7 @@ export async function sendPushNotification(input: SendPushInput) {
 
       // The "admin" audience includes super_admins. Count recipients for the UI.
       const roles = input.audience === "admin" ? ["admin", "super_admin"] : ["member"];
-      const recipients = await db.query.profiles.findMany({
+      const recipients = await dbAdmin.query.profiles.findMany({
         where: and(eq(profiles.orgId, orgId), inArray(profiles.role, roles)),
         columns: { id: true },
       });
@@ -56,7 +56,7 @@ export async function sendPushNotification(input: SendPushInput) {
       // and the in-app realtime toast — the realtime listener toasts every new row it
       // receives, so we must not insert twice. userIds:[] + data.role match
       // broadcastNotification's shape so delivery is consistent.
-      await db.insert(notificationLog).values({
+      await dbAdmin.insert(notificationLog).values({
         userIds: [],
         category: "admin_broadcast",
         title,
@@ -85,7 +85,7 @@ export async function getNotificationHistory() {
     async (): Promise<NotificationLogEntry[]> => {
       const { orgId } = await requireAdminContext();
 
-      const data = await db
+      const data = await dbAdmin
         .select({
           id: notificationLog.id,
           category: notificationLog.category,

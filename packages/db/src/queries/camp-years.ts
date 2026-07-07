@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { memberCampYears } from "../schema/schema";
 
 /**
@@ -21,7 +21,7 @@ export async function upsertCampYear(
     updatedAt: new Date().toISOString(),
   };
 
-  return db
+  return dbAdmin
     .insert(memberCampYears)
     .values(values as typeof memberCampYears.$inferInsert)
     .onConflictDoUpdate({
@@ -34,7 +34,7 @@ export async function upsertCampYear(
  * Get a member's camp year data for a specific year.
  */
 export async function getCampYear(userId: string, year: number, orgId: string) {
-  return db.query.memberCampYears.findFirst({
+  return dbAdmin.query.memberCampYears.findFirst({
     where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
   });
 }
@@ -47,7 +47,7 @@ export async function getCampYear(userId: string, year: number, orgId: string) {
  * where years_attended was a simple list of years the member camped.
  */
 export async function getYearsAttended(userId: string, orgId: string) {
-  const rows = await db.query.memberCampYears.findMany({
+  const rows = await dbAdmin.query.memberCampYears.findMany({
     columns: { year: true },
     where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.orgId, orgId)),
     orderBy: [asc(memberCampYears.year)],
@@ -62,7 +62,7 @@ export async function getYearsAttended(userId: string, orgId: string) {
  * A member is considered "attending" only when attendance_response === "attending".
  */
 export async function isAttending(userId: string, year: number, orgId: string) {
-  const row = await db.query.memberCampYears.findFirst({
+  const row = await dbAdmin.query.memberCampYears.findFirst({
     where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
   });
 

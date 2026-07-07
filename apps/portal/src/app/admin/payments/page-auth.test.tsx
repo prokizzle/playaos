@@ -26,7 +26,7 @@ vi.mock("@playa-os/portal-data/billing/refund-ledger", () => ({
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: new Proxy(
+  dbAdmin: new Proxy(
     {},
     {
       get() {

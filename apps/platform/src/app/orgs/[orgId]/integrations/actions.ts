@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { db, oauthClients } from "@playa-os/db";
+import { dbAdmin, oauthClients } from "@playa-os/db";
 import { BASE_DOMAIN } from "@playa-os/shared";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
@@ -27,7 +27,7 @@ async function provisionPortalOAuthClientForUser(
   const org = await requireOrgAccess(orgId, userId);
   if (!org) return { success: false, error: "not_found" };
 
-  const existing = await db.query.oauthClients.findFirst({
+  const existing = await dbAdmin.query.oauthClients.findFirst({
     where: and(
       eq(oauthClients.orgId, org.id),
       eq(oauthClients.name, PORTAL_CLIENT_NAME),

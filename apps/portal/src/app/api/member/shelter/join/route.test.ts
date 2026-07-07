@@ -20,7 +20,7 @@ const mockSelectChain = vi.fn();
 const mockInsertChain = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       shelters: { findFirst: (...args: unknown[]) => mockFindFirstShelter(...args) },
       shelterAssignments: { findFirst: (...args: unknown[]) => mockFindFirstAssignment(...args) },

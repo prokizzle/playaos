@@ -28,7 +28,7 @@ const mockInsertChain = vi.fn();
 const mockUpdateChain = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       deviceTokens: {
         findMany: (...args: unknown[]) => mockFindMany(...args),
@@ -156,7 +156,7 @@ describe("POST /api/member/devices", () => {
 
   it("registers device token", async () => {
     mockAuth();
-    // db.insert().values().onConflictDoUpdate().returning() => [{ id: "dev-new" }]
+    // dbAdmin.insert().values().onConflictDoUpdate().returning() => [{ id: "dev-new" }]
     const returningMock = vi.fn().mockResolvedValue([{ id: "dev-new" }]);
     const onConflictMock = vi.fn(() => ({ returning: returningMock }));
     const valuesMock = vi.fn(() => ({ onConflictDoUpdate: onConflictMock }));
@@ -242,7 +242,7 @@ describe("DELETE /api/member/devices", () => {
 
   it("unregisters device token", async () => {
     mockAuth();
-    // db.update().set().where() => Promise<void>
+    // dbAdmin.update().set().where() => Promise<void>
     const whereMock = vi.fn().mockResolvedValue(undefined);
     const setMock = vi.fn(() => ({ where: whereMock }));
     mockUpdateChain.mockReturnValue({ set: setMock });

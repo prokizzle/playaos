@@ -105,7 +105,7 @@ export const sheltersRouter = router({
   approveShelterAssignment: adminProcedure
     .input(z.object({ assignmentId: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(shelterAssignments)
         .set({ status: "confirmed" })
         .where(and(eq(shelterAssignments.id, input.assignmentId), eq(shelterAssignments.orgId, ctx.orgId)));
@@ -116,13 +116,13 @@ export const sheltersRouter = router({
     .input(z.object({ assignmentId: z.string() }))
     .mutation(async ({ input, ctx }) => {
       // Fetch assignment before deleting for potential contact sync
-      const [assignment] = await ctx.db
+      const [assignment] = await ctx.dbAdmin
         .select({ userId: shelterAssignments.userId })
         .from(shelterAssignments)
         .where(and(eq(shelterAssignments.id, input.assignmentId), eq(shelterAssignments.orgId, ctx.orgId)))
         .limit(1);
 
-      await ctx.db
+      await ctx.dbAdmin
         .delete(shelterAssignments)
         .where(and(eq(shelterAssignments.id, input.assignmentId), eq(shelterAssignments.orgId, ctx.orgId)));
 
@@ -137,7 +137,7 @@ export const sheltersRouter = router({
     .input(z.object({ shelterId: z.string(), userId: z.string() }))
     .mutation(async ({ input, ctx }) => {
       // Check if already assigned
-      const [existing] = await ctx.db
+      const [existing] = await ctx.dbAdmin
         .select({ id: shelterAssignments.id })
         .from(shelterAssignments)
         .where(
@@ -153,7 +153,7 @@ export const sheltersRouter = router({
         throw new ConflictError("Member is already assigned to this shelter");
       }
 
-      await ctx.db.insert(shelterAssignments).values({
+      await ctx.dbAdmin.insert(shelterAssignments).values({
         shelterId: input.shelterId,
         userId: input.userId,
         isOwner: false,
@@ -168,7 +168,7 @@ export const sheltersRouter = router({
   updateShelterPlacement: adminProcedure
     .input(z.object({ shelterId: z.string(), mapX: z.number(), mapY: z.number() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(shelters)
         .set({ mapX: input.mapX, mapY: input.mapY })
         .where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
@@ -176,7 +176,7 @@ export const sheltersRouter = router({
 
   /** Port from admin/shelters/actions.ts — clearShelterPlacement */
   clearShelterPlacement: adminProcedure.input(z.object({ shelterId: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .update(shelters)
       .set({ mapX: null, mapY: null })
       .where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
@@ -187,7 +187,7 @@ export const sheltersRouter = router({
     .input(z.object({ shelterId: z.string(), data: shelterUpdateDataSchema }))
     .mutation(async ({ input, ctx }) => {
       // Get shelter type to apply conditional field logic
-      const [shelter] = await ctx.db
+      const [shelter] = await ctx.dbAdmin
         .select({ shelterType: shelters.shelterType, ownerUserId: shelters.ownerUserId })
         .from(shelters)
         .where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)))
@@ -199,7 +199,7 @@ export const sheltersRouter = router({
 
       const updates = buildShelterUpdateFields(shelter.shelterType, input.data);
 
-      await ctx.db
+      await ctx.dbAdmin
         .update(shelters)
         .set(updates)
         .where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
@@ -210,7 +210,7 @@ export const sheltersRouter = router({
   /** Port from admin/shelters/actions.ts — adminDeleteShelter */
   adminDeleteShelter: adminProcedure.input(z.object({ shelterId: z.string() })).mutation(async ({ input, ctx }) => {
     // Fetch shelter to get owner and type for fee cleanup
-    const [shelter] = await ctx.db
+    const [shelter] = await ctx.dbAdmin
       .select({
         id: shelters.id,
         ownerUserId: shelters.ownerUserId,
@@ -226,7 +226,7 @@ export const sheltersRouter = router({
 
     // Clean up RV/trailer addon fee assignment for the owner
     if (isRvType(shelter.shelterType) && shelter.ownerUserId) {
-      await ctx.db
+      await ctx.dbAdmin
         .delete(feeAssignments)
         .where(
           and(
@@ -239,7 +239,7 @@ export const sheltersRouter = router({
     }
 
     // Delete shelter (assignments cascade via FK)
-    await ctx.db.delete(shelters).where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
+    await ctx.dbAdmin.delete(shelters).where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
   }),
 
   // ---------------------------------------------------------------------------
@@ -272,7 +272,7 @@ export const sheltersRouter = router({
       const year = new Date().getFullYear();
 
       // Check if user already owns a shelter this year
-      const [existingShelter] = await ctx.db
+      const [existingShelter] = await ctx.dbAdmin
         .select({ id: shelters.id })
         .from(shelters)
         .where(and(eq(shelters.ownerUserId, userId), eq(shelters.year, year), eq(shelters.orgId, ctx.orgId)))
@@ -283,7 +283,7 @@ export const sheltersRouter = router({
       }
 
       // Create shelter
-      const [shelter] = await ctx.db
+      const [shelter] = await ctx.dbAdmin
         .insert(shelters)
         .values({
           ownerUserId: userId,
@@ -308,7 +308,7 @@ export const sheltersRouter = router({
       }
 
       // Create owner assignment
-      await ctx.db.insert(shelterAssignments).values({
+      await ctx.dbAdmin.insert(shelterAssignments).values({
         shelterId: shelter.id,
         userId,
         isOwner: true,
@@ -335,7 +335,7 @@ export const sheltersRouter = router({
     }
 
     // Check shelter exists and get capacity
-    const [shelter] = await ctx.db
+    const [shelter] = await ctx.dbAdmin
       .select({ id: shelters.id, maxOccupants: shelters.maxOccupants })
       .from(shelters)
       .where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)))
@@ -346,7 +346,7 @@ export const sheltersRouter = router({
     }
 
     // Count current occupants
-    const [countResult] = await ctx.db
+    const [countResult] = await ctx.dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(shelterAssignments)
       .where(and(eq(shelterAssignments.shelterId, input.shelterId), eq(shelterAssignments.orgId, ctx.orgId)));
@@ -358,7 +358,7 @@ export const sheltersRouter = router({
     }
 
     // Check if already assigned
-    const [existing] = await ctx.db
+    const [existing] = await ctx.dbAdmin
       .select({ id: shelterAssignments.id })
       .from(shelterAssignments)
       .where(
@@ -374,7 +374,7 @@ export const sheltersRouter = router({
       throw new ConflictError("Already assigned to this shelter");
     }
 
-    await ctx.db.insert(shelterAssignments).values({
+    await ctx.dbAdmin.insert(shelterAssignments).values({
       shelterId: input.shelterId,
       userId,
       isOwner: false,
@@ -391,7 +391,7 @@ export const sheltersRouter = router({
     }
 
     // Check assignment belongs to user and isn't owner
-    const [assignment] = await ctx.db
+    const [assignment] = await ctx.dbAdmin
       .select({ id: shelterAssignments.id, isOwner: shelterAssignments.isOwner })
       .from(shelterAssignments)
       .where(
@@ -410,7 +410,7 @@ export const sheltersRouter = router({
       throw new ConflictError("Owners cannot leave their shelter");
     }
 
-    await ctx.db
+    await ctx.dbAdmin
       .delete(shelterAssignments)
       .where(and(eq(shelterAssignments.id, input.assignmentId), eq(shelterAssignments.orgId, ctx.orgId)));
   }),
@@ -425,7 +425,7 @@ export const sheltersRouter = router({
       }
 
       // Verify caller owns this shelter
-      const [shelter] = await ctx.db
+      const [shelter] = await ctx.dbAdmin
         .select({
           id: shelters.id,
           ownerUserId: shelters.ownerUserId,
@@ -443,7 +443,7 @@ export const sheltersRouter = router({
       }
 
       // Check capacity
-      const [countResult] = await ctx.db
+      const [countResult] = await ctx.dbAdmin
         .select({ count: sql<number>`count(*)::int` })
         .from(shelterAssignments)
         .where(and(eq(shelterAssignments.shelterId, input.shelterId), eq(shelterAssignments.orgId, ctx.orgId)));
@@ -454,7 +454,7 @@ export const sheltersRouter = router({
       }
 
       // Check if invitee is already assigned or invited
-      const [existing] = await ctx.db
+      const [existing] = await ctx.dbAdmin
         .select({ id: shelterAssignments.id, status: shelterAssignments.status })
         .from(shelterAssignments)
         .where(
@@ -470,7 +470,7 @@ export const sheltersRouter = router({
         throw new ConflictError(existing.status === "invited" ? "Already invited" : "Already assigned to this shelter");
       }
 
-      await ctx.db.insert(shelterAssignments).values({
+      await ctx.dbAdmin.insert(shelterAssignments).values({
         shelterId: input.shelterId,
         userId: input.inviteeUserId,
         isOwner: false,
@@ -492,7 +492,7 @@ export const sheltersRouter = router({
       }
 
       // Verify assignment belongs to user and is an invitation
-      const [assignment] = await ctx.db
+      const [assignment] = await ctx.dbAdmin
         .select({ id: shelterAssignments.id, status: shelterAssignments.status })
         .from(shelterAssignments)
         .where(
@@ -512,13 +512,13 @@ export const sheltersRouter = router({
       }
 
       if (input.accept) {
-        await ctx.db
+        await ctx.dbAdmin
           .update(shelterAssignments)
           .set({ status: "confirmed" })
           .where(and(eq(shelterAssignments.id, input.assignmentId), eq(shelterAssignments.orgId, ctx.orgId)));
       } else {
         // Decline = delete the assignment
-        await ctx.db
+        await ctx.dbAdmin
           .delete(shelterAssignments)
           .where(and(eq(shelterAssignments.id, input.assignmentId), eq(shelterAssignments.orgId, ctx.orgId)));
       }
@@ -534,7 +534,7 @@ export const sheltersRouter = router({
       }
 
       // Verify user owns this shelter
-      const [shelter] = await ctx.db
+      const [shelter] = await ctx.dbAdmin
         .select({
           id: shelters.id,
           ownerUserId: shelters.ownerUserId,
@@ -553,7 +553,7 @@ export const sheltersRouter = router({
 
       const updates = buildShelterUpdateFields(shelter.shelterType, input.data);
 
-      await ctx.db
+      await ctx.dbAdmin
         .update(shelters)
         .set(updates)
         .where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
@@ -570,7 +570,7 @@ export const sheltersRouter = router({
     }
 
     // Verify user owns this shelter
-    const [shelter] = await ctx.db
+    const [shelter] = await ctx.dbAdmin
       .select({
         id: shelters.id,
         ownerUserId: shelters.ownerUserId,
@@ -590,7 +590,7 @@ export const sheltersRouter = router({
 
     // Clean up RV/trailer addon fee assignment
     if (isRvType(shelter.shelterType)) {
-      await ctx.db
+      await ctx.dbAdmin
         .delete(feeAssignments)
         .where(
           and(
@@ -603,7 +603,7 @@ export const sheltersRouter = router({
     }
 
     // Delete shelter (assignments cascade via FK)
-    await ctx.db.delete(shelters).where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
+    await ctx.dbAdmin.delete(shelters).where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
 
     // TODO: Notify admins via push notification service when migrated
   }),

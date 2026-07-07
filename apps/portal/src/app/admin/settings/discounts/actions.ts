@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { discountCodes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -21,7 +21,7 @@ export async function createDiscountCode(formData: FormData) {
       const validUntil = (formData.get("valid_until") as string) || null;
       const year = new Date().getFullYear();
 
-      await db.insert(discountCodes).values({
+      await dbAdmin.insert(discountCodes).values({
         code,
         description,
         discountType,
@@ -44,7 +44,7 @@ export async function toggleDiscountCode(id: string, isActive: boolean) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db
+      await dbAdmin
         .update(discountCodes)
         .set({ isActive })
         .where(and(eq(discountCodes.id, id), eq(discountCodes.orgId, orgId)));

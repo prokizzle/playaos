@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db, organizations, profiles } from "@playa-os/db";
+import { dbAdmin, organizations, profiles } from "@playa-os/db";
 import { BASE_DOMAIN } from "@playa-os/shared";
 import { Button, Card, PageHeader, PlanBadge } from "@playaos/ui-kit";
 import { eq, inArray, sql } from "drizzle-orm";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function ConsoleDashboardPage() {
   const user = await requirePlatformUser();
 
-  const orgs = await db.query.organizations.findMany({
+  const orgs = await dbAdmin.query.organizations.findMany({
     where: eq(organizations.ownerSupabaseUserId, user.id),
   });
 
@@ -21,7 +21,7 @@ export default async function ConsoleDashboardPage() {
   const orgIds = orgs.map((o) => o.id);
   const countRows =
     orgIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({ orgId: profiles.orgId, count: sql<number>`count(*)` })
           .from(profiles)
           .where(inArray(profiles.orgId, orgIds))

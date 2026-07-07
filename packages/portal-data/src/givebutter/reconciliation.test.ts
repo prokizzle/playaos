@@ -47,7 +47,7 @@ const drizzleMock = vi.hoisted(() => ({
   inArray: vi.fn((left: unknown, values: unknown[]): Condition => ({ type: "inArray", left, values })),
 }));
 
-vi.mock("@playa-os/db/client", () => ({ db: dbMock }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
 vi.mock("@playa-os/db/schema", () => schemaMock);
 vi.mock("drizzle-orm", () => drizzleMock);
 vi.mock("@playa-os/portal-data/givebutter/client", () => ({

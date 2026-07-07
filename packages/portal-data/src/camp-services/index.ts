@@ -4,13 +4,13 @@
  * shift_types, inventory_items, and tasks can optionally link via service_id.
  *
  * NOTE: camp_services table does not yet have an org_id column and is not
- * in the Drizzle schema. Queries use db.execute (raw SQL) until the table
+ * in the Drizzle schema. Queries use dbAdmin.execute (raw SQL) until the table
  * is migrated with multi-tenant support.
  */
 
 import { unstable_cache } from "next/cache";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { sql } from "drizzle-orm";
 
 export interface CampService {
@@ -34,7 +34,7 @@ const CACHE_TTL = 60;
 
 async function fetchCampServicesUncached(activeOnly = false): Promise<CampService[]> {
   try {
-    const result = await db.execute(
+    const result = await dbAdmin.execute(
       activeOnly
         ? sql`SELECT id, slug, name, description, sort_order, is_active, has_shifts, has_inventory, has_planning, has_tasks, nav_label, created_at, updated_at FROM camp_services WHERE is_active = true ORDER BY sort_order ASC`
         : sql`SELECT id, slug, name, description, sort_order, is_active, has_shifts, has_inventory, has_planning, has_tasks, nav_label, created_at, updated_at FROM camp_services ORDER BY sort_order ASC`,

@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/context";
 import {
@@ -41,7 +41,7 @@ export async function getSyncPreview() {
       if (!activeYear) return [] as SyncPreviewMember[];
       const currentYear = activeYear.year;
 
-      const attendingYears = await db.query.memberCampYears.findMany({
+      const attendingYears = await dbAdmin.query.memberCampYears.findMany({
         columns: { userId: true },
         where: and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)),
       });
@@ -50,7 +50,7 @@ export async function getSyncPreview() {
 
       const attendingUserIds = attendingYears.map((cy) => cy.userId);
 
-      const members = await db.query.profiles.findMany({
+      const members = await dbAdmin.query.profiles.findMany({
         columns: { id: true, firstName: true, lastName: true, name: true, email: true, phone: true },
         where: and(eq(profiles.orgId, orgId), inArray(profiles.id, attendingUserIds), isNotNull(profiles.email)),
         orderBy: [profiles.name],
@@ -81,7 +81,7 @@ export async function syncMembersToContacts() {
       }
       const currentYear = activeYear.year;
 
-      const attendingYears = await db.query.memberCampYears.findMany({
+      const attendingYears = await dbAdmin.query.memberCampYears.findMany({
         columns: { userId: true },
         where: and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)),
       });
@@ -92,7 +92,7 @@ export async function syncMembersToContacts() {
 
       const attendingUserIds = attendingYears.map((cy) => cy.userId);
 
-      const members = await db.query.profiles.findMany({
+      const members = await dbAdmin.query.profiles.findMany({
         columns: { id: true, firstName: true, lastName: true, name: true, email: true, phone: true },
         where: and(eq(profiles.orgId, orgId), inArray(profiles.id, attendingUserIds), isNotNull(profiles.email)),
         orderBy: [profiles.name],

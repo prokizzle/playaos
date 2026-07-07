@@ -58,7 +58,7 @@ export const onboardingRouter = router({
       const currentYear = new Date().getFullYear();
 
       await Promise.all([
-        ctx.db
+        ctx.dbAdmin
           .update(profiles)
           .set({
             firstName: input.firstName,
@@ -70,7 +70,7 @@ export const onboardingRouter = router({
             tshirtSize: input.tshirtSize,
           })
           .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId))),
-        upsertCampYear(ctx.db, userId, currentYear, ctx.orgId, {
+        upsertCampYear(ctx.dbAdmin, userId, currentYear, ctx.orgId, {
           transportMode: input.transportMode === "unsure" ? null : input.transportMode,
         }),
       ]);
@@ -89,7 +89,7 @@ export const onboardingRouter = router({
 
       const currentYear = new Date().getFullYear();
 
-      await upsertCampYear(ctx.db, userId, currentYear, ctx.orgId, {
+      await upsertCampYear(ctx.dbAdmin, userId, currentYear, ctx.orgId, {
         attendanceResponse: input.response,
       });
     }),
@@ -106,7 +106,7 @@ export const onboardingRouter = router({
       // TODO: Wire up Supabase Auth password update.
       // In the API service, this will call the auth provider admin API directly.
 
-      await ctx.db
+      await ctx.dbAdmin
         .update(profiles)
         .set({ onboardingPasswordDone: true })
         .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
@@ -119,7 +119,7 @@ export const onboardingRouter = router({
       throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
     }
 
-    await ctx.db
+    await ctx.dbAdmin
       .update(profiles)
       .set({ onboardingPasswordDone: true })
       .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
@@ -154,7 +154,7 @@ export const onboardingRouter = router({
       }
 
       // Check for existing shelter
-      const [existingShelter] = await ctx.db
+      const [existingShelter] = await ctx.dbAdmin
         .select({ id: shelters.id })
         .from(shelters)
         .where(and(eq(shelters.ownerUserId, userId), eq(shelters.year, currentYear), eq(shelters.orgId, ctx.orgId)))
@@ -164,8 +164,8 @@ export const onboardingRouter = router({
         throw new ConflictError("You already have a shelter registered for this year");
       }
 
-      // Create shelter + assignment in sequence (no tx helper on ctx.db)
-      const [shelter] = await ctx.db
+      // Create shelter + assignment in sequence (no tx helper on ctx.dbAdmin)
+      const [shelter] = await ctx.dbAdmin
         .insert(shelters)
         .values({
           ownerUserId: userId,
@@ -182,7 +182,7 @@ export const onboardingRouter = router({
         throw new NotFoundError("Shelter");
       }
 
-      await ctx.db.insert(shelterAssignments).values({
+      await ctx.dbAdmin.insert(shelterAssignments).values({
         shelterId: shelter.id,
         userId,
         isOwner: true,
@@ -190,7 +190,7 @@ export const onboardingRouter = router({
         orgId: ctx.orgId,
       });
 
-      await upsertCampYear(ctx.db, userId, currentYear, ctx.orgId, { shelterWizardDone: true });
+      await upsertCampYear(ctx.dbAdmin, userId, currentYear, ctx.orgId, { shelterWizardDone: true });
     }),
 
   /** Create an RV/trailer shelter and mark the shelter wizard as done. */
@@ -229,7 +229,7 @@ export const onboardingRouter = router({
       }
 
       // Check for existing shelter
-      const [existingShelter] = await ctx.db
+      const [existingShelter] = await ctx.dbAdmin
         .select({ id: shelters.id })
         .from(shelters)
         .where(and(eq(shelters.ownerUserId, userId), eq(shelters.year, currentYear), eq(shelters.orgId, ctx.orgId)))
@@ -240,7 +240,7 @@ export const onboardingRouter = router({
       }
 
       // Create shelter
-      const [shelter] = await ctx.db
+      const [shelter] = await ctx.dbAdmin
         .insert(shelters)
         .values({
           ownerUserId: userId,
@@ -260,7 +260,7 @@ export const onboardingRouter = router({
       }
 
       // Owner assignment
-      await ctx.db.insert(shelterAssignments).values({
+      await ctx.dbAdmin.insert(shelterAssignments).values({
         shelterId: shelter.id,
         userId,
         isOwner: true,
@@ -270,7 +270,7 @@ export const onboardingRouter = router({
 
       // Insert confirmed assignments for dues payer (if different) + mates
       for (const mateId of additionalUserIds) {
-        await ctx.db.insert(shelterAssignments).values({
+        await ctx.dbAdmin.insert(shelterAssignments).values({
           shelterId: shelter.id,
           userId: mateId,
           isOwner: false,
@@ -283,7 +283,7 @@ export const onboardingRouter = router({
       // The Next.js app uses `calculateMemberFees()` + `updateMemberFees()` from `@/lib/services/fee-calculator`.
       // In the API service, this fee logic should be called here once migrated.
 
-      await upsertCampYear(ctx.db, userId, currentYear, ctx.orgId, { shelterWizardDone: true });
+      await upsertCampYear(ctx.dbAdmin, userId, currentYear, ctx.orgId, { shelterWizardDone: true });
     }),
 
   /** Mark shelter wizard as done without creating a shelter. */
@@ -295,6 +295,6 @@ export const onboardingRouter = router({
 
     const currentYear = new Date().getFullYear();
 
-    await upsertCampYear(ctx.db, userId, currentYear, ctx.orgId, { shelterWizardDone: true });
+    await upsertCampYear(ctx.dbAdmin, userId, currentYear, ctx.orgId, { shelterWizardDone: true });
   }),
 });

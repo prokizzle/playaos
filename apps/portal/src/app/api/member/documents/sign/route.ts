@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
     const { documentId } = validated.data;
 
     // Verify the document exists and is active
-    const document = await db.query.documents.findFirst({
+    const document = await dbAdmin.query.documents.findFirst({
       columns: { id: true, documentType: true, isActive: true },
       where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
     });
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check for existing signature (prevent duplicates)
-    const existing = await db.query.documentSignatures.findFirst({
+    const existing = await dbAdmin.query.documentSignatures.findFirst({
       columns: { id: true },
       where: and(eq(documentSignatures.documentId, documentId), eq(documentSignatures.userId, user.id)),
     });
@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
     const ipAddress = forwardedFor?.split(",")[0]?.trim() || request.headers.get("x-real-ip");
 
     // Insert signature (returning fields needed downstream)
-    const [inserted] = await db
+    const [inserted] = await dbAdmin
       .insert(documentSignatures)
       .values({
         documentId,
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
       .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
 
     // Fetch the fields buildSignedPdf needs (the duplicate-check above only loaded id/type/isActive).
-    const fullDocument = await db.query.documents.findFirst({
+    const fullDocument = await dbAdmin.query.documents.findFirst({
       columns: { id: true, orgId: true, source: true, filePath: true, content: true },
       where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
     });
@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
             signatureType: "checkbox",
           },
         });
-        await db
+        await dbAdmin
           .update(documentSignatures)
           .set({ signedPdfPath: pdfPath })
           .where(eq(documentSignatures.id, inserted.id));

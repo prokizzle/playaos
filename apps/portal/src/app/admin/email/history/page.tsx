@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { emailBroadcastStats, emailBroadcasts, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -36,7 +36,7 @@ export default async function EmailHistoryPage() {
   // V1: scope broadcasts query + JOIN to orgId. Get this org's broadcast
   // ids first so the stats view query is bounded SQL-side (instead of
   // loading every org's stats and post-filtering).
-  const broadcastDetails = await db
+  const broadcastDetails = await dbAdmin
     .select({ id: emailBroadcasts.id, senderName: profiles.name })
     .from(emailBroadcasts)
     .leftJoin(profiles, and(eq(emailBroadcasts.sentBy, profiles.id), eq(profiles.orgId, orgId)))
@@ -50,7 +50,7 @@ export default async function EmailHistoryPage() {
   // other orgs' stats rows over the wire.
   const visibleBroadcasts =
     broadcastIds.length > 0
-      ? await db.select().from(emailBroadcastStats).where(inArray(emailBroadcastStats.id, broadcastIds))
+      ? await dbAdmin.select().from(emailBroadcastStats).where(inArray(emailBroadcastStats.id, broadcastIds))
       : [];
 
   return (

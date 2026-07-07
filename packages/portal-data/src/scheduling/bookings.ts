@@ -58,8 +58,8 @@ async function syncBookingToCalendar(
 ): Promise<void> {
   try {
     // Fetch interviewer's user + calendar config
-    const { db } = await import("@playa-os/db/client");
-    const interviewer = await db.query.interviewers.findFirst({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    const interviewer = await dbAdmin.query.interviewers.findFirst({
       columns: { id: true, userId: true, googleCalendarId: true },
       where: eq(interviewers.id, interviewerId),
     });
@@ -77,7 +77,7 @@ async function syncBookingToCalendar(
     });
 
     // Store the Google event ID on the booking for future cancel/update
-    await db.update(interviewBookings).set({ googleEventId: eventId }).where(eq(interviewBookings.id, bookingId));
+    await dbAdmin.update(interviewBookings).set({ googleEventId: eventId }).where(eq(interviewBookings.id, bookingId));
   } catch (err) {
     logError(err, { action: "syncBookingToCalendar", extra: { bookingId, interviewerId } });
   }
@@ -94,8 +94,8 @@ async function syncCancelToCalendar(
 ): Promise<void> {
   if (!googleEventId) return;
   try {
-    const { db } = await import("@playa-os/db/client");
-    const interviewer = await db.query.interviewers.findFirst({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    const interviewer = await dbAdmin.query.interviewers.findFirst({
       columns: { id: true, userId: true, googleCalendarId: true },
       where: eq(interviewers.id, interviewerId),
     });

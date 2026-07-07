@@ -72,7 +72,7 @@ export const emailRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .insert(emailTemplates)
         .values({
           orgId: ctx.orgId,

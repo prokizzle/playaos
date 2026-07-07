@@ -1,11 +1,11 @@
 import { memberCampYears } from "@playa-os/db";
 
-import type { db } from "../../../lib/db";
+import type { dbAdmin } from "../../../lib/db";
 
 type CampYearFields = Partial<Omit<typeof memberCampYears.$inferInsert, "userId" | "year" | "orgId" | "updatedAt">>;
 
 export async function upsertCampYear(
-  dbClient: typeof db,
+  dbClient: typeof dbAdmin,
   userId: string,
   year: number,
   orgId: string,

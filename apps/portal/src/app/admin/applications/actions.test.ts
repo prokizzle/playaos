@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Typed helpers for mocking db.transaction — avoids biome noExplicitAny lint errors
+// Typed helpers for mocking dbAdmin.transaction — avoids biome noExplicitAny lint errors
 // biome-ignore lint/suspicious/noExplicitAny: Drizzle transaction type is complex; mock needs type bypass
-const mockTransaction = () => vi.mocked(db.transaction as any);
+const mockTransaction = () => vi.mocked(dbAdmin.transaction as any);
 // biome-ignore lint/suspicious/noExplicitAny: callback signature varies per test
-const txPassthrough = async (fn: any) => fn(db);
+const txPassthrough = async (fn: any) => fn(dbAdmin);
 
 // Mock next/cache (sanity/email-content uses unstable_cache)
 vi.mock("next/cache", () => ({
@@ -239,7 +239,7 @@ vi.mock("@playa-os/db/client", () => {
     },
   };
 
-  return { db: mockDb };
+  return { dbAdmin: mockDb };
 });
 
 /** Helper: reset Drizzle mock state */
@@ -250,7 +250,7 @@ function resetDrizzleMock() {
   drizzleFindManyQueue.length = 0;
 }
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { track } from "@playa-os/portal-data/analytics";
 import { sendBrevoEvent } from "@playa-os/portal-data/analytics/destinations/brevo";
 import { sendEmail } from "@playa-os/portal-data/email/client";
@@ -444,10 +444,10 @@ describe("approveApplication", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     resetDrizzleMock();
-    // approveApplication uses runWithCapGate (not db.transaction directly).
-    // Call through so the tx callback runs against the mocked db.
+    // approveApplication uses runWithCapGate (not dbAdmin.transaction directly).
+    // Call through so the tx callback runs against the mocked dbAdmin.
     const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(runWithCapGate).mockImplementation((_orgId, _limitNames, action) => action(db));
+    vi.mocked(runWithCapGate).mockImplementation((_orgId, _limitNames, action) => action(dbAdmin));
   });
 
   it("approves application and updates profile", async () => {
@@ -549,7 +549,7 @@ describe("approveApplication", () => {
     const result = await approveApplication("app-1");
 
     expect(result).toEqual({ success: true });
-    const commitmentInserts = vi.mocked(db.insert).mock.calls.filter((call) => call[0] === memberCommitments);
+    const commitmentInserts = vi.mocked(dbAdmin.insert).mock.calls.filter((call) => call[0] === memberCommitments);
     // c-1 (3 ∈ [1,5]) and c-2 (true) are seeded; c-unknown (no def) and c-oob (99 > 10) are skipped.
     expect(commitmentInserts).toHaveLength(2);
   });
@@ -827,7 +827,7 @@ describe("assignInterviewer", () => {
   });
 
   it("sends push notification to assigned interviewer when userId is found", async () => {
-    // assignInterviewer calls db.query.interviewers.findFirst -> db.query.applications.findFirst -> db.query.profiles.findFirst
+    // assignInterviewer calls dbAdmin.query.interviewers.findFirst -> dbAdmin.query.applications.findFirst -> dbAdmin.query.profiles.findFirst
     drizzleFindFirstQueue.push(
       { userId: "interviewer-user-1" }, // interviewer
       { userId: "user-1" }, // application
@@ -1191,7 +1191,7 @@ describe("approveApplication - additional branches", () => {
     vi.clearAllMocks();
     resetDrizzleMock();
     const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(runWithCapGate).mockImplementation((_orgId, _limitNames, action) => action(db));
+    vi.mocked(runWithCapGate).mockImplementation((_orgId, _limitNames, action) => action(dbAdmin));
   });
 
   it("skips email and brevo when profile has no email", async () => {
@@ -1501,7 +1501,7 @@ describe("assignInterviewer - additional branches", () => {
   });
 
   it("returns error when db operation throws", async () => {
-    vi.mocked(db.update).mockImplementationOnce(() => {
+    vi.mocked(dbAdmin.update).mockImplementationOnce(() => {
       throw new Error("DB connection failed");
     });
 
@@ -1511,7 +1511,7 @@ describe("assignInterviewer - additional branches", () => {
   });
 
   it("returns 'Unknown error' when non-Error is thrown in catch", async () => {
-    vi.mocked(db.update).mockImplementationOnce(() => {
+    vi.mocked(dbAdmin.update).mockImplementationOnce(() => {
       throw "string error";
     });
 

@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { logError, logInfo, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -29,7 +29,7 @@ export async function syncMembersToContacts({ orgId, chapterId, profileIds }: Sy
     conditions.push(inArray(profiles.id, profileIds));
   }
 
-  const toSync = await db
+  const toSync = await dbAdmin
     .select()
     .from(profiles)
     .where(and(...conditions));
@@ -57,7 +57,7 @@ export async function syncMembersToContacts({ orgId, chapterId, profileIds }: Sy
 
       for (const created of result.contacts) {
         if (!created.idempotencyKey) continue;
-        await db
+        await dbAdmin
           .update(profiles)
           .set({ crowdedContactId: created.id, crowdedSyncPending: false })
           .where(and(eq(profiles.id, created.idempotencyKey), eq(profiles.orgId, orgId)));
@@ -71,7 +71,7 @@ export async function syncMembersToContacts({ orgId, chapterId, profileIds }: Sy
       logError(err, { action: "crowded.sync.batch", extra: { orgId, chapterId, batchSize: batch.length } });
 
       const ids = batch.map((p) => p.id);
-      await db
+      await dbAdmin
         .update(profiles)
         .set({ crowdedSyncPending: true })
         .where(and(inArray(profiles.id, ids), eq(profiles.orgId, orgId)));

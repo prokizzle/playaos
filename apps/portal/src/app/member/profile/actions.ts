@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
@@ -100,14 +100,14 @@ export async function updateProfile(data: ProfileFormData) {
 
       // Fetch old profile and camp year to detect logistics field changes
       const [oldProfile, oldCampYear] = await Promise.all([
-        db.query.profiles.findFirst({
+        dbAdmin.query.profiles.findFirst({
           where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
         }),
         getCampYear(userId, currentYear, orgId),
       ]);
 
       // Write profile-only fields and year-scoped fields in parallel
-      const profileUpdateResult = db
+      const profileUpdateResult = dbAdmin
         .update(profiles)
         .set({
           firstName: validated.data.first_name,
@@ -256,7 +256,7 @@ export async function getProfile(): Promise<Profile | null> {
 
   const currentYear = new Date().getFullYear();
   const [profile, campYear, yearsAttended] = await Promise.all([
-    db.query.profiles.findFirst({
+    dbAdmin.query.profiles.findFirst({
       where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
     }),
     getCampYear(userId, currentYear, orgId),
@@ -284,7 +284,7 @@ export async function searchMembers(query: string) {
 
   const { orgId, userId } = await requireOrgContext();
 
-  const searchResults = await db.query.profiles.findMany({
+  const searchResults = await dbAdmin.query.profiles.findMany({
     where: and(eq(profiles.orgId, orgId), inArray(profiles.status, ["active", "pending"]), ne(profiles.id, userId)),
     columns: { id: true, name: true },
     limit: 5,
@@ -305,7 +305,7 @@ export async function getReferrerById(referrerUserId: string) {
 
   const { orgId } = await requireOrgContext();
 
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, referrerUserId), eq(profiles.orgId, orgId)),
     columns: { id: true, name: true },
   });
@@ -351,7 +351,7 @@ export async function uploadPhoto(formData: FormData) {
       const bucket = "photos";
 
       // Delete previous photo if format changed (e.g., jpg→webp)
-      const existingProfile = await db.query.profiles.findFirst({
+      const existingProfile = await dbAdmin.query.profiles.findFirst({
         columns: { profilePhotoPath: true },
         where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
       });
@@ -378,7 +378,7 @@ export async function uploadPhoto(formData: FormData) {
       const publicUrl = getPublicUrl(bucket, key);
 
       try {
-        await db
+        await dbAdmin
           .update(profiles)
           .set({ profilePhotoPath: publicUrl })
           .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
@@ -410,7 +410,7 @@ export async function updateCommunicationPreferences(emailMarketingOptIn: boolea
         updateData.marketingOptOutAt = new Date().toISOString();
       }
 
-      await db
+      await dbAdmin
         .update(profiles)
         .set(updateData)
         .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
@@ -430,7 +430,7 @@ export async function updateAdminNotificationPreferences(prefs: AdminNotificatio
       const { orgId, userId } = await requireOrgContext();
 
       // Verify user is an admin
-      const profile = await db.query.profiles.findFirst({
+      const profile = await dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
         columns: { role: true },
       });
@@ -439,7 +439,7 @@ export async function updateAdminNotificationPreferences(prefs: AdminNotificatio
         throw new ForbiddenError("Not authorized");
       }
 
-      await db
+      await dbAdmin
         .update(profiles)
         .set({ adminNotificationPrefs: prefs })
         .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));

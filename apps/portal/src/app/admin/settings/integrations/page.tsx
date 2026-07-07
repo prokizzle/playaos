@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { adminGoogleTokens } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { GOOGLE_CALENDAR_SCOPES } from "@playa-os/portal-data/google/constants";
@@ -36,7 +36,7 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
   }
 
   // Get granted scopes from google tokens
-  const googleToken = await db.query.adminGoogleTokens.findFirst({
+  const googleToken = await dbAdmin.query.adminGoogleTokens.findFirst({
     where: and(eq(adminGoogleTokens.userId, userId), eq(adminGoogleTokens.orgId, orgId)),
     columns: { grantedScopes: true },
   });

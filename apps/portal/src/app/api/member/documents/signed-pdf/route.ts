@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures } from "@playa-os/db/schema";
 import { apiError, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     return apiError("docId query parameter is required", 400);
   }
 
-  const signature = await db.query.documentSignatures.findFirst({
+  const signature = await dbAdmin.query.documentSignatures.findFirst({
     columns: { signedPdfPath: true },
     where: and(
       eq(documentSignatures.documentId, docId),

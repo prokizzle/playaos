@@ -32,7 +32,7 @@ export const kitchenRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db.insert(menuItems).values({
+      await ctx.dbAdmin.insert(menuItems).values({
         year: new Date().getFullYear(),
         date: input.date,
         mealType: input.mealType,
@@ -59,7 +59,7 @@ export const kitchenRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(menuItems)
         .set({
           name: input.name,
@@ -74,7 +74,7 @@ export const kitchenRouter = router({
 
   /** Soft-delete a menu item (sets isActive = false). */
   deleteMenuItem: protectedProcedure.input(z.object({ itemId: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .update(menuItems)
       .set({ isActive: false })
       .where(and(eq(menuItems.id, input.itemId), eq(menuItems.orgId, ctx.orgId)));
@@ -92,7 +92,7 @@ export const kitchenRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db.insert(menuIngredients).values({
+      await ctx.dbAdmin.insert(menuIngredients).values({
         menuItemId: input.menuItemId,
         ingredient: input.ingredient,
         quantityPerPerson: input.quantityPerPerson != null ? String(input.quantityPerPerson) : null,
@@ -106,7 +106,7 @@ export const kitchenRouter = router({
   removeIngredient: protectedProcedure
     .input(z.object({ ingredientId: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .delete(menuIngredients)
         .where(and(eq(menuIngredients.id, input.ingredientId), eq(menuIngredients.orgId, ctx.orgId)));
     }),
@@ -126,7 +126,7 @@ export const kitchenRouter = router({
     .mutation(async ({ input, ctx }) => {
       const year = new Date().getFullYear();
 
-      await ctx.db
+      await ctx.dbAdmin
         .insert(kitchenDailyNotes)
         .values({
           year,

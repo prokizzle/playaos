@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documentReminders, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -25,7 +25,7 @@ export async function createDocument(data: CreateDocumentData) {
       const { orgId } = await requireAdminContext();
       const year = new Date().getFullYear();
 
-      await db.insert(documents).values({
+      await dbAdmin.insert(documents).values({
         name: data.name,
         description: data.description || null,
         documentType: data.document_type,
@@ -47,7 +47,7 @@ export async function toggleDocumentActive(id: string, isActive: boolean) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db
+      await dbAdmin
         .update(documents)
         .set({ isActive })
         .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
@@ -73,7 +73,7 @@ export async function deleteSignature(signatureId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db
+      await dbAdmin
         .delete(documentSignatures)
         .where(and(eq(documentSignatures.id, signatureId), eq(documentSignatures.orgId, orgId)));
 
@@ -89,7 +89,7 @@ export async function deleteDocument(id: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const doc = await db.query.documents.findFirst({
+      const doc = await dbAdmin.query.documents.findFirst({
         where: and(eq(documents.id, id), eq(documents.orgId, orgId)),
         columns: { filePath: true },
       });
@@ -104,15 +104,15 @@ export async function deleteDocument(id: string) {
         }
       }
 
-      await db
+      await dbAdmin
         .delete(documentSignatures)
         .where(and(eq(documentSignatures.documentId, id), eq(documentSignatures.orgId, orgId)));
 
-      await db
+      await dbAdmin
         .delete(documentReminders)
         .where(and(eq(documentReminders.documentId, id), eq(documentReminders.orgId, orgId)));
 
-      await db.delete(documents).where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
+      await dbAdmin.delete(documents).where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
 
       invalidate.adminDocuments();
     },
@@ -125,7 +125,7 @@ export async function updateDocument(id: string, data: { name: string; descripti
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db
+      await dbAdmin
         .update(documents)
         .set({ name: data.name, description: data.description })
         .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
@@ -141,7 +141,7 @@ export async function getDocumentById(id: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const doc = await db.query.documents.findFirst({
+      const doc = await dbAdmin.query.documents.findFirst({
         where: and(eq(documents.id, id), eq(documents.orgId, orgId)),
       });
 

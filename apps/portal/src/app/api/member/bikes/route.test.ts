@@ -32,7 +32,7 @@ const mockSelectChain = vi.fn();
 const mockInsertChain = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       bikeTypes: {
         findMany: (...args: unknown[]) => mockFindManyBikeTypes(...args),

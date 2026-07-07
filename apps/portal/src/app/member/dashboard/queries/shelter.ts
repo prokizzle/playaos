@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { shelterAssignments, shelters } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
@@ -16,7 +16,7 @@ export async function getCurrentShelterAssignment(
     // Filter by `shelters.year` in the WHERE rather than fetching limit(1) and
     // post-checking — the assignment table has no year of its own, so an
     // older-year row could win the limit and hide the current-year one.
-    const rows = await db
+    const rows = await dbAdmin
       .select({ id: shelterAssignments.id, shelterYear: shelters.year })
       .from(shelterAssignments)
       .innerJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))

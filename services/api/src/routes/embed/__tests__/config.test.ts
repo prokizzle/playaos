@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dbMock = vi.hoisted(() => {
-  // Rows returned by the widgets `db.select(...).from(...).where(...)` chain.
+  // Rows returned by the widgets `dbAdmin.select(...).from(...).where(...)` chain.
   const widgetRows: { value: unknown[] } = { value: [] };
   return {
     query: {
@@ -14,7 +14,7 @@ const dbMock = vi.hoisted(() => {
     __widgetRows: widgetRows,
   };
 });
-vi.mock("@playa-os/db/client", () => ({ db: dbMock }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
 vi.mock("@playa-os/db/schema", () => ({
   campKeys: {},
   campYears: {},

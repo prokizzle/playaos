@@ -1,7 +1,7 @@
 // Centralized Google OAuth token management
 // Reads/writes from admin_google_tokens table (decoupled from interviewers)
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { adminGoogleTokens, orgGoogleConnections } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { addMinutes, parseISO } from "date-fns";
@@ -22,7 +22,7 @@ export interface GoogleTokenRecord {
  * Returns null if no tokens exist (user hasn't connected Google).
  */
 export async function getGoogleTokens(userId: string): Promise<GoogleTokenRecord | null> {
-  const row = await db.query.adminGoogleTokens.findFirst({
+  const row = await dbAdmin.query.adminGoogleTokens.findFirst({
     where: eq(adminGoogleTokens.userId, userId),
     columns: {
       accessToken: true,
@@ -46,7 +46,7 @@ export async function getGoogleTokens(userId: string): Promise<GoogleTokenRecord
  * Check if a user has Google OAuth tokens (i.e., has connected Google).
  */
 export async function hasGoogleTokens(userId: string): Promise<boolean> {
-  const row = await db.query.adminGoogleTokens.findFirst({
+  const row = await dbAdmin.query.adminGoogleTokens.findFirst({
     where: eq(adminGoogleTokens.userId, userId),
     columns: { userId: true },
   });
@@ -70,7 +70,7 @@ export async function upsertGoogleTokens(
   orgId: string,
 ): Promise<void> {
   const now = new Date().toISOString();
-  await db
+  await dbAdmin
     .insert(adminGoogleTokens)
     .values({
       orgId,
@@ -101,7 +101,7 @@ export async function upsertGoogleTokens(
  * Delete Google OAuth tokens for a user (disconnect).
  */
 export async function deleteGoogleTokens(userId: string): Promise<void> {
-  await db.delete(adminGoogleTokens).where(eq(adminGoogleTokens.userId, userId));
+  await dbAdmin.delete(adminGoogleTokens).where(eq(adminGoogleTokens.userId, userId));
 }
 
 /**
@@ -137,7 +137,7 @@ export async function getValidGoogleAccessToken(userId: string): Promise<string>
       if (refreshed.refresh_token) {
         updatePayload.refreshToken = refreshed.refresh_token;
       }
-      await db.update(adminGoogleTokens).set(updatePayload).where(eq(adminGoogleTokens.userId, userId));
+      await dbAdmin.update(adminGoogleTokens).set(updatePayload).where(eq(adminGoogleTokens.userId, userId));
 
       return refreshed.access_token;
     } catch (err) {
@@ -163,7 +163,7 @@ export interface OrgGoogleConnectionRecord extends GoogleTokenRecord {
 
 /** Fetch the org camp-calendar Google tokens. Null if the org has not connected. */
 export async function getOrgGoogleTokens(orgId: string): Promise<GoogleTokenRecord | null> {
-  const row = await db.query.orgGoogleConnections.findFirst({
+  const row = await dbAdmin.query.orgGoogleConnections.findFirst({
     where: eq(orgGoogleConnections.orgId, orgId),
     columns: { accessToken: true, refreshToken: true, tokenExpiresAt: true, grantedScopes: true },
   });
@@ -185,7 +185,7 @@ export async function getOrgGoogleTokens(orgId: string): Promise<GoogleTokenReco
 export async function getOrgGoogleCalendar(
   orgId: string,
 ): Promise<{ calendarId: string | null; calendarName: string | null } | null> {
-  const row = await db.query.orgGoogleConnections.findFirst({
+  const row = await dbAdmin.query.orgGoogleConnections.findFirst({
     where: eq(orgGoogleConnections.orgId, orgId),
     columns: { calendarId: true, calendarName: true },
   });
@@ -195,7 +195,7 @@ export async function getOrgGoogleCalendar(
 
 /** Fetch the full org connection incl. chosen calendar. Null if not connected. */
 export async function getOrgGoogleConnection(orgId: string): Promise<OrgGoogleConnectionRecord | null> {
-  const row = await db.query.orgGoogleConnections.findFirst({
+  const row = await dbAdmin.query.orgGoogleConnections.findFirst({
     where: eq(orgGoogleConnections.orgId, orgId),
     columns: {
       accessToken: true,
@@ -224,7 +224,7 @@ export async function upsertOrgGoogleConnection(
   connectedByUserId: string | null,
 ): Promise<void> {
   const now = new Date().toISOString();
-  await db
+  await dbAdmin
     .insert(orgGoogleConnections)
     .values({
       orgId,
@@ -255,7 +255,7 @@ export async function upsertOrgGoogleConnection(
 
 /** Disconnect: delete the org connection row. */
 export async function deleteOrgGoogleConnection(orgId: string): Promise<void> {
-  await db.delete(orgGoogleConnections).where(eq(orgGoogleConnections.orgId, orgId));
+  await dbAdmin.delete(orgGoogleConnections).where(eq(orgGoogleConnections.orgId, orgId));
 }
 
 /**
@@ -284,7 +284,7 @@ export async function getValidOrgGoogleAccessToken(orgId: string): Promise<strin
     if (refreshed.refresh_token) {
       updatePayload.refreshToken = refreshed.refresh_token;
     }
-    await db.update(orgGoogleConnections).set(updatePayload).where(eq(orgGoogleConnections.orgId, orgId));
+    await dbAdmin.update(orgGoogleConnections).set(updatePayload).where(eq(orgGoogleConnections.orgId, orgId));
     return refreshed.access_token;
   } catch (err) {
     if (err instanceof GoogleAuthError && err.code === "INVALID_GRANT") {

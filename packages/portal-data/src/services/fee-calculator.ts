@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { discountCodes, feeTiers, pricingWindows } from "@playa-os/db/schema";
 import { getDefaultOrgId } from "@playa-os/portal-auth/context";
 import { and, eq, gte, lte } from "drizzle-orm";
@@ -21,7 +21,7 @@ export async function calculateMemberFees(
 
   const tierName = selectFeeTierName(shelterType, rvAmperage);
 
-  const tier = await db.query.feeTiers.findFirst({
+  const tier = await dbAdmin.query.feeTiers.findFirst({
     where: and(
       eq(feeTiers.name, tierName),
       eq(feeTiers.year, year),
@@ -34,7 +34,7 @@ export async function calculateMemberFees(
     throw new Error(`Fee tier not found: ${tierName} for year ${year}`);
   }
 
-  const window = await db.query.pricingWindows.findFirst({
+  const window = await dbAdmin.query.pricingWindows.findFirst({
     where: and(
       eq(pricingWindows.feeTierId, tier.id),
       lte(pricingWindows.startsAt, paymentDate.toISOString()),
@@ -55,7 +55,7 @@ export async function calculateMemberFees(
   let discountCodeId: string | null = null;
 
   if (discountCode) {
-    const discount = await db.query.discountCodes.findFirst({
+    const discount = await dbAdmin.query.discountCodes.findFirst({
       where: and(
         eq(discountCodes.code, discountCode.toUpperCase()),
         eq(discountCodes.year, year),

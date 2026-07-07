@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db, outboundWebhookDeliveries, outboundWebhookEndpoints } from "@playa-os/db";
+import { dbAdmin, outboundWebhookDeliveries, outboundWebhookEndpoints } from "@playa-os/db";
 import { and, desc, eq } from "drizzle-orm";
 
 import { randomBytes } from "node:crypto";
@@ -50,7 +50,7 @@ const ENDPOINT_RETURNING = {
 
 /** List endpoints (secret column is never selected). */
 export async function listWebhooks(orgId: string) {
-  return db.query.outboundWebhookEndpoints.findMany({
+  return dbAdmin.query.outboundWebhookEndpoints.findMany({
     columns: ENDPOINT_COLUMNS,
     where: eq(outboundWebhookEndpoints.orgId, orgId),
     orderBy: desc(outboundWebhookEndpoints.createdAt),
@@ -59,7 +59,7 @@ export async function listWebhooks(orgId: string) {
 
 /** Recent delivery attempts (newest first, capped at 50). */
 export async function listDeliveries(orgId: string, endpointId: string) {
-  return db.query.outboundWebhookDeliveries.findMany({
+  return dbAdmin.query.outboundWebhookDeliveries.findMany({
     columns: {
       id: true,
       eventType: true,
@@ -78,7 +78,7 @@ export async function listDeliveries(orgId: string, endpointId: string) {
 /** Create an endpoint; returns the inserted row + the signing secret (caller shows it once). */
 export async function createWebhook(orgId: string, url: string, eventFilters: string[], isActive: boolean) {
   const secret = generateWebhookSecret();
-  const [inserted] = await db
+  const [inserted] = await dbAdmin
     .insert(outboundWebhookEndpoints)
     .values({ orgId, url, secret, eventFilters, isActive })
     .returning(ENDPOINT_RETURNING);
@@ -87,7 +87,7 @@ export async function createWebhook(orgId: string, url: string, eventFilters: st
 }
 
 export async function updateWebhook(orgId: string, id: string, url: string, eventFilters: string[], isActive: boolean) {
-  const [updated] = await db
+  const [updated] = await dbAdmin
     .update(outboundWebhookEndpoints)
     .set({ url, eventFilters, isActive, updatedAt: new Date().toISOString() })
     .where(and(eq(outboundWebhookEndpoints.id, id), eq(outboundWebhookEndpoints.orgId, orgId)))
@@ -98,7 +98,7 @@ export async function updateWebhook(orgId: string, id: string, url: string, even
 
 export async function rotateWebhookSecret(orgId: string, id: string): Promise<string> {
   const secret = generateWebhookSecret();
-  const [updated] = await db
+  const [updated] = await dbAdmin
     .update(outboundWebhookEndpoints)
     .set({ secret, updatedAt: new Date().toISOString() })
     .where(and(eq(outboundWebhookEndpoints.id, id), eq(outboundWebhookEndpoints.orgId, orgId)))
@@ -108,7 +108,7 @@ export async function rotateWebhookSecret(orgId: string, id: string): Promise<st
 }
 
 export async function deleteWebhook(orgId: string, id: string): Promise<void> {
-  await db
+  await dbAdmin
     .delete(outboundWebhookEndpoints)
     .where(and(eq(outboundWebhookEndpoints.id, id), eq(outboundWebhookEndpoints.orgId, orgId)));
 }

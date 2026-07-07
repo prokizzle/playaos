@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { tasks } from "@playa-os/db/schema";
 import { ContractError } from "@playa-os/portal-data/contracts";
 import { TASK_STATUSES } from "@playa-os/portal-data/contracts/tasks";
@@ -71,13 +71,13 @@ export async function GET(request: NextRequest) {
     const whereClause = and(...conditions);
 
     const [taskResults, countResult] = await Promise.all([
-      db.query.tasks.findMany({
+      dbAdmin.query.tasks.findMany({
         where: whereClause,
         orderBy: [asc(tasks.dueDate)],
         limit,
         offset,
       }),
-      db.select({ count: sql<number>`count(*)` }).from(tasks).where(whereClause),
+      dbAdmin.select({ count: sql<number>`count(*)` }).from(tasks).where(whereClause),
     ]);
 
     const total = Number(countResult[0]?.count ?? 0);
@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
         throw err;
       }
 
-      await db
+      await dbAdmin
         .update(tasks)
         .set({ status, updatedAt: new Date().toISOString() })
         .where(and(eq(tasks.id, taskId), eq(tasks.orgId, user.orgId)));

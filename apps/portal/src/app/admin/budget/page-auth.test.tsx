@@ -36,7 +36,7 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
 // or short-circuits to NoActiveYearBanner before any select fires), so a
 // throw-on-any-use mock is enough to assert the gate runs first.
 vi.mock("@playa-os/db/client", () => ({
-  db: new Proxy(
+  dbAdmin: new Proxy(
     {},
     {
       get() {

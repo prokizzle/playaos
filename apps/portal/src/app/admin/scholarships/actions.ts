@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { discountCodes, scholarships } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -72,7 +72,7 @@ export async function createScholarship(input: CreateScholarshipInput) {
 
       let discountCode: { id: string };
       try {
-        const [result] = await db
+        const [result] = await dbAdmin
           .insert(discountCodes)
           .values({
             code,
@@ -95,7 +95,7 @@ export async function createScholarship(input: CreateScholarshipInput) {
         throw err;
       }
 
-      const [scholarship] = await db
+      const [scholarship] = await dbAdmin
         .insert(scholarships)
         .values({
           userId: input.userId,
@@ -166,7 +166,7 @@ export async function updateScholarshipStatus(scholarshipId: string, status: "as
 
       // V1: scope SELECT by orgId so a cross-tenant scholarshipId can't
       // surface another org's row.
-      const existing = await db.query.scholarships.findFirst({
+      const existing = await dbAdmin.query.scholarships.findFirst({
         where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
         columns: {
           id: true,
@@ -182,7 +182,7 @@ export async function updateScholarshipStatus(scholarshipId: string, status: "as
 
       const usedAt = status === "used" ? new Date().toISOString() : null;
 
-      const [scholarship] = await db
+      const [scholarship] = await dbAdmin
         .update(scholarships)
         .set({ status, usedAt })
         // V1: org-scope the UPDATE too.
@@ -222,7 +222,7 @@ export async function markScholarshipUsed(scholarshipId: string): Promise<void> 
 
   // Resolve the scholarship's member (org-scoped) so we can verify they have a succeeded
   // payment before allowing the "used" transition.
-  const scholarship = await db.query.scholarships.findFirst({
+  const scholarship = await dbAdmin.query.scholarships.findFirst({
     where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
     columns: { userId: true },
   });
@@ -238,7 +238,7 @@ export async function markScholarshipUsed(scholarshipId: string): Promise<void> 
   let userHasSucceededPayment = false;
   let paymentLookupFailed = false;
   try {
-    userHasSucceededPayment = await hasSucceededPayment(db, scholarship.userId, orgId);
+    userHasSucceededPayment = await hasSucceededPayment(dbAdmin, scholarship.userId, orgId);
   } catch (paymentLookupError) {
     logError(paymentLookupError, {
       action: "markScholarshipUsed",
@@ -274,13 +274,13 @@ export async function deleteScholarship(scholarshipId: string) {
       const { orgId } = await requireFinanceAdminContext();
 
       // V1: scope SELECT + DELETE by orgId.
-      const existing = await db.query.scholarships.findFirst({
+      const existing = await dbAdmin.query.scholarships.findFirst({
         where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
         columns: { id: true, discountCodeId: true },
       });
       if (!existing) throw new NotFoundError("scholarship", scholarshipId);
 
-      await db.delete(scholarships).where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)));
+      await dbAdmin.delete(scholarships).where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)));
 
       if (existing.discountCodeId) {
         await deactivateDiscountCode(existing.discountCodeId, orgId);
@@ -300,7 +300,7 @@ export async function getScholarshipStats(year?: number) {
       const targetYear = year ?? (await activeYearOrNull(orgId));
       if (!targetYear) return { totalAssigned: 0, totalUsed: 0, totalExpired: 0, totalAmount: 0, usedAmount: 0 };
 
-      const scholarshipRows = await db.query.scholarships.findMany({
+      const scholarshipRows = await dbAdmin.query.scholarships.findMany({
         // V1: scope the read by orgId.
         where: and(eq(scholarships.year, targetYear), eq(scholarships.orgId, orgId)),
         columns: {

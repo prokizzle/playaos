@@ -1,6 +1,6 @@
 import { and, asc, eq, notInArray } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "../schema/schema";
 
 /** Bike inventory statuses allowed by the bike_inventory_status_check constraint. */
@@ -25,7 +25,7 @@ export async function listBikes(orgId: string, filters: ListBikesFilters = {}) {
   if (filters.status !== undefined) conditions.push(eq(bikeInventory.status, filters.status));
   if (filters.typeId !== undefined) conditions.push(eq(bikeInventory.typeId, filters.typeId));
 
-  return db.query.bikeInventory.findMany({
+  return dbAdmin.query.bikeInventory.findMany({
     where: and(...conditions),
     orderBy: [asc(bikeInventory.bikeId)],
     with: {
@@ -37,7 +37,7 @@ export async function listBikes(orgId: string, filters: ListBikesFilters = {}) {
 
 /** Get a single bike by ID, scoped to the org. */
 export async function getBikeById(id: string, orgId: string) {
-  return db.query.bikeInventory.findFirst({
+  return dbAdmin.query.bikeInventory.findFirst({
     where: and(eq(bikeInventory.id, id), eq(bikeInventory.orgId, orgId)),
     with: {
       bikeType: { columns: { id: true, name: true } },
@@ -69,7 +69,7 @@ export async function createBike(input: {
   // Cross-tenant guard: the bike type must belong to the same org before we
   // create inventory referencing it, so a globally-valid typeId from another
   // org can't be attached.
-  const bikeType = await db.query.bikeTypes.findFirst({
+  const bikeType = await dbAdmin.query.bikeTypes.findFirst({
     where: and(eq(bikeTypes.id, input.typeId), eq(bikeTypes.orgId, input.orgId)),
     columns: { id: true },
   });
@@ -77,7 +77,7 @@ export async function createBike(input: {
 
   let row: { id: string } | undefined;
   try {
-    [row] = await db
+    [row] = await dbAdmin
       .insert(bikeInventory)
       .values({
         bikeId: input.bikeId,
@@ -119,7 +119,7 @@ export async function updateBike(
   patch: { status?: BikeStatus; notes?: string | null; typeId?: string },
 ): Promise<{ id: string } | null> {
   if (patch.typeId !== undefined) {
-    const bikeType = await db.query.bikeTypes.findFirst({
+    const bikeType = await dbAdmin.query.bikeTypes.findFirst({
       where: and(eq(bikeTypes.id, patch.typeId), eq(bikeTypes.orgId, orgId)),
       columns: { id: true },
     });
@@ -131,7 +131,7 @@ export async function updateBike(
   if (patch.notes !== undefined) set.notes = patch.notes ?? null;
   if (patch.typeId !== undefined) set.typeId = patch.typeId;
 
-  const [row] = await db
+  const [row] = await dbAdmin
     .update(bikeInventory)
     .set(set)
     .where(and(eq(bikeInventory.id, id), eq(bikeInventory.orgId, orgId)))
@@ -171,7 +171,7 @@ export async function assignBike(input: {
   memberId: string;
   assignedByProfileId?: string;
 }): Promise<{ rentalId: string }> {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     const bike = await tx.query.bikeInventory.findFirst({
       where: and(eq(bikeInventory.id, input.bikeId), eq(bikeInventory.orgId, input.orgId)),
       columns: { id: true, typeId: true, status: true },
@@ -278,7 +278,7 @@ export async function registerBikeInterest(input: {
   typeId: string;
   year: number;
 }): Promise<{ rentalId: string }> {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     const [member, bikeType] = await Promise.all([
       tx.query.profiles.findFirst({
         where: and(eq(profiles.id, input.memberId), eq(profiles.orgId, input.orgId)),
@@ -326,7 +326,7 @@ export async function registerBikeInterest(input: {
  * to the calling member so a member only ever sees their own rentals.
  */
 export async function getMemberBikeStatus(orgId: string, memberId: string) {
-  return db.query.bikeRentals.findMany({
+  return dbAdmin.query.bikeRentals.findMany({
     where: and(
       eq(bikeRentals.memberId, memberId),
       eq(bikeRentals.orgId, orgId),

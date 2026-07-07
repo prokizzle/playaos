@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { budgetItems, duesSummary, memberCampYears, vendorPayments, vendors } from "@playa-os/db/schema";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 
@@ -20,12 +20,12 @@ export interface YearFinancialSummary {
  */
 export async function getYearFinancialSummary(orgId: string, year: number): Promise<YearFinancialSummary> {
   const [duesRows, budgetData, vendorData, memberData] = await Promise.all([
-    db
+    dbAdmin
       .select({ totalCollected: duesSummary.totalCollected, paymentCount: duesSummary.paymentCount })
       .from(duesSummary)
       .where(and(eq(duesSummary.year, year), eq(duesSummary.orgId, orgId))),
 
-    db
+    dbAdmin
       .select({
         totalBudgeted: sql<string>`coalesce(sum(${budgetItems.estimatedAmount}::numeric), 0)`,
         totalSpent: sql<string>`coalesce(sum(coalesce(${budgetItems.actualAmount}, '0')::numeric), 0)`,
@@ -34,7 +34,7 @@ export async function getYearFinancialSummary(orgId: string, year: number): Prom
       .where(and(eq(budgetItems.year, year), eq(budgetItems.orgId, orgId)))
       .then((r) => r[0]),
 
-    db
+    dbAdmin
       .select({
         vendorCount: sql<number>`count(distinct ${vendors.id})`,
         totalPaid: sql<string>`coalesce(sum(case when ${vendorPayments.status} = 'paid' then ${vendorPayments.amount} else 0 end), 0)`,
@@ -45,7 +45,7 @@ export async function getYearFinancialSummary(orgId: string, year: number): Prom
       .where(and(eq(vendors.year, year), eq(vendors.orgId, orgId)))
       .then((r) => r[0]),
 
-    db
+    dbAdmin
       .select({ value: count() })
       .from(memberCampYears)
       .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)))
@@ -73,7 +73,7 @@ export async function getYearFinancialSummaries(orgId: string, years: number[]):
   if (years.length === 0) return [];
 
   const [duesRows, budgetRows, vendorRows, memberRows] = await Promise.all([
-    db
+    dbAdmin
       .select({
         year: duesSummary.year,
         totalCollected: duesSummary.totalCollected,
@@ -82,7 +82,7 @@ export async function getYearFinancialSummaries(orgId: string, years: number[]):
       .from(duesSummary)
       .where(and(inArray(duesSummary.year, years), eq(duesSummary.orgId, orgId))),
 
-    db
+    dbAdmin
       .select({
         year: budgetItems.year,
         totalBudgeted: sql<string>`coalesce(sum(${budgetItems.estimatedAmount}::numeric), 0)`,
@@ -92,7 +92,7 @@ export async function getYearFinancialSummaries(orgId: string, years: number[]):
       .where(and(inArray(budgetItems.year, years), eq(budgetItems.orgId, orgId)))
       .groupBy(budgetItems.year),
 
-    db
+    dbAdmin
       .select({
         year: vendors.year,
         vendorCount: sql<number>`count(distinct ${vendors.id})`,
@@ -104,7 +104,7 @@ export async function getYearFinancialSummaries(orgId: string, years: number[]):
       .where(and(inArray(vendors.year, years), eq(vendors.orgId, orgId)))
       .groupBy(vendors.year),
 
-    db
+    dbAdmin
       .select({
         year: memberCampYears.year,
         value: count(),

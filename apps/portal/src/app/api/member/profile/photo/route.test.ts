@@ -42,7 +42,7 @@ const mockFindFirstProfile = vi.fn();
 const mockUpdateChain = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
     },

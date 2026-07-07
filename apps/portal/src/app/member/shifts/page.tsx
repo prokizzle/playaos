@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { checkShiftGate } from "@playa-os/portal-data/gates";
@@ -23,7 +23,7 @@ interface MemberShift {
 }
 
 async function fetchMemberPublishedShifts(userId: string, orgId: string): Promise<MemberShift[]> {
-  const signupRows = await db
+  const signupRows = await dbAdmin
     .select({
       signupId: shiftSignups.id,
       signupStatus: shiftSignups.status,
@@ -50,7 +50,7 @@ async function fetchMemberPublishedShifts(userId: string, orgId: string): Promis
   const coworkerMap = new Map<string, string[]>();
 
   if (shiftIds.length > 0) {
-    const coworkerRows = await db
+    const coworkerRows = await dbAdmin
       .select({
         shiftId: shiftSignups.shiftId,
         userId: shiftSignups.userId,
@@ -94,12 +94,12 @@ export default async function MemberShiftsPage() {
   const currentYear = activeYear?.year;
 
   const [profile, campYear] = await Promise.all([
-    db.query.profiles.findFirst({
+    dbAdmin.query.profiles.findFirst({
       where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
       columns: { id: true, status: true },
     }),
     currentYear
-      ? db.query.memberCampYears.findFirst({
+      ? dbAdmin.query.memberCampYears.findFirst({
           where: and(
             eq(memberCampYears.userId, userId),
             eq(memberCampYears.year, currentYear),

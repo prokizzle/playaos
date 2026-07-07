@@ -1,11 +1,12 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { circuitBreakerState } from "@playa-os/db/schema";
 import { eq, sql } from "drizzle-orm";
 
 import { pushNoop } from "../notifications/push";
 
 export function persistCircuitSuccess(domain: string, state: string): void {
-  db.update(circuitBreakerState)
+  dbAdmin
+    .update(circuitBreakerState)
     .set({
       state,
       successCount: sql`${circuitBreakerState.successCount} + 1`,
@@ -16,7 +17,8 @@ export function persistCircuitSuccess(domain: string, state: string): void {
 }
 
 export function persistCircuitFailure(domain: string, state: string): void {
-  db.insert(circuitBreakerState)
+  dbAdmin
+    .insert(circuitBreakerState)
     .values({ domain, state, failureCount: 1, lastFailureAt: new Date().toISOString() })
     .onConflictDoUpdate({
       target: circuitBreakerState.domain,
@@ -31,7 +33,7 @@ export function persistCircuitFailure(domain: string, state: string): void {
 }
 
 export async function markCircuitHalfOpen(domain: string): Promise<void> {
-  await db
+  await dbAdmin
     .update(circuitBreakerState)
     .set({ state: "half_open", halfOpenAt: new Date().toISOString() })
     .where(eq(circuitBreakerState.domain, domain))

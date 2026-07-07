@@ -10,7 +10,7 @@ const { mockProfile, mockCampYear, mockOrg, mockDocs, mockSigs, mockSelect } = v
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: { findFirst: mockProfile },
       memberCampYears: { findFirst: mockCampYear },

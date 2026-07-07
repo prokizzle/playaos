@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles, tasks } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import {
@@ -85,7 +85,7 @@ export default async function AdminTasksPage(props: {
 
   const assigneeProfiles = alias(profiles, "assignee_profiles");
 
-  const taskRows = await db
+  const taskRows = await dbAdmin
     .select({
       id: tasks.id,
       title: tasks.title,
@@ -114,14 +114,14 @@ export default async function AdminTasksPage(props: {
     assignee: t.assigneeId ? { id: t.assigneeId, name: t.assigneeName ?? null } : null,
   }));
 
-  const adminsRaw = await db
+  const adminsRaw = await dbAdmin
     .select({ id: profiles.id, name: profiles.name })
     .from(profiles)
     .where(and(eq(profiles.role, "admin"), eq(profiles.orgId, orgId)))
     .orderBy(asc(profiles.name));
   const admins = adminsRaw.map((a) => ({ ...a, name: a.name ?? "Unknown" }));
 
-  const totalTasksResult = await db
+  const totalTasksResult = await dbAdmin
     .select({ count: count() })
     .from(tasks)
     .where(and(eq(tasks.year, currentYear), eq(tasks.orgId, orgId)));

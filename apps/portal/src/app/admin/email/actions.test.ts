@@ -55,7 +55,7 @@ vi.mock("@react-email/components", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: {
         findFirst: mockFindFirst,

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db, oauthClients, orgGoogleConnections } from "@playa-os/db";
+import { dbAdmin, oauthClients, orgGoogleConnections } from "@playa-os/db";
 import { Badge, Button, Card, PageHeader } from "@playaos/ui-kit";
 import { desc, eq } from "drizzle-orm";
 
@@ -53,7 +53,7 @@ export default async function OrgIntegrationsPage({ params }: OrgIntegrationsPro
     );
   }
 
-  const clients = await db.query.oauthClients.findMany({
+  const clients = await dbAdmin.query.oauthClients.findMany({
     where: eq(oauthClients.orgId, org.id),
     orderBy: [desc(oauthClients.createdAt)],
   });
@@ -61,7 +61,7 @@ export default async function OrgIntegrationsPage({ params }: OrgIntegrationsPro
   const givebutterStatus = await getGivebutterStatusAction(org.id);
   const webhooksResult = await listWebhooksAction(org.id);
   const crowdedResult = await getCrowdedStatusAction(org.id);
-  const googleConnection = await db.query.orgGoogleConnections.findFirst({
+  const googleConnection = await dbAdmin.query.orgGoogleConnections.findFirst({
     where: eq(orgGoogleConnections.orgId, org.id),
     columns: { calendarName: true },
   });

@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { bikeRentals, documentReminders, documentSignatures, documents } from "../schema/schema";
 
 type DocumentFilters = {
@@ -37,7 +37,7 @@ export async function listDocuments(orgId: string, filters: DocumentFilters = {}
   if (filters.documentType !== undefined) conditions.push(eq(documents.documentType, filters.documentType));
   if (filters.year !== undefined) conditions.push(eq(documents.year, filters.year));
 
-  return db.query.documents.findMany({
+  return dbAdmin.query.documents.findMany({
     where: and(...conditions),
     orderBy: desc(documents.createdAt),
   });
@@ -45,14 +45,14 @@ export async function listDocuments(orgId: string, filters: DocumentFilters = {}
 
 /** Get a single document by ID, org-scoped. */
 export async function getDocumentById(id: string, orgId: string) {
-  return db.query.documents.findFirst({
+  return dbAdmin.query.documents.findFirst({
     where: and(eq(documents.id, id), eq(documents.orgId, orgId)),
   });
 }
 
 /** Create a camp document. Returns the inserted row. */
 export async function createDocument(input: CreateDocumentInput) {
-  const [row] = await db
+  const [row] = await dbAdmin
     .insert(documents)
     .values({
       orgId: input.orgId,
@@ -87,7 +87,7 @@ export async function updateDocument(id: string, orgId: string, input: UpdateDoc
     return getDocumentById(id, orgId).then((row) => row ?? null);
   }
 
-  const [row] = await db
+  const [row] = await dbAdmin
     .update(documents)
     .set(set)
     .where(and(eq(documents.id, id), eq(documents.orgId, orgId)))
@@ -101,7 +101,7 @@ export async function updateDocument(id: string, orgId: string, input: UpdateDoc
  * Returns true when a document was deleted, false when none matched.
  */
 export async function deleteDocument(id: string, orgId: string): Promise<boolean> {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     await tx
       .delete(documentSignatures)
       .where(and(eq(documentSignatures.documentId, id), eq(documentSignatures.orgId, orgId)));
@@ -131,7 +131,7 @@ export async function deleteDocument(id: string, orgId: string): Promise<boolean
  * Returns the updated row, or null when no document matches in this org.
  */
 export async function publishDocument(id: string, orgId: string) {
-  const [row] = await db
+  const [row] = await dbAdmin
     .update(documents)
     .set({ publishedAt: sql`now()` })
     .where(and(eq(documents.id, id), eq(documents.orgId, orgId)))
@@ -142,7 +142,7 @@ export async function publishDocument(id: string, orgId: string) {
 
 /** List member-visible (published) documents for an org, newest first. */
 export async function listPublishedDocuments(orgId: string) {
-  return db.query.documents.findMany({
+  return dbAdmin.query.documents.findMany({
     where: and(eq(documents.orgId, orgId), isNotNull(documents.publishedAt)),
     orderBy: desc(documents.publishedAt),
   });
@@ -150,7 +150,7 @@ export async function listPublishedDocuments(orgId: string) {
 
 /** Get a single published (member-visible) document by ID, org-scoped. */
 export async function getPublishedDocumentById(id: string, orgId: string) {
-  return db.query.documents.findFirst({
+  return dbAdmin.query.documents.findFirst({
     where: and(eq(documents.id, id), eq(documents.orgId, orgId), isNotNull(documents.publishedAt)),
   });
 }

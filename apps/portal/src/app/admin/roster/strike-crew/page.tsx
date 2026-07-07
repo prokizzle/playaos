@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
@@ -20,7 +20,7 @@ export default async function StrikeCrewRosterPage() {
 
   // Org-scoped on both the camp-year filter AND the profile join condition so a
   // shared user id can't leak rows across tenants.
-  const rows = await db
+  const rows = await dbAdmin
     .select({
       id: profiles.id,
       name: profiles.name,

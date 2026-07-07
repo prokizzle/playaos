@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -33,7 +33,7 @@ export async function createImportantDate(formData: FormData) {
             .filter((n) => !Number.isNaN(n))
         : [];
 
-      await db.insert(importantDates).values({
+      await dbAdmin.insert(importantDates).values({
         title,
         description,
         date,
@@ -67,7 +67,7 @@ export async function updateImportantDate(id: string, formData: FormData) {
         throw new ValidationError("End date must be on or after the start date");
       }
 
-      await db
+      await dbAdmin
         .update(importantDates)
         .set({ title, description, date, endDate, category, isVisible })
         .where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId)));
@@ -83,7 +83,7 @@ export async function deleteImportantDate(id: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db.delete(importantDates).where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId)));
+      await dbAdmin.delete(importantDates).where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId)));
 
       invalidate.settingsDates();
     },

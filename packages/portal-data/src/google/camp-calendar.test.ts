@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const findFirst = vi.fn();
 vi.mock("@playa-os/db/client", () => ({
-  db: { query: { appConfig: { findFirst: (...a: unknown[]) => findFirst(...a) } } },
+  dbAdmin: { query: { appConfig: { findFirst: (...a: unknown[]) => findFirst(...a) } } },
 }));
 vi.mock("@playa-os/db/schema", () => ({ appConfig: { orgId: "org_id" } }));
 

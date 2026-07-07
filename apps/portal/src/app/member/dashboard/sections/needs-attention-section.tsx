@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { meetingRsvps, meetings } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasFutureDate } from "@playa-os/portal-data/meetings/has-future-date";
@@ -22,7 +22,7 @@ export function NeedsAttentionSection() {
     const [hasPaidDues, { required, signed }, allMandatoryMeetings, myRsvps] = await Promise.all([
       hasPaidBaseDues(profileId, orgId, year),
       fetchRequiredAndSignedDocs(profileId, orgId, year),
-      db.query.meetings.findMany({
+      dbAdmin.query.meetings.findMany({
         where: and(
           eq(meetings.isMandatory, true),
           eq(meetings.isActive, true),
@@ -32,7 +32,7 @@ export function NeedsAttentionSection() {
         columns: { id: true },
         with: { meetingDateOptions: { columns: { startsAt: true } } },
       }),
-      db.query.meetingRsvps.findMany({
+      dbAdmin.query.meetingRsvps.findMany({
         where: and(eq(meetingRsvps.userId, profileId), eq(meetingRsvps.orgId, orgId)),
         columns: { meetingId: true },
       }),

@@ -7,7 +7,7 @@
 
 import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 
-import { db } from "./client";
+import { dbAdmin } from "./client";
 import { type PlanId, toPlanId } from "./plans";
 import { apiKeys } from "./schema/schema";
 import { createHash, randomBytes } from "node:crypto";
@@ -76,7 +76,7 @@ export async function validateApiKey(rawKey: string): Promise<ApiKeyContext> {
   const keyHash = hashApiKey(rawKey);
   const now = new Date();
 
-  const row = await db.query.apiKeys.findFirst({
+  const row = await dbAdmin.query.apiKeys.findFirst({
     where: and(
       eq(apiKeys.keyHash, keyHash),
       isNull(apiKeys.revokedAt),
@@ -95,7 +95,7 @@ export async function validateApiKey(rawKey: string): Promise<ApiKeyContext> {
   // Throttled last-used update: only write if older than 5 minutes
   const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
   if (!row.lastUsedAt || new Date(row.lastUsedAt) < fiveMinutesAgo) {
-    await db.update(apiKeys).set({ lastUsedAt: now.toISOString() }).where(eq(apiKeys.id, row.id));
+    await dbAdmin.update(apiKeys).set({ lastUsedAt: now.toISOString() }).where(eq(apiKeys.id, row.id));
   }
 
   return {
@@ -128,7 +128,7 @@ export async function createApiKey(input: {
   const rawKey = generateApiKey();
   const keyHash = hashApiKey(rawKey);
 
-  const [row] = await db
+  const [row] = await dbAdmin
     .insert(apiKeys)
     .values({
       orgId: input.orgId,
@@ -147,7 +147,7 @@ export async function createApiKey(input: {
 
 /** Mark an API key as revoked. Idempotent. */
 export async function revokeApiKey(orgId: string, keyId: string): Promise<void> {
-  await db
+  await dbAdmin
     .update(apiKeys)
     .set({ revokedAt: new Date().toISOString() })
     .where(and(eq(apiKeys.id, keyId), eq(apiKeys.orgId, orgId), isNull(apiKeys.revokedAt)));
@@ -155,7 +155,7 @@ export async function revokeApiKey(orgId: string, keyId: string): Promise<void> 
 
 /** List non-revoked keys for an org (raw key hashes never returned). */
 export async function listApiKeys(orgId: string) {
-  return db.query.apiKeys.findMany({
+  return dbAdmin.query.apiKeys.findMany({
     where: and(eq(apiKeys.orgId, orgId), isNull(apiKeys.revokedAt)),
     columns: {
       id: true,

@@ -143,7 +143,7 @@ const {
   };
 });
 
-vi.mock("@playa-os/db/client", () => ({ db: mockDb }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: mockDb }));
 
 // Mock sendEmail
 const mockSendEmail = vi.fn().mockResolvedValue({ success: true, id: "email-1" });

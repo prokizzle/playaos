@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   try {
     const orgId = user.orgId;
 
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { id: true, name: true, email: true, role: true, status: true, profilePhotoPath: true },
       where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
     });

@@ -23,7 +23,7 @@ export const notificationsRouter = router({
     .mutation(async ({ input, ctx }) => {
       // TODO: push delivery is not yet wired in the API (PLA-532 removed OneSignal).
       // Log the attempt as failed since no push service is integrated here.
-      await ctx.db.insert(notificationLog).values({
+      await ctx.dbAdmin.insert(notificationLog).values({
         userIds: [],
         category: "admin_broadcast",
         title: input.title,
@@ -42,7 +42,7 @@ export const notificationsRouter = router({
 
   /** Get recent notification history (last 20 entries). */
   getNotificationHistory: protectedProcedure.query(async ({ ctx }) => {
-    const data = await ctx.db
+    const data = await ctx.dbAdmin
       .select({
         id: notificationLog.id,
         category: notificationLog.category,

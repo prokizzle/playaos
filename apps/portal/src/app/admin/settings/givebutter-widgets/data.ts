@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { givebutterWidgets } from "@playa-os/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 
@@ -15,7 +15,7 @@ import { buildWidgetSections, type GivebutterWidgetRow, type WidgetSection } fro
  */
 export async function loadWidgetSettings(orgId: string, year: number): Promise<WidgetSection[]> {
   const [widgetsRaw, duesTiers] = await Promise.all([
-    db
+    dbAdmin
       .select()
       .from(givebutterWidgets)
       .where(and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.orgId, orgId)))

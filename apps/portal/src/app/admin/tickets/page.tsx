@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -67,7 +67,7 @@ export async function TicketsContent({
     }
   }
 
-  const rowsRaw = await db
+  const rowsRaw = await dbAdmin
     .select({
       ticketStatus: memberCampYears.ticketStatus,
       ticketConfirmationNumber: memberCampYears.ticketConfirmationNumber,
@@ -104,7 +104,7 @@ export async function TicketsContent({
     }))
     .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 
-  const gapCountResult = await db
+  const gapCountResult = await dbAdmin
     .select({ count: sql<number>`count(*)` })
     .from(memberCampYears)
     // V1: join profiles so the count matches the table below (which also

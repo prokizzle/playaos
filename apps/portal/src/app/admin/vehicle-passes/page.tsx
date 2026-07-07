@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -47,7 +47,7 @@ async function VehiclePassesContent({ orgId }: { orgId: string }) {
   }
   const currentYear = activeYear.year;
 
-  const rowsRaw = await db
+  const rowsRaw = await dbAdmin
     .select({
       vehiclePassStatus: memberCampYears.vehiclePassStatus,
       profileId: profiles.id,
@@ -76,7 +76,7 @@ async function VehiclePassesContent({ orgId }: { orgId: string }) {
     notSet: members.filter((m) => m.vehicle_pass_status === null).length,
   };
 
-  const gapCountResult = await db
+  const gapCountResult = await dbAdmin
     .select({ count: sql<number>`count(*)` })
     .from(memberCampYears)
     .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))

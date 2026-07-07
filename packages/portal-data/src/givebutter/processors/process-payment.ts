@@ -22,7 +22,7 @@
  * payer-resolution path and is preserved.
  */
 
-import type { db as DbType } from "@playa-os/db/client";
+import type { dbAdmin as DbType } from "@playa-os/db/client";
 import { addOns, duesPayments, memberAddOns, payments, profiles } from "@playa-os/db/schema";
 import { and, eq, ne } from "drizzle-orm";
 

@@ -12,7 +12,7 @@ vi.mock("@playa-os/portal-data/members/admin", () => ({
   deactivateMemberForOrg: (...a: unknown[]) => core.deactivate(...a),
 }));
 
-vi.mock("@playa-os/db/client", () => ({ db: {} }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 
 import { embedAdminMembers } from "../members";
 

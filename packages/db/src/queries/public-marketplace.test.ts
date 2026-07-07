@@ -68,7 +68,7 @@ const insertChain = {
 const mockTx = { insert: () => insertChain };
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     select: () => chain,
     update: () => ({ set: () => ({ where: mockUpdateWhere }) }),
   },

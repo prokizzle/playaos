@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { importantDates, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { StatCard } from "@playaos/ui-kit";
@@ -20,7 +20,7 @@ export function StatusCardsSection() {
     const { year } = await resolveActiveYear(orgId);
 
     const [shiftsData, importantDatesData, hasPaid, { required, signed }] = await Promise.all([
-      db
+      dbAdmin
         .select({
           shiftDate: shifts.shiftDate,
           isPublished: shifts.isPublished,
@@ -38,7 +38,7 @@ export function StatusCardsSection() {
           ),
         )
         .orderBy(asc(shifts.shiftDate)),
-      db.query.importantDates.findMany({
+      dbAdmin.query.importantDates.findMany({
         where: and(
           eq(importantDates.year, year),
           eq(importantDates.isVisible, true),

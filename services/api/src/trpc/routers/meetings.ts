@@ -35,7 +35,7 @@ export const meetingsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      const [meeting] = await ctx.db
+      const [meeting] = await ctx.dbAdmin
         .insert(meetings)
         .values({
           title: input.title,
@@ -54,7 +54,7 @@ export const meetingsRouter = router({
 
       // Insert date options
       if (input.dateOptions.length > 0) {
-        await ctx.db.insert(meetingDateOptions).values(
+        await ctx.dbAdmin.insert(meetingDateOptions).values(
           input.dateOptions.map((opt) => ({
             meetingId: meeting.id,
             startsAt: opt.starts_at,
@@ -71,7 +71,7 @@ export const meetingsRouter = router({
   /** Port from src/app/(app)/(portal)/admin/meetings/actions.ts — deleteMeeting */
   deleteMeeting: protectedProcedure.input(z.object({ meetingId: z.string() })).mutation(async ({ input, ctx }) => {
     // Soft delete: set isActive to false
-    await ctx.db
+    await ctx.dbAdmin
       .update(meetings)
       .set({ isActive: false })
       .where(and(eq(meetings.id, input.meetingId), eq(meetings.orgId, ctx.orgId)));
@@ -91,7 +91,7 @@ export const meetingsRouter = router({
       }
 
       // Upsert: if they already RSVPed to this meeting, update their choice
-      await ctx.db
+      await ctx.dbAdmin
         .insert(meetingRsvps)
         .values({
           meetingId: input.meetingId,
@@ -112,7 +112,7 @@ export const meetingsRouter = router({
       throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
     }
 
-    await ctx.db
+    await ctx.dbAdmin
       .delete(meetingRsvps)
       .where(
         and(

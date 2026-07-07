@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { givebutterWidgets } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import {
@@ -29,7 +29,7 @@ export async function upsertWidget(formData: FormData) {
       assertValidTierKey(category as WidgetCategory, tierKey);
       assertValidWidgetId(widgetId);
 
-      await db
+      await dbAdmin
         .insert(givebutterWidgets)
         .values({
           category,
@@ -67,7 +67,9 @@ export async function deleteWidget(id: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db.delete(givebutterWidgets).where(and(eq(givebutterWidgets.id, id), eq(givebutterWidgets.orgId, orgId)));
+      await dbAdmin
+        .delete(givebutterWidgets)
+        .where(and(eq(givebutterWidgets.id, id), eq(givebutterWidgets.orgId, orgId)));
 
       invalidate.settingsGivebutterWidgets();
     },
@@ -80,7 +82,7 @@ export async function toggleWidget(id: string, isActive: boolean) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db
+      await dbAdmin
         .update(givebutterWidgets)
         .set({ isActive, updatedAt: new Date().toISOString() })
         .where(and(eq(givebutterWidgets.id, id), eq(givebutterWidgets.orgId, orgId)));

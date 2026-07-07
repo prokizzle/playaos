@@ -20,7 +20,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         where: vi.fn(async () => mockSelectQueue.shift() ?? []),
@@ -30,7 +30,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { NotFoundError } from "@playa-os/portal-infra/errors";
 
 import { dismissDuplicate } from "./dismiss-duplicate";
@@ -41,7 +41,7 @@ const PROFILE_B = "bbbbbbbb-0000-4000-8000-000000000002";
 function resetMocks() {
   mockSelectQueue.length = 0;
   mockInsert.mockClear();
-  vi.mocked(db.select).mockClear();
+  vi.mocked(dbAdmin.select).mockClear();
 }
 
 describe("dismissDuplicate", () => {

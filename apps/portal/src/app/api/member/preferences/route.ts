@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { emailMarketingOptIn: true, adminNotificationPrefs: true, role: true },
       where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
     });
@@ -100,7 +100,7 @@ export async function PATCH(request: NextRequest) {
 
     // Handle admin notification prefs if provided
     if (body.adminNotifications !== undefined) {
-      const profile = await db.query.profiles.findFirst({
+      const profile = await dbAdmin.query.profiles.findFirst({
         columns: { role: true },
         where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
       });
@@ -117,9 +117,9 @@ export async function PATCH(request: NextRequest) {
       updateData.adminNotificationPrefs = adminValidated.data;
     }
 
-    await db
+    await dbAdmin
       .update(profiles)
-      .set(updateData as Parameters<ReturnType<typeof db.update>["set"]>[0])
+      .set(updateData as Parameters<ReturnType<typeof dbAdmin.update>["set"]>[0])
       .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));
 
     return apiSuccess({ success: true });

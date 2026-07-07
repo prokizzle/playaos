@@ -9,7 +9,7 @@ const { findFirst, insert, update, del, refreshAccessToken } = vi.hoisted(() => 
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: { orgGoogleConnections: { findFirst: (...a: unknown[]) => findFirst(...a) } },
     insert: (...a: unknown[]) => insert(...a),
     update: (...a: unknown[]) => update(...a),

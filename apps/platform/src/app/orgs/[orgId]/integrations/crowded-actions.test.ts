@@ -26,7 +26,7 @@ vi.mock("@/lib/platform-auth", () => ({ requirePlatformUser, requireOrgAccess })
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 vi.mock("@playa-os/db", () => ({
-  db: {
+  dbAdmin: {
     query: { organizations: { findFirst: (...a: unknown[]) => orgFindFirst(...a) } },
     update: vi.fn(() => ({ set: vi.fn(() => ({ where: (...a: unknown[]) => updateWhere(...a) })) })),
   },

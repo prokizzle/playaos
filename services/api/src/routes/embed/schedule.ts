@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { bookSlot, cancelBooking, rescheduleBooking } from "@playa-os/portal-data/scheduling/bookings";
 import { computeAvailableSlots, getSlotParams } from "@playa-os/portal-data/scheduling/slots";
 import { resolveToken } from "@playa-os/portal-data/scheduling/tokens";
@@ -11,13 +11,13 @@ const embedSchedule = new Hono();
 // GET /schedule/:token — list available slots
 embedSchedule.get("/:token", async (c) => {
   const token = c.req.param("token");
-  const tokenRow = await resolveToken(db, token);
+  const tokenRow = await resolveToken(dbAdmin, token);
   if (!tokenRow) return c.json({ error: "Booking link not found or expired", code: "not_found" }, 404);
 
-  const params = await getSlotParams(db, tokenRow.bookingLinkId);
+  const params = await getSlotParams(dbAdmin, tokenRow.bookingLinkId);
   if (!params) return c.json({ error: "Booking link is inactive", code: "not_found" }, 404);
 
-  const slots = await computeAvailableSlots(db, tokenRow.orgId, params);
+  const slots = await computeAvailableSlots(dbAdmin, tokenRow.orgId, params);
   return c.json({ slots }, 200);
 });
 
@@ -36,14 +36,14 @@ embedSchedule.post("/:token/book", async (c) => {
   }
 
   const token = c.req.param("token");
-  const tokenRow = await resolveToken(db, token);
+  const tokenRow = await resolveToken(dbAdmin, token);
   if (!tokenRow) return c.json({ error: "Booking link not found or expired", code: "not_found" }, 404);
 
-  const params = await getSlotParams(db, tokenRow.bookingLinkId);
+  const params = await getSlotParams(dbAdmin, tokenRow.bookingLinkId);
   if (!params) return c.json({ error: "Booking link is inactive", code: "not_found" }, 404);
 
   try {
-    const result = await bookSlot(db, token, params.durationMinutes * 60 * 1000, parsed.data);
+    const result = await bookSlot(dbAdmin, token, params.durationMinutes * 60 * 1000, parsed.data);
     return c.json(result, 200);
   } catch (err) {
     const result = classifyBookingError(err, "Booking failed");
@@ -54,7 +54,7 @@ embedSchedule.post("/:token/book", async (c) => {
 // POST /schedule/:token/cancel
 embedSchedule.post("/:token/cancel", async (c) => {
   try {
-    const result = await cancelBooking(db, c.req.param("token"));
+    const result = await cancelBooking(dbAdmin, c.req.param("token"));
     return c.json(result, 200);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Cancel failed";
@@ -78,14 +78,19 @@ embedSchedule.post("/:token/reschedule", async (c) => {
   }
 
   const token = c.req.param("token");
-  const tokenRow = await resolveToken(db, token);
+  const tokenRow = await resolveToken(dbAdmin, token);
   if (!tokenRow) return c.json({ error: "Booking link not found or expired", code: "not_found" }, 404);
 
-  const params = await getSlotParams(db, tokenRow.bookingLinkId);
+  const params = await getSlotParams(dbAdmin, tokenRow.bookingLinkId);
   if (!params) return c.json({ error: "Booking link is inactive", code: "not_found" }, 404);
 
   try {
-    const result = await rescheduleBooking(db, token, params.durationMinutes * 60 * 1000, parsed.data.slotUtcStart);
+    const result = await rescheduleBooking(
+      dbAdmin,
+      token,
+      params.durationMinutes * 60 * 1000,
+      parsed.data.slotUtcStart,
+    );
     return c.json(result, 200);
   } catch (err) {
     const result = classifyBookingError(err, "Reschedule failed");

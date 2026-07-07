@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { and, eq, type SQL } from "drizzle-orm";
 
@@ -11,7 +11,7 @@ type ProfileFilters = {
  * Get a profile by user ID.
  */
 export async function getProfileById(id: string, orgId: string) {
-  return db.query.profiles.findFirst({
+  return dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
   });
 }
@@ -20,7 +20,7 @@ export async function getProfileById(id: string, orgId: string) {
  * Get a profile by email address.
  */
 export async function getProfileByEmail(email: string, orgId: string) {
-  return db.query.profiles.findFirst({
+  return dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
   });
 }
@@ -41,7 +41,7 @@ export async function listProfiles(orgId: string, filters: ProfileFilters = {}) 
     conditions.push(eq(profiles.status, filters.status));
   }
 
-  return db.query.profiles.findMany({
+  return dbAdmin.query.profiles.findMany({
     where: and(...conditions),
   });
 }

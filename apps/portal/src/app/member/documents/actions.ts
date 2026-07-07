@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
@@ -27,7 +27,7 @@ export async function signDocument(documentId: string, signatureData?: Signature
       const { orgId, profileId, email } = await requireOrgContext();
 
       // Check not already signed
-      const existing = await db.query.documentSignatures.findFirst({
+      const existing = await dbAdmin.query.documentSignatures.findFirst({
         where: and(
           eq(documentSignatures.documentId, documentId),
           eq(documentSignatures.userId, profileId),
@@ -52,7 +52,7 @@ export async function signDocument(documentId: string, signatureData?: Signature
       }
 
       // Insert signature row first; PDF generation failures below do not roll it back.
-      const [signatureRow] = await db
+      const [signatureRow] = await dbAdmin
         .insert(documentSignatures)
         .values({
           documentId,
@@ -65,7 +65,7 @@ export async function signDocument(documentId: string, signatureData?: Signature
         })
         .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
 
-      const document = await db.query.documents.findFirst({
+      const document = await dbAdmin.query.documents.findFirst({
         columns: { id: true, orgId: true, source: true, filePath: true, content: true },
         where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
       });
@@ -94,7 +94,7 @@ export async function signDocument(documentId: string, signatureData?: Signature
               signatureImagePath,
             },
           });
-          await db
+          await dbAdmin
             .update(documentSignatures)
             .set({ signedPdfPath: pdfPath })
             .where(and(eq(documentSignatures.id, signatureRow.id), eq(documentSignatures.orgId, orgId)));

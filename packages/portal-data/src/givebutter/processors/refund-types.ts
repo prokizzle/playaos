@@ -1,4 +1,4 @@
-import type { db as DbType } from "@playa-os/db/client";
+import type { dbAdmin as DbType } from "@playa-os/db/client";
 
 export interface RefundDeps {
   db: typeof DbType;

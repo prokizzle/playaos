@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { tasks } from "@playa-os/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -28,7 +28,7 @@ export interface TaskStatusGuardContext {
 }
 
 export async function loadTaskStatusGuardContext(taskId: string, orgId?: string): Promise<TaskStatusGuardContext> {
-  const task = await db.query.tasks.findFirst({
+  const task = await dbAdmin.query.tasks.findFirst({
     columns: {
       id: true,
       title: true,
@@ -60,7 +60,7 @@ export async function loadTaskStatusGuardContext(taskId: string, orgId?: string)
   }
 
   // Fetch dependency tasks directly via Drizzle instead of the Supabase RPC
-  const depRows = await db.query.tasks.findMany({
+  const depRows = await dbAdmin.query.tasks.findMany({
     columns: { id: true, status: true, title: true },
     where: orgId ? and(inArray(tasks.id, dependencyIds), eq(tasks.orgId, orgId)) : inArray(tasks.id, dependencyIds),
   });

@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shelterAssignments, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
@@ -18,7 +18,7 @@ export type { ShiftRole } from "@playa-os/portal-data/shifts/assignment-role";
 
 /** Fire-and-forget: notify a member they were assigned to a shift (push only). Email is handled by third-party. */
 async function notifyMemberOfShiftAssignment(shiftId: string, userId: string, orgId: string) {
-  const shift = await db
+  const shift = await dbAdmin
     .select({
       shiftDate: shifts.shiftDate,
       startTime: shifts.startTime,
@@ -52,7 +52,7 @@ export async function assignUserToShift(shiftId: string, userId: string, options
       const { orgId, profileId } = await requireAdminContext();
 
       // Always verify the shift belongs to this org, regardless of forceAssign
-      const shift = await db.query.shifts.findFirst({
+      const shift = await dbAdmin.query.shifts.findFirst({
         where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
         columns: { shiftDate: true },
       });
@@ -60,7 +60,7 @@ export async function assignUserToShift(shiftId: string, userId: string, options
 
       if (!options?.forceAssign) {
         const shiftYear = Number(shift.shiftDate.slice(0, 4));
-        const campYear = await db.query.memberCampYears.findFirst({
+        const campYear = await dbAdmin.query.memberCampYears.findFirst({
           where: and(
             eq(memberCampYears.userId, userId),
             eq(memberCampYears.year, shiftYear),
@@ -84,7 +84,7 @@ export async function assignUserToShift(shiftId: string, userId: string, options
         }
       }
 
-      const existing = await db.query.shiftSignups.findFirst({
+      const existing = await dbAdmin.query.shiftSignups.findFirst({
         where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, userId), eq(shiftSignups.orgId, orgId)),
         columns: { id: true },
       });
@@ -93,7 +93,7 @@ export async function assignUserToShift(shiftId: string, userId: string, options
       }
 
       try {
-        await db.insert(shiftSignups).values({
+        await dbAdmin.insert(shiftSignups).values({
           shiftId,
           userId,
           signedUpByUserId: profileId,
@@ -129,7 +129,7 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
     async () => {
       const { orgId, profileId } = await requireAdminContext();
 
-      const assignments = await db
+      const assignments = await dbAdmin
         .select({
           userId: shelterAssignments.userId,
           profileId: profiles.id,
@@ -145,7 +145,7 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
         throw new ConflictError("No active members in this shelter");
       }
 
-      const shift = await db.query.shifts.findFirst({
+      const shift = await dbAdmin.query.shifts.findFirst({
         where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
         columns: { shiftDate: true },
       });
@@ -169,7 +169,7 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
       }
 
       // Single query to find which occupants are already assigned to this shift
-      const alreadyAssigned = await db
+      const alreadyAssigned = await dbAdmin
         .select({ userId: shiftSignups.userId })
         .from(shiftSignups)
         .where(
@@ -186,7 +186,7 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
       let skippedCount = activeOccupants.length;
 
       if (newOccupants.length > 0) {
-        const inserted = await db
+        const inserted = await dbAdmin
           .insert(shiftSignups)
           .values(
             newOccupants.map((a) => ({
@@ -223,7 +223,7 @@ export async function removeShiftSignup(signupId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db.delete(shiftSignups).where(and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)));
+      await dbAdmin.delete(shiftSignups).where(and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)));
 
       invalidate.adminShifts();
     },
@@ -236,7 +236,7 @@ export async function updateSignupRole(signupId: string, role: ShiftRole) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db
+      await dbAdmin
         .update(shiftSignups)
         .set({ role })
         .where(and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)));

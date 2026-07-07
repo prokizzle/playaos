@@ -19,7 +19,7 @@ import {
   API_KEY_SCOPES,
   type ApiKeyScope,
   createApiKey,
-  db,
+  dbAdmin,
   getOrgConfig,
   getProfileIdBySupabaseUser,
   listApiKeys,
@@ -231,7 +231,7 @@ export async function loadSdkConfig(orgId: string): Promise<SdkConfig | null> {
   const org = await getOrgConfig(orgId);
   if (!org) return null;
 
-  const clients = await db.query.oauthClients.findMany({
+  const clients = await dbAdmin.query.oauthClients.findMany({
     where: eq(oauthClients.orgId, orgId),
     orderBy: [desc(oauthClients.createdAt)],
   });
@@ -278,7 +278,7 @@ export async function provisionSdkClientSecret(
   const org = await getOrgConfig(orgId);
   if (!org) return { success: false, error: "org_not_found" };
 
-  const clients = await db.query.oauthClients.findMany({
+  const clients = await dbAdmin.query.oauthClients.findMany({
     where: eq(oauthClients.orgId, orgId),
     orderBy: [desc(oauthClients.createdAt)],
   });

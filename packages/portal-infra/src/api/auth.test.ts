@@ -31,7 +31,7 @@ vi.mock("@playa-os/db", async () => {
 });
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: {
         findFirst: profileFindFirst,

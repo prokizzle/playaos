@@ -41,7 +41,7 @@ const tx = { update: txUpdate, select: txSelect, insert: txInsert, execute: txEx
 const transaction = vi.fn(async (cb: (t: typeof tx) => Promise<unknown>) => await cb(tx));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: { transaction: (cb: (t: typeof tx) => Promise<unknown>) => transaction(cb) },
+  dbAdmin: { transaction: (cb: (t: typeof tx) => Promise<unknown>) => transaction(cb) },
 }));
 
 import { requireAdminContext } from "@playa-os/portal-auth/context";

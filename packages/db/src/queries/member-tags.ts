@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { memberTagAssignments, memberTags, profiles } from "../schema/schema";
 
 type TagInput = {
@@ -11,7 +11,7 @@ type TagInput = {
 
 /** List all member tags for an org, ordered by name. */
 export async function listMemberTags(orgId: string) {
-  return db.query.memberTags.findMany({
+  return dbAdmin.query.memberTags.findMany({
     where: eq(memberTags.orgId, orgId),
     orderBy: memberTags.name,
   });
@@ -19,14 +19,14 @@ export async function listMemberTags(orgId: string) {
 
 /** Get a single tag by ID, scoped to the org. */
 export async function getMemberTagById(id: string, orgId: string) {
-  return db.query.memberTags.findFirst({
+  return dbAdmin.query.memberTags.findFirst({
     where: and(eq(memberTags.id, id), eq(memberTags.orgId, orgId)),
   });
 }
 
 /** Create a member tag in an org. Returns the inserted row. */
 export async function createMemberTag(orgId: string, input: TagInput) {
-  const [row] = await db
+  const [row] = await dbAdmin
     .insert(memberTags)
     .values({ name: input.name, description: input.description, color: input.color ?? "neutral", orgId })
     .returning();
@@ -50,7 +50,7 @@ export async function updateMemberTag(id: string, orgId: string, input: Partial<
   // handle the empty-update case.
   if (Object.keys(set).length === 0) return getMemberTagById(id, orgId);
 
-  const [row] = await db
+  const [row] = await dbAdmin
     .update(memberTags)
     .set(set)
     .where(and(eq(memberTags.id, id), eq(memberTags.orgId, orgId)))
@@ -63,7 +63,7 @@ export async function updateMemberTag(id: string, orgId: string, input: Partial<
  * `undefined` if no tag with that ID exists in the org.
  */
 export async function deleteMemberTag(id: string, orgId: string) {
-  const [row] = await db
+  const [row] = await dbAdmin
     .delete(memberTags)
     .where(and(eq(memberTags.id, id), eq(memberTags.orgId, orgId)))
     .returning();
@@ -72,7 +72,7 @@ export async function deleteMemberTag(id: string, orgId: string) {
 
 /** Get the tags assigned to a member, scoped to the org. */
 export async function getMemberTags(memberId: string, orgId: string) {
-  const rows = await db
+  const rows = await dbAdmin
     .select({
       id: memberTags.id,
       name: memberTags.name,
@@ -125,7 +125,7 @@ export async function setMemberTags(input: {
   // Dedupe so repeated tagIds don't violate the (user_id, tag_id) unique key.
   const uniqueTagIds = Array.from(new Set(tagIds));
 
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     // Validate the member profile belongs to this org before writing assignment
     // rows that FK-reference it — `member_tag_assignments.user_id` only
     // references `profiles.id`, so a cross-org memberId would otherwise pair

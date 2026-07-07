@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     const key = `${user.id}.${fileExt}`;
 
     // Delete previous photo if it exists with a different key (e.g., user changed format jpg→webp)
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { profilePhotoPath: true },
       where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
     });
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
     const publicUrl = getPublicUrl(BUCKET, key);
 
     // Update profile with the new photo URL
-    await db
+    await dbAdmin
       .update(profiles)
       .set({ profilePhotoPath: publicUrl })
       .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));
@@ -92,7 +92,7 @@ export async function DELETE(request: NextRequest) {
 
   try {
     // Get current photo path to determine filename
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { profilePhotoPath: true },
       where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
     });
@@ -111,7 +111,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Clear the profile photo path
-    await db
+    await dbAdmin
       .update(profiles)
       .set({ profilePhotoPath: null })
       .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));

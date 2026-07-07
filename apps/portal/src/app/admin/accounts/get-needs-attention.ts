@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
@@ -29,7 +29,7 @@ export async function getNeedsAttention(): Promise<AttentionProfile[]> {
   const { orgId } = await requireAdminContext();
 
   const [profileRows, appCounts] = await Promise.all([
-    db
+    dbAdmin
       .select({
         id: profiles.id,
         firstName: profiles.firstName,
@@ -54,7 +54,7 @@ export async function getNeedsAttention(): Promise<AttentionProfile[]> {
           ),
         ),
       ),
-    db
+    dbAdmin
       .select({
         userId: applications.userId,
         count: sql<number>`count(*)::int`,

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles, shelters } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -35,7 +35,7 @@ export default async function ShelterMapPage() {
   const year = activeYear.year;
 
   // V1: scope JOIN to orgId so a cross-tenant ownerUserId cannot leak owner_name.
-  const shelterRows = await db
+  const shelterRows = await dbAdmin
     .select({
       id: shelters.id,
       name: shelters.name,

@@ -4,7 +4,7 @@ import type { OrgPreset } from "@playa-os/casl";
 import { buildPresetFeatures, seedOrgAbilities } from "@playa-os/casl";
 import {
   campKeys,
-  db,
+  dbAdmin,
   insertOrgSchema,
   organizations,
   PLANS,
@@ -57,14 +57,14 @@ export async function createOrg(
   if (RESERVED.has(slug)) return { success: false, error: { slug: "This slug is reserved" } };
 
   // Check slug availability
-  const existing = await db.query.organizations.findFirst({
+  const existing = await dbAdmin.query.organizations.findFirst({
     where: eq(organizations.slug, slug),
     columns: { id: true },
   });
   if (existing) return { success: false, error: { slug: "This slug is already taken" } };
 
   // Check if user has reached org creation limit (new orgs always start on free plan)
-  const [orgCountRow] = await db
+  const [orgCountRow] = await dbAdmin
     .select({ count: count() })
     .from(organizations)
     .where(eq(organizations.ownerSupabaseUserId, user.id));
@@ -96,7 +96,7 @@ export async function createOrg(
     // packages/db/src/schema/schema.ts has no on-delete action while
     // profiles.org_id is `notNull()`, so deleting an org with an existing
     // profile row is blocked by the FK constraint.)
-    await db.transaction(async (tx) => {
+    await dbAdmin.transaction(async (tx) => {
       const [org] = await tx
         .insert(organizations)
         .values({

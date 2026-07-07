@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { tasks } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getTaskStatuses } from "@playa-os/portal-data/tasks/categories";
@@ -24,7 +24,7 @@ export async function createTask(formData: FormData) {
       const { orgId } = await requireAdminContext();
       const year = new Date().getFullYear();
 
-      await db.insert(tasks).values({
+      await dbAdmin.insert(tasks).values({
         title: formData.get("title") as string,
         description: (formData.get("description") as string) || null,
         phase: formData.get("phase") as "pre_event" | "build_week" | "burn_week" | "strike",
@@ -67,7 +67,7 @@ export async function updateTaskStatus(formData: FormData) {
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
       assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
-      await db
+      await dbAdmin
         .update(tasks)
         .set({ status: nextStatus as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled" })
         .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
@@ -84,7 +84,7 @@ export async function updateTaskAssignee(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-      await db
+      await dbAdmin
         .update(tasks)
         .set({ assigneeId: assigneeId || null })
         .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
@@ -100,7 +100,7 @@ export async function deleteTask(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-      await db.delete(tasks).where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
+      await dbAdmin.delete(tasks).where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
       invalidate.adminTasks();
     },
     { action: "deleteTask", extra: { taskId } },
@@ -124,7 +124,7 @@ export async function updateTask(formData: FormData) {
       const context = await loadTaskStatusGuardContext(taskId, orgId);
       assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
 
-      await db
+      await dbAdmin
         .update(tasks)
         .set({
           title: formData.get("title") as string,
@@ -175,14 +175,14 @@ export async function toggleTaskComplete(formData: FormData) {
       if (completed) {
         if (context.task.status === completedSlug) return;
         assertTaskStatusTransitionContract(context, completedSlug, contractOptions);
-        await db
+        await dbAdmin
           .update(tasks)
           .set({ status: completedSlug as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled" })
           .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
       } else {
         if (context.task.status !== completedSlug) return;
         assertTaskStatusTransitionContract(context, "in_progress", contractOptions);
-        await db
+        await dbAdmin
           .update(tasks)
           .set({ status: "in_progress" })
           .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));

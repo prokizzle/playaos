@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/db/client", () => ({
-  db: { query: { profiles: { findFirst: vi.fn() } } },
+  dbAdmin: { query: { profiles: { findFirst: vi.fn() } } },
 }));
 vi.mock("@playa-os/auth", () => ({
   verifyPlayaOSToken: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock("./rate-limit", () => ({
   checkAnonymousEmbedRateLimit: vi.fn(),
 }));
 
-const { db } = await import("@playa-os/db/client");
+const { dbAdmin } = await import("@playa-os/db/client");
 const { looksLikeSupabaseJwt, supabaseClaimsToOrgContext, verifyPlayaOSToken, verifySupabaseJwt } = await import(
   "@playa-os/auth"
 );
@@ -36,7 +36,7 @@ import type { NextRequest } from "next/server";
 
 import type { AnonymousEmbedAuthResult, EmbedAuthResult, EmbedSubmissionAuthResult } from "./auth";
 
-const mockFindFirst = vi.mocked(db.query.profiles.findFirst);
+const mockFindFirst = vi.mocked(dbAdmin.query.profiles.findFirst);
 const mockVerifyPlayaOSToken = vi.mocked(verifyPlayaOSToken);
 const mockVerifySupabaseJwt = vi.mocked(verifySupabaseJwt);
 const mockLooksLikeSupabaseJwt = vi.mocked(looksLikeSupabaseJwt);

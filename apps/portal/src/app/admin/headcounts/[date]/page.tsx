@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount, memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
@@ -37,7 +37,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
   // in CLAUDE.md.
   const routeYear = Number(date.slice(0, 4));
 
-  const campYears = await db
+  const campYears = await dbAdmin
     .select({
       userId: memberCampYears.userId,
       arrivalDate: memberCampYears.arrivalDate,
@@ -61,7 +61,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
   // Get profiles for these members
   const memberProfiles =
     campYearUserIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({
             id: profiles.id,
             name: profiles.name,
@@ -92,7 +92,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
   });
 
   // Get aggregate headcount from the view for this date
-  const dailyDataRows = await db
+  const dailyDataRows = await dbAdmin
     .select()
     .from(dailyHeadcount)
     .where(and(eq(dailyHeadcount.dateValue, date), eq(dailyHeadcount.orgId, orgId)));

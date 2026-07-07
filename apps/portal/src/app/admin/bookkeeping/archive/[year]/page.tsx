@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -33,7 +33,7 @@ export default async function YearArchiveDetailPage({ params }: { params: Promis
   }
 
   // Validate year exists and is finalized
-  const campYear = await db.query.campYears.findFirst({
+  const campYear = await dbAdmin.query.campYears.findFirst({
     where: and(eq(campYears.year, year), eq(campYears.orgId, orgId)),
   });
 

@@ -16,7 +16,7 @@ export const logisticsRouter = router({
     const currentYear = new Date().getFullYear();
 
     // Get all attending members' camp year data that are missing arrival or departure date
-    const campYears = await ctx.db
+    const campYears = await ctx.dbAdmin
       .select({
         userId: memberCampYears.userId,
         arrivalDate: memberCampYears.arrivalDate,
@@ -37,7 +37,7 @@ export const logisticsRouter = router({
     const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
 
     // Get active profiles and filter to those with missing dates
-    const profileRows = await ctx.db
+    const profileRows = await ctx.dbAdmin
       .select({
         id: profiles.id,
         email: profiles.email,
@@ -68,7 +68,7 @@ export const logisticsRouter = router({
   /** Port from admin/logistics/unsure-dates/actions.ts — sendDateNudge */
   sendDateNudge: protectedProcedure.input(z.object({ userId: z.string() })).mutation(async ({ input, ctx }) => {
     // Verify member exists
-    const [member] = await ctx.db
+    const [member] = await ctx.dbAdmin
       .select({ id: profiles.id })
       .from(profiles)
       .where(and(eq(profiles.id, input.userId), eq(profiles.orgId, ctx.orgId)))

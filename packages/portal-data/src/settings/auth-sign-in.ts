@@ -3,7 +3,7 @@
  * Disabled by default. Super admins enable in the platform org settings.
  */
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campSettings } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray } from "drizzle-orm";
@@ -25,7 +25,7 @@ export interface AuthSignInSettings {
  */
 export async function getAuthSignInSettings(orgId: string): Promise<AuthSignInSettings> {
   try {
-    const rows = await db
+    const rows = await dbAdmin
       .select({ key: campSettings.key, value: campSettings.value })
       .from(campSettings)
       .where(and(eq(campSettings.orgId, orgId), inArray(campSettings.key, [KEY_GOOGLE, KEY_APPLE, KEY_PASSKEYS])));
@@ -52,15 +52,15 @@ export async function setAuthSignInSettings(orgId: string, settings: AuthSignInS
     // Upsert each setting individually — Drizzle's onConflictDoUpdate set clause applies the
     // same value to all rows in a batch insert, so we run them separately.
     await Promise.all([
-      db
+      dbAdmin
         .insert(campSettings)
         .values({ orgId, key: KEY_GOOGLE, value: settings.googleEnabled ? "true" : "false" })
         .onConflictDoUpdate({ target, set: { value: settings.googleEnabled ? "true" : "false" } }),
-      db
+      dbAdmin
         .insert(campSettings)
         .values({ orgId, key: KEY_APPLE, value: settings.appleEnabled ? "true" : "false" })
         .onConflictDoUpdate({ target, set: { value: settings.appleEnabled ? "true" : "false" } }),
-      db
+      dbAdmin
         .insert(campSettings)
         .values({ orgId, key: KEY_PASSKEYS, value: settings.passkeysEnabled ? "true" : "false" })
         .onConflictDoUpdate({ target, set: { value: settings.passkeysEnabled ? "true" : "false" } }),

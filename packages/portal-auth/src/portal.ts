@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 
 import { extractBearerToken, looksLikeSupabaseJwt, verifySupabaseJwt } from "@playa-os/auth";
 import { buildOrgAbility, isPlainFeaturesObject } from "@playa-os/casl";
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { orgAbilities, profiles } from "@playa-os/db/schema";
 import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { and, eq } from "drizzle-orm";
@@ -64,7 +64,7 @@ async function buildSupabasePortalContext(
   // direct-login redirect loop (PLA-647). A signed-in user with no profile in
   // this camp resolves to null → AuthError (handled), not a loop.
   const profile = await withTransientDbRetry(() =>
-    db.query.profiles.findFirst({
+    dbAdmin.query.profiles.findFirst({
       where: and(eq(profiles.orgId, org.id), eq(profiles.supabaseUserId, context.supabaseUserId)),
     }),
   );
@@ -87,7 +87,7 @@ async function buildSupabasePortalContext(
 
 async function buildAbilityForProfile(orgId: string, role: string) {
   const rules = await withTransientDbRetry(() =>
-    db.query.orgAbilities.findMany({
+    dbAdmin.query.orgAbilities.findMany({
       where: and(eq(orgAbilities.orgId, orgId), eq(orgAbilities.role, role)),
     }),
   );

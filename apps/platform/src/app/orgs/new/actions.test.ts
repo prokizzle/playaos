@@ -47,7 +47,7 @@ vi.mock("@playa-os/db", () => {
   mockTransaction.mockImplementation((cb: (tx: typeof dbMock) => Promise<unknown>) => cb(dbMock));
   return {
     PLANS: { free: { maxCamps: 1 } },
-    db: dbMock,
+    dbAdmin: dbMock,
     insertOrgSchema: {
       pick: () => ({
         extend: (ext: Record<string, z.ZodTypeAny>) => z.object(ext),

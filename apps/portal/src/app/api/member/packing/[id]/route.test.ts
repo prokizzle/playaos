@@ -32,7 +32,7 @@ const mockUpdateChain = vi.fn();
 const mockDeleteChain = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     insert: (...args: unknown[]) => mockInsertChain(...args),
     update: (...args: unknown[]) => mockUpdateChain(...args),
     delete: (...args: unknown[]) => mockDeleteChain(...args),

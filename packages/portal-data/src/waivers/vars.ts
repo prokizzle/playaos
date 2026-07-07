@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -14,7 +14,7 @@ import type { WaiverVars } from "./interpolate";
 // duplicate getActiveCampYear query.
 export async function getWaiverVars(orgId: string, eventYear?: number): Promise<WaiverVars> {
   const [org, resolvedYear] = await Promise.all([
-    db.query.organizations.findFirst({ columns: { name: true }, where: eq(organizations.id, orgId) }),
+    dbAdmin.query.organizations.findFirst({ columns: { name: true }, where: eq(organizations.id, orgId) }),
     eventYear ?? getActiveCampYear(orgId),
   ]);
   return { campName: org?.name ?? "", eventYear: resolvedYear };

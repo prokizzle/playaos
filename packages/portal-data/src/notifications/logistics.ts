@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import type { AdminNotificationPayload } from "@playa-os/queue";
@@ -45,7 +45,7 @@ export function notifyAdminsOfMemberChange({
   }
 
   (async () => {
-    const admins = await db.query.profiles.findMany({
+    const admins = await dbAdmin.query.profiles.findMany({
       columns: { id: true, adminNotificationPrefs: true },
       where: and(eq(profiles.orgId, orgId), inArray(profiles.role, ["admin", "super_admin"])),
     });

@@ -7,7 +7,7 @@ const { requireOrgAccess, adminsRows } = vi.hoisted(() => ({
 
 vi.mock("@/lib/platform-auth", () => ({ requireOrgAccess }));
 vi.mock("@playa-os/db", () => ({
-  db: {
+  dbAdmin: {
     select: vi.fn(() => ({ from: vi.fn(() => ({ where: vi.fn(() => ({ orderBy: vi.fn(() => adminsRows()) })) })) })),
   },
   profiles: {},

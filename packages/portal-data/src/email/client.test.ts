@@ -38,7 +38,7 @@ const { mockInsert, mockValues } = vi.hoisted(() => {
   return { mockInsert, mockValues };
 });
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     insert: mockInsert,
   },
 }));

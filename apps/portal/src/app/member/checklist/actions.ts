@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberChecklistProgress, memberCustomChecklistItems } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
@@ -14,7 +14,7 @@ export async function toggleChecklistItem(itemId: string, completed: boolean) {
       const { profileId, orgId } = await requireOrgContext();
       const year = new Date().getFullYear();
 
-      await db
+      await dbAdmin
         .insert(memberChecklistProgress)
         .values({
           userId: profileId,
@@ -47,7 +47,7 @@ export async function addCustomChecklistItem(formData: FormData) {
 
       if (!name?.trim()) throw new Error("Name is required");
 
-      await db.insert(memberCustomChecklistItems).values({
+      await dbAdmin.insert(memberCustomChecklistItems).values({
         userId: profileId,
         categoryId,
         name: name.trim(),
@@ -68,7 +68,7 @@ export async function deleteCustomChecklistItem(itemId: string) {
     async () => {
       const { profileId, orgId } = await requireOrgContext();
 
-      await db
+      await dbAdmin
         .delete(memberCustomChecklistItems)
         .where(
           and(
@@ -90,7 +90,7 @@ export async function toggleCustomChecklistItem(itemId: string, completed: boole
     async () => {
       const { profileId, orgId } = await requireOrgContext();
 
-      await db
+      await dbAdmin
         .update(memberCustomChecklistItems)
         .set({ completed, updatedAt: new Date().toISOString() })
         .where(

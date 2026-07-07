@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type { DbSchema } from "../client";
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { globalAccounts, organizations, profiles } from "../schema/schema";
 
 /**
@@ -39,12 +39,12 @@ export interface GlobalAccount {
  * first visit regardless). `id` is the Supabase `auth.users` id.
  */
 export async function getOrCreateGlobalAccount(input: { id: string; email: string | null }): Promise<GlobalAccount> {
-  await db
+  await dbAdmin
     .insert(globalAccounts)
     .values({ id: input.id, email: input.email })
     .onConflictDoNothing({ target: globalAccounts.id });
 
-  const [row] = await db
+  const [row] = await dbAdmin
     .select({
       id: globalAccounts.id,
       email: globalAccounts.email,
@@ -64,7 +64,7 @@ export async function updateGlobalAccount(
   id: string,
   patch: { firstName?: string | null; lastName?: string | null },
 ): Promise<GlobalAccount> {
-  const [row] = await db.update(globalAccounts).set(patch).where(eq(globalAccounts.id, id)).returning({
+  const [row] = await dbAdmin.update(globalAccounts).set(patch).where(eq(globalAccounts.id, id)).returning({
     id: globalAccounts.id,
     email: globalAccounts.email,
     firstName: globalAccounts.firstName,
@@ -77,13 +77,17 @@ export async function updateGlobalAccount(
 }
 
 export async function deactivateGlobalAccount(id: string): Promise<GlobalAccount> {
-  const [row] = await db.update(globalAccounts).set({ status: "inactive" }).where(eq(globalAccounts.id, id)).returning({
-    id: globalAccounts.id,
-    email: globalAccounts.email,
-    firstName: globalAccounts.firstName,
-    lastName: globalAccounts.lastName,
-    status: globalAccounts.status,
-  });
+  const [row] = await dbAdmin
+    .update(globalAccounts)
+    .set({ status: "inactive" })
+    .where(eq(globalAccounts.id, id))
+    .returning({
+      id: globalAccounts.id,
+      email: globalAccounts.email,
+      firstName: globalAccounts.firstName,
+      lastName: globalAccounts.lastName,
+      status: globalAccounts.status,
+    });
 
   if (!row) throw new Error(`Global account ${id} not found`);
   return row;
@@ -106,7 +110,7 @@ const PLATFORM_ROLES = new Set(["admin", "super_admin"]);
  * dashboard only renders the caller's own camps.
  */
 export async function listUserCamps(supabaseUserId: string): Promise<{ camps: UserCamp[]; isPlatformAdmin: boolean }> {
-  const camps = await db
+  const camps = await dbAdmin
     .select({
       orgId: organizations.id,
       name: organizations.name,

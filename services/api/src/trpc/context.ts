@@ -4,7 +4,7 @@ import type { FetchCreateContextFnOptions } from "@trpc/server/adapters/fetch";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 
-import { db } from "../lib/db";
+import { dbAdmin } from "../lib/db";
 import { UnauthenticatedError } from "../lib/errors";
 import { type AuthUser, validateToken } from "../middleware/auth";
 import { resolveOrgFromHost } from "../middleware/org-context";
@@ -14,7 +14,7 @@ export type ContextUser = Omit<AuthUser, "orgId">;
 
 /** The tRPC context available to all procedures */
 export interface TRPCContext {
-  db: typeof db;
+  dbAdmin: typeof dbAdmin;
   user: ContextUser | null;
   orgId: string | null;
   profileId: string | null;
@@ -24,7 +24,7 @@ export interface TRPCContext {
 export type { DbSchema } from "../lib/db";
 
 function unauthenticatedContext(): Record<string, unknown> {
-  return { db, user: null, orgId: null, profileId: null } as unknown as Record<string, unknown>;
+  return { dbAdmin, user: null, orgId: null, profileId: null } as unknown as Record<string, unknown>;
 }
 
 const PROFILE_ROLES = new Set<Role>(["applicant", "member", "admin", "super_admin"]);
@@ -44,7 +44,7 @@ function resolveProfileRole(profileRole: string | null, tokenRole: AuthUser["rol
  * Extracts auth token from Authorization header, validates JWT
  * against Supabase Auth JWKS (or decodes without verification in dev),
  * resolves org from header or JWT claim, and returns context
- * with db, user, orgId, and profileId.
+ * with dbAdmin, user, orgId, and profileId.
  */
 export async function createContext(_opts: FetchCreateContextFnOptions, c: Context): Promise<Record<string, unknown>> {
   const authHeader = c.req.header("Authorization");
@@ -63,7 +63,7 @@ export async function createContext(_opts: FetchCreateContextFnOptions, c: Conte
     const orgId = orgContext?.orgId ?? (!orgHost ? authUser.orgId : null);
     if (!orgId || !authUser.profileId) return unauthenticatedContext();
 
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { id: true, orgId: true, supabaseUserId: true, email: true, role: true },
       where: and(
         eq(profiles.id, authUser.profileId),
@@ -80,7 +80,7 @@ export async function createContext(_opts: FetchCreateContextFnOptions, c: Conte
       profileId: profile.id,
     };
 
-    return { db, user, orgId, profileId: user.profileId ?? null } as unknown as Record<string, unknown>;
+    return { dbAdmin, user, orgId, profileId: user.profileId ?? null } as unknown as Record<string, unknown>;
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
       return unauthenticatedContext();

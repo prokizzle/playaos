@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   budgetItems,
   duesPayments,
@@ -67,18 +67,18 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
     taskRows,
     menuRows,
   ] = await Promise.all([
-    db.query.profiles.findMany({
+    dbAdmin.query.profiles.findMany({
       where: eq(profiles.orgId, orgId),
       columns: { id: true, name: true, email: true, phone: true, role: true, status: true },
       orderBy: [asc(profiles.name)],
     }),
 
-    db.query.memberCampYears.findMany({
+    dbAdmin.query.memberCampYears.findMany({
       where: and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
       columns: { userId: true, arrivalDate: true, departureDate: true, ticketStatus: true },
     }),
 
-    db.query.duesPayments.findMany({
+    dbAdmin.query.duesPayments.findMany({
       where: and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId)),
       columns: {
         id: true,
@@ -92,24 +92,24 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
       orderBy: [asc(duesPayments.createdAt)],
     }),
 
-    db.query.feeTiers.findMany({
+    dbAdmin.query.feeTiers.findMany({
       where: and(eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)),
       columns: { displayName: true, name: true, amount: true, isActive: true, guideline: true },
       orderBy: [asc(feeTiers.displayName)],
     }),
 
-    db.query.budgetItems.findMany({
+    dbAdmin.query.budgetItems.findMany({
       where: and(eq(budgetItems.year, year), eq(budgetItems.orgId, orgId)),
       columns: { category: true, description: true, estimatedAmount: true, actualAmount: true, notes: true },
     }),
 
-    db.query.vendors.findMany({
+    dbAdmin.query.vendors.findMany({
       where: and(eq(vendors.year, year), eq(vendors.orgId, orgId)),
       columns: { id: true, name: true, serviceType: true, contactName: true, contactEmail: true, vendorType: true },
       orderBy: [asc(vendors.name)],
     }),
 
-    db
+    dbAdmin
       .select({
         vendorId: vendorPayments.vendorId,
         amount: vendorPayments.amount,
@@ -121,43 +121,43 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
       .innerJoin(vendors, eq(vendorPayments.vendorId, vendors.id))
       .where(and(eq(vendors.year, year), eq(vendors.orgId, orgId), eq(vendorPayments.orgId, orgId))),
 
-    db.query.scholarships.findMany({
+    dbAdmin.query.scholarships.findMany({
       where: and(eq(scholarships.year, year), eq(scholarships.orgId, orgId)),
       columns: { userId: true, discountAmount: true, reason: true, status: true, createdAt: true },
     }),
 
-    db.query.shelters.findMany({
+    dbAdmin.query.shelters.findMany({
       where: and(eq(shelters.year, year), eq(shelters.orgId, orgId)),
       columns: { id: true, name: true, shelterType: true, rvLengthFt: true, rvAmperage: true, maxOccupants: true },
       orderBy: [asc(shelters.name)],
     }),
 
-    db.query.inventoryItems.findMany({
+    dbAdmin.query.inventoryItems.findMany({
       where: and(eq(inventoryItems.year, year), eq(inventoryItems.orgId, orgId)),
       columns: { name: true, category: true, quantityOnHand: true, quantityNeeded: true },
       with: { inventoryLocation: { columns: { name: true } } },
       orderBy: [asc(inventoryItems.name)],
     }),
 
-    db.query.shiftTypes.findMany({
+    dbAdmin.query.shiftTypes.findMany({
       where: eq(shiftTypes.orgId, orgId),
       columns: { id: true, name: true },
     }),
 
-    db.query.shifts.findMany({
+    dbAdmin.query.shifts.findMany({
       where: and(eq(shifts.year, year), eq(shifts.orgId, orgId)),
       columns: { id: true, shiftTypeId: true, shiftDate: true, startTime: true, endTime: true, maxSlots: true },
       orderBy: [asc(shifts.shiftDate)],
     }),
 
-    db.query.tasks.findMany({
+    dbAdmin.query.tasks.findMany({
       where: and(eq(tasks.year, year), eq(tasks.orgId, orgId)),
       columns: { title: true, phase: true, team: true, dueDate: true, isSafetyCritical: true },
       orderBy: [asc(tasks.dueDate)],
     }),
 
     features.offersMeals
-      ? db.query.menuItems.findMany({
+      ? dbAdmin.query.menuItems.findMany({
           where: and(eq(menuItems.year, year), eq(menuItems.orgId, orgId)),
           columns: { date: true, mealType: true, name: true, description: true, perCapitaQuantity: true },
           orderBy: [asc(menuItems.date)],
@@ -173,14 +173,14 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
   const shiftIds = shiftRows.map((s) => s.id);
   const [assignmentRows, signupRows] = await Promise.all([
     shelterIds.length > 0
-      ? db.query.shelterAssignments.findMany({
+      ? dbAdmin.query.shelterAssignments.findMany({
           where: and(eq(shelterAssignments.orgId, orgId), inArray(shelterAssignments.shelterId, shelterIds)),
           columns: { shelterId: true, userId: true, isOwner: true, status: true },
         })
       : Promise.resolve([]),
 
     shiftIds.length > 0
-      ? db.query.shiftSignups.findMany({
+      ? dbAdmin.query.shiftSignups.findMany({
           where: and(eq(shiftSignups.orgId, orgId), inArray(shiftSignups.shiftId, shiftIds)),
           columns: { shiftId: true, userId: true, status: true },
         })

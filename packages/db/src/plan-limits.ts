@@ -17,7 +17,7 @@ import { and, count, type ExtractTablesWithRelations, eq, gte, inArray, sql } fr
 import type { PgTransaction } from "drizzle-orm/pg-core";
 import type { PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 
-import { type DbSchema, db } from "./client";
+import { type DbSchema, dbAdmin } from "./client";
 import { PlanLimitError, type PlanLimitErrorDetails } from "./plan-limit-error";
 import { getPlanLimitNoun } from "./plan-limit-nouns";
 import { PLANS, type PlanDefinition, toPlanId } from "./plans";
@@ -66,7 +66,7 @@ export function statusCountsAgainstAdminCap(status: string): boolean {
 /** Check whether an org has exceeded a plan limit. Throws PlanLimitError if exceeded.
  *  Pass `tx` to run the queries inside an existing transaction (required when using runWithCapGate). */
 export async function checkPlanLimit(orgId: string, limitName: LimitName, tx?: Tx): Promise<void> {
-  const q = tx ?? db;
+  const q = tx ?? dbAdmin;
   // Sequential: the org lookup determines whether we need a count at all.
   // The Network tier has Infinity caps (and `customDomain: true`), so for
   // those plans we want to short-circuit before paying for COUNT(*) on the
@@ -114,7 +114,7 @@ export async function checkPlanLimit(orgId: string, limitName: LimitName, tx?: T
  * promotion/cap-delta decision was made from stale pre-lock data.
  */
 export async function runWithOrgLock<T>(orgId: string, action: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     // Row-level lock on the org — all concurrent cap mutations for this org
     // block here until the first one commits, then re-read the updated count.
     const [orgRow] = await tx.execute(sql`SELECT id FROM ${organizations} WHERE id = ${orgId} FOR UPDATE`);
@@ -161,7 +161,7 @@ function getLimitValue(plan: PlanDefinition, limitName: LimitName): number {
   }
 }
 
-async function countUsage(orgId: string, limitName: LimitName, q: typeof db | Tx): Promise<number> {
+async function countUsage(orgId: string, limitName: LimitName, q: typeof dbAdmin | Tx): Promise<number> {
   switch (limitName) {
     case "members": {
       const [row] = await q

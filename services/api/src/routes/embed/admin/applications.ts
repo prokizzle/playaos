@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { addNote, getAnnotations, setScore, setTags } from "@playa-os/portal-data/applications/annotations";
 import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
 import { APPLICATION_STATUSES } from "@playa-os/portal-data/contracts";
@@ -41,7 +41,7 @@ embedAdminApplications.patch("/:id", async (c) => {
   }
 
   const result = await transitionApplicationForOrg({
-    db,
+    db: dbAdmin,
     orgId: auth.orgId,
     applicationId: c.req.param("id"),
     to: parsed.data.to,
@@ -70,7 +70,7 @@ const ANNOTATION_STATUS = {
 embedAdminApplications.get("/:id/annotations", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
-  const result = await getAnnotations({ db, orgId: auth.orgId, applicationId: c.req.param("id") });
+  const result = await getAnnotations({ db: dbAdmin, orgId: auth.orgId, applicationId: c.req.param("id") });
   if (!result.ok) return c.json({ error: result.error, code: result.code }, ANNOTATION_STATUS[result.code]);
   return c.json(result.value, 200);
 });
@@ -89,7 +89,7 @@ embedAdminApplications.post("/:id/notes", async (c) => {
   if (!parsed.success)
     return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid body", code: "validation" }, 400);
   const result = await addNote({
-    db,
+    db: dbAdmin,
     orgId: auth.orgId,
     applicationId: c.req.param("id"),
     authorId: auth.profileId,
@@ -113,7 +113,12 @@ embedAdminApplications.put("/:id/tags", async (c) => {
   const parsed = tagsSchema.safeParse(raw);
   if (!parsed.success)
     return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid body", code: "validation" }, 400);
-  const result = await setTags({ db, orgId: auth.orgId, applicationId: c.req.param("id"), tags: parsed.data.tags });
+  const result = await setTags({
+    db: dbAdmin,
+    orgId: auth.orgId,
+    applicationId: c.req.param("id"),
+    tags: parsed.data.tags,
+  });
   if (!result.ok) return c.json({ error: result.error, code: result.code }, ANNOTATION_STATUS[result.code]);
   return c.json(result.value, 200);
 });
@@ -132,7 +137,7 @@ embedAdminApplications.put("/:id/scores", async (c) => {
   if (!parsed.success)
     return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid body", code: "validation" }, 400);
   const result = await setScore({
-    db,
+    db: dbAdmin,
     orgId: auth.orgId,
     applicationId: c.req.param("id"),
     adminId: auth.profileId,

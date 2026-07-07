@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { assertValidAttendanceResponse } from "@playa-os/portal-data/contracts";
@@ -48,7 +48,7 @@ export async function updateRequiredFields(data: RequiredProfileFields) {
 
       // Profile fields and year-scoped fields are written in parallel
       await Promise.all([
-        db
+        dbAdmin
           .update(profiles)
           .set({
             firstName: data.first_name,
@@ -99,7 +99,7 @@ export async function setPasswordAndMarkDone(password: string) {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw new Error(error.message);
 
-      await db
+      await dbAdmin
         .update(profiles)
         .set({ onboardingPasswordDone: true })
         .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
@@ -115,7 +115,7 @@ export async function skipPasswordGate() {
     async () => {
       const { orgId, userId } = await requireOrgContext();
 
-      await db
+      await dbAdmin
         .update(profiles)
         .set({ onboardingPasswordDone: true })
         .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
@@ -149,7 +149,7 @@ export async function createShelterAndMarkWizardDone(data: TentShelterData) {
       assertValidMaxOccupants(data.maxOccupants);
       assertShelterDescriptionIfOther(data.shelterType as ShelterType, data.shelterDescription ?? null);
 
-      const existingShelter = await db.query.shelters.findFirst({
+      const existingShelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.ownerUserId, userId), eq(shelters.year, currentYear), eq(shelters.orgId, orgId)),
         columns: { id: true },
       });
@@ -158,7 +158,7 @@ export async function createShelterAndMarkWizardDone(data: TentShelterData) {
         throw new ConflictError("You already have a shelter registered for this year");
       }
 
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         const [shelter] = await tx
           .insert(shelters)
           .values({
@@ -226,7 +226,7 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
         throw new ValidationError(`Too many occupants (${totalOccupants}) for max capacity of ${data.maxOccupants}`);
       }
 
-      const existingShelter = await db.query.shelters.findFirst({
+      const existingShelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.ownerUserId, userId), eq(shelters.year, currentYear), eq(shelters.orgId, orgId)),
         columns: { id: true },
       });
@@ -235,7 +235,7 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
         throw new ConflictError("You already have a shelter registered for this year");
       }
 
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         const [shelter] = await tx
           .insert(shelters)
           .values({
@@ -314,7 +314,7 @@ export async function requestShelterJoin(shelterId: string) {
       const currentYear = new Date().getFullYear();
 
       // Fetch shelter + owner info in one query
-      const shelter = await db.query.shelters.findFirst({
+      const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
         columns: { id: true, name: true, ownerUserId: true, maxOccupants: true },
       });
@@ -325,7 +325,7 @@ export async function requestShelterJoin(shelterId: string) {
       }
 
       // Check for duplicate pending/confirmed assignment
-      const existing = await db.query.shelterAssignments.findFirst({
+      const existing = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(
           eq(shelterAssignments.shelterId, shelterId),
           eq(shelterAssignments.userId, userId),
@@ -341,7 +341,7 @@ export async function requestShelterJoin(shelterId: string) {
       }
 
       // Check capacity (count confirmed assignments)
-      const confirmedAssignments = await db.query.shelterAssignments.findMany({
+      const confirmedAssignments = await dbAdmin.query.shelterAssignments.findMany({
         where: and(
           eq(shelterAssignments.shelterId, shelterId),
           eq(shelterAssignments.orgId, orgId),
@@ -356,11 +356,11 @@ export async function requestShelterJoin(shelterId: string) {
 
       // Fetch owner + requester profiles for email (requester name is in the profile, not on auth context)
       const [owner, requesterProfile] = await Promise.all([
-        db.query.profiles.findFirst({
+        dbAdmin.query.profiles.findFirst({
           where: and(eq(profiles.id, shelter.ownerUserId), eq(profiles.orgId, orgId)),
           columns: { email: true, firstName: true },
         }),
-        db.query.profiles.findFirst({
+        dbAdmin.query.profiles.findFirst({
           where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
           columns: { name: true },
         }),
@@ -398,7 +398,7 @@ export async function requestShelterJoin(shelterId: string) {
       }
 
       // Email confirmed — now commit the DB state
-      await db.insert(shelterAssignments).values({
+      await dbAdmin.insert(shelterAssignments).values({
         shelterId,
         userId,
         isOwner: false,
