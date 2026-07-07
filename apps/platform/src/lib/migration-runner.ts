@@ -139,6 +139,11 @@ function applyColumns(columns: ColumnMapping[], source: SourceRow, orgId: string
   return out;
 }
 
+function stampRouteOrg(row: TargetRow, orgId: string): void {
+  delete row.orgId;
+  row.org_id = orgId;
+}
+
 /** The PlayaOS id for an inserted row: the source column verbatim, or a fresh uuid. */
 function resolveTargetId(mapping: TableMapping, source: SourceRow): string {
   const strat = mapping.idStrategy;
@@ -159,6 +164,7 @@ function transformMain(
   isMemberSource: boolean,
 ): MainOutcome {
   const row = applyColumns(mapping.columns, source, orgId);
+  stampRouteOrg(row, orgId);
   for (const fk of mapping.fkRemaps) {
     const res = resolveMemberFk(str(source[fk.sourceColumn]) || null, memberLookup, fk.onUnresolved);
     if (res.kind === "skip") return { kind: "skip" };
@@ -180,6 +186,7 @@ function buildFanoutRow(f: FanoutMapping, source: SourceRow, parentId: string, o
   });
   if (year == null) return null;
   const row = applyColumns(f.columns, source, orgId);
+  stampRouteOrg(row, orgId);
   row[f.parentUserIdColumn] = parentId;
   row[f.yearColumn] = year;
   row.id = generateUuid();

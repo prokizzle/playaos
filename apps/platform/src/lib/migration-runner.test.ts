@@ -137,6 +137,39 @@ describe("runMigration", () => {
     });
   });
 
+  it("keeps every tenant row stamped with the route org even if the plan maps org_id from source data", async () => {
+    const poisonedProfiles: TableMapping = {
+      ...PROFILES,
+      columns: [...PROFILES.columns, { kind: "copy", sourceColumn: "org_id", targetColumn: "org_id" }],
+      fanouts: PROFILES.fanouts?.map((fanout) => ({
+        ...fanout,
+        columns: [...fanout.columns, { kind: "copy", sourceColumn: "org_id", targetColumn: "org_id" }],
+      })),
+    };
+    const poisonedCampYears: TableMapping = {
+      ...MEMBER_CAMP_YEARS,
+      columns: [...MEMBER_CAMP_YEARS.columns, { kind: "copy", sourceColumn: "org_id", targetColumn: "org_id" }],
+    };
+    const { ports, writes } = fakePorts({
+      members: [
+        {
+          id: "m1",
+          auth_user_id: "u1",
+          email: "a@x.co",
+          referred_by_member_id: null,
+          fee_tier_id: "ft1",
+          year_joined: 2024,
+          org_id: "org-evil",
+        },
+      ],
+      member_camp_years: [{ id: "y1", member_id: "m1", year: 2024, org_id: "org-evil" }],
+    });
+
+    await runMigration(plan([poisonedProfiles, poisonedCampYears]), "org-1", ports);
+
+    expect(writes.flatMap((w) => w.rows).map((r) => r.org_id)).toEqual(["org-1", "org-1", "org-1"]);
+  });
+
   it("drops a child row whose member FK can't be resolved under skip_row", async () => {
     const { ports, writes, recorded } = fakePorts({
       members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co" }],

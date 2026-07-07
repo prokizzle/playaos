@@ -63,9 +63,14 @@ export async function enqueueInviteEmail(
     const escapedLink = escapeHtml(signInLink);
     await db.execute(
       sql`SELECT pgmq.send('playaos_email_queue', ${JSON.stringify({
+        type: "email",
         to: email,
         from: "noreply@playaos.app",
         subject: "Welcome to PlayaOS!",
+        emailType: "bulk_import_welcome",
+        memberId: profileId,
+        orgId,
+        retryCount: 0,
         html:
           `<p>Hi ${escapedName},</p>` +
           `<p>Welcome to PlayaOS! Your camp admin has invited you to join the portal.</p>` +

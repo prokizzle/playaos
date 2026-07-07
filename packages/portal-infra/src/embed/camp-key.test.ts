@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 vi.mock("@playa-os/db/client", () => ({
   db: {
     query: {
-      apiKeys: {
+      campKeys: {
         findFirst: vi.fn(),
       },
     },
@@ -20,7 +20,7 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 const { db } = await import("@playa-os/db/client");
-const mockFindFirst = vi.mocked(db.query.apiKeys.findFirst);
+const mockFindFirst = vi.mocked(db.query.campKeys.findFirst);
 
 describe("hashCampKey", () => {
   it("returns SHA-256 hex of the raw key", () => {
@@ -48,9 +48,10 @@ describe("resolveCampKey", () => {
     vi.useRealTimers();
   });
 
-  it("returns orgId for a valid pk_live_ key", async () => {
+  it("returns orgId for a valid plaintext camp key", async () => {
     mockFindFirst.mockResolvedValue({ orgId: "org-123" });
     expect(await resolveCampKey("pk_live_validkey")).toBe("org-123");
+    expect(mockFindFirst).toHaveBeenCalled();
   });
 
   it("returns orgId for a valid pk_test_ key", async () => {

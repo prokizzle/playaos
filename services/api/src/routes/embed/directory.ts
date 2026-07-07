@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { directoryDisplayName, listDirectoryProfiles } from "@playa-os/db";
+import { canAccessMemberDirectory, directoryDisplayName, listDirectoryProfiles } from "@playa-os/db";
 import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -29,6 +29,11 @@ embedDirectory.get("/", async (c) => {
   }
   if (!auth.profileId) {
     return c.json({ error: "Member authentication required", code: "member_required" }, 401);
+  }
+
+  const canAccessDirectory = await canAccessMemberDirectory(auth.orgId, auth.profileId);
+  if (!canAccessDirectory) {
+    return c.json({ error: "Directory access requires paid dues", code: "dues_required" }, 403);
   }
 
   const rows = await listDirectoryProfiles(auth.orgId);

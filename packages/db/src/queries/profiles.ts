@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 
 import { db, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
-import { profiles } from "../schema/schema";
+import { campYears, memberDuesStatus, profiles } from "../schema/schema";
 
 type ProfileFilters = {
   role?: "applicant" | "member" | "admin" | "super_admin";
@@ -141,6 +141,32 @@ export async function listDirectoryProfiles(orgId: string): Promise<DirectoryPro
     .from(profiles)
     .where(and(eq(profiles.orgId, orgId), inArray(profiles.role, DIRECTORY_ROLES), eq(profiles.isTestAccount, false)))
     .orderBy(asc(profiles.name));
+}
+
+export async function canAccessMemberDirectory(orgId: string, profileId: string): Promise<boolean> {
+  const profile = await db.query.profiles.findFirst({
+    columns: { role: true },
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+  });
+
+  if (!profile) return false;
+  if (profile.role === "admin" || profile.role === "super_admin") return true;
+
+  const activeYear = await db.query.campYears.findFirst({
+    columns: { year: true },
+    where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
+  });
+  const year = activeYear?.year ?? new Date().getFullYear();
+
+  const [duesStatus] = await db
+    .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+    .from(memberDuesStatus)
+    .where(
+      and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, year)),
+    )
+    .limit(1);
+
+  return duesStatus?.hasPaidBaseDues === true;
 }
 
 export async function countProfilesByRoleAndStatus(
