@@ -71,8 +71,8 @@ importers:
         specifier: ^3.2.2
         version: 3.2.2(react@19.2.7)
       '@getbrevo/brevo':
-        specifier: ^5.0.4
-        version: 5.0.4
+        specifier: ^6.0.2
+        version: 6.0.2
       '@heroicons/react':
         specifier: ^2.2.0
         version: 2.2.0(react@19.2.7)
@@ -957,8 +957,8 @@ importers:
   packages/portal-data:
     dependencies:
       '@getbrevo/brevo':
-        specifier: ^5.0.4
-        version: 5.0.4
+        specifier: ^6.0.2
+        version: 6.0.2
       '@playa-os/auth':
         specifier: workspace:*
         version: link:../auth
@@ -2402,8 +2402,8 @@ packages:
   '@floating-ui/utils@0.2.11':
     resolution: {integrity: sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg==}
 
-  '@getbrevo/brevo@5.0.4':
-    resolution: {integrity: sha512-wN4mHE6O0Pb/d/Dh3E4MAm2zCHbLLUcFF8/wgwTeMPy9KzHBYLu7S/nsJbzd0AWL09MHn8vwue8ULL9YOzluOQ==}
+  '@getbrevo/brevo@6.0.2':
+    resolution: {integrity: sha512-yxyacx4wkuWcCbFDdFE3RxklaHSGXEP3d0gZaxPy+9aBquvl4ksr7IQgbRCcF8crx5aRvpStVBLeh5iCbWHJrg==}
     engines: {node: '>=18.0.0'}
 
   '@grpc/grpc-js@1.9.16':
@@ -11277,7 +11277,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.11': {}
 
-  '@getbrevo/brevo@5.0.4': {}
+  '@getbrevo/brevo@6.0.2': {}
 
   '@grpc/grpc-js@1.9.16':
     dependencies:
