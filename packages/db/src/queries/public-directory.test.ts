@@ -32,7 +32,7 @@ const chain = {
   orderBy: () => Promise.resolve(mockRows),
 };
 
-vi.mock("../client", () => ({ db: { select: () => chain } }));
+vi.mock("../client", () => ({ dbAdmin: { select: () => chain } }));
 
 import { listPublicCamps } from "./public-directory";
 

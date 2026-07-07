@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, documentSignatures, documents } from "@playa-os/db/schema";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
@@ -48,7 +48,7 @@ embedWaivers.get("/:orgId/active", async (c) => {
   }
 
   const year = new Date().getFullYear();
-  const waiver = await db.query.documents.findFirst({
+  const waiver = await dbAdmin.query.documents.findFirst({
     where: and(
       eq(documents.orgId, authResult.orgId),
       eq(documents.documentType, "waiver"),
@@ -83,7 +83,7 @@ embedWaivers.post("/sign", async (c) => {
   }
   const { waiverId, applicationId, signerName, signatureImageData } = parsed.data;
 
-  const waiver = await db.query.documents.findFirst({
+  const waiver = await dbAdmin.query.documents.findFirst({
     columns: { id: true, orgId: true, source: true, filePath: true, content: true },
     where: and(
       eq(documents.id, waiverId),
@@ -96,7 +96,7 @@ embedWaivers.post("/sign", async (c) => {
     return c.json({ error: "Waiver not found or inactive", code: "not_found" }, 404);
   }
 
-  const application = await db.query.applications.findFirst({
+  const application = await dbAdmin.query.applications.findFirst({
     columns: { id: true },
     where: and(eq(applications.id, applicationId), eq(applications.orgId, authResult.orgId)),
   });
@@ -110,7 +110,7 @@ embedWaivers.post("/sign", async (c) => {
 
   let inserted: { id: string };
   try {
-    const [row] = await db
+    const [row] = await dbAdmin
       .insert(documentSignatures)
       .values({
         documentId: waiverId,
@@ -134,7 +134,10 @@ embedWaivers.post("/sign", async (c) => {
   const sigPath = `${authResult.orgId}/${inserted.id}.png`;
   try {
     const { path } = await uploadFile("signature-images", sigPath, decodeDataUrl(signatureImageData), "image/png");
-    await db.update(documentSignatures).set({ signatureImagePath: path }).where(eq(documentSignatures.id, inserted.id));
+    await dbAdmin
+      .update(documentSignatures)
+      .set({ signatureImagePath: path })
+      .where(eq(documentSignatures.id, inserted.id));
   } catch (e) {
     logError(e, { action: "embed/waivers/sign/uploadSignature", extra: { sigId: inserted.id } });
   }
@@ -157,7 +160,10 @@ embedWaivers.post("/sign", async (c) => {
         signatureImagePath: sigPath,
       },
     });
-    await db.update(documentSignatures).set({ signedPdfPath: pdfPath }).where(eq(documentSignatures.id, inserted.id));
+    await dbAdmin
+      .update(documentSignatures)
+      .set({ signedPdfPath: pdfPath })
+      .where(eq(documentSignatures.id, inserted.id));
   } catch (e) {
     logError(e, { action: "embed/waivers/sign/buildSignedPdf", extra: { sigId: inserted.id } });
   }
@@ -180,7 +186,7 @@ embedWaivers.get("/:orgId/status", async (c) => {
   }
 
   const year = new Date().getFullYear();
-  const waiver = await db.query.documents.findFirst({
+  const waiver = await dbAdmin.query.documents.findFirst({
     where: and(
       eq(documents.orgId, authResult.orgId),
       eq(documents.documentType, "waiver"),
@@ -201,7 +207,7 @@ embedWaivers.get("/:orgId/status", async (c) => {
     ? eq(documentSignatures.applicationId, applicationId)
     : eq(documentSignatures.userId, authResult.profileId as string);
 
-  const signature = await db.query.documentSignatures.findFirst({
+  const signature = await dbAdmin.query.documentSignatures.findFirst({
     where: and(eq(documentSignatures.orgId, authResult.orgId), eq(documentSignatures.documentId, waiver.id), anchor),
     columns: { id: true, signedAt: true },
   });
@@ -233,7 +239,7 @@ embedWaivers.get("/:orgId/signatures/:signatureId/pdf", async (c) => {
   }
 
   const signatureId = c.req.param("signatureId");
-  const signature = await db.query.documentSignatures.findFirst({
+  const signature = await dbAdmin.query.documentSignatures.findFirst({
     where: and(eq(documentSignatures.id, signatureId), eq(documentSignatures.orgId, authResult.orgId)),
     columns: { id: true, userId: true, applicationId: true, signedPdfPath: true },
   });

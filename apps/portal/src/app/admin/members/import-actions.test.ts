@@ -90,7 +90,7 @@ const mockUpdateSet = vi.fn();
 const mockUpdateWhere = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: {
         findMany: (...args: unknown[]) => mockFindMany(...args),

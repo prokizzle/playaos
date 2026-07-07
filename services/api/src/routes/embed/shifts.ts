@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { cancelShiftSignup, signUpForShift } from "@playa-os/portal-data/shifts/signup";
 import { authenticateEmbedRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
@@ -24,7 +24,7 @@ embedShifts.post("/signup", async (c) => {
   if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message, code: "validation" }, 400);
 
   const result = await signUpForShift({
-    db,
+    db: dbAdmin,
     orgId: auth.orgId,
     userId: auth.profileId,
     shiftId: parsed.data.shiftId,
@@ -51,7 +51,7 @@ embedShifts.delete("/signups/:signupId", async (c) => {
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
 
   const result = await cancelShiftSignup({
-    db,
+    db: dbAdmin,
     orgId: auth.orgId,
     userId: auth.profileId,
     signupId: c.req.param("signupId"),

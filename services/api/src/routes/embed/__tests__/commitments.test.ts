@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dbMock = vi.hoisted(() => {
-  // Rows returned by the `db.select(...).from(...).where(...).orderBy(...)` chain.
+  // Rows returned by the `dbAdmin.select(...).from(...).where(...).orderBy(...)` chain.
   const rows: { value: unknown[] } = { value: [] };
   return {
     select: vi.fn(() => ({ from: () => ({ where: () => ({ orderBy: () => Promise.resolve(rows.value) }) }) })),
@@ -10,7 +10,7 @@ const dbMock = vi.hoisted(() => {
 });
 const resolveCampKeyMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@playa-os/db/client", () => ({ db: dbMock }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
 vi.mock("@playa-os/db/schema", () => ({ commitments: {} }));
 vi.mock("@playa-os/portal-infra/embed/camp-key", () => ({
   resolveCampKey: (...args: unknown[]) => resolveCampKeyMock(...args),

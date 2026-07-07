@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, meetingDateOptions, meetingRsvps, meetings, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -32,8 +32,8 @@ export default async function MemberMeetingsPage() {
   }
   const currentYear = activeYear.year;
 
-  // Fetch all active meetings using db.select to avoid TypeScript recursion with deep with clauses
-  const meetingsRows = await db
+  // Fetch all active meetings using dbAdmin.select to avoid TypeScript recursion with deep with clauses
+  const meetingsRows = await dbAdmin
     .select({
       id: meetings.id,
       title: meetings.title,
@@ -50,7 +50,7 @@ export default async function MemberMeetingsPage() {
   // Fetch date options with RSVP counts
   const dateOptionsRows =
     meetingIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({
             id: meetingDateOptions.id,
             meetingId: meetingDateOptions.meetingId,
@@ -67,7 +67,7 @@ export default async function MemberMeetingsPage() {
   // Fetch RSVP counts per date option
   const rsvpCountRows =
     dateOptionIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({
             dateOptionId: meetingRsvps.dateOptionId,
             id: meetingRsvps.id,
@@ -99,7 +99,7 @@ export default async function MemberMeetingsPage() {
   }
 
   // Fetch user's RSVPs to know which option they picked per meeting
-  const myRsvps = await db
+  const myRsvps = await dbAdmin
     .select({
       meetingId: meetingRsvps.meetingId,
       dateOptionId: meetingRsvps.dateOptionId,
@@ -113,7 +113,7 @@ export default async function MemberMeetingsPage() {
   }
 
   // Determine if user is a virgin burner for filtering
-  const application = await db
+  const application = await dbAdmin
     .select({ burningManBefore: applications.burningManBefore })
     .from(applications)
     .where(and(eq(applications.userId, profileId), eq(applications.status, "approved"), eq(applications.orgId, orgId)))
@@ -122,7 +122,7 @@ export default async function MemberMeetingsPage() {
   const isVirginBurner = application[0]?.burningManBefore === false;
 
   // Fetch user's role for admin meeting filtering
-  const profileRow = await db
+  const profileRow = await dbAdmin
     .select({ role: profiles.role })
     .from(profiles)
     .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))

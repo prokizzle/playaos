@@ -15,7 +15,7 @@ vi.mock("@playa-os/portal-data/givebutter/connect", () => ({
 }));
 
 vi.mock("@playa-os/db", () => ({
-  db: {
+  dbAdmin: {
     query: {
       givebutterIntegrations: { findFirst: (...a: unknown[]) => gbFindFirst(...a) },
       organizations: { findFirst: (...a: unknown[]) => orgFindFirst(...a) },

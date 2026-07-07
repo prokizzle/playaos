@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { notificationLog, profiles } from "../schema/schema";
 
 type NotificationFilters = {
@@ -24,7 +24,7 @@ export async function listNotifications(orgId: string, filters: NotificationFilt
   if (filters.category !== undefined) conditions.push(eq(notificationLog.category, filters.category));
   if (filters.status !== undefined) conditions.push(eq(notificationLog.status, filters.status));
 
-  return db.query.notificationLog.findMany({
+  return dbAdmin.query.notificationLog.findMany({
     where: and(...conditions),
     orderBy: desc(notificationLog.createdAt),
     limit: filters.limit ?? 50,
@@ -34,7 +34,7 @@ export async function listNotifications(orgId: string, filters: NotificationFilt
 
 /** Get a single notification log entry by ID, scoped to the org. */
 export async function getNotificationById(id: string, orgId: string) {
-  return db.query.notificationLog.findFirst({
+  return dbAdmin.query.notificationLog.findFirst({
     where: and(eq(notificationLog.id, id), eq(notificationLog.orgId, orgId)),
   });
 }
@@ -64,7 +64,7 @@ export async function createNotification(input: {
   body: string;
   data?: Record<string, unknown>;
 }) {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     const uniqueUserIds = Array.from(new Set(input.userIds));
     if (uniqueUserIds.length > 0) {
       const owned = await tx

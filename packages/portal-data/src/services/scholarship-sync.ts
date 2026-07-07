@@ -9,7 +9,7 @@
  * AND pass orgId so every UPDATE/INSERT is scoped to the caller's tenant.
  */
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { discountCodes, discountsApplied } from "@playa-os/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -24,7 +24,7 @@ export async function syncDiscountCodeUsage(discountCodeId: string, userId: stri
   // without this check a crafted call could otherwise create a
   // cross-tenant discounts_applied row when RLS is bypassed by the
   // admin client.
-  const [code] = await db
+  const [code] = await dbAdmin
     .select({ id: discountCodes.id })
     .from(discountCodes)
     .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)))
@@ -38,13 +38,13 @@ export async function syncDiscountCodeUsage(discountCodeId: string, userId: stri
 
   // 2. Increment usage count — scoped to (id, orgId) so a stray id collision
   // can't bump another tenant's discount code counter.
-  await db
+  await dbAdmin
     .update(discountCodes)
     .set({ currentUses: sql`COALESCE(${discountCodes.currentUses}, 0) + 1` })
     .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)));
 
   // 3. Upsert discounts_applied row.
-  await db
+  await dbAdmin
     .insert(discountsApplied)
     .values({
       userId,
@@ -66,7 +66,7 @@ export async function syncDiscountCodeUsage(discountCodeId: string, userId: stri
  * UPDATE can't affect another tenant's code if IDs collide.
  */
 export async function deactivateDiscountCode(discountCodeId: string, orgId: string) {
-  await db
+  await dbAdmin
     .update(discountCodes)
     .set({ isActive: false })
     .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)));
@@ -77,7 +77,7 @@ export async function deactivateDiscountCode(discountCodeId: string, orgId: stri
  * same cross-tenant safety as deactivate.
  */
 export async function reactivateDiscountCode(discountCodeId: string, orgId: string) {
-  await db
+  await dbAdmin
     .update(discountCodes)
     .set({ isActive: true })
     .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)));

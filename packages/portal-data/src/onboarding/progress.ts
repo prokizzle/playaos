@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documents, feeTiers, givebutterWidgets, organizations, profiles, shiftTypes } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -16,7 +16,7 @@ export async function getOnboardingProgress(
 ): Promise<{ items: OnboardingItem[]; allComplete: boolean; dismissed: boolean }> {
   const year = new Date().getFullYear();
 
-  const org = await db.query.organizations.findFirst({
+  const org = await dbAdmin.query.organizations.findFirst({
     where: eq(organizations.id, orgId),
     columns: { preset: true, onboardingDismissed: true },
   });
@@ -34,27 +34,27 @@ export async function getOnboardingProgress(
   const itemDefs = getOnboardingItems(preset);
 
   const [adminCount, feeCount, givebutterCount, shiftTypeCount, docCount] = await Promise.all([
-    db
+    dbAdmin
       .select({ count: sql<number>`count(*)` })
       .from(profiles)
       .where(and(eq(profiles.orgId, orgId), inArray(profiles.role, ["admin", "super_admin"])))
       .then((rows) => Number(rows[0]?.count ?? 0)),
-    db
+    dbAdmin
       .select({ count: sql<number>`count(*)` })
       .from(feeTiers)
       .where(eq(feeTiers.orgId, orgId))
       .then((rows) => Number(rows[0]?.count ?? 0)),
-    db
+    dbAdmin
       .select({ count: sql<number>`count(*)` })
       .from(givebutterWidgets)
       .where(and(eq(givebutterWidgets.orgId, orgId), eq(givebutterWidgets.year, year)))
       .then((rows) => Number(rows[0]?.count ?? 0)),
-    db
+    dbAdmin
       .select({ count: sql<number>`count(*)` })
       .from(shiftTypes)
       .where(eq(shiftTypes.orgId, orgId))
       .then((rows) => Number(rows[0]?.count ?? 0)),
-    db
+    dbAdmin
       .select({ count: sql<number>`count(*)` })
       .from(documents)
       .where(and(eq(documents.orgId, orgId), eq(documents.isActive, true)))

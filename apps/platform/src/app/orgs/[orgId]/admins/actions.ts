@@ -6,7 +6,7 @@ import { unstable_rethrow } from "next/navigation";
 import type { LimitName } from "@playa-os/db";
 import {
   activateAdminInvitesForSupabaseUser,
-  db,
+  dbAdmin,
   profiles,
   runWithCapGate,
   statusCountsAgainstAdminCap,
@@ -141,7 +141,7 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
     try {
       const invited = await inviteAuthAppUser({ email, redirectTo: `${AUTH_APP_URL}/accept-invite` });
       if (invited.userId) {
-        await db
+        await dbAdmin
           .update(profiles)
           .set({ supabaseUserId: invited.userId })
           .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
@@ -159,7 +159,7 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
           // We converted a pre-existing profile in place — RESTORE it, don't delete.
           // Deleting here would destroy the applicant's row (and any records linked
           // to it) that existed before this invite attempt.
-          await db
+          await dbAdmin
             .update(profiles)
             .set({
               firstName: snapshot.firstName,
@@ -172,7 +172,7 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
         } else {
           // We inserted a fresh row — deleting it is the correct recovery (the
           // profiles_status_check constraint forbids an "invite_failed" status).
-          await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+          await dbAdmin.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
         }
       } catch {
         // swallow — the original `err` is the actionable failure

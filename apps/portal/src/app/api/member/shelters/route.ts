@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const currentYear = new Date().getFullYear();
     const orgId = auth.orgId;
 
-    const rows = await db
+    const rows = await dbAdmin
       .select({
         id: shelters.id,
         name: shelters.name,

@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, dismissedDuplicates, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { and, eq, sql } from "drizzle-orm";
@@ -39,7 +39,7 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
   const { orgId } = await requireAdminContext();
 
   const [profileRows, appRows, dismissedRows, fuzzyPairRows] = await Promise.all([
-    db
+    dbAdmin
       .select({
         id: profiles.id,
         firstName: profiles.firstName,
@@ -58,7 +58,7 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
           sql`NOT (lower(${profiles.firstName}) = 'new' AND lower(${profiles.lastName}) = 'user')`,
         ),
       ),
-    db
+    dbAdmin
       .select({
         userId: applications.userId,
         years: sql<number[]>`array_agg(DISTINCT ${applications.year} ORDER BY ${applications.year} DESC)`,
@@ -67,11 +67,11 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
       .from(applications)
       .where(eq(applications.orgId, orgId))
       .groupBy(applications.userId),
-    db
+    dbAdmin
       .select({ a: dismissedDuplicates.profileIdA, b: dismissedDuplicates.profileIdB })
       .from(dismissedDuplicates)
       .where(eq(dismissedDuplicates.orgId, orgId)),
-    db.execute<{ profile_id_a: string; profile_id_b: string; name_a: string; name_b: string; distance: number }>(
+    dbAdmin.execute<{ profile_id_a: string; profile_id_b: string; name_a: string; name_b: string; distance: number }>(
       sql`SELECT * FROM find_potential_member_duplicates(${orgId}::uuid)`,
     ),
   ]);

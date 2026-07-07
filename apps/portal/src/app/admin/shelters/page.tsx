@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberDuesStatus, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -33,7 +33,7 @@ export default async function AdminSheltersPage() {
   // on shelters cannot leak owner name.
   const ownerProfiles = alias(profiles, "owner_profiles");
 
-  const shelterRows = await db
+  const shelterRows = await dbAdmin
     .select({
       id: shelters.id,
       name: shelters.name,
@@ -60,7 +60,7 @@ export default async function AdminSheltersPage() {
   // V1: scope assignment query + JOIN to orgId.
   const assignmentRows =
     shelterIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({
             id: shelterAssignments.id,
             shelterId: shelterAssignments.shelterId,
@@ -91,7 +91,7 @@ export default async function AdminSheltersPage() {
     assignmentsByShelter.set(a.shelterId, list);
   }
 
-  const duesStatusRows = await db
+  const duesStatusRows = await dbAdmin
     .select({
       userId: memberDuesStatus.userId,
       hasPaidRvDues: memberDuesStatus.hasPaidRvDues,

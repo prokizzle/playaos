@@ -42,7 +42,7 @@ export const documentsRouter = router({
         documensoTemplateId = null;
       }
 
-      await ctx.db.insert(documents).values({
+      await ctx.dbAdmin.insert(documents).values({
         name: input.name,
         description: input.description || null,
         documentType: input.documentType,
@@ -61,7 +61,7 @@ export const documentsRouter = router({
   toggleDocumentActive: protectedProcedure
     .input(z.object({ id: z.string(), isActive: z.boolean() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(documents)
         .set({ isActive: input.isActive })
         .where(and(eq(documents.id, input.id), eq(documents.orgId, ctx.orgId)));
@@ -78,7 +78,7 @@ export const documentsRouter = router({
 
   /** Delete a signature record. */
   deleteSignature: protectedProcedure.input(z.object({ signatureId: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .delete(documentSignatures)
       .where(and(eq(documentSignatures.id, input.signatureId), eq(documentSignatures.orgId, ctx.orgId)));
   }),
@@ -86,7 +86,7 @@ export const documentsRouter = router({
   /** Delete a document and its associated resources (file, signatures, reminders, Documenso template). */
   deleteDocument: protectedProcedure.input(z.object({ id: z.string() })).mutation(async ({ input, ctx }) => {
     // Get file path and Documenso template ID for cleanup
-    const [_doc] = await ctx.db
+    const [_doc] = await ctx.dbAdmin
       .select({ filePath: documents.filePath, documensoTemplateId: documents.documensoTemplateId })
       .from(documents)
       .where(and(eq(documents.id, input.id), eq(documents.orgId, ctx.orgId)))
@@ -96,17 +96,17 @@ export const documentsRouter = router({
     // TODO: Delete linked Documenso template if doc?.documensoTemplateId exists
 
     // Delete signatures
-    await ctx.db
+    await ctx.dbAdmin
       .delete(documentSignatures)
       .where(and(eq(documentSignatures.documentId, input.id), eq(documentSignatures.orgId, ctx.orgId)));
 
     // Delete reminders
-    await ctx.db
+    await ctx.dbAdmin
       .delete(documentReminders)
       .where(and(eq(documentReminders.documentId, input.id), eq(documentReminders.orgId, ctx.orgId)));
 
     // Delete document
-    await ctx.db.delete(documents).where(and(eq(documents.id, input.id), eq(documents.orgId, ctx.orgId)));
+    await ctx.dbAdmin.delete(documents).where(and(eq(documents.id, input.id), eq(documents.orgId, ctx.orgId)));
   }),
 
   /** Update a document's name and description. */
@@ -119,7 +119,7 @@ export const documentsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(documents)
         .set({ name: input.name, description: input.description })
         .where(and(eq(documents.id, input.id), eq(documents.orgId, ctx.orgId)));
@@ -127,7 +127,7 @@ export const documentsRouter = router({
 
   /** Get a document by ID. */
   getDocumentById: protectedProcedure.input(z.object({ id: z.string() })).query(async ({ input, ctx }) => {
-    const [doc] = await ctx.db
+    const [doc] = await ctx.dbAdmin
       .select()
       .from(documents)
       .where(and(eq(documents.id, input.id), eq(documents.orgId, ctx.orgId)))
@@ -161,7 +161,7 @@ export const documentsRouter = router({
     }
 
     // Check not already signed
-    const [existing] = await ctx.db
+    const [existing] = await ctx.dbAdmin
       .select({ id: documentSignatures.id })
       .from(documentSignatures)
       .where(
@@ -179,7 +179,7 @@ export const documentsRouter = router({
 
     // Note: IP address is not available in the API context the same way as Next.js headers.
     // TODO: Pass IP from gateway/proxy layer when available.
-    await ctx.db.insert(documentSignatures).values({
+    await ctx.dbAdmin.insert(documentSignatures).values({
       documentId: input.documentId,
       userId,
       ipAddress: "api-service",

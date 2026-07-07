@@ -39,7 +39,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         where: vi.fn(async () => mockSelectQueue.shift() ?? []),
@@ -60,7 +60,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors";
@@ -80,7 +80,7 @@ function resetMocks() {
   mockUpdateReturning.mockResolvedValue([{ id: PROFILE_1 }]);
   mockInsert.mockClear();
   mockTransaction.mockClear();
-  vi.mocked(db.select).mockClear();
+  vi.mocked(dbAdmin.select).mockClear();
   vi.mocked(invalidate.adminProfiles).mockClear();
   vi.mocked(invalidate.adminAccounts).mockClear();
   vi.mocked(getActiveYear).mockResolvedValue({ year: 2026, orgId: "org-1", status: "active" });
@@ -92,14 +92,14 @@ describe("promoteToActive", () => {
   it("returns {promoted: 0} immediately for an empty array without touching the DB", async () => {
     const result = await promoteToActive([]);
     expect(result).toEqual({ promoted: 0 });
-    expect(db.select).not.toHaveBeenCalled();
+    expect(dbAdmin.select).not.toHaveBeenCalled();
   });
 
   it("deduplicates profile IDs before processing", async () => {
     mockSelectQueue.push([registeredProfile]);
     const result = await promoteToActive([PROFILE_1, PROFILE_1, PROFILE_1]);
     expect(result).toEqual({ promoted: 1 });
-    expect(db.select).toHaveBeenCalledOnce(); // only one org-check query
+    expect(dbAdmin.select).toHaveBeenCalledOnce(); // only one org-check query
   });
 
   it("throws ValidationError when a profile is not found in the org", async () => {

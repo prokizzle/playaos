@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import { db } from "./client";
+import { dbAdmin } from "./client";
 import { checkPlanLimit, type Tx } from "./plan-limits";
 import { organizations, profiles } from "./schema/schema";
 
@@ -74,7 +74,7 @@ export async function activateAdminInvitesForSupabaseUser({
   supabaseUserId,
   orgId,
 }: ActivateAdminInvitesInput): Promise<ActivatedAdminInvite[]> {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     const planTx = tx as Tx;
     const orgIds = await findPendingOrgIds(planTx, supabaseUserId, orgId);
     const activated: ActivatedAdminInvite[] = [];

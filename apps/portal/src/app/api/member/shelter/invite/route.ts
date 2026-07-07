@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { shelterAssignments, shelters } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     const orgId = user.orgId;
 
     // Verify caller owns this shelter and get current occupant count
-    const shelter = await db.query.shelters.findFirst({
+    const shelter = await dbAdmin.query.shelters.findFirst({
       columns: { id: true, ownerUserId: true, maxOccupants: true },
       where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
     });
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check capacity
-    const occupantRows = await db
+    const occupantRows = await dbAdmin
       .select({ id: shelterAssignments.id })
       .from(shelterAssignments)
       .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if invitee is already assigned or invited
-    const existing = await db.query.shelterAssignments.findFirst({
+    const existing = await dbAdmin.query.shelterAssignments.findFirst({
       columns: { id: true, status: true },
       where: and(
         eq(shelterAssignments.shelterId, shelterId),
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Insert invitation
-    await db.insert(shelterAssignments).values({
+    await dbAdmin.insert(shelterAssignments).values({
       shelterId,
       userId: inviteeUserId,
       isOwner: false,

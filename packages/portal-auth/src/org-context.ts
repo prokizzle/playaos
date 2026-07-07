@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
 import { eq, type SQL } from "drizzle-orm";
 
@@ -56,7 +56,7 @@ const ORG_COLUMNS = {
  * jsonb `features` + nullable `plan` fields so callers can rely on a stable shape.
  */
 async function loadOrg(where: SQL): Promise<ResolvedOrg | null> {
-  const row = await withTransientDbRetry(() => db.query.organizations.findFirst({ where, columns: ORG_COLUMNS }));
+  const row = await withTransientDbRetry(() => dbAdmin.query.organizations.findFirst({ where, columns: ORG_COLUMNS }));
   if (!row) return null;
   return {
     ...row,

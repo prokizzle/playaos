@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db, organizations } from "@playa-os/db";
+import { dbAdmin, organizations } from "@playa-os/db";
 import { eq } from "drizzle-orm";
 
 export interface OrgBilling {
@@ -12,7 +12,7 @@ export interface OrgBilling {
 
 /** Billing-relevant columns for an org. Authz is enforced by the caller. */
 export async function getOrgBilling(orgId: string): Promise<OrgBilling | null> {
-  const [org] = await db
+  const [org] = await dbAdmin
     .select({
       plan: organizations.plan,
       planExpiresAt: organizations.planExpiresAt,

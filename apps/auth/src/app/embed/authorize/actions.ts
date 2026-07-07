@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campKeys, profiles } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 
@@ -33,7 +33,7 @@ export async function authorizeEmbed(campKey: string): Promise<AuthorizeResult |
   }
 
   // Resolve camp key → org
-  const keyRow = await db.query.campKeys.findFirst({
+  const keyRow = await dbAdmin.query.campKeys.findFirst({
     where: and(eq(campKeys.key, campKey), isNull(campKeys.revokedAt)),
     columns: { orgId: true },
   });
@@ -48,7 +48,7 @@ export async function authorizeEmbed(campKey: string): Promise<AuthorizeResult |
   }
 
   // Find the user's profile in this org
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.supabaseUserId, supabaseUser.id), eq(profiles.orgId, keyRow.orgId)),
     columns: { id: true, role: true },
   });

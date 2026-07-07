@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -28,16 +28,16 @@ export async function GET(request: NextRequest) {
 
     // Fetch bike types and waiver doc in parallel, rental with explicit join
     const [types, waiverDoc] = await Promise.all([
-      db.query.bikeTypes.findMany({
+      dbAdmin.query.bikeTypes.findMany({
         where: and(eq(bikeTypes.isActive, true), eq(bikeTypes.orgId, orgId)),
       }),
-      db.query.documents.findFirst({
+      dbAdmin.query.documents.findFirst({
         where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
       }),
     ]);
 
     // Fetch rental with explicit join to avoid `with:` recursion issue
-    const rentalRows = await db
+    const rentalRows = await dbAdmin
       .select({
         id: bikeRentals.id,
         status: bikeRentals.status,
@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
     // Check waiver status
     let hasSignedWaiver = false;
     if (waiverDoc) {
-      const signature = await db.query.documentSignatures.findFirst({
+      const signature = await dbAdmin.query.documentSignatures.findFirst({
         columns: { id: true },
         where: and(eq(documentSignatures.documentId, waiverDoc.id), eq(documentSignatures.userId, user.id)),
       });
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
     const orgId = user.orgId;
 
     // Get bike type for deposit amount
-    const bikeType = await db.query.bikeTypes.findFirst({
+    const bikeType = await dbAdmin.query.bikeTypes.findFirst({
       columns: { depositAmount: true },
       where: and(eq(bikeTypes.id, bikeTypeId), eq(bikeTypes.orgId, orgId)),
     });
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check for existing active rental
-    const existingRental = await db.query.bikeRentals.findFirst({
+    const existingRental = await dbAdmin.query.bikeRentals.findFirst({
       columns: { id: true },
       where: and(
         eq(bikeRentals.memberId, user.id),
@@ -148,7 +148,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check waiver status
-    const waiverDoc = await db.query.documents.findFirst({
+    const waiverDoc = await dbAdmin.query.documents.findFirst({
       columns: { id: true },
       where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
     });
@@ -157,7 +157,7 @@ export async function POST(request: NextRequest) {
     let waiverDocId: string | null = null;
 
     if (waiverDoc) {
-      const signature = await db.query.documentSignatures.findFirst({
+      const signature = await dbAdmin.query.documentSignatures.findFirst({
         columns: { id: true },
         where: and(eq(documentSignatures.documentId, waiverDoc.id), eq(documentSignatures.userId, user.id)),
       });
@@ -167,7 +167,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Create rental
-    const [rental] = await db
+    const [rental] = await dbAdmin
       .insert(bikeRentals)
       .values({
         memberId: user.id,

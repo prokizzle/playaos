@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { deviceTokens } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const orgId = user.orgId;
-    const tokens = await db.query.deviceTokens.findMany({
+    const tokens = await dbAdmin.query.deviceTokens.findMany({
       where: and(eq(deviceTokens.userId, user.id), eq(deviceTokens.isActive, true), eq(deviceTokens.orgId, orgId)),
       orderBy: [desc(deviceTokens.createdAt)],
     });
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
     const { token, platform, environment } = validated.data;
     const orgId = user.orgId;
 
-    const [device] = await db
+    const [device] = await dbAdmin
       .insert(deviceTokens)
       .values({
         userId: user.id,
@@ -106,7 +106,7 @@ export async function DELETE(request: NextRequest) {
 
     const orgId = user.orgId;
 
-    await db
+    await dbAdmin
       .update(deviceTokens)
       .set({ isActive: false, updatedAt: new Date().toISOString() })
       .where(

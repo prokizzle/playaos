@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
@@ -12,13 +12,13 @@ export default async function MemberBikesPage() {
   const year = new Date().getFullYear();
 
   // Get bike types
-  const bikeTypesData = await db.query.bikeTypes.findMany({
+  const bikeTypesData = await dbAdmin.query.bikeTypes.findMany({
     where: and(eq(bikeTypes.isActive, true), eq(bikeTypes.orgId, orgId)),
     orderBy: (t, { asc }) => [asc(t.name)],
   });
 
-  // Get user's current rental (if any) with related data using db.select to avoid TypeScript recursion
-  const rentalRows = await db
+  // Get user's current rental (if any) with related data using dbAdmin.select to avoid TypeScript recursion
+  const rentalRows = await dbAdmin
     .select({
       id: bikeRentals.id,
       memberId: bikeRentals.memberId,
@@ -53,14 +53,14 @@ export default async function MemberBikesPage() {
     : null;
 
   // Check if user has signed bike waiver
-  const waiverDoc = await db.query.documents.findFirst({
+  const waiverDoc = await dbAdmin.query.documents.findFirst({
     where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
     columns: { id: true },
   });
 
   let hasSignedWaiver = false;
   if (waiverDoc) {
-    const signedWaiver = await db.query.documentSignatures.findFirst({
+    const signedWaiver = await dbAdmin.query.documentSignatures.findFirst({
       where: and(
         eq(documentSignatures.documentId, waiverDoc.id),
         eq(documentSignatures.userId, profileId),

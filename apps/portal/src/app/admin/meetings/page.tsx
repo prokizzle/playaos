@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { meetingDateOptions, meetingRsvps, meetings, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -36,7 +36,7 @@ export default async function AdminMeetingsPage() {
   }
   const currentYear = activeYear.year;
 
-  const meetingsRows = await db
+  const meetingsRows = await dbAdmin
     .select({
       id: meetings.id,
       title: meetings.title,
@@ -55,7 +55,7 @@ export default async function AdminMeetingsPage() {
   // could not leak date rows.
   const dateOptionsRows =
     meetingIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({
             id: meetingDateOptions.id,
             meetingId: meetingDateOptions.meetingId,
@@ -72,7 +72,7 @@ export default async function AdminMeetingsPage() {
   // V1: scope RSVP JOIN to orgId so cross-tenant profile rows cannot leak names.
   const rsvpRows =
     dateOptionIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({
             id: meetingRsvps.id,
             dateOptionId: meetingRsvps.dateOptionId,

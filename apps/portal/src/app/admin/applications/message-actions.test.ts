@@ -65,7 +65,7 @@ function makeSelectChain(result: unknown[] = []) {
 const selectResults: unknown[][] = [];
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       applications: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
@@ -198,8 +198,8 @@ describe("getApplicationActivity", () => {
     const { logError } = await import("@playa-os/portal-infra/errors/logger");
 
     // Make audit logs select throw
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select)
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select)
       .mockReturnValueOnce({
         from: vi.fn(() => ({
           where: vi.fn(() => ({
@@ -261,10 +261,10 @@ describe("getApplicationActivity", () => {
 
   it("reports message fetch error to logger and continues with audit logs", async () => {
     const { logError } = await import("@playa-os/portal-infra/errors/logger");
-    const { db } = await import("@playa-os/db/client");
+    const { dbAdmin } = await import("@playa-os/db/client");
 
     // First select succeeds (audit logs), second throws (messages)
-    vi.mocked(db.select)
+    vi.mocked(dbAdmin.select)
       .mockReturnValueOnce(makeSelectChain(mockAuditLogs) as never)
       .mockReturnValueOnce({
         from: vi.fn(() => ({
@@ -367,7 +367,7 @@ describe("getApplicationActivity", () => {
   });
 
   it("skips profile fetch when no userIds are collected", async () => {
-    const { db } = await import("@playa-os/db/client");
+    const { dbAdmin } = await import("@playa-os/db/client");
     const nullActorLog = [
       {
         id: "a4",
@@ -390,12 +390,12 @@ describe("getApplicationActivity", () => {
     ];
     selectResults.push(nullActorLog, nullSenderMsg);
 
-    vi.mocked(db.select).mockClear();
+    vi.mocked(dbAdmin.select).mockClear();
 
     const result = await getApplicationActivity("app-123");
 
-    // db.select should be called exactly 2 times (audit + messages), NOT 3 (no profile fetch)
-    expect(vi.mocked(db.select)).toHaveBeenCalledTimes(2);
+    // dbAdmin.select should be called exactly 2 times (audit + messages), NOT 3 (no profile fetch)
+    expect(vi.mocked(dbAdmin.select)).toHaveBeenCalledTimes(2);
     expect(result).toHaveLength(2);
     expect(result[0].actor_name).toBe("user@example.com"); // message (more recent)
     expect(result[1].actor_name).toBe("System"); // audit log with null actorUserId

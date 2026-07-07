@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -20,7 +20,7 @@ export async function createShiftType(formData: FormData) {
         throw new ValidationError("Duration must be a positive number");
       }
 
-      await db.insert(shiftTypes).values({
+      await dbAdmin.insert(shiftTypes).values({
         name,
         description,
         durationHours: String(durationHours),
@@ -61,7 +61,7 @@ export async function updateShiftType(
         throw new ValidationError("No fields to update");
       }
 
-      await db
+      await dbAdmin
         .update(shiftTypes)
         .set(updateValues)
         .where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.orgId, orgId)));
@@ -78,7 +78,7 @@ export async function deleteShiftType(shiftTypeId: string) {
       const { orgId } = await requireAdminContext();
 
       // Check if any shifts use this type
-      const usageCount = await db
+      const usageCount = await dbAdmin
         .select({ count: sql<number>`count(*)::int` })
         .from(shifts)
         .where(and(eq(shifts.shiftTypeId, shiftTypeId), eq(shifts.orgId, orgId)));
@@ -89,7 +89,7 @@ export async function deleteShiftType(shiftTypeId: string) {
         );
       }
 
-      await db.delete(shiftTypes).where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.orgId, orgId)));
+      await dbAdmin.delete(shiftTypes).where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.orgId, orgId)));
 
       invalidate.adminShifts();
     },

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 
-import { db, dbAdmin } from "../client";
+import { dbAdmin } from "../client";
 import { organizations } from "../schema/schema";
 
 /**
@@ -9,7 +9,7 @@ import { organizations } from "../schema/schema";
  * the org's customization without needing to call multiple endpoints.
  */
 export async function getOrgConfig(orgId: string) {
-  return db.query.organizations.findFirst({
+  return dbAdmin.query.organizations.findFirst({
     where: eq(organizations.id, orgId),
     columns: {
       id: true,

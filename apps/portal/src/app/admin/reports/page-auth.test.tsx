@@ -26,7 +26,7 @@ vi.mock("@playa-os/portal-data/gates/bulk", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: { select: mockSelect },
+  dbAdmin: { select: mockSelect },
 }));
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
@@ -81,7 +81,7 @@ describe("admin reports pages", () => {
   it("meals report renders empty-state when no active camp year is configured (no server-clock fallback)", async () => {
     mockGetActiveYear.mockResolvedValueOnce(null);
     await MealsReportPage();
-    // db.select() is the row-fetch; with no active year we must not even
+    // dbAdmin.select() is the row-fetch; with no active year we must not even
     // run a query, so the select fn should never be called.
     expect(mockSelect).not.toHaveBeenCalled();
   });

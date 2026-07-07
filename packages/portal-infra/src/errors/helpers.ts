@@ -6,7 +6,7 @@ import {
   supabaseClaimsToOrgContext,
   verifySupabaseJwt,
 } from "@playa-os/auth";
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
 
@@ -27,7 +27,7 @@ export async function requireAuth() {
   const forwardedContext = await readForwardedSupabaseContext(headersList);
   const context = forwardedContext ?? (await readSupabaseBearerContext(headersList));
 
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(
       eq(profiles.id, context.profileId),
       eq(profiles.orgId, context.orgId),

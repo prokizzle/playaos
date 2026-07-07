@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { emailLogs, suppressedAddresses } from "@playa-os/db/schema";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 
@@ -81,7 +81,7 @@ export async function getEmailDeliveryStats(
   const conditions = [eq(emailLogs.orgId, orgId), gte(emailLogs.sentAt, from)];
   if (toIso) conditions.push(lte(emailLogs.sentAt, toIso));
 
-  const rows = await db
+  const rows = await dbAdmin
     .select({
       emailType: emailLogs.emailType,
       status: emailLogs.status,
@@ -102,7 +102,7 @@ export interface SuppressionRow {
 
 /** Most-recently suppressed addresses for the org. */
 export async function getRecentSuppressions(orgId: string, limit = 20): Promise<SuppressionRow[]> {
-  return db
+  return dbAdmin
     .select({
       address: suppressedAddresses.address,
       reason: suppressedAddresses.reason,

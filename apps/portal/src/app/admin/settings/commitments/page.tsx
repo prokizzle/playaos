@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { commitments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -26,7 +26,7 @@ export default async function AdminCommitmentsPage() {
   const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const commitmentRows = await db
+  const commitmentRows = await dbAdmin
     .select()
     .from(commitments)
     .where(and(eq(commitments.year, year), eq(commitments.orgId, orgId)))

@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   addOns,
   commitments,
@@ -41,7 +41,7 @@ export async function saveDuesTier(tier: DuesTier) {
     // The selected tier comes in as a string; resolve it against the org's
     // active fee_tiers so we both validate the slug AND fetch eligibility rules
     // for the engine in one round-trip.
-    const tierRows = await db
+    const tierRows = await dbAdmin
       .select({
         id: feeTiers.id,
         name: feeTiers.name,
@@ -67,7 +67,7 @@ export async function saveDuesTier(tier: DuesTier) {
 
     // Build the eligibility context from the same sources the page uses.
     [campYear, commitmentDefs, memberCommitmentRows, purchasedAddOnRows, addOnDefs] = await Promise.all([
-      db.query.memberCampYears.findFirst({
+      dbAdmin.query.memberCampYears.findFirst({
         columns: { transportMode: true },
         where: and(
           eq(memberCampYears.userId, userId),
@@ -75,11 +75,11 @@ export async function saveDuesTier(tier: DuesTier) {
           eq(memberCampYears.orgId, orgId),
         ),
       }),
-      db
+      dbAdmin
         .select({ id: commitments.id, name: commitments.name, displayName: commitments.displayName })
         .from(commitments)
         .where(and(eq(commitments.orgId, orgId), eq(commitments.year, currentYear), eq(commitments.isActive, true))),
-      db
+      dbAdmin
         .select({ commitmentId: memberCommitments.commitmentId, value: memberCommitments.value })
         .from(memberCommitments)
         .where(
@@ -89,7 +89,7 @@ export async function saveDuesTier(tier: DuesTier) {
             eq(memberCommitments.year, currentYear),
           ),
         ),
-      db
+      dbAdmin
         .select({ id: memberAddOns.addOnId })
         .from(memberAddOns)
         .where(
@@ -100,7 +100,7 @@ export async function saveDuesTier(tier: DuesTier) {
             eq(memberAddOns.status, "purchased"),
           ),
         ),
-      db
+      dbAdmin
         .select({ id: addOns.id, displayName: addOns.displayName })
         .from(addOns)
         .where(and(eq(addOns.orgId, orgId), eq(addOns.year, currentYear), eq(addOns.isActive, true))),
@@ -141,7 +141,7 @@ export async function saveDuesTier(tier: DuesTier) {
   }
 
   try {
-    await db
+    await dbAdmin
       .update(profiles)
       .set({ selectedDuesTier: tier } as Record<string, unknown>)
       .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));

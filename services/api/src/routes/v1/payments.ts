@@ -1,6 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
-  db,
+  dbAdmin,
   getPaymentById,
   getProfileById,
   listPaymentLedger,
@@ -148,7 +148,7 @@ paymentsRouter.openapi(paymentPageRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { memberId } = c.req.valid("json");
 
-  const org = await db.query.organizations.findFirst({
+  const org = await dbAdmin.query.organizations.findFirst({
     columns: { financialProvider: true },
     where: eq(organizations.id, orgId),
   });

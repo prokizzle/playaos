@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { payments } from "@playa-os/db/schema";
 import { GivebutterClient } from "@playa-os/portal-data/givebutter/client";
 import { and, eq, inArray } from "drizzle-orm";
@@ -36,7 +36,7 @@ export async function reconcileTransactions(orgId: string, apiKey: string): Prom
 
   // Batch-fetch all matching local payments in a single query
   const transactionIds = txns.map((t) => t.id);
-  const localPayments = await db.query.payments.findMany({
+  const localPayments = await dbAdmin.query.payments.findMany({
     // Scope to the org — a Givebutter transaction id must only ever match this
     // org's payment, never another tenant's.
     where: and(inArray(payments.givebutterTransactionId, transactionIds), eq(payments.orgId, orgId)),

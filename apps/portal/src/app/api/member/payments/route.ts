@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { payments, userPaymentStatus } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   try {
     // Get payment status from calculated view and payment history in parallel
     const [paymentStatusRows, paymentHistory] = await Promise.all([
-      db
+      dbAdmin
         .select({
           amountOwed: userPaymentStatus.amountOwed,
           amountPaid: userPaymentStatus.amountPaid,
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
         .where(and(eq(userPaymentStatus.userId, user.id), eq(userPaymentStatus.orgId, user.orgId)))
         .limit(1),
 
-      db
+      dbAdmin
         .select({
           id: payments.id,
           amount: payments.amount,

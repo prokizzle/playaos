@@ -5,7 +5,7 @@ const { mockFindFirst } = vi.hoisted(() => ({
 }));
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       organizations: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),

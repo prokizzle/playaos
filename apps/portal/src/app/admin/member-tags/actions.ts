@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberTagAssignments, memberTags, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -54,7 +54,7 @@ export async function createTag(formData: FormData): Promise<Result<void>> {
       const input = parseTagFormData(formData);
 
       try {
-        await db.insert(memberTags).values({ ...input, orgId });
+        await dbAdmin.insert(memberTags).values({ ...input, orgId });
       } catch (error: unknown) {
         if (isUniqueViolation(error)) throw new ConflictError("A tag with this name already exists");
         throw error;
@@ -74,7 +74,7 @@ export async function updateTag(tagId: string, formData: FormData): Promise<Resu
       const input = parseTagFormData(formData);
 
       try {
-        await db
+        await dbAdmin
           .update(memberTags)
           .set(input)
           .where(and(eq(memberTags.id, id), eq(memberTags.orgId, orgId)));
@@ -95,7 +95,7 @@ export async function deleteTag(tagId: string): Promise<Result<void>> {
       const { orgId } = await requireAdminContext();
       const id = parseRequiredId(tagId, tagIdSchema);
 
-      await db.delete(memberTags).where(and(eq(memberTags.id, id), eq(memberTags.orgId, orgId)));
+      await dbAdmin.delete(memberTags).where(and(eq(memberTags.id, id), eq(memberTags.orgId, orgId)));
 
       invalidate.adminMemberTags();
     },
@@ -115,14 +115,14 @@ export async function assignTag(userId: string, tagId: string): Promise<Result<v
       // memberTags.id (not a composite (id, orgId) key), so a crafted
       // caller could otherwise create a cross-org row that joins would
       // surface as "Unknown" tag rows on the other tenant's UI.
-      const [tag] = await db
+      const [tag] = await dbAdmin
         .select({ id: memberTags.id })
         .from(memberTags)
         .where(and(eq(memberTags.id, parsedTagId), eq(memberTags.orgId, orgId)))
         .limit(1);
       if (!tag) throw new NotFoundError("Tag");
 
-      const [member] = await db
+      const [member] = await dbAdmin
         .select({ id: profiles.id })
         .from(profiles)
         .where(and(eq(profiles.id, parsedUserId), eq(profiles.orgId, orgId)))
@@ -130,7 +130,7 @@ export async function assignTag(userId: string, tagId: string): Promise<Result<v
       if (!member) throw new NotFoundError("Member");
 
       try {
-        await db.insert(memberTagAssignments).values({
+        await dbAdmin.insert(memberTagAssignments).values({
           userId: parsedUserId,
           tagId: parsedTagId,
           assignedBy: profileId,
@@ -154,7 +154,7 @@ export async function removeTag(userId: string, tagId: string): Promise<Result<v
       const parsedUserId = parseRequiredId(userId, memberIdSchema);
       const parsedTagId = parseRequiredId(tagId, tagIdSchema);
 
-      await db
+      await dbAdmin
         .delete(memberTagAssignments)
         .where(
           and(

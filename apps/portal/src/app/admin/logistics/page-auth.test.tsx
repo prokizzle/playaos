@@ -12,7 +12,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequi
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: new Proxy(
+  dbAdmin: new Proxy(
     {},
     {
       get() {

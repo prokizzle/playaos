@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { cancelCalendarEvent, createCampEvent, listCalendars, listEvents } from "@playa-os/portal-data/google/calendar";
@@ -94,7 +94,7 @@ export async function syncBirthdays(calendarId: string) {
       if (!activeYear) throw new ConflictError("No active camp year — set one in Bookkeeping first");
       const year = activeYear.year;
 
-      const attendingYears = await db.query.memberCampYears.findMany({
+      const attendingYears = await dbAdmin.query.memberCampYears.findMany({
         columns: { userId: true },
         where: and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
       });
@@ -103,7 +103,7 @@ export async function syncBirthdays(calendarId: string) {
 
       const attendingUserIds = attendingYears.map((cy) => cy.userId);
 
-      const members = await db.query.profiles.findMany({
+      const members = await dbAdmin.query.profiles.findMany({
         columns: { firstName: true, lastName: true, name: true, birthday: true },
         // V1: scope to orgId so attendingUserIds (from this org) can't leak
         // cross-tenant profiles if a userId collided across orgs.
@@ -148,7 +148,7 @@ export async function syncTravelDates(calendarId: string) {
 
       // Include rows where EITHER arrival OR departure is set so we don't
       // silently drop departure-only members.
-      const campYears = await db.query.memberCampYears.findMany({
+      const campYears = await dbAdmin.query.memberCampYears.findMany({
         columns: { userId: true, arrivalDate: true, departureDate: true },
         where: and(
           eq(memberCampYears.year, year),
@@ -160,7 +160,7 @@ export async function syncTravelDates(calendarId: string) {
       if (campYears.length === 0) return { created: 0 };
 
       const userIds = campYears.map((cy) => cy.userId);
-      const profileRows = await db.query.profiles.findMany({
+      const profileRows = await dbAdmin.query.profiles.findMany({
         columns: { id: true, firstName: true, lastName: true, name: true },
         // V1: scope to orgId for the cross-org safety same as syncBirthdays.
         where: and(eq(profiles.orgId, orgId), inArray(profiles.id, userIds)),

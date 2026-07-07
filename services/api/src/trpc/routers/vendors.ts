@@ -29,7 +29,7 @@ export const vendorsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const year = new Date().getFullYear();
 
-      await ctx.db.insert(vendors).values({
+      await ctx.dbAdmin.insert(vendors).values({
         name: input.name,
         contactName: input.contactName || null,
         contactEmail: input.contactEmail || null,
@@ -63,7 +63,7 @@ export const vendorsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(vendors)
         .set({
           name: input.name,
@@ -82,7 +82,7 @@ export const vendorsRouter = router({
 
   /** Port from admin/vendors/actions.ts — deleteVendor */
   deleteVendor: protectedProcedure.input(z.object({ vendorId: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db.delete(vendors).where(and(eq(vendors.id, input.vendorId), eq(vendors.orgId, ctx.orgId)));
+    await ctx.dbAdmin.delete(vendors).where(and(eq(vendors.id, input.vendorId), eq(vendors.orgId, ctx.orgId)));
   }),
 
   /** Port from admin/vendors/actions.ts — createPayment */
@@ -96,7 +96,7 @@ export const vendorsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db.insert(vendorPayments).values({
+      await ctx.dbAdmin.insert(vendorPayments).values({
         vendorId: input.vendorId,
         amount: input.amount.toString(),
         description: input.description || null,
@@ -117,7 +117,7 @@ export const vendorsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(vendorPayments)
         .set({
           amount: input.amount.toString(),
@@ -141,7 +141,7 @@ export const vendorsRouter = router({
         setData.paidDate = new Date().toISOString().split("T")[0];
       }
 
-      await ctx.db
+      await ctx.dbAdmin
         .update(vendorPayments)
         .set(setData)
         .where(and(eq(vendorPayments.id, input.paymentId), eq(vendorPayments.orgId, ctx.orgId)));
@@ -162,7 +162,7 @@ export const vendorsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .insert(vendorQuotes)
         .values({
           vendorId: input.vendorId,

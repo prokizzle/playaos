@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   importantDates,
   memberTagAssignments,
@@ -145,7 +145,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
   }
   const year = activeYear.year;
 
-  const allImportantDates = await db
+  const allImportantDates = await dbAdmin
     .select({ date: importantDates.date, title: importantDates.title, category: importantDates.category })
     .from(importantDates)
     .where(and(eq(importantDates.year, year), eq(importantDates.orgId, orgId)))
@@ -170,7 +170,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
 
   const campServices = await getCampServices(false);
 
-  const shiftTypesRaw = await db
+  const shiftTypesRaw = await dbAdmin
     .select({
       id: shiftTypes.id,
       name: shiftTypes.name,
@@ -189,7 +189,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
     service_id: undefined,
   }));
 
-  const shiftsData = await db
+  const shiftsData = await dbAdmin
     .select({
       id: shifts.id,
       shiftDate: shifts.shiftDate,
@@ -209,7 +209,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
 
   const signupsData =
     shiftIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({
             id: shiftSignups.id,
             shiftId: shiftSignups.shiftId,
@@ -231,7 +231,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
     signupsByShiftId.get(su.shiftId)?.push(su);
   }
 
-  const tagData = await db
+  const tagData = await dbAdmin
     .select({
       userId: memberTagAssignments.userId,
       tagName: memberTags.name,

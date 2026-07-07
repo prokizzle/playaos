@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -30,7 +30,7 @@ export async function getUnsureDateMembers() {
       if (!activeYear) return { kind: "no-active-year" };
       const currentYear = activeYear.year;
 
-      const campYears = await db.query.memberCampYears.findMany({
+      const campYears = await dbAdmin.query.memberCampYears.findMany({
         columns: { userId: true, arrivalDate: true, departureDate: true },
         where: and(
           eq(memberCampYears.year, currentYear),
@@ -47,7 +47,7 @@ export async function getUnsureDateMembers() {
       // Push the user-id filter to SQL via `inArray` instead of loading all
       // active profiles and filtering in memory — O(N) DB call instead of
       // O(N*M) JS filter, plus less data over the wire on large orgs.
-      const profileRows = await db.query.profiles.findMany({
+      const profileRows = await dbAdmin.query.profiles.findMany({
         columns: { id: true, email: true, firstName: true, name: true },
         where: and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), inArray(profiles.id, missingUserIds)),
         orderBy: [profiles.name],
@@ -76,7 +76,7 @@ export async function sendDateNudge(userId: string) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-      const member = await db.query.profiles.findFirst({
+      const member = await dbAdmin.query.profiles.findFirst({
         columns: { id: true },
         where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
       });

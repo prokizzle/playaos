@@ -29,7 +29,7 @@ vi.mock("@/lib/platform-auth", () => ({
 }));
 
 vi.mock("@playa-os/db", () => ({
-  db: {
+  dbAdmin: {
     query: {
       oauthClients: { findFirst: mockFindOAuthClient },
     },

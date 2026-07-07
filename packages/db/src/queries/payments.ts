@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, type SQL, sql } from "drizzle-orm";
 
-import { db, dbRls } from "../client";
+import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
 import { duesPayments, feeAssignments, payments, userPaymentStatus } from "../schema/schema";
 
@@ -50,7 +50,7 @@ export async function listPaymentLedger(orgId: string, filters: PaymentLedgerFil
   if (filters.from) conditions.push(sql`${effectiveTimestamp} >= ${filters.from}`);
   if (filters.to) conditions.push(sql`${effectiveTimestamp} <= ${filters.to}`);
 
-  return db.query.payments.findMany({
+  return dbAdmin.query.payments.findMany({
     where: and(...conditions),
     orderBy: sql`${effectiveTimestamp} desc`,
     limit: filters.limit ?? 50,
@@ -68,7 +68,7 @@ type FeeAssignmentFilters = {
  * Get a payment by ID.
  */
 export async function getPaymentById(id: string, orgId: string) {
-  return db.query.payments.findFirst({
+  return dbAdmin.query.payments.findFirst({
     where: and(eq(payments.id, id), eq(payments.orgId, orgId)),
   });
 }
@@ -86,7 +86,7 @@ export async function listPayments(orgId: string, filters: PaymentFilters = {}) 
     conditions.push(eq(payments.paymentMethod, filters.paymentMethod));
   }
 
-  return db.query.payments.findMany({
+  return dbAdmin.query.payments.findMany({
     where: and(...conditions),
   });
 }
@@ -125,7 +125,7 @@ export async function listPaymentsRls(ctx: { supabaseUserId: string; orgId: stri
  * Returns payment rows with amounts; sum client-side.
  */
 export async function sumPaymentsForUser(userId: string, orgId: string) {
-  return db.query.payments.findMany({
+  return dbAdmin.query.payments.findMany({
     columns: { amount: true },
     where: and(eq(payments.userId, userId), eq(payments.orgId, orgId)),
   });
@@ -135,7 +135,7 @@ export async function sumPaymentsForUser(userId: string, orgId: string) {
  * Get fee assignment for a user in a given year.
  */
 export async function getFeeAssignment(userId: string, year: number, orgId: string) {
-  return db.query.feeAssignments.findFirst({
+  return dbAdmin.query.feeAssignments.findFirst({
     where: and(eq(feeAssignments.userId, userId), eq(feeAssignments.year, year), eq(feeAssignments.orgId, orgId)),
     with: {
       feeTier: true,
@@ -159,7 +159,7 @@ export async function listFeeAssignments(orgId: string, filters: FeeAssignmentFi
     conditions.push(eq(feeAssignments.feeTierId, filters.feeTierId));
   }
 
-  return db.query.feeAssignments.findMany({
+  return dbAdmin.query.feeAssignments.findMany({
     where: and(...conditions),
     with: {
       feeTier: true,
@@ -181,7 +181,7 @@ export async function getUserPaymentStatus(orgId: string, userId?: string, year?
     conditions.push(eq(userPaymentStatus.year, year));
   }
 
-  return db
+  return dbAdmin
     .select()
     .from(userPaymentStatus)
     .where(and(...conditions));
@@ -204,7 +204,7 @@ export async function listDuesPayments(orgId: string, filters: DuesPaymentFilter
   if (filters.userId !== undefined) conditions.push(eq(duesPayments.userId, filters.userId));
   if (filters.year !== undefined) conditions.push(eq(duesPayments.year, filters.year));
 
-  return db.query.duesPayments.findMany({
+  return dbAdmin.query.duesPayments.findMany({
     where: and(...conditions),
     with: {
       payment: {
@@ -263,7 +263,7 @@ export async function getDuesStatus(orgId: string, filters: DuesStatusFilters = 
   if (filters.paymentStatus !== undefined) conditions.push(eq(userPaymentStatus.paymentStatus, filters.paymentStatus));
 
   // Stable order so cursor (offset) pagination is deterministic across pages.
-  const query = db
+  const query = dbAdmin
     .select({
       userId: userPaymentStatus.userId,
       year: userPaymentStatus.year,
@@ -290,7 +290,7 @@ export async function getDuesStatus(orgId: string, filters: DuesStatusFilters = 
 export async function aggregateDuesByStatus(
   orgId: string,
 ): Promise<Array<{ paymentStatus: string | null; count: number; totalBalance: string }>> {
-  return db
+  return dbAdmin
     .select({
       paymentStatus: userPaymentStatus.paymentStatus,
       count: sql<number>`count(*)::int`,

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -22,7 +22,7 @@ export function ProfileSection() {
     const year = activeYear?.year ?? new Date().getFullYear();
 
     const [profile, yearsAttended, hasPaid] = await Promise.all([
-      db.query.profiles.findFirst({
+      dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
       }),
       getYearsAttended(profileId, orgId),

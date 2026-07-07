@@ -17,7 +17,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: {
         findFirst: mockFindFirst,
@@ -40,7 +40,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 
@@ -51,7 +51,7 @@ const PROFILE_ID = "orphan-profile-1";
 function resetMocks() {
   mockFindFirst.mockReset();
   mockUpdateReturning.mockReset();
-  vi.mocked(db.update).mockClear();
+  vi.mocked(dbAdmin.update).mockClear();
   vi.mocked(invalidate.adminProfiles).mockClear();
   vi.mocked(invalidate.adminAccounts).mockClear();
 }
@@ -65,7 +65,7 @@ describe("sendOrphanInvite", () => {
 
     await expect(sendOrphanInvite(PROFILE_ID)).resolves.toEqual({ invited: true });
 
-    expect(db.update).toHaveBeenCalledOnce();
+    expect(dbAdmin.update).toHaveBeenCalledOnce();
     expect(invalidate.adminProfiles).toHaveBeenCalledOnce();
     expect(invalidate.adminAccounts).toHaveBeenCalledOnce();
   });
@@ -74,13 +74,13 @@ describe("sendOrphanInvite", () => {
     mockFindFirst.mockResolvedValue(null);
 
     await expect(sendOrphanInvite(PROFILE_ID)).rejects.toThrow(NotFoundError);
-    expect(db.update).not.toHaveBeenCalled();
+    expect(dbAdmin.update).not.toHaveBeenCalled();
   });
 
   it("throws ValidationError when the orphan was already invited", async () => {
     mockFindFirst.mockResolvedValue({ id: PROFILE_ID, invitedAt: "2026-05-22T00:00:00.000Z" });
 
     await expect(sendOrphanInvite(PROFILE_ID)).rejects.toThrow(ValidationError);
-    expect(db.update).not.toHaveBeenCalled();
+    expect(dbAdmin.update).not.toHaveBeenCalled();
   });
 });

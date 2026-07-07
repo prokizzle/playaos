@@ -6,7 +6,7 @@ const mockFindFirst = vi.fn();
 const mockInsertValues = vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue([]) });
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       appConfig: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
     },

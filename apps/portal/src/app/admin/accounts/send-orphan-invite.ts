@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -16,7 +16,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
  */
 export async function sendOrphanInvite(profileId: string): Promise<{ invited: true }> {
   const { orgId } = await requireAdminContext();
-  const orphanProfile = await db.query.profiles.findFirst({
+  const orphanProfile = await dbAdmin.query.profiles.findFirst({
     columns: { id: true, invitedAt: true },
     where: and(
       eq(profiles.id, profileId),
@@ -34,7 +34,7 @@ export async function sendOrphanInvite(profileId: string): Promise<{ invited: tr
     throw new ValidationError("Orphan profile has already been invited.");
   }
 
-  const [profile] = await db
+  const [profile] = await dbAdmin
     .update(profiles)
     .set({ invitedAt: new Date().toISOString() })
     .where(

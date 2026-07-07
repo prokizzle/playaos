@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -63,8 +63,8 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
   const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  // Fetch vendor base info using db.select to avoid TypeScript recursion
-  const vendorRows = await db
+  // Fetch vendor base info using dbAdmin.select to avoid TypeScript recursion
+  const vendorRows = await dbAdmin
     .select()
     .from(vendors)
     .where(and(eq(vendors.id, id), eq(vendors.orgId, orgId)))
@@ -78,7 +78,7 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
 
   // Fetch quotes and payments separately
   const [quoteRows, paymentRows] = await Promise.all([
-    db
+    dbAdmin
       .select({
         id: vendorQuotes.id,
         quoteAmount: vendorQuotes.quoteAmount,
@@ -96,7 +96,7 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
           eq(vendorQuotes.orgId, orgId),
         ),
       ),
-    db
+    dbAdmin
       .select({
         id: vendorPayments.id,
         amount: vendorPayments.amount,

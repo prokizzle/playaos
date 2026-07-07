@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
@@ -12,7 +12,7 @@ import { SignaturesTable } from "./signatures-table";
 export default async function AdminSignaturesPage() {
   const { orgId } = await requireAdminContext();
 
-  const signaturesData = await db
+  const signaturesData = await dbAdmin
     .select({
       id: documentSignatures.id,
       documentId: documentSignatures.documentId,

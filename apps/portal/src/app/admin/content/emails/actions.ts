@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { emailTemplates } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -29,7 +29,7 @@ export async function saveEmailTemplate(templateKey: string, subject: string, bo
       // an empty doc rather than letting the DB reject the insert.
       const bodyJson = bodyRich ?? EMPTY_TIPTAP_DOC;
 
-      await db
+      await dbAdmin
         .insert(emailTemplates)
         .values({
           orgId,

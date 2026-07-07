@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles, vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import {
@@ -26,7 +26,7 @@ const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "schol
  */
 async function requireFinanceAdminContext() {
   const ctx = await requireAdminContext();
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, ctx.profileId), eq(profiles.orgId, ctx.orgId)),
     columns: { role: true, adminRoles: true, isDeveloper: true },
   });
@@ -42,7 +42,7 @@ async function requireFinanceAdminContext() {
 }
 
 async function requireVendorInOrg(vendorId: string, orgId: string) {
-  const vendor = await db.query.vendors.findFirst({
+  const vendor = await dbAdmin.query.vendors.findFirst({
     where: and(eq(vendors.id, vendorId), eq(vendors.orgId, orgId)),
     columns: { id: true },
   });
@@ -83,7 +83,7 @@ export async function createVendor(formData: FormData) {
       const parsedYear = Number.parseInt(formData.get("year") as string, 10);
       const year = Number.isFinite(parsedYear) ? parsedYear : new Date().getFullYear();
 
-      await db.insert(vendors).values({
+      await dbAdmin.insert(vendors).values({
         name: formData.get("name") as string,
         contactName: (formData.get("contactName") as string) || null,
         contactEmail: (formData.get("contactEmail") as string) || null,
@@ -110,7 +110,7 @@ export async function updateVendor(formData: FormData) {
       const { orgId } = await requireFinanceAdminContext();
       const vendorId = formData.get("vendorId") as string;
 
-      const updatedRows = await db
+      const updatedRows = await dbAdmin
         .update(vendors)
         .set({
           name: formData.get("name") as string,
@@ -143,7 +143,7 @@ export async function deleteVendor(formData: FormData) {
       const { orgId } = await requireFinanceAdminContext();
       const vendorId = formData.get("vendorId") as string;
 
-      const deletedRows = await db
+      const deletedRows = await dbAdmin
         .delete(vendors)
         .where(and(eq(vendors.id, vendorId), eq(vendors.orgId, orgId)))
         .returning({ id: vendors.id });
@@ -165,7 +165,7 @@ export async function createPayment(formData: FormData) {
       const vendorId = formData.get("vendorId") as string;
       await requireVendorInOrg(vendorId, orgId);
 
-      await db.insert(vendorPayments).values({
+      await dbAdmin.insert(vendorPayments).values({
         vendorId,
         amount: parseRequiredAmount(formData.get("amount")),
         description: (formData.get("description") as string) || null,
@@ -186,7 +186,7 @@ export async function updatePayment(formData: FormData) {
       const { orgId } = await requireFinanceAdminContext();
       const paymentId = formData.get("paymentId") as string;
 
-      const updatedRows = await db
+      const updatedRows = await dbAdmin
         .update(vendorPayments)
         .set({
           amount: parseRequiredAmount(formData.get("amount")),
@@ -216,7 +216,7 @@ export async function updatePaymentStatus(formData: FormData) {
       // Load the current status and enforce the state machine — terminal
       // payments (paid/cancelled) can't be reopened, and only valid transitions
       // are allowed. Without this, any payment could be flipped to any status.
-      const current = await db.query.vendorPayments.findFirst({
+      const current = await dbAdmin.query.vendorPayments.findFirst({
         where: and(eq(vendorPayments.id, paymentId), eq(vendorPayments.orgId, orgId)),
         columns: { status: true },
       });
@@ -234,7 +234,7 @@ export async function updatePaymentStatus(formData: FormData) {
       // If a concurrent request transitioned the payment between the read and the
       // write, the WHERE won't match → 0 rows → conflict, so a stale caller can't
       // reopen a now-terminal payment.
-      const updatedRows = await db
+      const updatedRows = await dbAdmin
         .update(vendorPayments)
         .set(setData)
         .where(
@@ -271,7 +271,7 @@ export async function upsertVendorQuote(formData: FormData) {
       const notes = formData.get("notes") as string;
       await requireVendorInOrg(vendorId, orgId);
 
-      await db
+      await dbAdmin
         .insert(vendorQuotes)
         .values({
           vendorId,

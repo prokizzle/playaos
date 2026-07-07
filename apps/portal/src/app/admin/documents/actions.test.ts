@@ -24,7 +24,7 @@ const mockDeleteWhere = vi.fn();
 const mockInsertValues = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       documents: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),

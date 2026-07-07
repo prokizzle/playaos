@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { commitments, memberCommitments } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -111,7 +111,7 @@ export async function createCommitment(formData: FormData) {
         validateIntegerBounds(minValue, maxValue, defaultValue);
       }
 
-      await db.insert(commitments).values({
+      await dbAdmin.insert(commitments).values({
         name,
         displayName,
         description,
@@ -149,7 +149,7 @@ export async function updateCommitment(id: string, formData: FormData) {
         validateIntegerBounds(minValue, maxValue, defaultValue);
       }
 
-      const rows = await db
+      const rows = await dbAdmin
         .update(commitments)
         .set({ displayName, dataType, description, minValue, maxValue, defaultValue })
         .where(and(eq(commitments.id, id), eq(commitments.orgId, orgId)))
@@ -171,7 +171,7 @@ export async function setCommitmentActive(id: string, isActive: boolean) {
     async () => {
       const { orgId } = await requireFinanceContext();
 
-      const rows = await db
+      const rows = await dbAdmin
         .update(commitments)
         .set({ isActive })
         .where(and(eq(commitments.id, id), eq(commitments.orgId, orgId)))
@@ -196,7 +196,7 @@ export async function deleteCommitment(id: string) {
       // Refuse delete when any member_commitments row (scoped to this org)
       // references the commitment — preserves historical integrity. Admins
       // should deactivate instead (setCommitmentActive(id, false)).
-      const refs = await db
+      const refs = await dbAdmin
         .select({ id: memberCommitments.id })
         .from(memberCommitments)
         .where(and(eq(memberCommitments.commitmentId, id), eq(memberCommitments.orgId, orgId)))
@@ -206,7 +206,7 @@ export async function deleteCommitment(id: string) {
         throw new ValidationError("This commitment has member values — deactivate it instead of deleting.");
       }
 
-      const rows = await db
+      const rows = await dbAdmin
         .delete(commitments)
         .where(and(eq(commitments.id, id), eq(commitments.orgId, orgId)))
         .returning({ id: commitments.id });

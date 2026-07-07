@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -28,7 +28,7 @@ export async function completeOnboarding(input: OnboardingInput): Promise<{ succ
 
   try {
     // name is a generated column (firstName + lastName) — only set the source columns
-    await db
+    await dbAdmin
       .update(profiles)
       .set({
         firstName: trimmedFirst,

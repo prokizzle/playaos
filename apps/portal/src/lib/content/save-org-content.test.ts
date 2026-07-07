@@ -8,7 +8,7 @@ const { mockOnConflictDoUpdate, mockValues, mockInsert } = vi.hoisted(() => {
 });
 
 vi.mock("@playa-os/db/client", () => ({
-  db: { insert: mockInsert },
+  dbAdmin: { insert: mockInsert },
 }));
 
 vi.mock("next/cache", () => ({

@@ -19,7 +19,7 @@
 
 import { sql } from "drizzle-orm";
 
-import { db } from "./client";
+import { dbAdmin } from "./client";
 import type { PlanId } from "./plans";
 
 const WINDOW_MS = 60_000;
@@ -51,7 +51,7 @@ export type RateLimitDecision =
  * passes. Network tier short-circuits before touching the DB.
  *
  * **DB-failure behavior**: this function does not catch. A failed
- * `db.execute` propagates to the route handler, which returns 500. That is
+ * `dbAdmin.execute` propagates to the route handler, which returns 500. That is
  * deliberate: silently failing open under DB stress would erase enforcement
  * for the billing system; failing loudly with 500 surfaces the outage in
  * monitoring and is symmetric with how every other DB-backed endpoint
@@ -67,7 +67,7 @@ export async function checkRateLimit(orgId: string, plan: PlanId): Promise<RateL
   // instances agree on the window boundary even with sub-second clock skew
   // between nodes (PLA-414). The RETURNING clause sends window_start back so
   // retryAfter can be derived from the same clock reference.
-  const rows = await db.execute<{ request_count: number; window_start: Date }>(sql`
+  const rows = await dbAdmin.execute<{ request_count: number; window_start: Date }>(sql`
     WITH current_window AS (SELECT date_trunc('minute', now()) AS window_start)
     INSERT INTO rate_limits (org_id, window_start, request_count)
     SELECT ${orgId}, window_start, 1 FROM current_window

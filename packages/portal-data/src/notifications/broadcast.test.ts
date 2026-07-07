@@ -5,7 +5,7 @@ const { mockInsertValues } = vi.hoisted(() => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     insert: vi.fn().mockReturnValue({ values: mockInsertValues }),
   },
 }));
@@ -18,7 +18,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { broadcastNotification, getBroadcastRole, getLinkForCategory } from "./broadcast";
@@ -80,7 +80,7 @@ describe("broadcastNotification", () => {
       orgId: "org-1",
     });
 
-    expect(db.insert).toHaveBeenCalled();
+    expect(dbAdmin.insert).toHaveBeenCalled();
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "New Application",
@@ -100,7 +100,7 @@ describe("broadcastNotification", () => {
       category: "some_category",
     });
 
-    expect(db.insert).not.toHaveBeenCalled();
+    expect(dbAdmin.insert).not.toHaveBeenCalled();
   });
 
   it("does not throw when DB insert fails, logs error instead", async () => {

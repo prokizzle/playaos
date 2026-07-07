@@ -11,7 +11,7 @@
  * (payments is tenant-scoped).
  */
 
-import type { db as DbType } from "@playa-os/db/client";
+import type { dbAdmin as DbType } from "@playa-os/db/client";
 import { payments } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray } from "drizzle-orm";

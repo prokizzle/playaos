@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -83,7 +83,7 @@ export async function addDayAllocation(formData: FormData) {
       // (no org_id in the constraint). Cross-tenant collision would otherwise
       // surface as a raw DB error. Fail-closed if any row exists for this
       // (year, accessDate) and it belongs to a different org.
-      const existing = await db.query.sapDayAllocations.findFirst({
+      const existing = await dbAdmin.query.sapDayAllocations.findFirst({
         where: and(eq(sapDayAllocations.year, year), eq(sapDayAllocations.accessDate, data.accessDate)),
         columns: { orgId: true },
       });
@@ -94,7 +94,7 @@ export async function addDayAllocation(formData: FormData) {
         throw new ConflictError("Day allocation for this date already exists");
       }
 
-      await db.insert(sapDayAllocations).values({
+      await dbAdmin.insert(sapDayAllocations).values({
         year,
         accessDate: data.accessDate,
         slotsAvailable: data.slotsAvailable,
@@ -120,7 +120,7 @@ export async function updateDayAllocation(formData: FormData) {
 
       // Fetch + count assignments for this day in a tx so the slots-vs-assigned
       // check + update is atomic (no race where a concurrent assignment slips in).
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         const allocation = await tx.query.sapDayAllocations.findFirst({
           where: and(eq(sapDayAllocations.id, data.allocationId), eq(sapDayAllocations.orgId, orgId)),
           columns: { id: true, year: true, accessDate: true },
@@ -162,7 +162,7 @@ export async function deleteDayAllocation(formData: FormData) {
 
       // Block delete if assignments still reference this day (server-side
       // enforcement; the UI disable is bypassable).
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         const allocation = await tx.query.sapDayAllocations.findFirst({
           where: and(eq(sapDayAllocations.id, allocationId), eq(sapDayAllocations.orgId, orgId)),
           columns: { year: true, accessDate: true },
@@ -212,7 +212,7 @@ export async function updateAllocation(formData: FormData) {
       // onConflictDoUpdate would let admin in org B overwrite org A's row.
       // Pre-check by year and abort if a row exists for a different org.
       // Tracked as schema fix outside this PR (needs migration).
-      const existing = await db.query.sapAllocations.findFirst({
+      const existing = await dbAdmin.query.sapAllocations.findFirst({
         where: eq(sapAllocations.year, year),
         columns: { orgId: true },
       });
@@ -221,12 +221,12 @@ export async function updateAllocation(formData: FormData) {
       }
 
       if (existing) {
-        await db
+        await dbAdmin
           .update(sapAllocations)
           .set({ totalAllocated: data.totalAllocated, notes: data.notes || null })
           .where(and(eq(sapAllocations.year, year), eq(sapAllocations.orgId, orgId)));
       } else {
-        await db.insert(sapAllocations).values({
+        await dbAdmin.insert(sapAllocations).values({
           year,
           totalAllocated: data.totalAllocated,
           notes: data.notes || null,
@@ -258,13 +258,13 @@ export async function createAssignment(formData: FormData) {
 
       // Verify the userId actually belongs to this org. Without this check,
       // any UUID would create an orphan / cross-org SAP assignment.
-      const member = await db.query.profiles.findFirst({
+      const member = await dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, data.userId), eq(profiles.orgId, orgId)),
         columns: { id: true },
       });
       if (!member) throw new NotFoundError("Member");
 
-      await db.insert(sapAssignments).values({
+      await dbAdmin.insert(sapAssignments).values({
         userId: data.userId,
         year,
         sapNumber: data.sapNumber || null,
@@ -294,7 +294,7 @@ export async function updateAssignment(formData: FormData) {
         notes: formData.get("notes"),
       });
 
-      const updated = await db
+      const updated = await dbAdmin
         .update(sapAssignments)
         .set({
           sapNumber: data.sapNumber || null,
@@ -320,7 +320,7 @@ export async function deleteAssignment(formData: FormData) {
       const { orgId } = await requireAdminContext();
       const assignmentId = parseOrThrow(uuidSchema, formData.get("assignmentId"));
 
-      const deleted = await db
+      const deleted = await dbAdmin
         .delete(sapAssignments)
         .where(and(eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
         .returning({ id: sapAssignments.id });

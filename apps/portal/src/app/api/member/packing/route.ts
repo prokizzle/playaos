@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   memberCustomPackingItems,
   memberPackingItems,
@@ -47,17 +47,17 @@ export async function GET(request: NextRequest) {
 
     // Fetch categories, default items, member progress, and custom items in parallel
     const [categoriesData, itemsData, memberItemsData, customItemsData] = await Promise.all([
-      db.query.packingListCategories.findMany({
+      dbAdmin.query.packingListCategories.findMany({
         columns: { id: true, name: true, sortOrder: true },
         where: eq(packingListCategories.orgId, orgId),
         orderBy: [asc(packingListCategories.sortOrder)],
       }),
-      db.query.packingListItems.findMany({
+      dbAdmin.query.packingListItems.findMany({
         columns: { id: true, categoryId: true, name: true, notes: true, sortOrder: true },
         where: eq(packingListItems.orgId, orgId),
         orderBy: [asc(packingListItems.sortOrder)],
       }),
-      db.query.memberPackingItems.findMany({
+      dbAdmin.query.memberPackingItems.findMany({
         columns: { itemId: true, status: true, memberNotes: true },
         where: and(
           eq(memberPackingItems.userId, user.id),
@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
           eq(memberPackingItems.orgId, orgId),
         ),
       }),
-      db.query.memberCustomPackingItems.findMany({
+      dbAdmin.query.memberCustomPackingItems.findMany({
         columns: { id: true, categoryId: true, name: true, status: true, notes: true },
         where: and(
           eq(memberCustomPackingItems.userId, user.id),
@@ -147,7 +147,7 @@ export async function POST(request: NextRequest) {
     const orgId = user.orgId;
     const year = await getActiveCampYear(orgId);
 
-    const [inserted] = await db
+    const [inserted] = await dbAdmin
       .insert(memberCustomPackingItems)
       .values({
         userId: user.id,

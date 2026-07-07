@@ -26,7 +26,7 @@ vi.mock("@/lib/platform-auth", () => ({
 }));
 
 vi.mock("@playa-os/db", () => ({
-  db: { update: (...a: unknown[]) => update(...a), delete: (...a: unknown[]) => del(...a) },
+  dbAdmin: { update: (...a: unknown[]) => update(...a), delete: (...a: unknown[]) => del(...a) },
   orgGoogleConnections: { orgId: "org_id" },
 }));
 

@@ -30,9 +30,9 @@ vi.mock("@playa-os/portal-auth/roles", () => ({
 }));
 
 // Drizzle mock helpers. Three distinct chains are exercised:
-//   1. db.select({...}).from(addOns).where(...).limit(1) — addOn lookup.
-//   2. db.select({...}).from(profiles).where(...).limit(1) — member lookup.
-//   3. db.insert(memberAddOns).values(...).onConflictDoUpdate({...}) — upsert.
+//   1. dbAdmin.select({...}).from(addOns).where(...).limit(1) — addOn lookup.
+//   2. dbAdmin.select({...}).from(profiles).where(...).limit(1) — member lookup.
+//   3. dbAdmin.insert(memberAddOns).values(...).onConflictDoUpdate({...}) — upsert.
 // The select queue is consumed in call order, so tests must push results in
 // the same order the action runs them (addOn first, then member).
 type SelectRow = Record<string, unknown>;
@@ -41,7 +41,7 @@ const mockInsertValues = vi.fn();
 const mockOnConflictDoUpdate = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     select: () => ({
       from: () => ({
         where: () => ({

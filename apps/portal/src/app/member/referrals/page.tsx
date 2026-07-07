@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
@@ -16,7 +16,7 @@ export default async function MemberReferralsPage() {
   const { profileId, orgId } = await requireOrgContext();
 
   // Get the current user's referral code
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     columns: { referralCode: true },
   });
@@ -32,7 +32,7 @@ export default async function MemberReferralsPage() {
   const currentYear = new Date().getFullYear();
 
   const applicantProfiles = alias(profiles, "applicant_profile");
-  const referrals = await db
+  const referrals = await dbAdmin
     .select({
       id: applications.id,
       status: applications.status,

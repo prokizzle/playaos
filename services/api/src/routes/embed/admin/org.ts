@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { updateOrg } from "@playa-os/portal-data/org/admin";
 import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
@@ -41,7 +41,7 @@ embedAdminOrg.patch("/", async (c) => {
   }
 
   try {
-    const result = await updateOrg(db, auth.orgId, parsed.data);
+    const result = await updateOrg(dbAdmin, auth.orgId, parsed.data);
     return c.json(result, 200);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to update organization";

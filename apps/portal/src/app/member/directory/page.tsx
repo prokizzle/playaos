@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, memberDuesStatus, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Avatar } from "@playa-os/portal-ui/ui/avatar";
@@ -29,7 +29,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
   const { profileId, orgId } = await requireOrgContext();
 
   // Check if viewer has paid dues (admins always have access)
-  const viewerProfile = await db.query.profiles.findFirst({
+  const viewerProfile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     columns: { role: true },
   });
@@ -38,7 +38,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
 
   if (!isViewerAdmin) {
     const currentYear = new Date().getFullYear();
-    const [duesStatusRow] = await db
+    const [duesStatusRow] = await dbAdmin
       .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
       .from(memberDuesStatus)
       .where(and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.year, currentYear)))
@@ -74,7 +74,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
   const currentYear = new Date().getFullYear();
 
   // Get all camp year data for year badges and attendance filtering
-  const allCampYears = await db.query.memberCampYears.findMany({
+  const allCampYears = await dbAdmin.query.memberCampYears.findMany({
     where: eq(memberCampYears.orgId, orgId),
     columns: { userId: true, year: true, attendanceResponse: true },
   });
@@ -113,7 +113,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
     }
   }
 
-  const members = await db.query.profiles.findMany({
+  const members = await dbAdmin.query.profiles.findMany({
     where: and(...conditions),
     orderBy: [asc(profiles.name)],
   });

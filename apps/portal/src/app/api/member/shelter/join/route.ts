@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { shelterAssignments, shelters } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -28,14 +28,14 @@ export async function POST(request: NextRequest) {
     const orgId = user.orgId;
 
     // Check shelter exists and get occupants
-    const shelter = await db.query.shelters.findFirst({
+    const shelter = await dbAdmin.query.shelters.findFirst({
       columns: { id: true, maxOccupants: true },
       where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
     });
 
     if (!shelter) return apiError("Shelter not found", 404);
 
-    const occupantRows = await db
+    const occupantRows = await dbAdmin
       .select({ id: shelterAssignments.id })
       .from(shelterAssignments)
       .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if already assigned
-    const existing = await db.query.shelterAssignments.findFirst({
+    const existing = await dbAdmin.query.shelterAssignments.findFirst({
       columns: { id: true },
       where: and(
         eq(shelterAssignments.shelterId, shelterId),
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
 
     if (existing) return apiError("Already assigned to this shelter", 409);
 
-    await db.insert(shelterAssignments).values({
+    await dbAdmin.insert(shelterAssignments).values({
       shelterId,
       userId: user.id,
       isOwner: false,

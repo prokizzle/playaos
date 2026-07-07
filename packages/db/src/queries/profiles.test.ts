@@ -9,7 +9,7 @@ const mockFrom = vi.fn(() => ({ where: (...a: unknown[]) => mockWhere(...a) }));
 const mockSelect = vi.fn(() => ({ from: (...a: unknown[]) => mockFrom(...a) }));
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getCampYear, getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
@@ -25,7 +25,7 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
 
   // Fetch profile and camp year data in parallel
   const [member, campYear, yearsAttended] = await Promise.all([
-    db.query.profiles.findFirst({
+    dbAdmin.query.profiles.findFirst({
       where: and(
         eq(profiles.id, id),
         inArray(profiles.role, ["member", "admin", "super_admin"]),

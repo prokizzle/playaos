@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { suppressedAddresses } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
 
@@ -13,7 +13,7 @@ function normalize(address: string): string {
  * Case-insensitive comparison.
  */
 export async function isSuppressed(address: string, orgId: string): Promise<boolean> {
-  const row = await db.query.suppressedAddresses.findFirst({
+  const row = await dbAdmin.query.suppressedAddresses.findFirst({
     where: and(eq(suppressedAddresses.address, normalize(address)), eq(suppressedAddresses.orgId, orgId)),
     columns: { id: true },
   });
@@ -31,7 +31,7 @@ export async function suppressAddress(
   sourceEmailId?: string,
 ): Promise<void> {
   try {
-    await db.insert(suppressedAddresses).values({
+    await dbAdmin.insert(suppressedAddresses).values({
       address: normalize(address),
       orgId,
       reason,

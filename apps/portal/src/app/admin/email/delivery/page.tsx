@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { emailRetries } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
@@ -76,7 +76,7 @@ async function DeliveryContent({ orgId, searchParams }: { orgId: string; searchP
   const filterSuffix = buildDeliveryQuery({ from: searchParams.from, to: searchParams.to, q: searchParams.q });
 
   // One grouped count query powers every tab badge.
-  const counts = await db
+  const counts = await dbAdmin
     .select({ status: emailRetries.status, total: count() })
     .from(emailRetries)
     .where(and(eq(emailRetries.orgId, orgId), ...filterConds))
@@ -92,7 +92,7 @@ async function DeliveryContent({ orgId, searchParams }: { orgId: string; searchP
   const page = Math.min(requestedPage, totalPages);
   const offset = (page - 1) * PAGE_SIZE;
 
-  const rows = await db
+  const rows = await dbAdmin
     .select()
     .from(emailRetries)
     .where(and(eq(emailRetries.orgId, orgId), inArray(emailRetries.status, [...tabStatuses]), ...filterConds))

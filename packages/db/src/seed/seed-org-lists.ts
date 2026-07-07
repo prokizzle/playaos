@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import type { Tx } from "../plan-limits";
 import { checklistCategories, checklistItems, packingListCategories, packingListItems } from "../schema/schema";
 import { DEFAULT_CHECKLIST } from "./default-checklist";
@@ -14,7 +14,7 @@ import { DEFAULT_PACKING_LIST } from "./default-packing-list";
  */
 export async function seedDefaultPackingList(orgId: string, tx?: Tx): Promise<void> {
   if (DEFAULT_PACKING_LIST.length === 0) return;
-  const client = tx ?? db;
+  const client = tx ?? dbAdmin;
   // Idempotent: there is no unique constraint on (org_id, name), so guard
   // against re-seeding an org that already has a packing list.
   const existing = await client
@@ -48,7 +48,7 @@ export async function seedDefaultPackingList(orgId: string, tx?: Tx): Promise<vo
  */
 export async function seedDefaultChecklist(orgId: string, tx?: Tx): Promise<void> {
   if (DEFAULT_CHECKLIST.length === 0) return;
-  const client = tx ?? db;
+  const client = tx ?? dbAdmin;
   // Idempotent guard — see seedDefaultPackingList.
   const existing = await client
     .select({ id: checklistCategories.id })

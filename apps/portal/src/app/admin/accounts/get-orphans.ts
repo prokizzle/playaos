@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { and, eq, sql } from "drizzle-orm";
@@ -21,7 +21,7 @@ export interface OrphanProfile {
  */
 export async function getOrphans(): Promise<OrphanProfile[]> {
   const { orgId } = await requireAdminContext();
-  return db
+  return dbAdmin
     .select({
       id: profiles.id,
       email: profiles.email,

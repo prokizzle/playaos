@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db, organizations } from "@playa-os/db";
+import { dbAdmin, organizations } from "@playa-os/db";
 import { BASE_DOMAIN } from "@playa-os/shared";
 import { Button, Card, PageHeader } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function OrgsPage() {
   const user = await requirePlatformUser();
 
-  const orgs = await db.query.organizations.findMany({
+  const orgs = await dbAdmin.query.organizations.findMany({
     where: eq(organizations.ownerSupabaseUserId, user.id),
   });
 

@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { feeTiers, givebutterIntegrations, givebutterTierMappings, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { profileHasExplicitAdminRole } from "@playa-os/portal-auth/roles";
@@ -13,7 +13,7 @@ import { and, eq } from "drizzle-orm";
 
 async function requireFinanceContext() {
   const ctx = await requireAdminContext();
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: eq(profiles.id, ctx.profileId),
     columns: { role: true, adminRoles: true, isDeveloper: true },
   });
@@ -49,12 +49,12 @@ export async function createTierMapping(formData: FormData): Promise<Result<void
       if (!feeTierId || !campaignId) throw new ValidationError("Fee tier and campaign ID are required");
 
       // Verify tier belongs to org
-      const tier = await db.query.feeTiers.findFirst({
+      const tier = await dbAdmin.query.feeTiers.findFirst({
         where: and(eq(feeTiers.id, feeTierId), eq(feeTiers.orgId, orgId)),
       });
       if (!tier) throw new NotFoundError("Fee tier");
 
-      await db
+      await dbAdmin
         .insert(givebutterTierMappings)
         .values({ orgId, feeTierId, campaignId })
         .onConflictDoUpdate({
@@ -72,7 +72,7 @@ export async function deleteTierMapping(feeTierId: string): Promise<Result<void>
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const deleted = await db
+      const deleted = await dbAdmin
         .delete(givebutterTierMappings)
         .where(and(eq(givebutterTierMappings.orgId, orgId), eq(givebutterTierMappings.feeTierId, feeTierId)))
         .returning({ id: givebutterTierMappings.id });
@@ -89,7 +89,7 @@ export async function triggerManualSync(): Promise<Result<void>> {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const integration = await db.query.givebutterIntegrations.findFirst({
+      const integration = await dbAdmin.query.givebutterIntegrations.findFirst({
         where: eq(givebutterIntegrations.orgId, orgId),
         columns: { apiKey: true },
       });

@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
@@ -77,7 +77,7 @@ export default async function MemberImportantDatesPage() {
   const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const dates = await db
+  const dates = await dbAdmin
     .select({
       id: importantDates.id,
       title: importantDates.title,

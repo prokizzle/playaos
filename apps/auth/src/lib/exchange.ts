@@ -1,4 +1,4 @@
-import { db, exchangeCodes } from "@playa-os/db";
+import { dbAdmin, exchangeCodes } from "@playa-os/db";
 import { and, eq } from "drizzle-orm";
 
 import { verifyPkceChallenge } from "./pkce";
@@ -26,7 +26,7 @@ export async function issueExchangeCode(params: {
 }): Promise<string> {
   const code = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
 
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     const [inserted] = await tx
       .insert(exchangeCodes)
       .values({
@@ -48,7 +48,7 @@ export async function redeemExchangeCode(params: {
   codeVerifier: string;
   clientId: string;
 }): Promise<RedeemResult> {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     const rows = await tx
       .select()
       .from(exchangeCodes)

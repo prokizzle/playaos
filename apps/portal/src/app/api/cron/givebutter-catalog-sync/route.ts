@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { GivebutterClient } from "@playa-os/portal-data/givebutter/client";
 
 /**
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   }
 
   // Fetch all orgs with Givebutter integrations
-  const integrations = await db.query.givebutterIntegrations.findMany({
+  const integrations = await dbAdmin.query.givebutterIntegrations.findMany({
     where: (t, { isNotNull }) => isNotNull(t.apiKey),
     columns: { orgId: true, apiKey: true },
   });

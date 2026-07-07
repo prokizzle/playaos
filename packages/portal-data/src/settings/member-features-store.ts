@@ -1,10 +1,10 @@
 /**
- * camp_settings read/write for the member-feature ACL. Server-only (db).
+ * camp_settings read/write for the member-feature ACL. Server-only (dbAdmin).
  * Mirrors the auth-sign-in settings pattern. Missing key = enabled (default-on),
  * so the ACL is a no-op until an admin turns a feature off.
  */
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campSettings } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray } from "drizzle-orm";
@@ -23,7 +23,7 @@ export async function getMemberFeatureAccess(orgId: string): Promise<MemberFeatu
   for (const key of MEMBER_FEATURE_KEYS) access[key] = true;
 
   try {
-    const rows = await db
+    const rows = await dbAdmin
       .select({ key: campSettings.key, value: campSettings.value })
       .from(campSettings)
       .where(and(eq(campSettings.orgId, orgId), inArray(campSettings.key, SETTING_KEYS)));
@@ -54,7 +54,7 @@ export async function setMemberFeatureAccess(orgId: string, partial: MemberFeatu
         .filter(([key]) => MEMBER_FEATURE_KEYS.includes(key))
         .map(([key, enabled]) => {
           const value = enabled ? "true" : "false";
-          return db
+          return dbAdmin
             .insert(campSettings)
             .values({ orgId, key: memberFeatureSettingKey(key), value })
             .onConflictDoUpdate({ target, set: { value } });

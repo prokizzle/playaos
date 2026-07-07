@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { sendAnnouncement } from "@playa-os/portal-data/announcements/send";
 import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
@@ -45,7 +45,7 @@ embedAdminAnnouncements.post("/send", async (c) => {
     return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
   }
 
-  const result = await sendAnnouncement(db, auth.orgId, {
+  const result = await sendAnnouncement(dbAdmin, auth.orgId, {
     subject: parsed.data.subject,
     body: parsed.data.body,
     filters: parsed.data.filters,

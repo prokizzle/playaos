@@ -7,7 +7,7 @@ import {
   verifyPlayaOSToken,
   verifySupabaseJwt,
 } from "@playa-os/auth";
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
 
@@ -63,7 +63,7 @@ export async function authenticateEmbedRequest(request: NextRequest): Promise<Em
     return { orgId: null, profileId: null, error: "Invalid or expired token", status: 401 };
   }
 
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     columns: { id: true },
     where: and(
       eq(profiles.id, orgContext.context.profileId),
@@ -199,7 +199,7 @@ export async function authenticateEmbedAdminRequest(request: NextRequest): Promi
   }
 
   const orgId = orgContext.context.orgId;
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     columns: { id: true, name: true },
     where: and(
       eq(profiles.id, orgContext.context.profileId),
@@ -284,7 +284,7 @@ export async function authenticateEmbedSubmissionRequest(request: NextRequest): 
   // Defense-in-depth: JWT signature + iss + aud already prove this token was issued
   // by us for this org, but verify the profile still exists in the org in case it
   // was deleted after the token was issued.
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     columns: { id: true },
     where: and(eq(profiles.id, verifyResult.claims.sub), eq(profiles.orgId, orgId)),
   });

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { adminTeamMembers, adminTeams, campYears, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Button } from "@playaos/ui-kit";
@@ -26,7 +26,7 @@ export default async function TeamsSettingsPage({ searchParams }: { searchParams
   const selectedYear = Number.isFinite(requestedYear) ? requestedYear : currentYear;
 
   // Fetch available years for the year selector
-  const campYearRows = await db.query.campYears.findMany({
+  const campYearRows = await dbAdmin.query.campYears.findMany({
     where: eq(campYears.orgId, orgId),
     columns: { year: true },
     orderBy: (cy, { desc }) => [desc(cy.year)],
@@ -38,7 +38,7 @@ export default async function TeamsSettingsPage({ searchParams }: { searchParams
   }
 
   // Fetch teams for the selected year
-  const teams = await db.query.adminTeams.findMany({
+  const teams = await dbAdmin.query.adminTeams.findMany({
     where: and(eq(adminTeams.year, selectedYear), eq(adminTeams.orgId, orgId)),
     orderBy: [asc(adminTeams.name)],
   });
@@ -47,7 +47,7 @@ export default async function TeamsSettingsPage({ searchParams }: { searchParams
   const teamIds = teams.map((t) => t.id);
   const teamMemberRows =
     teamIds.length > 0
-      ? await db.query.adminTeamMembers
+      ? await dbAdmin.query.adminTeamMembers
           .findMany({
             where: and(eq(adminTeamMembers.orgId, orgId)),
             columns: { id: true, teamId: true, userId: true, role: true },
@@ -56,7 +56,7 @@ export default async function TeamsSettingsPage({ searchParams }: { searchParams
       : [];
 
   // Fetch active member profiles for the member assignment search
-  const activeMembers = await db.query.profiles.findMany({
+  const activeMembers = await dbAdmin.query.profiles.findMany({
     where: and(eq(profiles.status, "active"), eq(profiles.orgId, orgId)),
     columns: { id: true, name: true, email: true },
     orderBy: [asc(profiles.name)],

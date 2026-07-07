@@ -26,7 +26,7 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: new Proxy(
+  dbAdmin: new Proxy(
     {},
     {
       get() {

@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { budgetTotals, inventoryShoppingList } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
@@ -16,10 +16,13 @@ export default async function SmartShoppingListPage() {
   const year = new Date().getFullYear();
 
   // Get shopping list items (scoped to this org)
-  const shoppingItems = await db.select().from(inventoryShoppingList).where(eq(inventoryShoppingList.orgId, orgId));
+  const shoppingItems = await dbAdmin
+    .select()
+    .from(inventoryShoppingList)
+    .where(eq(inventoryShoppingList.orgId, orgId));
 
   // Get budget totals (scoped to this org)
-  const budgetRows = await db
+  const budgetRows = await dbAdmin
     .select()
     .from(budgetTotals)
     .where(and(eq(budgetTotals.year, year), eq(budgetTotals.orgId, orgId)));

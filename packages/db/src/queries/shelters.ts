@@ -1,6 +1,6 @@
 import { and, eq, type SQL } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import {
   profiles,
   rvAmperageTotals,
@@ -28,7 +28,7 @@ type ShelterAssignmentFilters = {
  * Get a shelter by ID.
  */
 export async function getShelterById(id: string, orgId: string) {
-  return db.query.shelters.findFirst({
+  return dbAdmin.query.shelters.findFirst({
     where: and(eq(shelters.id, id), eq(shelters.orgId, orgId)),
     with: {
       profile_ownerUserId: {
@@ -48,7 +48,7 @@ export async function getShelterByOwnerId(ownerId: string, orgId: string, year?:
     conditions.push(eq(shelters.year, year));
   }
 
-  return db.query.shelters.findFirst({
+  return dbAdmin.query.shelters.findFirst({
     where: and(...conditions),
   });
 }
@@ -69,7 +69,7 @@ export async function listShelters(orgId: string, filters: ShelterFilters = {}) 
     conditions.push(eq(shelters.year, filters.year));
   }
 
-  return db.query.shelters.findMany({
+  return dbAdmin.query.shelters.findMany({
     where: and(...conditions),
     with: {
       profile_ownerUserId: {
@@ -83,7 +83,7 @@ export async function listShelters(orgId: string, filters: ShelterFilters = {}) 
  * Get shelter assignment for a user.
  */
 export async function getShelterAssignment(userId: string, orgId: string) {
-  return db.query.shelterAssignments.findFirst({
+  return dbAdmin.query.shelterAssignments.findFirst({
     where: and(eq(shelterAssignments.userId, userId), eq(shelterAssignments.orgId, orgId)),
     with: {
       shelter: {
@@ -106,7 +106,7 @@ export async function listShelterAssignments(orgId: string, filters: ShelterAssi
     conditions.push(eq(shelterAssignments.userId, filters.userId));
   }
 
-  return db.query.shelterAssignments.findMany({
+  return dbAdmin.query.shelterAssignments.findMany({
     where: and(...conditions),
     with: {
       profile: {
@@ -137,7 +137,7 @@ export async function createShelter(
     shelterDescription?: string | null;
   },
 ) {
-  const [row] = await db
+  const [row] = await dbAdmin
     .insert(shelters)
     .values({
       orgId,
@@ -199,12 +199,12 @@ export async function updateShelterById(
   // No fields to update → an empty `.set()` generates invalid SQL. Return the
   // existing row unchanged instead (route also rejects empty bodies at 400).
   if (Object.keys(updates).length === 0) {
-    return db.query.shelters.findFirst({
+    return dbAdmin.query.shelters.findFirst({
       where: and(eq(shelters.id, id), eq(shelters.orgId, orgId)),
     });
   }
 
-  const [row] = await db
+  const [row] = await dbAdmin
     .update(shelters)
     .set(updates)
     .where(and(eq(shelters.id, id), eq(shelters.orgId, orgId)))
@@ -222,7 +222,7 @@ export async function updateShelterById(
  * otherwise `{ assignment }` with the inserted row.
  */
 export async function assignMemberToShelter(orgId: string, shelterId: string, memberId: string) {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     const shelter = await tx.query.shelters.findFirst({
       where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
       columns: { id: true },
@@ -290,7 +290,7 @@ export async function updateMemberShelterStatus(
   shelterId: string,
   status: "pending" | "confirmed" | "invited" | "declined",
 ) {
-  const [row] = await db
+  const [row] = await dbAdmin
     .update(shelterAssignments)
     .set({ status })
     .where(
@@ -315,7 +315,7 @@ export async function getShelterOccupancy(orgId: string, shelterId?: string) {
     conditions.push(eq(shelterOccupancy.shelterId, shelterId));
   }
 
-  return db
+  return dbAdmin
     .select()
     .from(shelterOccupancy)
     .where(and(...conditions));
@@ -325,12 +325,12 @@ export async function getShelterOccupancy(orgId: string, shelterId?: string) {
  * Get RV amperage totals view data.
  */
 export async function getRvAmperageTotals(orgId: string) {
-  return db.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId));
+  return dbAdmin.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId));
 }
 
 /**
  * Get shelter type distribution view data.
  */
 export async function getShelterTypeDistribution(orgId: string) {
-  return db.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId));
+  return dbAdmin.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId));
 }

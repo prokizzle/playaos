@@ -34,7 +34,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 // db is touched only past the active-year gate; throw on any read so
 // gate-short-circuit tests catch accidental fall-through.
 vi.mock("@playa-os/db/client", () => ({
-  db: new Proxy(
+  dbAdmin: new Proxy(
     {},
     {
       get() {

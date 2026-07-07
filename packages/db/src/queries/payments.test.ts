@@ -40,7 +40,7 @@ vi.mock("../client", () => {
   };
   mockRls.mockImplementation((_token: unknown, fn: (tx: typeof dbMock) => unknown) => fn(dbMock));
   return {
-    db: dbMock,
+    dbAdmin: dbMock,
     dbRls: { rls: mockRls },
   };
 });

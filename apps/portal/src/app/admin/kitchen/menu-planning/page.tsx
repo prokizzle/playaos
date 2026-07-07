@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount, importantDates, kitchenDailyNotes, menuIngredients, menuItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -38,7 +38,7 @@ export default async function MenuPlanningPage() {
   const year = new Date().getFullYear();
 
   // Fetch all menu items
-  const menuItemRows = await db
+  const menuItemRows = await dbAdmin
     .select()
     .from(menuItems)
     .where(and(eq(menuItems.year, year), eq(menuItems.orgId, orgId), eq(menuItems.isActive, true)))
@@ -48,7 +48,7 @@ export default async function MenuPlanningPage() {
   const menuItemIds = menuItemRows.map((item) => item.id);
   const ingredientRows =
     menuItemIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select()
           .from(menuIngredients)
           .where(and(eq(menuIngredients.orgId, orgId), inArray(menuIngredients.menuItemId, menuItemIds)))
@@ -66,21 +66,21 @@ export default async function MenuPlanningPage() {
   }, {});
 
   // Fetch daily notes
-  const dailyNoteRows = await db
+  const dailyNoteRows = await dbAdmin
     .select()
     .from(kitchenDailyNotes)
     .where(and(eq(kitchenDailyNotes.year, year), eq(kitchenDailyNotes.orgId, orgId)))
     .orderBy(asc(kitchenDailyNotes.date));
 
   // Fetch event dates for reference
-  const eventDateRows = await db
+  const eventDateRows = await dbAdmin
     .select({ date: importantDates.date, title: importantDates.title })
     .from(importantDates)
     .where(and(eq(importantDates.year, year), eq(importantDates.category, "event"), eq(importantDates.orgId, orgId)))
     .orderBy(asc(importantDates.date));
 
   // Get headcounts for each day
-  const headcountRows = await db
+  const headcountRows = await dbAdmin
     .select({ dateValue: dailyHeadcount.dateValue, totalPresent: dailyHeadcount.totalPresent })
     .from(dailyHeadcount)
     .where(eq(dailyHeadcount.orgId, orgId));

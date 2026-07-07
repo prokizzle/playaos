@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { emailLogs, webhookLogs } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { AuditTimeline, Card } from "@playaos/ui-kit";
@@ -17,7 +17,7 @@ export default async function AuditPage() {
   const { orgId } = await requireAdminContext();
 
   // Fetch recent email logs
-  const emailLogsData = await db.query.emailLogs.findMany({
+  const emailLogsData = await dbAdmin.query.emailLogs.findMany({
     where: eq(emailLogs.orgId, orgId),
     orderBy: [desc(emailLogs.sentAt)],
     limit: 100,
@@ -29,7 +29,7 @@ export default async function AuditPage() {
   });
 
   // Fetch recent webhook logs
-  const webhookLogsData = await db
+  const webhookLogsData = await dbAdmin
     .select({
       id: webhookLogs.id,
       provider: webhookLogs.provider,

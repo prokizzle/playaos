@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { commitments, memberCommitments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -60,7 +60,7 @@ export async function saveMemberCommitments(
     // Batch the def lookup — one query for all submitted ids, scoped to the
     // org + current year + active. Anything missing from the result trips the
     // "unknown commitment" path below; we never write outside the active set.
-    const defRows = await db
+    const defRows = await dbAdmin
       .select({
         id: commitments.id,
         dataType: commitments.dataType,
@@ -106,7 +106,7 @@ export async function saveMemberCommitments(
       validated.push({ commitmentId, value });
     }
 
-    await db.transaction(async (tx) => {
+    await dbAdmin.transaction(async (tx) => {
       for (const { commitmentId, value } of validated) {
         await tx
           .insert(memberCommitments)
@@ -143,7 +143,7 @@ export async function getMemberCommitmentValues(
   userId: string,
   year: number,
 ): Promise<Record<string, CommitmentValue>> {
-  const rows = await db
+  const rows = await dbAdmin
     .select({
       commitmentId: memberCommitments.commitmentId,
       value: memberCommitments.value,

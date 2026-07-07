@@ -1,6 +1,6 @@
 import { and, asc, eq, ilike } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { communities, organizations } from "../schema/schema";
 
 export interface PublicCamp {
@@ -28,7 +28,7 @@ export async function listPublicCamps(opts: { communitySlug?: string; query?: st
     filters.push(eq(communities.slug, opts.communitySlug));
   }
 
-  const rows = await db
+  const rows = await dbAdmin
     .select({
       id: organizations.id,
       name: organizations.name,

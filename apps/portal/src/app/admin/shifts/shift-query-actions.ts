@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   organizations,
   profiles,
@@ -27,7 +27,7 @@ export async function getAvailableMembersForShift(shiftDate: string) {
   const { orgId } = await requireAdminContext();
   const shiftYear = Number(shiftDate.slice(0, 4));
 
-  const members = await db
+  const members = await dbAdmin
     .select({
       id: profiles.id,
       name: profiles.name,
@@ -75,7 +75,7 @@ export async function getAvailableSheltersForShift(shiftDate: string) {
   const { orgId } = await requireAdminContext();
   const year = Number(shiftDate.slice(0, 4));
 
-  const shelterRows = await db
+  const shelterRows = await dbAdmin
     .select({
       shelterId: shelters.id,
       shelterName: shelters.name,
@@ -159,7 +159,7 @@ export async function getUnassignedMembers() {
   }
   const year = activeYear.year;
 
-  const signupRows = await db
+  const signupRows = await dbAdmin
     .select({ userId: shiftSignups.userId })
     .from(shiftSignups)
     .innerJoin(shifts, eq(shifts.id, shiftSignups.shiftId))
@@ -167,7 +167,7 @@ export async function getUnassignedMembers() {
 
   const assignedUserIds = new Set(signupRows.map((s) => s.userId));
 
-  const members = await db
+  const members = await dbAdmin
     .select({
       id: profiles.id,
       name: profiles.name,
@@ -204,7 +204,7 @@ export async function getUnassignedMembers() {
 export async function getShelterMatesForShift(shiftId: string) {
   const { orgId } = await requireAdminContext();
 
-  const existingSignups = await db
+  const existingSignups = await dbAdmin
     .select({ userId: shiftSignups.userId })
     .from(shiftSignups)
     .where(
@@ -221,7 +221,7 @@ export async function getShelterMatesForShift(shiftId: string) {
 
   const signedUpUserIds = existingSignups.map((s) => s.userId);
 
-  const signedUpShelters = await db
+  const signedUpShelters = await dbAdmin
     .select({ shelterId: shelterAssignments.shelterId })
     .from(shelterAssignments)
     .where(and(eq(shelterAssignments.orgId, orgId), inArray(shelterAssignments.userId, signedUpUserIds)));
@@ -232,7 +232,7 @@ export async function getShelterMatesForShift(shiftId: string) {
 
   const shelterIds = [...new Set(signedUpShelters.map((s) => s.shelterId))];
 
-  const shelterMateRows = await db
+  const shelterMateRows = await dbAdmin
     .select({
       userId: shelterAssignments.userId,
       shelterId: shelterAssignments.shelterId,
@@ -291,14 +291,14 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
   }
   const year = activeYear.year;
 
-  const orgRow = await db
+  const orgRow = await dbAdmin
     .select({ minMemberShifts: organizations.minMemberShifts })
     .from(organizations)
     .where(eq(organizations.id, orgId))
     .limit(1);
   const minMemberShifts = orgRow[0]?.minMemberShifts ?? 0;
 
-  const members = await db
+  const members = await dbAdmin
     .select({
       id: profiles.id,
       name: profiles.name,
@@ -309,7 +309,7 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
   const memberIds = members.map((m) => m.id);
   if (memberIds.length === 0) return { roster: [] };
 
-  const shelterAssignmentRows = await db
+  const shelterAssignmentRows = await dbAdmin
     .select({
       userId: shelterAssignments.userId,
       shelterId: shelters.id,
@@ -325,7 +325,7 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
     shelterAssignmentRows.map((sa) => [sa.userId, { shelterId: sa.shelterId, shelterName: sa.shelterName }]),
   );
 
-  const signupRows = await db
+  const signupRows = await dbAdmin
     .select({
       userId: shiftSignups.userId,
       status: shiftSignups.status,

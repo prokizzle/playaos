@@ -3,7 +3,7 @@
  * Used by the cron job (read only, no auth) and admin settings page (update).
  */
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campSettings } from "@playa-os/db/schema";
 import { getDefaultOrgId } from "@playa-os/portal-auth/context";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -21,7 +21,7 @@ export async function getCronRemindersEnabled(): Promise<boolean> {
     // Scope to the org: camp_settings is now composite-PK'd on (org_id, key), so the same
     // key exists per-org. Fails closed (returns false) if no default org is resolvable.
     const orgId = await getDefaultOrgId();
-    const row = await db.query.campSettings.findFirst({
+    const row = await dbAdmin.query.campSettings.findFirst({
       where: and(eq(campSettings.orgId, orgId), eq(campSettings.key, KEY)),
       columns: { value: true },
     });
@@ -41,7 +41,7 @@ export async function setCronRemindersEnabled(enabled: boolean): Promise<{ error
   try {
     const orgId = await getDefaultOrgId();
     const value = enabled ? "true" : "false";
-    await db
+    await dbAdmin
       .insert(campSettings)
       .values({ orgId, key: KEY, value })
       .onConflictDoUpdate({

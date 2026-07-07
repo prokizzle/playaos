@@ -12,7 +12,7 @@ vi.mock("@/lib/platform-auth", () => ({ requirePlatformUser, requireOrgAccess })
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 vi.mock("@playa-os/db", () => ({
-  db: {
+  dbAdmin: {
     query: {
       outboundWebhookEndpoints: { findMany: (...a: unknown[]) => epFindMany(...a) },
       outboundWebhookDeliveries: { findMany: vi.fn(() => Promise.resolve([])) },

@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { assertValidCampYearTransition, type CampYearStatus } from "@playa-os/portal-data/contracts/camp-year-status";
@@ -15,7 +15,7 @@ const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "schol
 
 async function requireFinanceAdminContext() {
   const ctx = await requireAdminContext();
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, ctx.profileId), eq(profiles.orgId, ctx.orgId)),
     columns: { role: true, adminRoles: true, isDeveloper: true },
   });
@@ -41,7 +41,7 @@ export async function startCampYear(year: number): Promise<Result<void>> {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const existing = await db.query.campYears.findFirst({
+      const existing = await dbAdmin.query.campYears.findFirst({
         where: eq(campYears.orgId, orgId),
         columns: { year: true },
       });
@@ -49,7 +49,7 @@ export async function startCampYear(year: number): Promise<Result<void>> {
         throw new ConflictError("This org already has camp years. Use the year lifecycle to manage them.");
       }
 
-      await db.insert(campYears).values({
+      await dbAdmin.insert(campYears).values({
         year,
         status: "active",
         startedAt: new Date().toISOString(),
@@ -78,14 +78,14 @@ export async function activateYear(year: number): Promise<Result<void>> {
         throw new ConflictError(`Year ${currentActive.year} is already active. Finalize it first.`);
       }
 
-      const row = await db.query.campYears.findFirst({
+      const row = await dbAdmin.query.campYears.findFirst({
         where: and(eq(campYears.year, year), eq(campYears.orgId, orgId)),
       });
       if (!row) throw new NotFoundError(`Camp year ${year}`);
 
       assertValidCampYearTransition(row.status as CampYearStatus, "active");
 
-      const updated = await db
+      const updated = await dbAdmin
         .update(campYears)
         .set({ status: "active", startedAt: new Date().toISOString() })
         .where(and(eq(campYears.year, year), eq(campYears.orgId, orgId), eq(campYears.status, "planning")))
@@ -111,7 +111,7 @@ export async function closeYear(year: number): Promise<Result<void>> {
     async () => {
       const { orgId } = await requireFinanceAdminContext();
 
-      const row = await db.query.campYears.findFirst({
+      const row = await dbAdmin.query.campYears.findFirst({
         where: and(eq(campYears.year, year), eq(campYears.orgId, orgId)),
       });
       if (!row) throw new NotFoundError(`Camp year ${year}`);
@@ -120,7 +120,7 @@ export async function closeYear(year: number): Promise<Result<void>> {
         throw new ConflictError(`Camp year ${year} is ${row.status}, not active. Only active years can be closed.`);
       }
 
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         const updated = await tx
           .update(campYears)
           .set({ status: "finalized", finalizedAt: new Date().toISOString() })

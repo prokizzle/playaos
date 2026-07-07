@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { discountsApplied, feeAssignments } from "@playa-os/db/schema";
 import { getDefaultOrgId } from "@playa-os/portal-auth/context";
 import { sql } from "drizzle-orm";
@@ -13,7 +13,7 @@ export async function updateUserFees(
   const year = new Date().getFullYear();
   const orgId = options?.orgId ?? (await getDefaultOrgId());
 
-  await db.transaction(async (tx) => {
+  await dbAdmin.transaction(async (tx) => {
     await tx
       .insert(feeAssignments)
       .values({

@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { sql } from "drizzle-orm";
 
 import { getActiveYear } from "../queries/active-year";
@@ -64,7 +64,7 @@ export async function fetchAllMemberReadiness(orgId: string): Promise<MemberRead
     has_google_token: boolean;
   };
 
-  const rows = await db.execute<Row>(sql`
+  const rows = await dbAdmin.execute<Row>(sql`
     SELECT
       p.id,
       p.name,

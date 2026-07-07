@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { notificationLog } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
@@ -65,7 +65,7 @@ export async function broadcastNotification(options: BroadcastOptions): Promise<
   try {
     if (!options.orgId) return;
 
-    await db.insert(notificationLog).values({
+    await dbAdmin.insert(notificationLog).values({
       userIds: [],
       title: options.title,
       body: options.body,

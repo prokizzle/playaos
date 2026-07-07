@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   addOns,
   commitments,
@@ -43,7 +43,7 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
 
     getOrgContent(orgId, DUES_SECTIONS_CONTENT_KEY),
 
-    db
+    dbAdmin
       .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
       .from(memberDuesStatus)
       .where(
@@ -52,12 +52,12 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
       .limit(1)
       .then((rows) => rows[0]),
 
-    db.query.profiles.findFirst({
+    dbAdmin.query.profiles.findFirst({
       where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
       columns: { id: true, selectedDuesTier: true },
     }),
 
-    db.query.shelters.findFirst({
+    dbAdmin.query.shelters.findFirst({
       where: and(
         eq(shelters.ownerUserId, userId),
         inArray(shelters.shelterType, RV_SHELTER_TYPES),
@@ -67,7 +67,7 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
       columns: { id: true },
     }),
 
-    db.query.scholarships.findFirst({
+    dbAdmin.query.scholarships.findFirst({
       where: and(
         eq(scholarships.userId, userId),
         eq(scholarships.year, year),
@@ -77,7 +77,7 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
       columns: { id: true, promoCode: true, discountAmount: true, status: true },
     }),
 
-    db
+    dbAdmin
       .select({
         id: givebutterWidgets.id,
         category: givebutterWidgets.category,
@@ -92,12 +92,12 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
         and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.isActive, true), eq(givebutterWidgets.orgId, orgId)),
       ),
 
-    db.query.memberCampYears.findFirst({
+    dbAdmin.query.memberCampYears.findFirst({
       where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
       columns: { transportMode: true },
     }),
 
-    db
+    dbAdmin
       .select({
         id: commitments.id,
         name: commitments.name,
@@ -112,7 +112,7 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
 
     getMemberCommitmentValues(orgId, userId, year),
 
-    db
+    dbAdmin
       .select({ id: memberAddOns.addOnId })
       .from(memberAddOns)
       .where(
@@ -125,7 +125,7 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
       ),
 
     // Parallel raw query for eligibility rules — getDuesTiers doesn't return them.
-    db
+    dbAdmin
       .select({
         id: feeTiers.id,
         name: feeTiers.name,
@@ -134,12 +134,12 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
       .from(feeTiers)
       .where(and(eq(feeTiers.year, year), eq(feeTiers.isActive, true), eq(feeTiers.orgId, orgId))),
 
-    db
+    dbAdmin
       .select({ id: addOns.id, displayName: addOns.displayName })
       .from(addOns)
       .where(and(eq(addOns.orgId, orgId), eq(addOns.year, year), eq(addOns.isActive, true))),
 
-    db.query.organizations.findFirst({
+    dbAdmin.query.organizations.findFirst({
       where: eq(organizations.id, orgId),
       columns: { contactEmail: true },
     }),

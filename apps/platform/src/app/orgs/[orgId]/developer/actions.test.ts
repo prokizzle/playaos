@@ -20,7 +20,7 @@ vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
     ...actual,
-    db: { query: { oauthClients: { findMany: (...args: unknown[]) => mockFindManyOauthClients(...args) } } },
+    dbAdmin: { query: { oauthClients: { findMany: (...args: unknown[]) => mockFindManyOauthClients(...args) } } },
     createApiKey: (...args: unknown[]) => mockCreateApiKey(...args),
     revokeApiKey: (...args: unknown[]) => mockRevokeApiKey(...args),
     listApiKeys: (...args: unknown[]) => mockListApiKeys(...args),

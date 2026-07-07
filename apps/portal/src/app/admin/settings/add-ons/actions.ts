@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { addOns, memberAddOns } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -90,7 +90,7 @@ export async function createAddOn(formData: FormData) {
         throw new ValidationError("Display name is required.");
       }
 
-      await db.insert(addOns).values({
+      await dbAdmin.insert(addOns).values({
         name,
         displayName,
         description,
@@ -125,7 +125,7 @@ export async function updateAddOn(id: string, formData: FormData) {
         throw new ValidationError("Display name is required.");
       }
 
-      const rows = await db
+      const rows = await dbAdmin
         .update(addOns)
         .set({ displayName, description, amount, purchaseMethod, externalRef, countsForTierEligibility })
         .where(and(eq(addOns.id, id), eq(addOns.orgId, orgId)))
@@ -147,7 +147,7 @@ export async function setAddOnActive(id: string, isActive: boolean) {
     async () => {
       const { orgId } = await requireFinanceContext();
 
-      const rows = await db
+      const rows = await dbAdmin
         .update(addOns)
         .set({ isActive })
         .where(and(eq(addOns.id, id), eq(addOns.orgId, orgId)))
@@ -172,7 +172,7 @@ export async function deleteAddOn(id: string) {
       // Refuse delete when any member_add_ons row (scoped to this org)
       // references the add-on — preserves historical integrity. Admins
       // should deactivate instead (setAddOnActive(id, false)).
-      const refs = await db
+      const refs = await dbAdmin
         .select({ id: memberAddOns.id })
         .from(memberAddOns)
         .where(and(eq(memberAddOns.addOnId, id), eq(memberAddOns.orgId, orgId)))
@@ -182,7 +182,7 @@ export async function deleteAddOn(id: string) {
         throw new ValidationError("This add-on has member purchases — deactivate it instead of deleting.");
       }
 
-      const rows = await db
+      const rows = await dbAdmin
         .delete(addOns)
         .where(and(eq(addOns.id, id), eq(addOns.orgId, orgId)))
         .returning({ id: addOns.id });

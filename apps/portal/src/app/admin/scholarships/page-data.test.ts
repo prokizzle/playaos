@@ -9,7 +9,7 @@ const { mockSelect, mockTryUsers } = vi.hoisted(() => ({
   mockTryUsers: vi.fn(),
 }));
 
-vi.mock("@playa-os/db/client", () => ({ db: { select: mockSelect } }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: mockSelect } }));
 vi.mock("@playa-os/db/schema", () => ({ duesPayments: {}, profiles: {}, scholarships: {} }));
 vi.mock("@playa-os/portal-data/payments/succeeded-payments", () => ({ tryUsersWithSucceededPayment: mockTryUsers }));
 vi.mock("drizzle-orm", () => ({
@@ -24,7 +24,7 @@ vi.mock("drizzle-orm/pg-core", () => ({ alias: vi.fn(() => ({})) }));
 
 import { loadAdminScholarshipsData } from "./page-data";
 
-// Each db.select() returns a chainable builder that resolves to the next queued result.
+// Each dbAdmin.select() returns a chainable builder that resolves to the next queued result.
 function queueSelects(results: Row[][]) {
   let idx = 0;
   mockSelect.mockImplementation(() => {

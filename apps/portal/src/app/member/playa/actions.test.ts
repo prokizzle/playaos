@@ -15,7 +15,7 @@ const { mockFindMany } = vi.hoisted(() => {
 });
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       playaResources: {
         findMany: (...args: unknown[]) => mockFindMany(...args),

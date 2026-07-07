@@ -56,7 +56,7 @@ vi.mock("@playa-os/db/client", () => {
     }),
   };
   return {
-    db: {
+    dbAdmin: {
       select: () => ({
         from: () => ({
           where: (whereArg: unknown) => {

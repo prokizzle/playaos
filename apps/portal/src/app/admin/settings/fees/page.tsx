@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { addOns, commitments, feeTiers } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -31,12 +31,12 @@ export default async function AdminFeesPage() {
   // of falling back to a raw UUID. The rule builder filters the "Add rule"
   // picker to active-only on the client side.
   const [feeTierRows, commitmentRows, addOnRows] = await Promise.all([
-    db
+    dbAdmin
       .select()
       .from(feeTiers)
       .where(and(eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)))
       .orderBy(asc(feeTiers.amount)),
-    db
+    dbAdmin
       .select({
         id: commitments.id,
         name: commitments.name,
@@ -47,7 +47,7 @@ export default async function AdminFeesPage() {
       .from(commitments)
       .where(and(eq(commitments.orgId, orgId), eq(commitments.year, year)))
       .orderBy(asc(commitments.displayName)),
-    db
+    dbAdmin
       .select({
         id: addOns.id,
         name: addOns.name,

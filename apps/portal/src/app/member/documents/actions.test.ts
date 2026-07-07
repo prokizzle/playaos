@@ -77,7 +77,7 @@ const mockUpdateSet = vi.fn();
 const mockUpdateWhere = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       documentSignatures: {
         findFirst: (...args: unknown[]) => mockSignaturesFindFirst(...args),

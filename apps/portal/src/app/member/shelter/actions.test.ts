@@ -109,7 +109,7 @@ function makeSelectChain(result: unknown): any {
 }
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       shelters: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
@@ -251,8 +251,8 @@ describe("joinShelter", () => {
   });
 
   it("joins shelter successfully when capacity available", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([{ count: 2 }]),
       })),
@@ -270,8 +270,8 @@ describe("joinShelter", () => {
   });
 
   it("returns error when shelter is at capacity", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([{ count: 2 }]),
       })),
@@ -299,8 +299,8 @@ describe("joinShelter", () => {
   });
 
   it("returns error when already assigned to shelter", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([{ count: 1 }]),
       })),
@@ -370,8 +370,8 @@ describe("inviteToShelter", () => {
   });
 
   it("invites user successfully when caller is owner", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([{ count: 1 }]),
       })),
@@ -403,8 +403,8 @@ describe("inviteToShelter", () => {
   });
 
   it("returns error when shelter is at capacity", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([{ count: 2 }]),
       })),
@@ -425,8 +425,8 @@ describe("inviteToShelter", () => {
   });
 
   it("returns error when invitee already has an invitation", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([{ count: 1 }]),
       })),
@@ -810,8 +810,8 @@ describe("joinShelter — additional branches", () => {
   });
 
   it("defaults currentOccupants to 0 when countResult is null/empty", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([null]),
       })),
@@ -825,8 +825,8 @@ describe("joinShelter — additional branches", () => {
   });
 
   it("defaults maxOccupants to 1 when shelter.maxOccupants is null", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([{ count: 1 }]),
       })),
@@ -844,8 +844,8 @@ describe("joinShelter — additional branches", () => {
   });
 
   it("defaults maxOccupants to 1 when shelter.maxOccupants is null and count is 0 — allows join", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([{ count: 0 }]),
       })),
@@ -877,8 +877,8 @@ describe("inviteToShelter — additional branches", () => {
   });
 
   it("returns error when invitee already assigned (confirmed status)", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([{ count: 1 }]),
       })),
@@ -897,8 +897,8 @@ describe("inviteToShelter — additional branches", () => {
   });
 
   it("defaults maxOccupants to 1 when shelter.maxOccupants is null (at capacity)", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([{ count: 1 }]),
       })),
@@ -919,8 +919,8 @@ describe("inviteToShelter — additional branches", () => {
   });
 
   it("defaults countResult to 0 when null and allows invite", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValueOnce({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValueOnce({
       from: vi.fn(() => ({
         where: vi.fn().mockResolvedValue([null]),
       })),

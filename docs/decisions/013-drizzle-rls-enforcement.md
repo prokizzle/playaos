@@ -26,7 +26,7 @@ Provision a restricted Postgres role `rls_client` (granted `anon` + `authenticat
 - `dbAdmin` — service-role connection. Bypasses RLS. Used for webhooks, cron, migrations, system jobs.
 - `dbRls` — restricted-role connection. RLS-enforced. Used for authenticated requests via the `.rls()` helper.
 
-For source-compatibility, the existing `db` export remains and continues to point at the admin client during the rollout (gated by call-site migration — see Rollout).
+For source-compatibility, the existing `db` export remained during rollout (PLA-326–475) and was removed in PLA-476.
 
 ### 2. `.rls(token, fn)` transaction wrapper
 
@@ -119,7 +119,7 @@ Anything that legitimately bypasses RLS — webhooks (`/api/webhooks/*`), cron h
   - Sub-PR 3 ([#249](https://github.com/feeling-mindful/playa-os/pull/249), shipped) — `listDuesPaymentsRls` helper with eager-loaded `payment` relation.
   - Sub-PR 4 (this work, in flight): **SELECT-only policy sweep** across ~80 remaining tenant tables (`org_id uuid NOT NULL`, no existing policy). Pattern: `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` + `CREATE POLICY ... FOR SELECT TO authenticated USING (org_id = public.current_org_id())`. **No write policies** — writes from `authenticated` are denied; production writes continue via `dbAdmin` (service_role). Excludes nullable-`org_id` tables (`org_integrations`, `waiver_templates`) and the intentional-deny-all `rate_limits` table, all of which need bespoke handling.
   - **Residual scope** (not yet started): migrate authenticated call sites in server actions / pages / MCP tools to use `dbRls`. The DB side is now ready.
-- **[PLA-476](https://linear.app/feelingmindful/issue/PLA-476)**: remove legacy `db` export; remove non-prod warning shim.
+- **[PLA-476](https://linear.app/feelingmindful/issue/PLA-476)**: remove legacy `db` export (shipped) — `dbAdmin` is the sole privileged client; `grep "dbAdmin"` audits bypass paths.
 - **[PLA-477](https://linear.app/feelingmindful/issue/PLA-477)** (separate cleanup, **shipped**): reissue the older RLS policies to call the new `public.current_org_id()` helper instead of inlining the literal. Also introduces a sibling helper, **`public.current_clerk_user_id()`**, wrapping `(auth.jwt() ->> 'sub'::text)` — duplicated even more widely than the org_id literal across the same policies. Originally drafted as `auth.current_org_id()`; moved to `public` because Supabase no longer grants `CREATE` on the `auth` schema to the project owner. PR scope narrowed mid-flight: `dismissed_duplicates` and `account_merge_logs` were originally in scope but their existing policies reference an `org_id` column that does not exist on the live prod schema (pre-existing schema drift filed as [PLA-478](https://linear.app/feelingmindful/issue/PLA-478)); the 7 working policies on `api_keys`, `app_config`, and `page_blocks` shipped via `supabase/migrations/20260514032445_back_port_rls_policies_to_helpers.sql`.
 
 ## Files

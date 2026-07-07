@@ -1,6 +1,6 @@
 import { and, asc, eq, ilike, or, type SQL } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { profiles } from "../schema/schema";
 
 type ContactFilters = {
@@ -53,7 +53,7 @@ export async function listContacts(
     conditions.push(or(ilike(profiles.name, term), ilike(profiles.email, term)) as SQL);
   }
 
-  return db
+  return dbAdmin
     .select({
       id: profiles.id,
       name: profiles.name,

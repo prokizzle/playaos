@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   applications,
   duesSummary,
@@ -47,12 +47,12 @@ export async function DashboardStats() {
       strikeCrewRow,
       importantDateRows,
     ] = await Promise.all([
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(profiles)
         .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), eq(profiles.role, "member")))
         .then((rows) => rows[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(profiles)
         .where(
@@ -63,16 +63,16 @@ export async function DashboardStats() {
           ),
         )
         .then((rows) => rows[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(applications)
         .where(and(eq(applications.orgId, orgId), eq(applications.status, "pending"), eq(applications.year, year)))
         .then((rows) => rows[0]),
-      db
+      dbAdmin
         .select({ totalCollected: duesSummary.totalCollected })
         .from(duesSummary)
         .where(and(eq(duesSummary.year, year), eq(duesSummary.orgId, orgId))),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(memberDuesStatus)
         .where(
@@ -83,17 +83,17 @@ export async function DashboardStats() {
           ),
         )
         .then((rows) => rows[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(shifts)
         .where(and(eq(shifts.orgId, orgId), eq(shifts.year, year), gte(shifts.shiftDate, today)))
         .then((rows) => rows[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(shelters)
         .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)))
         .then((rows) => rows[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(shelterAssignments)
         .innerJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
@@ -101,7 +101,7 @@ export async function DashboardStats() {
           and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.status, "confirmed"), eq(shelters.year, year)),
         )
         .then((rows) => rows[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(profiles)
         .where(
@@ -112,21 +112,21 @@ export async function DashboardStats() {
           ),
         )
         .then((rows) => rows[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(memberCampYears)
         .where(
           and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year), eq(memberCampYears.isBuildWeek, true)),
         )
         .then((rows) => rows[0]),
-      db
+      dbAdmin
         .select({ count: sql<number>`count(*)` })
         .from(memberCampYears)
         .where(
           and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year), eq(memberCampYears.isStrike, true)),
         )
         .then((rows) => rows[0]),
-      db
+      dbAdmin
         .select({ title: importantDates.title, date: importantDates.date, endDate: importantDates.endDate })
         .from(importantDates)
         .where(

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { discountCodes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -17,7 +17,7 @@ export default async function AdminDiscountsPage() {
   const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const codes = await db
+  const codes = await dbAdmin
     .select()
     .from(discountCodes)
     .where(and(eq(discountCodes.year, year), eq(discountCodes.orgId, orgId)))

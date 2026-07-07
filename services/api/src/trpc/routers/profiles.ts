@@ -265,7 +265,7 @@ export const profilesRouter = router({
       const where = and(...conditions);
 
       const [data, totalResult] = await Promise.all([
-        ctx.db
+        ctx.dbAdmin
           .select({
             id: profiles.id,
             name: profiles.name,
@@ -282,7 +282,7 @@ export const profilesRouter = router({
           .orderBy(desc(profiles.createdAt))
           .limit(pageSize)
           .offset(offset),
-        ctx.db.select({ count: count() }).from(profiles).where(where),
+        ctx.dbAdmin.select({ count: count() }).from(profiles).where(where),
       ]);
 
       return { data: data ?? [], total: totalResult[0]?.count ?? 0 };
@@ -290,7 +290,7 @@ export const profilesRouter = router({
 
   /** Port from admin/members/actions.ts — getProfileById */
   getById: adminProcedure.input(z.object({ profileId: z.string() })).query(async ({ input, ctx }) => {
-    const [profile] = await ctx.db
+    const [profile] = await ctx.dbAdmin
       .select()
       .from(profiles)
       .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
@@ -337,13 +337,13 @@ export const profilesRouter = router({
         });
         return;
       }
-      const [profile] = await ctx.db
+      const [profile] = await ctx.dbAdmin
         .select({ id: profiles.id })
         .from(profiles)
         .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
         .limit(1);
       if (!profile) throw new NotFoundError("Profile", input.profileId);
-      await ctx.db
+      await ctx.dbAdmin
         .update(profiles)
         .set({ role: input.role })
         .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)));
@@ -391,14 +391,14 @@ export const profilesRouter = router({
         return;
       }
 
-      const [profile] = await ctx.db
+      const [profile] = await ctx.dbAdmin
         .select({ status: profiles.status })
         .from(profiles)
         .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
         .limit(1);
       if (!profile) throw new NotFoundError("Profile", input.profileId);
       assertValidProfileTransition(profile.status as ProfileStatus, targetStatus);
-      await ctx.db
+      await ctx.dbAdmin
         .update(profiles)
         .set({ status: targetStatus })
         .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)));
@@ -418,7 +418,7 @@ export const profilesRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const result = await updateMemberForOrg({
-        db: ctx.db,
+        db: ctx.dbAdmin,
         orgId: ctx.orgId,
         actorProfileId: ctx.profileId ?? "",
         profileId: input.profileId,
@@ -433,7 +433,7 @@ export const profilesRouter = router({
   updateAdminRoles: adminProcedure
     .input(z.object({ profileId: z.string(), adminRoles: z.array(z.string()) }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(profiles)
         .set({ adminRoles: input.adminRoles })
         .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)));
@@ -502,7 +502,7 @@ export const profilesRouter = router({
       const { profileId, data } = input;
 
       // Fetch current profile for diff computation
-      const [before] = await ctx.db
+      const [before] = await ctx.dbAdmin
         .select()
         .from(profiles)
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, ctx.orgId)))
@@ -560,12 +560,12 @@ export const profilesRouter = router({
         cookOrCleanPreference: data.cook_or_clean_preference || null,
       };
 
-      await ctx.db
+      await ctx.dbAdmin
         .update(profiles)
         .set(updates)
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, ctx.orgId)));
 
-      await upsertCampYear(ctx.db, profileId, currentYear, ctx.orgId, campYearFields);
+      await upsertCampYear(ctx.dbAdmin, profileId, currentYear, ctx.orgId, campYearFields);
 
       // Compute diff and insert audit log
       if (before) {
@@ -621,7 +621,7 @@ export const profilesRouter = router({
         }
 
         if (Object.keys(changes).length > 0 && ctx.profileId) {
-          await ctx.db.insert(profileEditLogs).values({
+          await ctx.dbAdmin.insert(profileEditLogs).values({
             profileId,
             editorUserId: ctx.profileId,
             changes: changes as Record<string, Json>,
@@ -633,7 +633,7 @@ export const profilesRouter = router({
 
   /** Port from admin/members/actions.ts — getProfileEditHistory */
   getEditHistory: adminProcedure.input(z.object({ profileId: z.string() })).query(async ({ input, ctx }) => {
-    const data = await ctx.db
+    const data = await ctx.dbAdmin
       .select({
         id: profileEditLogs.id,
         editorUserId: profileEditLogs.editorUserId,
@@ -649,7 +649,7 @@ export const profilesRouter = router({
 
     // Resolve editor names
     const editorIds = [...new Set(data.map((d) => d.editorUserId))];
-    const editors = await ctx.db
+    const editors = await ctx.dbAdmin
       .select({ id: profiles.id, name: profiles.name })
       .from(profiles)
       .where(and(inArray(profiles.id, editorIds), eq(profiles.orgId, ctx.orgId)));
@@ -669,7 +669,7 @@ export const profilesRouter = router({
     const { profileId } = input;
 
     // Verify profile exists in this org
-    const [profile] = await ctx.db
+    const [profile] = await ctx.dbAdmin
       .select({ id: profiles.id })
       .from(profiles)
       .where(and(eq(profiles.id, profileId), eq(profiles.orgId, ctx.orgId)))
@@ -680,12 +680,16 @@ export const profilesRouter = router({
     }
 
     // Delete related records first (cascades should handle most, but being explicit)
-    await ctx.db.delete(applications).where(and(eq(applications.userId, profileId), eq(applications.orgId, ctx.orgId)));
-    await ctx.db.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, ctx.orgId)));
+    await ctx.dbAdmin
+      .delete(applications)
+      .where(and(eq(applications.userId, profileId), eq(applications.orgId, ctx.orgId)));
+    await ctx.dbAdmin
+      .delete(shiftSignups)
+      .where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, ctx.orgId)));
 
     // Delete the profile record
     // Auth user deletion is handled by the auth service, not here.
-    await ctx.db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, ctx.orgId)));
+    await ctx.dbAdmin.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, ctx.orgId)));
   }),
 
   // ── Member self-service (src/app/(app)/(portal)/member/profile/actions.ts) ──
@@ -700,7 +704,7 @@ export const profilesRouter = router({
     const currentYear = new Date().getFullYear();
 
     // Write profile-only fields
-    await ctx.db
+    await ctx.dbAdmin
       .update(profiles)
       .set({
         firstName: input.first_name,
@@ -727,7 +731,7 @@ export const profilesRouter = router({
       .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
 
     // Write year-scoped fields
-    await upsertCampYear(ctx.db, userId, currentYear, ctx.orgId, {
+    await upsertCampYear(ctx.dbAdmin, userId, currentYear, ctx.orgId, {
       arrivalDate: input.arrival_date || null,
       arrivalTime: input.arrival_time || null,
       departureDate: input.departure_date || null,
@@ -770,12 +774,12 @@ export const profilesRouter = router({
     const currentYear = new Date().getFullYear();
 
     const [[profile], [campYear], yearsAttendedRows] = await Promise.all([
-      ctx.db
+      ctx.dbAdmin
         .select()
         .from(profiles)
         .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)))
         .limit(1),
-      ctx.db
+      ctx.dbAdmin
         .select()
         .from(memberCampYears)
         .where(
@@ -786,7 +790,7 @@ export const profilesRouter = router({
           ),
         )
         .limit(1),
-      ctx.db
+      ctx.dbAdmin
         .select({ year: memberCampYears.year })
         .from(memberCampYears)
         .where(and(eq(memberCampYears.userId, userId), eq(memberCampYears.orgId, ctx.orgId)))
@@ -817,7 +821,7 @@ export const profilesRouter = router({
       whereConditions.push(ne(profiles.id, userId));
     }
 
-    const searchResults = await ctx.db
+    const searchResults = await ctx.dbAdmin
       .select({ id: profiles.id, name: profiles.name })
       .from(profiles)
       .where(and(...whereConditions))
@@ -837,7 +841,7 @@ export const profilesRouter = router({
   getReferrer: protectedProcedure.input(z.object({ referrerUserId: z.string() })).query(async ({ input, ctx }) => {
     if (!input.referrerUserId) return null;
 
-    const [profile] = await ctx.db
+    const [profile] = await ctx.dbAdmin
       .select({ id: profiles.id, name: profiles.name })
       .from(profiles)
       .where(and(eq(profiles.id, input.referrerUserId), eq(profiles.orgId, ctx.orgId)))
@@ -919,7 +923,7 @@ export const profilesRouter = router({
         updateData.marketingOptOutAt = new Date().toISOString();
       }
 
-      await ctx.db
+      await ctx.dbAdmin
         .update(profiles)
         .set(updateData)
         .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
@@ -942,7 +946,7 @@ export const profilesRouter = router({
       }
 
       // Verify user is an admin
-      const [profile] = await ctx.db
+      const [profile] = await ctx.dbAdmin
         .select({ role: profiles.role })
         .from(profiles)
         .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)))
@@ -952,7 +956,7 @@ export const profilesRouter = router({
         throw new ForbiddenError("Not authorized");
       }
 
-      await ctx.db
+      await ctx.dbAdmin
         .update(profiles)
         .set({ adminNotificationPrefs: input })
         .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { checkPlanLimit, statusCountsAgainstMemberCap } from "@playa-os/portal-data/gates/plan-limits";
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     // If filtering by attending, get user IDs from member_camp_years first
     let attendingUserIds: string[] | null = null;
     if (attending === "true" || attending === "false") {
-      const campYears = await db.query.memberCampYears.findMany({
+      const campYears = await dbAdmin.query.memberCampYears.findMany({
         columns: { userId: true },
         where: and(
           eq(memberCampYears.year, currentYear),
@@ -120,7 +120,7 @@ export async function GET(request: NextRequest) {
     const orderFn = sortOrder === "asc" ? asc : desc;
 
     const [members, countResult] = await Promise.all([
-      db.query.profiles.findMany({
+      dbAdmin.query.profiles.findMany({
         columns: {
           id: true,
           name: true,
@@ -139,7 +139,7 @@ export async function GET(request: NextRequest) {
         limit,
         offset,
       }),
-      db.select({ count: sql<number>`count(*)` }).from(profiles).where(whereClause),
+      dbAdmin.select({ count: sql<number>`count(*)` }).from(profiles).where(whereClause),
     ]);
 
     const total = Number(countResult[0]?.count ?? 0);
@@ -150,7 +150,7 @@ export async function GET(request: NextRequest) {
     const [campYearRows, shelterRows] =
       memberIds.length > 0
         ? await Promise.all([
-            db.query.memberCampYears.findMany({
+            dbAdmin.query.memberCampYears.findMany({
               columns: { userId: true, attendanceResponse: true, shelterWizardDone: true },
               where: and(
                 eq(memberCampYears.year, currentYear),
@@ -158,7 +158,7 @@ export async function GET(request: NextRequest) {
                 inArray(memberCampYears.userId, memberIds),
               ),
             }),
-            db
+            dbAdmin
               .select({ userId: shelterAssignments.userId, status: shelterAssignments.status })
               .from(shelterAssignments)
               .innerJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
@@ -256,7 +256,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check for existing profile with this email
-    const existing = await db.query.profiles.findFirst({
+    const existing = await dbAdmin.query.profiles.findFirst({
       columns: { id: true },
       where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
     });
@@ -287,7 +287,7 @@ export async function POST(request: NextRequest) {
     const referralCode = Math.random().toString(36).substring(2, 10).toUpperCase();
     const newId = crypto.randomUUID();
 
-    const [newProfile] = await db
+    const [newProfile] = await dbAdmin
       .insert(profiles)
       .values({
         id: newId,

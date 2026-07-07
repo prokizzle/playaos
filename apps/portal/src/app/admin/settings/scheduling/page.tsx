@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   adminGoogleTokens,
   availabilityOverrides as availabilityOverridesTable,
@@ -39,14 +39,14 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
   }
 
   // Get interviewer record if exists
-  const interviewer = await db.query.interviewers.findFirst({
+  const interviewer = await dbAdmin.query.interviewers.findFirst({
     where: and(eq(interviewers.userId, userId), eq(interviewers.orgId, orgId)),
   });
 
   // All remaining queries are independent — run in parallel
   const [interviewerAvailabilities, interviewerOverrides, upcomingBookings, googleToken] = await Promise.all([
     interviewer
-      ? db.query.interviewerAvailability.findMany({
+      ? dbAdmin.query.interviewerAvailability.findMany({
           where: and(
             eq(interviewerAvailabilityTable.interviewerId, interviewer.id),
             eq(interviewerAvailabilityTable.orgId, orgId),
@@ -55,7 +55,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
         })
       : Promise.resolve([]),
     interviewer
-      ? db.query.availabilityOverrides.findMany({
+      ? dbAdmin.query.availabilityOverrides.findMany({
           where: and(
             eq(availabilityOverridesTable.interviewerId, interviewer.id),
             eq(availabilityOverridesTable.orgId, orgId),
@@ -63,7 +63,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
           columns: { id: true, overrideDate: true, overrideType: true, startTime: true, endTime: true, reason: true },
         })
       : Promise.resolve([]),
-    db
+    dbAdmin
       .select({
         id: interviewBookings.id,
         applicationId: interviewBookings.applicationId,
@@ -86,7 +86,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
       )
       .orderBy(asc(interviewBookings.startsAt))
       .limit(50),
-    db.query.adminGoogleTokens.findFirst({
+    dbAdmin.query.adminGoogleTokens.findFirst({
       where: and(eq(adminGoogleTokens.userId, userId), eq(adminGoogleTokens.orgId, orgId)),
       columns: { userId: true },
     }),

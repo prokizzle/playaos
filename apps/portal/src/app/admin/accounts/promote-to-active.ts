@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -25,7 +25,7 @@ export async function promoteToActive(profileIds: string[]): Promise<{ promoted:
   const { orgId } = await requireAdminContext();
 
   // Validate all profile IDs belong to this org before writing anything
-  const existingProfiles = await db
+  const existingProfiles = await dbAdmin
     .select({ id: profiles.id, status: profiles.status })
     .from(profiles)
     .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, uniqueIds)));
@@ -42,7 +42,7 @@ export async function promoteToActive(profileIds: string[]): Promise<{ promoted:
 
   const activeYear = await getActiveYear(orgId);
 
-  const promoted = await db.transaction(async (tx) => {
+  const promoted = await dbAdmin.transaction(async (tx) => {
     // Atomic guard: ne(status, "active") in the WHERE clause prevents re-promoting a profile
     // that became active between the pre-check above and this UPDATE (TOCTOU race).
     const updatedProfiles = await tx

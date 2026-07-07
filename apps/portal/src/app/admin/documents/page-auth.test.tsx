@@ -29,7 +29,7 @@ vi.mock("./documents-table", () => ({ DocumentsTable: () => null }));
 vi.mock("./upload-document-dialog", () => ({ UploadDocumentDialog: () => null }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     select: vi.fn(() => {
       mockSelectCall.value += 1;
       if (mockSelectCall.value === 1) {

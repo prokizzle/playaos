@@ -34,7 +34,7 @@ const mockFindManyCustomItems = vi.fn();
 const mockInsertChain = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       packingListCategories: { findMany: (...args: unknown[]) => mockFindManyCategories(...args) },
       packingListItems: { findMany: (...args: unknown[]) => mockFindManyItems(...args) },

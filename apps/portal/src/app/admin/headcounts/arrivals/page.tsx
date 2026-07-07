@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
@@ -26,7 +26,7 @@ export default async function ArrivalsHeadcountPage() {
   const currentYear = new Date().getFullYear();
 
   // Get camp year data for attending members
-  const campYears = await db
+  const campYears = await dbAdmin
     .select({
       userId: memberCampYears.userId,
       arrivalDate: memberCampYears.arrivalDate,
@@ -42,7 +42,7 @@ export default async function ArrivalsHeadcountPage() {
   // Get profile names for attending members
   const profilesData =
     campYearUserIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({ id: profiles.id, name: profiles.name })
           .from(profiles)
           .where(

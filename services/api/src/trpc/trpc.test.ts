@@ -5,7 +5,7 @@ const { profileFindFirst } = vi.hoisted(() => ({
 }));
 
 vi.mock("../lib/db", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: {
         findFirst: profileFindFirst,
@@ -14,7 +14,7 @@ vi.mock("../lib/db", () => ({
   },
 }));
 
-import { db } from "../lib/db";
+import { dbAdmin } from "../lib/db";
 import type { ContextUser, TRPCContext } from "./context";
 import { adminProcedure, protectedProcedure, router } from "./trpc";
 
@@ -25,7 +25,7 @@ const testRouter = router({
 
 function makeCtx(overrides: Partial<TRPCContext> & Pick<TRPCContext, "user" | "orgId">): TRPCContext {
   return {
-    db,
+    dbAdmin,
     profileId: null,
     ...overrides,
   };

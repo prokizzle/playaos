@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, profileEditLogs, profiles, shiftSignups } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { normalizeAdminRoles } from "@playa-os/portal-auth/roles";
@@ -105,7 +105,7 @@ export async function getProfiles(filters?: {
     const where = and(...conditions);
 
     const [data, totalResult] = await Promise.all([
-      db.query.profiles.findMany({
+      dbAdmin.query.profiles.findMany({
         where,
         columns: {
           id: true,
@@ -122,7 +122,7 @@ export async function getProfiles(filters?: {
         limit: pageSize,
         offset,
       }),
-      db.select({ count: count() }).from(profiles).where(where),
+      dbAdmin.select({ count: count() }).from(profiles).where(where),
     ]);
 
     return { data: data ?? [], total: totalResult[0]?.count ?? 0 };
@@ -167,12 +167,12 @@ export async function updateProfileRole(profileId: string, role: string) {
             .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
         });
       } else {
-        const profile = await db.query.profiles.findFirst({
+        const profile = await dbAdmin.query.profiles.findFirst({
           where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
           columns: { id: true },
         });
         if (!profile) throw new NotFoundError("Profile", profileId);
-        await db
+        await dbAdmin
           .update(profiles)
           .set({ role })
           .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
@@ -224,13 +224,13 @@ export async function updateProfileStatus(profileId: string, status: string) {
         });
       } else {
         // Target status doesn't consume the cap — no lock needed.
-        const profile = await db.query.profiles.findFirst({
+        const profile = await dbAdmin.query.profiles.findFirst({
           where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
           columns: { status: true },
         });
         if (!profile) throw new NotFoundError("Profile", profileId);
         assertValidProfileTransition(profile.status as ProfileStatus, status);
-        await db
+        await dbAdmin
           .update(profiles)
           .set({ status })
           .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
@@ -262,7 +262,7 @@ export async function updateProfile(
 
       if (Object.keys(updates).length === 0) return;
 
-      await db
+      await dbAdmin
         .update(profiles)
         .set(updates)
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
@@ -285,7 +285,7 @@ export async function updateAdminRoles(profileId: string, adminRoles: string[]) 
       // may be written. Unrecognized strings are silently filtered out.
       const validAdminRoles = normalizeAdminRoles(adminRoles);
 
-      await db
+      await dbAdmin
         .update(profiles)
         .set({ adminRoles: validAdminRoles })
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
@@ -327,7 +327,7 @@ export async function inviteUser(formData: FormData) {
 
       const profileId = crypto.randomUUID();
       try {
-        const [inserted] = await db
+        const [inserted] = await dbAdmin
           .insert(profiles)
           .values({
             id: profileId,
@@ -394,7 +394,7 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
       const { orgId, userId } = await requireAdminContext();
 
       // Fetch current profile for diff computation
-      const before = await db.query.profiles.findFirst({
+      const before = await dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
       });
 
@@ -453,7 +453,7 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
         cookOrCleanPreference: data.cook_or_clean_preference || null,
       };
 
-      await db
+      await dbAdmin
         .update(profiles)
         .set(updates)
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
@@ -497,7 +497,7 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
           }
         }
         if (Object.keys(changes).length > 0) {
-          await db.insert(profileEditLogs).values({
+          await dbAdmin.insert(profileEditLogs).values({
             profileId,
             editorUserId: userId,
             changes: changes as Record<string, Json>,
@@ -523,7 +523,7 @@ export async function getProfileEditHistory(profileId: string) {
   const { orgId } = await requireAdminContext();
 
   try {
-    const data = await db.query.profileEditLogs.findMany({
+    const data = await dbAdmin.query.profileEditLogs.findMany({
       where: and(eq(profileEditLogs.profileId, profileId), eq(profileEditLogs.orgId, orgId)),
       columns: {
         id: true,
@@ -539,7 +539,7 @@ export async function getProfileEditHistory(profileId: string) {
 
     // Resolve editor names
     const editorIds = [...new Set(data.map((d) => d.editorUserId))];
-    const editors = await db.query.profiles.findMany({
+    const editors = await dbAdmin.query.profiles.findMany({
       where: and(sql`${profiles.id} IN ${editorIds}`, eq(profiles.orgId, orgId)),
       columns: { id: true, name: true },
     });
@@ -562,7 +562,7 @@ export async function getProfileById(profileId: string) {
   const { orgId } = await requireAdminContext();
 
   try {
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     });
 
@@ -579,12 +579,12 @@ export async function deleteProfile(profileId: string) {
       const { orgId, userId } = await requireAdminContext();
 
       // Fetch auth user and email before deleting
-      const profile = await db.query.profiles.findFirst({
+      const profile = await dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
         columns: { supabaseUserId: true, email: true },
       });
 
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         await tx.delete(applications).where(and(eq(applications.userId, profileId), eq(applications.orgId, orgId)));
         await tx.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId)));
         await tx.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));

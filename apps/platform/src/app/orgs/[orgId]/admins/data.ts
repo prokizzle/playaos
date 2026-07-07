@@ -1,5 +1,5 @@
 import "server-only";
-import { db, profiles } from "@playa-os/db";
+import { dbAdmin, profiles } from "@playa-os/db";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 
 import { requireOrgAccess } from "@/lib/platform-auth";
@@ -35,7 +35,7 @@ export class ValidationError extends Error {
 
 export async function listOrgAdmins(orgId: string): Promise<OrgAdminRow[]> {
   return (
-    db
+    dbAdmin
       .select({
         id: profiles.id,
         name: profiles.name,
@@ -59,7 +59,7 @@ export async function listOrgAdmins(orgId: string): Promise<OrgAdminRow[]> {
 
 export async function listPendingInvites(orgId: string): Promise<OrgAdminRow[]> {
   return (
-    db
+    dbAdmin
       .select({
         id: profiles.id,
         name: profiles.name,
@@ -85,7 +85,7 @@ export async function listPendingInvites(orgId: string): Promise<OrgAdminRow[]> 
 // count + the caller's mutation are atomic — two concurrent demotions/removals can't each
 // observe the other as the "remaining" super_admin and strand the org (TOCTOU).
 async function assertNotLastSuperAdmin(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  tx: Parameters<Parameters<typeof dbAdmin.transaction>[0]>[0],
   orgId: string,
   targetProfileId: string,
 ): Promise<void> {
@@ -111,7 +111,7 @@ export async function changeAdminRole(
 ): Promise<void> {
   const org = await requireOrgAccess(orgId, callerUserId);
   if (!org) throw new NotAuthorizedError();
-  await db.transaction(async (tx) => {
+  await dbAdmin.transaction(async (tx) => {
     const [current] = await tx
       .select({ role: profiles.role })
       .from(profiles)
@@ -136,7 +136,7 @@ export async function changeAdminRole(
 export async function removeAdmin(orgId: string, callerUserId: string, profileId: string): Promise<void> {
   const org = await requireOrgAccess(orgId, callerUserId);
   if (!org) throw new NotAuthorizedError();
-  await db.transaction(async (tx) => {
+  await dbAdmin.transaction(async (tx) => {
     const [current] = await tx
       .select({ role: profiles.role })
       .from(profiles)

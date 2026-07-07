@@ -1,6 +1,6 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { packingCatalogItems, packingCatalogVotes } from "../schema/schema";
 
 export interface PackingCatalogItem {
@@ -28,7 +28,7 @@ export async function listPackingCatalogItems(
 
   if (opts.supabaseUserId) {
     // Include the caller's vote
-    const rows = await db
+    const rows = await dbAdmin
       .select({
         id: packingCatalogItems.id,
         name: packingCatalogItems.name,
@@ -54,7 +54,7 @@ export async function listPackingCatalogItems(
     return rows.map((r) => ({ ...r, userVote: r.userVote ?? null }));
   }
 
-  const rows = await db
+  const rows = await dbAdmin
     .select({
       id: packingCatalogItems.id,
       name: packingCatalogItems.name,
@@ -101,7 +101,7 @@ export async function createPackingCatalogItem(
   supabaseUserId: string,
   input: CreateCatalogItemInput,
 ): Promise<{ id: string }> {
-  const [row] = await db
+  const [row] = await dbAdmin
     .insert(packingCatalogItems)
     .values({
       submitterId: supabaseUserId,
@@ -119,7 +119,7 @@ export async function createPackingCatalogItem(
 
 /** Vote on a catalog item. Upserts — changes previous vote, doesn't stack. */
 export async function voteOnCatalogItem(supabaseUserId: string, catalogItemId: string, value: 1 | -1): Promise<void> {
-  await db.transaction(async (tx) => {
+  await dbAdmin.transaction(async (tx) => {
     // SELECT inside the transaction to prevent TOCTOU races on concurrent votes.
     const [existing] = await tx
       .select({ id: packingCatalogVotes.id, value: packingCatalogVotes.value })
@@ -165,7 +165,7 @@ export async function voteOnCatalogItem(supabaseUserId: string, catalogItemId: s
 
 /** List catalog categories with item counts. */
 export async function listPackingCategories(): Promise<{ category: string; count: number }[]> {
-  return db
+  return dbAdmin
     .select({ category: packingCatalogItems.category, count: count() })
     .from(packingCatalogItems)
     .where(eq(packingCatalogItems.status, "active"))

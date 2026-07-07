@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { duesCollections, organizations, payments, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
@@ -15,7 +15,7 @@ export async function createDuesCollection({ title, campYear }: CreateDuesCollec
   const { orgId } = await requireOrgContext();
   const client = getCrowdedClient();
 
-  const orgs = await db.select().from(organizations).where(eq(organizations.id, orgId));
+  const orgs = await dbAdmin.select().from(organizations).where(eq(organizations.id, orgId));
   const org = orgs[0];
   if (!org) throw new Error("Org not found");
 
@@ -23,7 +23,7 @@ export async function createDuesCollection({ title, campYear }: CreateDuesCollec
     throw new Error("Crowded banking not active for this org");
   }
 
-  const [collection] = await db
+  const [collection] = await dbAdmin
     .insert(duesCollections)
     .values({ orgId, title, campYear, status: "draft" })
     .returning({ id: duesCollections.id });
@@ -38,7 +38,7 @@ export async function createDuesCollection({ title, campYear }: CreateDuesCollec
     });
     crowdedCollectionId = crowdedColl.id;
 
-    await db
+    await dbAdmin
       .update(duesCollections)
       .set({ crowdedCollectionId, status: "active" })
       .where(eq(duesCollections.id, collection.id));
@@ -76,12 +76,12 @@ export async function createIntentsForCollection({
   const client = getCrowdedClient();
 
   const [org, collection] = await Promise.all([
-    db
+    dbAdmin
       .select()
       .from(organizations)
       .where(eq(organizations.id, orgId))
       .then((r) => r[0]),
-    db
+    dbAdmin
       .select()
       .from(duesCollections)
       .where(and(eq(duesCollections.id, collectionId), eq(duesCollections.orgId, orgId)))
@@ -94,7 +94,7 @@ export async function createIntentsForCollection({
 
   const profileIds = Object.keys(amountsByProfileId);
 
-  const members = await db
+  const members = await dbAdmin
     .select({ id: profiles.id, crowdedContactId: profiles.crowdedContactId })
     .from(profiles)
     .where(and(eq(profiles.orgId, orgId), isNotNull(profiles.crowdedContactId)));
@@ -113,7 +113,7 @@ export async function createIntentsForCollection({
         failureUrl,
       });
 
-      await db.insert(payments).values({
+      await dbAdmin.insert(payments).values({
         orgId,
         userId: member.id,
         amount: String(requestedAmount / 100),

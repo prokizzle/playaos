@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { normalizeAdminRoles } from "@playa-os/auth";
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { and, eq } from "drizzle-orm";
@@ -11,7 +11,7 @@ import { SettingsNav } from "./settings-nav";
 export default async function SettingsLayout({ children }: { children: ReactNode }) {
   const { profileId, orgId, role } = await requireAdminContext();
 
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     columns: { adminRoles: true, isDeveloper: true },
   });

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { getInterviewerAvailability, setInterviewerAvailability } from "@playa-os/portal-data/scheduling/availability";
 import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
@@ -26,7 +26,7 @@ const setAvailabilitySchema = z.object({
 embedAdminScheduling.get("/availability/:userId", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
-  const windows = await getInterviewerAvailability(db, auth.orgId, c.req.param("userId"));
+  const windows = await getInterviewerAvailability(dbAdmin, auth.orgId, c.req.param("userId"));
   return c.json({ windows }, 200);
 });
 
@@ -46,7 +46,7 @@ embedAdminScheduling.put("/availability/:userId", async (c) => {
     return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
   }
 
-  const result = await setInterviewerAvailability(db, auth.orgId, c.req.param("userId"), parsed.data);
+  const result = await setInterviewerAvailability(dbAdmin, auth.orgId, c.req.param("userId"), parsed.data);
   return c.json({ windows: result }, 200);
 });
 

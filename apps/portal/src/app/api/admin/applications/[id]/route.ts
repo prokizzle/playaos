@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applicationAuditLogs, applications, profiles } from "@playa-os/db/schema";
 import { assertApplicationProfileSync } from "@playa-os/portal-data/contracts";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const referrerProfile = alias(profiles, "referrer_profile");
     const interviewerProfile = alias(profiles, "interviewer_profile");
 
-    const rows = await db
+    const rows = await dbAdmin
       .select({
         id: applications.id,
         status: applications.status,
@@ -169,7 +169,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { action, note, rejectionReason } = validated.data;
 
     // Get current application
-    const application = await db.query.applications.findFirst({
+    const application = await dbAdmin.query.applications.findFirst({
       columns: { id: true, status: true, userId: true, interviewerNotes: true },
       where: and(eq(applications.id, id), eq(applications.orgId, orgId)),
     });
@@ -253,12 +253,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     // Update application
-    await db.update(applications).set(updateData).where(eq(applications.id, id));
+    await dbAdmin.update(applications).set(updateData).where(eq(applications.id, id));
 
     // Update profile if needed
     if (Object.keys(profileUpdate).length > 0) {
       try {
-        await db.update(profiles).set(profileUpdate).where(eq(profiles.id, application.userId));
+        await dbAdmin.update(profiles).set(profileUpdate).where(eq(profiles.id, application.userId));
       } catch (profileError) {
         logError(profileError, {
           action: "admin/applications.profileUpdate",
@@ -288,7 +288,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     // Log audit entry
-    await db.insert(applicationAuditLogs).values({
+    await dbAdmin.insert(applicationAuditLogs).values({
       applicationId: id,
       actorUserId: user.id,
       action,

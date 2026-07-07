@@ -1,5 +1,5 @@
 import { normalizeAdminRoles } from "@playa-os/auth";
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { organizations, profiles } from "@playa-os/db/schema";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -22,7 +22,7 @@ export async function requireOrgContext() {
 export async function requireAdminContext() {
   const ctx = await requirePortalAuth();
 
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, ctx.profileId), eq(profiles.orgId, ctx.orgId)),
     columns: { adminRoles: true, isDeveloper: true, status: true },
   });
@@ -42,7 +42,7 @@ export async function requireAdminContext() {
 export async function getDefaultOrgId(): Promise<string> {
   if (process.env.DEFAULT_ORG_ID) return process.env.DEFAULT_ORG_ID;
 
-  const orgs = await db.query.organizations.findMany({
+  const orgs = await dbAdmin.query.organizations.findMany({
     columns: { id: true },
     orderBy: [sql`${organizations.createdAt} asc nulls last`, asc(organizations.id)],
     limit: 2,

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { addOns } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -26,7 +26,7 @@ export default async function AdminAddOnsPage() {
   const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const addOnRows = await db
+  const addOnRows = await dbAdmin
     .select()
     .from(addOns)
     .where(and(eq(addOns.year, year), eq(addOns.orgId, orgId)))

@@ -12,7 +12,7 @@ vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
     ...actual,
-    db: {
+    dbAdmin: {
       query: {
         organizations: {
           findFirst: findOrganizationMock,

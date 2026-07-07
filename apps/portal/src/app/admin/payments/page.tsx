@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { duesPayments, duesSummary, payments, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -63,7 +63,7 @@ export default async function AdminTransactionsPage() {
   const memberProfiles = alias(profiles, "member_profiles");
   const paidByProfiles = alias(profiles, "paid_by_profiles");
 
-  const transactionsRaw = await db
+  const transactionsRaw = await dbAdmin
     .select({
       id: duesPayments.id,
       description: duesPayments.description,
@@ -112,7 +112,7 @@ export default async function AdminTransactionsPage() {
   }));
 
   // Get summary by dues type using the dues_summary view
-  const summaryRaw = await db
+  const summaryRaw = await dbAdmin
     .select({
       dues_type: duesSummary.duesType,
       payment_count: duesSummary.paymentCount,
@@ -152,7 +152,7 @@ export default async function AdminTransactionsPage() {
   }));
 
   // Get members for manual payment dialog
-  const profileRows = await db
+  const profileRows = await dbAdmin
     .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
     .from(profiles)
     .where(and(inArray(profiles.status, ["approved", "active"]), eq(profiles.orgId, orgId)))
@@ -167,7 +167,7 @@ export default async function AdminTransactionsPage() {
   }));
 
   const refundPayerProfiles = alias(profiles, "refund_payer_profiles");
-  const refundLedgerRows = await db
+  const refundLedgerRows = await dbAdmin
     .select({
       paymentId: payments.id,
       memberId: duesPayments.userId,
@@ -195,7 +195,7 @@ export default async function AdminTransactionsPage() {
     // Bound the profile query to the refundable id set in SQL — was loading
     // every profile in the org and filtering in JS, which scales poorly.
     const refundableIds = [...refundableMemberIds];
-    const refundProfileRows = await db
+    const refundProfileRows = await dbAdmin
       .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
       .from(profiles)
       .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, refundableIds)))

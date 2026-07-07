@@ -10,7 +10,7 @@ vi.mock("@playa-os/portal-data/members/self-update", () => ({
   updateMemberSelf: (...a: unknown[]) => core.fn(...a),
 }));
 
-vi.mock("@playa-os/db/client", () => ({ db: {} }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 
 import { embedMembers } from "../members";
 
