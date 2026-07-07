@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { accountMergeLogs, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -29,8 +29,8 @@ export async function mergeAccounts(primaryProfileId: string, duplicateProfileId
 
   // Fetch both profiles scoped to the caller's org to prevent cross-tenant merges
   const [primaryProfile, duplicateProfile] = await Promise.all([
-    db.query.profiles.findFirst({ where: and(eq(profiles.id, primaryProfileId), eq(profiles.orgId, orgId)) }),
-    db.query.profiles.findFirst({ where: and(eq(profiles.id, duplicateProfileId), eq(profiles.orgId, orgId)) }),
+    dbAdmin.query.profiles.findFirst({ where: and(eq(profiles.id, primaryProfileId), eq(profiles.orgId, orgId)) }),
+    dbAdmin.query.profiles.findFirst({ where: and(eq(profiles.id, duplicateProfileId), eq(profiles.orgId, orgId)) }),
   ]);
 
   if (!primaryProfile) throw new Error("Primary profile not found");
@@ -43,7 +43,7 @@ export async function mergeAccounts(primaryProfileId: string, duplicateProfileId
   // All DB writes are atomic: if audit log insert fails, the delete is rolled back.
   // When reassigning supabaseUserId, clear the duplicate first to avoid violating
   // the unique constraint on (supabase_user_id, org_id) while both rows exist.
-  await db.transaction(async (tx) => {
+  await dbAdmin.transaction(async (tx) => {
     if (reassignAuth) {
       await tx
         .update(profiles)

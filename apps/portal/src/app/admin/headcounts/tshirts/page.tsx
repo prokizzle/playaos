@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { tshirtSizeTotals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default async function TshirtHeadcountPage() {
   const { orgId } = await requireAdminContext();
-  const sizes = await db.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId));
+  const sizes = await dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId));
 
   const rows = sizes ?? [];
   const total = rows.reduce((sum, r) => sum + (r.count ?? 0), 0);

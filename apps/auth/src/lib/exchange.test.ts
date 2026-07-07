@@ -10,7 +10,7 @@ const mockTx = {
 const mockTransaction = vi.fn(async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx));
 
 vi.mock("@playa-os/db", () => ({
-  db: { transaction: mockTransaction },
+  dbAdmin: { transaction: mockTransaction },
   exchangeCodes: {
     code: "code",
     orgId: "orgId",

@@ -33,7 +33,7 @@ const { txSelectQueue, txExecute, txUpdateWhere, tx, dbTransaction, checkPlanLim
 });
 
 vi.mock("./client", () => ({
-  db: {
+  dbAdmin: {
     transaction: dbTransaction,
   },
 }));

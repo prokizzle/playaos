@@ -29,7 +29,7 @@ const {
 }));
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       bikeTypes: { findFirst: mockBikeTypesFindFirst },
       profiles: { findFirst: mockProfilesFindFirst },

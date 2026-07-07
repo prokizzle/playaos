@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { feeAssignments, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
@@ -58,7 +58,7 @@ export async function createShelter(formData: FormData) {
       const year = new Date().getFullYear();
 
       // Check if user already owns a shelter this year
-      const existingShelter = await db.query.shelters.findFirst({
+      const existingShelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.ownerUserId, userId), eq(shelters.year, year), eq(shelters.orgId, orgId)),
         columns: { id: true },
       });
@@ -68,7 +68,7 @@ export async function createShelter(formData: FormData) {
       }
 
       // Create shelter
-      const [shelter] = await db
+      const [shelter] = await dbAdmin
         .insert(shelters)
         .values({
           ownerUserId: userId,
@@ -91,7 +91,7 @@ export async function createShelter(formData: FormData) {
       if (!shelter) throw new NotFoundError("Shelter");
 
       // Create owner assignment
-      await db.insert(shelterAssignments).values({
+      await dbAdmin.insert(shelterAssignments).values({
         shelterId: shelter.id,
         userId,
         isOwner: true,
@@ -106,7 +106,7 @@ export async function createShelter(formData: FormData) {
       }
 
       // Notify admins opted into logistics notifications
-      const profile = await db.query.profiles.findFirst({
+      const profile = await dbAdmin.query.profiles.findFirst({
         where: eq(profiles.id, userId),
         columns: { name: true },
       });
@@ -132,7 +132,7 @@ export async function joinShelter(shelterId: string) {
       const { orgId, userId } = await requireOrgContext();
 
       // Check shelter capacity
-      const shelter = await db.query.shelters.findFirst({
+      const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
         columns: { id: true, maxOccupants: true },
       });
@@ -140,7 +140,7 @@ export async function joinShelter(shelterId: string) {
       if (!shelter) throw new ConflictError("Shelter not found");
 
       // Count current occupants
-      const [countResult] = await db
+      const [countResult] = await dbAdmin
         .select({ count: sql<number>`count(*)::int` })
         .from(shelterAssignments)
         .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
@@ -152,7 +152,7 @@ export async function joinShelter(shelterId: string) {
       }
 
       // Check if already assigned
-      const existing = await db.query.shelterAssignments.findFirst({
+      const existing = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(
           eq(shelterAssignments.shelterId, shelterId),
           eq(shelterAssignments.userId, userId),
@@ -165,7 +165,7 @@ export async function joinShelter(shelterId: string) {
         throw new ConflictError("Already assigned to this shelter");
       }
 
-      await db.insert(shelterAssignments).values({
+      await dbAdmin.insert(shelterAssignments).values({
         shelterId,
         userId,
         isOwner: false,
@@ -187,7 +187,7 @@ export async function leaveShelter(assignmentId: string) {
       const { orgId, userId } = await requireOrgContext();
 
       // Check assignment belongs to user and isn't owner
-      const assignment = await db.query.shelterAssignments.findFirst({
+      const assignment = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(
           eq(shelterAssignments.id, assignmentId),
           eq(shelterAssignments.userId, userId),
@@ -199,7 +199,7 @@ export async function leaveShelter(assignmentId: string) {
       if (!assignment) throw new ConflictError("Assignment not found");
       if (assignment.isOwner) throw new ConflictError("Owners cannot leave their shelter");
 
-      await db
+      await dbAdmin
         .delete(shelterAssignments)
         .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
 
@@ -217,7 +217,7 @@ export async function inviteToShelter(shelterId: string, inviteeUserId: string) 
       const { orgId, userId } = await requireOrgContext();
 
       // Verify caller owns this shelter
-      const shelter = await db.query.shelters.findFirst({
+      const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
         columns: { id: true, ownerUserId: true, maxOccupants: true },
       });
@@ -226,7 +226,7 @@ export async function inviteToShelter(shelterId: string, inviteeUserId: string) 
       if (shelter.ownerUserId !== userId) throw new ConflictError("Only the shelter owner can send invitations");
 
       // Check capacity
-      const [countResult] = await db
+      const [countResult] = await dbAdmin
         .select({ count: sql<number>`count(*)::int` })
         .from(shelterAssignments)
         .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
@@ -237,7 +237,7 @@ export async function inviteToShelter(shelterId: string, inviteeUserId: string) 
       }
 
       // Check if invitee is already assigned or invited
-      const existing = await db.query.shelterAssignments.findFirst({
+      const existing = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(
           eq(shelterAssignments.shelterId, shelterId),
           eq(shelterAssignments.userId, inviteeUserId),
@@ -250,7 +250,7 @@ export async function inviteToShelter(shelterId: string, inviteeUserId: string) 
         throw new ConflictError(existing.status === "invited" ? "Already invited" : "Already assigned to this shelter");
       }
 
-      await db.insert(shelterAssignments).values({
+      await dbAdmin.insert(shelterAssignments).values({
         shelterId,
         userId: inviteeUserId,
         isOwner: false,
@@ -273,7 +273,7 @@ export async function respondToInvite(assignmentId: string, accept: boolean) {
       const { orgId, userId } = await requireOrgContext();
 
       // Verify assignment belongs to user and is an invitation
-      const assignment = await db.query.shelterAssignments.findFirst({
+      const assignment = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(
           eq(shelterAssignments.id, assignmentId),
           eq(shelterAssignments.userId, userId),
@@ -288,13 +288,13 @@ export async function respondToInvite(assignmentId: string, accept: boolean) {
       }
 
       if (accept) {
-        await db
+        await dbAdmin
           .update(shelterAssignments)
           .set({ status: "confirmed" })
           .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
       } else {
         // Decline = delete the assignment
-        await db
+        await dbAdmin
           .delete(shelterAssignments)
           .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
       }
@@ -327,7 +327,7 @@ export async function updateShelter(
       const { orgId, userId } = await requireOrgContext();
 
       // Verify user owns this shelter
-      const shelter = await db.query.shelters.findFirst({
+      const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
         columns: { id: true, ownerUserId: true, shelterType: true },
       });
@@ -374,13 +374,13 @@ export async function updateShelter(
         updates.shelterDescription = data.shelter_description ?? null;
       }
 
-      await db
+      await dbAdmin
         .update(shelters)
         .set(updates)
         .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
       // Notify admins opted into logistics notifications
-      const profile = await db.query.profiles.findFirst({
+      const profile = await dbAdmin.query.profiles.findFirst({
         where: eq(profiles.id, userId),
         columns: { name: true },
       });
@@ -406,7 +406,7 @@ export async function deleteShelter(shelterId: string) {
       const { orgId, userId } = await requireOrgContext();
 
       // Verify user owns this shelter
-      const shelter = await db.query.shelters.findFirst({
+      const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
         columns: { id: true, ownerUserId: true, shelterType: true, rvAmperage: true, name: true },
       });
@@ -416,7 +416,7 @@ export async function deleteShelter(shelterId: string) {
 
       // Clean up RV/trailer addon fee assignment
       if (isRvType(shelter.shelterType as ShelterType)) {
-        await db
+        await dbAdmin
           .delete(feeAssignments)
           .where(
             and(
@@ -429,10 +429,10 @@ export async function deleteShelter(shelterId: string) {
       }
 
       // Delete shelter (assignments cascade)
-      await db.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+      await dbAdmin.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
       // Notify admins
-      const profile = await db.query.profiles.findFirst({
+      const profile = await dbAdmin.query.profiles.findFirst({
         where: eq(profiles.id, userId),
         columns: { name: true },
       });

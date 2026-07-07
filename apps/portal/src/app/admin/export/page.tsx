@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { inventoryItems, memberCampYears, menuItems, shelters, tasks, vendors } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -36,32 +36,32 @@ export default async function ExportPage() {
   const year = activeYear.year;
 
   // Get counts for preview
-  const [memberCountRow] = await db
+  const [memberCountRow] = await dbAdmin
     .select({ count: sql<number>`count(*)` })
     .from(memberCampYears)
     .where(and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year)));
 
-  const [vendorCountRow] = await db
+  const [vendorCountRow] = await dbAdmin
     .select({ count: sql<number>`count(*)` })
     .from(vendors)
     .where(and(eq(vendors.orgId, orgId), eq(vendors.year, year)));
 
-  const [menuCountRow] = await db
+  const [menuCountRow] = await dbAdmin
     .select({ count: sql<number>`count(*)` })
     .from(menuItems)
     .where(and(eq(menuItems.orgId, orgId), eq(menuItems.year, year)));
 
-  const [shelterCountRow] = await db
+  const [shelterCountRow] = await dbAdmin
     .select({ count: sql<number>`count(*)` })
     .from(shelters)
     .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)));
 
-  const [taskCountRow] = await db
+  const [taskCountRow] = await dbAdmin
     .select({ count: sql<number>`count(*)` })
     .from(tasks)
     .where(and(eq(tasks.orgId, orgId), eq(tasks.year, year)));
 
-  const [inventoryCountRow] = await db
+  const [inventoryCountRow] = await dbAdmin
     .select({ count: sql<number>`count(*)` })
     .from(inventoryItems)
     .where(and(eq(inventoryItems.orgId, orgId), eq(inventoryItems.year, year)));

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { eq } from "drizzle-orm";
@@ -8,7 +8,7 @@ import { ExternalLink } from "lucide-react";
 
 export default async function BrandingSettingsPage() {
   const { orgId } = await requireOrgContext();
-  const org = await db.query.organizations.findFirst({
+  const org = await dbAdmin.query.organizations.findFirst({
     where: eq(organizations.id, orgId),
     columns: { logoUrl: true, heroUrl: true, tagline: true, description: true },
   });

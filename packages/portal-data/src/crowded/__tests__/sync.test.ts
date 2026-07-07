@@ -5,7 +5,7 @@ const mockUpdateWhere = vi.hoisted(() => vi.fn());
 const mockBulkCreateContacts = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     select: () => ({ from: () => ({ where: mockSelectWhere }) }),
     update: () => ({ set: () => ({ where: mockUpdateWhere }) }),
   },

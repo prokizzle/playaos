@@ -57,7 +57,7 @@ vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: {
         findMany: (...args: unknown[]) => mockQueryProfilesFindMany(...args),
@@ -105,7 +105,7 @@ function mockAdminAuth() {
   });
 }
 
-// Shelter rows for db.select().from(shelterAssignments).innerJoin(shelters).where(...)
+// Shelter rows for dbAdmin.select().from(shelterAssignments).innerJoin(shelters).where(...)
 let shelterSelectRows: { userId: string; status: string }[] = [];
 
 function mockCountQuery(count: number) {

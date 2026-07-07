@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { profiles } from "../schema/schema";
 
 export interface AccountRow {
@@ -39,7 +39,7 @@ export async function listAccounts(
   orgId: string,
   { limit, offset }: { limit: number; offset: number },
 ): Promise<AccountRow[]> {
-  return db.query.profiles.findMany({
+  return dbAdmin.query.profiles.findMany({
     where: eq(profiles.orgId, orgId),
     columns: ACCOUNT_COLUMNS,
     orderBy: [asc(profiles.createdAt), asc(profiles.id)],
@@ -84,7 +84,7 @@ export async function bulkInviteByEmail(orgId: string, emails: string[]): Promis
 
   // citext email comparison is case-insensitive in Postgres; match on the
   // org-scoped set so cross-tenant emails are never touched.
-  const existing = await db.query.profiles.findMany({
+  const existing = await dbAdmin.query.profiles.findMany({
     where: and(eq(profiles.orgId, orgId), inArray(profiles.email, normalized)),
     columns: { id: true, email: true, status: true, invitedAt: true },
   });
@@ -102,7 +102,7 @@ export async function bulkInviteByEmail(orgId: string, emails: string[]): Promis
   // and we report "already_member" rather than a stale "invited".
   let invitedIds = new Set<string>();
   if (toInvite.length > 0) {
-    const updated = await db
+    const updated = await dbAdmin
       .update(profiles)
       .set({ invitedAt: new Date().toISOString() })
       .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, toInvite), isNull(profiles.invitedAt)))

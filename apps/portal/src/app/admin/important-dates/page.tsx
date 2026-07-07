@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
@@ -51,7 +51,7 @@ export default async function AdminImportantDatesPage() {
   // camp_settings.timezone is free-form; guard against an empty/invalid value.
   const campTz = resolveTimeZone(settings.timezone, DEFAULT_CAMP_TZ);
 
-  const dates: ImportantDate[] = await db
+  const dates: ImportantDate[] = await dbAdmin
     .select({
       id: importantDates.id,
       title: importantDates.title,

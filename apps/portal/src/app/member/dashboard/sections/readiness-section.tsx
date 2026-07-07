@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getGateStatuses } from "@playa-os/portal-data/gates/server";
@@ -29,7 +29,7 @@ export function ReadinessSection() {
     const { year } = await resolveActiveYear(orgId);
 
     const [profile, hasPaidDues, docsRaw, gateStatuses, shelterAssignmentData, campSettingsMap] = await Promise.all([
-      db.query.profiles.findFirst({
+      dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
         columns: { role: true, referralCode: true, dietaryRestrictions: true, otherAllergies: true, hasEpipen: true },
       }),

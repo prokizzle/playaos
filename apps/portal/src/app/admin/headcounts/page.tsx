@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount, tshirtSizeTotals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
@@ -33,7 +33,7 @@ export default async function HeadcountsPage() {
   const yearStart = `${year}-01-01`;
   const yearEnd = `${year}-12-31`;
   const [dailyRows, buildWeekRows, strikeRows, tshirtRows] = await Promise.all([
-    db
+    dbAdmin
       .select()
       .from(dailyHeadcount)
       .where(
@@ -44,9 +44,9 @@ export default async function HeadcountsPage() {
         ),
       )
       .orderBy(dailyHeadcount.dateValue),
-    db.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId)),
-    db.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId)),
-    db.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId)),
+    dbAdmin.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId)),
+    dbAdmin.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId)),
+    dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId)),
   ]);
 
   const dailyHeadcountData = dailyRows;

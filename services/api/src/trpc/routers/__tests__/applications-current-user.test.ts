@@ -20,7 +20,7 @@ const ORG_ID = "22222222-2222-4222-8222-222222222222";
 
 function makeCtx(db: unknown): TRPCContext {
   return {
-    db: db as TRPCContext["db"],
+    dbAdmin: db as TRPCContext["dbAdmin"],
     user: {
       sub: SUPABASE_USER_ID,
       email: "member@example.com",

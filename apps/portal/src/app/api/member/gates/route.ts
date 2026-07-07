@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   adminGoogleTokens,
   documentSignatures,
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
 
     // Fetch all gate data in parallel
     const [profile, campYear, duesStatusRows, signedWaiverRows, ownedShelter] = await Promise.all([
-      db.query.profiles.findFirst({
+      dbAdmin.query.profiles.findFirst({
         columns: {
           name: true,
           phone: true,
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
         where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
       }),
 
-      db.query.memberCampYears.findFirst({
+      dbAdmin.query.memberCampYears.findFirst({
         columns: { arrivalDate: true, departureDate: true, transportMode: true },
         where: and(
           eq(memberCampYears.userId, userId),
@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
         ),
       }),
 
-      db
+      dbAdmin
         .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues, hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
         .from(memberDuesStatus)
         .where(
@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
         .limit(1),
 
       // Check for signed legacy required waiver or generated waiver document
-      db
+      dbAdmin
         .select({ id: documents.id })
         .from(documents)
         .innerJoin(
@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
         .limit(1),
 
       // Check if user OWNS any shelter this year (to check RV type)
-      db.query.shelters.findFirst({
+      dbAdmin.query.shelters.findFirst({
         columns: { id: true, rvLengthFt: true, rvAmperage: true, shelterType: true },
         where: and(eq(shelters.ownerUserId, userId), eq(shelters.year, year), eq(shelters.orgId, orgId)),
       }),
@@ -102,7 +102,7 @@ export async function GET(request: NextRequest) {
     // Check interviewer setup for admins
     let hasInterviewerSetup = false;
     if (isAdmin) {
-      const interviewer = await db.query.interviewers.findFirst({
+      const interviewer = await dbAdmin.query.interviewers.findFirst({
         columns: { externalSchedulingUrl: true, schedulingType: true },
         where: and(eq(interviewers.userId, userId), eq(interviewers.isActive, true), eq(interviewers.orgId, orgId)),
       });
@@ -112,7 +112,7 @@ export async function GET(request: NextRequest) {
         const hasExternal = !!interviewer.externalSchedulingUrl;
 
         if (schedulingType === "google") {
-          const tokens = await db.query.adminGoogleTokens.findFirst({
+          const tokens = await dbAdmin.query.adminGoogleTokens.findFirst({
             columns: { userId: true },
             where: and(eq(adminGoogleTokens.userId, userId), eq(adminGoogleTokens.orgId, orgId)),
           });

@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
-import { db, dbRls } from "../client";
+import { dbAdmin, dbRls } from "../client";
 import { buildPublicRlsToken } from "../rls";
 import { listingFlags, listingImages, listingReplies, listings } from "../schema/schema";
 
@@ -79,7 +79,7 @@ export async function listPublicListings(
   const query = opts.query?.trim();
   if (query) {
     const tsquery = sql`websearch_to_tsquery('english', ${query})`;
-    return db
+    return dbAdmin
       .select(PUBLIC_COLUMNS)
       .from(listings)
       .where(and(...filters, sql`${listings.searchVector} @@ ${tsquery}`))
@@ -88,7 +88,7 @@ export async function listPublicListings(
       .offset(offset);
   }
 
-  return db
+  return dbAdmin
     .select(PUBLIC_COLUMNS)
     .from(listings)
     .where(and(...filters))
@@ -103,7 +103,7 @@ export async function listPublicListings(
  * (the public detail page renders a 404 in that case). Anonymous, read-only.
  */
 export async function getPublicListingById(id: string): Promise<PublicListing | null> {
-  const [row] = await db
+  const [row] = await dbAdmin
     .select(PUBLIC_COLUMNS)
     .from(listings)
     .where(and(eq(listings.id, id), eq(listings.status, "active"), eq(listings.scope, "public")))
@@ -119,7 +119,7 @@ export async function getPublicListingById(id: string): Promise<PublicListing | 
  * check. The caller resolves each path to a short-lived signed URL.
  */
 export async function getListingImages(listingId: string): Promise<{ storagePath: string; position: number }[]> {
-  return db
+  return dbAdmin
     .select({ storagePath: listingImages.storagePath, position: listingImages.position })
     .from(listingImages)
     .innerJoin(listings, eq(listingImages.listingId, listings.id))
@@ -137,7 +137,7 @@ export async function getFirstImagesForListings(listingIds: string[]): Promise<M
   const out = new Map<string, string>();
   if (listingIds.length === 0) return out;
 
-  const rows = await db
+  const rows = await dbAdmin
     .select({ listingId: listingImages.listingId, storagePath: listingImages.storagePath })
     .from(listingImages)
     .innerJoin(listings, eq(listingImages.listingId, listings.id))
@@ -191,14 +191,14 @@ export const AUTO_HIDE_FLAG_THRESHOLD = 3;
  * Best-effort: a race between two concurrent flags at the boundary self-heals on the next flag.
  */
 async function maybeAutoHideListing(listingId: string): Promise<void> {
-  const [row] = await db
+  const [row] = await dbAdmin
     .select({ count: sql<number>`count(*)::int` })
     .from(listingFlags)
     .where(eq(listingFlags.listingId, listingId));
   if ((row?.count ?? 0) >= AUTO_HIDE_FLAG_THRESHOLD) {
     // Only auto-hide a PUBLIC, currently-active listing — camp-scoped listings aren't part of the
     // public moderation surface (a stray flag on a camp listing UUID must not hide it cross-tenant).
-    await db
+    await dbAdmin
       .update(listings)
       .set({ status: "hidden" })
       .where(and(eq(listings.id, listingId), eq(listings.status, "active"), eq(listings.scope, "public")));
@@ -232,7 +232,11 @@ export async function flagListing(
  * attach step.
  */
 export async function getListingOwnerId(listingId: string): Promise<string | null> {
-  const [row] = await db.select({ userId: listings.userId }).from(listings).where(eq(listings.id, listingId)).limit(1);
+  const [row] = await dbAdmin
+    .select({ userId: listings.userId })
+    .from(listings)
+    .where(eq(listings.id, listingId))
+    .limit(1);
   return row?.userId ?? null;
 }
 
@@ -268,7 +272,7 @@ export interface ListingReplyTarget {
  * listing doesn't exist.
  */
 export async function getListingReplyTarget(listingId: string): Promise<ListingReplyTarget | null> {
-  const [row] = await db
+  const [row] = await dbAdmin
     .select({ replyEmail: listings.replyEmail, title: listings.title, status: listings.status })
     .from(listings)
     .where(eq(listings.id, listingId))
@@ -308,7 +312,7 @@ export interface OwnerListing {
 
 /** List all listings owned by a public account (any status). Privileged read. */
 export async function listListingsByOwner(supabaseUserId: string): Promise<OwnerListing[]> {
-  return db
+  return dbAdmin
     .select({
       id: listings.id,
       category: listings.category,
@@ -334,7 +338,7 @@ export interface OwnerReply {
 
 /** List replies received on listings owned by a public account. Privileged read. */
 export async function listRepliesForOwner(supabaseUserId: string): Promise<OwnerReply[]> {
-  return db
+  return dbAdmin
     .select({
       id: listingReplies.id,
       listingId: listingReplies.listingId,
@@ -353,7 +357,7 @@ export async function updateListing(
   id: string,
   patch: { title?: string; body?: string; price?: number | null; category?: string; subcategory?: string | null },
 ): Promise<{ updated: boolean }> {
-  const [result] = await db
+  const [result] = await dbAdmin
     .update(listings)
     .set(patch)
     .where(and(eq(listings.id, id), eq(listings.userId, supabaseUserId)))
@@ -363,7 +367,7 @@ export async function updateListing(
 
 /** Soft-delete your own listing (set status to removed). Privileged write — scoped to owner. */
 export async function deactivateListing(supabaseUserId: string, id: string): Promise<{ removed: boolean }> {
-  const [result] = await db
+  const [result] = await dbAdmin
     .update(listings)
     .set({ status: "removed" })
     .where(and(eq(listings.id, id), eq(listings.userId, supabaseUserId)))

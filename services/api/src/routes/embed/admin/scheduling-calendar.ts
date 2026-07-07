@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   disconnectCalendar,
   getCalendarStatus,
@@ -24,7 +24,7 @@ embedAdminSchedulingCalendar.get("/:interviewerId/status", async (c) => {
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
 
   try {
-    const status = await getCalendarStatus(db, auth.orgId, c.req.param("interviewerId"));
+    const status = await getCalendarStatus(dbAdmin, auth.orgId, c.req.param("interviewerId"));
     return c.json(status, 200);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to get status";
@@ -39,7 +39,7 @@ embedAdminSchedulingCalendar.get("/:interviewerId/calendars", async (c) => {
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
 
   try {
-    const interviewer = await db.query.interviewers.findFirst({
+    const interviewer = await dbAdmin.query.interviewers.findFirst({
       columns: { userId: true },
       where: (t, { and, eq }) => and(eq(t.id, c.req.param("interviewerId")), eq(t.orgId, auth.orgId)),
     });
@@ -77,7 +77,7 @@ embedAdminSchedulingCalendar.put("/:interviewerId/select", async (c) => {
   }
 
   try {
-    const result = await selectCalendar(db, auth.orgId, {
+    const result = await selectCalendar(dbAdmin, auth.orgId, {
       interviewerId: c.req.param("interviewerId"),
       calendarId: parsed.data.calendarId,
       calendarName: parsed.data.calendarName,
@@ -96,7 +96,7 @@ embedAdminSchedulingCalendar.post("/:interviewerId/disconnect", async (c) => {
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
 
   try {
-    const result = await disconnectCalendar(db, auth.orgId, c.req.param("interviewerId"));
+    const result = await disconnectCalendar(dbAdmin, auth.orgId, c.req.param("interviewerId"));
     return c.json(result, 200);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to disconnect";

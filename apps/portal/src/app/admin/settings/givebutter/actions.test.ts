@@ -14,7 +14,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       feeTiers: { findFirst: vi.fn() },
       givebutterIntegrations: { findFirst: vi.fn() },

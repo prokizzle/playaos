@@ -8,7 +8,7 @@ const { mockFindFirst, mockFindMany, mockUpdateWhere, mockInsertReturning } = vi
 }));
 
 vi.mock("./client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       apiKeys: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),

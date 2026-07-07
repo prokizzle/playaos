@@ -19,7 +19,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { getApplicationByIdRls } from "../queries/applications";
 import { getPaymentByIdRls, listDuesPaymentsRls, listPaymentsRls } from "../queries/payments";
 import { getProfileByIdRls } from "../queries/profiles";
@@ -47,7 +47,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
   beforeAll(async () => {
     // Seed two orgs. ON CONFLICT targets slug so renamed clerk_org_id values
     // can recover from rows left behind by older local test runs.
-    const orgARows = await db.execute<{ id: string }>(sql`
+    const orgARows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO organizations (clerk_org_id, name, slug)
       VALUES (
         ${`legacy_org_a_${SUFFIX}`},
@@ -59,7 +59,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     `);
     orgAId = orgARows[0].id;
 
-    const orgBRows = await db.execute<{ id: string }>(sql`
+    const orgBRows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO organizations (clerk_org_id, name, slug)
       VALUES (
         ${`legacy_org_b_${SUFFIX}`},
@@ -79,7 +79,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     const requestedProfileAId = randomUUID();
     const requestedProfileBId = randomUUID();
 
-    const profileARows = await db.execute<{ id: string }>(sql`
+    const profileARows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO profiles (id, email, referral_code, org_id, supabase_user_id, first_name, last_name)
       VALUES (
         ${requestedProfileAId},
@@ -95,7 +95,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     `);
     profileAId = profileARows[0].id;
 
-    const profileBRows = await db.execute<{ id: string }>(sql`
+    const profileBRows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO profiles (id, email, referral_code, org_id, supabase_user_id, first_name, last_name)
       VALUES (
         ${requestedProfileBId},
@@ -116,7 +116,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     // row id across reruns where teardown was skipped. RETURNING id is
     // captured so we use the actual persisted id (matching the pattern
     // used for `profiles` above).
-    const applicationARows = await db.execute<{ id: string }>(sql`
+    const applicationARows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO applications (id, user_id, org_id, year)
       VALUES (${randomUUID()}, ${profileAId}, ${orgAId}, 2099)
       ON CONFLICT (year, user_id) DO UPDATE SET org_id = EXCLUDED.org_id
@@ -124,7 +124,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     `);
     applicationAId = applicationARows[0].id;
 
-    const applicationBRows = await db.execute<{ id: string }>(sql`
+    const applicationBRows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO applications (id, user_id, org_id, year)
       VALUES (${randomUUID()}, ${profileBId}, ${orgBId}, 2099)
       ON CONFLICT (year, user_id) DO UPDATE SET org_id = EXCLUDED.org_id
@@ -137,7 +137,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     // payments left behind by prior runs whose teardown was skipped — new
     // uuids wouldn't collide with old rows, so without this, `listPayments`
     // assertions would see stale rows alongside the freshly seeded ones.
-    await db.execute(sql`
+    await dbAdmin.execute(sql`
       DELETE FROM payments
       WHERE (user_id = ${profileAId} AND org_id = ${orgAId})
          OR (user_id = ${profileBId} AND org_id = ${orgBId})
@@ -146,12 +146,12 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     paymentAId = randomUUID();
     paymentBId = randomUUID();
 
-    await db.execute(sql`
+    await dbAdmin.execute(sql`
       INSERT INTO payments (id, user_id, org_id, amount)
       VALUES (${paymentAId}, ${profileAId}, ${orgAId}, 100)
       ON CONFLICT (id) DO NOTHING
     `);
-    await db.execute(sql`
+    await dbAdmin.execute(sql`
       INSERT INTO payments (id, user_id, org_id, amount)
       VALUES (${paymentBId}, ${profileBId}, ${orgBId}, 200)
       ON CONFLICT (id) DO NOTHING
@@ -160,7 +160,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     // One dues_payment per org, each pointing at its org's payment row.
     // Pre-delete by (user_id, org_id) for the same flakiness-avoidance
     // reason as `payments` above.
-    await db.execute(sql`
+    await dbAdmin.execute(sql`
       DELETE FROM dues_payments
       WHERE (user_id = ${profileAId} AND org_id = ${orgAId})
          OR (user_id = ${profileBId} AND org_id = ${orgBId})
@@ -169,12 +169,12 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     duesPaymentAId = randomUUID();
     duesPaymentBId = randomUUID();
 
-    await db.execute(sql`
+    await dbAdmin.execute(sql`
       INSERT INTO dues_payments (id, payment_id, user_id, org_id, year, description, price, total)
       VALUES (${duesPaymentAId}, ${paymentAId}, ${profileAId}, ${orgAId}, 2099, 'dues A', 100, 100)
       ON CONFLICT (id) DO NOTHING
     `);
-    await db.execute(sql`
+    await dbAdmin.execute(sql`
       INSERT INTO dues_payments (id, payment_id, user_id, org_id, year, description, price, total)
       VALUES (${duesPaymentBId}, ${paymentBId}, ${profileBId}, ${orgBId}, 2099, 'dues B', 200, 200)
       ON CONFLICT (id) DO NOTHING
@@ -183,16 +183,16 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
 
   afterAll(async () => {
     // dues_payments → payments → applications → profiles → organizations
-    if (duesPaymentAId) await db.execute(sql`DELETE FROM dues_payments WHERE id = ${duesPaymentAId}`);
-    if (duesPaymentBId) await db.execute(sql`DELETE FROM dues_payments WHERE id = ${duesPaymentBId}`);
-    if (paymentAId) await db.execute(sql`DELETE FROM payments WHERE id = ${paymentAId}`);
-    if (paymentBId) await db.execute(sql`DELETE FROM payments WHERE id = ${paymentBId}`);
-    if (applicationAId) await db.execute(sql`DELETE FROM applications WHERE id = ${applicationAId}`);
-    if (applicationBId) await db.execute(sql`DELETE FROM applications WHERE id = ${applicationBId}`);
-    if (profileAId) await db.execute(sql`DELETE FROM profiles WHERE id = ${profileAId}`);
-    if (profileBId) await db.execute(sql`DELETE FROM profiles WHERE id = ${profileBId}`);
-    if (orgAId) await db.execute(sql`DELETE FROM organizations WHERE id = ${orgAId}`);
-    if (orgBId) await db.execute(sql`DELETE FROM organizations WHERE id = ${orgBId}`);
+    if (duesPaymentAId) await dbAdmin.execute(sql`DELETE FROM dues_payments WHERE id = ${duesPaymentAId}`);
+    if (duesPaymentBId) await dbAdmin.execute(sql`DELETE FROM dues_payments WHERE id = ${duesPaymentBId}`);
+    if (paymentAId) await dbAdmin.execute(sql`DELETE FROM payments WHERE id = ${paymentAId}`);
+    if (paymentBId) await dbAdmin.execute(sql`DELETE FROM payments WHERE id = ${paymentBId}`);
+    if (applicationAId) await dbAdmin.execute(sql`DELETE FROM applications WHERE id = ${applicationAId}`);
+    if (applicationBId) await dbAdmin.execute(sql`DELETE FROM applications WHERE id = ${applicationBId}`);
+    if (profileAId) await dbAdmin.execute(sql`DELETE FROM profiles WHERE id = ${profileAId}`);
+    if (profileBId) await dbAdmin.execute(sql`DELETE FROM profiles WHERE id = ${profileBId}`);
+    if (orgAId) await dbAdmin.execute(sql`DELETE FROM organizations WHERE id = ${orgAId}`);
+    if (orgBId) await dbAdmin.execute(sql`DELETE FROM organizations WHERE id = ${orgBId}`);
   });
 
   it("same-org read returns the row", async () => {

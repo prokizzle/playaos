@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { db, orgGoogleConnections } from "@playa-os/db";
+import { dbAdmin, orgGoogleConnections } from "@playa-os/db";
 import { listCalendars } from "@playa-os/portal-data/google/calendar";
 import {
   deleteOrgGoogleConnection,
@@ -34,7 +34,7 @@ export async function pickOrgCampCalendar(
     const connection = await getOrgGoogleConnection(orgId);
     if (!connection) return { success: false, error: "failed" };
 
-    await db
+    await dbAdmin
       .update(orgGoogleConnections)
       .set({ calendarId, calendarName, updatedAt: new Date().toISOString() })
       .where(eq(orgGoogleConnections.orgId, orgId));

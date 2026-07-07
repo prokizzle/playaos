@@ -28,7 +28,7 @@ import { protectedProcedure, router } from "../trpc";
  * `@playa-os/portal-data/queries/active-year` — inlined here because `services/api`
  * does not (and should not) depend on the portal-data package (PLA-681).
  */
-async function getActiveCampYear(db: TRPCContext["db"], orgId: string): Promise<number> {
+async function getActiveCampYear(db: TRPCContext["dbAdmin"], orgId: string): Promise<number> {
   const active = await db.query.campYears.findFirst({
     columns: { year: true },
     where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
@@ -66,9 +66,9 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      const year = await getActiveCampYear(ctx.db, ctx.orgId);
+      const year = await getActiveCampYear(ctx.dbAdmin, ctx.orgId);
 
-      await ctx.db
+      await ctx.dbAdmin
         .insert(memberChecklistProgress)
         .values({
           userId,
@@ -93,9 +93,9 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      const year = await getActiveCampYear(ctx.db, ctx.orgId);
+      const year = await getActiveCampYear(ctx.dbAdmin, ctx.orgId);
 
-      await ctx.db.insert(memberCustomChecklistItems).values({
+      await ctx.dbAdmin.insert(memberCustomChecklistItems).values({
         userId,
         categoryId: input.categoryId,
         name: input.name.trim(),
@@ -114,7 +114,7 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      await ctx.db
+      await ctx.dbAdmin
         .delete(memberCustomChecklistItems)
         .where(
           and(
@@ -134,7 +134,7 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      await ctx.db
+      await ctx.dbAdmin
         .update(memberCustomChecklistItems)
         .set({ completed: input.completed, updatedAt: new Date().toISOString() })
         .where(
@@ -165,10 +165,10 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      const year = await getActiveCampYear(ctx.db, ctx.orgId);
+      const year = await getActiveCampYear(ctx.dbAdmin, ctx.orgId);
 
       if (input.isCustom) {
-        await ctx.db
+        await ctx.dbAdmin
           .update(memberCustomPackingItems)
           .set({ status: input.status, updatedAt: new Date().toISOString() })
           .where(
@@ -179,7 +179,7 @@ export const memberFeaturesRouter = router({
             ),
           );
       } else {
-        await ctx.db
+        await ctx.dbAdmin
           .insert(memberPackingItems)
           .values({
             userId,
@@ -211,9 +211,9 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      const year = await getActiveCampYear(ctx.db, ctx.orgId);
+      const year = await getActiveCampYear(ctx.dbAdmin, ctx.orgId);
 
-      await ctx.db.insert(memberCustomPackingItems).values({
+      await ctx.dbAdmin.insert(memberCustomPackingItems).values({
         userId,
         categoryId: input.categoryId,
         name: input.name.trim(),
@@ -233,7 +233,7 @@ export const memberFeaturesRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      await ctx.db
+      await ctx.dbAdmin
         .delete(memberCustomPackingItems)
         .where(
           and(
@@ -254,7 +254,7 @@ export const memberFeaturesRouter = router({
       ? eq(playaResources.orgId, ctx.orgId)
       : and(eq(playaResources.orgId, ctx.orgId), eq(playaResources.firstTimerOnly, false));
 
-    const rows = await ctx.db
+    const rows = await ctx.dbAdmin
       .select({
         id: playaResources.id,
         title: playaResources.title,
@@ -316,7 +316,7 @@ export const memberFeaturesRouter = router({
     .input(z.object({ userId: z.string(), bikeTypeId: z.string() }))
     .mutation(async ({ input, ctx }) => {
       // Get bike type details for deposit amount
-      const [bikeType] = await ctx.db
+      const [bikeType] = await ctx.dbAdmin
         .select({ depositAmount: bikeTypes.depositAmount })
         .from(bikeTypes)
         .where(and(eq(bikeTypes.id, input.bikeTypeId), eq(bikeTypes.orgId, ctx.orgId)))
@@ -327,7 +327,7 @@ export const memberFeaturesRouter = router({
       }
 
       // Check if user already has an active rental
-      const [existingRental] = await ctx.db
+      const [existingRental] = await ctx.dbAdmin
         .select({ id: bikeRentals.id })
         .from(bikeRentals)
         .where(
@@ -345,7 +345,7 @@ export const memberFeaturesRouter = router({
       }
 
       // Check if user has signed the bike waiver
-      const [waiverDoc] = await ctx.db
+      const [waiverDoc] = await ctx.dbAdmin
         .select({ id: documents.id })
         .from(documents)
         .where(
@@ -357,7 +357,7 @@ export const memberFeaturesRouter = router({
       let waiverDocId: string | null = null;
 
       if (waiverDoc) {
-        const [signature] = await ctx.db
+        const [signature] = await ctx.dbAdmin
           .select({ id: documentSignatures.id })
           .from(documentSignatures)
           .where(
@@ -373,7 +373,7 @@ export const memberFeaturesRouter = router({
         waiverDocId = waiverDoc.id;
       }
 
-      await ctx.db.insert(bikeRentals).values({
+      await ctx.dbAdmin.insert(bikeRentals).values({
         memberId: input.userId,
         typeId: input.bikeTypeId,
         year: new Date().getFullYear(),
@@ -387,7 +387,7 @@ export const memberFeaturesRouter = router({
 
   /** Cancel a bike rental (member side). */
   cancelBikeRental: protectedProcedure.input(z.object({ rentalId: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .update(bikeRentals)
       .set({ status: "cancelled" })
       .where(and(eq(bikeRentals.id, input.rentalId), eq(bikeRentals.orgId, ctx.orgId)));
@@ -401,7 +401,7 @@ export const memberFeaturesRouter = router({
   createPackingCategory: protectedProcedure
     .input(z.object({ name: z.string(), sortOrder: z.number().optional() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.db.insert(packingListCategories).values({
+      await ctx.dbAdmin.insert(packingListCategories).values({
         name: input.name,
         sortOrder: input.sortOrder ?? 0,
         orgId: ctx.orgId,
@@ -412,7 +412,7 @@ export const memberFeaturesRouter = router({
   updatePackingCategory: protectedProcedure
     .input(z.object({ id: z.string(), name: z.string(), sortOrder: z.number().optional() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(packingListCategories)
         .set({ name: input.name, sortOrder: input.sortOrder ?? 0 })
         .where(and(eq(packingListCategories.id, input.id), eq(packingListCategories.orgId, ctx.orgId)));
@@ -422,7 +422,7 @@ export const memberFeaturesRouter = router({
   deletePackingCategory: protectedProcedure
     .input(z.object({ categoryId: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .delete(packingListCategories)
         .where(and(eq(packingListCategories.id, input.categoryId), eq(packingListCategories.orgId, ctx.orgId)));
     }),
@@ -438,7 +438,7 @@ export const memberFeaturesRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db.insert(packingListItems).values({
+      await ctx.dbAdmin.insert(packingListItems).values({
         categoryId: input.categoryId,
         name: input.name,
         notes: input.notes || null,
@@ -459,7 +459,7 @@ export const memberFeaturesRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(packingListItems)
         .set({
           categoryId: input.categoryId,
@@ -472,7 +472,7 @@ export const memberFeaturesRouter = router({
 
   /** Delete a packing list item (admin). */
   deletePackingItem: protectedProcedure.input(z.object({ itemId: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .delete(packingListItems)
       .where(and(eq(packingListItems.id, input.itemId), eq(packingListItems.orgId, ctx.orgId)));
   }),
@@ -486,7 +486,7 @@ export const memberFeaturesRouter = router({
     .input(z.object({ rentalId: z.string(), bikeInventoryId: z.string() }))
     .mutation(async ({ input, ctx }) => {
       // Get the rental
-      const [rental] = await ctx.db
+      const [rental] = await ctx.dbAdmin
         .select({ memberId: bikeRentals.memberId })
         .from(bikeRentals)
         .where(and(eq(bikeRentals.id, input.rentalId), eq(bikeRentals.orgId, ctx.orgId)))
@@ -497,7 +497,7 @@ export const memberFeaturesRouter = router({
       }
 
       // Update the bike inventory to mark as rented
-      await ctx.db
+      await ctx.dbAdmin
         .update(bikeInventory)
         .set({
           status: "rented",
@@ -507,7 +507,7 @@ export const memberFeaturesRouter = router({
         .where(and(eq(bikeInventory.id, input.bikeInventoryId), eq(bikeInventory.orgId, ctx.orgId)));
 
       // Update the rental record
-      await ctx.db
+      await ctx.dbAdmin
         .update(bikeRentals)
         .set({
           bikeId: input.bikeInventoryId,
@@ -530,7 +530,7 @@ export const memberFeaturesRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       // Get the rental with bike info
-      const [rental] = await ctx.db
+      const [rental] = await ctx.dbAdmin
         .select({ bikeId: bikeRentals.bikeId })
         .from(bikeRentals)
         .where(and(eq(bikeRentals.id, input.rentalId), eq(bikeRentals.orgId, ctx.orgId)))
@@ -541,7 +541,7 @@ export const memberFeaturesRouter = router({
       }
 
       // Update the bike inventory to mark as available
-      await ctx.db
+      await ctx.dbAdmin
         .update(bikeInventory)
         .set({
           status: "available",
@@ -552,7 +552,7 @@ export const memberFeaturesRouter = router({
         .where(and(eq(bikeInventory.id, rental.bikeId), eq(bikeInventory.orgId, ctx.orgId)));
 
       // Update the rental record
-      await ctx.db
+      await ctx.dbAdmin
         .update(bikeRentals)
         .set({
           status: "returned",
@@ -575,7 +575,7 @@ export const memberFeaturesRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db.insert(bikeInventory).values({
+      await ctx.dbAdmin.insert(bikeInventory).values({
         bikeId: input.bikeId,
         typeId: input.typeId,
         notes: input.notes || null,
@@ -593,7 +593,7 @@ export const memberFeaturesRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(bikeInventory)
         .set({
           status: input.status,

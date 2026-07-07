@@ -67,10 +67,10 @@ export const applicationsRouter = router({
   // ─── Admin procedures (from src/app/(app)/(portal)/admin/applications/actions.ts) ───
 
   getApprovedCount: protectedProcedure.query(async ({ ctx }) => {
-    const { db, orgId } = ctx;
+    const { dbAdmin, orgId } = ctx;
     const currentYear = new Date().getFullYear();
 
-    const result = await db
+    const result = await dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(applications)
       .where(
@@ -81,14 +81,14 @@ export const applicationsRouter = router({
   }),
 
   checkCapacity: protectedProcedure.query(async ({ ctx }) => {
-    const { db, orgId } = ctx;
+    const { dbAdmin, orgId } = ctx;
 
     if (CAMP_CAPACITY <= 0) {
       return { atCapacity: false, current: 0, limit: 0 };
     }
 
     const currentYear = new Date().getFullYear();
-    const result = await db
+    const result = await dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(applications)
       .where(
@@ -104,7 +104,7 @@ export const applicationsRouter = router({
   }),
 
   list: protectedProcedure.input(applicationFiltersSchema.optional()).query(async ({ ctx, input }) => {
-    const { db, orgId } = ctx;
+    const { dbAdmin, orgId } = ctx;
     const filters = input || {};
     const currentYear = new Date().getFullYear();
 
@@ -128,7 +128,7 @@ export const applicationsRouter = router({
       }
     }
 
-    const rows = await db
+    const rows = await dbAdmin
       .select({
         application: applications,
         profile: {
@@ -172,10 +172,10 @@ export const applicationsRouter = router({
   sendInterviewInvite: protectedProcedure
     .input(z.object({ applicationId: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const { db, orgId, profileId: actorUserId } = ctx;
+      const { dbAdmin, orgId, profileId: actorUserId } = ctx;
       if (!orgId || !actorUserId) throw new TRPCError({ code: "UNAUTHORIZED" });
       const result = await transitionApplicationForOrg({
-        db,
+        db: dbAdmin,
         orgId,
         applicationId: input.applicationId,
         to: "invite_sent",
@@ -186,10 +186,10 @@ export const applicationsRouter = router({
     }),
 
   approve: protectedProcedure.input(z.object({ applicationId: z.string() })).mutation(async ({ ctx, input }) => {
-    const { db, orgId, profileId: actorUserId } = ctx;
+    const { dbAdmin, orgId, profileId: actorUserId } = ctx;
     if (!orgId || !actorUserId) throw new TRPCError({ code: "UNAUTHORIZED" });
     const result = await transitionApplicationForOrg({
-      db,
+      db: dbAdmin,
       orgId,
       applicationId: input.applicationId,
       to: "approved",
@@ -214,10 +214,10 @@ export const applicationsRouter = router({
   reject: protectedProcedure
     .input(z.object({ applicationId: z.string(), reason: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const { db, orgId, profileId: actorUserId } = ctx;
+      const { dbAdmin, orgId, profileId: actorUserId } = ctx;
       if (!orgId || !actorUserId) throw new TRPCError({ code: "UNAUTHORIZED" });
       const result = await transitionApplicationForOrg({
-        db,
+        db: dbAdmin,
         orgId,
         applicationId: input.applicationId,
         to: "rejected",
@@ -231,10 +231,10 @@ export const applicationsRouter = router({
   waitlist: protectedProcedure
     .input(z.object({ applicationId: z.string(), reason: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const { db, orgId, profileId: actorUserId } = ctx;
+      const { dbAdmin, orgId, profileId: actorUserId } = ctx;
       if (!orgId || !actorUserId) throw new TRPCError({ code: "UNAUTHORIZED" });
       const result = await transitionApplicationForOrg({
-        db,
+        db: dbAdmin,
         orgId,
         applicationId: input.applicationId,
         to: "waitlisted",
@@ -248,15 +248,15 @@ export const applicationsRouter = router({
   assignInterviewer: protectedProcedure
     .input(z.object({ applicationId: z.string(), interviewerId: z.string().nullable() }))
     .mutation(async ({ ctx, input }) => {
-      const { db, orgId, profileId: actorUserId } = ctx;
+      const { dbAdmin, orgId, profileId: actorUserId } = ctx;
       const { applicationId, interviewerId: interviewerIdParam } = input;
 
-      await db
+      await dbAdmin
         .update(applications)
         .set({ assignedInterviewerId: interviewerIdParam })
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
 
-      await db.insert(applicationAuditLogs).values({
+      await dbAdmin.insert(applicationAuditLogs).values({
         applicationId,
         actorUserId,
         action: "interviewer_assigned",
@@ -272,10 +272,10 @@ export const applicationsRouter = router({
   markInterviewComplete: protectedProcedure
     .input(z.object({ applicationId: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const { db, orgId, profileId: actorUserId } = ctx;
+      const { dbAdmin, orgId, profileId: actorUserId } = ctx;
       if (!orgId || !actorUserId) throw new TRPCError({ code: "UNAUTHORIZED" });
       const result = await transitionApplicationForOrg({
-        db,
+        db: dbAdmin,
         orgId,
         applicationId: input.applicationId,
         to: "interviewed",
@@ -288,11 +288,11 @@ export const applicationsRouter = router({
   addRedFlag: protectedProcedure
     .input(z.object({ applicationId: z.string(), flag: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const { db, orgId, profileId: actorUserId } = ctx;
+      const { dbAdmin, orgId, profileId: actorUserId } = ctx;
       const { applicationId, flag } = input;
 
       // Read current red flags
-      const [application] = await db
+      const [application] = await dbAdmin
         .select({ interviewRedFlags: applications.interviewRedFlags })
         .from(applications)
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
@@ -308,14 +308,14 @@ export const applicationsRouter = router({
         logged_at: new Date().toISOString(),
       };
 
-      await db
+      await dbAdmin
         .update(applications)
         .set({
           interviewRedFlags: [...existingFlags, newFlag],
         })
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
 
-      await db.insert(applicationAuditLogs).values({
+      await dbAdmin.insert(applicationAuditLogs).values({
         applicationId,
         actorUserId,
         action: "red_flag_added",
@@ -327,9 +327,9 @@ export const applicationsRouter = router({
     }),
 
   getAdminUsers: protectedProcedure.query(async ({ ctx }) => {
-    const { db, orgId } = ctx;
+    const { dbAdmin, orgId } = ctx;
 
-    const admins = await db
+    const admins = await dbAdmin
       .select({ id: profiles.id, name: profiles.name })
       .from(profiles)
       .where(and(eq(profiles.role, "admin"), eq(profiles.orgId, orgId)))
@@ -339,11 +339,11 @@ export const applicationsRouter = router({
   }),
 
   getInterviewerWorkload: protectedProcedure.query(async ({ ctx }) => {
-    const { db } = ctx;
+    const { dbAdmin } = ctx;
 
     // Note: the interviewer_workload view does not include org_id in its SQL projection,
     // so we cannot filter by orgId here. The view already scopes to current year.
-    const workload = await db.select().from(interviewerWorkload).orderBy(interviewerWorkload.pendingInterviews);
+    const workload = await dbAdmin.select().from(interviewerWorkload).orderBy(interviewerWorkload.pendingInterviews);
 
     return workload;
   }),
@@ -351,19 +351,19 @@ export const applicationsRouter = router({
   addInterviewNote: protectedProcedure
     .input(z.object({ applicationId: z.string(), note: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const { db, orgId, profileId: actorUserId } = ctx;
+      const { dbAdmin, orgId, profileId: actorUserId } = ctx;
       const { applicationId, note } = input;
 
       if (!actorUserId) throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found" });
 
       // Get actor profile name
-      const [actorProfile] = await db
+      const [actorProfile] = await dbAdmin
         .select({ id: profiles.id, name: profiles.name })
         .from(profiles)
         .where(and(eq(profiles.id, actorUserId), eq(profiles.orgId, orgId)));
 
       // Read current notes
-      const [application] = await db
+      const [application] = await dbAdmin
         .select({ interviewerNotes: applications.interviewerNotes })
         .from(applications)
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
@@ -379,14 +379,14 @@ export const applicationsRouter = router({
         note,
       };
 
-      await db
+      await dbAdmin
         .update(applications)
         .set({
           interviewerNotes: [...existingNotes, newNote],
         })
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
 
-      await db.insert(applicationAuditLogs).values({
+      await dbAdmin.insert(applicationAuditLogs).values({
         applicationId,
         actorUserId,
         action: "note_added",
@@ -400,7 +400,7 @@ export const applicationsRouter = router({
   // ─── Public procedures (from src/app/(app)/(public)/apply/actions.ts) ───
 
   submit: publicProcedure.input(applicationFormDataSchema).mutation(async ({ ctx, input }) => {
-    const { db } = ctx;
+    const { dbAdmin } = ctx;
     const orgId = ctx.orgId;
     if (!orgId) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Org context required (x-org-host header)" });
@@ -409,14 +409,14 @@ export const applicationsRouter = router({
     const currentYear = new Date().getFullYear();
 
     // Check if profile already exists for this email
-    const [existingProfile] = await db
+    const [existingProfile] = await dbAdmin
       .select({ id: profiles.id, status: profiles.status })
       .from(profiles)
       .where(and(eq(profiles.email, formData.email), eq(profiles.orgId, orgId)));
 
     if (existingProfile) {
       // Check if there's already a submitted application for this year
-      const [existingApp] = await db
+      const [existingApp] = await dbAdmin
         .select({ status: applications.status })
         .from(applications)
         .where(
@@ -444,7 +444,7 @@ export const applicationsRouter = router({
     const userId = existingProfile.id;
 
     // Update profile with latest info
-    await db
+    await dbAdmin
       .update(profiles)
       .set({
         firstName: formData.first_name,
@@ -457,7 +457,7 @@ export const applicationsRouter = router({
       .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
 
     // Create or update application (upsert to handle existing drafts)
-    await db
+    await dbAdmin
       .insert(applications)
       .values({
         userId,
@@ -509,14 +509,14 @@ export const applicationsRouter = router({
   }),
 
   getReferrerByCode: publicProcedure.input(z.object({ code: z.string() })).query(async ({ ctx, input }) => {
-    const { db } = ctx;
+    const { dbAdmin } = ctx;
     const orgId = ctx.orgId;
     if (!orgId) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Org context required (x-org-host header)" });
     }
     const { code } = input;
 
-    const [referrer] = await db
+    const [referrer] = await dbAdmin
       .select({ id: profiles.id, name: profiles.name })
       .from(profiles)
       .where(
@@ -539,7 +539,7 @@ export const applicationsRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { db } = ctx;
+      const { dbAdmin } = ctx;
       const orgId = ctx.orgId;
       if (!orgId) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Org context required (x-org-host header)" });
@@ -548,7 +548,7 @@ export const applicationsRouter = router({
       const currentYear = new Date().getFullYear();
 
       // Find existing profile by email
-      const [existingProfile] = await db
+      const [existingProfile] = await dbAdmin
         .select({ id: profiles.id })
         .from(profiles)
         .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)));
@@ -564,7 +564,7 @@ export const applicationsRouter = router({
       const userId = existingProfile.id;
 
       // Upsert draft application
-      await db
+      await dbAdmin
         .insert(applications)
         .values({
           userId,
@@ -609,7 +609,7 @@ export const applicationsRouter = router({
 
       // Update profile with provided info
       if (formData.first_name && formData.last_name) {
-        await db
+        await dbAdmin
           .update(profiles)
           .set({
             firstName: formData.first_name,
@@ -625,7 +625,7 @@ export const applicationsRouter = router({
     }),
 
   getDraft: publicProcedure.input(z.object({ email: z.string().email() })).query(async ({ ctx, input }) => {
-    const { db } = ctx;
+    const { dbAdmin } = ctx;
     const orgId = ctx.orgId;
     if (!orgId) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Org context required (x-org-host header)" });
@@ -633,7 +633,7 @@ export const applicationsRouter = router({
     const { email } = input;
     const currentYear = new Date().getFullYear();
 
-    const [profile] = await db
+    const [profile] = await dbAdmin
       .select({
         id: profiles.id,
         firstName: profiles.firstName,
@@ -649,7 +649,7 @@ export const applicationsRouter = router({
       return { draft: null };
     }
 
-    const [application] = await db
+    const [application] = await dbAdmin
       .select()
       .from(applications)
       .where(
@@ -694,14 +694,14 @@ export const applicationsRouter = router({
   }),
 
   getCurrentUserApplication: publicProcedure.query(async ({ ctx }) => {
-    const { db, user, orgId } = ctx;
+    const { dbAdmin, user, orgId } = ctx;
 
     if (!user || !orgId) {
       return { status: "no_user" as const, email: null, draft: null };
     }
 
     // Resolve profile by Supabase user id and orgId.
-    const [profile] = await db
+    const [profile] = await dbAdmin
       .select({
         id: profiles.id,
         firstName: profiles.firstName,
@@ -718,7 +718,7 @@ export const applicationsRouter = router({
     }
 
     const currentYear = new Date().getFullYear();
-    const [application] = await db
+    const [application] = await dbAdmin
       .select()
       .from(applications)
       .where(
@@ -767,7 +767,7 @@ export const applicationsRouter = router({
   sendMagicLink: publicProcedure
     .input(z.object({ email: z.string().email(), marketingOptIn: z.boolean().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const { db } = ctx;
+      const { dbAdmin } = ctx;
       const orgId = ctx.orgId;
       if (!orgId) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Org context required (x-org-host header)" });
@@ -776,13 +776,13 @@ export const applicationsRouter = router({
 
       // Store marketing opt-in preference if user opted in
       if (marketingOptIn) {
-        const [existingProfile] = await db
+        const [existingProfile] = await dbAdmin
           .select({ id: profiles.id })
           .from(profiles)
           .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)));
 
         if (existingProfile) {
-          await db
+          await dbAdmin
             .update(profiles)
             .set({
               emailMarketingOptIn: true,

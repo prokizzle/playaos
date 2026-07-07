@@ -38,7 +38,7 @@ vi.mock("./org-context", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: { findFirst: mockProfilesFindFirst },
       orgAbilities: { findMany: mockOrgAbilitiesFindMany },

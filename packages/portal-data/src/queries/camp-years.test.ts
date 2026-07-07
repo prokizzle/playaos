@@ -13,7 +13,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       memberCampYears: {
         findFirst: mockFindFirst,

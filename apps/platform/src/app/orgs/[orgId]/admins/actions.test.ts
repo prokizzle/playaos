@@ -62,7 +62,7 @@ vi.mock("@/lib/auth-app-client", () => ({ inviteAuthAppUser }));
 vi.mock("./data", () => ({ changeAdminRole, removeAdmin }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@playa-os/db", () => ({
-  db: dbMock,
+  dbAdmin: dbMock,
   activateAdminInvitesForSupabaseUser,
   profiles: { id: "id", email: "email", orgId: "orgId", status: "status", supabaseUserId: "supabaseUserId" },
   runWithCapGate: async (_org: string, _limits: unknown, cb: (t: typeof tx) => Promise<void>) => cb(tx),

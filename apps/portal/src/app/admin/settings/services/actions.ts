@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { invalidate } from "@playa-os/portal-infra/cache/invalidate";
@@ -48,7 +48,7 @@ export async function createCampService(formData: FormData) {
       const has_planning = formData.get("has_planning") === "on";
       const has_tasks = formData.get("has_tasks") === "on";
 
-      await db.execute(sql`
+      await dbAdmin.execute(sql`
         INSERT INTO camp_services (slug, name, description, sort_order, nav_label, has_shifts, has_inventory, has_planning, has_tasks, is_active)
         VALUES (${slug}, ${name}, ${description}, ${sort_order}, ${nav_label}, ${has_shifts}, ${has_inventory}, ${has_planning}, ${has_tasks}, true)
       `);
@@ -83,7 +83,7 @@ export async function updateCampService(id: string, updates: CampServiceUpdate) 
       // Join parts with commas using sql.join
       const setClause = sql.join(parts, sql`, `);
 
-      await db.execute(sql`UPDATE camp_services SET ${setClause}, updated_at = NOW() WHERE id = ${id}`);
+      await dbAdmin.execute(sql`UPDATE camp_services SET ${setClause}, updated_at = NOW() WHERE id = ${id}`);
       invalidate.settingsServices();
     },
     { action: "updateCampService" },
@@ -97,7 +97,7 @@ export async function deleteCampService(id: string) {
       if (!(await hasAdminRole("operations"))) {
         throw new ForbiddenError("Operations role required to manage camp services.");
       }
-      await db.execute(sql`DELETE FROM camp_services WHERE id = ${id}`);
+      await dbAdmin.execute(sql`DELETE FROM camp_services WHERE id = ${id}`);
       invalidate.settingsServices();
     },
     { action: "deleteCampService" },

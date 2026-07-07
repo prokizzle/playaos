@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { kitchenDailyNotes, menuIngredients, menuItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
@@ -25,7 +25,7 @@ export async function createMenuItem(formData: FormData) {
       const isVegetarian = formData.get("is_vegetarian") === "true";
       const isGlutenFree = formData.get("is_gluten_free") === "true";
 
-      await db.insert(menuItems).values({
+      await dbAdmin.insert(menuItems).values({
         year: new Date().getFullYear(),
         date,
         mealType,
@@ -62,7 +62,7 @@ export async function updateMenuItem(itemId: string, formData: FormData) {
       const isVegetarian = formData.get("is_vegetarian") === "true";
       const isGlutenFree = formData.get("is_gluten_free") === "true";
 
-      await db
+      await dbAdmin
         .update(menuItems)
         .set({
           name,
@@ -88,7 +88,7 @@ export async function deleteMenuItem(itemId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db
+      await dbAdmin
         .update(menuItems)
         .set({ isActive: false })
         .where(and(eq(menuItems.id, itemId), eq(menuItems.orgId, orgId)));
@@ -109,7 +109,7 @@ export async function addIngredient(menuItemId: string, formData: FormData) {
       const unit = formData.get("unit") as string;
       const notes = formData.get("notes") as string;
 
-      await db.insert(menuIngredients).values({
+      await dbAdmin.insert(menuIngredients).values({
         menuItemId,
         ingredient,
         quantityPerPerson: Number.isNaN(quantityPerPerson) ? null : String(quantityPerPerson),
@@ -129,7 +129,7 @@ export async function removeIngredient(ingredientId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db
+      await dbAdmin
         .delete(menuIngredients)
         .where(and(eq(menuIngredients.id, ingredientId), eq(menuIngredients.orgId, orgId)));
 
@@ -152,7 +152,7 @@ export async function updateDailyNotes(date: string, formData: FormData) {
 
       const year = new Date().getFullYear();
 
-      const existing = await db.query.kitchenDailyNotes.findFirst({
+      const existing = await dbAdmin.query.kitchenDailyNotes.findFirst({
         where: and(eq(kitchenDailyNotes.year, year), eq(kitchenDailyNotes.date, date)),
         columns: { orgId: true },
       });
@@ -171,14 +171,14 @@ export async function updateDailyNotes(date: string, formData: FormData) {
       };
 
       if (existing) {
-        await db
+        await dbAdmin
           .update(kitchenDailyNotes)
           .set(values)
           .where(
             and(eq(kitchenDailyNotes.year, year), eq(kitchenDailyNotes.date, date), eq(kitchenDailyNotes.orgId, orgId)),
           );
       } else {
-        await db.insert(kitchenDailyNotes).values({
+        await dbAdmin.insert(kitchenDailyNotes).values({
           year,
           date,
           orgId,

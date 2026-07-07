@@ -51,7 +51,7 @@ const enforceAuth = middleware(async ({ ctx, next }) => {
   // TypeScript sees orgId: string (not string | null) in procedure handlers.
   return next({
     ctx: {
-      db: ctx.db,
+      dbAdmin: ctx.dbAdmin,
       user: ctx.user,
       orgId: ctx.orgId,
       profileId: ctx.user.profileId ?? null,
@@ -76,7 +76,7 @@ const enforceAdminRole = middleware(async ({ ctx, next }) => {
     });
   }
 
-  const profile = await ctx.db.query.profiles.findFirst({
+  const profile = await ctx.dbAdmin.query.profiles.findFirst({
     columns: { role: true },
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, ctx.orgId)),
   });

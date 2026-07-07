@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { updateMemberSelf } from "@playa-os/portal-data/members/self-update";
 import { authenticateEmbedRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
@@ -48,7 +48,7 @@ embedMembers.put("/self", async (c) => {
   }
 
   const result = await updateMemberSelf({
-    db,
+    db: dbAdmin,
     orgId: auth.orgId,
     profileId: auth.profileId,
     payload: parsed.data,

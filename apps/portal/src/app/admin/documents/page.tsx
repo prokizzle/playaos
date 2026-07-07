@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documents, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
@@ -14,7 +14,7 @@ export default async function AdminDocumentsPage() {
   const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const docsData = await db
+  const docsData = await dbAdmin
     .select({
       id: documents.id,
       name: documents.name,
@@ -30,7 +30,7 @@ export default async function AdminDocumentsPage() {
     .where(and(eq(documents.orgId, orgId), eq(documents.year, year)))
     .orderBy(desc(documents.createdAt));
 
-  const [totalMembersRow] = await db
+  const [totalMembersRow] = await dbAdmin
     .select({ count: sql<number>`count(*)` })
     .from(profiles)
     .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active")));

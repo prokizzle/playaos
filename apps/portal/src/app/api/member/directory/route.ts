@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
       eq(memberCampYears.attendanceResponse, "attending"),
     );
 
-    let membersQuery = db
+    let membersQuery = dbAdmin
       .select({
         id: profiles.id,
         name: profiles.name,
@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
       })
       .from(profiles)
       .$dynamic();
-    let countQuery = db.select({ count: sql<number>`count(*)` }).from(profiles).$dynamic();
+    let countQuery = dbAdmin.select({ count: sql<number>`count(*)` }).from(profiles).$dynamic();
 
     if (filterAttending) {
       membersQuery = membersQuery.innerJoin(memberCampYears, attendingJoin);
@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
     const memberIds = members.map((m) => m.id);
     const campYears =
       memberIds.length > 0
-        ? await db
+        ? await dbAdmin
             .select({
               userId: memberCampYears.userId,
               year: memberCampYears.year,

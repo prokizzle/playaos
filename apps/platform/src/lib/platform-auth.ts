@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 
-import { db, isPlatformStaff, organizations, profiles } from "@playa-os/db";
+import { dbAdmin, isPlatformStaff, organizations, profiles } from "@playa-os/db";
 import type { User } from "@supabase/supabase-js";
 import { and, eq } from "drizzle-orm";
 
@@ -67,14 +67,14 @@ export interface OrgAccess {
 }
 
 export async function requireOrgAccess(orgId: string, userId: string): Promise<OrgAccess | null> {
-  const org = await db.query.organizations.findFirst({
+  const org = await dbAdmin.query.organizations.findFirst({
     columns: { id: true, name: true, slug: true, ownerSupabaseUserId: true },
     where: eq(organizations.id, orgId),
   });
   if (!org) return null;
   const orgAccess: OrgAccess = { id: org.id, name: org.name, slug: org.slug };
   if (org.ownerSupabaseUserId === userId) return orgAccess;
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     columns: { role: true, status: true },
     where: and(eq(profiles.orgId, orgId), eq(profiles.supabaseUserId, userId)),
   });

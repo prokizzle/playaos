@@ -70,10 +70,10 @@ vi.mock("@playa-os/db/client", () => {
       },
     },
   };
-  return { db: mockDb };
+  return { dbAdmin: mockDb };
 });
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
@@ -110,7 +110,7 @@ function resetMocks() {
   mockUpdate.mockClear();
   mockDelete.mockClear();
   mockInsert.mockClear();
-  vi.mocked(db.transaction).mockClear();
+  vi.mocked(dbAdmin.transaction).mockClear();
   vi.mocked(invalidate.adminProfiles).mockClear();
   vi.mocked(invalidate.adminAccounts).mockClear();
   vi.mocked(logError).mockClear();
@@ -149,7 +149,7 @@ describe("mergeAccounts", () => {
 
     it("runs a DB transaction", async () => {
       await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
-      expect(db.transaction).toHaveBeenCalledOnce();
+      expect(dbAdmin.transaction).toHaveBeenCalledOnce();
     });
 
     it("does not call auth user deletion when duplicate has no supabaseUserId", async () => {

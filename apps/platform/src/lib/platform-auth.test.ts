@@ -38,7 +38,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@playa-os/db", () => ({
-  db: { query: { organizations: { findFirst: orgFindFirst }, profiles: { findFirst: profileFindFirst } } },
+  dbAdmin: { query: { organizations: { findFirst: orgFindFirst }, profiles: { findFirst: profileFindFirst } } },
   isPlatformStaff,
   organizations: {},
   profiles: {},

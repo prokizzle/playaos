@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { userPaymentStatus } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -18,7 +18,7 @@ export async function sendPaymentNudge(userId: string): Promise<Result<void>> {
       // non-org-scoped profiles query that nothing here consumes).
       const { orgId } = await requireAdminContext();
 
-      const [row] = await db
+      const [row] = await dbAdmin
         .select({ userId: userPaymentStatus.userId })
         .from(userPaymentStatus)
         .where(and(eq(userPaymentStatus.userId, userId), eq(userPaymentStatus.orgId, orgId)))

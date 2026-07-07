@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -37,11 +37,11 @@ export default async function AdminSapPage() {
   }
   const currentYear = activeYear.year;
 
-  const allocation = await db.query.sapAllocations.findFirst({
+  const allocation = await dbAdmin.query.sapAllocations.findFirst({
     where: and(eq(sapAllocations.year, currentYear), eq(sapAllocations.orgId, orgId)),
   });
 
-  const rawDayAllocations = await db
+  const rawDayAllocations = await dbAdmin
     .select({
       id: sapDayAllocations.id,
       year: sapDayAllocations.year,
@@ -64,7 +64,7 @@ export default async function AdminSapPage() {
   // V1: scope sap_profiles JOIN to orgId so a cross-tenant userId on
   // sapAssignments cannot leak member name/email.
   const sapProfileAlias = alias(profiles, "sap_profiles");
-  const rawAssignments = await db
+  const rawAssignments = await dbAdmin
     .select({
       id: sapAssignments.id,
       userId: sapAssignments.userId,
@@ -98,7 +98,7 @@ export default async function AdminSapPage() {
   const assignmentUserIds = rawAssignmentsCast.map((a) => a.profile?.id ?? a.user_id);
   let assignmentCampYears: { userId: string; buildArrivalDate: string | null }[] = [];
   if (assignmentUserIds.length > 0) {
-    assignmentCampYears = await db
+    assignmentCampYears = await dbAdmin
       .select({ userId: memberCampYears.userId, buildArrivalDate: memberCampYears.buildArrivalDate })
       .from(memberCampYears)
       .where(
@@ -143,7 +143,7 @@ export default async function AdminSapPage() {
     .map((da) => ({ date: da.accessDate, remaining: da.remaining }));
 
   const assignedUserIds = assignments.map((a) => a.user_id);
-  const availableMembers = await db
+  const availableMembers = await dbAdmin
     .select({ id: profiles.id, name: profiles.name, email: profiles.email })
     .from(profiles)
     .where(
@@ -158,7 +158,7 @@ export default async function AdminSapPage() {
     .filter((m) => !assignedUserIds.includes(m.id))
     .map((m) => ({ ...m, name: m.name ?? "Unknown" }));
 
-  const buildCampYears = await db
+  const buildCampYears = await dbAdmin
     .select({ userId: memberCampYears.userId, buildArrivalDate: memberCampYears.buildArrivalDate })
     .from(memberCampYears)
     .where(
@@ -175,7 +175,7 @@ export default async function AdminSapPage() {
 
   let buildProfiles: { id: string; name: string | null; email: string }[] = [];
   if (buildUserIds.length > 0) {
-    buildProfiles = await db
+    buildProfiles = await dbAdmin
       .select({ id: profiles.id, name: profiles.name, email: profiles.email })
       .from(profiles)
       .where(and(eq(profiles.status, "active"), eq(profiles.orgId, orgId), inArray(profiles.id, buildUserIds)))

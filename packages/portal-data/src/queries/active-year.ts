@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
 
@@ -7,7 +7,7 @@ import { and, eq } from "drizzle-orm";
  * Used by Finance pages to gate operations and by Bookkeeping for the dashboard.
  */
 export async function getActiveYear(orgId: string) {
-  const row = await db.query.campYears.findFirst({
+  const row = await dbAdmin.query.campYears.findFirst({
     where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
   });
   return row ?? null;
@@ -29,7 +29,7 @@ export async function getActiveCampYear(orgId: string): Promise<number> {
  * Used by Bookkeeping to show the Year Setup page and dynamic nav item.
  */
 export async function getPlanningYear(orgId: string) {
-  const row = await db.query.campYears.findFirst({
+  const row = await dbAdmin.query.campYears.findFirst({
     where: and(eq(campYears.orgId, orgId), eq(campYears.status, "planning")),
   });
   return row ?? null;
@@ -40,7 +40,7 @@ export async function getPlanningYear(orgId: string) {
  * Used to gate the first-year bootstrap CTA on the Bookkeeping page.
  */
 export async function hasNoCampYears(orgId: string): Promise<boolean> {
-  const row = await db.query.campYears.findFirst({
+  const row = await dbAdmin.query.campYears.findFirst({
     columns: { year: true },
     where: eq(campYears.orgId, orgId),
   });

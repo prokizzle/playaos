@@ -42,12 +42,12 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
 const mockInsertValues = vi.fn();
 const mockUpdateReturning = vi.fn();
 const mockDeleteReturning = vi.fn();
-// FIFO queue for the chained `db.select().from().where().limit()` —
+// FIFO queue for the chained `dbAdmin.select().from().where().limit()` —
 // deleteCommitment issues one such select for memberCommitments references.
 const mockSelectQueue: Array<Array<{ id: string }>> = [];
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     insert: () => ({
       values: (...args: unknown[]) => mockInsertValues(...args),
     }),

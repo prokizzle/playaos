@@ -36,7 +36,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     insert: mockInsert,
     update: mockUpdate,
     delete: mockDelete,

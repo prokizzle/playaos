@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
@@ -36,7 +36,7 @@ export async function syncMembersToGoogleContacts() {
       }
       const year = activeYear.year;
 
-      const campYearRows = await db
+      const campYearRows = await dbAdmin
         .select({ userId: memberCampYears.userId })
         .from(memberCampYears)
         .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)));
@@ -45,7 +45,7 @@ export async function syncMembersToGoogleContacts() {
 
       const members =
         attendingUserIds.length > 0
-          ? await db
+          ? await dbAdmin
               .select({
                 firstName: profiles.firstName,
                 lastName: profiles.lastName,
@@ -111,7 +111,7 @@ export async function getContactsSyncPreview() {
       }
       const currentYear = activeYear.year;
 
-      const campYearRows = await db
+      const campYearRows = await dbAdmin
         .select({ userId: memberCampYears.userId })
         .from(memberCampYears)
         .where(and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)));
@@ -121,7 +121,7 @@ export async function getContactsSyncPreview() {
 
       const previewMembers =
         attendingUserIds.length > 0
-          ? await db
+          ? await dbAdmin
               .select({
                 firstName: profiles.firstName,
                 lastName: profiles.lastName,

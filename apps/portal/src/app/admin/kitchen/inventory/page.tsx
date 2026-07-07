@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { inventoryItems, inventoryLocations } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { requireUUID } from "@playa-os/portal-data/contracts";
@@ -36,7 +36,7 @@ async function createKitchenItem(formData: FormData): Promise<{ error?: string }
   requireUUID(locationId, "locationId");
 
   try {
-    await db.insert(inventoryItems).values({
+    await dbAdmin.insert(inventoryItems).values({
       name,
       description: (formData.get("description") as string) || null,
       category: "kitchen" as const,
@@ -72,7 +72,7 @@ async function updateKitchenItem(formData: FormData): Promise<{ error?: string }
   requireUUID(locationId, "locationId");
 
   try {
-    await db
+    await dbAdmin
       .update(inventoryItems)
       .set({
         name,
@@ -102,7 +102,7 @@ async function deleteItem(formData: FormData): Promise<{ error?: string }> {
   requireUUID(itemId, "itemId");
 
   try {
-    await db.delete(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
+    await dbAdmin.delete(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
   } catch (error) {
     logError(error, { action: "deleteInventoryItem" });
     return { error: "Failed to delete item" };
@@ -128,7 +128,7 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
   }
 
   const [items, locations] = await Promise.all([
-    db
+    dbAdmin
       .select({
         id: inventoryItems.id,
         name: inventoryItems.name,
@@ -149,7 +149,7 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
       )
       .where(and(...conditions))
       .orderBy(asc(inventoryItems.name)),
-    db
+    dbAdmin
       .select({
         id: inventoryLocations.id,
         name: inventoryLocations.name,

@@ -118,7 +118,7 @@ const PROFILE_ID = "profile-42";
 
 function makeAdminCtx(): TRPCContext {
   return {
-    db: mockDb as unknown as TRPCContext["db"],
+    dbAdmin: mockDb as unknown as TRPCContext["dbAdmin"],
     user: { sub: "user-1", email: "admin@test.com", role: "admin", profileId: "caller-1" },
     orgId: ORG_ID,
     profileId: "caller-1",
@@ -214,7 +214,7 @@ describe("profilesRouter.updateRole — plan-limit gate", () => {
   });
 
   it("skips the org lock entirely when demoting to a non-admin role", async () => {
-    // Non-admin target path uses ctx.db directly, no lock.
+    // Non-admin target path uses ctx.dbAdmin directly, no lock.
     mockSelectLimit.mockResolvedValueOnce([{ id: PROFILE_ID }]);
 
     await makeCaller().updateRole({ profileId: PROFILE_ID, role: "member" });

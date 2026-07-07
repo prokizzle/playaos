@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberTagAssignments, memberTags, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
@@ -20,7 +20,7 @@ function asTagColor(raw: string | null | undefined): TagColor {
 export default async function AdminMemberTagsPage() {
   const { orgId } = await requireAdminContext();
 
-  const allTagsWithCounts = await db
+  const allTagsWithCounts = await dbAdmin
     .select({
       id: memberTags.id,
       name: memberTags.name,
@@ -39,7 +39,7 @@ export default async function AdminMemberTagsPage() {
     .groupBy(memberTags.id, memberTags.name, memberTags.description, memberTags.color)
     .orderBy(memberTags.name);
 
-  const members = await db
+  const members = await dbAdmin
     .select({
       id: profiles.id,
       name: profiles.name,
@@ -50,7 +50,7 @@ export default async function AdminMemberTagsPage() {
     .where(eq(profiles.orgId, orgId))
     .orderBy(profiles.name);
 
-  const assignments = await db
+  const assignments = await dbAdmin
     .select({
       id: memberTagAssignments.id,
       userId: memberTagAssignments.userId,

@@ -68,7 +68,7 @@ const {
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       vendors: {
         findFirst: (...args: unknown[]) => mockVendorFindFirst(...args),

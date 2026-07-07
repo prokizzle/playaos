@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   memberCustomPackingItems,
   memberPackingItems,
@@ -43,7 +43,7 @@ export default async function MemberPackingPage() {
   const year = await getActiveCampYear(orgId);
 
   // Get all categories
-  const categoriesRaw = await db
+  const categoriesRaw = await dbAdmin
     .select({
       id: packingListCategories.id,
       name: packingListCategories.name,
@@ -60,7 +60,7 @@ export default async function MemberPackingPage() {
   }));
 
   // Get all default items
-  const itemsRaw = await db
+  const itemsRaw = await dbAdmin
     .select({
       id: packingListItems.id,
       categoryId: packingListItems.categoryId,
@@ -81,7 +81,7 @@ export default async function MemberPackingPage() {
   }));
 
   // Get member's progress on items
-  const memberItemsRaw = await db
+  const memberItemsRaw = await dbAdmin
     .select({
       itemId: memberPackingItems.itemId,
       status: memberPackingItems.status,
@@ -97,7 +97,7 @@ export default async function MemberPackingPage() {
     );
 
   // Get member's custom items
-  const customItemsRaw = await db
+  const customItemsRaw = await dbAdmin
     .select({
       id: memberCustomPackingItems.id,
       categoryId: memberCustomPackingItems.categoryId,

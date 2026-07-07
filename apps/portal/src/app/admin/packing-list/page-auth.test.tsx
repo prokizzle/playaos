@@ -14,7 +14,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: { select: mockSelect },
+  dbAdmin: { select: mockSelect },
 }));
 
 vi.mock("./packing-list-admin", () => ({

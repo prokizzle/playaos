@@ -65,7 +65,7 @@ export const calendarRouter = router({
     // Step 1: Fetch attending members for current year (DB query — works without Google API)
     const currentYear = new Date().getFullYear();
 
-    const attendingYears = await ctx.db
+    const attendingYears = await ctx.dbAdmin
       .select({ userId: memberCampYears.userId })
       .from(memberCampYears)
       .where(and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, ctx.orgId)));
@@ -74,7 +74,7 @@ export const calendarRouter = router({
 
     const attendingUserIds = attendingYears.map((cy) => cy.userId);
 
-    const members = await ctx.db
+    const members = await ctx.dbAdmin
       .select({
         firstName: profiles.firstName,
         lastName: profiles.lastName,
@@ -98,7 +98,7 @@ export const calendarRouter = router({
     // Step 1: Fetch attending members with travel dates (DB query — works without Google API)
     const currentYear = new Date().getFullYear();
 
-    const campYearsData = await ctx.db
+    const campYearsData = await ctx.dbAdmin
       .select({
         userId: memberCampYears.userId,
         arrivalDate: memberCampYears.arrivalDate,
@@ -116,7 +116,7 @@ export const calendarRouter = router({
     if (campYearsData.length === 0) return { created: 0 };
 
     const userIds = campYearsData.map((cy) => cy.userId);
-    const profileRows = await ctx.db
+    const profileRows = await ctx.dbAdmin
       .select({ id: profiles.id, firstName: profiles.firstName, lastName: profiles.lastName, name: profiles.name })
       .from(profiles)
       .where(and(eq(profiles.orgId, ctx.orgId), inArray(profiles.id, userIds)));

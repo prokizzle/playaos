@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   adminGoogleTokens,
   documentSignatures,
@@ -23,7 +23,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
   const year = activeYear?.year ?? new Date().getFullYear();
 
   // Fetch profile for status and admin fields
-  const profile = await db
+  const profile = await dbAdmin
     .select({
       name: profiles.name,
       phone: profiles.phone,
@@ -40,7 +40,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
     .then((rows) => rows[0] ?? null);
 
   // Fetch year-scoped fields from member_camp_years
-  const campYear = await db
+  const campYear = await dbAdmin
     .select({
       arrivalDate: memberCampYears.arrivalDate,
       departureDate: memberCampYears.departureDate,
@@ -52,7 +52,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
     .then((rows) => rows[0] ?? null);
 
   // Fetch dues status from the member_dues_status view
-  const duesStatus = await db
+  const duesStatus = await dbAdmin
     .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues, hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
     .from(memberDuesStatus)
     .where(
@@ -62,7 +62,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
     .then((rows) => rows[0] ?? null);
 
   // Check for signed waiver (legacy required docs or generated waiver docs)
-  const signedWaiver = await db
+  const signedWaiver = await dbAdmin
     .select({ id: documents.id })
     .from(documents)
     .innerJoin(
@@ -84,7 +84,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
 
   // Check if user OWNS an RV shelter (not just assigned to one)
   // This is the key distinction: RV dues only required for the shelter OWNER
-  const ownedRvShelter = await db
+  const ownedRvShelter = await dbAdmin
     .select({ id: shelters.id, rvLengthFt: shelters.rvLengthFt, rvAmperage: shelters.rvAmperage })
     .from(shelters)
     .where(
@@ -103,7 +103,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
 
   if (isAdmin) {
     // Check if they have interviewer record with scheduling configured
-    const interviewer = await db
+    const interviewer = await dbAdmin
       .select({
         externalSchedulingUrl: interviewers.externalSchedulingUrl,
         schedulingType: interviewers.schedulingType,
@@ -119,7 +119,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
 
       if (schedulingType === "google") {
         // Check admin_google_tokens for Google connection
-        const tokens = await db
+        const tokens = await dbAdmin
           .select({ userId: adminGoogleTokens.userId })
           .from(adminGoogleTokens)
           .where(and(eq(adminGoogleTokens.userId, profileId), eq(adminGoogleTokens.orgId, orgId)))

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { budgetItems, budgetSummary, budgetTotals, profiles, vendors } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -50,7 +50,7 @@ async function requireFinanceAdminContext() {
   // a second profile query on every action invocation — wasteful and a
   // measurable hit on the budget mutation paths.
   const ctx = await requireAdminContext();
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: eq(profiles.id, ctx.profileId),
     columns: { role: true, adminRoles: true, isDeveloper: true },
   });
@@ -68,7 +68,7 @@ async function requireFinanceAdminContext() {
 /** Returns vendorId only when it belongs to the caller's org + year; else null. */
 async function resolveVendorId(rawId: string, orgId: string, year: number): Promise<string | null> {
   if (!rawId) return null;
-  const v = await db.query.vendors.findFirst({
+  const v = await dbAdmin.query.vendors.findFirst({
     where: and(eq(vendors.id, rawId), eq(vendors.orgId, orgId), eq(vendors.year, year)),
     columns: { id: true },
   });
@@ -88,7 +88,7 @@ async function createBudgetItem(formData: FormData) {
     // could create cross-org references.
     const vendorId = await resolveVendorId((formData.get("vendorId") as string) ?? "", orgId, year);
 
-    await db.insert(budgetItems).values({
+    await dbAdmin.insert(budgetItems).values({
       category: formData.get("category") as BudgetCategory,
       description: formData.get("description") as string,
       estimatedAmount: Number.parseFloat(formData.get("estimatedAmount") as string).toString(),
@@ -113,7 +113,7 @@ async function updateBudgetItem(formData: FormData) {
   const itemId = formData.get("itemId") as string;
 
   try {
-    await db
+    await dbAdmin
       .update(budgetItems)
       .set({
         actualAmount: formData.get("actualAmount")
@@ -134,7 +134,7 @@ async function deleteBudgetItem(formData: FormData) {
   const itemId = formData.get("itemId") as string;
 
   try {
-    await db.delete(budgetItems).where(and(eq(budgetItems.id, itemId), eq(budgetItems.orgId, orgId)));
+    await dbAdmin.delete(budgetItems).where(and(eq(budgetItems.id, itemId), eq(budgetItems.orgId, orgId)));
   } catch (error) {
     logError(error, { action: "deleteBudgetItem" });
   }
@@ -165,19 +165,19 @@ export default async function AdminBudgetPage() {
 
   const currentYear = activeYear.year;
 
-  const totalsRows = await db
+  const totalsRows = await dbAdmin
     .select()
     .from(budgetTotals)
     .where(and(eq(budgetTotals.year, currentYear), eq(budgetTotals.orgId, orgId)));
   const totals = totalsRows[0] ?? null;
 
-  const summary = await db
+  const summary = await dbAdmin
     .select()
     .from(budgetSummary)
     .where(and(eq(budgetSummary.year, currentYear), eq(budgetSummary.orgId, orgId)))
     .orderBy(budgetSummary.category);
 
-  const itemsRaw = await db
+  const itemsRaw = await dbAdmin
     .select({
       id: budgetItems.id,
       category: budgetItems.category,
@@ -200,7 +200,7 @@ export default async function AdminBudgetPage() {
     vendor: row.vendorId ? { id: row.vendorId, name: row.vendorName } : null,
   }));
 
-  const vendorList = await db
+  const vendorList = await dbAdmin
     .select({ id: vendors.id, name: vendors.name })
     .from(vendors)
     .where(and(eq(vendors.year, currentYear), eq(vendors.orgId, orgId)))

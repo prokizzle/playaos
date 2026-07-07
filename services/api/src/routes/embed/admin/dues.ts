@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
 import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
@@ -45,7 +45,7 @@ embedAdminDues.post("/", async (c) => {
   }
 
   try {
-    const result = await createDuesRecord(db, auth.orgId, parsed.data);
+    const result = await createDuesRecord(dbAdmin, auth.orgId, parsed.data);
     return c.json(result, 201);
   } catch (err) {
     return c.json(
@@ -74,7 +74,7 @@ embedAdminDues.patch("/:id", async (c) => {
   }
 
   try {
-    const result = await updateDuesRecord(db, auth.orgId, c.req.param("id"), parsed.data);
+    const result = await updateDuesRecord(dbAdmin, auth.orgId, c.req.param("id"), parsed.data);
     return c.json(result, 200);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to update dues record";

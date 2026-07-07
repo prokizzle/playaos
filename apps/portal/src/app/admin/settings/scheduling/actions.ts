@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { availabilityOverrides, interviewerAvailability, interviewers } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -29,7 +29,7 @@ export async function updateAvailability(interviewerId: string, input: Availabil
       const { userId, orgId } = await requireAdminContext();
 
       // Verify interviewer belongs to user
-      const interviewer = await db.query.interviewers.findFirst({
+      const interviewer = await dbAdmin.query.interviewers.findFirst({
         where: and(eq(interviewers.id, interviewerId), eq(interviewers.orgId, orgId)),
         columns: { id: true, userId: true },
       });
@@ -38,7 +38,7 @@ export async function updateAvailability(interviewerId: string, input: Availabil
         throw new Error("Unauthorized");
       }
 
-      const [row] = await db
+      const [row] = await dbAdmin
         .insert(interviewerAvailability)
         .values({
           interviewerId,
@@ -69,7 +69,7 @@ export async function deleteAvailability(availabilityId: string) {
       const { userId, orgId } = await requireAdminContext();
 
       // Verify ownership via join
-      const availability = await db.query.interviewerAvailability.findFirst({
+      const availability = await dbAdmin.query.interviewerAvailability.findFirst({
         where: and(eq(interviewerAvailability.id, availabilityId), eq(interviewerAvailability.orgId, orgId)),
         columns: { id: true, interviewerId: true },
       });
@@ -79,7 +79,7 @@ export async function deleteAvailability(availabilityId: string) {
       }
 
       // Check interviewer ownership
-      const interviewer = await db.query.interviewers.findFirst({
+      const interviewer = await dbAdmin.query.interviewers.findFirst({
         where: and(eq(interviewers.id, availability.interviewerId), eq(interviewers.orgId, orgId)),
         columns: { userId: true },
       });
@@ -88,7 +88,7 @@ export async function deleteAvailability(availabilityId: string) {
         throw new Error("Unauthorized");
       }
 
-      await db.delete(interviewerAvailability).where(eq(interviewerAvailability.id, availabilityId));
+      await dbAdmin.delete(interviewerAvailability).where(eq(interviewerAvailability.id, availabilityId));
 
       invalidate.settingsScheduling();
     },
@@ -102,7 +102,7 @@ export async function addOverride(interviewerId: string, input: OverrideInput) {
       const { userId, orgId } = await requireAdminContext();
 
       // Verify interviewer belongs to user
-      const interviewer = await db.query.interviewers.findFirst({
+      const interviewer = await dbAdmin.query.interviewers.findFirst({
         where: and(eq(interviewers.id, interviewerId), eq(interviewers.orgId, orgId)),
         columns: { id: true, userId: true },
       });
@@ -111,7 +111,7 @@ export async function addOverride(interviewerId: string, input: OverrideInput) {
         throw new Error("Unauthorized");
       }
 
-      const [row] = await db
+      const [row] = await dbAdmin
         .insert(availabilityOverrides)
         .values({
           interviewerId,
@@ -143,7 +143,7 @@ export async function deleteOverride(overrideId: string) {
       const { userId, orgId } = await requireAdminContext();
 
       // Verify ownership via join
-      const override = await db.query.availabilityOverrides.findFirst({
+      const override = await dbAdmin.query.availabilityOverrides.findFirst({
         where: and(eq(availabilityOverrides.id, overrideId), eq(availabilityOverrides.orgId, orgId)),
         columns: { id: true, interviewerId: true },
       });
@@ -153,7 +153,7 @@ export async function deleteOverride(overrideId: string) {
       }
 
       // Check interviewer ownership
-      const interviewer = await db.query.interviewers.findFirst({
+      const interviewer = await dbAdmin.query.interviewers.findFirst({
         where: and(eq(interviewers.id, override.interviewerId), eq(interviewers.orgId, orgId)),
         columns: { userId: true },
       });
@@ -162,7 +162,7 @@ export async function deleteOverride(overrideId: string) {
         throw new Error("Unauthorized");
       }
 
-      await db.delete(availabilityOverrides).where(eq(availabilityOverrides.id, overrideId));
+      await dbAdmin.delete(availabilityOverrides).where(eq(availabilityOverrides.id, overrideId));
 
       invalidate.settingsScheduling();
     },
@@ -185,7 +185,7 @@ export async function updateSchedulingType(schedulingType: "google" | "external"
       }
 
       // Upsert interviewer record
-      const [data] = await db
+      const [data] = await dbAdmin
         .insert(interviewers)
         .values({
           userId,

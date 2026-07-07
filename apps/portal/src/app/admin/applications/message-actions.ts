@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applicationAuditLogs, applicationMessages, applications, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -9,7 +9,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 export async function sendApplicationMessage(applicationId: string, _subject: string, _body: string) {
   const { orgId } = await requireAdminContext();
 
-  const application = await db.query.applications.findFirst({
+  const application = await dbAdmin.query.applications.findFirst({
     columns: { id: true, userId: true },
     where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
   });
@@ -18,7 +18,7 @@ export async function sendApplicationMessage(applicationId: string, _subject: st
     return { error: "Application not found" };
   }
 
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     columns: { name: true, email: true },
     where: and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)),
   });
@@ -56,7 +56,7 @@ export async function getApplicationActivity(applicationId: string): Promise<Act
     actorUserId: string | null;
   }[] = [];
   try {
-    auditLogs = await db
+    auditLogs = await dbAdmin
       .select({
         id: applicationAuditLogs.id,
         action: applicationAuditLogs.action,
@@ -82,7 +82,7 @@ export async function getApplicationActivity(applicationId: string): Promise<Act
     senderUserId: string | null;
   }[] = [];
   try {
-    messages = await db
+    messages = await dbAdmin
       .select({
         id: applicationMessages.id,
         direction: applicationMessages.direction,
@@ -111,7 +111,7 @@ export async function getApplicationActivity(applicationId: string): Promise<Act
   // Fetch profile names for all actors
   const profileMap = new Map<string, string>();
   if (userIds.size > 0) {
-    const profileRows = await db
+    const profileRows = await dbAdmin
       .select({ id: profiles.id, name: profiles.name })
       .from(profiles)
       .where(and(inArray(profiles.id, Array.from(userIds)), eq(profiles.orgId, orgId)));

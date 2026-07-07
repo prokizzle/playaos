@@ -3,12 +3,12 @@
  * Data lives in task_phases, task_priorities, task_statuses, task_teams.
  *
  * NOTE: These tables are not yet in the Drizzle schema. Queries use
- * db.execute (raw SQL) until the tables are migrated with multi-tenant support.
+ * dbAdmin.execute (raw SQL) until the tables are migrated with multi-tenant support.
  */
 
 import { unstable_cache } from "next/cache";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { sql } from "drizzle-orm";
 
 export interface TaskPhase {
@@ -44,7 +44,7 @@ const CACHE_TTL = 60;
 
 async function fetchTaskPhasesUncached(): Promise<TaskPhase[]> {
   try {
-    const result = await db.execute(sql`SELECT slug, label, sort_order FROM task_phases ORDER BY sort_order ASC`);
+    const result = await dbAdmin.execute(sql`SELECT slug, label, sort_order FROM task_phases ORDER BY sort_order ASC`);
     return (result ?? []) as unknown as TaskPhase[];
   } catch {
     return getFallbackPhases();
@@ -53,7 +53,7 @@ async function fetchTaskPhasesUncached(): Promise<TaskPhase[]> {
 
 async function fetchTaskPrioritiesUncached(): Promise<TaskPriority[]> {
   try {
-    const result = await db.execute(
+    const result = await dbAdmin.execute(
       sql`SELECT slug, label, sort_order, badge_color FROM task_priorities ORDER BY sort_order ASC`,
     );
     return (result ?? []) as unknown as TaskPriority[];
@@ -64,7 +64,7 @@ async function fetchTaskPrioritiesUncached(): Promise<TaskPriority[]> {
 
 async function fetchTaskStatusesUncached(): Promise<TaskStatusRow[]> {
   try {
-    const result = await db.execute(
+    const result = await dbAdmin.execute(
       sql`SELECT slug, label, sort_order, badge_color, is_completed, is_terminal FROM task_statuses ORDER BY sort_order ASC`,
     );
     return (result ?? []) as unknown as TaskStatusRow[];
@@ -75,7 +75,7 @@ async function fetchTaskStatusesUncached(): Promise<TaskStatusRow[]> {
 
 async function fetchTaskTeamsUncached(): Promise<TaskTeam[]> {
   try {
-    const result = await db.execute(sql`SELECT slug, label, sort_order FROM task_teams ORDER BY sort_order ASC`);
+    const result = await dbAdmin.execute(sql`SELECT slug, label, sort_order FROM task_teams ORDER BY sort_order ASC`);
     return (result ?? []) as unknown as TaskTeam[];
   } catch {
     return getFallbackTeams();

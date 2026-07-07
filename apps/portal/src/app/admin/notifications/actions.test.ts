@@ -58,7 +58,7 @@ const mockSelectOrderBy = vi.hoisted(() => vi.fn());
 const mockSelectLimit = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: { findFirst: mockFindFirst, findMany: mockFindMany },
     },

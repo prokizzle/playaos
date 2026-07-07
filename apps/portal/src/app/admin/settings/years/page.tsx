@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campYears, discountCodes, importantDates, inventoryItems, vendors } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { and, count, desc, eq } from "drizzle-orm";
@@ -22,7 +22,7 @@ export default async function YearsSettingsPage() {
   }
 
   // Fetch all camp years
-  const yearList = await db.query.campYears.findMany({
+  const yearList = await dbAdmin.query.campYears.findMany({
     where: eq(campYears.orgId, orgId),
     orderBy: [desc(campYears.year)],
   });
@@ -34,22 +34,22 @@ export default async function YearsSettingsPage() {
 
   for (const yr of yearNumbers) {
     const [vendorCount, inventoryCount, discountCount, dateCount] = await Promise.all([
-      db
+      dbAdmin
         .select({ value: count() })
         .from(vendors)
         .where(and(eq(vendors.year, yr), eq(vendors.orgId, orgId)))
         .then((r) => r[0]?.value ?? 0),
-      db
+      dbAdmin
         .select({ value: count() })
         .from(inventoryItems)
         .where(and(eq(inventoryItems.year, yr), eq(inventoryItems.orgId, orgId)))
         .then((r) => r[0]?.value ?? 0),
-      db
+      dbAdmin
         .select({ value: count() })
         .from(discountCodes)
         .where(and(eq(discountCodes.year, yr), eq(discountCodes.orgId, orgId)))
         .then((r) => r[0]?.value ?? 0),
-      db
+      dbAdmin
         .select({ value: count() })
         .from(importantDates)
         .where(and(eq(importantDates.year, yr), eq(importantDates.orgId, orgId)))

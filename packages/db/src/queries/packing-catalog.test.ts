@@ -60,7 +60,7 @@ vi.mock("../client", () => {
   };
 
   return {
-    db: {
+    dbAdmin: {
       transaction: (fn: (tx: typeof mockTx) => unknown) => {
         transactionStarted();
         return fn(mockTx);

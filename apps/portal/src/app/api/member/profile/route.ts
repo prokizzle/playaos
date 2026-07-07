@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { insertProfileSchema } from "@playa-os/db/schemas";
 import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
     const currentYear = new Date().getFullYear();
     const orgId = user.orgId;
     const [profile, campYear, yearsAttended] = await Promise.all([
-      db.query.profiles.findFirst({
+      dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
       }),
       getCampYear(user.id, currentYear, orgId),
@@ -201,7 +201,7 @@ export async function PATCH(request: NextRequest) {
 
     await Promise.all([
       Object.keys(profileData).length > 0
-        ? db
+        ? dbAdmin
             .update(profiles)
             .set(profileData)
             .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)))

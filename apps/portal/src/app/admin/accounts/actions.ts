@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { dismissedDuplicates, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -35,11 +35,11 @@ export async function getAccountCounts(): Promise<
  */
 async function getDuplicateCount(orgId: string): Promise<number> {
   const [dismissed, profileRows, fuzzyPairRows] = await Promise.all([
-    db
+    dbAdmin
       .select({ a: dismissedDuplicates.profileIdA, b: dismissedDuplicates.profileIdB })
       .from(dismissedDuplicates)
       .where(eq(dismissedDuplicates.orgId, orgId)),
-    db
+    dbAdmin
       .select({
         id: profiles.id,
         normalizedName: sql<string>`lower(trim(${profiles.firstName}) || ' ' || trim(${profiles.lastName}))`,
@@ -51,7 +51,7 @@ async function getDuplicateCount(orgId: string): Promise<number> {
           sql`NOT (lower(${profiles.firstName}) = 'new' AND lower(${profiles.lastName}) = 'user')`,
         ),
       ),
-    db.execute<{ profile_id_a: string; profile_id_b: string; distance: number }>(
+    dbAdmin.execute<{ profile_id_a: string; profile_id_b: string; distance: number }>(
       sql`SELECT profile_id_a, profile_id_b, distance FROM find_potential_member_duplicates(${orgId}::uuid)`,
     ),
   ]);
@@ -107,7 +107,7 @@ async function getDuplicateCount(orgId: string): Promise<number> {
  * - "New User" name profiles that have a supabaseUserId (have signed in but placeholder name remains)
  */
 async function getAttentionCount(orgId: string): Promise<number> {
-  const result = await db
+  const result = await dbAdmin
     .select({ value: count() })
     .from(profiles)
     .where(
@@ -131,7 +131,7 @@ async function getAttentionCount(orgId: string): Promise<number> {
  * Count orphan profiles: placeholder "New User" name, never signed in (no supabaseUserId).
  */
 async function getOrphanCount(orgId: string): Promise<number> {
-  const result = await db
+  const result = await dbAdmin
     .select({ value: count() })
     .from(profiles)
     .where(

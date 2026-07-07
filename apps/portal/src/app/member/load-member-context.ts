@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   documentSignatures,
   documents,
@@ -94,7 +94,7 @@ async function capture<T>(promise: Promise<T>): Promise<{ data: T | null; error:
 export async function loadMemberContext(profileId: string, orgId: string, year: number): Promise<MemberContext> {
   const [profileResult, campYearResult, orgResult] = await Promise.all([
     capture(
-      db.query.profiles.findFirst({
+      dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
         columns: {
           name: true,
@@ -114,7 +114,7 @@ export async function loadMemberContext(profileId: string, orgId: string, year: 
       }),
     ),
     capture(
-      db.query.memberCampYears.findFirst({
+      dbAdmin.query.memberCampYears.findFirst({
         where: and(
           eq(memberCampYears.userId, profileId),
           eq(memberCampYears.year, year),
@@ -124,7 +124,7 @@ export async function loadMemberContext(profileId: string, orgId: string, year: 
       }),
     ),
     capture(
-      db.query.organizations.findFirst({
+      dbAdmin.query.organizations.findFirst({
         where: eq(organizations.id, orgId),
         columns: { logoUrl: true, heroUrl: true, name: true },
       }),
@@ -161,7 +161,7 @@ export async function loadMemberContext(profileId: string, orgId: string, year: 
   let hasConfirmedShelter = false;
   if (campPrepRelevant && !campYear?.shelterWizardDone) {
     const shelterResult = await capture(
-      db
+      dbAdmin
         .select({ id: shelterAssignments.id })
         .from(shelterAssignments)
         // Scope the JOIN by orgId too (not just the WHERE) so a cross-tenant shelterId
@@ -190,7 +190,7 @@ export async function loadMemberContext(profileId: string, orgId: string, year: 
  */
 async function loadUnsignedDocuments(profileId: string, orgId: string, year: number): Promise<UnsignedDocument[]> {
   const [requiredDocs, signatures] = await Promise.all([
-    db.query.documents.findMany({
+    dbAdmin.query.documents.findMany({
       where: and(
         eq(documents.year, year),
         eq(documents.isActive, true),
@@ -200,7 +200,7 @@ async function loadUnsignedDocuments(profileId: string, orgId: string, year: num
       ),
       columns: { id: true, name: true, description: true, content: true, requiresEsignature: true },
     }),
-    db.query.documentSignatures.findMany({
+    dbAdmin.query.documentSignatures.findMany({
       where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
       columns: { documentId: true },
     }),

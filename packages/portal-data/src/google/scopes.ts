@@ -1,6 +1,6 @@
 // Google OAuth scope helpers — check, revoke, and manage granted scopes
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { adminGoogleTokens } from "@playa-os/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -74,7 +74,7 @@ export async function removeScopes(userId: string, scopesToRemove: readonly stri
   }
 
   // Update the stored scopes (token itself still works for all scopes)
-  await db.update(adminGoogleTokens).set({ grantedScopes: remaining }).where(eq(adminGoogleTokens.userId, userId));
+  await dbAdmin.update(adminGoogleTokens).set({ grantedScopes: remaining }).where(eq(adminGoogleTokens.userId, userId));
 }
 
 /**

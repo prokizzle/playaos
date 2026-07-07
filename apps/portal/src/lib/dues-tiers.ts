@@ -4,7 +4,7 @@
  * no active non-RV tiers configured for the year — callers must handle empty.
  */
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { feeTiers } from "@playa-os/db/schema";
 import { getDefaultOrgId } from "@playa-os/portal-auth/context";
 import { and, asc, eq } from "drizzle-orm";
@@ -19,7 +19,7 @@ import type { DuesTierInfo } from "@/lib/content";
 export async function getDuesTiers(year: number, orgId?: string): Promise<DuesTierInfo[]> {
   const resolvedOrgId = orgId ?? (await getDefaultOrgId());
 
-  const rows = await db.query.feeTiers.findMany({
+  const rows = await dbAdmin.query.feeTiers.findMany({
     columns: { name: true, displayName: true, amount: true, guideline: true, description: true },
     where: and(eq(feeTiers.year, year), eq(feeTiers.isActive, true), eq(feeTiers.orgId, resolvedOrgId)),
     orderBy: [asc(feeTiers.amount)],

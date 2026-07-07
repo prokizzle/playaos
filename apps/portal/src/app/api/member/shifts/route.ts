@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
@@ -20,11 +20,11 @@ interface MemberShiftContext {
 
 async function fetchMemberShiftContext(userId: string, orgId: string, year: number): Promise<MemberShiftContext> {
   const [profile, campYear] = await Promise.all([
-    db.query.profiles.findFirst({
+    dbAdmin.query.profiles.findFirst({
       columns: { id: true, status: true },
       where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
     }),
-    db.query.memberCampYears.findFirst({
+    dbAdmin.query.memberCampYears.findFirst({
       columns: { arrivalDate: true, departureDate: true },
       where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
     }),
@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (type === "my-shifts") {
-      const signupsData = await db
+      const signupsData = await dbAdmin
         .select({
           signupId: shiftSignups.id,
           signupStatus: shiftSignups.status,
@@ -120,7 +120,7 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const shiftsData = await db
+    const shiftsData = await dbAdmin
       .select({
         id: shifts.id,
         shiftDate: shifts.shiftDate,
@@ -139,7 +139,7 @@ export async function GET(request: NextRequest) {
     const shiftIds = shiftsData.map((s) => s.id);
     const signupCounts =
       shiftIds.length > 0
-        ? await db
+        ? await dbAdmin
             .select({ shiftId: shiftSignups.shiftId, cnt: count() })
             .from(shiftSignups)
             .where(
@@ -154,7 +154,7 @@ export async function GET(request: NextRequest) {
         : [];
     const signupCountMap = new Map(signupCounts.map((r) => [r.shiftId, Number(r.cnt)]));
 
-    const userSignupsData = await db.query.shiftSignups.findMany({
+    const userSignupsData = await dbAdmin.query.shiftSignups.findMany({
       columns: { shiftId: true },
       where: and(eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)),
     });
@@ -240,7 +240,7 @@ export async function POST(request: NextRequest) {
       return apiError("Only active members can sign up for shifts", 403);
     }
 
-    const shift = await db.query.shifts.findFirst({
+    const shift = await dbAdmin.query.shifts.findFirst({
       columns: { id: true, shiftDate: true, maxSlots: true },
       where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
     });
@@ -249,7 +249,7 @@ export async function POST(request: NextRequest) {
       return apiError("Shift not found", 404);
     }
 
-    const [signupCountRow] = await db
+    const [signupCountRow] = await dbAdmin
       .select({ cnt: count() })
       .from(shiftSignups)
       .where(
@@ -270,7 +270,7 @@ export async function POST(request: NextRequest) {
       return apiError("Shift is outside your attendance dates", 400);
     }
 
-    const existing = await db.query.shiftSignups.findFirst({
+    const existing = await dbAdmin.query.shiftSignups.findFirst({
       columns: { id: true },
       where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)),
     });
@@ -279,7 +279,7 @@ export async function POST(request: NextRequest) {
       return apiError("Already signed up for this shift", 409);
     }
 
-    await db.insert(shiftSignups).values({
+    await dbAdmin.insert(shiftSignups).values({
       shiftId,
       userId: user.id,
       signedUpByUserId: user.id,
@@ -315,7 +315,7 @@ export async function DELETE(request: NextRequest) {
 
     const orgId = user.orgId;
 
-    const signup = await db.query.shiftSignups.findFirst({
+    const signup = await dbAdmin.query.shiftSignups.findFirst({
       columns: { id: true, userId: true },
       where: and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)),
     });
@@ -324,7 +324,7 @@ export async function DELETE(request: NextRequest) {
       return apiError("Signup not found", 404);
     }
 
-    await db.delete(shiftSignups).where(eq(shiftSignups.id, signupId));
+    await dbAdmin.delete(shiftSignups).where(eq(shiftSignups.id, signupId));
 
     return apiSuccess({ success: true });
   } catch (error) {

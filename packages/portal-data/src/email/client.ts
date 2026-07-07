@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { emailLogs } from "@playa-os/db/schema";
 import type { EmailType } from "@playa-os/portal-data/contracts/emails";
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "@playa-os/portal-data/contracts/emails";
@@ -123,7 +123,7 @@ export async function sendEmail({
     logInfo(`Successfully sent "${emailType}" to ${to}, ID: ${result?.id}`, { action: "sendEmail" });
 
     // Log the email
-    await db.insert(emailLogs).values({
+    await dbAdmin.insert(emailLogs).values({
       orgId,
       userId: memberId,
       emailType,

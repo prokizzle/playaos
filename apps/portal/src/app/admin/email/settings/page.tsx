@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { orgIntegrations } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { and, eq } from "drizzle-orm";
@@ -12,7 +12,7 @@ export default async function EmailSettingsPage() {
   const { orgId } = await requireAdminContext();
 
   const [transactional, campaigns] = await Promise.all([
-    db.query.orgIntegrations.findFirst({
+    dbAdmin.query.orgIntegrations.findFirst({
       where: and(
         eq(orgIntegrations.orgId, orgId),
         eq(orgIntegrations.category, "transactional"),
@@ -20,7 +20,7 @@ export default async function EmailSettingsPage() {
       ),
       columns: { provider: true },
     }),
-    db.query.orgIntegrations.findFirst({
+    dbAdmin.query.orgIntegrations.findFirst({
       where: and(
         eq(orgIntegrations.orgId, orgId),
         eq(orgIntegrations.category, "campaigns"),

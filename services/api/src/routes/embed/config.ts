@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campKeys, campYears, givebutterWidgets, organizations, orgConfigs } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
@@ -22,7 +22,7 @@ embedConfig.get("/", async (c) => {
   }
 
   // Look up active (non-revoked) camp key → org mapping.
-  const keyRow = await db.query.campKeys.findFirst({
+  const keyRow = await dbAdmin.query.campKeys.findFirst({
     where: and(eq(campKeys.key, campKey), isNull(campKeys.revokedAt)),
     columns: { orgId: true },
   });
@@ -31,15 +31,15 @@ embedConfig.get("/", async (c) => {
   }
 
   const [org, config, activeYear] = await Promise.all([
-    db.query.organizations.findFirst({
+    dbAdmin.query.organizations.findFirst({
       where: eq(organizations.id, keyRow.orgId),
       columns: { name: true, slug: true },
     }),
-    db.query.orgConfigs.findFirst({
+    dbAdmin.query.orgConfigs.findFirst({
       where: eq(orgConfigs.orgId, keyRow.orgId),
       columns: { featureFlags: true },
     }),
-    db.query.campYears.findFirst({
+    dbAdmin.query.campYears.findFirst({
       where: and(eq(campYears.orgId, keyRow.orgId), eq(campYears.status, "active")),
       columns: { year: true },
     }),
@@ -60,7 +60,7 @@ embedConfig.get("/", async (c) => {
   // (already rendered client-side in the portal), so camp-key auth suffices.
   // Ordered by tierKey for a stable, deterministic response.
   const duesWidgets = duesEnabled
-    ? await db
+    ? await dbAdmin
         .select({
           tierKey: givebutterWidgets.tierKey,
           widgetId: givebutterWidgets.widgetId,

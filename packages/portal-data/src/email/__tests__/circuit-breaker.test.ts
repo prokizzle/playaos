@@ -7,7 +7,7 @@ const mockDb = vi.hoisted(() => ({
   select: vi.fn(),
 }));
 
-vi.mock("@playa-os/db/client", () => ({ db: mockDb }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: mockDb }));
 vi.mock("@playa-os/db/schema", () => ({ circuitBreakerState: {} }));
 
 const { isCircuitOpen, recordFailure, recordSuccess } = await import("../circuit-breaker");

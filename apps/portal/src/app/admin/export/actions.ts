@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   inventoryItems,
   inventoryLocations,
@@ -49,7 +49,7 @@ export async function exportMasterPacket(): Promise<ExportResult> {
   const year = activeYear.year;
 
   // Get attending user_ids from member_camp_years with travel dates
-  const campYears = await db
+  const campYears = await dbAdmin
     .select({
       userId: memberCampYears.userId,
       arrivalDate: memberCampYears.arrivalDate,
@@ -64,7 +64,7 @@ export async function exportMasterPacket(): Promise<ExportResult> {
   // Fetch member profiles for attending members
   const memberProfiles =
     attendingIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({
             id: profiles.id,
             name: profiles.name,
@@ -79,7 +79,7 @@ export async function exportMasterPacket(): Promise<ExportResult> {
       : [];
 
   // Fetch vendors
-  const vendorList = await db
+  const vendorList = await dbAdmin
     .select({
       name: vendors.name,
       serviceType: vendors.serviceType,
@@ -154,11 +154,15 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
   const serverYear = new Date().getFullYear();
   const headcounts =
     year === serverYear
-      ? await db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue)
+      ? await dbAdmin
+          .select()
+          .from(dailyHeadcount)
+          .where(eq(dailyHeadcount.orgId, orgId))
+          .orderBy(dailyHeadcount.dateValue)
       : [];
 
   // Get attending user_ids
-  const attendingCampYears = await db
+  const attendingCampYears = await dbAdmin
     .select({ userId: memberCampYears.userId })
     .from(memberCampYears)
     .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)));
@@ -167,7 +171,7 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
   // Fetch dietary restrictions summary for attending members
   const members =
     attendingUserIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({ name: profiles.name, dietaryRestrictions: profiles.dietaryRestrictions })
           .from(profiles)
           .where(
@@ -181,7 +185,7 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
       : [];
 
   // Fetch menu items
-  const menuItemsList = await db
+  const menuItemsList = await dbAdmin
     .select({
       date: menuItems.date,
       mealType: menuItems.mealType,
@@ -246,7 +250,7 @@ export async function exportInfrastructurePacket(): Promise<ExportResult> {
   const year = activeYear.year;
 
   // Fetch shelters
-  const shelterList = await db
+  const shelterList = await dbAdmin
     .select({
       id: shelters.id,
       name: shelters.name,
@@ -263,7 +267,7 @@ export async function exportInfrastructurePacket(): Promise<ExportResult> {
   const shelterIds = shelterList.map((s) => s.id);
   const assignmentsList =
     shelterIds.length > 0
-      ? await db
+      ? await dbAdmin
           .select({
             shelterId: shelterAssignments.shelterId,
             profileName: profiles.name,
@@ -330,7 +334,7 @@ export async function exportBuildStrikePacket(): Promise<ExportResult> {
   const year = activeYear.year;
 
   // Fetch build/strike tasks
-  const taskList = await db
+  const taskList = await dbAdmin
     .select({
       title: tasks.title,
       description: tasks.description,
@@ -345,7 +349,7 @@ export async function exportBuildStrikePacket(): Promise<ExportResult> {
     .orderBy(tasks.dueDate, tasks.phase);
 
   // Fetch inventory by location (for container manifests)
-  const inventory = await db
+  const inventory = await dbAdmin
     .select({
       name: inventoryItems.name,
       category: inventoryItems.category,

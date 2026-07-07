@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 
-import { db, dbRls } from "../client";
+import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
 import { applications } from "../schema/schema";
 
@@ -30,7 +30,7 @@ type ApplicationFilters = {
  * Get an application by ID.
  */
 export async function getApplicationById(id: string, orgId: string) {
-  return db.query.applications.findFirst({
+  return dbAdmin.query.applications.findFirst({
     where: and(eq(applications.id, id), eq(applications.orgId, orgId)),
     with: {
       profile_userId: {
@@ -68,7 +68,7 @@ export async function getApplicationByUserId(userId: string, orgId: string, year
     conditions.push(eq(applications.year, year));
   }
 
-  return db.query.applications.findFirst({
+  return dbAdmin.query.applications.findFirst({
     where: and(...conditions),
   });
 }
@@ -101,7 +101,7 @@ export async function listApplications(orgId: string, filters: ApplicationFilter
   }
 
   // Stable order (newest first, id tiebreak) so cursor (offset) pagination is deterministic.
-  return db.query.applications.findMany({
+  return dbAdmin.query.applications.findMany({
     where: and(...conditions),
     with: {
       profile_userId: {
@@ -125,7 +125,7 @@ export async function updateApplicationStatus(
   applicationId: string,
   status: ApplicationStatus,
 ): Promise<{ id: string; status: ApplicationStatus }> {
-  const [row] = await db
+  const [row] = await dbAdmin
     .update(applications)
     .set({ status })
     .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)))
@@ -146,7 +146,7 @@ export async function countApplicationsByStatus(orgId: string, year?: number) {
     conditions.push(eq(applications.year, year));
   }
 
-  return db.query.applications.findMany({
+  return dbAdmin.query.applications.findMany({
     columns: { status: true },
     where: and(...conditions),
   });
@@ -161,7 +161,7 @@ export async function countApplicationsByStatus(orgId: string, year?: number) {
 export async function countApplicationsByStatusAndYear(
   orgId: string,
 ): Promise<Array<{ status: string | null; year: number | null; count: number }>> {
-  return db
+  return dbAdmin
     .select({
       status: applications.status,
       year: applications.year,

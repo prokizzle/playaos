@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campYears, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
@@ -19,7 +19,7 @@ export async function DashboardHeader() {
   try {
     const { orgId, profileId } = await requireOrgContext();
     const [profile, activeYear] = await Promise.all([
-      db.query.profiles.findFirst({
+      dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
         columns: { firstName: true },
       }),
@@ -29,7 +29,7 @@ export async function DashboardHeader() {
     const campName = getCampBranding().name;
     let daysToGate: number | null = null;
     if (activeYear) {
-      const campYear = await db.query.campYears.findFirst({
+      const campYear = await dbAdmin.query.campYears.findFirst({
         where: and(eq(campYears.year, activeYear.year), eq(campYears.orgId, orgId)),
         columns: { startedAt: true },
       });

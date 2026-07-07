@@ -36,7 +36,7 @@ export const paymentsRouter = router({
       const recipientId = paidForUserId || payerId;
 
       // Record the payment (user_id = payer)
-      const [payment] = await ctx.db
+      const [payment] = await ctx.dbAdmin
         .insert(payments)
         .values({
           userId: payerId,
@@ -56,7 +56,7 @@ export const paymentsRouter = router({
       // If paying for someone else, create a dues_payment with paid_by tracking
       if (paidForUserId && paidForUserId !== payerId) {
         const currentYear = new Date().getFullYear();
-        await ctx.db.insert(duesPayments).values({
+        await ctx.dbAdmin.insert(duesPayments).values({
           paymentId: payment.id,
           userId: paidForUserId,
           paidByUserId: payerId,
@@ -74,19 +74,19 @@ export const paymentsRouter = router({
       }
 
       // Check if recipient should be activated
-      const [profile] = await ctx.db
+      const [profile] = await ctx.dbAdmin
         .select({ status: profiles.status })
         .from(profiles)
         .where(and(eq(profiles.id, recipientId), eq(profiles.orgId, ctx.orgId)))
         .limit(1);
 
-      const paymentStatusRows = await ctx.db.execute<{ get_payment_status: string }>(
+      const paymentStatusRows = await ctx.dbAdmin.execute<{ get_payment_status: string }>(
         sql`SELECT get_payment_status(${recipientId}::uuid, ${new Date().getFullYear()}::int) AS get_payment_status`,
       );
       const paymentStatusResult = paymentStatusRows[0];
 
       if (profile?.status === "approved" && paymentStatusResult?.get_payment_status === "paid") {
-        await ctx.db
+        await ctx.dbAdmin
           .update(profiles)
           .set({ status: "active", role: "member" })
           .where(and(eq(profiles.id, recipientId), eq(profiles.orgId, ctx.orgId)));
@@ -97,7 +97,7 @@ export const paymentsRouter = router({
 
   getSummary: adminProcedure.query(async ({ ctx }) => {
     // Get all payment statuses for the current year
-    const data = await ctx.db.select().from(userPaymentStatus).where(eq(userPaymentStatus.orgId, ctx.orgId));
+    const data = await ctx.dbAdmin.select().from(userPaymentStatus).where(eq(userPaymentStatus.orgId, ctx.orgId));
 
     if (!data) {
       return null;
@@ -129,7 +129,7 @@ export const paymentsRouter = router({
       const year = new Date().getFullYear();
 
       // Constraint: UNIQUE(user_id, fee_type, year)
-      await ctx.db
+      await ctx.dbAdmin
         .insert(feeAssignments)
         .values({
           userId,
@@ -161,7 +161,7 @@ export const paymentsRouter = router({
       const year = new Date().getFullYear();
 
       try {
-        await ctx.db.insert(discountsApplied).values({
+        await ctx.dbAdmin.insert(discountsApplied).values({
           userId,
           year,
           discountCodeId,
@@ -199,7 +199,7 @@ export const paymentsRouter = router({
       const endDate = input?.endDate || new Date().toISOString().split("T")[0];
 
       // Get all payments with user details
-      const paymentRows = await ctx.db
+      const paymentRows = await ctx.dbAdmin
         .select({
           id: payments.id,
           userId: payments.userId,
@@ -222,7 +222,7 @@ export const paymentsRouter = router({
         .orderBy(asc(payments.paymentDate));
 
       // Get fee assignments to determine category
-      const feeAssignmentRows = await ctx.db
+      const feeAssignmentRows = await ctx.dbAdmin
         .select({
           userId: feeAssignments.userId,
           tierName: feeTiers.name,

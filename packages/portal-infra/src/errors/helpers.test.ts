@@ -24,7 +24,7 @@ vi.mock("@playa-os/auth", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: {
         findFirst: vi.fn(),
@@ -35,7 +35,7 @@ vi.mock("@playa-os/db/client", () => ({
 
 import { headers } from "next/headers";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 
 function mockHeaders(values: Record<string, string | null>) {
   vi.mocked(headers).mockResolvedValue({
@@ -73,12 +73,12 @@ describe("requireAuth", () => {
       "x-playaos-supabase-user-id": "supabase-user-123",
       "x-playaos-supabase-token": "valid-token",
     });
-    vi.mocked(db.query.profiles.findFirst).mockResolvedValue({
+    vi.mocked(dbAdmin.query.profiles.findFirst).mockResolvedValue({
       id: "profile-456",
       email: "test@example.com",
       role: "member",
       supabaseUserId: "supabase-user-123",
-    } as Awaited<ReturnType<typeof db.query.profiles.findFirst>>);
+    } as Awaited<ReturnType<typeof dbAdmin.query.profiles.findFirst>>);
 
     const user = await requireAuth();
 
@@ -105,7 +105,7 @@ describe("requireAuth", () => {
       "x-playaos-supabase-user-id": "supabase-user-123",
       "x-playaos-supabase-token": "valid-token",
     });
-    vi.mocked(db.query.profiles.findFirst).mockResolvedValue(undefined);
+    vi.mocked(dbAdmin.query.profiles.findFirst).mockResolvedValue(undefined);
 
     await expect(requireAuth()).rejects.toThrow(AuthError);
     await expect(requireAuth()).rejects.toThrow("Profile not found");
@@ -123,18 +123,18 @@ describe("requireAuth", () => {
 
     await expect(requireAuth()).rejects.toThrow("Invalid Supabase auth context");
     expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
-    expect(db.query.profiles.findFirst).not.toHaveBeenCalled();
+    expect(dbAdmin.query.profiles.findFirst).not.toHaveBeenCalled();
   });
 
   it("uses a verified bearer token when forwarded context is absent", async () => {
     mockVerifiedContext();
     mockHeaders({ authorization: "Bearer valid-token" });
-    vi.mocked(db.query.profiles.findFirst).mockResolvedValue({
+    vi.mocked(dbAdmin.query.profiles.findFirst).mockResolvedValue({
       id: "profile-456",
       email: "test@example.com",
       role: "member",
       supabaseUserId: "supabase-user-123",
-    } as Awaited<ReturnType<typeof db.query.profiles.findFirst>>);
+    } as Awaited<ReturnType<typeof dbAdmin.query.profiles.findFirst>>);
 
     const user = await requireAuth();
 

@@ -6,7 +6,7 @@ const mockTransaction = vi.hoisted(() => vi.fn());
 const mockTxExecute = vi.hoisted(() => vi.fn());
 
 vi.mock("./client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       organizations: { findFirst: mockFindFirst },
     },

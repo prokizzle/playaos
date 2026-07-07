@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCustomPackingItems, memberPackingItems } from "@playa-os/db/schema";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
@@ -38,7 +38,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const year = await getActiveCampYear(orgId);
 
     if (isCustom) {
-      await db
+      await dbAdmin
         .update(memberCustomPackingItems)
         .set({ status, updatedAt: new Date().toISOString() })
         .where(
@@ -50,7 +50,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         );
     } else {
       // Upsert: insert or update on conflict
-      await db
+      await dbAdmin
         .insert(memberPackingItems)
         .values({
           userId: user.id,
@@ -91,7 +91,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const { id: itemId } = await params;
     const orgId = user.orgId;
 
-    await db
+    await dbAdmin
       .delete(memberCustomPackingItems)
       .where(
         and(

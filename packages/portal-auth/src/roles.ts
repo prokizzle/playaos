@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -45,7 +45,7 @@ export function profileHasExplicitAdminRole(profile: AdminRoleProfile, role: Adm
 export async function hasAdminRole(role: AdminRole): Promise<boolean> {
   const { profileId } = await requireOrgContext();
 
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: eq(profiles.id, profileId),
     columns: { role: true, adminRoles: true, isDeveloper: true },
   });

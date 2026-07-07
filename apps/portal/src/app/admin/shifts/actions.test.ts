@@ -78,7 +78,7 @@ vi.mock("@playa-os/db/client", () => {
     Promise.resolve([]).then(resolve, reject);
 
   return {
-    db: {
+    dbAdmin: {
       select: vi.fn(() => makeSelectChain()),
       insert: vi.fn(() => insertChain),
       delete: (...args: unknown[]) => {

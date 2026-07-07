@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campKeys } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 
@@ -46,7 +46,7 @@ export default async function EmbedAuthorizePage({ searchParams }: PageProps) {
   }
 
   // Resolve the camp key and validate origin against allowlist
-  const keyRow = await db.query.campKeys.findFirst({
+  const keyRow = await dbAdmin.query.campKeys.findFirst({
     where: and(eq(campKeys.key, campKey), isNull(campKeys.revokedAt)),
     columns: { orgId: true, allowedEmbedOrigins: true },
   });

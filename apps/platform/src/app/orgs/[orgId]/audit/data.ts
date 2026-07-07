@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db, emailLogs, webhookLogs } from "@playa-os/db";
+import { dbAdmin, emailLogs, webhookLogs } from "@playa-os/db";
 import { and, desc, eq, lt, or } from "drizzle-orm";
 
 const DEFAULT_LIMIT = 100;
@@ -88,7 +88,7 @@ export async function getOrgAuditTimeline(
     if (keyset) emailWhere.push(keyset);
   }
 
-  const emailRows = await db.query.emailLogs.findMany({
+  const emailRows = await dbAdmin.query.emailLogs.findMany({
     where: and(...emailWhere),
     orderBy: [desc(emailLogs.sentAt), desc(emailLogs.id)],
     limit,
@@ -105,7 +105,7 @@ export async function getOrgAuditTimeline(
     if (keyset) webhookWhere.push(keyset);
   }
 
-  const webhookRows = await db
+  const webhookRows = await dbAdmin
     .select({
       id: webhookLogs.id,
       provider: webhookLogs.provider,

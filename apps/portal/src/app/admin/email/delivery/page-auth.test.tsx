@@ -11,7 +11,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequi
 // Keep the gate test isolated from data + client deps — the default export
 // only awaits requireAdminContext + searchParams and returns a <Suspense>
 // element; DeliveryContent (and thus the DB) never renders here.
-vi.mock("@playa-os/db/client", () => ({ db: {} }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 vi.mock("../actions", () => ({ retryEmail: vi.fn(), retryAllFailed: vi.fn() }));
 vi.mock("./retry-buttons", () => ({ RetryButton: () => null, RetryAllButton: () => null }));
 vi.mock("@/components/skeletons", () => ({ PageSkeleton: () => null }));

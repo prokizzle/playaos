@@ -1,6 +1,6 @@
 import { and, eq, gte, lte, type SQL, sql } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { shiftSignups, shifts } from "../schema/schema";
 
 type ShiftFilters = {
@@ -60,7 +60,7 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
     );
   }
 
-  return db.query.shifts.findMany({
+  return dbAdmin.query.shifts.findMany({
     where: and(...conditions),
     with: {
       shiftType: { columns: { id: true, name: true, description: true } },
@@ -81,7 +81,7 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
  * Get a single shift by ID, including signups.
  */
 export async function getShiftById(id: string, orgId: string) {
-  return db.query.shifts.findFirst({
+  return dbAdmin.query.shifts.findFirst({
     where: and(eq(shifts.id, id), eq(shifts.orgId, orgId)),
     with: {
       shiftType: { columns: { id: true, name: true, description: true } },
@@ -126,7 +126,7 @@ export async function createShift(orgId: string, input: CreateShiftInput) {
   // so the DB default applies. `?? undefined` would silently swallow null.
   if (input.maxSlots !== undefined) values.maxSlots = input.maxSlots;
 
-  const [row] = await db.insert(shifts).values(values).returning({ id: shifts.id });
+  const [row] = await dbAdmin.insert(shifts).values(values).returning({ id: shifts.id });
 
   if (!row) return undefined;
   return getShiftById(row.id, orgId);
@@ -147,7 +147,7 @@ export async function updateShift(id: string, orgId: string, input: UpdateShiftI
   if (input.notes !== undefined) values.notes = input.notes;
   if (input.isPublished !== undefined) values.isPublished = input.isPublished;
 
-  const [row] = await db
+  const [row] = await dbAdmin
     .update(shifts)
     .set(values)
     .where(and(eq(shifts.id, id), eq(shifts.orgId, orgId)))
@@ -162,7 +162,7 @@ export async function updateShift(id: string, orgId: string, input: UpdateShiftI
  * shift, or undefined if the shift doesn't exist in the org.
  */
 export async function setShiftPublished(id: string, orgId: string, isPublished: boolean) {
-  const [row] = await db
+  const [row] = await dbAdmin
     .update(shifts)
     .set({ isPublished, updatedAt: new Date().toISOString() })
     .where(and(eq(shifts.id, id), eq(shifts.orgId, orgId)))
@@ -178,7 +178,7 @@ export async function setShiftPublished(id: string, orgId: string, isPublished: 
  * if a row was deleted, false if no matching shift existed in the org.
  */
 export async function deleteShift(id: string, orgId: string): Promise<boolean> {
-  const deleted = await db
+  const deleted = await dbAdmin
     .delete(shifts)
     .where(and(eq(shifts.id, id), eq(shifts.orgId, orgId)))
     .returning({ id: shifts.id });
@@ -199,7 +199,7 @@ export async function assignMemberToShift(input: {
   assignedByUserId?: string;
   role?: ShiftSignupRole;
 }): Promise<{ id: string }> {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     const [shift] = await tx
       .select({ id: shifts.id, maxSlots: shifts.maxSlots })
       .from(shifts)
@@ -254,7 +254,7 @@ export async function signupForShift(input: {
   signedUpByUserId?: string;
   role?: ShiftSignupRole;
 }): Promise<{ id: string }> {
-  return db.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     // Lock the shift row for the duration of this transaction so capacity
     // and duplicate checks are serialized with concurrent signups.
     const [shift] = await tx

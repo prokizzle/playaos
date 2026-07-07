@@ -61,7 +61,7 @@ const insertChain = {
 };
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     select: () => selectChain,
     insert: () => insertChain,
     update: () => updateChain,

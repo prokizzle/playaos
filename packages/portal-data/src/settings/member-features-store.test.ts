@@ -4,7 +4,7 @@ const whereMock = vi.fn();
 const onConflictMock = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     select: () => ({ from: () => ({ where: whereMock }) }),
     insert: () => ({ values: () => ({ onConflictDoUpdate: onConflictMock }) }),
   },

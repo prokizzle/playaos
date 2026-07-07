@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCustomPackingItems, memberPackingItems } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
@@ -20,7 +20,7 @@ export async function updateItemStatus(itemId: string, status: PackingStatus, is
 
       if (isCustom) {
         // Update custom item
-        await db
+        await dbAdmin
           .update(memberCustomPackingItems)
           .set({ status, updatedAt: new Date().toISOString() })
           .where(
@@ -32,7 +32,7 @@ export async function updateItemStatus(itemId: string, status: PackingStatus, is
           );
       } else {
         // Upsert member packing item status
-        await db
+        await dbAdmin
           .insert(memberPackingItems)
           .values({
             userId: profileId,
@@ -67,7 +67,7 @@ export async function addCustomItem(formData: FormData) {
 
       if (!name?.trim()) throw new ValidationError("Name is required");
 
-      await db.insert(memberCustomPackingItems).values({
+      await dbAdmin.insert(memberCustomPackingItems).values({
         userId: profileId,
         categoryId,
         name: name.trim(),
@@ -89,7 +89,7 @@ export async function deleteCustomItem(itemId: string) {
     async () => {
       const { profileId, orgId } = await requireOrgContext();
 
-      await db
+      await dbAdmin
         .delete(memberCustomPackingItems)
         .where(
           and(

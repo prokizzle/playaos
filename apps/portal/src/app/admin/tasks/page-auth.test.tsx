@@ -42,7 +42,7 @@ vi.mock("./task-schedule-grid", () => ({ TaskScheduleGrid: () => null }));
 vi.mock("./task-table", () => ({ TaskTable: () => null }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         leftJoin: vi.fn(() => ({

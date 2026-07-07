@@ -15,7 +15,7 @@ const dbMock = vi.hoisted(() => ({
   insert: vi.fn(),
   update: vi.fn(),
 }));
-vi.mock("@playa-os/db/client", () => ({ db: dbMock }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
 vi.mock("@playa-os/db/schema", () => ({
   documents: {},
   documentSignatures: {},

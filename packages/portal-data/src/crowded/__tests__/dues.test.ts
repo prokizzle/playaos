@@ -8,7 +8,7 @@ const mockCreateCollection = vi.hoisted(() => vi.fn());
 const mockCreateIntent = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     select: () => ({ from: () => ({ where: mockSelectWhere }) }),
     insert: () => ({
       values: (row: Record<string, unknown>) => {

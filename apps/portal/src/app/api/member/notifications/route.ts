@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
   if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { pushNotificationPrefs: true },
       where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
     });
@@ -90,7 +90,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Read current prefs, merge updates
-    const profile = await db.query.profiles.findFirst({
+    const profile = await dbAdmin.query.profiles.findFirst({
       columns: { pushNotificationPrefs: true },
       where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
     });
@@ -98,7 +98,7 @@ export async function PATCH(request: NextRequest) {
     const current = (profile?.pushNotificationPrefs as Record<string, boolean>) ?? {};
     const merged = { ...DEFAULT_PREFS, ...current, ...updates };
 
-    await db
+    await dbAdmin
       .update(profiles)
       .set({ pushNotificationPrefs: merged })
       .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));

@@ -5,7 +5,7 @@ const { mockExecute } = vi.hoisted(() => ({
 }));
 
 vi.mock("@playa-os/db", () => ({
-  db: {
+  dbAdmin: {
     execute: (...args: unknown[]) => mockExecute(...args),
   },
 }));

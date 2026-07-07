@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { emailRetries } from "@playa-os/db/schema";
 import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
 
@@ -19,8 +19,8 @@ const BATCH_SIZE = 50;
 export async function processDueRetries(orgId?: string): Promise<number> {
   // Advisory lock: only one cron instance processes retries at a time.
   // Lock ID 90210 = arbitrary unique ID for email retry cron.
-  // db.execute returns an array of rows directly (postgres-js), not { rows }.
-  const lockResult = (await db.execute(sql`SELECT pg_try_advisory_lock(90210) AS locked`)) as unknown as Array<{
+  // dbAdmin.execute returns an array of rows directly (postgres-js), not { rows }.
+  const lockResult = (await dbAdmin.execute(sql`SELECT pg_try_advisory_lock(90210) AS locked`)) as unknown as Array<{
     locked: boolean;
   }>;
   if (!lockResult?.[0]?.locked) {
@@ -42,7 +42,7 @@ export async function processDueRetries(orgId?: string): Promise<number> {
           sql`${emailRetries.retryCount} < ${MAX_RETRIES}`,
         );
 
-    const dueRows = await db
+    const dueRows = await dbAdmin
       .select()
       .from(emailRetries)
       .where(baseWhere)
@@ -57,7 +57,7 @@ export async function processDueRetries(orgId?: string): Promise<number> {
         const nextCount = (row.retryCount ?? 0) + 1;
         const nextAt = getNextRetryAt(nextCount);
 
-        await db
+        await dbAdmin
           .update(emailRetries)
           .set({
             status: nextAt ? "pending" : "dead",
@@ -79,6 +79,6 @@ export async function processDueRetries(orgId?: string): Promise<number> {
 
     return attempted;
   } finally {
-    await db.execute(sql`SELECT pg_advisory_unlock(90210)`);
+    await dbAdmin.execute(sql`SELECT pg_advisory_unlock(90210)`);
   }
 }

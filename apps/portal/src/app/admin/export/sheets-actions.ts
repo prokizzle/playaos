@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   inventoryShoppingList,
   memberCampYears,
@@ -37,12 +37,12 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
 
       // Fetch all data in parallel
       const [campYears, allProfiles, allAssignments, allShiftSignups, allDues] = await Promise.all([
-        db.query.memberCampYears.findMany({
+        dbAdmin.query.memberCampYears.findMany({
           columns: { userId: true, ticketStatus: true, arrivalDate: true, departureDate: true, wantsBikeRental: true },
           where: and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
         }),
 
-        db.query.profiles.findMany({
+        dbAdmin.query.profiles.findMany({
           columns: {
             id: true,
             name: true,
@@ -55,7 +55,7 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
           orderBy: [asc(profiles.name)],
         }),
 
-        db.query.shelterAssignments.findMany({
+        dbAdmin.query.shelterAssignments.findMany({
           columns: { userId: true, shelterId: true, isOwner: true },
           where: and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.status, "confirmed")),
           with: {
@@ -64,7 +64,7 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
           },
         }),
 
-        db.query.shiftSignups.findMany({
+        dbAdmin.query.shiftSignups.findMany({
           columns: { userId: true },
           where: and(eq(shiftSignups.orgId, orgId), eq(shiftSignups.status, "confirmed")),
           with: {
@@ -75,7 +75,7 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
           },
         }),
 
-        db
+        dbAdmin
           .select({
             userId: memberDuesStatus.userId,
             hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
@@ -202,7 +202,7 @@ export async function syncPurchaseListToSheets(): Promise<Result<{ rowCount: num
       if (!activeYear) throw new NotFoundError("active camp year");
       const year = activeYear.year;
 
-      const items = await db
+      const items = await dbAdmin
         .select({
           name: inventoryShoppingList.name,
           category: inventoryShoppingList.category,

@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { addOns, commitments, duesPayments, feeAssignments, feeTiers, pricingWindows } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -34,7 +34,7 @@ export async function updateFeeTier(id: string, formData: FormData) {
       const guideline = (formData.get("guideline") as string) || null;
       const description = (formData.get("description") as string) || null;
 
-      await db
+      await dbAdmin
         .update(feeTiers)
         .set({ displayName, amount, guideline, description })
         .where(and(eq(feeTiers.id, id), eq(feeTiers.orgId, orgId)));
@@ -67,7 +67,7 @@ export async function createFeeTier(formData: FormData) {
         throw new ValidationError("Slug cannot start with 'rv_' — use the 'Add RV tier' form instead.");
       }
 
-      await db.insert(feeTiers).values({
+      await dbAdmin.insert(feeTiers).values({
         name,
         displayName,
         amount: String(parsedAmount),
@@ -95,17 +95,17 @@ export async function deleteFeeTier(id: string) {
       // pricing_windows. Admins should deactivate instead
       // (setFeeTierActive(id, false)).
       const [paymentRefs, assignmentRefs, pricingWindowRefs] = await Promise.all([
-        db
+        dbAdmin
           .select({ id: duesPayments.id })
           .from(duesPayments)
           .where(and(eq(duesPayments.feeTierId, id), eq(duesPayments.orgId, orgId)))
           .limit(1),
-        db
+        dbAdmin
           .select({ id: feeAssignments.id })
           .from(feeAssignments)
           .where(and(eq(feeAssignments.feeTierId, id), eq(feeAssignments.orgId, orgId)))
           .limit(1),
-        db
+        dbAdmin
           .select({ id: pricingWindows.id })
           .from(pricingWindows)
           .where(and(eq(pricingWindows.feeTierId, id), eq(pricingWindows.orgId, orgId)))
@@ -118,7 +118,7 @@ export async function deleteFeeTier(id: string) {
         );
       }
 
-      const rows = await db
+      const rows = await dbAdmin
         .delete(feeTiers)
         .where(and(eq(feeTiers.id, id), eq(feeTiers.orgId, orgId)))
         .returning({ id: feeTiers.id });
@@ -160,7 +160,7 @@ export async function updateTierEligibilityRules(
       // resolve to add_ons rows in the same scope. Reject early so the admin
       // sees the specific reference that's missing instead of a silent FK
       // failure later.
-      const tierRows = await db
+      const tierRows = await dbAdmin
         .select({ id: feeTiers.id, year: feeTiers.year })
         .from(feeTiers)
         .where(and(eq(feeTiers.id, tierId), eq(feeTiers.orgId, orgId)))
@@ -185,7 +185,7 @@ export async function updateTierEligibilityRules(
       }
 
       if (commitmentFields.size > 0) {
-        const rows = await db
+        const rows = await dbAdmin
           .select({ name: commitments.name })
           .from(commitments)
           .where(
@@ -206,7 +206,7 @@ export async function updateTierEligibilityRules(
         // Only add-ons flagged counts_for_tier_eligibility may be referenced.
         // Anything else (regardless of whether it exists) is reported as
         // "Unknown add-on(s)" so we don't leak internal flag state.
-        const rows = await db
+        const rows = await dbAdmin
           .select({ id: addOns.id })
           .from(addOns)
           .where(
@@ -224,7 +224,7 @@ export async function updateTierEligibilityRules(
         }
       }
 
-      await db
+      await dbAdmin
         .update(feeTiers)
         .set({ eligibilityRules: rules })
         .where(and(eq(feeTiers.id, tierId), eq(feeTiers.orgId, orgId)));
@@ -262,7 +262,7 @@ export async function createRvFeeTier(formData: FormData) {
       }
       const name = `rv_${suffix}`;
 
-      await db.insert(feeTiers).values({
+      await dbAdmin.insert(feeTiers).values({
         name,
         displayName,
         amount: String(parsedAmount),
@@ -282,7 +282,7 @@ export async function setFeeTierActive(id: string, isActive: boolean) {
     async () => {
       const { orgId } = await requireFinanceContext();
 
-      const rows = await db
+      const rows = await dbAdmin
         .update(feeTiers)
         .set({ isActive })
         .where(and(eq(feeTiers.id, id), eq(feeTiers.orgId, orgId)))

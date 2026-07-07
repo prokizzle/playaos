@@ -58,7 +58,7 @@ const mockDb = {
   },
 };
 
-vi.mock("@playa-os/db/client", () => ({ db: mockDb }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: mockDb }));
 
 const { addDayAllocation, updateAllocation, createAssignment, deleteAssignment } = await import("./actions");
 

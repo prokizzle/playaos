@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { containers, personalItems } from "../schema/schema";
 
 // ─── Items ──────────────────────────────────────────────────────────────
@@ -26,7 +26,7 @@ export async function listPersonalItems(
   if (opts?.status) conditions.push(eq(personalItems.status, opts.status));
   if (opts?.containerId !== undefined) conditions.push(eq(personalItems.containerId, opts.containerId));
 
-  return db
+  return dbAdmin
     .select({
       id: personalItems.id,
       catalogItemId: personalItems.catalogItemId,
@@ -48,7 +48,7 @@ export async function createPersonalItem(
   supabaseUserId: string,
   input: { name: string; category: string; qty?: number; unit?: string | null; notes?: string | null },
 ): Promise<{ id: string }> {
-  const [row] = await db
+  const [row] = await dbAdmin
     .insert(personalItems)
     .values({
       supabaseUserId,
@@ -64,7 +64,7 @@ export async function createPersonalItem(
 }
 
 export async function togglePersonalItemStatus(supabaseUserId: string, id: string): Promise<void> {
-  await db
+  await dbAdmin
     .update(personalItems)
     .set({
       status: sql`CASE WHEN ${personalItems.status} = 'need' THEN 'have' ELSE 'need' END`,
@@ -79,7 +79,7 @@ export async function assignItemToContainer(
 ): Promise<void> {
   if (containerId !== null) {
     // Verify container belongs to the same user — prevents cross-user assignment.
-    const [container] = await db
+    const [container] = await dbAdmin
       .select({ id: containers.id })
       .from(containers)
       .where(and(eq(containers.id, containerId), eq(containers.supabaseUserId, supabaseUserId)))
@@ -87,14 +87,16 @@ export async function assignItemToContainer(
     if (!container) throw new Error("Container not found or not owned by user");
   }
 
-  await db
+  await dbAdmin
     .update(personalItems)
     .set({ containerId })
     .where(and(eq(personalItems.id, itemId), eq(personalItems.supabaseUserId, supabaseUserId)));
 }
 
 export async function deletePersonalItem(supabaseUserId: string, id: string): Promise<void> {
-  await db.delete(personalItems).where(and(eq(personalItems.id, id), eq(personalItems.supabaseUserId, supabaseUserId)));
+  await dbAdmin
+    .delete(personalItems)
+    .where(and(eq(personalItems.id, id), eq(personalItems.supabaseUserId, supabaseUserId)));
 }
 
 // ─── Containers ─────────────────────────────────────────────────────────
@@ -108,7 +110,7 @@ export interface ContainerRow {
 }
 
 export async function listContainers(supabaseUserId: string): Promise<ContainerRow[]> {
-  return db
+  return dbAdmin
     .select({
       id: containers.id,
       name: containers.name,
@@ -125,7 +127,7 @@ export async function createContainer(
   supabaseUserId: string,
   input: { name: string; type?: string; size?: string | null },
 ): Promise<{ id: string }> {
-  const [row] = await db
+  const [row] = await dbAdmin
     .insert(containers)
     .values({ supabaseUserId, name: input.name, type: input.type ?? "other", size: input.size ?? null })
     .returning({ id: containers.id });
@@ -134,5 +136,5 @@ export async function createContainer(
 }
 
 export async function deleteContainer(supabaseUserId: string, id: string): Promise<void> {
-  await db.delete(containers).where(and(eq(containers.id, id), eq(containers.supabaseUserId, supabaseUserId)));
+  await dbAdmin.delete(containers).where(and(eq(containers.id, id), eq(containers.supabaseUserId, supabaseUserId)));
 }

@@ -17,7 +17,7 @@ const updateChain = {
 };
 
 vi.mock("../client", () => ({
-  db: { select: () => selectChain, update: () => updateChain },
+  dbAdmin: { select: () => selectChain, update: () => updateChain },
 }));
 
 import { verifyPublicApiKey } from "./public-api-keys";

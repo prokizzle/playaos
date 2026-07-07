@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, interviewBookings, interviewers, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import type { InterviewBookingStatus } from "@playa-os/portal-data/contracts/interview-booking";
@@ -79,7 +79,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   const interviewerProfile = alias(profiles, "interviewer_profile");
 
   const [result, bookingResult, activity, admins, activeInterviewerCount, activeInterviewers] = await Promise.all([
-    db
+    dbAdmin
       .select({
         application: applications,
         profile: {
@@ -99,7 +99,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       .where(and(eq(applications.id, id), eq(applications.orgId, orgId)))
       .limit(1),
 
-    db
+    dbAdmin
       .select({
         booking: interviewBookings,
         interviewerName: interviewerProfile.name,

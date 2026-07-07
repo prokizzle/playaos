@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { emailRetries } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EMAIL_PREVIEW_TEMPLATES } from "@playa-os/portal-data/email/preview-config";
@@ -68,7 +68,7 @@ export async function retryEmail(emailRetryId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const updated = await db
+      const updated = await dbAdmin
         .update(emailRetries)
         .set({
           nextRetryAt: new Date().toISOString(),
@@ -102,7 +102,7 @@ export async function retryAllFailed() {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const result = await db
+      const result = await dbAdmin
         .update(emailRetries)
         .set({
           nextRetryAt: new Date().toISOString(),

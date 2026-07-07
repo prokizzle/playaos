@@ -1,6 +1,6 @@
 import Image from "next/image";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   checklistCategories,
   checklistItems,
@@ -37,7 +37,7 @@ export default async function MemberChecklistPage() {
   const year = new Date().getFullYear();
 
   // Check if member is a first-timer (never been to Burning Man before)
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     columns: { burningManBefore: true },
   });
@@ -45,7 +45,7 @@ export default async function MemberChecklistPage() {
   const isFirstTimer = profile?.burningManBefore === false;
 
   // Get categories
-  const categoriesData = await db.query.checklistCategories.findMany({
+  const categoriesData = await dbAdmin.query.checklistCategories.findMany({
     where: eq(checklistCategories.orgId, orgId),
     orderBy: [asc(checklistCategories.sortOrder)],
     columns: { id: true, name: true, sortOrder: true },
@@ -61,7 +61,7 @@ export default async function MemberChecklistPage() {
     itemsConditions.push(eq(checklistItems.firstTimerOnly, false));
   }
 
-  const itemsData = await db.query.checklistItems.findMany({
+  const itemsData = await dbAdmin.query.checklistItems.findMany({
     where: and(...itemsConditions),
     orderBy: [asc(checklistItems.sortOrder)],
     columns: {
@@ -83,7 +83,7 @@ export default async function MemberChecklistPage() {
   }));
 
   // Get member's progress
-  const progressData = await db.query.memberChecklistProgress.findMany({
+  const progressData = await dbAdmin.query.memberChecklistProgress.findMany({
     where: and(
       eq(memberChecklistProgress.userId, profileId),
       eq(memberChecklistProgress.year, year),
@@ -94,7 +94,7 @@ export default async function MemberChecklistPage() {
   const progressMap = new Map(progressData.map((p) => [p.itemId, p.completed]));
 
   // Get custom items
-  const customItemsData = await db.query.memberCustomChecklistItems.findMany({
+  const customItemsData = await dbAdmin.query.memberCustomChecklistItems.findMany({
     where: and(
       eq(memberCustomChecklistItems.userId, profileId),
       eq(memberCustomChecklistItems.year, year),

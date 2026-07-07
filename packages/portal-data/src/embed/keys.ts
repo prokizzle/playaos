@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campKeys } from "@playa-os/db/schema";
 
 import { randomBytes } from "node:crypto";
@@ -20,7 +20,7 @@ export async function provisionCampKey(orgId: string, name = "Default"): Promise
   for (let attempt = 0; attempt < 3; attempt++) {
     const key = generateCampKey();
     try {
-      await db.insert(campKeys).values({ orgId, key, name });
+      await dbAdmin.insert(campKeys).values({ orgId, key, name });
       return key;
     } catch (err) {
       // Only retry on unique key collisions (23505); propagate everything else.
@@ -42,7 +42,7 @@ function isUniqueViolation(err: unknown): boolean {
  * Get the first active camp key for an org. Returns null if none exist.
  */
 export async function getActiveCampKey(orgId: string): Promise<string | null> {
-  const row = await db.query.campKeys.findFirst({
+  const row = await dbAdmin.query.campKeys.findFirst({
     where: (keys, { and, eq, isNull }) => and(eq(keys.orgId, orgId), isNull(keys.revokedAt)),
     columns: { key: true },
     orderBy: (keys, { asc }) => [asc(keys.createdAt)],

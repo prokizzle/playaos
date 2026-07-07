@@ -8,7 +8,7 @@ const { dbExecute, profileFindFirst, validateTokenMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("../lib/db.js", () => ({
-  db: {
+  dbAdmin: {
     execute: dbExecute,
     query: {
       profiles: {

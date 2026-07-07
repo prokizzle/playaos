@@ -4,7 +4,7 @@
  * (PLA-823) so process-payment.ts can reuse them without duplication.
  */
 
-import type { db as DbType } from "@playa-os/db/client";
+import type { dbAdmin as DbType } from "@playa-os/db/client";
 import { feeTiers } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
 

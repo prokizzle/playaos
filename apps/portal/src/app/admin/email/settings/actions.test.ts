@@ -9,7 +9,7 @@ const mockRequireAdminContext = vi.hoisted(() => vi.fn());
 const mockEncryptCredentials = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     delete: mockDelete,
     insert: mockInsert,
     update: mockUpdate,

@@ -81,7 +81,7 @@ const servicesRouter = router({
       const description = input.description || null;
       const navLabel = input.navLabel || null;
 
-      await ctx.db.execute(sql`
+      await ctx.dbAdmin.execute(sql`
         INSERT INTO camp_services (slug, name, description, sort_order, nav_label, has_shifts, has_inventory, has_planning, has_tasks, is_active, org_id)
         VALUES (${slug}, ${input.name}, ${description}, ${input.sortOrder}, ${navLabel}, ${input.hasShifts}, ${input.hasInventory}, ${input.hasPlanning}, ${input.hasTasks}, true, ${ctx.orgId})
       `);
@@ -119,13 +119,13 @@ const servicesRouter = router({
 
       const setClause = sql.join(parts, sql`, `);
 
-      await ctx.db.execute(
+      await ctx.dbAdmin.execute(
         sql`UPDATE camp_services SET ${setClause}, updated_at = NOW() WHERE id = ${input.id} AND org_id = ${ctx.orgId}`,
       );
     }),
 
   delete: protectedProcedure.input(z.object({ id: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db.execute(sql`DELETE FROM camp_services WHERE id = ${input.id} AND org_id = ${ctx.orgId}`);
+    await ctx.dbAdmin.execute(sql`DELETE FROM camp_services WHERE id = ${input.id} AND org_id = ${ctx.orgId}`);
   }),
 });
 
@@ -144,7 +144,7 @@ const teamsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db.insert(adminTeams).values({
+      await ctx.dbAdmin.insert(adminTeams).values({
         name: input.name,
         description: input.description || null,
         responsibilities: input.responsibilities || null,
@@ -163,7 +163,7 @@ const teamsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(adminTeams)
         .set({
           name: input.name,
@@ -174,7 +174,7 @@ const teamsRouter = router({
     }),
 
   delete: protectedProcedure.input(z.object({ teamId: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db.delete(adminTeams).where(and(eq(adminTeams.id, input.teamId), eq(adminTeams.orgId, ctx.orgId)));
+    await ctx.dbAdmin.delete(adminTeams).where(and(eq(adminTeams.id, input.teamId), eq(adminTeams.orgId, ctx.orgId)));
   }),
 
   addMember: protectedProcedure
@@ -186,7 +186,7 @@ const teamsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db.insert(adminTeamMembers).values({
+      await ctx.dbAdmin.insert(adminTeamMembers).values({
         teamId: input.teamId,
         userId: input.userId,
         role: input.role || "member",
@@ -195,7 +195,7 @@ const teamsRouter = router({
     }),
 
   removeMember: protectedProcedure.input(z.object({ memberId: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .delete(adminTeamMembers)
       .where(and(eq(adminTeamMembers.id, input.memberId), eq(adminTeamMembers.orgId, ctx.orgId)));
   }),
@@ -208,7 +208,7 @@ const teamsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(adminTeamMembers)
         .set({ role: input.role })
         .where(and(eq(adminTeamMembers.id, input.memberId), eq(adminTeamMembers.orgId, ctx.orgId)));
@@ -221,7 +221,7 @@ const teamsRouter = router({
 // ---------------------------------------------------------------------------
 const yearsRouter = router({
   finalize: protectedProcedure.input(z.object({ year: z.number().int() })).mutation(async ({ input, ctx }) => {
-    const [row] = await ctx.db
+    const [row] = await ctx.dbAdmin
       .select({ status: campYears.status })
       .from(campYears)
       .where(and(eq(campYears.year, input.year), eq(campYears.orgId, ctx.orgId)))
@@ -233,14 +233,14 @@ const yearsRouter = router({
 
     assertValidCampYearTransition(row.status, "finalized");
 
-    await ctx.db
+    await ctx.dbAdmin
       .update(campYears)
       .set({ status: "finalized", finalizedAt: new Date().toISOString() })
       .where(and(eq(campYears.year, input.year), eq(campYears.orgId, ctx.orgId)));
   }),
 
   beginNew: protectedProcedure.input(z.object({ currentYear: z.number().int() })).mutation(async ({ input, ctx }) => {
-    const [row] = await ctx.db
+    const [row] = await ctx.dbAdmin
       .select({ status: campYears.status })
       .from(campYears)
       .where(and(eq(campYears.year, input.currentYear), eq(campYears.orgId, ctx.orgId)))
@@ -258,7 +258,7 @@ const yearsRouter = router({
     }
 
     // Call the rollover_year RPC function via raw SQL
-    await ctx.db.execute(sql`SELECT rollover_year(${input.currentYear}, ${input.currentYear + 1})`);
+    await ctx.dbAdmin.execute(sql`SELECT rollover_year(${input.currentYear}, ${input.currentYear + 1})`);
   }),
 
   saveLessonsLearned: protectedProcedure
@@ -269,7 +269,7 @@ const yearsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(campYears)
         .set({ lessonsLearned: input.text })
         .where(and(eq(campYears.year, input.year), eq(campYears.orgId, ctx.orgId)));
@@ -328,7 +328,7 @@ const pricingRouter = router({
     .mutation(async ({ input, ctx }) => {
       const year = new Date().getFullYear();
 
-      await ctx.db.insert(pricingWindows).values({
+      await ctx.dbAdmin.insert(pricingWindows).values({
         feeTierId: input.feeTierId,
         name: input.name,
         startsAt: input.startsAt,
@@ -352,7 +352,7 @@ const pricingRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(pricingWindows)
         .set({
           name: input.name,
@@ -383,7 +383,7 @@ const schedulingRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       // Verify interviewer belongs to current user's org
-      const [interviewer] = await ctx.db
+      const [interviewer] = await ctx.dbAdmin
         .select({ id: interviewers.id, userId: interviewers.userId })
         .from(interviewers)
         .where(and(eq(interviewers.id, input.interviewerId), eq(interviewers.orgId, ctx.orgId)))
@@ -393,7 +393,7 @@ const schedulingRouter = router({
         throw new NotFoundError("Interviewer", input.interviewerId);
       }
 
-      const [row] = await ctx.db
+      const [row] = await ctx.dbAdmin
         .insert(interviewerAvailability)
         .values({
           interviewerId: input.interviewerId,
@@ -418,7 +418,7 @@ const schedulingRouter = router({
     .input(z.object({ availabilityId: z.string() }))
     .mutation(async ({ input, ctx }) => {
       // Verify availability exists in this org
-      const [availability] = await ctx.db
+      const [availability] = await ctx.dbAdmin
         .select({ id: interviewerAvailability.id })
         .from(interviewerAvailability)
         .where(and(eq(interviewerAvailability.id, input.availabilityId), eq(interviewerAvailability.orgId, ctx.orgId)))
@@ -428,7 +428,7 @@ const schedulingRouter = router({
         throw new NotFoundError("Availability", input.availabilityId);
       }
 
-      await ctx.db
+      await ctx.dbAdmin
         .delete(interviewerAvailability)
         .where(and(eq(interviewerAvailability.id, input.availabilityId), eq(interviewerAvailability.orgId, ctx.orgId)));
     }),
@@ -445,7 +445,7 @@ const schedulingRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       // Verify interviewer belongs to current user's org
-      const [interviewer] = await ctx.db
+      const [interviewer] = await ctx.dbAdmin
         .select({ id: interviewers.id, userId: interviewers.userId })
         .from(interviewers)
         .where(and(eq(interviewers.id, input.interviewerId), eq(interviewers.orgId, ctx.orgId)))
@@ -455,7 +455,7 @@ const schedulingRouter = router({
         throw new NotFoundError("Interviewer", input.interviewerId);
       }
 
-      const [row] = await ctx.db
+      const [row] = await ctx.dbAdmin
         .insert(availabilityOverrides)
         .values({
           interviewerId: input.interviewerId,
@@ -479,7 +479,7 @@ const schedulingRouter = router({
 
   deleteOverride: protectedProcedure.input(z.object({ overrideId: z.string() })).mutation(async ({ input, ctx }) => {
     // Verify override exists in this org
-    const [override] = await ctx.db
+    const [override] = await ctx.dbAdmin
       .select({ id: availabilityOverrides.id })
       .from(availabilityOverrides)
       .where(and(eq(availabilityOverrides.id, input.overrideId), eq(availabilityOverrides.orgId, ctx.orgId)))
@@ -489,7 +489,7 @@ const schedulingRouter = router({
       throw new NotFoundError("Override", input.overrideId);
     }
 
-    await ctx.db
+    await ctx.dbAdmin
       .delete(availabilityOverrides)
       .where(and(eq(availabilityOverrides.id, input.overrideId), eq(availabilityOverrides.orgId, ctx.orgId)));
   }),
@@ -518,7 +518,7 @@ const schedulingRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      const [data] = await ctx.db
+      const [data] = await ctx.dbAdmin
         .insert(interviewers)
         .values({
           userId,
@@ -557,7 +557,7 @@ const brandingRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(organizations)
         .set({
           logoUrl: input.logoUrl,
@@ -579,7 +579,7 @@ const cronRouter = router({
     .mutation(async ({ input, ctx }) => {
       const value = input.enabled ? "true" : "false";
 
-      await ctx.db
+      await ctx.dbAdmin
         .insert(campSettings)
         .values({
           orgId: ctx.orgId,
@@ -618,7 +618,7 @@ const datesRouter = router({
             .filter((n) => !Number.isNaN(n))
         : [];
 
-      await ctx.db.insert(importantDates).values({
+      await ctx.dbAdmin.insert(importantDates).values({
         title: input.title,
         description: input.description,
         date: input.date,
@@ -641,7 +641,7 @@ const datesRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(importantDates)
         .set({
           title: input.title,
@@ -654,7 +654,7 @@ const datesRouter = router({
     }),
 
   delete: protectedProcedure.input(z.object({ id: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .delete(importantDates)
       .where(and(eq(importantDates.id, input.id), eq(importantDates.orgId, ctx.orgId)));
   }),
@@ -680,7 +680,7 @@ const discountsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const year = new Date().getFullYear();
 
-      await ctx.db.insert(discountCodes).values({
+      await ctx.dbAdmin.insert(discountCodes).values({
         code: input.code.toUpperCase(),
         description: input.description,
         discountType: input.discountType,
@@ -701,7 +701,7 @@ const discountsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(discountCodes)
         .set({ isActive: input.isActive })
         .where(and(eq(discountCodes.id, input.id), eq(discountCodes.orgId, ctx.orgId)));
@@ -731,7 +731,7 @@ const feesRouter = router({
         throw new ValidationError("Name, display name, and a valid amount are required");
       }
 
-      await ctx.db.insert(feeTiers).values({
+      await ctx.dbAdmin.insert(feeTiers).values({
         name,
         displayName: input.displayName,
         amount: input.amount,
@@ -753,7 +753,7 @@ const feesRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(feeTiers)
         .set({
           displayName: input.displayName,
@@ -798,7 +798,7 @@ const givebutterWidgetsRouter = router({
         });
       }
 
-      await ctx.db
+      await ctx.dbAdmin
         .insert(givebutterWidgets)
         .values({
           category: input.category,
@@ -822,7 +822,7 @@ const givebutterWidgetsRouter = router({
     }),
 
   delete: protectedProcedure.input(z.object({ id: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .delete(givebutterWidgets)
       .where(and(eq(givebutterWidgets.id, input.id), eq(givebutterWidgets.orgId, ctx.orgId)));
   }),
@@ -835,7 +835,7 @@ const givebutterWidgetsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(givebutterWidgets)
         .set({ isActive: input.isActive, updatedAt: new Date().toISOString() })
         .where(and(eq(givebutterWidgets.id, input.id), eq(givebutterWidgets.orgId, ctx.orgId)));
@@ -859,7 +859,7 @@ const authRouter = router({
       // clause applies the same value to all rows in a batch insert, so we
       // run them separately to ensure each key gets its own value.
       await Promise.all([
-        ctx.db
+        ctx.dbAdmin
           .insert(campSettings)
           .values({
             orgId: ctx.orgId,
@@ -870,7 +870,7 @@ const authRouter = router({
             target: [campSettings.orgId, campSettings.key],
             set: { value: input.googleEnabled ? "true" : "false" },
           }),
-        ctx.db
+        ctx.dbAdmin
           .insert(campSettings)
           .values({
             orgId: ctx.orgId,
@@ -901,14 +901,14 @@ const integrationsRouter = router({
       // For now, store the raw key. In production, use encryptCredentials().
       const credentials = { apiKey: input.apiKey };
 
-      const [existing] = await ctx.db
+      const [existing] = await ctx.dbAdmin
         .select({ id: orgIntegrations.id })
         .from(orgIntegrations)
         .where(and(isNull(orgIntegrations.orgId), eq(orgIntegrations.provider, "resend")))
         .limit(1);
 
       if (existing) {
-        await ctx.db
+        await ctx.dbAdmin
           .update(orgIntegrations)
           .set({
             credentials,
@@ -918,7 +918,7 @@ const integrationsRouter = router({
           })
           .where(eq(orgIntegrations.id, existing.id));
       } else {
-        await ctx.db.insert(orgIntegrations).values({
+        await ctx.dbAdmin.insert(orgIntegrations).values({
           orgId: null,
           scope: "platform",
           provider: "resend",
@@ -951,14 +951,14 @@ const integrationsRouter = router({
         pass: input.pass,
       };
 
-      const [existing] = await ctx.db
+      const [existing] = await ctx.dbAdmin
         .select({ id: orgIntegrations.id })
         .from(orgIntegrations)
         .where(and(isNull(orgIntegrations.orgId), eq(orgIntegrations.provider, "smtp")))
         .limit(1);
 
       if (existing) {
-        await ctx.db
+        await ctx.dbAdmin
           .update(orgIntegrations)
           .set({
             credentials,
@@ -968,7 +968,7 @@ const integrationsRouter = router({
           })
           .where(eq(orgIntegrations.id, existing.id));
       } else {
-        await ctx.db.insert(orgIntegrations).values({
+        await ctx.dbAdmin.insert(orgIntegrations).values({
           orgId: null,
           scope: "platform",
           provider: "smtp",
@@ -982,7 +982,7 @@ const integrationsRouter = router({
     }),
 
   disconnect: protectedProcedure.input(z.object({ provider: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .delete(orgIntegrations)
       .where(and(isNull(orgIntegrations.orgId), eq(orgIntegrations.provider, input.provider)));
 

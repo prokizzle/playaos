@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { commitments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
@@ -14,7 +14,7 @@ export default async function MemberCommitmentsPage() {
   const year = new Date().getFullYear();
 
   const [defsRaw, values] = await Promise.all([
-    db
+    dbAdmin
       .select({
         id: commitments.id,
         name: commitments.name,

@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { feeAssignments, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
@@ -23,7 +23,7 @@ export async function approveShelterAssignment(assignmentId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const assignment = await db.query.shelterAssignments.findFirst({
+      const assignment = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)),
         columns: { status: true },
       });
@@ -31,7 +31,7 @@ export async function approveShelterAssignment(assignmentId: string) {
 
       assertValidAssignmentTransition(assignment.status as ShelterAssignmentStatus, "confirmed");
 
-      await db
+      await dbAdmin
         .update(shelterAssignments)
         .set({ status: "confirmed" })
         .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
@@ -47,12 +47,12 @@ export async function removeShelterAssignment(assignmentId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const assignment = await db.query.shelterAssignments.findFirst({
+      const assignment = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)),
         columns: { userId: true },
       });
 
-      await db
+      await dbAdmin
         .delete(shelterAssignments)
         .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
 
@@ -76,7 +76,7 @@ export async function adminAssignToShelter(shelterId: string, userId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const existing = await db.query.shelterAssignments.findFirst({
+      const existing = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(
           eq(shelterAssignments.shelterId, shelterId),
           eq(shelterAssignments.userId, userId),
@@ -87,7 +87,7 @@ export async function adminAssignToShelter(shelterId: string, userId: string) {
 
       if (existing) throw new ConflictError("Member is already assigned to this shelter");
 
-      await db.insert(shelterAssignments).values({
+      await dbAdmin.insert(shelterAssignments).values({
         shelterId,
         userId,
         isOwner: false,
@@ -120,7 +120,7 @@ export async function updateShelterPlacement(shelterId: string, mapX: number, ma
         throw new ValidationError(e instanceof Error ? e.message : "Invalid map coordinates");
       }
 
-      await db
+      await dbAdmin
         .update(shelters)
         .set({ mapX, mapY })
         .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
@@ -136,7 +136,7 @@ export async function clearShelterPlacement(shelterId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db
+      await dbAdmin
         .update(shelters)
         .set({ mapX: null, mapY: null })
         .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
@@ -166,7 +166,7 @@ export async function updateShelter(
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const shelter = await db.query.shelters.findFirst({
+      const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
         columns: { shelterType: true },
       });
@@ -204,12 +204,12 @@ export async function updateShelter(
         updates.shelterDescription = data.shelter_description ?? null;
       }
 
-      await db
+      await dbAdmin
         .update(shelters)
         .set(updates)
         .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
-      const ownerShelter = await db.query.shelters.findFirst({
+      const ownerShelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
         columns: { ownerUserId: true },
       });
@@ -232,7 +232,7 @@ export async function adminDeleteShelter(shelterId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const shelter = await db.query.shelters.findFirst({
+      const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
         columns: { id: true, ownerUserId: true, shelterType: true },
       });
@@ -244,7 +244,7 @@ export async function adminDeleteShelter(shelterId: string) {
       // partially cleaned. Year for the fee delete MUST match how
       // `assignFeeTier` inserts (`new Date().getFullYear()`); fixing both
       // call sites to use active year is a separate billing-surface migration.
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         if (isRvType(shelter.shelterType as ShelterType) && shelter.ownerUserId) {
           await tx
             .delete(feeAssignments)

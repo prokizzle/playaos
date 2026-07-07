@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campYears, vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -55,7 +55,7 @@ export default async function AdminVendorsPage({
   const currentYear = Number.isFinite(requestedYear) ? requestedYear : activeYear.year;
 
   // Fetch camp years for the filter dropdown
-  const campYearsRows = await db
+  const campYearsRows = await dbAdmin
     .select({ year: campYears.year })
     .from(campYears)
     .where(eq(campYears.orgId, orgId))
@@ -66,8 +66,8 @@ export default async function AdminVendorsPage({
     years.unshift(currentYear);
   }
 
-  // Fetch vendors for the selected year using db.select to avoid TypeScript recursion
-  const vendorBaseRows = await db
+  // Fetch vendors for the selected year using dbAdmin.select to avoid TypeScript recursion
+  const vendorBaseRows = await dbAdmin
     .select({
       id: vendors.id,
       name: vendors.name,
@@ -84,7 +84,7 @@ export default async function AdminVendorsPage({
   const [quoteRows, paymentRows] =
     vendorIds.length > 0
       ? await Promise.all([
-          db
+          dbAdmin
             .select({ vendorId: vendorQuotes.vendorId, quoteAmount: vendorQuotes.quoteAmount })
             .from(vendorQuotes)
             .where(
@@ -94,7 +94,7 @@ export default async function AdminVendorsPage({
                 eq(vendorQuotes.orgId, orgId),
               ),
             ),
-          db
+          dbAdmin
             .select({
               vendorId: vendorPayments.vendorId,
               id: vendorPayments.id,

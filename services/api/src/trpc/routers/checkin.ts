@@ -8,7 +8,7 @@ import { adminProcedure, router } from "../trpc";
 export const checkinRouter = router({
   /** Port from src/app/(app)/(portal)/admin/checkin/actions.ts — getPresenceList */
   getPresenceList: adminProcedure.query(async ({ ctx }) => {
-    const data = await ctx.db
+    const data = await ctx.dbAdmin
       .select({
         id: checkinLog.id,
         userId: checkinLog.userId,
@@ -36,7 +36,7 @@ export const checkinRouter = router({
 
   /** Port from src/app/(app)/(portal)/admin/checkin/actions.ts — getActiveMembers */
   getActiveMembers: adminProcedure.query(async ({ ctx }) => {
-    const data = await ctx.db
+    const data = await ctx.dbAdmin
       .select({ id: profiles.id, name: profiles.name, email: profiles.email })
       .from(profiles)
       .where(and(eq(profiles.status, "active"), eq(profiles.orgId, ctx.orgId)))
@@ -51,7 +51,7 @@ export const checkinRouter = router({
     .query(async ({ input, ctx }) => {
       const limit = input?.limit ?? 50;
 
-      const data = await ctx.db
+      const data = await ctx.dbAdmin
         .select({
           id: checkinLog.id,
           userId: checkinLog.userId,
@@ -90,7 +90,7 @@ export const checkinRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db.insert(checkinLog).values({
+      await ctx.dbAdmin.insert(checkinLog).values({
         userId: input.userId,
         type: input.type || "general",
         notes: input.notes || null,
@@ -103,7 +103,7 @@ export const checkinRouter = router({
 
   /** Port from src/app/(app)/(portal)/admin/checkin/actions.ts — checkOut */
   checkOut: adminProcedure.input(z.object({ checkinId: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .update(checkinLog)
       .set({ checkedOutAt: new Date().toISOString() })
       .where(and(eq(checkinLog.id, input.checkinId), eq(checkinLog.orgId, ctx.orgId)));

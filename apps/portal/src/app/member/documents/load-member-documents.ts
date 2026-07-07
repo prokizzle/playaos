@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents, profiles } from "@playa-os/db/schema";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { and, desc, eq, lt } from "drizzle-orm";
@@ -20,19 +20,19 @@ export async function getMemberDocumentsData(orgId: string, profileId: string): 
   const year = await getActiveCampYear(orgId);
 
   // Fetch profile name for signature
-  const profileData = await db.query.profiles.findFirst({
+  const profileData = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     columns: { name: true },
   });
   const signerName = profileData?.name ?? "";
 
   // Get all active documents with signatures for the current year
-  const activeDocuments = await db.query.documents.findMany({
+  const activeDocuments = await dbAdmin.query.documents.findMany({
     where: and(eq(documents.year, year), eq(documents.isActive, true), eq(documents.orgId, orgId)),
     orderBy: [desc(documents.documentType)],
   });
 
-  const signedDocsRaw = await db.query.documentSignatures.findMany({
+  const signedDocsRaw = await dbAdmin.query.documentSignatures.findMany({
     where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
     columns: { documentId: true, signedAt: true },
   });
@@ -42,7 +42,7 @@ export async function getMemberDocumentsData(orgId: string, profileId: string): 
   const resourceDocuments = selectResourceDocuments(transformedDocuments);
 
   // Get past year resource documents (read-only, no signatures needed)
-  const pastDocsRaw = await db
+  const pastDocsRaw = await dbAdmin
     .select({
       id: documents.id,
       name: documents.name,

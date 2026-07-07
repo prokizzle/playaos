@@ -42,7 +42,7 @@ const {
 });
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       shifts: {
         findMany: mockShiftsFindMany,

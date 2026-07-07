@@ -22,7 +22,7 @@ const updateSet = vi.fn(() => ({ where: updateWhere }));
 const update = vi.fn(() => ({ set: updateSet }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       documents: { findFirst: (...a: unknown[]) => findFirstDocument(...a) },
       documentSignatures: { findFirst: (...a: unknown[]) => findFirstSignature(...a) },

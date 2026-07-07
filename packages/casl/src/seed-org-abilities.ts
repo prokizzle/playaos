@@ -1,4 +1,4 @@
-import { db, orgAbilities, type Tx } from "@playa-os/db";
+import { dbAdmin, orgAbilities, type Tx } from "@playa-os/db";
 
 import { DEFAULT_ROLE_ABILITIES } from "./presets";
 
@@ -21,5 +21,5 @@ export async function seedOrgAbilities(orgId: string, tx?: Tx): Promise<void> {
     })),
   );
   if (rows.length === 0) return;
-  await (tx ?? db).insert(orgAbilities).values(rows);
+  await (tx ?? dbAdmin).insert(orgAbilities).values(rows);
 }

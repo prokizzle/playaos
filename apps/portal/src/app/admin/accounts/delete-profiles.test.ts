@@ -17,7 +17,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     delete: vi.fn(() => ({
       where: vi.fn(() => ({
         returning: mockDeleteReturning,
@@ -33,7 +33,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { invalidate } from "@playa-os/portal-infra/cache";
 
 import { deleteProfiles } from "./delete-profiles";
@@ -44,7 +44,7 @@ const ORPHAN_2 = "orphan-profile-2";
 function resetMocks() {
   mockDeleteReturning.mockReset();
   mockDeleteReturning.mockResolvedValue([]);
-  vi.mocked(db.delete).mockClear();
+  vi.mocked(dbAdmin.delete).mockClear();
   vi.mocked(invalidate.adminProfiles).mockClear();
   vi.mocked(invalidate.adminAccounts).mockClear();
 }
@@ -55,7 +55,7 @@ describe("deleteProfiles", () => {
   it("returns {deleted: 0} immediately for an empty array without touching the DB", async () => {
     const result = await deleteProfiles([]);
     expect(result).toEqual({ deleted: 0 });
-    expect(db.delete).not.toHaveBeenCalled();
+    expect(dbAdmin.delete).not.toHaveBeenCalled();
   });
 
   it("returns the count of rows actually deleted", async () => {
@@ -76,10 +76,10 @@ describe("deleteProfiles", () => {
     expect(result).toEqual({ deleted: 1 });
   });
 
-  it("calls db.delete once regardless of how many profile IDs are passed", async () => {
+  it("calls dbAdmin.delete once regardless of how many profile IDs are passed", async () => {
     mockDeleteReturning.mockResolvedValue([{ id: ORPHAN_1 }, { id: ORPHAN_2 }]);
     await deleteProfiles([ORPHAN_1, ORPHAN_2]);
-    expect(db.delete).toHaveBeenCalledOnce();
+    expect(dbAdmin.delete).toHaveBeenCalledOnce();
   });
 
   it("invalidates admin caches after deletion", async () => {

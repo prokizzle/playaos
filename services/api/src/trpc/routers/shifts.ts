@@ -47,7 +47,7 @@ export const shiftsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await ctx.db.insert(shiftTypes).values({
+      await ctx.dbAdmin.insert(shiftTypes).values({
         name: input.name,
         description: input.description,
         durationHours: String(input.duration_hours),
@@ -73,7 +73,7 @@ export const shiftsRouter = router({
       if (input.updates.description !== undefined) updateValues.description = input.updates.description;
       if (input.updates.duration_hours !== undefined) updateValues.durationHours = String(input.updates.duration_hours);
 
-      await ctx.db
+      await ctx.dbAdmin
         .update(shiftTypes)
         .set(updateValues)
         .where(and(eq(shiftTypes.id, input.shiftTypeId), eq(shiftTypes.orgId, ctx.orgId)));
@@ -82,7 +82,7 @@ export const shiftsRouter = router({
   /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — deleteShiftType */
   deleteShiftType: adminProcedure.input(z.object({ shiftTypeId: z.string() })).mutation(async ({ input, ctx }) => {
     // Check if any shifts use this type
-    const usageCount = await ctx.db
+    const usageCount = await ctx.dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(shifts)
       .where(and(eq(shifts.shiftTypeId, input.shiftTypeId), eq(shifts.orgId, ctx.orgId)));
@@ -93,7 +93,9 @@ export const shiftsRouter = router({
       );
     }
 
-    await ctx.db.delete(shiftTypes).where(and(eq(shiftTypes.id, input.shiftTypeId), eq(shiftTypes.orgId, ctx.orgId)));
+    await ctx.dbAdmin
+      .delete(shiftTypes)
+      .where(and(eq(shiftTypes.id, input.shiftTypeId), eq(shiftTypes.orgId, ctx.orgId)));
   }),
 
   // ---------------------------------------------------------------------------
@@ -115,7 +117,7 @@ export const shiftsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const year = new Date().getFullYear();
 
-      await ctx.db.insert(shifts).values({
+      await ctx.dbAdmin.insert(shifts).values({
         shiftTypeId: input.shift_type_id,
         shiftDate: input.shift_date,
         startTime: input.start_time,
@@ -151,17 +153,17 @@ export const shiftsRouter = router({
         orgId: ctx.orgId,
       }));
 
-      await ctx.db.insert(shifts).values(shiftValues);
+      await ctx.dbAdmin.insert(shifts).values(shiftValues);
     }),
 
   /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — deleteShift */
   deleteShift: adminProcedure.input(z.object({ shiftId: z.string() })).mutation(async ({ input, ctx }) => {
     // First delete signups to prevent orphaned data
-    await ctx.db
+    await ctx.dbAdmin
       .delete(shiftSignups)
       .where(and(eq(shiftSignups.shiftId, input.shiftId), eq(shiftSignups.orgId, ctx.orgId)));
 
-    await ctx.db.delete(shifts).where(and(eq(shifts.id, input.shiftId), eq(shifts.orgId, ctx.orgId)));
+    await ctx.dbAdmin.delete(shifts).where(and(eq(shifts.id, input.shiftId), eq(shifts.orgId, ctx.orgId)));
   }),
 
   /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — updateShift */
@@ -184,7 +186,7 @@ export const shiftsRouter = router({
       if (input.updates.start_time !== undefined) updateValues.startTime = input.updates.start_time;
       if (input.updates.end_time !== undefined) updateValues.endTime = input.updates.end_time;
 
-      await ctx.db
+      await ctx.dbAdmin
         .update(shifts)
         .set(updateValues)
         .where(and(eq(shifts.id, input.shiftId), eq(shifts.orgId, ctx.orgId)));
@@ -207,14 +209,14 @@ export const shiftsRouter = router({
     .mutation(async ({ input, ctx }) => {
       // If not force-assigning, validate the assignment
       if (!input.forceAssign) {
-        const [shift] = await ctx.db
+        const [shift] = await ctx.dbAdmin
           .select({ shiftDate: shifts.shiftDate })
           .from(shifts)
           .where(and(eq(shifts.id, input.shiftId), eq(shifts.orgId, ctx.orgId)))
           .limit(1);
 
         const currentYear = new Date().getFullYear();
-        const [campYear] = await ctx.db
+        const [campYear] = await ctx.dbAdmin
           .select({ arrivalDate: memberCampYears.arrivalDate, departureDate: memberCampYears.departureDate })
           .from(memberCampYears)
           .where(
@@ -241,7 +243,7 @@ export const shiftsRouter = router({
         }
       }
 
-      await ctx.db.insert(shiftSignups).values({
+      await ctx.dbAdmin.insert(shiftSignups).values({
         shiftId: input.shiftId,
         userId: input.userId,
         signedUpByUserId: input.adminUserId,
@@ -267,7 +269,7 @@ export const shiftsRouter = router({
       const currentYear = new Date().getFullYear();
 
       // Get shelter occupants with their profile status
-      const assignments = await ctx.db
+      const assignments = await ctx.dbAdmin
         .select({
           userId: shelterAssignments.userId,
           profileId: profiles.id,
@@ -284,7 +286,7 @@ export const shiftsRouter = router({
       }
 
       // Get shift date for validation
-      const [shift] = await ctx.db
+      const [shift] = await ctx.dbAdmin
         .select({ shiftDate: shifts.shiftDate })
         .from(shifts)
         .where(and(eq(shifts.id, input.shiftId), eq(shifts.orgId, ctx.orgId)))
@@ -294,7 +296,7 @@ export const shiftsRouter = router({
 
       // Fetch travel dates from member_camp_years for all occupants
       const occupantUserIds = activeOccupants.map((a) => a.userId);
-      const campYears = await ctx.db
+      const campYears = await ctx.dbAdmin
         .select({
           userId: memberCampYears.userId,
           arrivalDate: memberCampYears.arrivalDate,
@@ -343,7 +345,7 @@ export const shiftsRouter = router({
         const userId = a.userId;
 
         // Check if already assigned to this shift
-        const [existing] = await ctx.db
+        const [existing] = await ctx.dbAdmin
           .select({ id: shiftSignups.id })
           .from(shiftSignups)
           .where(
@@ -360,7 +362,7 @@ export const shiftsRouter = router({
           continue;
         }
 
-        await ctx.db.insert(shiftSignups).values({
+        await ctx.dbAdmin.insert(shiftSignups).values({
           shiftId: input.shiftId,
           userId,
           signedUpByUserId: input.adminUserId,
@@ -378,7 +380,7 @@ export const shiftsRouter = router({
 
   /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — removeShiftSignup */
   removeShiftSignup: adminProcedure.input(z.object({ signupId: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.db
+    await ctx.dbAdmin
       .delete(shiftSignups)
       .where(and(eq(shiftSignups.id, input.signupId), eq(shiftSignups.orgId, ctx.orgId)));
   }),
@@ -387,7 +389,7 @@ export const shiftsRouter = router({
   updateSignupRole: adminProcedure
     .input(z.object({ signupId: z.string(), role: shiftRoleSchema }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.db
+      await ctx.dbAdmin
         .update(shiftSignups)
         .set({ role: input.role })
         .where(and(eq(shiftSignups.id, input.signupId), eq(shiftSignups.orgId, ctx.orgId)));
@@ -402,7 +404,7 @@ export const shiftsRouter = router({
     const year = new Date().getFullYear();
 
     // Get all shifts on this date
-    const dateShifts = await ctx.db
+    const dateShifts = await ctx.dbAdmin
       .select({ id: shifts.id })
       .from(shifts)
       .where(and(eq(shifts.shiftDate, input.date), eq(shifts.year, year), eq(shifts.orgId, ctx.orgId)));
@@ -414,11 +416,11 @@ export const shiftsRouter = router({
     // Delete signups and shifts for each shift on this date
     let deletedCount = 0;
     for (const shift of dateShifts) {
-      await ctx.db
+      await ctx.dbAdmin
         .delete(shiftSignups)
         .where(and(eq(shiftSignups.shiftId, shift.id), eq(shiftSignups.orgId, ctx.orgId)));
 
-      await ctx.db.delete(shifts).where(and(eq(shifts.id, shift.id), eq(shifts.orgId, ctx.orgId)));
+      await ctx.dbAdmin.delete(shifts).where(and(eq(shifts.id, shift.id), eq(shifts.orgId, ctx.orgId)));
 
       deletedCount++;
     }
@@ -433,7 +435,7 @@ export const shiftsRouter = router({
       const year = new Date().getFullYear();
 
       // Get all shifts from source date
-      const sourceShifts = await ctx.db
+      const sourceShifts = await ctx.dbAdmin
         .select({
           shiftTypeId: shifts.shiftTypeId,
           startTime: shifts.startTime,
@@ -460,7 +462,7 @@ export const shiftsRouter = router({
         orgId: ctx.orgId,
       }));
 
-      await ctx.db.insert(shifts).values(newShifts);
+      await ctx.dbAdmin.insert(shifts).values(newShifts);
 
       return { copiedCount: newShifts.length };
     }),
@@ -470,7 +472,7 @@ export const shiftsRouter = router({
     const year = new Date().getFullYear();
 
     // Get all shifts with confirmed signups and member details
-    const rows = await ctx.db
+    const rows = await ctx.dbAdmin
       .select({
         shiftId: shifts.id,
         shiftDate: shifts.shiftDate,
@@ -506,7 +508,7 @@ export const shiftsRouter = router({
     }
 
     // Mark shifts as published
-    await ctx.db
+    await ctx.dbAdmin
       .update(shifts)
       .set({ isPublished: true })
       .where(and(eq(shifts.year, year), eq(shifts.orgId, ctx.orgId)));
@@ -532,7 +534,7 @@ export const shiftsRouter = router({
       const currentYear = new Date().getFullYear();
 
       // Get all active members with dietary restrictions and shift capabilities
-      const members = await ctx.db
+      const members = await ctx.dbAdmin
         .select({
           id: profiles.id,
           name: profiles.name,
@@ -553,7 +555,7 @@ export const shiftsRouter = router({
       const memberIds = members.map((m) => m.id);
       const campYears =
         memberIds.length > 0
-          ? await ctx.db
+          ? await ctx.dbAdmin
               .select({
                 userId: memberCampYears.userId,
                 arrivalDate: memberCampYears.arrivalDate,
@@ -605,7 +607,7 @@ export const shiftsRouter = router({
       const year = new Date().getFullYear();
 
       // Get shelters with occupants for the current year
-      const shelterRows = await ctx.db
+      const shelterRows = await ctx.dbAdmin
         .select({
           shelterId: shelters.id,
           shelterName: shelters.name,
@@ -630,7 +632,7 @@ export const shiftsRouter = router({
       // Fetch travel dates from member_camp_years for all occupants
       const campYears =
         allUserIds.length > 0
-          ? await ctx.db
+          ? await ctx.dbAdmin
               .select({
                 userId: memberCampYears.userId,
                 arrivalDate: memberCampYears.arrivalDate,
@@ -706,7 +708,7 @@ export const shiftsRouter = router({
     const year = new Date().getFullYear();
 
     // Get all member IDs who have confirmed signups this year
-    const signupRows = await ctx.db
+    const signupRows = await ctx.dbAdmin
       .select({ userId: shiftSignups.userId })
       .from(shiftSignups)
       .innerJoin(shifts, eq(shifts.id, shiftSignups.shiftId))
@@ -715,7 +717,7 @@ export const shiftsRouter = router({
     const assignedUserIds = new Set(signupRows.map((s) => s.userId));
 
     // Get all active members
-    const members = await ctx.db
+    const members = await ctx.dbAdmin
       .select({
         id: profiles.id,
         name: profiles.name,
@@ -735,7 +737,7 @@ export const shiftsRouter = router({
     const memberIds = members.map((m) => m.id);
     const campYears =
       memberIds.length > 0
-        ? await ctx.db
+        ? await ctx.dbAdmin
             .select({
               userId: memberCampYears.userId,
               arrivalDate: memberCampYears.arrivalDate,
@@ -776,7 +778,7 @@ export const shiftsRouter = router({
   /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — getShelterMatesForShift */
   getShelterMatesForShift: adminProcedure.input(z.object({ shiftId: z.string() })).query(async ({ input, ctx }) => {
     // Get users already signed up for this shift
-    const existingSignups = await ctx.db
+    const existingSignups = await ctx.dbAdmin
       .select({ userId: shiftSignups.userId })
       .from(shiftSignups)
       .where(
@@ -794,7 +796,7 @@ export const shiftsRouter = router({
     const signedUpUserIds = existingSignups.map((s) => s.userId);
 
     // Get shelters for signed-up users
-    const signedUpShelters = await ctx.db
+    const signedUpShelters = await ctx.dbAdmin
       .select({ shelterId: shelterAssignments.shelterId })
       .from(shelterAssignments)
       .where(and(eq(shelterAssignments.orgId, ctx.orgId), inArray(shelterAssignments.userId, signedUpUserIds)));
@@ -806,7 +808,7 @@ export const shiftsRouter = router({
     const shelterIds = [...new Set(signedUpShelters.map((s) => s.shelterId))];
 
     // Get all other members in those same shelters
-    const shelterMateRows = await ctx.db
+    const shelterMateRows = await ctx.dbAdmin
       .select({
         userId: shelterAssignments.userId,
         shelterId: shelterAssignments.shelterId,
@@ -856,7 +858,7 @@ export const shiftsRouter = router({
     const year = new Date().getFullYear();
 
     // Fetch active members
-    const members = await ctx.db
+    const members = await ctx.dbAdmin
       .select({
         id: profiles.id,
         name: profiles.name,
@@ -874,7 +876,7 @@ export const shiftsRouter = router({
     if (memberIds.length === 0) return { roster: [] };
 
     // Fetch shelter assignments for members
-    const shelterAssignmentRows = await ctx.db
+    const shelterAssignmentRows = await ctx.dbAdmin
       .select({
         userId: shelterAssignments.userId,
         shelterId: shelters.id,
@@ -889,7 +891,7 @@ export const shiftsRouter = router({
     );
 
     // Fetch confirmed shift signups for this year with shift type info
-    const signupRows = await ctx.db
+    const signupRows = await ctx.dbAdmin
       .select({
         userId: shiftSignups.userId,
         status: shiftSignups.status,
@@ -920,7 +922,7 @@ export const shiftsRouter = router({
     }
 
     // Fetch travel dates from member_camp_years for all members
-    const campYears = await ctx.db
+    const campYears = await ctx.dbAdmin
       .select({
         userId: memberCampYears.userId,
         arrivalDate: memberCampYears.arrivalDate,
@@ -939,7 +941,7 @@ export const shiftsRouter = router({
       campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
     );
 
-    const org = await ctx.db.query.organizations.findFirst({
+    const org = await ctx.dbAdmin.query.organizations.findFirst({
       where: eq(organizations.id, ctx.orgId),
       columns: { minMemberShifts: true },
     });

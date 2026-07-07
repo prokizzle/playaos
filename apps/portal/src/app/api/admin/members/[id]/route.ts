@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles, shiftSignups } from "@playa-os/db/schema";
 import { getCampYear, getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
@@ -60,7 +60,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const currentYear = new Date().getFullYear();
 
     const [member, campYear, yearsAttended] = await Promise.all([
-      db.query.profiles.findFirst({
+      dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
       }),
       getCampYear(id, currentYear, orgId),
@@ -153,7 +153,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
 
     // Verify member exists
-    const member = await db.query.profiles.findFirst({
+    const member = await dbAdmin.query.profiles.findFirst({
       columns: { id: true, role: true, status: true },
       where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
     });
@@ -168,13 +168,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           return apiError("Only super admins can promote to super_admin", 403);
         }
 
-        await db.update(profiles).set({ role: action.role }).where(eq(profiles.id, id));
+        await dbAdmin.update(profiles).set({ role: action.role }).where(eq(profiles.id, id));
 
         return apiSuccess({ success: true, action: "update_role", role: action.role });
       }
 
       case "update_status": {
-        await db.update(profiles).set({ status: action.status }).where(eq(profiles.id, id));
+        await dbAdmin.update(profiles).set({ status: action.status }).where(eq(profiles.id, id));
 
         return apiSuccess({ success: true, action: "update_status", status: action.status });
       }
@@ -192,13 +192,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           return apiError("No fields to update", 400);
         }
 
-        await db.update(profiles).set(updates).where(eq(profiles.id, id));
+        await dbAdmin.update(profiles).set(updates).where(eq(profiles.id, id));
 
         return apiSuccess({ success: true, action: "edit_profile" });
       }
 
       case "update_admin_roles": {
-        await db.update(profiles).set({ adminRoles: action.adminRoles }).where(eq(profiles.id, id));
+        await dbAdmin.update(profiles).set({ adminRoles: action.adminRoles }).where(eq(profiles.id, id));
 
         return apiSuccess({ success: true, action: "update_admin_roles", adminRoles: action.adminRoles });
       }
@@ -232,18 +232,18 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     }
 
     // Verify member exists
-    const member = await db.query.profiles.findFirst({
+    const member = await dbAdmin.query.profiles.findFirst({
       columns: { id: true },
       where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
     });
     if (!member) return apiError("Member not found", 404);
 
     // Delete related records
-    await db.delete(applications).where(eq(applications.userId, id));
-    await db.delete(shiftSignups).where(eq(shiftSignups.userId, id));
+    await dbAdmin.delete(applications).where(eq(applications.userId, id));
+    await dbAdmin.delete(shiftSignups).where(eq(shiftSignups.userId, id));
 
     // Delete the profile
-    await db.delete(profiles).where(eq(profiles.id, id));
+    await dbAdmin.delete(profiles).where(eq(profiles.id, id));
 
     return apiSuccess({ success: true });
   } catch (err) {

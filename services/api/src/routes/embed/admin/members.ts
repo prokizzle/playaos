@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { createMemberForOrg, deactivateMemberForOrg, updateMemberForOrg } from "@playa-os/portal-data/members/admin";
 import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
@@ -49,7 +49,7 @@ embedAdminMembers.post("/", async (c) => {
   }
 
   const result = await createMemberForOrg({
-    db,
+    db: dbAdmin,
     orgId: auth.orgId,
     actorProfileId: auth.profileId,
     firstName: parsed.data.firstName,
@@ -90,7 +90,7 @@ embedAdminMembers.patch("/:id", async (c) => {
 
   if (parsed.data.status === "inactive") {
     const result = await deactivateMemberForOrg({
-      db,
+      db: dbAdmin,
       orgId: auth.orgId,
       actorProfileId: auth.profileId,
       profileId: id,
@@ -103,7 +103,7 @@ embedAdminMembers.patch("/:id", async (c) => {
   }
 
   const result = await updateMemberForOrg({
-    db,
+    db: dbAdmin,
     orgId: auth.orgId,
     actorProfileId: auth.profileId,
     profileId: id,

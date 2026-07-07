@@ -22,7 +22,7 @@ function mockDbUpdate() {
 }
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       applications: {
         findFirst: mockApplicationsFindFirst,

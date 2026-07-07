@@ -156,7 +156,7 @@ const { mockFindFirst, mockFindMany, mockUpdate, mockDelete, mockInsert, mockTx 
 });
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     ...mockTx,
     transaction: vi.fn(async (fn: (tx: typeof mockTx) => Promise<unknown>) => fn(mockTx)),
     select: vi.fn().mockReturnValue({
@@ -970,8 +970,8 @@ describe("getProfiles — additional branches", () => {
   });
 
   it("returns total from count query", async () => {
-    const { db } = await import("@playa-os/db/client");
-    vi.mocked(db.select).mockReturnValue({
+    const { dbAdmin } = await import("@playa-os/db/client");
+    vi.mocked(dbAdmin.select).mockReturnValue({
       from: vi.fn().mockReturnValue({
         where: vi.fn().mockResolvedValue([{ count: 42 }]),
       }),

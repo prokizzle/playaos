@@ -27,7 +27,7 @@ const mockFindFirstProfile = vi.fn();
 const mockUpdateChain = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
     },
@@ -319,7 +319,7 @@ describe("PATCH /api/member/preferences", () => {
   it("returns 500 with error message when PATCH throws", async () => {
     mockAuth();
     setupUpdateMock();
-    // Make request.json() work but db.update throw
+    // Make request.json() work but dbAdmin.update throw
     const whereMock = vi.fn().mockRejectedValue(new Error("DB write failed"));
     const setMock = vi.fn(() => ({ where: whereMock }));
     mockUpdateChain.mockReturnValue({ set: setMock });

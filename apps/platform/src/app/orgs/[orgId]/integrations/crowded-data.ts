@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db, organizations } from "@playa-os/db";
+import { dbAdmin, organizations } from "@playa-os/db";
 import { getCrowdedClient } from "@playa-os/portal-data/crowded/client";
 import { eq } from "drizzle-orm";
 
@@ -12,7 +12,7 @@ export interface CrowdedStatus {
 }
 
 export async function getCrowdedStatus(orgId: string): Promise<CrowdedStatus> {
-  const org = await db.query.organizations.findFirst({
+  const org = await dbAdmin.query.organizations.findFirst({
     columns: { crowdedOrgId: true, crowdedChapterId: true, financialProvider: true, crowdedStatus: true },
     where: eq(organizations.id, orgId),
   });
@@ -37,7 +37,7 @@ export async function connectExistingCrowded(
   ]);
   if (crowdedChapter.organizationId !== crowdedOrg.id) return { chapterMatchesOrg: false };
   const status = crowdedChapter.status === "active" ? "active" : "pending_application";
-  await db
+  await dbAdmin
     .update(organizations)
     .set({ crowdedOrgId, crowdedChapterId, financialProvider: "crowded", crowdedStatus: status })
     .where(eq(organizations.id, orgId));
@@ -91,7 +91,7 @@ export async function submitBankingApplication(
     officerZip: input.officerZip,
   });
   await client.submitApplication(crowdedChapter.id);
-  await db
+  await dbAdmin
     .update(organizations)
     .set({
       crowdedOrgId: crowdedOrg.id,

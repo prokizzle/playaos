@@ -31,7 +31,7 @@ const mockInsertValues = vi.fn();
 const mockUpdateWhere = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     insert: () => ({
       values: (...args: unknown[]) => mockInsertValues(...args),
     }),

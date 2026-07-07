@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { addOns, memberAddOns, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -35,7 +35,7 @@ export async function setMemberAddOnAttestation(
       // Validate the add-on belongs to the caller's org and pull its year — we
       // never trust a year passed from the client; derive it from the row so
       // the unique (member_id, add_on_id, year) target is correct.
-      const addOnRows = await db
+      const addOnRows = await dbAdmin
         .select({ id: addOns.id, year: addOns.year })
         .from(addOns)
         .where(and(eq(addOns.id, addOnId), eq(addOns.orgId, orgId)))
@@ -48,7 +48,7 @@ export async function setMemberAddOnAttestation(
       // Validate the MEMBER also belongs to the caller's org. Without this,
       // any finance admin could insert a member_add_ons row for a member in
       // another org by passing a foreign memberId.
-      const memberRows = await db
+      const memberRows = await dbAdmin
         .select({ id: profiles.id })
         .from(profiles)
         .where(and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)))
@@ -61,7 +61,7 @@ export async function setMemberAddOnAttestation(
         newStatus === "purchased" ? sql`COALESCE(${memberAddOns.purchasedAt}, NOW())` : memberAddOns.purchasedAt;
       const refundedAtExpr = newStatus === "refunded" ? sql`NOW()` : sql`NULL`;
 
-      await db
+      await dbAdmin
         .insert(memberAddOns)
         .values({
           orgId,

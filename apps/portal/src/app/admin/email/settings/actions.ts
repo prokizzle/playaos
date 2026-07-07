@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { orgIntegrations } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -48,7 +48,7 @@ export async function saveTransactionalProvider(formData: FormData): Promise<Res
       }
       // provider === "default" → newRow stays null; PlayaOS managed Resend is used
 
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         await tx
           .delete(orgIntegrations)
           .where(and(eq(orgIntegrations.orgId, orgId), eq(orgIntegrations.category, "transactional")));
@@ -68,14 +68,14 @@ export async function saveCampaignsIntegration(formData: FormData): Promise<Resu
       const enabled = formData.get("enabled") === "true";
 
       if (!enabled) {
-        await db
+        await dbAdmin
           .delete(orgIntegrations)
           .where(and(eq(orgIntegrations.orgId, orgId), eq(orgIntegrations.category, "campaigns")));
       } else {
         const apiKey = (formData.get("apiKey") as string)?.trim();
         if (apiKey) {
           // New key provided — atomically replace existing row
-          await db.transaction(async (tx) => {
+          await dbAdmin.transaction(async (tx) => {
             await tx
               .delete(orgIntegrations)
               .where(and(eq(orgIntegrations.orgId, orgId), eq(orgIntegrations.category, "campaigns")));
@@ -89,12 +89,12 @@ export async function saveCampaignsIntegration(formData: FormData): Promise<Resu
           });
         } else {
           // No new key — require existing row and reactivate it
-          const existing = await db.query.orgIntegrations.findFirst({
+          const existing = await dbAdmin.query.orgIntegrations.findFirst({
             where: and(eq(orgIntegrations.orgId, orgId), eq(orgIntegrations.category, "campaigns")),
             columns: { id: true },
           });
           if (!existing) throw new ValidationError("A Brevo API key is required to enable campaigns");
-          await db
+          await dbAdmin
             .update(orgIntegrations)
             .set({ isActive: true })
             .where(and(eq(orgIntegrations.orgId, orgId), eq(orgIntegrations.category, "campaigns")));

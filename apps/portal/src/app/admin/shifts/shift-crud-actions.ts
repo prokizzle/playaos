@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -24,13 +24,13 @@ export async function createShift(formData: FormData) {
       validateMaxSlots(maxSlots);
       validateTimeRange(startTime, endTime);
 
-      const shiftType = await db.query.shiftTypes.findFirst({
+      const shiftType = await dbAdmin.query.shiftTypes.findFirst({
         where: and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.orgId, orgId)),
         columns: { id: true },
       });
       if (!shiftType) throw new NotFoundError("Shift type");
 
-      await db.insert(shifts).values({
+      await dbAdmin.insert(shifts).values({
         shiftTypeId,
         shiftDate,
         startTime,
@@ -58,7 +58,7 @@ export async function bulkCreateShifts(
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const shiftType = await db.query.shiftTypes.findFirst({
+      const shiftType = await dbAdmin.query.shiftTypes.findFirst({
         where: and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.orgId, orgId)),
         columns: { id: true },
       });
@@ -74,7 +74,7 @@ export async function bulkCreateShifts(
         orgId,
       }));
 
-      await db.insert(shifts).values(shiftValues);
+      await dbAdmin.insert(shifts).values(shiftValues);
 
       invalidate.adminShifts();
     },
@@ -88,15 +88,15 @@ export async function deleteShift(shiftId: string) {
       const { orgId } = await requireAdminContext();
 
       // Verify shift exists in this org before deleting
-      const shift = await db.query.shifts.findFirst({
+      const shift = await dbAdmin.query.shifts.findFirst({
         where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
         columns: { id: true },
       });
       if (!shift) throw new NotFoundError("Shift");
 
       // Delete signups first to prevent orphaned data, then the shift
-      await db.delete(shiftSignups).where(and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.orgId, orgId)));
-      await db.delete(shifts).where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)));
+      await dbAdmin.delete(shiftSignups).where(and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.orgId, orgId)));
+      await dbAdmin.delete(shifts).where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)));
 
       invalidate.adminShifts();
     },
@@ -130,7 +130,7 @@ export async function updateShift(
         throw new ValidationError("No fields to update");
       }
 
-      await db
+      await dbAdmin
         .update(shifts)
         .set(updateValues)
         .where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)));

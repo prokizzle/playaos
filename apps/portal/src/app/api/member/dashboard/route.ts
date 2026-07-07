@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   documentSignatures,
   documents,
@@ -42,13 +42,13 @@ export async function GET(request: NextRequest) {
     const [profile, paymentRow, shelterRow, upcomingShiftsRows, unsignedDocsRows, importantDatesRows] =
       await Promise.all([
         // Profile
-        db.query.profiles.findFirst({
+        dbAdmin.query.profiles.findFirst({
           columns: { id: true, name: true, email: true, role: true, status: true, referralCode: true },
           where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
         }),
 
         // Payment status from view
-        db
+        dbAdmin
           .select({
             amountOwed: userPaymentStatus.amountOwed,
             amountPaid: userPaymentStatus.amountPaid,
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
           .limit(1),
 
         // Shelter assignment with shelter info
-        db
+        dbAdmin
           .select({
             shelterId: shelterAssignments.shelterId,
             shelterName: shelters.name,
@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
           .limit(1),
 
         // Upcoming shifts (next 5)
-        db
+        dbAdmin
           .select({
             signupId: shiftSignups.id,
             shiftId: shifts.id,
@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
           .limit(5),
 
         // Unsigned required documents count
-        db.query.documents.findMany({
+        dbAdmin.query.documents.findMany({
           columns: { id: true },
           where: and(
             inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
@@ -96,7 +96,7 @@ export async function GET(request: NextRequest) {
             eq(documents.year, year),
             eq(documents.orgId, orgId),
             notExists(
-              db
+              dbAdmin
                 .select({ id: documentSignatures.id })
                 .from(documentSignatures)
                 .where(
@@ -111,7 +111,7 @@ export async function GET(request: NextRequest) {
         }),
 
         // Important dates
-        db.query.importantDates.findMany({
+        dbAdmin.query.importantDates.findMany({
           columns: { id: true, title: true, date: true, description: true, category: true },
           where: and(
             eq(importantDates.year, year),

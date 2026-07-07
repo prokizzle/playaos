@@ -7,7 +7,7 @@ const onConflictDoUpdate = vi.hoisted(() => vi.fn());
 const provisionMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       organizations: { findFirst: (...a: unknown[]) => orgFindFirst(...a) },
       givebutterIntegrations: { findFirst: (...a: unknown[]) => gbFindFirst(...a) },

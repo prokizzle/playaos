@@ -10,7 +10,7 @@ vi.mock("./portal", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: { findFirst: mockFindFirst },
     },

@@ -28,7 +28,7 @@ vi.mock("@playa-os/portal-data/payments/succeeded-payments", () => ({
 }));
 vi.mock("@playa-os/db/schema", () => ({ discountCodes: {}, scholarships: {} }));
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: { scholarships: { findFirst: mockFindFirst } },
     update: () => ({ set: () => ({ where: () => ({ returning: mockUpdateReturning }) }) }),
   },

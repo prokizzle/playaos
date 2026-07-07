@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount, menuItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
@@ -18,7 +18,7 @@ export default async function KitchenBriefingPage() {
   const year = new Date().getFullYear();
 
   // Get upcoming dates with menu items
-  const menuItemRows = await db
+  const menuItemRows = await dbAdmin
     .select({
       date: menuItems.date,
       mealType: menuItems.mealType,
@@ -37,7 +37,7 @@ export default async function KitchenBriefingPage() {
     .orderBy(asc(menuItems.date), asc(menuItems.mealType));
 
   // Get daily headcount data
-  const headcountRows = await db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId));
+  const headcountRows = await dbAdmin.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId));
 
   // Group menu items by date
   const menuByDate = menuItemRows.reduce<

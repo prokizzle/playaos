@@ -18,7 +18,7 @@ vi.mock("@playa-os/portal-data/applications/annotations", () => ({
   setScore: (...a: unknown[]) => anno.setScore(...a),
 }));
 
-vi.mock("@playa-os/db/client", () => ({ db: {} }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 
 import { embedAdminApplications } from "../applications";
 

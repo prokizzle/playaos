@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db, givebutterIntegrations, organizations } from "@playa-os/db";
+import { dbAdmin, givebutterIntegrations, organizations } from "@playa-os/db";
 import { BASE_DOMAIN } from "@playa-os/shared";
 import { eq } from "drizzle-orm";
 
@@ -13,13 +13,16 @@ export interface GivebutterStatus {
 }
 
 async function buildWebhookUrl(orgId: string): Promise<string> {
-  const org = await db.query.organizations.findFirst({ columns: { slug: true }, where: eq(organizations.id, orgId) });
+  const org = await dbAdmin.query.organizations.findFirst({
+    columns: { slug: true },
+    where: eq(organizations.id, orgId),
+  });
   return org?.slug ? `https://${org.slug}.${BASE_DOMAIN}/api/webhooks/givebutter` : "";
 }
 
 /** Masked status — never returns the raw apiKey/webhookSecret. */
 export async function getGivebutterStatus(orgId: string): Promise<GivebutterStatus> {
-  const row = await db.query.givebutterIntegrations.findFirst({
+  const row = await dbAdmin.query.givebutterIntegrations.findFirst({
     columns: { apiKey: true, webhookSecret: true, isActive: true },
     where: eq(givebutterIntegrations.orgId, orgId),
   });
@@ -35,12 +38,12 @@ export async function getGivebutterStatus(orgId: string): Promise<GivebutterStat
 }
 
 export async function setGivebutterActive(orgId: string, isActive: boolean): Promise<void> {
-  await db
+  await dbAdmin
     .update(givebutterIntegrations)
     .set({ isActive, updatedAt: new Date().toISOString() })
     .where(eq(givebutterIntegrations.orgId, orgId));
 }
 
 export async function disconnectGivebutter(orgId: string): Promise<void> {
-  await db.delete(givebutterIntegrations).where(eq(givebutterIntegrations.orgId, orgId));
+  await dbAdmin.delete(givebutterIntegrations).where(eq(givebutterIntegrations.orgId, orgId));
 }

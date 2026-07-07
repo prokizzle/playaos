@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { dismissedDuplicates, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { NotFoundError } from "@playa-os/portal-infra/errors";
@@ -19,7 +19,7 @@ export async function dismissDuplicate(profileIdA: string, profileIdB: string): 
   }
 
   // Validate both profiles belong to this org
-  const profileRows = await db
+  const profileRows = await dbAdmin
     .select({ id: profiles.id })
     .from(profiles)
     .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, [profileIdA, profileIdB])));
@@ -32,7 +32,7 @@ export async function dismissDuplicate(profileIdA: string, profileIdB: string): 
   const [canonA, canonB] = [profileIdA, profileIdB].sort((a, b) => a.localeCompare(b));
 
   // Use onConflictDoNothing to avoid check-then-insert race condition
-  await db
+  await dbAdmin
     .insert(dismissedDuplicates)
     .values({
       orgId,

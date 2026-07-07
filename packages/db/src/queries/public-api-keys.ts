@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 
-import { db } from "../client";
+import { dbAdmin } from "../client";
 import { globalAccounts, publicApiKeys } from "../schema/schema";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -31,7 +31,7 @@ export function generatePersonalApiKey(): { raw: string; hashed: string; prefix:
 
 /** List non-revoked keys for a user. */
 export async function listPublicApiKeys(supabaseUserId: string): Promise<PublicApiKey[]> {
-  return db
+  return dbAdmin
     .select({
       id: publicApiKeys.id,
       label: publicApiKeys.label,
@@ -51,7 +51,7 @@ export async function createPublicApiKey(
   label: string,
 ): Promise<{ id: string; raw: string; prefix: string }> {
   const { raw, hashed, prefix } = generatePersonalApiKey();
-  const [row] = await db
+  const [row] = await dbAdmin
     .insert(publicApiKeys)
     .values({
       supabaseUserId,
@@ -80,7 +80,7 @@ export interface VerifiedPublicApiKey {
 export async function verifyPublicApiKey(rawKey: string): Promise<VerifiedPublicApiKey | null> {
   if (!rawKey.startsWith(PREFIX)) return null;
   const hashed = hashKey(rawKey);
-  const [row] = await db
+  const [row] = await dbAdmin
     .select({ id: publicApiKeys.id, supabaseUserId: publicApiKeys.supabaseUserId, email: globalAccounts.email })
     .from(publicApiKeys)
     .innerJoin(globalAccounts, eq(publicApiKeys.supabaseUserId, globalAccounts.id))
@@ -89,7 +89,7 @@ export async function verifyPublicApiKey(rawKey: string): Promise<VerifiedPublic
   if (!row) return null;
   // Best-effort last-used timestamp — fire-and-forget so a transient write
   // failure can neither reject a valid key nor sit on the request's hot path.
-  void db
+  void dbAdmin
     .update(publicApiKeys)
     .set({ lastUsedAt: new Date().toISOString() })
     .where(eq(publicApiKeys.id, row.id))
@@ -99,7 +99,7 @@ export async function verifyPublicApiKey(rawKey: string): Promise<VerifiedPublic
 
 /** Revoke an API key by ID (owner-scoped). */
 export async function revokePublicApiKey(supabaseUserId: string, id: string): Promise<void> {
-  await db
+  await dbAdmin
     .update(publicApiKeys)
     .set({ revokedAt: new Date().toISOString() })
     .where(and(eq(publicApiKeys.id, id), eq(publicApiKeys.supabaseUserId, supabaseUserId)));
@@ -107,7 +107,7 @@ export async function revokePublicApiKey(supabaseUserId: string, id: string): Pr
 
 /** Revoke all of a user's still-active keys (e.g. on account deactivation). */
 export async function revokeAllPublicApiKeys(supabaseUserId: string): Promise<void> {
-  await db
+  await dbAdmin
     .update(publicApiKeys)
     .set({ revokedAt: new Date().toISOString() })
     .where(and(eq(publicApiKeys.supabaseUserId, supabaseUserId), isNull(publicApiKeys.revokedAt)));

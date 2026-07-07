@@ -26,7 +26,7 @@ vi.mock("@sentry/nextjs", () => ({
 const mockUpdateChain = vi.fn();
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     update: (...args: unknown[]) => mockUpdateChain(...args),
   },
 }));
@@ -75,7 +75,7 @@ describe("DELETE /api/member/bikes/:id", () => {
 
   it("cancels reservation successfully", async () => {
     mockMemberAuth();
-    // db.update().set().where().returning() => [{ id: "rental-1" }]
+    // dbAdmin.update().set().where().returning() => [{ id: "rental-1" }]
     const returningMock = vi.fn().mockResolvedValue([{ id: "rental-1" }]);
     const whereMock = vi.fn(() => ({ returning: returningMock }));
     const setMock = vi.fn(() => ({ where: whereMock }));
@@ -89,7 +89,7 @@ describe("DELETE /api/member/bikes/:id", () => {
 
   it("returns 500 when update fails", async () => {
     mockMemberAuth();
-    // db.update().set().where().returning() throws
+    // dbAdmin.update().set().where().returning() throws
     const returningMock = vi.fn().mockRejectedValue(new Error("Update failed"));
     const whereMock = vi.fn(() => ({ returning: returningMock }));
     const setMock = vi.fn(() => ({ where: whereMock }));

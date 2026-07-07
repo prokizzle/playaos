@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, interviewBookings, interviewers, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { format } from "date-fns";
@@ -76,7 +76,7 @@ export async function createInterviewBooking(
 
   const durationMinutes = Math.max(1, Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000));
 
-  const interviewerRows = await db
+  const interviewerRows = await dbAdmin
     .select({
       id: interviewers.id,
       userId: interviewers.userId,
@@ -93,7 +93,7 @@ export async function createInterviewBooking(
     return { success: false, error: "Interviewer not found", status: 404 };
   }
 
-  const application = await db.query.applications.findFirst({
+  const application = await dbAdmin.query.applications.findFirst({
     columns: { id: true, userId: true },
     where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
   });
@@ -107,7 +107,7 @@ export async function createInterviewBooking(
   const lockKey = `${orgId}:${interviewer.id}:${startsAtIso}:${endsAtIso}`;
   let booking: typeof interviewBookings.$inferSelect;
   try {
-    const result = await db.transaction(async (tx) => {
+    const result = await dbAdmin.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`);
 
       const existingBooking = await tx.query.interviewBookings.findFirst({
@@ -192,7 +192,7 @@ export async function createInterviewBooking(
       googleEventId = event.eventId;
       meetLink = event.meetLink;
 
-      await db
+      await dbAdmin
         .update(interviewBookings)
         .set({ googleEventId })
         .where(and(eq(interviewBookings.id, booking.id), eq(interviewBookings.orgId, orgId)));
@@ -316,7 +316,7 @@ export async function cancelInterviewBooking(args: {
 }): Promise<{ success: true } | { success: false; error: string }> {
   const { bookingId, orgId, cancelledBy, reason } = args;
 
-  const booking = await db.query.interviewBookings.findFirst({
+  const booking = await dbAdmin.query.interviewBookings.findFirst({
     columns: { id: true, interviewerId: true, googleEventId: true, status: true },
     where: and(eq(interviewBookings.id, bookingId), eq(interviewBookings.orgId, orgId)),
   });
@@ -331,7 +331,7 @@ export async function cancelInterviewBooking(args: {
 
   if (booking.googleEventId) {
     try {
-      const interviewer = await db.query.interviewers.findFirst({
+      const interviewer = await dbAdmin.query.interviewers.findFirst({
         columns: { userId: true, googleCalendarId: true },
         where: and(eq(interviewers.id, booking.interviewerId), eq(interviewers.orgId, orgId)),
       });
@@ -345,7 +345,7 @@ export async function cancelInterviewBooking(args: {
     }
   }
 
-  await db
+  await dbAdmin
     .update(interviewBookings)
     .set({
       status: "cancelled",

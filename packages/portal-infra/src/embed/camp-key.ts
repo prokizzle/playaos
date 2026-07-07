@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { campKeys } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 
@@ -68,7 +68,7 @@ export async function resolveCampKey(rawKey: string | null | undefined): Promise
     return cached.orgId;
   }
 
-  const row = await db.query.campKeys.findFirst({
+  const row = await dbAdmin.query.campKeys.findFirst({
     columns: { orgId: true },
     where: and(eq(campKeys.key, rawKey), isNull(campKeys.revokedAt)),
   });

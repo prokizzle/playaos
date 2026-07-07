@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { adminTeamMembers, adminTeams } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -17,7 +17,7 @@ export async function createTeam(formData: FormData) {
       const responsibilities = (formData.get("responsibilities") as string) || null;
       const year = Number(formData.get("year"));
 
-      await db.insert(adminTeams).values({
+      await dbAdmin.insert(adminTeams).values({
         name,
         description,
         responsibilities,
@@ -40,7 +40,7 @@ export async function updateTeam(teamId: string, formData: FormData) {
       const description = (formData.get("description") as string) || null;
       const responsibilities = (formData.get("responsibilities") as string) || null;
 
-      await db.update(adminTeams).set({ name, description, responsibilities }).where(eq(adminTeams.id, teamId));
+      await dbAdmin.update(adminTeams).set({ name, description, responsibilities }).where(eq(adminTeams.id, teamId));
 
       invalidate.settingsTeams();
     },
@@ -53,7 +53,7 @@ export async function deleteTeam(teamId: string) {
     async () => {
       await requireAdminContext();
 
-      await db.delete(adminTeams).where(eq(adminTeams.id, teamId));
+      await dbAdmin.delete(adminTeams).where(eq(adminTeams.id, teamId));
 
       invalidate.settingsTeams();
     },
@@ -66,7 +66,7 @@ export async function addTeamMember(teamId: string, userId: string, role: string
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db.insert(adminTeamMembers).values({
+      await dbAdmin.insert(adminTeamMembers).values({
         teamId,
         userId,
         role: role || "member",
@@ -84,7 +84,7 @@ export async function removeTeamMember(memberId: string) {
     async () => {
       await requireAdminContext();
 
-      await db.delete(adminTeamMembers).where(eq(adminTeamMembers.id, memberId));
+      await dbAdmin.delete(adminTeamMembers).where(eq(adminTeamMembers.id, memberId));
 
       invalidate.settingsTeams();
     },
@@ -97,7 +97,7 @@ export async function updateTeamMemberRole(memberId: string, role: string) {
     async () => {
       await requireAdminContext();
 
-      await db.update(adminTeamMembers).set({ role }).where(eq(adminTeamMembers.id, memberId));
+      await dbAdmin.update(adminTeamMembers).set({ role }).where(eq(adminTeamMembers.id, memberId));
 
       invalidate.settingsTeams();
     },

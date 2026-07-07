@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
 import { isSignableDocumentType } from "@playa-os/portal-data/documents/document-types";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const year = activeYear?.year ?? new Date().getFullYear();
 
     // Get active documents for the current year
-    const docsList = await db.query.documents.findMany({
+    const docsList = await dbAdmin.query.documents.findMany({
       where: and(eq(documents.isActive, true), eq(documents.year, year), eq(documents.orgId, orgId)),
       orderBy: [asc(documents.documentType), asc(documents.name)],
     });
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
     // Get user's signatures for these documents
     const _docIds = docsList.map((d) => d.id);
-    const signatures = await db.query.documentSignatures.findMany({
+    const signatures = await dbAdmin.query.documentSignatures.findMany({
       columns: { documentId: true, signedAt: true },
       where: and(eq(documentSignatures.userId, user.id)),
     });

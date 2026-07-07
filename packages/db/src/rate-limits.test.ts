@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockExecute } = vi.hoisted(() => ({ mockExecute: vi.fn() }));
 
-vi.mock("./client", () => ({ db: { execute: mockExecute } }));
+vi.mock("./client", () => ({ dbAdmin: { execute: mockExecute } }));
 
 import { checkRateLimit, type RateLimitDecision } from "./rate-limits";
 

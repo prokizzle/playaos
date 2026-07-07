@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { checkinLog, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
@@ -20,7 +20,7 @@ export async function getPresenceList(): Promise<PresenceMember[]> {
 
   // V1: scope JOIN to orgId so a cross-tenant userId on checkinLog cannot
   // leak member name/email from another org's profile.
-  const data = await db
+  const data = await dbAdmin
     .select({
       id: checkinLog.id,
       userId: checkinLog.userId,
@@ -49,7 +49,7 @@ export async function getPresenceList(): Promise<PresenceMember[]> {
 export async function getActiveMembers() {
   const { orgId } = await requireAdminContext();
 
-  const data = await db
+  const data = await dbAdmin
     .select({ id: profiles.id, name: profiles.name, email: profiles.email })
     .from(profiles)
     .where(and(eq(profiles.status, "active"), eq(profiles.orgId, orgId)))
@@ -62,7 +62,7 @@ export async function getCheckinHistory(limit = 50): Promise<CheckinHistoryEntry
   const { orgId } = await requireAdminContext();
 
   // V1: scope JOIN to orgId.
-  const data = await db
+  const data = await dbAdmin
     .select({
       id: checkinLog.id,
       userId: checkinLog.userId,
@@ -100,7 +100,7 @@ export async function checkIn(userId: string, type: string, notes: string) {
       // checkin_log.user_id targets profiles.id only (no composite with
       // org_id), so without this check an admin in org A could insert a
       // check-in row referencing a profile from org B.
-      const member = await db.query.profiles.findFirst({
+      const member = await dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
         columns: { id: true },
       });
@@ -113,7 +113,7 @@ export async function checkIn(userId: string, type: string, notes: string) {
         throw new ValidationError(`Invalid check-in type: ${type}`);
       }
 
-      const [inserted] = await db
+      const [inserted] = await dbAdmin
         .insert(checkinLog)
         .values({
           userId,
@@ -145,13 +145,13 @@ export async function checkOut(checkinId: string) {
       // NotFoundError when no matching row — Drizzle UPDATE on zero rows
       // doesn't error, so without this we'd silently report success on
       // stale/cross-org ids.
-      const existing = await db.query.checkinLog.findFirst({
+      const existing = await dbAdmin.query.checkinLog.findFirst({
         where: and(eq(checkinLog.id, checkinId), eq(checkinLog.orgId, orgId)),
         columns: { userId: true },
       });
       if (!existing) throw new NotFoundError("Check-in");
 
-      await db
+      await dbAdmin
         .update(checkinLog)
         .set({ checkedOutAt: new Date().toISOString() })
         .where(and(eq(checkinLog.id, checkinId), eq(checkinLog.orgId, orgId)));

@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { commitments } from "@playa-os/db/schema";
 import { resolveCampKey } from "@playa-os/portal-infra/embed/camp-key";
 import { and, eq } from "drizzle-orm";
@@ -30,7 +30,7 @@ embedCommitments.get("/", async (c) => {
 
   const year = new Date().getFullYear();
 
-  const rows = await db
+  const rows = await dbAdmin
     .select({
       id: commitments.id,
       name: commitments.name,

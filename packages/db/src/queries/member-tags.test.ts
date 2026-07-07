@@ -11,7 +11,7 @@ const { mockTagsFindMany, mockTagsFindFirst, mockSelectOwned, mockTxDelete, mock
   }));
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       memberTags: {
         findMany: mockTagsFindMany,

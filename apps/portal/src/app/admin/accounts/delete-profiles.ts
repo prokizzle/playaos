@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -17,7 +17,7 @@ export async function deleteProfiles(profileIds: string[]): Promise<{ deleted: n
 
   const { orgId } = await requireAdminContext();
 
-  const result = await db
+  const result = await dbAdmin
     .delete(profiles)
     .where(
       and(

@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { circuitBreakerState } from "@playa-os/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -22,7 +22,7 @@ export async function isCircuitOpen(domain: string): Promise<boolean> {
   if (cached?.state === "half_open") return false;
 
   // Check DB for cross-instance visibility
-  const row = await db.query.circuitBreakerState.findFirst({
+  const row = await dbAdmin.query.circuitBreakerState.findFirst({
     where: eq(circuitBreakerState.domain, domain),
     columns: { state: true },
   });
@@ -71,7 +71,7 @@ export function recordFailure(domain: string): void {
 }
 
 export async function tryHalfOpen(): Promise<void> {
-  const openDomains = await db
+  const openDomains = await dbAdmin
     .select({ domain: circuitBreakerState.domain, lastFailureAt: circuitBreakerState.lastFailureAt })
     .from(circuitBreakerState)
     .where(eq(circuitBreakerState.state, "open"));

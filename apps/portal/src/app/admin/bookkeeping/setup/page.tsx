@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { feeTiers, pricingWindows } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -32,11 +32,11 @@ export default async function YearSetupPage() {
   const year = planningYear.year;
 
   const [tiers, windows] = await Promise.all([
-    db.query.feeTiers.findMany({
+    dbAdmin.query.feeTiers.findMany({
       where: and(eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)),
       orderBy: [asc(feeTiers.displayName)],
     }),
-    db.query.pricingWindows.findMany({
+    dbAdmin.query.pricingWindows.findMany({
       where: and(eq(pricingWindows.year, year), eq(pricingWindows.orgId, orgId)),
       orderBy: [asc(pricingWindows.startsAt)],
     }),

@@ -36,7 +36,7 @@ const mockMemberCommitmentsSelect = vi.fn();
 const mockMemberAddOnsSelect = vi.fn();
 const mockUpdateChain = vi.fn();
 
-// db.select() is called multiple times for different tables (feeTiers,
+// dbAdmin.select() is called multiple times for different tables (feeTiers,
 // commitments, memberCommitments, memberAddOns). Route the chain to the
 // correct mock by inspecting the selected columns object.
 type SelectColumns = Record<string, { name?: string }>;
@@ -49,7 +49,7 @@ function selectRouter(columns: SelectColumns) {
 }
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       memberCampYears: { findFirst: (...args: unknown[]) => mockFindFirstCampYear(...args) },
       profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },

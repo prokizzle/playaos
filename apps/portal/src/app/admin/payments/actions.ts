@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   discountsApplied,
   duesPayments,
@@ -80,7 +80,7 @@ export async function recordManualPayment(formData: FormData) {
       const recipientId = paidForUserId || payerId;
 
       // Wrap all database operations in a transaction to ensure atomicity
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         // Record the payment (user_id = payer)
         const [payment] = await tx
           .insert(payments)
@@ -184,7 +184,7 @@ export async function recordRefund(formData: FormData) {
       const activeCampYear = await getActiveYear(orgId);
       const ledgerYear = activeCampYear?.year ?? new Date().getFullYear();
 
-      await db.transaction(async (tx) => {
+      await dbAdmin.transaction(async (tx) => {
         // Verify member belongs to this org inside the transaction to avoid stale status
         const memberProfile = await tx.query.profiles.findFirst({
           where: and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)),
@@ -316,7 +316,7 @@ export async function getPaymentSummary() {
       const { orgId } = await requireOrgContext();
 
       // Get all payment statuses for the current year
-      const data = await db.select().from(userPaymentStatus).where(eq(userPaymentStatus.orgId, orgId));
+      const data = await dbAdmin.select().from(userPaymentStatus).where(eq(userPaymentStatus.orgId, orgId));
 
       if (!data) {
         logError(new Error("Failed to query user_payment_status"), { action: "getPaymentSummary" });
@@ -354,7 +354,7 @@ export async function assignFeeTier(
       const year = new Date().getFullYear();
 
       // Constraint changed in migration 00057: UNIQUE(user_id, fee_type, year)
-      await db
+      await dbAdmin
         .insert(feeAssignments)
         .values({
           userId,
@@ -388,7 +388,7 @@ export async function applyDiscount(userId: string, discountCodeId: string, admi
       const year = new Date().getFullYear();
 
       try {
-        await db.insert(discountsApplied).values({
+        await dbAdmin.insert(discountsApplied).values({
           userId,
           year,
           discountCodeId,
@@ -447,7 +447,7 @@ export async function exportForMonarch(options: ExportOptions = {}) {
       const endDate = parsedRange.data.endDate;
 
       // Get all payments with user details
-      const paymentRows = await db
+      const paymentRows = await dbAdmin
         .select({
           id: payments.id,
           userId: payments.userId,
@@ -473,7 +473,7 @@ export async function exportForMonarch(options: ExportOptions = {}) {
         .orderBy(asc(payments.paymentDate));
 
       // Get fee assignments to determine category
-      const feeAssignmentRows = await db
+      const feeAssignmentRows = await dbAdmin
         .select({
           userId: feeAssignments.userId,
           tierName: feeTiers.name,

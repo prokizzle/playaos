@@ -5,7 +5,7 @@
  * payment record exists ("orphans"), queues them for retry with exponential
  * backoff instead of failing permanently.
  */
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { payments } from "@playa-os/db/schema";
 import { GivebutterApiError, GivebutterClient } from "@playa-os/portal-data/givebutter/client";
 import { and, eq } from "drizzle-orm";
@@ -24,7 +24,7 @@ export interface OrphanResult {
  * Returns the next retry delay, or 0 if the payment was found (orphan resolved).
  */
 export async function checkOrphan(transactionId: string, orgId: string, retryCount: number): Promise<OrphanResult> {
-  const payment = await db.query.payments.findFirst({
+  const payment = await dbAdmin.query.payments.findFirst({
     where: and(eq(payments.givebutterTransactionId, transactionId), eq(payments.orgId, orgId)),
     columns: { id: true },
   });

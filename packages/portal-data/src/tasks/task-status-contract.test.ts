@@ -8,7 +8,7 @@ const { mockQueryFindFirst, mockQueryFindMany } = vi.hoisted(() => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       tasks: {
         findFirst: mockQueryFindFirst,

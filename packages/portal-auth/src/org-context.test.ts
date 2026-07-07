@@ -5,7 +5,7 @@ const { mockFindFirst } = vi.hoisted(() => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       organizations: {
         findFirst: mockFindFirst,

@@ -6,7 +6,7 @@ import {
   supabaseClaimsToOrgContext,
   verifySupabaseJwt,
 } from "@playa-os/auth";
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
 
@@ -48,7 +48,7 @@ export async function getAuthenticatedUser(request: NextRequest): Promise<Authen
     return { user: null, error: "Invalid org context", status: 401 };
   }
 
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(
       eq(profiles.id, orgContext.context.profileId),
       eq(profiles.orgId, orgContext.context.orgId),

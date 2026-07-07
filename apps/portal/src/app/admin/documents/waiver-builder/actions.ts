@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { documents } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -44,7 +44,7 @@ export async function publishWaiver(input: PublishWaiverInput): Promise<Result<P
         ),
       );
 
-      const inserted = await db.transaction(async (tx) => {
+      const inserted = await dbAdmin.transaction(async (tx) => {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`waiver:${orgId}:${year}`}, 0))`);
         await tx
           .update(documents)

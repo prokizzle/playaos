@@ -27,25 +27,19 @@ function createDb(): PostgresJsDatabase<DbSchema> {
 
 /**
  * Lazy-initialized Drizzle client. Defers connection until first use so
- * tests that mock `db` don't need DATABASE_URL.
+ * tests that mock `dbAdmin` don't need DATABASE_URL.
  *
- * Legacy export — connects as the privileged role and bypasses RLS. New
- * code should use `dbAdmin` (same instance, clearer name) for explicit
- * admin paths, or `dbRls` for authenticated requests where RLS should fire.
+ * Connects as the privileged role and bypasses RLS. Use for webhooks, cron
+ * handlers, system jobs, and migrations. `grep "dbAdmin"` should list every
+ * privileged code path. For authenticated requests where RLS should fire,
+ * use `dbRls`.
  */
-export const db = new Proxy({} as PostgresJsDatabase<DbSchema>, {
+export const dbAdmin = new Proxy({} as PostgresJsDatabase<DbSchema>, {
   get(_target, prop, receiver) {
     if (!_db) _db = createDb();
     return Reflect.get(_db, prop, receiver);
   },
 });
-
-/**
- * Alias for `db`. Use this in new code for any path that legitimately
- * bypasses RLS — webhooks, cron handlers, system jobs, migrations.
- * `grep "dbAdmin"` should list every privileged code path.
- */
-export const dbAdmin = db;
 
 let _dbRls: RlsClient | undefined;
 

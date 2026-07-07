@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
@@ -77,7 +77,7 @@ export async function clearShiftsForDate(date: string) {
       const { orgId } = await requireAdminContext();
       const year = Number(date.slice(0, 4));
 
-      const dateShifts = await db
+      const dateShifts = await dbAdmin
         .select({ id: shifts.id })
         .from(shifts)
         .where(and(eq(shifts.shiftDate, date), eq(shifts.year, year), eq(shifts.orgId, orgId)));
@@ -89,8 +89,10 @@ export async function clearShiftsForDate(date: string) {
       const shiftIds = dateShifts.map((s) => s.id);
 
       // Delete signups first to prevent orphaned data, then shifts
-      await db.delete(shiftSignups).where(and(inArray(shiftSignups.shiftId, shiftIds), eq(shiftSignups.orgId, orgId)));
-      await db.delete(shifts).where(and(inArray(shifts.id, shiftIds), eq(shifts.orgId, orgId)));
+      await dbAdmin
+        .delete(shiftSignups)
+        .where(and(inArray(shiftSignups.shiftId, shiftIds), eq(shiftSignups.orgId, orgId)));
+      await dbAdmin.delete(shifts).where(and(inArray(shifts.id, shiftIds), eq(shifts.orgId, orgId)));
 
       invalidate.adminShifts();
       return { deletedCount: shiftIds.length };
@@ -109,7 +111,7 @@ export async function copyShiftDay(sourceDate: string, targetDate: string) {
       const year = Number(sourceDate.slice(0, 4));
       const targetYear = Number(targetDate.slice(0, 4));
 
-      const sourceShifts = await db
+      const sourceShifts = await dbAdmin
         .select({
           shiftTypeId: shifts.shiftTypeId,
           startTime: shifts.startTime,
@@ -135,7 +137,7 @@ export async function copyShiftDay(sourceDate: string, targetDate: string) {
         orgId,
       }));
 
-      await db.insert(shifts).values(newShifts);
+      await dbAdmin.insert(shifts).values(newShifts);
 
       invalidate.adminShifts();
       return { copiedCount: newShifts.length };
@@ -158,7 +160,7 @@ export async function publishShiftAssignments() {
       }
       const year = activeYear.year;
 
-      const rows = await db
+      const rows = await dbAdmin
         .select({
           shiftId: shifts.id,
           shiftDate: shifts.shiftDate,
@@ -188,7 +190,7 @@ export async function publishShiftAssignments() {
 
       // Only mark shifts that have confirmed signups as published
       const publishedShiftIds = [...new Set(rows.map((r) => r.shiftId))];
-      await db
+      await dbAdmin
         .update(shifts)
         .set({ isPublished: true })
         .where(and(inArray(shifts.id, publishedShiftIds), eq(shifts.orgId, orgId)));

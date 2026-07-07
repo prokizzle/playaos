@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { duesSummary, memberDuesStatus } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
@@ -67,13 +67,13 @@ export default async function AdminDuesPage() {
     );
   }
 
-  const memberDues: DuesMember[] = await db
+  const memberDues: DuesMember[] = await dbAdmin
     .select()
     .from(memberDuesStatus)
     .where(and(eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, activeYear.year)))
     .orderBy(asc(memberDuesStatus.name));
 
-  const duesSummaryRows: DuesSummaryRow[] = await db
+  const duesSummaryRows: DuesSummaryRow[] = await dbAdmin
     .select()
     .from(duesSummary)
     .where(and(eq(duesSummary.year, activeYear.year), eq(duesSummary.orgId, orgId)));

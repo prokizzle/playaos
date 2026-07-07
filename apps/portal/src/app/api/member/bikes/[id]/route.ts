@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { bikeRentals } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -20,7 +20,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   try {
     const { id: rentalId } = await params;
 
-    const [updated] = await db
+    const [updated] = await dbAdmin
       .update(bikeRentals)
       .set({ status: "cancelled" })
       .where(

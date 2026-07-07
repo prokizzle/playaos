@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db, organizations } from "@playa-os/db";
+import { dbAdmin, organizations } from "@playa-os/db";
 import {
   type AuthSignInSettings,
   getAuthSignInSettings,
@@ -41,7 +41,7 @@ export interface UpdateOrgSettingsFields {
 
 /** Read identity/branding/plan/domain fields for an org. Authz is enforced by the caller. */
 export async function getOrgSettings(orgId: string): Promise<OrgSettings | null> {
-  const [org] = await db
+  const [org] = await dbAdmin
     .select({
       name: organizations.name,
       slug: organizations.slug,
@@ -83,7 +83,7 @@ export async function updateOrgSettings(orgId: string, fields: UpdateOrgSettings
   if (fields.authPrimaryColor !== undefined) updates.authPrimaryColor = fields.authPrimaryColor;
   if (fields.authLegalCopy !== undefined) updates.authLegalCopy = fields.authLegalCopy;
   if (fields.authShowPoweredBy !== undefined) updates.authShowPoweredBy = fields.authShowPoweredBy;
-  await db.update(organizations).set(updates).where(eq(organizations.id, orgId));
+  await dbAdmin.update(organizations).set(updates).where(eq(organizations.id, orgId));
 }
 
 export async function saveCustomDomain(
@@ -91,7 +91,7 @@ export async function saveCustomDomain(
   customDomain: string | null,
   authCustomDomain: string | null,
 ): Promise<void> {
-  await db
+  await dbAdmin
     .update(organizations)
     .set({ customDomain, authCustomDomain, updatedAt: new Date().toISOString() })
     .where(eq(organizations.id, orgId));

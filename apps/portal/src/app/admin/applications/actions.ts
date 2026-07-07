@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   applicationAuditLogs,
   applications,
@@ -57,7 +57,7 @@ export async function getApprovedCount() {
   const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  const result = await db
+  const result = await dbAdmin
     .select({ count: sql<number>`count(*)::int` })
     .from(applications)
     .where(and(eq(applications.orgId, orgId), eq(applications.year, currentYear), eq(applications.status, "approved")));
@@ -107,7 +107,7 @@ export async function getApplications(statusOrFilters?: string | ApplicationFilt
     }
   }
 
-  const rows = await db
+  const rows = await dbAdmin
     .select({
       application: applications,
       profile: {
@@ -163,7 +163,7 @@ export async function sendInterviewInvite(applicationId: string) {
     previousStatus: string;
   };
   try {
-    txResult = await db.transaction(async (tx) => {
+    txResult = await dbAdmin.transaction(async (tx) => {
       const [application] = await tx
         .select({
           userId: applications.userId,
@@ -520,7 +520,7 @@ export async function approveApplication(applicationId: string) {
 
   // Sync newly approved member to Crowded contacts (non-blocking)
   {
-    const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
+    const [org] = await dbAdmin.select().from(organizations).where(eq(organizations.id, orgId));
     if (org?.financialProvider === "crowded" && org.crowdedChapterId && org.crowdedStatus === "active") {
       syncMembersToContacts({ orgId, chapterId: org.crowdedChapterId, profileIds: [txResult.userId] }).catch((err) =>
         logError(err, { action: "approval.crowded_sync", extra: { profileId: txResult.userId, orgId } }),
@@ -553,7 +553,7 @@ export async function rejectApplication(applicationId: string, reason: string) {
 
   let txResult: { userId: string; profileName: string | null; profileEmail: string | null; previousStatus: string };
   try {
-    txResult = await db.transaction(async (tx) => {
+    txResult = await dbAdmin.transaction(async (tx) => {
       const [application] = await tx
         .select({ userId: applications.userId, status: applications.status })
         .from(applications)
@@ -661,7 +661,7 @@ export async function waitlistApplication(applicationId: string, reason?: string
 
   let txResult: { userId: string; profileName: string | null; profileEmail: string | null; previousStatus: string };
   try {
-    txResult = await db.transaction(async (tx) => {
+    txResult = await dbAdmin.transaction(async (tx) => {
       const [application] = await tx
         .select({ userId: applications.userId, status: applications.status })
         .from(applications)
@@ -768,13 +768,13 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
   const { orgId, userId: actorUserId } = await requireOrgContext();
 
   try {
-    await db
+    await dbAdmin
       .update(applications)
       .set({ assignedInterviewerId: interviewerIdParam })
       .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
 
     // Create audit log entry
-    await db.insert(applicationAuditLogs).values({
+    await dbAdmin.insert(applicationAuditLogs).values({
       applicationId,
       actorUserId,
       action: "interviewer_assigned",
@@ -784,19 +784,19 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
 
     // Interviewer assignment notifications are handled by a third-party service.
     if (interviewerIdParam) {
-      const interviewer = await db.query.interviewers.findFirst({
+      const interviewer = await dbAdmin.query.interviewers.findFirst({
         columns: { userId: true },
         where: and(eq(interviewers.id, interviewerIdParam), eq(interviewers.orgId, orgId)),
       });
 
       if (interviewer?.userId) {
-        const application = await db.query.applications.findFirst({
+        const application = await dbAdmin.query.applications.findFirst({
           columns: { userId: true },
           where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
         });
         let applicantName = "an applicant";
         if (application?.userId) {
-          const applicantProfile = await db.query.profiles.findFirst({
+          const applicantProfile = await dbAdmin.query.profiles.findFirst({
             columns: { name: true },
             where: and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)),
           });
@@ -826,7 +826,7 @@ export async function markInterviewComplete(applicationId: string) {
   const { orgId, userId: actorUserId } = await requireOrgContext();
 
   try {
-    await db.transaction(async (tx) => {
+    await dbAdmin.transaction(async (tx) => {
       const [application] = await tx
         .select({ userId: applications.userId, status: applications.status })
         .from(applications)
@@ -879,7 +879,7 @@ export async function markInterviewComplete(applicationId: string) {
 export async function addRedFlag(applicationId: string, flag: string) {
   const { orgId, userId: actorUserId } = await requireOrgContext();
 
-  const application = await db.query.applications.findFirst({
+  const application = await dbAdmin.query.applications.findFirst({
     columns: { interviewRedFlags: true },
     where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
   });
@@ -895,7 +895,7 @@ export async function addRedFlag(applicationId: string, flag: string) {
     logged_at: new Date().toISOString(),
   };
 
-  await db
+  await dbAdmin
     .update(applications)
     .set({
       interviewRedFlags: [...existingFlags, newFlag],
@@ -903,7 +903,7 @@ export async function addRedFlag(applicationId: string, flag: string) {
     .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
 
   // Create audit log entry
-  await db.insert(applicationAuditLogs).values({
+  await dbAdmin.insert(applicationAuditLogs).values({
     applicationId,
     actorUserId,
     action: "red_flag_added",
@@ -920,7 +920,7 @@ export async function addRedFlag(applicationId: string, flag: string) {
 export async function getAdminUsers() {
   const { orgId } = await requireOrgContext();
 
-  const admins = await db.query.profiles.findMany({
+  const admins = await dbAdmin.query.profiles.findMany({
     columns: { id: true, name: true },
     where: and(eq(profiles.role, "admin"), eq(profiles.orgId, orgId)),
     orderBy: [profiles.name],
@@ -937,7 +937,7 @@ export async function getAdminUsers() {
  */
 export async function getActiveInterviewers(): Promise<{ id: string; name: string; isActive: boolean }[]> {
   const { orgId } = await requireOrgContext();
-  const rows = await db
+  const rows = await dbAdmin
     .select({
       id: interviewers.id,
       name: profiles.name,
@@ -952,7 +952,7 @@ export async function getActiveInterviewers(): Promise<{ id: string; name: strin
 
 export async function getActiveInterviewerCount(): Promise<number> {
   const { orgId } = await requireAdminContext();
-  const result = await db
+  const result = await dbAdmin
     .select({ count: sql<number>`count(*)::int` })
     .from(interviewers)
     .where(and(eq(interviewers.orgId, orgId), eq(interviewers.isActive, true)));
@@ -965,7 +965,7 @@ export async function getInterviewerWorkload() {
 
   // Note: the interviewer_workload view does not include org_id in its SQL projection,
   // so we cannot filter by orgId here. The view already scopes to current year.
-  const workload = await db.select().from(interviewerWorkload).orderBy(interviewerWorkload.pendingInterviews);
+  const workload = await dbAdmin.select().from(interviewerWorkload).orderBy(interviewerWorkload.pendingInterviews);
 
   return workload;
 }
@@ -973,12 +973,12 @@ export async function getInterviewerWorkload() {
 export async function addInterviewNote(applicationId: string, note: string) {
   const { orgId, userId: actorUserId } = await requireOrgContext();
 
-  const actorProfile = await db.query.profiles.findFirst({
+  const actorProfile = await dbAdmin.query.profiles.findFirst({
     columns: { id: true, name: true },
     where: and(eq(profiles.id, actorUserId), eq(profiles.orgId, orgId)),
   });
 
-  const application = await db.query.applications.findFirst({
+  const application = await dbAdmin.query.applications.findFirst({
     columns: { interviewerNotes: true },
     where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
   });
@@ -994,7 +994,7 @@ export async function addInterviewNote(applicationId: string, note: string) {
     note,
   };
 
-  await db
+  await dbAdmin
     .update(applications)
     .set({
       interviewerNotes: [...existingNotes, newNote],
@@ -1002,7 +1002,7 @@ export async function addInterviewNote(applicationId: string, note: string) {
     .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
 
   // Create audit log entry
-  await db.insert(applicationAuditLogs).values({
+  await dbAdmin.insert(applicationAuditLogs).values({
     applicationId,
     actorUserId,
     action: "note_added",
@@ -1050,7 +1050,7 @@ export async function scheduleInterviewManually(
     return { error: "End time must be after start time" };
   }
 
-  const application = await db.query.applications.findFirst({
+  const application = await dbAdmin.query.applications.findFirst({
     columns: { id: true, userId: true, status: true },
     where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
   });
@@ -1071,7 +1071,7 @@ export async function scheduleInterviewManually(
 
   // Reschedule: cancel any existing confirmed booking + its Google event.
   if (currentStatus === "interview_scheduled") {
-    const existing = await db.query.interviewBookings.findFirst({
+    const existing = await dbAdmin.query.interviewBookings.findFirst({
       columns: { id: true },
       where: and(
         eq(interviewBookings.applicationId, applicationId),
@@ -1095,7 +1095,7 @@ export async function scheduleInterviewManually(
   // Resolve a booking link for the org. Admin manual scheduling reuses
   // whatever active link exists (the row's durationMinutes is metadata —
   // the actual duration comes from startsAt/endsAt).
-  const bookingLink = await db.query.bookingLinks.findFirst({
+  const bookingLink = await dbAdmin.query.bookingLinks.findFirst({
     columns: { id: true },
     where: and(eq(bookingLinks.orgId, orgId), eq(bookingLinks.isActive, true)),
   });
@@ -1104,7 +1104,7 @@ export async function scheduleInterviewManually(
   }
 
   // Look up applicant profile for name/email.
-  const applicantProfile = await db.query.profiles.findFirst({
+  const applicantProfile = await dbAdmin.query.profiles.findFirst({
     columns: { name: true, email: true },
     where: and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)),
   });
@@ -1113,7 +1113,7 @@ export async function scheduleInterviewManually(
   }
 
   // Verify interviewer is active + org-scoped before handing to the shared core.
-  const interviewer = await db.query.interviewers.findFirst({
+  const interviewer = await dbAdmin.query.interviewers.findFirst({
     columns: { id: true, isActive: true },
     where: and(eq(interviewers.id, input.interviewerId), eq(interviewers.orgId, orgId)),
   });
@@ -1140,7 +1140,7 @@ export async function scheduleInterviewManually(
     return { error: bookingResult.error };
   }
 
-  await db.insert(applicationAuditLogs).values({
+  await dbAdmin.insert(applicationAuditLogs).values({
     applicationId,
     actorUserId,
     action: "interview_scheduled_manually",

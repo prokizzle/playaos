@@ -7,7 +7,7 @@ const mockUpdateSet = vi.fn(() => ({ where: (...args: unknown[]) => mockUpdateWh
 const mockUpdate = vi.fn(() => ({ set: (...args: unknown[]) => mockUpdateSet(...args) }));
 
 vi.mock("../client", () => ({
-  db: {
+  dbAdmin: {
     query: {
       profiles: {
         findMany: (...args: unknown[]) => mockFindMany(...args),

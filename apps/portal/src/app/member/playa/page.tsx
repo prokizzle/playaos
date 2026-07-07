@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
@@ -96,7 +96,7 @@ export default async function PlayaResourcesPage() {
   const { profileId, orgId } = await requireOrgContext();
 
   // Check if member is a first-timer (never been to Burning Man before)
-  const profile = await db.query.profiles.findFirst({
+  const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     columns: { burningManBefore: true },
   });

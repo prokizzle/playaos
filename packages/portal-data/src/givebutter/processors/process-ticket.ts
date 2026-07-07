@@ -17,7 +17,7 @@
  * write) and must therefore run outside this dues transaction.
  */
 
-import type { db as DbType } from "@playa-os/db/client";
+import type { dbAdmin as DbType } from "@playa-os/db/client";
 import { duesPayments, memberDuesStatus, payments, profiles } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 

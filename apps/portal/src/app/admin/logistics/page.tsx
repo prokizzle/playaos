@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import {
   buildWeekHeadcount,
   dailyHeadcount,
@@ -60,24 +60,24 @@ export default async function LogisticsPage() {
     sapDayResult,
   ] = await Promise.all([
     viewsMatchActiveYear
-      ? db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue)
+      ? dbAdmin.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue)
       : Promise.resolve([]),
-    db.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId)),
-    db.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId)),
+    dbAdmin.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId)),
+    dbAdmin.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId)),
     viewsMatchActiveYear
-      ? db.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId))
-      : Promise.resolve([]),
-    viewsMatchActiveYear
-      ? db.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId))
+      ? dbAdmin.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId))
       : Promise.resolve([]),
     viewsMatchActiveYear
-      ? db.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId))
+      ? dbAdmin.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId))
+      : Promise.resolve([]),
+    viewsMatchActiveYear
+      ? dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId))
       : Promise.resolve([]),
     // Badge count joins profiles + filters by `status === 'active'` so it
     // matches the unsure-dates page contract (`getUnsureDateMembers` filters
     // the same way). Without the join the badge over-counts non-active
     // members with incomplete dates.
-    db
+    dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(memberCampYears)
       .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
@@ -93,18 +93,18 @@ export default async function LogisticsPage() {
     // active year. These are concrete tables keyed by (orgId, year), so —
     // unlike the CURRENT_DATE-defined views above — they need no
     // viewsMatchActiveYear guard.
-    db
+    dbAdmin
       .select({ totalAllocated: sapAllocations.totalAllocated })
       .from(sapAllocations)
       .where(and(eq(sapAllocations.orgId, orgId), eq(sapAllocations.year, currentYear)))
       .limit(1),
-    db
+    dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(sapAssignments)
       .where(and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, currentYear))),
     // Ticket gap: members still needing a ticket (need_ticket OR unset).
     // Mirrors the gap query on the tickets admin page.
-    db
+    dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(memberCampYears)
       .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
@@ -118,7 +118,7 @@ export default async function LogisticsPage() {
     // SAP day-level distribution: when a camp uses per-day SAP slots, the true
     // allocated total is the sum of those slots (mirrors /admin/sap), not the
     // single sap_allocations.total_allocated value.
-    db
+    dbAdmin
       .select({
         dayCount: sql<number>`count(*)::int`,
         totalSlots: sql<number>`coalesce(sum(${sapDayAllocations.slotsAvailable}), 0)::int`,

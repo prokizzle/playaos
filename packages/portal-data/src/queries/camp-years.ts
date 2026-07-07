@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -23,7 +23,7 @@ export async function getCampYearsForUsers(
   orgId: string,
 ): Promise<{ userId: string; arrivalDate: string | null; departureDate: string | null }[]> {
   if (userIds.length === 0) return [];
-  return db
+  return dbAdmin
     .select({
       userId: memberCampYears.userId,
       arrivalDate: memberCampYears.arrivalDate,
@@ -64,7 +64,7 @@ export async function upsertCampYear(
     updatedAt: new Date().toISOString(),
   };
 
-  return db
+  return dbAdmin
     .insert(memberCampYears)
     .values(values as typeof memberCampYears.$inferInsert)
     .onConflictDoUpdate({
@@ -77,7 +77,7 @@ export async function upsertCampYear(
  * Get a member's camp year data for a specific year.
  */
 export async function getCampYear(userId: string, year: number, orgId: string) {
-  return db.query.memberCampYears.findFirst({
+  return dbAdmin.query.memberCampYears.findFirst({
     where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
   });
 }
@@ -93,7 +93,7 @@ export async function getCampYear(userId: string, year: number, orgId: string) {
  */
 export async function getYearsAttended(userId: string, orgId: string): Promise<number[]> {
   try {
-    const rows = await db.query.memberCampYears.findMany({
+    const rows = await dbAdmin.query.memberCampYears.findMany({
       columns: { year: true },
       where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.orgId, orgId)),
       orderBy: [asc(memberCampYears.year)],
@@ -112,7 +112,7 @@ export async function getYearsAttended(userId: string, orgId: string): Promise<n
  * A member is considered "attending" only when attendance_response === "attending".
  */
 export async function isAttending(userId: string, year: number, orgId: string) {
-  const row = await db.query.memberCampYears.findFirst({
+  const row = await dbAdmin.query.memberCampYears.findFirst({
     where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
   });
 

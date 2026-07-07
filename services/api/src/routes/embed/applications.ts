@@ -1,4 +1,4 @@
-import { db } from "@playa-os/db/client";
+import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { resolveCampKey } from "@playa-os/portal-infra/embed/camp-key";
 import { applicationSchema } from "@playaos/api-client/schemas";
@@ -40,7 +40,7 @@ embedApplications.post("/", async (c) => {
   const email = data.email.toLowerCase();
 
   try {
-    const existingProfile = await db.query.profiles.findFirst({
+    const existingProfile = await dbAdmin.query.profiles.findFirst({
       columns: { id: true, status: true },
       where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
     });
@@ -50,7 +50,7 @@ embedApplications.post("/", async (c) => {
     if (existingProfile) {
       userId = existingProfile.id;
 
-      const existingApp = await db.query.applications.findFirst({
+      const existingApp = await dbAdmin.query.applications.findFirst({
         columns: { status: true },
         where: and(eq(applications.userId, userId), eq(applications.year, year), eq(applications.orgId, orgId)),
       });
@@ -61,7 +61,7 @@ embedApplications.post("/", async (c) => {
     } else {
       const newId = crypto.randomUUID();
       const referralCode = crypto.randomUUID().slice(0, 8);
-      const [inserted] = await db
+      const [inserted] = await dbAdmin
         .insert(profiles)
         .values({
           id: newId,
@@ -80,7 +80,7 @@ embedApplications.post("/", async (c) => {
       if (inserted) {
         userId = inserted.id;
       } else {
-        const [fallback] = await db
+        const [fallback] = await dbAdmin
           .select({ id: profiles.id })
           .from(profiles)
           .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)));
@@ -89,7 +89,7 @@ embedApplications.post("/", async (c) => {
       }
     }
 
-    await db
+    await dbAdmin
       .update(profiles)
       .set({
         firstName: data.first_name,
@@ -103,7 +103,7 @@ embedApplications.post("/", async (c) => {
 
     const submittedAt = new Date().toISOString();
     const appId = crypto.randomUUID();
-    await db.insert(applications).values({
+    await dbAdmin.insert(applications).values({
       id: appId,
       userId,
       orgId,
