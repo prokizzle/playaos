@@ -1,21 +1,54 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { orgFindFirst, profileFindFirst } = vi.hoisted(() => ({
-  orgFindFirst: vi.fn(),
-  profileFindFirst: vi.fn(),
+const { createServerSupabaseClient, isPlatformStaff, notFound, orgFindFirst, profileFindFirst, redirect } = vi.hoisted(
+  () => ({
+    createServerSupabaseClient: vi.fn(),
+    isPlatformStaff: vi.fn(),
+    notFound: vi.fn(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    }),
+    orgFindFirst: vi.fn(),
+    profileFindFirst: vi.fn(),
+    redirect: vi.fn((path: string) => {
+      throw new Error(`NEXT_REDIRECT:${path}`);
+    }),
+  }),
+);
+
+const PLATFORM_USER = {
+  id: "22222222-2222-4222-8222-222222222222",
+  email: "staff@example.com",
+  user_metadata: {
+    first_name: "Staff",
+    last_name: "Member",
+  },
+};
+
+const mockSupabaseUser = (user: typeof PLATFORM_USER | null) => {
+  createServerSupabaseClient.mockResolvedValue({
+    auth: {
+      getUser: vi.fn().mockResolvedValue({ data: { user }, error: null }),
+    },
+  });
+};
+
+vi.mock("next/navigation", () => ({
+  notFound,
+  redirect,
 }));
 
 vi.mock("@playa-os/db", () => ({
   db: { query: { organizations: { findFirst: orgFindFirst }, profiles: { findFirst: profileFindFirst } } },
+  isPlatformStaff,
   organizations: {},
   profiles: {},
 }));
 
 vi.mock("drizzle-orm", () => ({ and: vi.fn(), eq: vi.fn() }));
 
-vi.mock("./supabase-server", () => ({ createServerSupabaseClient: vi.fn() }));
+vi.mock("./supabase-server", () => ({ createServerSupabaseClient }));
 
-import { requireOrgAccess } from "./platform-auth";
+import { requireOrgAccess, requirePlatformStaff } from "./platform-auth";
 
 const ORG_ID = "00000000-0000-4000-8000-000000000001";
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -23,6 +56,38 @@ const ORG_ROW = { id: ORG_ID, name: "Camp Foo", slug: "camp-foo" };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockSupabaseUser(PLATFORM_USER);
+});
+
+describe("requirePlatformStaff", () => {
+  it("returns the platform user when the authenticated user is platform staff", async () => {
+    isPlatformStaff.mockResolvedValue(true);
+
+    await expect(requirePlatformStaff()).resolves.toEqual({
+      id: PLATFORM_USER.id,
+      email: PLATFORM_USER.email,
+      firstName: "Staff",
+      lastName: "Member",
+    });
+    expect(isPlatformStaff).toHaveBeenCalledWith(PLATFORM_USER.id);
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
+  it("hides the moderation surface from authenticated non-staff users", async () => {
+    isPlatformStaff.mockResolvedValue(false);
+
+    await expect(requirePlatformStaff()).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(isPlatformStaff).toHaveBeenCalledWith(PLATFORM_USER.id);
+    expect(notFound).toHaveBeenCalledTimes(1);
+  });
+
+  it("redirects unauthenticated users to login before checking staff membership", async () => {
+    mockSupabaseUser(null);
+
+    await expect(requirePlatformStaff()).rejects.toThrow("NEXT_REDIRECT:/login");
+    expect(redirect).toHaveBeenCalledWith("/login");
+    expect(isPlatformStaff).not.toHaveBeenCalled();
+  });
 });
 
 describe("requireOrgAccess", () => {
