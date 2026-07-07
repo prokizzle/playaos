@@ -2,6 +2,7 @@ import { AwsClient } from "https://esm.sh/aws4fetch@1";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { buildEmailLogRow } from "./email-log.ts";
+import { buildSesEmailRequestBody, isEmailLoggable, type EmailPayload } from "./email-send.ts";
 
 // `supabase` is the service-role client created in index.ts (same @supabase/supabase-js@2).
 export async function processEmailMessage(message: Record<string, unknown>, supabase: SupabaseClient): Promise<void> {
@@ -21,8 +22,7 @@ export async function processEmailMessage(message: Record<string, unknown>, supa
   // email_logs row needs a non-empty org_id AND email_type. Org-less system sends (e.g.
   // marketplace replies with orgId="") and legacy in-flight messages missing email_type are
   // skipped — otherwise the insert fails and their SES events churn the queue to the DLQ.
-  const loggable =
-    typeof orgId === "string" && orgId.length > 0 && typeof emailType === "string" && emailType.length > 0;
+  const loggable = isEmailLoggable({ orgId, emailType });
 
   let sesMessageId: string | null = null;
   const resendApiKey = Deno.env.get("RESEND_API_KEY");
@@ -49,14 +49,6 @@ export async function processEmailMessage(message: Record<string, unknown>, supa
 // SES (default)
 // ---------------------------------------------------------------------------
 
-interface EmailPayload {
-  to: string;
-  subject: string;
-  html: string;
-  from: string;
-  replyTo?: string;
-}
-
 async function sendViaSes(payload: EmailPayload, attachConfigSet: boolean): Promise<string | null> {
   const region = Deno.env.get("AWS_REGION") ?? "us-east-1";
   const accessKeyId = Deno.env.get("AWS_ACCESS_KEY_ID_SES");
@@ -71,19 +63,7 @@ async function sendViaSes(payload: EmailPayload, attachConfigSet: boolean): Prom
   // SES v2 SendEmail uses the v2 endpoint
   const url = `https://email.${region}.amazonaws.com/v2/email/outbound-emails`;
   const configurationSet = Deno.env.get("SES_CONFIGURATION_SET");
-
-  const body: Record<string, unknown> = {
-    FromEmailAddress: payload.from,
-    Destination: { ToAddresses: [payload.to] },
-    ReplyToAddresses: payload.replyTo ? [payload.replyTo] : undefined,
-    Content: {
-      Simple: {
-        Subject: { Data: payload.subject, Charset: "UTF-8" },
-        Body: { Html: { Data: payload.html, Charset: "UTF-8" } },
-      },
-    },
-  };
-  if (configurationSet && attachConfigSet) body.ConfigurationSetName = configurationSet;
+  const body = buildSesEmailRequestBody(payload, { attachConfigSet, configurationSet });
 
   const response = await aws.fetch(url, {
     method: "POST",
