@@ -71,9 +71,27 @@ vi.mock("../client", () => ({
 import {
   deactivateGlobalAccount,
   getOrCreateGlobalAccount,
+  getSupabaseUserIdByEmail,
   listUserCamps,
   updateGlobalAccount,
 } from "./public-account";
+
+describe("getSupabaseUserIdByEmail", () => {
+  it("returns the auth user id for a known email", async () => {
+    const id = await getSupabaseUserIdByEmail({ select: () => selectChain } as never, "camper@example.com");
+    expect(id).toBe("u1");
+  });
+
+  it("returns null when multiple global_accounts rows share the email", async () => {
+    const ambiguousChain = {
+      from: () => ambiguousChain,
+      where: () => ambiguousChain,
+      limit: () => Promise.resolve([{ id: "u1" }, { id: "u2" }]),
+    };
+    const id = await getSupabaseUserIdByEmail({ select: () => ambiguousChain } as never, "camper@example.com");
+    expect(id).toBeNull();
+  });
+});
 
 describe("getOrCreateGlobalAccount", () => {
   it("upserts the row keyed on the auth user id and returns it", async () => {
