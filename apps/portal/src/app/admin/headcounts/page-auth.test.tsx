@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockRequireOrgContext, mockSelect } = vi.hoisted(() => ({
+const { mockRequireAdminContext, mockRequireOrgContext, mockSelect, mockGetActiveCampYear } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockRequireOrgContext: vi.fn(),
   mockSelect: vi.fn(),
+  mockGetActiveCampYear: vi.fn(),
 }));
 
 vi.mock("next/link", () => ({
@@ -26,6 +27,10 @@ vi.mock("@playaos/ui-kit", () => ({
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
   requireOrgContext: mockRequireOrgContext,
+}));
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: mockGetActiveCampYear,
 }));
 
 vi.mock("@playa-os/db/client", () => ({
@@ -63,6 +68,7 @@ describe("admin headcount pages", () => {
     vi.clearAllMocks();
     mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
     mockRequireOrgContext.mockResolvedValue({ orgId: "org-1" });
+    mockGetActiveCampYear.mockResolvedValue(2026);
     mockSelect.mockImplementation(() => makeQuery([]));
   });
 

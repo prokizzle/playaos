@@ -3,6 +3,7 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount, tshirtSizeTotals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { Users } from "lucide-react";
@@ -26,10 +27,8 @@ function formatDate(dateStr: string): string {
 
 export default async function HeadcountsPage() {
   const { orgId } = await requireAdminContext();
-  // Single year source — event bounds + year-range filter must agree, so
-  // compute once. Build / strike / t-shirt aggregates are pgViews that
-  // already collapse per-org to the current planning year.
-  const year = new Date().getFullYear();
+  // Year from the org's active camp year — matches roster drill-downs and hub tiles (PLA-827).
+  const year = await getActiveCampYear(orgId);
   const { start: eventStart, end: eventEnd } = eventPhaseDateBounds(year);
   const yearStart = `${year}-01-01`;
   const yearEnd = `${year}-12-31`;

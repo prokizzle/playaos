@@ -1,36 +1,37 @@
 import { db } from "@playa-os/db/client";
 import {
   applications,
-  buildWeekHeadcount,
   duesSummary,
   importantDates,
+  memberCampYears,
   memberDuesStatus,
   profiles,
   shelterAssignments,
   shelters,
   shifts,
-  strikeCrewHeadcount,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 
+import { getCampSettingsMap } from "@/app/member/dashboard/queries/camp-settings";
 import { DashboardHub } from "@/components/dashboard/dashboard-hub";
+
+import {
+  currentDateInTz,
+  DEFAULT_CAMP_TZ,
+  resolveTimeZone,
+  summarizeNotPastImportantDates,
+} from "../../important-dates/important-dates-helpers";
 
 export async function DashboardStats() {
   try {
     const { orgId } = await requireOrgContext();
-    const activeYear = await getActiveYear(orgId);
-    const year = activeYear?.year ?? new Date().getFullYear();
-
-    // YYYY-MM-DD from the server's local calendar date — matches the member Important Dates page.
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    // important_dates rows are keyed by calendar year (matching /admin/settings/dates and the
-    // member Important Dates page), independent of the org's active camp year — so the tile count
-    // matches the list an admin sees after clicking through.
-    const serverYear = now.getFullYear();
+    const year = await getActiveCampYear(orgId);
+    const settings = await getCampSettingsMap(orgId);
+    const campTz = resolveTimeZone(settings.timezone, DEFAULT_CAMP_TZ);
+    const today = currentDateInTz(campTz);
 
     const [
       memberCountRow,
@@ -44,7 +45,7 @@ export async function DashboardStats() {
       openInvitesRow,
       buildWeekRow,
       strikeCrewRow,
-      nextUpRows,
+      importantDateRows,
     ] = await Promise.all([
       db
         .select({ count: sql<number>`count(*)` })
@@ -85,13 +86,7 @@ export async function DashboardStats() {
       db
         .select({ count: sql<number>`count(*)` })
         .from(shifts)
-        .where(
-          and(
-            eq(shifts.orgId, orgId),
-            eq(shifts.year, year),
-            gte(shifts.shiftDate, new Date().toISOString().split("T")[0]),
-          ),
-        )
+        .where(and(eq(shifts.orgId, orgId), eq(shifts.year, year), gte(shifts.shiftDate, today)))
         .then((rows) => rows[0]),
       db
         .select({ count: sql<number>`count(*)` })
@@ -118,24 +113,27 @@ export async function DashboardStats() {
         )
         .then((rows) => rows[0]),
       db
-        .select({ confirmedBuildWeek: buildWeekHeadcount.confirmedBuildWeek })
-        .from(buildWeekHeadcount)
-        .where(eq(buildWeekHeadcount.orgId, orgId))
+        .select({ count: sql<number>`count(*)` })
+        .from(memberCampYears)
+        .where(
+          and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year), eq(memberCampYears.isBuildWeek, true)),
+        )
         .then((rows) => rows[0]),
       db
-        .select({ strikeCrewCount: strikeCrewHeadcount.strikeCrewCount })
-        .from(strikeCrewHeadcount)
-        .where(eq(strikeCrewHeadcount.orgId, orgId))
+        .select({ count: sql<number>`count(*)` })
+        .from(memberCampYears)
+        .where(
+          and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year), eq(memberCampYears.isStrike, true)),
+        )
         .then((rows) => rows[0]),
       db
-        .select({ title: importantDates.title })
+        .select({ title: importantDates.title, date: importantDates.date, endDate: importantDates.endDate })
         .from(importantDates)
         .where(
           and(
             eq(importantDates.orgId, orgId),
-            eq(importantDates.year, serverYear),
+            eq(importantDates.year, year),
             or(eq(importantDates.isVisible, true), isNull(importantDates.isVisible)),
-            gte(importantDates.date, today),
           ),
         )
         .orderBy(asc(importantDates.date)),
@@ -154,10 +152,9 @@ export async function DashboardStats() {
     const availableShelters = Math.max(0, totalShelters - assignedShelters);
     const openInvites = Number(openInvitesRow?.count ?? 0);
 
-    const confirmedBuildWeek = Number(buildWeekRow?.confirmedBuildWeek ?? 0);
-    const strikeCrewCount = Number(strikeCrewRow?.strikeCrewCount ?? 0);
-    const nextUpCount = nextUpRows.length;
-    const nextUpTitle = nextUpRows[0]?.title ?? null;
+    const confirmedBuildWeek = Number(buildWeekRow?.count ?? 0);
+    const strikeCrewCount = Number(strikeCrewRow?.count ?? 0);
+    const { count: nextUpCount, nextTitle: nextUpTitle } = summarizeNotPastImportantDates(importantDateRows, today);
 
     return (
       <DashboardHub
