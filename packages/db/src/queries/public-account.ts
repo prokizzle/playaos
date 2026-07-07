@@ -1,7 +1,28 @@
 import { eq } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
+import type { DbSchema } from "../client";
 import { db } from "../client";
 import { globalAccounts, organizations, profiles } from "../schema/schema";
+
+/**
+ * Resolve a Supabase `auth.users` id by email via the indexed `global_accounts`
+ * mirror (PLA-842). Avoids paginated `auth.admin.listUsers` scans in webhooks
+ * and imports (PLA-826).
+ */
+export async function getSupabaseUserIdByEmail(
+  database: PostgresJsDatabase<DbSchema>,
+  email: string,
+): Promise<string | null> {
+  const rows = await database
+    .select({ id: globalAccounts.id })
+    .from(globalAccounts)
+    .where(eq(globalAccounts.email, email))
+    .limit(2);
+  // Email is not unique on global_accounts (PLA-842); refuse ambiguous matches.
+  if (rows.length !== 1) return null;
+  return rows[0]!.id;
+}
 
 export interface GlobalAccount {
   id: string;

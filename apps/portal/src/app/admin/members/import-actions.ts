@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@playa-os/db/client";
+import { getSupabaseUserIdByEmail } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { isAdminRole } from "@playa-os/portal-data/contracts";
@@ -19,49 +20,6 @@ import { orgOrigin } from "@playa-os/shared";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { enqueueInviteEmail } from "@/lib/members/invite-email";
-
-interface SupabaseUserLookupCache {
-  usersByEmail: Map<string, string | null>;
-  nextPage: number;
-  fetchedAllUsers: boolean;
-}
-
-async function findSupabaseUserIdByEmail(
-  supabase: ReturnType<typeof createServiceClient>,
-  email: string,
-  cache: SupabaseUserLookupCache,
-): Promise<string | null> {
-  const normalizedEmail = email.toLowerCase();
-  if (cache.usersByEmail.has(normalizedEmail)) return cache.usersByEmail.get(normalizedEmail) ?? null;
-
-  const perPage = 1000;
-
-  while (!cache.fetchedAllUsers) {
-    const { data, error } = await supabase.auth.admin.listUsers({ page: cache.nextPage, perPage });
-    if (error) throw error;
-
-    cache.nextPage++;
-
-    for (const user of data.users) {
-      if (user.email) cache.usersByEmail.set(user.email.toLowerCase(), user.id ?? null);
-    }
-
-    const user = data.users.find((candidate) => candidate.email?.toLowerCase() === normalizedEmail);
-    if (user?.id) {
-      cache.usersByEmail.set(normalizedEmail, user.id);
-      if (data.users.length < perPage) {
-        cache.fetchedAllUsers = true;
-      }
-      return user.id;
-    }
-    if (data.users.length < perPage) {
-      cache.fetchedAllUsers = true;
-    }
-  }
-
-  cache.usersByEmail.set(normalizedEmail, null);
-  return null;
-}
 
 export async function validateImportEmails(emails: string[]): Promise<{ duplicates: string[] } | { error: string }> {
   const { orgId } = await requireAdminContext();
@@ -84,11 +42,6 @@ export async function bulkCreateUsers(
   const { orgId } = await requireAdminContext();
 
   const supabase = createServiceClient();
-  const authUserLookup: SupabaseUserLookupCache = {
-    usersByEmail: new Map<string, string | null>(),
-    nextPage: 1,
-    fetchedAllUsers: false,
-  };
 
   let created = 0;
   let failed = 0;
@@ -142,7 +95,7 @@ export async function bulkCreateUsers(
       });
       if (error) {
         if (!isDuplicateSupabaseUserError(error)) throw error;
-        const existingUserId = await findSupabaseUserIdByEmail(supabase, row.email, authUserLookup);
+        const existingUserId = await getSupabaseUserIdByEmail(db, row.email);
         if (!existingUserId) throw error;
         supabaseUserId = existingUserId;
       } else {
