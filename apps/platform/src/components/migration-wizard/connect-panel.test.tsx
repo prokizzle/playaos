@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ConnectMigrationSourceAction } from "@/lib/migration-types";
@@ -71,7 +71,12 @@ describe("ConnectPanel", () => {
     expect(await screen.findByRole("alert", {}, { timeout: 5000 })).toHaveTextContent(
       "The service role key was rejected.",
     );
-    expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
+    // Wait for the transition to settle — the button label returns to "Connect"
+    // after useTransition is no longer pending. Asserting the button name too
+    // early catches the transient "Connecting…" label.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
+    });
   });
 
   it("surfaces a fallback message (not a dead form) when the action rejects", async () => {
