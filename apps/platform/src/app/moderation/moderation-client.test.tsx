@@ -37,10 +37,14 @@ describe("ModerationQueue", () => {
     render(<ModerationQueue items={[FLAGGED_LISTING]} />);
 
     const row = screen.getByTestId("moderation-row-listing-1");
-    fireEvent.click(within(row).getByRole("button", { name: /restore/i }));
-    await waitFor(() => expect(mockModerateAction).toHaveBeenNthCalledWith(1, "listing-1", "restore"));
+    const restoreBtn = within(row).getByRole("button", { name: /restore/i });
+    const removeBtn = within(row).getByRole("button", { name: /remove/i });
 
-    fireEvent.click(within(row).getByRole("button", { name: /remove/i }));
+    fireEvent.click(restoreBtn);
+    await waitFor(() => expect(mockModerateAction).toHaveBeenNthCalledWith(1, "listing-1", "restore"));
+    await waitFor(() => expect(removeBtn).not.toBeDisabled());
+
+    fireEvent.click(removeBtn);
     await waitFor(() => {
       expect(mockModerateAction).toHaveBeenNthCalledWith(2, "listing-1", "remove");
       expect(mockModerateAction).toHaveBeenCalledTimes(2);
