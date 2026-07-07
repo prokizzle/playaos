@@ -6,6 +6,7 @@ import {
   formatDateRange,
   type ImportantDate,
   resolveTimeZone,
+  summarizeNotPastImportantDates,
 } from "./important-dates-helpers";
 
 function d(id: string, date: string, endDate: string | null = null): ImportantDate {
@@ -59,6 +60,20 @@ describe("currentDateInTz", () => {
     const at = new Date("2026-08-25T05:00:00Z");
     expect(currentDateInTz("America/Los_Angeles", at)).toBe("2026-08-24");
     expect(currentDateInTz("UTC", at)).toBe("2026-08-25");
+  });
+});
+
+describe("summarizeNotPastImportantDates", () => {
+  it("counts active and upcoming dates and picks the earliest not-past title", () => {
+    const dates = [d("past", "2026-08-01"), d("active", "2026-08-20", "2026-08-30"), d("upcoming", "2026-09-01")];
+    const result = summarizeNotPastImportantDates(dates, "2026-08-25");
+    expect(result.count).toBe(2);
+    expect(result.nextTitle).toBe("active");
+  });
+
+  it("returns zero when every date has ended", () => {
+    const result = summarizeNotPastImportantDates([d("old", "2026-07-01", "2026-07-10")], "2026-08-25");
+    expect(result).toEqual({ count: 0, nextTitle: null });
   });
 });
 

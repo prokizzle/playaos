@@ -13,6 +13,7 @@ import {
   bucketDates,
   categoryColors,
   currentDateInTz,
+  DEFAULT_CAMP_TZ,
   formatDateRange,
   type ImportantDate,
   resolveTimeZone,
@@ -22,9 +23,6 @@ export const metadata: Metadata = {
   title: "Important Dates | Admin",
   description: "Key camp dates and deadlines",
 };
-
-// No org-wide camp timezone is stored yet; fall back to the de-facto camp tz.
-const DEFAULT_CAMP_TZ = "America/Los_Angeles";
 
 function DateCard({ date }: { date: ImportantDate }) {
   return (

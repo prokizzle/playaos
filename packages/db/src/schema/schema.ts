@@ -6045,7 +6045,7 @@ export const buildWeekHeadcount = pgView("build_week_headcount", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   hasBuildArrival: bigint("has_build_arrival", { mode: "number" }),
 }).as(
-  sql`SELECT cy.org_id, count(DISTINCT p.id) AS sap_count, count(DISTINCT CASE WHEN cy.is_build_week = true THEN p.id ELSE NULL::uuid END) AS confirmed_build_week, count(DISTINCT CASE WHEN cy.build_arrival_date IS NOT NULL THEN p.id ELSE NULL::uuid END) AS has_build_arrival FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.is_build_week = true OR cy.arrival_date < '2025-08-25'::date) GROUP BY cy.org_id ORDER BY cy.org_id`,
+  sql`SELECT cy.org_id, count(DISTINCT p.id) AS sap_count, count(DISTINCT CASE WHEN cy.is_build_week = true THEN p.id ELSE NULL::uuid END) AS confirmed_build_week, count(DISTINCT CASE WHEN cy.build_arrival_date IS NOT NULL THEN p.id ELSE NULL::uuid END) AS has_build_arrival FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = cy.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.is_build_week = true OR cy.arrival_date < make_date(active_cy.year, 8, 25)) GROUP BY cy.org_id ORDER BY cy.org_id`,
 );
 
 export const strikeCrewHeadcount = pgView("strike_crew_headcount", {
@@ -6053,7 +6053,7 @@ export const strikeCrewHeadcount = pgView("strike_crew_headcount", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   strikeCrewCount: bigint("strike_crew_count", { mode: "number" }),
 }).as(
-  sql`SELECT cy.org_id, count(DISTINCT p.id) AS strike_crew_count FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.is_strike = true OR cy.departure_date > '2025-09-01'::date) GROUP BY cy.org_id ORDER BY cy.org_id`,
+  sql`SELECT cy.org_id, count(DISTINCT p.id) AS strike_crew_count FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = cy.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.is_strike = true OR cy.departure_date > make_date(active_cy.year, 9, 1)) GROUP BY cy.org_id ORDER BY cy.org_id`,
 );
 
 export const tshirtSizeTotals = pgView("tshirt_size_totals", {
