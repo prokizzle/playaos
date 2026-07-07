@@ -209,6 +209,24 @@ describe("public marketplace endpoint", () => {
       body: "Nice bike",
       replyEmail: "victim@example.com",
     });
+
+    expect(res.status).toBe(400);
+    expect(vi.mocked(createListing)).not.toHaveBeenCalled();
+  });
+
+  it("POST /listings rejects an account without an email contact", async () => {
+    vi.mocked(getPublicAccount).mockResolvedValue({
+      account: { supabaseUserId: USER_ID, email: null },
+      error: null,
+    });
+
+    const res = await post("/listings", {
+      category: "for_sale",
+      title: "Bike",
+      body: "Nice bike",
+      replyEmail: "a@b.com",
+    });
+
     expect(res.status).toBe(400);
     expect(vi.mocked(createListing)).not.toHaveBeenCalled();
   });

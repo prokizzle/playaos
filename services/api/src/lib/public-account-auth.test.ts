@@ -47,9 +47,10 @@ describe("getPublicAccount", () => {
     vi.mocked(verifyPublicApiKey).mockResolvedValue({
       supabaseUserId: "33333333-3333-4333-8333-333333333333",
       keyId: "k1",
+      email: "owner@example.com",
     });
     const r = await getPublicAccount("Bearer pk_user_abc123");
-    expect(r.account).toEqual({ supabaseUserId: "33333333-3333-4333-8333-333333333333", email: null });
+    expect(r.account).toEqual({ supabaseUserId: "33333333-3333-4333-8333-333333333333", email: "owner@example.com" });
     expect(vi.mocked(verifySupabaseJwt)).not.toHaveBeenCalled();
   });
 

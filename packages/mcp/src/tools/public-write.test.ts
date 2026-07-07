@@ -30,8 +30,22 @@ function callTool(server: McpServer, name: string, args: Record<string, unknown>
   return handlers[name].handler(args, extra);
 }
 
-const AUTHED = { authInfo: { extra: { supabaseUserId: "11111111-1111-4111-8111-111111111111" } } };
+const AUTHED = {
+  authInfo: {
+    extra: {
+      supabaseUserId: "11111111-1111-4111-8111-111111111111",
+      email: "owner@example.com",
+    },
+  },
+};
 const ANON = {};
+const AUTHED_WITHOUT_EMAIL = {
+  authInfo: {
+    extra: {
+      supabaseUserId: "11111111-1111-4111-8111-111111111111",
+    },
+  },
+};
 
 describe("registerPublicWriteTools", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -52,14 +66,38 @@ describe("registerPublicWriteTools", () => {
     const r = await callTool(
       makeServer(),
       "playaos_create_listing",
-      { category: "free", title: "Free bike", body: "Take it", replyEmail: "a@b.com" },
+      { category: "free", title: "Free bike", body: "Take it", replyEmail: "owner@example.com" },
       AUTHED,
     );
     expect(mockCreateListing).toHaveBeenCalledWith(
       { supabaseUserId: "11111111-1111-4111-8111-111111111111" },
-      expect.objectContaining({ category: "free", title: "Free bike", replyEmail: "a@b.com" }),
+      expect.objectContaining({ category: "free", title: "Free bike", replyEmail: "owner@example.com" }),
     );
     expect(r.isError).toBeFalsy();
+  });
+
+  it("create_listing rejects a reply email that differs from the API key owner", async () => {
+    const r = await callTool(
+      makeServer(),
+      "playaos_create_listing",
+      { category: "free", title: "Free bike", body: "Take it", replyEmail: "victim@example.com" },
+      AUTHED,
+    );
+
+    expect(r.isError).toBe(true);
+    expect(mockCreateListing).not.toHaveBeenCalled();
+  });
+
+  it("create_listing rejects when the API key owner has no email", async () => {
+    const r = await callTool(
+      makeServer(),
+      "playaos_create_listing",
+      { category: "free", title: "Free bike", body: "Take it", replyEmail: "owner@example.com" },
+      AUTHED_WITHOUT_EMAIL,
+    );
+
+    expect(r.isError).toBe(true);
+    expect(mockCreateListing).not.toHaveBeenCalled();
   });
 
   it("vote requires a key and otherwise votes as the account", async () => {

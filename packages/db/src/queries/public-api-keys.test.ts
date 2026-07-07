@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 // `limit()` is the terminal for verifyPublicApiKey's lookup; update().set().where()
-// is the best-effort last-used bump (awaited → void).
-const selectRows: Array<{ id: string; supabaseUserId: string }> = [];
+// is the best-effort last-used bump (awaited -> void).
+const selectRows: Array<{ id: string; supabaseUserId: string; email: string | null }> = [];
 const selectChain = {
   from: () => selectChain,
+  innerJoin: () => selectChain,
   where: () => selectChain,
   limit: () => Promise.resolve(selectRows),
 };
@@ -34,20 +35,30 @@ describe("verifyPublicApiKey", () => {
   it("returns the owning account for a valid, non-revoked key", async () => {
     selectRows.length = 0;
     updateRejects = false;
-    selectRows.push({ id: "key-1", supabaseUserId: "11111111-1111-4111-8111-111111111111" });
+    selectRows.push({
+      id: "key-1",
+      supabaseUserId: "11111111-1111-4111-8111-111111111111",
+      email: "owner@example.com",
+    });
     expect(await verifyPublicApiKey("pk_user_valid")).toEqual({
       supabaseUserId: "11111111-1111-4111-8111-111111111111",
       keyId: "key-1",
+      email: "owner@example.com",
     });
   });
 
   it("still resolves the account when the best-effort last_used_at write fails", async () => {
     selectRows.length = 0;
-    selectRows.push({ id: "key-2", supabaseUserId: "22222222-2222-4222-8222-222222222222" });
+    selectRows.push({
+      id: "key-2",
+      supabaseUserId: "22222222-2222-4222-8222-222222222222",
+      email: "owner-2@example.com",
+    });
     updateRejects = true;
     await expect(verifyPublicApiKey("pk_user_valid")).resolves.toEqual({
       supabaseUserId: "22222222-2222-4222-8222-222222222222",
       keyId: "key-2",
+      email: "owner-2@example.com",
     });
     updateRejects = false;
   });
