@@ -229,14 +229,15 @@ describe("<playaos-directory>", () => {
     const el = renderDirectoryWithKey("camp-1", configWithDirectory);
     const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']");
     expect(btn).not.toBeNull();
+    const list = el.shadowRoot?.querySelector("[data-testid='directory-list']");
+    expect(list).not.toBeNull();
     btn?.click();
     await vi.waitFor(() => {
-      expect(el.shadowRoot?.querySelectorAll("[data-testid='directory-card']").length).toBe(2);
+      expect(list?.querySelectorAll("[data-testid='directory-card']").length).toBe(2);
     });
-    const list = el.shadowRoot?.querySelector("[data-testid='directory-list']");
     expect(list?.textContent).toContain("Ada X.");
     expect(list?.textContent).toContain("Bo Y.");
-    const cards = el.shadowRoot?.querySelectorAll("[data-testid='directory-card']");
+    const cards = list?.querySelectorAll("[data-testid='directory-card']");
     // Ada (no photo) → initials placeholder, no <img>
     expect(cards?.[0].querySelector("img")).toBeNull();
     // Bo (photo) → <img> with the src
@@ -249,11 +250,12 @@ describe("<playaos-directory>", () => {
   it("shows 'No members to show.' when the list is empty", async () => {
     vi.mocked(getDirectory).mockResolvedValueOnce([]);
     const el = renderDirectoryWithKey("camp-1", configWithDirectory);
-    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.click();
+    const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']");
+    const list = el.shadowRoot?.querySelector("[data-testid='directory-list']");
+    expect(list).not.toBeNull();
+    btn?.click();
     await vi.waitFor(() => {
-      expect(el.shadowRoot?.querySelector("[data-testid='directory-list']")?.textContent).toContain(
-        "No members to show.",
-      );
+      expect(list?.textContent).toContain("No members to show.");
     });
     // sign-in button should be hidden
     expect(el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.hidden).toBe(true);
