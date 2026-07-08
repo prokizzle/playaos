@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+
+import { generateCompletionReport } from "./completion-report";
+import type { ExecuteState } from "./wizard-context";
+
+const ORG = "Test Camp";
+
+function makeExecute(overrides: Partial<ExecuteState> = {}): ExecuteState {
+  return {
+    status: "done",
+    tables: [
+      { targetTable: "profiles", sourceTable: "members", status: "done", read: 10, inserted: 9, skipped: 1 },
+      { targetTable: "applications", sourceTable: "applications", status: "done", read: 5, inserted: 5, skipped: 0 },
+    ],
+    ...overrides,
+  };
+}
+
+describe("generateCompletionReport", () => {
+  it("returns null when execute is null", () => {
+    expect(generateCompletionReport(null, ORG)).toBeNull();
+  });
+
+  it("returns null when execute is still running", () => {
+    expect(generateCompletionReport(makeExecute({ status: "running" }), ORG)).toBeNull();
+  });
+
+  it("returns null when execute has no tables", () => {
+    expect(generateCompletionReport(makeExecute({ tables: [] }), ORG)).toBeNull();
+  });
+
+  it("builds a report with per-table counts and totals", () => {
+    const report = generateCompletionReport(makeExecute(), ORG);
+    expect(report).not.toBeNull();
+    expect(report!.orgName).toBe(ORG);
+    expect(report!.generatedAt).toBeTruthy();
+    expect(report!.tables).toHaveLength(2);
+    expect(report!.totals).toEqual({ tables: 2, done: 2, error: 0, read: 15, inserted: 14, skipped: 1 });
+  });
+
+  it("counts errored tables separately in totals", () => {
+    const state = makeExecute({
+      tables: [
+        { targetTable: "profiles", sourceTable: "members", status: "done", read: 3, inserted: 3, skipped: 0 },
+        {
+          targetTable: "payments",
+          sourceTable: "payments",
+          status: "error",
+          read: 0,
+          inserted: 0,
+          skipped: 0,
+          error: "FK failure",
+        },
+      ],
+    });
+    const report = generateCompletionReport(state, ORG);
+    expect(report!.totals.done).toBe(1);
+    expect(report!.totals.error).toBe(1);
+    expect(report!.tables[1].error).toBe("FK failure");
+  });
+
+  it("includes error detail in table entries", () => {
+    const state = makeExecute({
+      tables: [
+        {
+          targetTable: "profiles",
+          sourceTable: "members",
+          status: "error",
+          read: 3,
+          inserted: 2,
+          skipped: 1,
+          error: "timeout",
+        },
+      ],
+    });
+    const report = generateCompletionReport(state, ORG);
+    expect(report!.tables[0].status).toBe("error");
+    expect(report!.tables[0].error).toBe("timeout");
+  });
+});
