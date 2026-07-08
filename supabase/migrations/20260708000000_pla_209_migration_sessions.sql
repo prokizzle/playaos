@@ -7,7 +7,7 @@ set statement_timeout = '30s';
 
 CREATE TABLE migration_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  org_id uuid NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   project_url text NOT NULL,
   encrypted_service_role_key text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
