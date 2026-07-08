@@ -2,7 +2,7 @@
 
 import { z } from "zod/v4";
 
-import { openMigrationSession, sealMigrationSession } from "@/lib/migration-session";
+import { createMigrationSession, openMigrationSession } from "@/lib/migration-session";
 import {
   extractSourceSchema,
   extractTableNames,
@@ -68,7 +68,7 @@ export async function connectMigrationSource(orgId: string, input: MigrationConn
 
   let sessionHandle: string;
   try {
-    sessionHandle = sealMigrationSession({ orgId, projectUrl: baseUrl, serviceRoleKey });
+    sessionHandle = await createMigrationSession(orgId, baseUrl, serviceRoleKey);
   } catch (err) {
     // Misconfiguration (e.g. MIGRATION_SESSION_SECRET unset) must become an actionable
     // result, not an uncaught rejection the client silently swallows. The seal error
@@ -154,7 +154,7 @@ export async function getSourceSchema(orgId: string, sessionHandle: string): Pro
   try {
     // openMigrationSession throws when MIGRATION_SESSION_SECRET is unset — keep it inside
     // the guard so misconfiguration fails closed (matching connectMigrationSource's seal).
-    const session = openMigrationSession(sessionHandle);
+    const session = await openMigrationSession(sessionHandle);
     if (!session || session.orgId !== orgId) {
       return { ok: false, error: "Your migration session has expired. Reconnect the source and try again." };
     }

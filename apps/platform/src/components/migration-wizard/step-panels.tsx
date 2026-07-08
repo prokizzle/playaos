@@ -10,6 +10,7 @@ import { ConnectPanel } from "./connect-panel";
 import { ExecutePanel } from "./execute-panel";
 import { InspectPanel } from "./inspect-panel";
 import { STEPS } from "./steps";
+import { VerifyPanel } from "./verify-panel";
 
 // Loaded only when the operator reaches the map-fields step, so the validator + its
 // `@playa-os/db/schema` dependency stay out of the migration page's initial (connect-step) bundle.
@@ -26,13 +27,14 @@ interface StepPanelProps {
   connectAction: ConnectMigrationSourceAction;
   schemaAction: GetSourceSchemaAction;
   executeUrl: string;
+  orgName: string;
 }
 
 /**
  * Renders the active step. "connect", "map-fields", "inspect", and "execute" are implemented; the
  * remaining steps still show the shell placeholder until their slices land.
  */
-export function StepPanel({ index, connectAction, schemaAction, executeUrl }: StepPanelProps) {
+export function StepPanel({ index, connectAction, schemaAction, executeUrl, orgName }: StepPanelProps) {
   const step = STEPS[index];
   if (!step) return null;
 
@@ -47,6 +49,9 @@ export function StepPanel({ index, connectAction, schemaAction, executeUrl }: St
   }
   if (step.id === "execute") {
     return <ExecutePanel executeUrl={executeUrl} />;
+  }
+  if (step.id === "verify") {
+    return <VerifyPanel orgName={orgName} />;
   }
 
   return (

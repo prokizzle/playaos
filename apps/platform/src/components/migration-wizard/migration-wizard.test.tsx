@@ -188,7 +188,19 @@ describe("canAdvanceStep", () => {
     expect(canAdvanceStep("execute", { ...base, execute: exec({ tables: [et("done"), et("error")] }) })).toBe(true);
   });
 
+  it("verify requires a finished execute run, same as the execute gate", () => {
+    const base = { connection: {}, validation: null };
+    expect(canAdvanceStep("verify", { ...base, execute: null })).toBe(false);
+    expect(canAdvanceStep("verify", { ...base, execute: exec({ status: "running", tables: [et("running")] }) })).toBe(
+      false,
+    );
+    expect(canAdvanceStep("verify", { ...base, execute: exec({ error: "boom" }) })).toBe(false);
+    expect(canAdvanceStep("verify", { ...base, execute: exec({ tables: [] }) })).toBe(false);
+    expect(canAdvanceStep("verify", { ...base, execute: exec({ tables: [et("done"), et("error")] }) })).toBe(true);
+  });
+
   it("other steps advance freely", () => {
     expect(canAdvanceStep("inspect", { connection: null, validation: null, execute: null })).toBe(true);
+    expect(canAdvanceStep("map-users", { connection: null, validation: null, execute: null })).toBe(true);
   });
 });
