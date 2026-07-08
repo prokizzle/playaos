@@ -7,11 +7,11 @@ vi.mock("@/lib/platform-auth", () => ({
 }));
 
 vi.mock("@/lib/migration-session", () => ({
-  sealMigrationSession: vi.fn().mockReturnValue("sealed-handle"),
+  createMigrationSession: vi.fn().mockResolvedValue("sealed-handle"),
   openMigrationSession: vi.fn(),
 }));
 
-import { openMigrationSession, sealMigrationSession } from "@/lib/migration-session";
+import { createMigrationSession, openMigrationSession } from "@/lib/migration-session";
 import { normalizeSourceUrl, parseContentRangeCount } from "@/lib/migration-source";
 import { requireOrgAccess } from "@/lib/platform-auth";
 
@@ -133,11 +133,7 @@ describe("connectMigrationSource", () => {
       "https://source.supabase.co/rest/v1/",
       expect.objectContaining({ method: "GET" }),
     );
-    expect(sealMigrationSession).toHaveBeenCalledWith({
-      orgId: "org-1",
-      projectUrl: "https://source.supabase.co",
-      serviceRoleKey: "service-role-key",
-    });
+    expect(createMigrationSession).toHaveBeenCalledWith("org-1", "https://source.supabase.co", "service-role-key");
   });
 
   it("works against a source whose schema differs from PlayaOS", async () => {
@@ -262,9 +258,7 @@ describe("connectMigrationSource", () => {
 
   it("returns an error result (does not reject) when sealing the session throws", async () => {
     vi.stubGlobal("fetch", routeFetch(["profiles"], { profiles: 5 }));
-    vi.mocked(sealMigrationSession).mockImplementationOnce(() => {
-      throw new Error("MIGRATION_SESSION_SECRET is required");
-    });
+    vi.mocked(createMigrationSession).mockRejectedValueOnce(new Error("MIGRATION_SESSION_SECRET is required"));
     const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain("migration session");
@@ -294,7 +288,7 @@ describe("getSourceSchema", () => {
   const SESSION = { orgId: "org-1", projectUrl: "https://source.supabase.co", serviceRoleKey: "k" };
   beforeEach(() => {
     vi.mocked(requireOrgAccess).mockResolvedValue({ id: "org-1", name: "Camp", slug: "camp" });
-    vi.mocked(openMigrationSession).mockReturnValue(SESSION);
+    vi.mocked(openMigrationSession).mockResolvedValue(SESSION);
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -324,7 +318,7 @@ describe("getSourceSchema", () => {
   });
 
   it("fails when the session handle can't be opened", async () => {
-    vi.mocked(openMigrationSession).mockReturnValue(null);
+    vi.mocked(openMigrationSession).mockResolvedValue(null);
     vi.stubGlobal("fetch", vi.fn());
     const result = await getSourceSchema("org-1", "bad-handle");
     expect(result.ok).toBe(false);
@@ -333,9 +327,7 @@ describe("getSourceSchema", () => {
   });
 
   it("fails closed (does not reject) when opening the session throws", async () => {
-    vi.mocked(openMigrationSession).mockImplementation(() => {
-      throw new Error("MIGRATION_SESSION_SECRET is required");
-    });
+    vi.mocked(openMigrationSession).mockRejectedValueOnce(new Error("MIGRATION_SESSION_SECRET is required"));
     vi.stubGlobal("fetch", vi.fn());
     const result = await getSourceSchema("org-1", "handle");
     expect(result.ok).toBe(false);
@@ -344,7 +336,7 @@ describe("getSourceSchema", () => {
   });
 
   it("fails when the handle is bound to a different org", async () => {
-    vi.mocked(openMigrationSession).mockReturnValue({ ...SESSION, orgId: "org-2" });
+    vi.mocked(openMigrationSession).mockResolvedValue({ ...SESSION, orgId: "org-2" });
     vi.stubGlobal("fetch", vi.fn());
     const result = await getSourceSchema("org-1", "handle");
     expect(result.ok).toBe(false);

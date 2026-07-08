@@ -12,7 +12,7 @@ vi.mock("@/lib/platform-auth", () => ({
 }));
 
 vi.mock("@/lib/migration-session", () => ({
-  openMigrationSession: vi.fn().mockReturnValue({
+  openMigrationSession: vi.fn().mockResolvedValue({
     orgId: "org-1",
     projectUrl: "https://abcd.supabase.co",
     serviceRoleKey: "svc",
@@ -79,7 +79,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getPlatformUser).mockResolvedValue({ id: "user-1", email: "a@b.co", firstName: "A", lastName: "B" });
   vi.mocked(requireOrgAccess).mockResolvedValue({ id: "org-1", name: "Camp", slug: "camp" });
-  vi.mocked(openMigrationSession).mockReturnValue({
+  vi.mocked(openMigrationSession).mockResolvedValue({
     orgId: "org-1",
     projectUrl: "https://abcd.supabase.co",
     serviceRoleKey: "svc",
@@ -110,7 +110,7 @@ describe("POST /api/orgs/[orgId]/migration/execute", () => {
   });
 
   it("401s when the session handle doesn't match the org", async () => {
-    vi.mocked(openMigrationSession).mockReturnValue({
+    vi.mocked(openMigrationSession).mockResolvedValue({
       orgId: "other-org",
       projectUrl: "https://abcd.supabase.co",
       serviceRoleKey: "svc",

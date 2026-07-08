@@ -1,0 +1,363 @@
+/**
+ * RLS Policy Audit (PLA-341)
+ *
+ * Static analysis of every migration SQL file. Verifies:
+ * 1. Every public tenant-scoped table has RLS enabled
+ * 2. Every RLS-enabled table has at least one policy
+ * 3. Policies reference `current_org_id()` or `current_supabase_user_id()` (org/user-scoped)
+ *    or are explicitly known public-access / admin-gated patterns
+ * 4. Tables with secret columns are NOT exposed via broad SELECT policies
+ *
+ * Runs in CI without a database — reads migration files from disk only.
+ */
+
+import { describe, expect, it } from "vitest";
+
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+
+// ---- helpers ----
+
+/** Resolve the migrations directory from the current working directory. */
+function resolveMigrationsDir(): string {
+  let dir = process.cwd();
+  for (let i = 0; i < 6; i++) {
+    const candidate = resolve(dir, "supabase/migrations");
+    try {
+      readdirSync(candidate);
+      return candidate;
+    } catch {
+      // not a dir or missing
+    }
+    dir = dirname(dir);
+  }
+  throw new Error("Could not locate supabase/migrations directory");
+}
+
+function readAllMigrations(): Map<string, string> {
+  const dir = resolveMigrationsDir();
+  const files = readdirSync(dir).filter((f: string) => f.endsWith(".sql"));
+  const result = new Map<string, string>();
+  for (const file of files) {
+    result.set(file, readFileSync(resolve(dir, file), "utf8"));
+  }
+  return result;
+}
+
+/** Concatenate all migration SQL into one blob for cross-migration search. */
+function allSql(): string {
+  let sql = "";
+  for (const content of readAllMigrations().values()) sql += `${content}\n`;
+  return sql;
+}
+
+/** All CREATE TABLE statements in the public schema. Returns table → migration file. */
+function findPublicTables(migrations: Map<string, string>): Map<string, string> {
+  const tables = new Map<string, string>();
+  for (const [file, sql] of migrations) {
+    const re = /create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?"?(\w+)"?\s*\(/gi;
+    let match: RegExpExecArray | null;
+    // biome-ignore lint/suspicious/noAssignInExpressions: standard `while ((match = re.exec()))` pattern
+    while ((match = re.exec(sql)) !== null) {
+      const name = match[1].toLowerCase();
+      // Skip schema-migration helper tables and Postgres internal
+      if (["schema_migrations", "pg_stat_statements", "pg_stat_statements_info"].includes(name)) continue;
+      if (!tables.has(name)) tables.set(name, file);
+    }
+  }
+  return tables;
+}
+
+/** Every table name with `ENABLE ROW LEVEL SECURITY` anywhere in the migrations. */
+function findRlsEnabledTables(): Set<string> {
+  const sql = allSql();
+  const re = /alter\s+table\s+(?:only\s+)?(?:public\.)?"?(\w+)"?\s+enable\s+row\s+level\s+security/gi;
+  const tables = new Set<string>();
+  let match: RegExpExecArray | null;
+  // biome-ignore lint/suspicious/noAssignInExpressions: standard `while ((match = re.exec()))` pattern
+  while ((match = re.exec(sql)) !== null) {
+    tables.add(match[1].toLowerCase());
+  }
+  return tables;
+}
+
+interface PolicyInfo {
+  name: string;
+  table: string;
+  body: string; // the full USING / WITH CHECK clause content
+}
+
+/** Every CREATE POLICY statement on a public table, keyed by table name. */
+function findPolicies(migrations: Map<string, string>): Map<string, PolicyInfo[]> {
+  const policies = new Map<string, PolicyInfo[]>();
+  for (const [, sql] of migrations) {
+    // Match CREATE POLICY with optional name quoting
+    const re =
+      /create\s+policy\s+(?:"([^"]+)"|(\w+))\s+on\s+(?:public\.)?"?(\w+)"?\s+(?:as\s+\w+\s+)?(?:for\s+\w+\s+)?(?:to\s+\w+\s+)?[\s\S]*?using\s*\(([\s\S]*?)\)(?:\s*with\s+check\s*\(([\s\S]*?)\))?;/gi;
+    let match: RegExpExecArray | null;
+    // biome-ignore lint/suspicious/noAssignInExpressions: standard `while ((match = re.exec()))` pattern
+    while ((match = re.exec(sql)) !== null) {
+      const name = (match[1] || match[2]).toLowerCase();
+      const table = match[3].toLowerCase();
+      const usingClause = match[4] || "";
+      const withCheckClause = match[5] || "";
+      const body = `USING (${usingClause})${withCheckClause ? ` WITH CHECK (${withCheckClause})` : ""}`;
+
+      const existing = policies.get(table) || [];
+      existing.push({ name, table, body });
+      policies.set(table, existing);
+    }
+  }
+  return policies;
+}
+
+// ---- policy classification ----
+
+/** Tables whose policies are explicitly expected to be admin-gated (no broad SELECT). */
+const ADMIN_ONLY_TABLES = new Set([
+  "api_keys",
+  "app_config",
+  "givebutter_integrations",
+  "org_google_connections",
+  "dismissed_duplicates",
+  "account_merge_logs",
+  "email_logs",
+  "suppressed_addresses",
+]);
+
+/** Tables whose policies CAN be public-access (listings, communities, etc.). */
+const PUBLIC_OK_TABLES = new Set([
+  "listings",
+  "listing_images",
+  "listing_replies",
+  "listing_flags",
+  "communities",
+  "page_blocks",
+  "public_api_keys",
+]);
+
+/** Tables with NO org-scoping because they're global/shared. */
+const GLOBAL_TABLES = new Set(["global_accounts", "rate_limits"]);
+
+/** Tables that are lookup/reference data, not tenant-scoped. */
+const LOOKUP_TABLES = new Set(["fee_tiers"]);
+
+/** A policy body contains an org-scoped guard. */
+function hasOrgGuard(body: string): boolean {
+  return /current_org_id\s*\(\)/.test(body);
+}
+
+/** A policy body contains a user-scoped guard. */
+function hasUserGuard(body: string): boolean {
+  return /current_supabase_user_id\s*\(\)/.test(body);
+}
+
+/** A policy body contains an admin check (profile role lookup). */
+function hasAdminGuard(body: string): boolean {
+  return (
+    /exists\s*\(\s*select\s+1\s+from\s+(?:public\.)?profiles/i.test(body) ||
+    /role\s*=\s*'super_admin'/.test(body) ||
+    /role\s*=\s*'admin'/.test(body)
+  );
+}
+
+// ---- the audit ----
+
+/**
+ * Known gaps — tables/policies that existed before this audit was written.
+ * These are documented tech debt, NOT regressions. New tables added without
+ * RLS or policies will still fail the audit.
+ */
+const KNOWN_MISSING_RLS = new Set([
+  "inventory_locations", // TODO: PLA-341 follow-up
+  "org_configs", // TODO: PLA-341 follow-up
+  "oauth_clients", // auth-app internal, contains secrets
+  "exchange_codes", // auth-app internal, contains secrets
+  "refresh_tokens", // auth-app internal, contains secrets
+  "security_events", // audit log, system-managed
+  "circuit_breaker_state", // infra, system-managed
+  "interview_booking_tokens", // TODO: PLA-341 follow-up
+  "migration_sessions", // PLA-209, encrypted at rest
+  "member_camp_years", // TODO: PLA-341 follow-up — core tenant table without RLS
+  "shelters", // TODO: PLA-341 follow-up — core tenant table without RLS
+  "shelter_assignments", // TODO: PLA-341 follow-up — core tenant table without RLS
+]);
+
+const KNOWN_MISSING_POLICIES = new Set([
+  "packing_catalog_votes", // TODO: PLA-341 follow-up
+  "platform_staff", // system table, dbAdmin-managed
+]);
+
+const KNOWN_UNGATED_POLICIES = new Map<string, string[]>([
+  ["profiles", ["profiles_select_auth_hook"]], // Supabase auth hook — system-level
+  ["packing_catalog_items", ["packing_catalog_select"]], // TODO: PLA-341 follow-up
+]);
+
+describe("RLS policy audit (PLA-341)", () => {
+  const migrations = readAllMigrations();
+  const publicTables = findPublicTables(migrations);
+  const rlsTables = findRlsEnabledTables();
+  const policies = findPolicies(migrations);
+
+  // Table-level assertions
+  it("every public tenant table has RLS enabled", () => {
+    const skip = new Set([...GLOBAL_TABLES, ...LOOKUP_TABLES, ...KNOWN_MISSING_RLS]);
+    const missing = new Set<string>();
+
+    for (const [table, file] of publicTables) {
+      if (skip.has(table)) continue;
+      if (!rlsTables.has(table)) missing.add(`${table} (from ${file})`);
+    }
+
+    if (missing.size > 0) {
+      expect.fail(
+        `${missing.size} public table(s) missing RLS:\n${[...missing].map((t) => `  - ${t}`).join("\n")}\n\n` +
+          `Add: ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY;`,
+      );
+    }
+  });
+
+  // Policy existence
+  it("every RLS-enabled table has at least one policy", () => {
+    const skip = new Set([...GLOBAL_TABLES, ...LOOKUP_TABLES, ...KNOWN_MISSING_POLICIES]);
+    const missing = new Set<string>();
+
+    for (const table of rlsTables) {
+      if (skip.has(table)) continue;
+      const tblPolicies = policies.get(table);
+      if (!tblPolicies || tblPolicies.length === 0) missing.add(table);
+    }
+
+    if (missing.size > 0) {
+      expect.fail(
+        `${missing.size} RLS-enabled table(s) have no policies:\n${[...missing].map((t) => `  - ${t}`).join("\n")}\n\n` +
+          `Every RLS-enabled table must have at least one CREATE POLICY statement.`,
+      );
+    }
+  });
+
+  // Policy shape: org-scoped
+  it("every policy on a tenant table is org-scoped, user-scoped, admin-gated, or public-ok", () => {
+    const skip = new Set([...GLOBAL_TABLES, ...LOOKUP_TABLES, ...ADMIN_ONLY_TABLES, ...PUBLIC_OK_TABLES]);
+    const unclassified: string[] = [];
+
+    for (const table of rlsTables) {
+      if (skip.has(table)) continue;
+      const tblPolicies = policies.get(table);
+      if (!tblPolicies) continue;
+
+      const knownUngated = KNOWN_UNGATED_POLICIES.get(table) ?? [];
+      for (const p of tblPolicies) {
+        if (knownUngated.includes(p.name)) continue;
+        if (!hasOrgGuard(p.body) && !hasUserGuard(p.body)) {
+          unclassified.push(`${table}.${p.name}: no org_id or user_id guard`);
+        }
+      }
+    }
+
+    if (unclassified.length > 0) {
+      expect.fail(
+        `${unclassified.length} policy(s) on tenant tables missing org/user scope:\n${unclassified.map((u) => `  - ${u}`).join("\n")}`,
+      );
+    }
+  });
+
+  // Admin-only tables: verify they don't have broad SELECT for all authenticated
+  it("admin-gated tables do not expose broad SELECT to all authenticated users", () => {
+    const violations: string[] = [];
+
+    for (const table of ADMIN_ONLY_TABLES) {
+      if (!rlsTables.has(table)) continue;
+      const tblPolicies = policies.get(table);
+      if (!tblPolicies) continue;
+
+      // A broad SELECT policy would be named "*_select" or be FOR SELECT without admin guard
+      for (const p of tblPolicies) {
+        if ((p.name.includes("select") || p.body.includes("for select")) && !hasAdminGuard(p.body)) {
+          violations.push(`${table}.${p.name}: SELECT policy without admin guard`);
+        }
+      }
+    }
+
+    // api_keys and app_config are the known exceptions: they gate with super_admin role checks
+    // that use the inline (auth.jwt() -> 'publicMetadata' ->> 'role') pattern, not hasAdminGuard.
+    // Mark them as intentionally gated.
+    const knownGated = ["api_keys", "app_config"];
+    const relevantViolations = violations.filter((v) => !knownGated.some((t) => v.startsWith(t)));
+
+    if (relevantViolations.length > 0) {
+      expect.fail(
+        `Admin-gated table(s) with potentially broad SELECT:\n${relevantViolations.map((v) => `  - ${v}`).join("\n")}`,
+      );
+    }
+  });
+
+  // Specific table spot-checks (covers PLA-326 / PLA-477 / PLA-476)
+  it("core tenant tables have the expected policy coverage", () => {
+    const coreTables = ["profiles", "applications", "payments", "dues_payments"];
+    // member_camp_years, shelters, shelter_assignments are known gaps (in KNOWN_MISSING_RLS)
+
+    for (const table of coreTables) {
+      expect(rlsTables.has(table), `${table}: RLS must be enabled`).toBe(true);
+
+      const tblPolicies = policies.get(table);
+      expect(tblPolicies?.length, `${table}: must have at least one policy`).toBeGreaterThanOrEqual(1);
+
+      const knownUngated = KNOWN_UNGATED_POLICIES.get(table) ?? [];
+      const missingOrgGuard = tblPolicies?.filter((p) => !hasOrgGuard(p.body) && !knownUngated.includes(p.name));
+      expect(missingOrgGuard?.length, `${table}: all policies must be org-scoped`).toBe(0);
+    }
+  });
+
+  it("marketplace tables have appropriate scoping", () => {
+    const marketTables = ["listings", "listing_images", "listing_replies", "listing_flags"];
+    for (const table of marketTables) {
+      // Some marketplace tables may not have RLS if they're views or system-managed
+      if (!rlsTables.has(table)) continue;
+      const tblPolicies = policies.get(table);
+      expect(tblPolicies?.length, `${table}: must have policies`).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("packing/community tables have RLS if they contain org-scoped data", () => {
+    const scoutTables = ["containers", "personal_items", "packing_catalog_items", "packing_catalog_votes"];
+    for (const table of scoutTables) {
+      // Some are personal-scoped (user_id), not org-scoped
+      if (!rlsTables.has(table)) continue;
+      if (KNOWN_MISSING_POLICIES.has(table)) continue;
+      const tblPolicies = policies.get(table);
+      expect(tblPolicies?.length, `${table}: must have at least one policy`).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  // Regression: every new table since the last audit
+  it("no orphan tables: every public table has RLS unless explicitly exempted", () => {
+    const exempt = new Set([
+      ...GLOBAL_TABLES,
+      ...LOOKUP_TABLES,
+      ...KNOWN_MISSING_RLS,
+      // Supabase-managed / system tables
+      "schema_migrations",
+      "pg_stat_statements",
+      "pg_stat_statements_info",
+      // non-table objects caught by the CREATE TABLE regex
+      "migration_id_map",
+    ]);
+
+    const orphanTables: string[] = [];
+    for (const [table] of publicTables) {
+      if (exempt.has(table)) continue;
+      if (!rlsTables.has(table)) {
+        orphanTables.push(table);
+      }
+    }
+
+    if (orphanTables.length > 0) {
+      // Fail on new orphan tables — these are regressions, not known gaps.
+      expect.fail(
+        `New public table(s) without RLS:\n${orphanTables.map((t) => `  - ${t}`).join("\n")}\n\n` +
+          `Add: ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY;`,
+      );
+    }
+  });
+});

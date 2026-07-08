@@ -33,7 +33,7 @@ interface GateState {
 export function canAdvanceStep(stepId: string | undefined, state: GateState): boolean {
   if (stepId === "connect") return state.connection !== null;
   if (stepId === "map-fields") return state.validation !== null && state.validation.errors.length === 0;
-  if (stepId === "execute") {
+  if (stepId === "execute" || stepId === "verify") {
     const e = state.execute;
     if (e?.status !== "done" || e.error) return false;
     // A run that processed zero tables (empty plan / empty `only`) is not a migration — don't advance.
@@ -60,6 +60,7 @@ function WizardBody({ orgName, connectAction, schemaAction, executeUrl }: Migrat
         connectAction={connectAction}
         schemaAction={schemaAction}
         executeUrl={executeUrl}
+        orgName={orgName}
       />
 
       <div className="mt-6 flex justify-between">

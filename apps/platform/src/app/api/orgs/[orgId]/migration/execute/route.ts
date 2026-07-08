@@ -52,7 +52,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ orgId:
   const parsed = bodySchema.safeParse(rawBody);
   if (!parsed.success) return jsonError(400, "The migration request was malformed.");
 
-  const session = openMigrationSession(parsed.data.sessionHandle);
+  const session = await openMigrationSession(parsed.data.sessionHandle);
   if (!session || session.orgId !== orgId) {
     return jsonError(401, "Your migration session has expired. Reconnect the source and try again.");
   }
