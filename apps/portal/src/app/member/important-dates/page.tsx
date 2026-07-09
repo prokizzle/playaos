@@ -1,9 +1,12 @@
+import { headers } from "next/headers";
+
 import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { getOrCreateCalendarFeedToken } from "@playa-os/portal-data/calendar/feed-token";
 import { Card } from "@playaos/ui-kit";
 import { and, asc, eq, isNull, or } from "drizzle-orm";
-import { Calendar } from "lucide-react";
+import { Calendar, CalendarPlus, Download } from "lucide-react";
 
 interface ImportantDate {
   id: string;
@@ -77,6 +80,13 @@ export default async function MemberImportantDatesPage() {
   const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
+  const feedToken = await getOrCreateCalendarFeedToken(orgId);
+  const headerStore = await headers();
+  const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host") ?? "";
+  const feedPath = `/api/calendar/${feedToken}.ics`;
+  const httpsUrl = `https://${host}${feedPath}`;
+  const webcalUrl = `webcal://${host}${feedPath}`;
+
   const dates = await dbAdmin
     .select({
       id: importantDates.id,
@@ -104,9 +114,23 @@ export default async function MemberImportantDatesPage() {
 
   return (
     <div className="container space-y-6 py-6">
-      <div>
-        <h1 className="font-bold text-2xl">Important Dates</h1>
-        <p className="mt-1 text-base-content/60">Key dates and deadlines for {year}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-bold text-2xl">Important Dates</h1>
+          <p className="mt-1 text-base-content/60">Key dates and deadlines for {year}</p>
+        </div>
+        {host && (
+          <div className="flex flex-wrap gap-2">
+            <a className="btn btn-primary btn-sm" href={webcalUrl}>
+              <CalendarPlus aria-hidden="true" className="h-4 w-4" />
+              Subscribe
+            </a>
+            <a className="btn btn-ghost btn-sm" href={httpsUrl} download>
+              <Download aria-hidden="true" className="h-4 w-4" />
+              Download .ics
+            </a>
+          </div>
+        )}
       </div>
 
       {dates.length === 0 ? (
