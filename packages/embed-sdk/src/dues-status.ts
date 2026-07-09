@@ -20,7 +20,9 @@ export class EmbedDuesError extends Error {
  *  ensureFreshToken if the session is missing/expiring. */
 export async function getMyDuesStatus(campKey: string): Promise<MyDuesStatus> {
   const token = await ensureFreshToken(campKey);
-  const res = await fetch(`${EMBED_API_BASE}/dues/me`, {
+  // camp_key as a query param (in addition to the X-Camp-Key header) so the CORS preflight
+  // can resolve the key's origin allowlist — custom headers are absent on the OPTIONS preflight.
+  const res = await fetch(`${EMBED_API_BASE}/dues/me?camp_key=${encodeURIComponent(campKey)}`, {
     headers: { Authorization: `Bearer ${token}`, "X-Camp-Key": campKey },
   });
   if (!res.ok) throw new EmbedDuesError(res.status);
