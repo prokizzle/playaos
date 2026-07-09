@@ -5,7 +5,9 @@ import type { OrgConfig } from "../config";
 
 vi.mock("../dues-status", () => ({ getMyDuesStatus: vi.fn() }));
 vi.mock("../directory", () => ({ getDirectory: vi.fn() }));
+vi.mock("../applications", () => ({ submitApplication: vi.fn() }));
 
+import { submitApplication } from "../applications";
 import { getDirectory } from "../directory";
 import { getMyDuesStatus } from "../dues-status";
 
@@ -257,8 +259,9 @@ describe("<playaos-directory>", () => {
     await vi.waitFor(() => {
       expect(list?.textContent).toContain("No members to show.");
     });
-    // sign-in button should be hidden
-    expect(el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.hidden).toBe(true);
+    // sign-in button should be hidden — assert on the captured ref to avoid a
+    // shadow-DOM re-query race after waitFor.
+    expect(btn?.hidden).toBe(true);
   });
 
   it("re-enables the button and shows an error message on failure", async () => {
@@ -276,5 +279,143 @@ describe("<playaos-directory>", () => {
       expect(list?.textContent).toContain("Couldn't");
     });
     expect(btn?.disabled).toBe(false);
+  });
+});
+
+describe("<playaos-apply>", () => {
+  const configApplyOff = baseConfig({ features: { dues: true, directory: true, apply: false } });
+
+  function renderApplyWithKey(campKey: string, config: OrgConfig): HTMLElement {
+    const el = document.createElement("playaos-apply") as HTMLElement & { render: (c: OrgConfig) => void };
+    el.setAttribute("camp-key", campKey);
+    el.render(config);
+    return el;
+  }
+
+  function fillCoreFields(el: HTMLElement): void {
+    (el.shadowRoot?.querySelector("[data-testid='apply-first-name']") as HTMLInputElement).value = "Ada";
+    (el.shadowRoot?.querySelector("[data-testid='apply-last-name']") as HTMLInputElement).value = "Lovelace";
+    (el.shadowRoot?.querySelector("[data-testid='apply-email']") as HTMLInputElement).value = "ada@example.com";
+  }
+
+  afterEach(() => {
+    vi.mocked(submitApplication).mockReset();
+  });
+
+  it("is registered as a custom element", () => {
+    expect(customElements.get("playaos-apply")).toBeDefined();
+  });
+
+  it("shows a disabled message and no form when apply is off", () => {
+    const el = renderApplyWithKey("camp-1", configApplyOff);
+    expect(el.shadowRoot?.textContent).toContain("Feature is disabled");
+    expect(el.shadowRoot?.querySelector("[data-testid='apply-form']")).toBeNull();
+  });
+
+  it("renders the form and submit button when apply is on", () => {
+    const el = renderApplyWithKey("camp-1", baseConfig());
+    expect(el.shadowRoot?.querySelector("[data-testid='apply-form']")).not.toBeNull();
+    expect(el.shadowRoot?.querySelector("[data-testid='apply-submit']")).not.toBeNull();
+    expect(el.shadowRoot?.querySelector("[data-testid='apply-first-name']")).not.toBeNull();
+  });
+
+  it("validates required fields before calling the API", async () => {
+    const el = renderApplyWithKey("camp-1", baseConfig());
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']")?.click();
+    await vi.waitFor(() => {
+      expect(el.shadowRoot?.querySelector("[data-testid='apply-result']")?.textContent).toContain("Please fill in");
+    });
+    expect(submitApplication).not.toHaveBeenCalled();
+  });
+
+  it("submits the core fields and shows a confirmation on success", async () => {
+    vi.mocked(submitApplication).mockResolvedValueOnce({ applicationId: "app-1", status: "pending" });
+    const el = renderApplyWithKey("camp-1", baseConfig());
+    fillCoreFields(el);
+    // Capture refs before the click to avoid a shadow-DOM re-query race after waitFor.
+    const form = el.shadowRoot?.querySelector<HTMLFormElement>("[data-testid='apply-form']");
+    const result = el.shadowRoot?.querySelector("[data-testid='apply-result']");
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']")?.click();
+    await vi.waitFor(() => {
+      expect(result?.textContent).toContain("submitted");
+    });
+    expect(submitApplication).toHaveBeenCalledWith("camp-1", {
+      first_name: "Ada",
+      last_name: "Lovelace",
+      email: "ada@example.com",
+    });
+    expect(form?.hidden).toBe(true);
+  });
+
+  it("shows a duplicate message and re-enables the button on 409", async () => {
+    vi.mocked(submitApplication).mockRejectedValueOnce(Object.assign(new Error("dup"), { status: 409 }));
+    const el = renderApplyWithKey("camp-1", baseConfig());
+    fillCoreFields(el);
+    const result = el.shadowRoot?.querySelector("[data-testid='apply-result']");
+    const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']");
+    btn?.click();
+    await vi.waitFor(() => {
+      expect(result?.textContent).toContain("already applied");
+    });
+    expect(btn?.disabled).toBe(false);
+  });
+
+  it("shows a validation message and re-enables the button on 400", async () => {
+    vi.mocked(submitApplication).mockRejectedValueOnce(Object.assign(new Error("bad"), { status: 400 }));
+    const el = renderApplyWithKey("camp-1", baseConfig());
+    fillCoreFields(el);
+    const result = el.shadowRoot?.querySelector("[data-testid='apply-result']");
+    const btn = el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']");
+    btn?.click();
+    await vi.waitFor(() => {
+      expect(result?.textContent).toContain("check your details");
+    });
+    expect(btn?.disabled).toBe(false);
+  });
+
+  it("shows a configuration error (not a user error) when camp-key is missing", async () => {
+    const el = document.createElement("playaos-apply") as HTMLElement & { render: (c: OrgConfig) => void };
+    el.render(baseConfig()); // no camp-key attribute set
+    (el.shadowRoot?.querySelector("[data-testid='apply-first-name']") as HTMLInputElement).value = "Ada";
+    (el.shadowRoot?.querySelector("[data-testid='apply-last-name']") as HTMLInputElement).value = "Lovelace";
+    (el.shadowRoot?.querySelector("[data-testid='apply-email']") as HTMLInputElement).value = "ada@example.com";
+    const result = el.shadowRoot?.querySelector("[data-testid='apply-result']");
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']")?.click();
+    await vi.waitFor(() => {
+      expect(result?.textContent).toContain("configured correctly");
+    });
+    expect(submitApplication).not.toHaveBeenCalled();
+  });
+
+  it("submits on native form submit (Enter key)", async () => {
+    vi.mocked(submitApplication).mockResolvedValueOnce({ applicationId: "app-3", status: "pending" });
+    const el = renderApplyWithKey("camp-1", baseConfig());
+    fillCoreFields(el);
+    const form = el.shadowRoot?.querySelector<HTMLFormElement>("[data-testid='apply-form']");
+    form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => {
+      expect(submitApplication).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("includes optional fields and referral-code when provided", async () => {
+    vi.mocked(submitApplication).mockResolvedValueOnce({ applicationId: "app-2", status: "pending" });
+    const el = document.createElement("playaos-apply") as HTMLElement & { render: (c: OrgConfig) => void };
+    el.setAttribute("camp-key", "camp-1");
+    el.setAttribute("referral-code", "FRIEND10");
+    el.render(baseConfig());
+    fillCoreFields(el);
+    (el.shadowRoot?.querySelector("[data-testid='apply-phone']") as HTMLInputElement).value = "5551234567";
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']")?.click();
+    await vi.waitFor(() => {
+      expect(submitApplication).toHaveBeenCalledTimes(1);
+    });
+    expect(submitApplication).toHaveBeenCalledWith("camp-1", {
+      first_name: "Ada",
+      last_name: "Lovelace",
+      email: "ada@example.com",
+      phone: "5551234567",
+      referral_code: "FRIEND10",
+    });
   });
 });
