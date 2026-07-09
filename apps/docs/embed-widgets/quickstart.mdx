@@ -8,7 +8,7 @@ The **`@playaos/embed-sdk`** is a framework-agnostic set of [Web Components](htt
 > **Note** — If your site is a React app, use [`@playaos/sdk`](/sdks/sdk) instead (Provider + hooks + drop-in components). The embed SDK is the zero-framework counterpart for plain HTML, static sites, and CMS pages.
 
 <Warning>
-  The embed SDK is pre-release. The `@playaos/embed-sdk` package is not yet published to npm, so the CDN URLs below will not resolve until it ships. The widgets also currently only work when served from a `playaos.app` origin — the apex or a `*.playaos.app` subdomain (see [Reference → CORS](/embed-widgets/reference#cors-and-embedding-origins)) — third-party domains such as Squarespace or WordPress are not permitted yet. Check with the PlayaOS team before building against these docs in production.
+  The widgets currently only work when served from a `playaos.app` origin (the apex or a `*.playaos.app` subdomain), plus `localhost` and PlayaOS preview deploys for development — see [Reference → CORS](/embed-widgets/reference#cors-and-embedding-origins) for the exact allowlist. Third-party domains such as Squarespace or WordPress are not permitted yet.
 </Warning>
 
 ## Install
@@ -27,6 +27,8 @@ The **`@playaos/embed-sdk`** is a framework-agnostic set of [Web Components](htt
     ```html
     <script src="https://cdn.jsdelivr.net/npm/@playaos/embed-sdk/dist/sdk.global.js"></script>
     ```
+
+    For production, pin a specific version (e.g. `@playaos/embed-sdk@0.1.1`) instead of tracking the latest build — see [Versioning](/embed-widgets/reference#versioning).
 
     Using a bundler instead of a script tag? Install the package and import it for its side effects:
 
