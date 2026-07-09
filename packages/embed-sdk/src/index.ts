@@ -1,3 +1,4 @@
+import { type ApplicationInput, submitApplication } from "./applications";
 import type { DuesWidget, OrgConfig } from "./config";
 import { getDirectory } from "./directory";
 import { getMyDuesStatus } from "./dues-status";
@@ -26,12 +27,6 @@ function _widgetContainer(widget: string, fontFamily: string | null): HTMLDivEle
   el.setAttribute("data-widget", widget);
   el.style.fontFamily = fontFamily ?? "system-ui, sans-serif";
   return el;
-}
-
-function _orgNameP(label: string, name: string): HTMLParagraphElement {
-  const p = document.createElement("p");
-  p.textContent = `${label} ${name}`;
-  return p;
 }
 
 function _disabledP(): HTMLParagraphElement {
@@ -288,11 +283,133 @@ class PlayaosDirectoryElement extends PlayaosElement {
   }
 }
 
+// A single field in the apply form: bound to a snake_case ApplicationInput key.
+const APPLY_FIELDS: ReadonlyArray<{
+  name: keyof ApplicationInput;
+  label: string;
+  type?: string;
+  required?: boolean;
+  textarea?: boolean;
+}> = [
+  { name: "first_name", label: "First name", type: "text", required: true },
+  { name: "last_name", label: "Last name", type: "text", required: true },
+  { name: "email", label: "Email", type: "email", required: true },
+  { name: "phone", label: "Phone", type: "tel" },
+  { name: "hometown", label: "Where are you from?", type: "text" },
+  { name: "about_yourself", label: "Why do you want to join?", textarea: true },
+];
+
 class PlayaosApplyElement extends PlayaosElement {
   render(config: OrgConfig): void {
     const root = _widgetContainer("apply", config.theme.fontFamily);
-    root.appendChild(_orgNameP("Apply widget for", config.org.name));
-    if (!config.features.apply) root.appendChild(_disabledP());
+
+    if (!config.features.apply) {
+      root.appendChild(_disabledP());
+      this.shadow.appendChild(root);
+      return;
+    }
+
+    // Anonymous submission — the camp key alone authorizes it (no member sign-in).
+    const campKey = this.getAttribute("camp-key") ?? "";
+    const form = document.createElement("form");
+    form.setAttribute("data-testid", "apply-form");
+    // Native constraint validation is disabled so our JS validation runs consistently
+    // for both click and Enter submits, with friendly in-widget error messages.
+    form.noValidate = true;
+
+    const inputs = new Map<keyof ApplicationInput, HTMLInputElement | HTMLTextAreaElement>();
+    for (const field of APPLY_FIELDS) {
+      const label = document.createElement("label");
+      label.textContent = field.required ? `${field.label} *` : field.label;
+      const input = field.textarea ? document.createElement("textarea") : document.createElement("input");
+      if (input instanceof HTMLInputElement) input.type = field.type ?? "text";
+      input.name = field.name;
+      input.setAttribute("data-testid", `apply-${field.name.replace(/_/g, "-")}`);
+      if (field.required) input.required = true;
+      label.appendChild(input);
+      form.appendChild(label);
+      inputs.set(field.name, input);
+    }
+
+    const submitBtn = document.createElement("button");
+    submitBtn.type = "submit";
+    submitBtn.setAttribute("data-testid", "apply-submit");
+    submitBtn.textContent = "Submit application";
+    form.appendChild(submitBtn);
+
+    const result = document.createElement("div");
+    result.setAttribute("data-testid", "apply-result");
+    result.setAttribute("role", "status");
+    result.setAttribute("aria-live", "polite");
+
+    const readField = (name: keyof ApplicationInput) => (inputs.get(name)?.value ?? "").trim();
+
+    const handleSubmit = async () => {
+      if (submitBtn.disabled) return;
+      const firstName = readField("first_name");
+      const lastName = readField("last_name");
+      const emailInput = inputs.get("email");
+      const email = (emailInput?.value ?? "").trim();
+      // type="email" gives us format validation via checkValidity(); combine with a
+      // non-empty check since an empty non-submitted value can still read as valid.
+      if (!campKey) {
+        // Missing camp-key is a widget misconfiguration, not a user input error.
+        result.textContent = "This form isn't configured correctly (missing camp key).";
+        return;
+      }
+      if (!firstName || !lastName || !email || !emailInput?.checkValidity()) {
+        result.textContent = "Please fill in your name and a valid email.";
+        return;
+      }
+
+      const payload: ApplicationInput = { first_name: firstName, last_name: lastName, email };
+      const phone = readField("phone");
+      const hometown = readField("hometown");
+      const about = readField("about_yourself");
+      if (phone) payload.phone = phone;
+      if (hometown) payload.hometown = hometown;
+      if (about) payload.about_yourself = about;
+      // Read referral-code fresh at submit time so a late attribute change isn't stale.
+      const referralCode = this.getAttribute("referral-code");
+      if (referralCode) payload.referral_code = referralCode;
+
+      submitBtn.disabled = true;
+      const prev = submitBtn.textContent;
+      submitBtn.textContent = "Submitting…";
+      try {
+        await submitApplication(campKey, payload);
+        form.hidden = true;
+        result.textContent = "Thanks! Your application has been submitted.";
+        // Form is now hidden — move focus to the status so it's reliably announced.
+        result.tabIndex = -1;
+        result.focus();
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        if (status === 409) {
+          result.textContent = "You've already applied with this email.";
+        } else if (status === 400) {
+          result.textContent = "Please check your details and try again.";
+        } else {
+          result.textContent = "Couldn't submit your application — please try again.";
+        }
+        submitBtn.disabled = false;
+        submitBtn.textContent = prev;
+      }
+    };
+
+    // Submit on click and on Enter (native form submit); both prevent default
+    // navigation. The disabled guard makes any double-invocation a no-op.
+    submitBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      void handleSubmit();
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void handleSubmit();
+    });
+
+    root.appendChild(form);
+    root.appendChild(result);
     this.shadow.appendChild(root);
   }
 }
