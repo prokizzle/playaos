@@ -2632,6 +2632,11 @@ export const emailRetries = pgTable(
     lastSmtpCode: integer("last_smtp_code"),
     lastSmtpMessage: text("last_smtp_message"),
     failureClass: emailFailureClass("failure_class"),
+    // Re-sendable content captured at enqueue time (PLA-801) — the retry executor
+    // re-sends this stored HTML. Nullable for legacy rows.
+    subject: text(),
+    html: text(),
+    emailType: text("email_type"),
     orgId: uuid("org_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),

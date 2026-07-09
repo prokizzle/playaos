@@ -1,0 +1,40 @@
+# 51. Email retry re-send: store rendered HTML on `email_retries`
+
+Date: 2026-07-09
+
+## Status
+
+Accepted
+
+## Context
+
+The email-retry subsystem (`packages/portal-data/src/email/`) was scaffolded but entirely inert:
+
+- **Nothing enqueued** rows into `email_retries` — there were zero INSERT sites, so the table was always empty and the hourly cron (`processDueRetries`) had nothing to process.
+- The executor **never re-sent** — it only advanced `retry_count` / `next_retry_at` / `status`.
+- `email_logs` stores only metadata (`email_type` category, `subject`, status/tracking timestamps) — **no rendered content, no template id + params, no recipient address**. A failed email therefore **cannot be reconstructed** to re-send from persisted data; the rendered HTML existed only transiently in the in-flight queue payload and was discarded.
+- Classification / suppression / circuit-breaker helpers existed but were never called from any path.
+- There are two independent send paths — portal `client.ts` (Resend, React-element body, Postgres provider resolution) and the SES worker `services/workers` (html string, DynamoDB resolution) — and `services/workers` is **not importable** from `portal-data`.
+
+To make retries actually re-send, the content to re-transmit must be persisted at send time.
+
+## Decision
+
+**Store the rendered HTML (plus subject + email type) on the `email_retries` row, and re-send it from the cron via the org's provider.**
+
+1. **Schema:** add nullable `subject`, `html`, `email_type` columns to `email_retries` (migration `20260709000000_pla_801_email_retry_payload.sql`). HTML is only stored for failed sends, so the extra width is bounded.
+2. **Enqueue on failure** (`retry-enqueue.ts`, called from both `client.ts` send paths): on a send/queue failure, `classifyFailure` the error. **Permanent** failures (5xx / complaint / suppression) → `suppressAddress`, no retry row. **Transient** → render the React element to HTML and INSERT a `pending` retry row carrying the content, `retry_count = 0`, `next_retry_at = getNextRetryAt(0)`. Attachment sends are skipped (stored HTML can't carry attachments).
+3. **Re-send** (`retry-executor.ts`): for each due row, re-send the stored `html` through `getEmailProvider(orgId).sendEmail({ ..., html })`. To carry pre-rendered HTML, `SendEmailParams` gains an `html?` alternative to `react?` (both providers send `html` when present). Success → `status = "delivered"` (terminal); a re-failure advances `retry_count` and reschedules, → `"dead"` at the backoff cap. Rows without stored content (legacy) are retired to `"dead"`.
+
+## Consequences
+
+- Retries now actually re-send, synchronously observing success/failure so the backoff schedule works.
+- `email_retries` rows for failed sends carry the full HTML — acceptable since retries are the exception, not the norm.
+- **Scope (Slice 1):** covers the `portal-data` send paths (Resend/SMTP + queue-enqueue failure). Failures that happen inside the SES worker consumer, and SES bounce/complaint events (`process-ses-events`), are **not yet** wired into the retry registry or the circuit breaker — that is the Slice 2 follow-up.
+- Permanent-failure detection at enqueue relies on an SMTP code, which the provider throw path rarely carries; most direct-send failures classify as transient and retry. Precise permanent detection comes from the SES bounce events (Slice 2).
+
+## Alternatives considered
+
+- **Reconstruct from `email_logs`** — impossible: it stores neither content nor template+params, and `email_type` is a category, not a renderable template id.
+- **Separate `email_retry_payloads` table** — keeps `email_retries` lean but adds a table + join for no benefit at this volume; the content column on the retry row is simpler.
+- **Re-enqueue to the message queue** — the queue consumer doesn't report per-send success back synchronously, so the executor couldn't advance the backoff on a re-failure. Direct provider send keeps the loop observable.

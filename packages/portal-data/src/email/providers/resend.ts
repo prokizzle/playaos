@@ -17,7 +17,7 @@ export class ResendProvider implements EmailProvider {
         from: params.from,
         to: params.to,
         subject: params.subject,
-        react: params.react,
+        ...(params.react ? { react: params.react } : { html: params.html }),
         ...(params.replyTo && { reply_to: params.replyTo }),
         ...(params.attachments && { attachments: params.attachments }),
       }),

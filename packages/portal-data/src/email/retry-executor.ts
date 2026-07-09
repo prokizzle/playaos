@@ -1,10 +1,19 @@
 import { dbAdmin } from "@playa-os/db/client";
+import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import { emailRetries } from "@playa-os/db/schema";
+import { getDefaultEmailFrom, getDefaultEmailFromName } from "@playa-os/portal-data/contracts/emails";
 import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
 
+import { getEmailProvider } from "./providers/resolve";
 import { getNextRetryAt, MAX_RETRIES } from "./retry-config";
 
 const BATCH_SIZE = 50;
+
+function fromAddress(): string {
+  const name = process.env.EMAIL_FROM_NAME || getDefaultEmailFromName();
+  const email = process.env.EMAIL_FROM || getDefaultEmailFrom();
+  return `${name} <${email}>`;
+}
 
 /**
  * Process a batch of pending retries that are due.
@@ -53,25 +62,66 @@ export async function processDueRetries(orgId?: string): Promise<number> {
 
     for (const row of dueRows) {
       try {
-        // Advance retry count and compute next backoff
-        const nextCount = (row.retryCount ?? 0) + 1;
-        const nextAt = getNextRetryAt(nextCount);
+        // Legacy rows (pre-PLA-801) carry no stored content — nothing to re-send.
+        if (!row.html) {
+          await dbAdmin
+            .update(emailRetries)
+            .set({ status: "dead", updatedAt: new Date().toISOString() })
+            .where(eq(emailRetries.id, row.id));
+          continue;
+        }
 
-        await dbAdmin
-          .update(emailRetries)
-          .set({
-            status: nextAt ? "pending" : "dead",
-            retryCount: nextCount,
-            nextRetryAt: nextAt,
-            updatedAt: new Date().toISOString(),
-          })
-          .where(eq(emailRetries.id, row.id));
+        // Re-send the stored content via the org's provider (same resolution as the
+        // original send). Delivered → terminal; a re-failure advances the backoff.
+        let delivered = false;
+        let terminal = false;
+        let lastMessage: string | null = null;
+        try {
+          const provider = await getEmailProvider(row.orgId);
+          await provider.sendEmail({
+            from: fromAddress(),
+            to: row.recipientAddress,
+            subject: row.subject ?? "",
+            html: row.html,
+          });
+          delivered = true;
+        } catch (sendErr) {
+          // A plan-limit failure means the org can't send at all — retrying is futile.
+          if (sendErr instanceof PlanLimitError) terminal = true;
+          lastMessage = sendErr instanceof Error ? sendErr.message : String(sendErr);
+          // biome-ignore lint/suspicious/noConsole: structured error log
+          console.error("[email-retry-executor] retry send failed", sendErr);
+        }
+
+        if (delivered) {
+          await dbAdmin
+            .update(emailRetries)
+            .set({ status: "delivered", updatedAt: new Date().toISOString() })
+            .where(eq(emailRetries.id, row.id));
+        } else if (terminal) {
+          await dbAdmin
+            .update(emailRetries)
+            .set({ status: "dead", updatedAt: new Date().toISOString() })
+            .where(eq(emailRetries.id, row.id));
+        } else {
+          const nextCount = (row.retryCount ?? 0) + 1;
+          const nextAt = getNextRetryAt(nextCount);
+          await dbAdmin
+            .update(emailRetries)
+            .set({
+              status: nextAt ? "pending" : "dead",
+              lastSmtpMessage: lastMessage,
+              retryCount: nextCount,
+              nextRetryAt: nextAt,
+              updatedAt: new Date().toISOString(),
+            })
+            .where(eq(emailRetries.id, row.id));
+        }
 
         attempted++;
       } catch (err) {
-        // Individual DB error shouldn't block the batch. Log and skip —
-        // don't mark soft_bounced (the row state wasn't updated, so
-        // the next cron run will re-attempt it naturally).
+        // A DB error on one row shouldn't block the batch — the row stays pending and
+        // the next cron run re-attempts it.
         // biome-ignore lint/suspicious/noConsole: structured error log
         console.error("[email-retry-executor]", err);
       }

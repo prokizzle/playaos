@@ -25,7 +25,8 @@ export class SmtpProvider implements EmailProvider {
 
   async sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
     const { renderToStaticMarkup } = await import("react-dom/server");
-    const html = renderToStaticMarkup(params.react);
+    const html = params.react ? renderToStaticMarkup(params.react) : params.html;
+    if (!html) throw new Error("sendEmail requires either `react` or `html`");
     const result = await this.transport.sendMail({
       from: params.from,
       to: params.to,

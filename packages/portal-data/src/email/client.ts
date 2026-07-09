@@ -1,4 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
+import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import { emailLogs } from "@playa-os/db/schema";
 import type { EmailType } from "@playa-os/portal-data/contracts/emails";
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "@playa-os/portal-data/contracts/emails";
@@ -8,6 +9,7 @@ import { enqueue, isQueueEnabled } from "@playa-os/queue";
 import { render } from "@react-email/components";
 
 import { getEmailProvider } from "./providers/resolve";
+import { enqueueEmailRetry } from "./retry-enqueue";
 import { getTemplateOverride } from "./template-overrides";
 
 function getFromEmail() {
@@ -78,6 +80,18 @@ export async function sendEmail({
       return { success: true, id: `queued:${msgId}` };
     } catch (error) {
       logError(error, { action: "sendEmail.enqueue", extra: { emailType, to } });
+      // PLA-801: the email didn't get queued — record a retry with the content.
+      await enqueueEmailRetry({
+        orgId,
+        to,
+        subject,
+        emailType,
+        react,
+        // Best-effort SMTP code (nodemailer surfaces `responseCode`) so permanent
+        // failures classify correctly; absent for most Resend errors.
+        smtpCode: (error as { responseCode?: number }).responseCode ?? null,
+        smtpMessage: error instanceof Error ? error.message : null,
+      }).catch((e) => logError(e, { action: "sendEmail.enqueueRetry", extra: { emailType, to } }));
       return { success: false, error: error instanceof Error ? error.message : "Queue error" };
     }
   }
@@ -134,6 +148,22 @@ export async function sendEmail({
     return { success: true, id: result?.id };
   } catch (error) {
     logError(error, { action: "sendEmail", extra: { emailType, to, subject, memberId, fromEmail: getFromEmail() } });
+    // PLA-801: record the failure for retry. Skip attachment sends (stored HTML can't
+    // carry attachments) and plan-limit failures (a free-plan org can't send at all, so
+    // retrying is futile). The enqueue error is caught+logged so it can't mask the send error.
+    if (!attachments?.length && !(error instanceof PlanLimitError)) {
+      await enqueueEmailRetry({
+        orgId,
+        to,
+        subject,
+        emailType,
+        react,
+        // Best-effort SMTP code (nodemailer surfaces `responseCode`) so permanent
+        // failures classify correctly; absent for most Resend errors.
+        smtpCode: (error as { responseCode?: number }).responseCode ?? null,
+        smtpMessage: error instanceof Error ? error.message : null,
+      }).catch((e) => logError(e, { action: "sendEmail.enqueueRetry", extra: { emailType, to } }));
+    }
     return {
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",
