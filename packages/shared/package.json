@@ -21,6 +21,10 @@
     "./storage": {
       "types": "./src/storage.ts",
       "default": "./dist/storage.js"
+    },
+    "./embed": {
+      "types": "./src/embed.ts",
+      "default": "./dist/embed.js"
     }
   },
   "scripts": {

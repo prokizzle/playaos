@@ -9,6 +9,8 @@ const mockGetOrgConfig = vi.hoisted(() => vi.fn());
 const mockGetProfileIdBySupabaseUser = vi.hoisted(() => vi.fn());
 const mockRevalidatePath = vi.hoisted(() => vi.fn());
 const mockFindManyOauthClients = vi.hoisted(() => vi.fn());
+const mockFindManyCampKeys = vi.hoisted(() => vi.fn());
+const mockDbUpdate = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/platform-auth", () => ({
   getPlatformUser: mockGetPlatformUser,
@@ -20,7 +22,13 @@ vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
     ...actual,
-    dbAdmin: { query: { oauthClients: { findMany: (...args: unknown[]) => mockFindManyOauthClients(...args) } } },
+    dbAdmin: {
+      query: {
+        oauthClients: { findMany: (...args: unknown[]) => mockFindManyOauthClients(...args) },
+        campKeys: { findMany: (...args: unknown[]) => mockFindManyCampKeys(...args) },
+      },
+      update: (...args: unknown[]) => mockDbUpdate(...args),
+    },
     createApiKey: (...args: unknown[]) => mockCreateApiKey(...args),
     revokeApiKey: (...args: unknown[]) => mockRevokeApiKey(...args),
     listApiKeys: (...args: unknown[]) => mockListApiKeys(...args),
@@ -31,7 +39,13 @@ vi.mock("@playa-os/db", async () => {
 
 vi.mock("next/cache", () => ({ revalidatePath: mockRevalidatePath }));
 
-import { createApiKeyAction, loadDeveloperPageData, loadSdkConfig, revokeApiKeyAction } from "./actions";
+import {
+  createApiKeyAction,
+  loadDeveloperPageData,
+  loadSdkConfig,
+  revokeApiKeyAction,
+  updateAllowedEmbedOriginsAction,
+} from "./actions";
 
 const ORG_ID = "00000000-0000-4000-8000-000000000010";
 const USER = { id: "00000000-0000-4000-8000-000000000020", email: "owner@example.com" };
@@ -208,6 +222,7 @@ describe("loadDeveloperPageData", () => {
     mockGetPlatformUser.mockResolvedValue(USER);
     mockRequireOrgAccess.mockResolvedValue({ id: ORG_ID, name: "Camp", slug: "camp" });
     mockListApiKeys.mockResolvedValue([]);
+    mockFindManyCampKeys.mockResolvedValue([]);
     mockGetOrgConfig.mockResolvedValue({ id: ORG_ID, slug: "test-camp", customDomain: null });
     delete process.env.NEXT_PUBLIC_BASE_DOMAIN;
   });
@@ -258,6 +273,137 @@ describe("loadDeveloperPageData", () => {
     expect(data?.keys).toEqual([
       { id: "k1", name: "Test", scopes: ["members:read"], lastUsedAt: null, expiresAt: null, createdAt },
     ]);
+  });
+
+  it("maps embed camp keys with a masked key and its allowlist", async () => {
+    mockFindManyCampKeys.mockResolvedValueOnce([
+      {
+        id: "ck1",
+        name: "Default",
+        key: "pk_live_0123456789abcdef",
+        allowedEmbedOrigins: ["https://mycamp.org"],
+        createdAt: "2026-04-01T12:00:00.000Z",
+      },
+    ]);
+    const data = await loadDeveloperPageData(ORG_ID);
+    expect(data?.embedKeys).toEqual([
+      {
+        id: "ck1",
+        name: "Default",
+        keyMasked: "pk_live_…cdef",
+        allowedEmbedOrigins: ["https://mycamp.org"],
+        createdAt: "2026-04-01T12:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("defaults a null allowlist to an empty array", async () => {
+    mockFindManyCampKeys.mockResolvedValueOnce([
+      { id: "ck1", name: "Default", key: "pk_live_0123456789abcdef", allowedEmbedOrigins: null, createdAt: null },
+    ]);
+    const data = await loadDeveloperPageData(ORG_ID);
+    expect(data?.embedKeys[0]?.allowedEmbedOrigins).toEqual([]);
+  });
+});
+
+describe("updateAllowedEmbedOriginsAction", () => {
+  const CAMP_KEY_ID = "00000000-0000-4000-8000-000000000040";
+  let captured: { allowedEmbedOrigins: string[] | null } | null;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetPlatformUser.mockResolvedValue(USER);
+    mockRequireOrgAccess.mockResolvedValue({ id: ORG_ID, name: "Camp", slug: "camp" });
+    captured = null;
+    // dbAdmin.update(campKeys).set(values).where(...).returning(...) → [{ id }]
+    mockDbUpdate.mockReturnValue({
+      set: (values: { allowedEmbedOrigins: string[] | null }) => {
+        captured = values;
+        return { where: () => ({ returning: () => Promise.resolve([{ id: CAMP_KEY_ID }]) }) };
+      },
+    });
+  });
+
+  it("normalizes, de-duplicates, and persists valid origins", async () => {
+    const result = await updateAllowedEmbedOriginsAction({
+      orgId: ORG_ID,
+      campKeyId: CAMP_KEY_ID,
+      origins: ["https://mycamp.org/", "https://mycamp.org", "*.Mycamp.org", "https://book.mycamp.org/*"],
+    });
+    expect(result.success).toBe(true);
+    expect(result.origins).toEqual(["https://mycamp.org", "*.mycamp.org", "https://book.mycamp.org/*"]);
+    expect(captured?.allowedEmbedOrigins).toEqual(["https://mycamp.org", "*.mycamp.org", "https://book.mycamp.org/*"]);
+  });
+
+  it("canonicalizes a scheme-prefixed wildcard and a mixed-case host", async () => {
+    const result = await updateAllowedEmbedOriginsAction({
+      orgId: ORG_ID,
+      campKeyId: CAMP_KEY_ID,
+      origins: ["https://*.other.org", "https://UPPER.example.com"],
+    });
+    expect(result.success).toBe(true);
+    expect(result.origins).toEqual(["*.other.org", "https://upper.example.com"]);
+  });
+
+  it("rejects a non-http(s) scheme", async () => {
+    const result = await updateAllowedEmbedOriginsAction({
+      orgId: ORG_ID,
+      campKeyId: CAMP_KEY_ID,
+      origins: ["ftp://mycamp.org"],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Invalid origin");
+  });
+
+  it("stores NULL when the list is empty", async () => {
+    const result = await updateAllowedEmbedOriginsAction({ orgId: ORG_ID, campKeyId: CAMP_KEY_ID, origins: ["  "] });
+    expect(result.success).toBe(true);
+    expect(captured?.allowedEmbedOrigins).toBeNull();
+  });
+
+  it("rejects an invalid origin without writing", async () => {
+    const result = await updateAllowedEmbedOriginsAction({
+      orgId: ORG_ID,
+      campKeyId: CAMP_KEY_ID,
+      origins: ["https://ok.org", "notaurl"],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Invalid origin");
+    expect(mockDbUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejects an origin carrying a path", async () => {
+    const result = await updateAllowedEmbedOriginsAction({
+      orgId: ORG_ID,
+      campKeyId: CAMP_KEY_ID,
+      origins: ["https://mycamp.org/apply"],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Invalid origin");
+  });
+
+  it("returns not_authorized when the key is not in the org (no row updated)", async () => {
+    mockDbUpdate.mockReturnValueOnce({
+      set: () => ({ where: () => ({ returning: () => Promise.resolve([]) }) }),
+    });
+    const result = await updateAllowedEmbedOriginsAction({
+      orgId: ORG_ID,
+      campKeyId: CAMP_KEY_ID,
+      origins: ["https://mycamp.org"],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("not_authorized");
+  });
+
+  it("blocks a caller without org access", async () => {
+    mockGetPlatformUser.mockResolvedValueOnce(null);
+    const result = await updateAllowedEmbedOriginsAction({
+      orgId: ORG_ID,
+      campKeyId: CAMP_KEY_ID,
+      origins: ["https://mycamp.org"],
+    });
+    expect(result.success).toBe(false);
+    expect(mockDbUpdate).not.toHaveBeenCalled();
   });
 });
 
