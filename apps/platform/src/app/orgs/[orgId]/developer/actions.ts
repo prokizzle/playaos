@@ -18,6 +18,7 @@ import { revalidatePath } from "next/cache";
 import {
   API_KEY_SCOPES,
   type ApiKeyScope,
+  campKeys,
   createApiKey,
   dbAdmin,
   getOrgConfig,
@@ -26,7 +27,7 @@ import {
   oauthClients,
   revokeApiKey,
 } from "@playa-os/db";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { provisionOAuthClient } from "@/lib/auth-admin-client";
@@ -73,8 +74,25 @@ export interface ApiKeyRow {
   createdAt: string | null;
 }
 
+/** An embed camp key (pk_live_*) and its per-key allowed-embed-origins (PLA-934). */
+export interface EmbedKeyRow {
+  id: string;
+  name: string;
+  /** Masked for display — the full key is public but there is no reason to surface it here. */
+  keyMasked: string;
+  allowedEmbedOrigins: string[];
+  createdAt: string | null;
+}
+
+export interface UpdateEmbedOriginsResult {
+  success: boolean;
+  origins?: string[];
+  error?: string;
+}
+
 export interface DeveloperPageData {
   keys: ApiKeyRow[];
+  embedKeys: EmbedKeyRow[];
   mcpUrl: string;
   availableScopes: readonly string[];
 }
@@ -135,7 +153,8 @@ function errorMessage(err: unknown): string {
     err instanceof Error &&
     (err.message === "not_authenticated" ||
       err.message === "not_authorized" ||
-      err.message === "Expiration must be in the future")
+      err.message === "Expiration must be in the future" ||
+      err.message.startsWith("Invalid origin"))
   ) {
     return err.message;
   }
@@ -198,7 +217,15 @@ export async function loadDeveloperPageData(orgId: string): Promise<DeveloperPag
     return null;
   }
 
-  const [keys, org] = await Promise.all([listApiKeys(orgId), getOrgConfig(orgId)]);
+  const [keys, org, embedKeyRows] = await Promise.all([
+    listApiKeys(orgId),
+    getOrgConfig(orgId),
+    dbAdmin.query.campKeys.findMany({
+      where: and(eq(campKeys.orgId, orgId), isNull(campKeys.revokedAt)),
+      columns: { id: true, name: true, key: true, allowedEmbedOrigins: true, createdAt: true },
+      orderBy: (k, { asc }) => [asc(k.createdAt)],
+    }),
+  ]);
 
   const mcpUrl = hostUrl(orgHost(org));
 
@@ -211,9 +238,114 @@ export async function loadDeveloperPageData(orgId: string): Promise<DeveloperPag
       expiresAt: k.expiresAt ?? null,
       createdAt: k.createdAt ?? null,
     })),
+    embedKeys: embedKeyRows.map((k) => ({
+      id: k.id,
+      name: k.name,
+      keyMasked: maskCampKey(k.key),
+      allowedEmbedOrigins: k.allowedEmbedOrigins ?? [],
+      createdAt: k.createdAt ?? null,
+    })),
     mcpUrl,
     availableScopes: API_KEY_SCOPES,
   };
+}
+
+/** Mask a public camp key for display: `pk_live_…abcd`. */
+function maskCampKey(key: string): string {
+  return key.length > 12 ? `${key.slice(0, 8)}…${key.slice(-4)}` : key;
+}
+
+/**
+ * Validate + normalize a single embed-origin allowlist entry to the exact forms the shared
+ * matcher (`@playa-os/shared/embed`) accepts. Returns the normalized entry, or `null` if invalid.
+ * - exact origin: `https://example.com` (path/query/hash rejected)
+ * - subdomain wildcard: `*.example.com`
+ * - path wildcard: `https://example.com/*` → normalized to `{origin}/*`
+ */
+function normalizeEmbedOrigin(entry: string): string | null {
+  const t = entry.trim();
+  if (!t) return null;
+
+  // Subdomain wildcard: accept `*.example.com` and a scheme-prefixed `https://*.example.com`,
+  // canonicalizing both to the scheme-less `*.host` form the shared matcher expects. (The URL
+  // parser tolerates `*` in a host, so a scheme-prefixed wildcard would otherwise slip through the
+  // exact branch as dead config that never matches.)
+  const wildcardHost = t.startsWith("*.") ? t.slice(2) : /^https?:\/\/\*\.(.+)$/i.exec(t)?.[1];
+  if (wildcardHost !== undefined) {
+    const host = wildcardHost.replace(/\/.*$/, "").toLowerCase();
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? `*.${host}` : null;
+  }
+
+  // Path wildcard: https://example.com/* → normalized to `{origin}/*`.
+  if (t.endsWith("/*")) {
+    try {
+      const origin = new URL(t.slice(0, -1)).origin;
+      return isHttpOrigin(origin) ? `${origin}/*` : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Exact origin: bare scheme+host, no path/query/hash. Case-insensitive (the URL parser lowercases
+  // the host, so an uppercase-but-valid origin normalizes rather than erroring).
+  try {
+    const u = new URL(t);
+    if (u.pathname !== "/" || u.search || u.hash) return null;
+    return isHttpOrigin(u.origin) ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An http(s) origin with a real host and no leftover wildcard (browser origins are always http[s]). */
+function isHttpOrigin(origin: string): boolean {
+  return (origin.startsWith("https://") || origin.startsWith("http://")) && !origin.includes("*");
+}
+
+const updateOriginsSchema = z.object({
+  orgId: z.string().uuid(),
+  campKeyId: z.string().uuid("Invalid key id"),
+  // A valid origin is short (host ≤ 253 chars + scheme + optional `/*`); bound each entry so an
+  // accidental large paste fails fast rather than bloating the row / error payload.
+  origins: z.array(z.string().max(300, "Origin is too long")).max(50, "Too many origins (max 50)"),
+});
+
+/**
+ * Set a camp key's `allowed_embed_origins` (PLA-934). Owner/super_admin-of-org only. Entries are
+ * validated + normalized + de-duplicated; an empty result stores `NULL` (no third-party origin
+ * permitted). The embed API's CORS cache is a different process (services/api) so changes propagate
+ * within its cache TTL (≤5 min) rather than instantly.
+ */
+export async function updateAllowedEmbedOriginsAction(input: {
+  orgId: string;
+  campKeyId: string;
+  origins: string[];
+}): Promise<UpdateEmbedOriginsResult> {
+  try {
+    const parsed = updateOriginsSchema.parse(input);
+    await authorize(parsed.orgId);
+
+    const normalized: string[] = [];
+    for (const raw of parsed.origins) {
+      if (!raw.trim()) continue;
+      const n = normalizeEmbedOrigin(raw);
+      if (!n) throw new Error(`Invalid origin: ${raw.trim()}`);
+      if (!normalized.includes(n)) normalized.push(n);
+    }
+
+    const result = await dbAdmin
+      .update(campKeys)
+      .set({ allowedEmbedOrigins: normalized.length > 0 ? normalized : null })
+      .where(and(eq(campKeys.id, parsed.campKeyId), eq(campKeys.orgId, parsed.orgId)))
+      .returning({ id: campKeys.id });
+
+    if (result.length === 0) throw new Error("not_authorized"); // key not in this org
+
+    revalidatePath(`/orgs/${parsed.orgId}/developer`);
+    return { success: true, origins: normalized };
+  } catch (err) {
+    return { success: false, error: errorMessage(err) };
+  }
 }
 
 /**

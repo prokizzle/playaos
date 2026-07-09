@@ -16,7 +16,7 @@ describe("getMyDuesStatus", () => {
     const res = await getMyDuesStatus("camp-1");
     expect(ensureFreshToken).toHaveBeenCalledWith("camp-1");
     const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toBe("https://api.playaos.app/api/embed/v1/dues/me");
+    expect(String(url)).toBe("https://api.playaos.app/api/embed/v1/dues/me?camp_key=camp-1");
     expect((init as RequestInit).headers).toMatchObject({
       Authorization: "Bearer tok-123",
       "X-Camp-Key": "camp-1",

@@ -53,7 +53,11 @@ app.use(
     allowHeaders: ["Content-Type", "Authorization", "x-org-host", "x-camp-key"],
     exposeHeaders: ["X-Request-Id", "X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"],
     credentials: true,
-    maxAge: 86400,
+    // Short preflight cache (5 min) bounds how long a browser reuses a positive embed CORS
+    // decision after a camp admin edits/removes an allowed origin (PLA-934). Server-side
+    // authz stays authoritative, so a stale positive never leaks data — this only limits
+    // CORS-decision lag. Negligible extra preflight traffic for first-party callers.
+    maxAge: 300,
   }),
 );
 

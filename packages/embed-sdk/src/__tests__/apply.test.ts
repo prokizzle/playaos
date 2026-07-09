@@ -16,7 +16,7 @@ describe("submitApplication", () => {
     const res = await submitApplication("camp-1", input);
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toBe("https://api.playaos.app/api/embed/v1/applications");
+    expect(String(url)).toBe("https://api.playaos.app/api/embed/v1/applications?camp_key=camp-1");
     expect((init as RequestInit).method).toBe("POST");
     expect((init as RequestInit).headers).toMatchObject({
       "Content-Type": "application/json",

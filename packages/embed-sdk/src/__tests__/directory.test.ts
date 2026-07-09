@@ -18,7 +18,7 @@ describe("getDirectory", () => {
     const res = await getDirectory("camp-1");
     expect(ensureFreshToken).toHaveBeenCalledWith("camp-1");
     const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toBe("https://api.playaos.app/api/embed/v1/directory");
+    expect(String(url)).toBe("https://api.playaos.app/api/embed/v1/directory?camp_key=camp-1");
     expect((init as RequestInit).headers).toMatchObject({ Authorization: "Bearer tok-1", "X-Camp-Key": "camp-1" });
     expect(res).toEqual(rows);
   });

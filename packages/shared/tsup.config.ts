@@ -4,9 +4,9 @@ import { defineConfig } from "tsup";
 // ESM bundle so Node ESM resolution works in services/api without requiring
 // consumers to also transpile @playa-os/shared.
 export default defineConfig({
-  entry: ["src/index.ts", "src/shifts.ts", "src/playa.ts", "src/storage.ts"],
+  entry: ["src/index.ts", "src/shifts.ts", "src/playa.ts", "src/storage.ts", "src/embed.ts"],
   format: ["esm"],
-  dts: { resolve: true, entry: ["src/index.ts", "src/shifts.ts", "src/playa.ts", "src/storage.ts"] },
+  dts: { resolve: true, entry: ["src/index.ts", "src/shifts.ts", "src/playa.ts", "src/storage.ts", "src/embed.ts"] },
   tsconfig: "tsconfig.build.json",
   clean: true,
   sourcemap: true,

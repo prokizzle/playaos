@@ -34,7 +34,9 @@ export class EmbedApplyError extends Error {
  * duplicate, 400 validation) so callers can branch on it.
  */
 export async function submitApplication(campKey: string, input: ApplicationInput): Promise<ApplicationResult> {
-  const res = await fetch(`${EMBED_API_BASE}/applications`, {
+  // camp_key as a query param (in addition to the X-Camp-Key header) so the CORS preflight
+  // can resolve the key's origin allowlist — custom headers are absent on the OPTIONS preflight.
+  const res = await fetch(`${EMBED_API_BASE}/applications?camp_key=${encodeURIComponent(campKey)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Camp-Key": campKey },
     body: JSON.stringify(input),

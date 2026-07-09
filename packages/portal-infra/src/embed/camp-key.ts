@@ -26,6 +26,8 @@ const CAMP_KEY_CACHE_MAX_ENTRIES = 10_000;
 
 interface CampKeyCacheEntry {
   orgId: string | null;
+  /** The key's embed-origin allowlist (PLA-934). `null` when the key is missing/revoked. */
+  allowedEmbedOrigins: string[] | null;
   expiresAt: number;
 }
 
@@ -46,16 +48,17 @@ export function clearCampKeyCache(): void {
 }
 
 /**
- * Validate an embed camp key and resolve the associated org ID.
+ * Resolve a camp key row (orgId + embed-origin allowlist) with caching.
  * Returns `null` when the key is missing, malformed, revoked, or not found.
  *
  * Keys must start with `pk_live_` or `pk_test_`. This prefix check lets us
  * reject obviously-wrong values (e.g. a bearer JWT accidentally sent in
  * X-Camp-Key) before hitting the database.
  *
+ * One DB round-trip populates both `resolveCampKey` and `getAllowedEmbedOrigins`.
  * Resolutions are cached (valid: 5 min, invalid: 30 s) to reduce DB load.
  */
-export async function resolveCampKey(rawKey: string | null | undefined): Promise<string | null> {
+async function resolveCampKeyEntry(rawKey: string | null | undefined): Promise<CampKeyCacheEntry | null> {
   if (!rawKey || (!rawKey.startsWith("pk_live_") && !rawKey.startsWith("pk_test_"))) {
     return null;
   }
@@ -65,20 +68,42 @@ export async function resolveCampKey(rawKey: string | null | undefined): Promise
 
   const cached = campKeyCache.get(rawKey);
   if (cached && cached.expiresAt > now) {
-    return cached.orgId;
+    return cached;
   }
 
   const row = await dbAdmin.query.campKeys.findFirst({
-    columns: { orgId: true },
+    columns: { orgId: true, allowedEmbedOrigins: true },
     where: and(eq(campKeys.key, rawKey), isNull(campKeys.revokedAt)),
   });
 
   const orgId = row?.orgId ?? null;
+  const entry: CampKeyCacheEntry = {
+    orgId,
+    allowedEmbedOrigins: orgId ? (row?.allowedEmbedOrigins ?? null) : null,
+    expiresAt: now + (orgId ? CAMP_KEY_CACHE_TTL_MS : CAMP_KEY_CACHE_NULL_TTL_MS),
+  };
   if (campKeyCache.size < CAMP_KEY_CACHE_MAX_ENTRIES || campKeyCache.has(rawKey)) {
-    campKeyCache.set(rawKey, {
-      orgId,
-      expiresAt: now + (orgId ? CAMP_KEY_CACHE_TTL_MS : CAMP_KEY_CACHE_NULL_TTL_MS),
-    });
+    campKeyCache.set(rawKey, entry);
   }
-  return orgId;
+  return entry;
+}
+
+/**
+ * Validate an embed camp key and resolve the associated org ID.
+ * Returns `null` when the key is missing, malformed, revoked, or not found.
+ */
+export async function resolveCampKey(rawKey: string | null | undefined): Promise<string | null> {
+  const entry = await resolveCampKeyEntry(rawKey);
+  return entry?.orgId ?? null;
+}
+
+/**
+ * Resolve a camp key's embed-origin allowlist (`camp_keys.allowed_embed_origins`) for the
+ * CORS layer (PLA-934). Returns `null` when the key is missing/malformed/revoked OR has no
+ * allowlist configured — callers treat `null` and `[]` as "no third-party origin permitted".
+ * Shares the same cache + DB round-trip as {@link resolveCampKey}.
+ */
+export async function getAllowedEmbedOrigins(rawKey: string | null | undefined): Promise<string[] | null> {
+  const entry = await resolveCampKeyEntry(rawKey);
+  return entry?.allowedEmbedOrigins ?? null;
 }

@@ -4,8 +4,14 @@ import { Button, PageHeader } from "@playaos/ui-kit";
 
 import { requirePlatformUser } from "@/lib/platform-auth";
 
-import { createApiKeyAction, loadDeveloperPageData, revokeApiKeyAction } from "./actions";
+import {
+  createApiKeyAction,
+  loadDeveloperPageData,
+  revokeApiKeyAction,
+  updateAllowedEmbedOriginsAction,
+} from "./actions";
 import { ApiKeysPanel } from "./api-keys-panel";
+import { EmbedOriginsPanel } from "./embed-origins-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +63,14 @@ export default async function OrgDeveloperPage({ params }: OrgDeveloperProps) {
         availableScopes={data.availableScopes}
         actions={{ createKey: createApiKeyAction, revokeKey: revokeApiKeyAction }}
       />
+
+      <div className="mt-6">
+        <EmbedOriginsPanel
+          orgId={orgId}
+          embedKeys={data.embedKeys}
+          actions={{ updateOrigins: updateAllowedEmbedOriginsAction }}
+        />
+      </div>
     </div>
   );
 }

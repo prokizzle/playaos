@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isAllowedEmbedOrigin } from "./origin-allowlist";
+import { isAllowedEmbedOrigin } from "./embed";
 
 describe("isAllowedEmbedOrigin", () => {
   it("matches an exact origin", () => {

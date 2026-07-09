@@ -95,9 +95,17 @@ A **camp key** is a public key string prefixed `pk_live_` (production) or `pk_te
 
 ## CORS and embedding origins
 
-<Warning>
-  The embed API currently returns cross-origin headers only for **`playaos.app` and its subdomains** (the apex plus `*.playaos.app`), and `localhost` / PlayaOS preview deploys (`*-feeling-mindful.vercel.app`). A browser on any other domain (e.g. `yourcamp.com`, a Squarespace/WordPress site) is blocked by CORS. Until the allowlist is broadened, embed widgets are supported on your PlayaOS-hosted pages, not on arbitrary third-party domains.
-</Warning>
+First-party origins — `playaos.app` and its subdomains (`*.playaos.app`), plus `localhost` and PlayaOS preview deploys (`*-feeling-mindful.vercel.app`) — are always allowed, on any request, for development.
+
+For **third-party sites**, the embed API reflects an origin only when it is registered in the requesting camp key's allowed-origins list (`camp_keys.allowed_embed_origins`). Set these under **Developer → Embed widget origins** in the platform console. A browser on an unregistered origin is blocked by CORS. Registered forms:
+
+| Form | Example | Matches |
+| --- | --- | --- |
+| Exact | `https://yourcamp.org` | that origin only |
+| Subdomain wildcard | `*.yourcamp.org` | any subdomain (not the apex) |
+| Path wildcard | `https://yourcamp.org/*` | that origin (path ignored) |
+
+CORS is a browser Same-Origin gate, not authorization — the camp key (and, for member data, the sign-in token) remain the real access controls. Origin edits propagate within a few minutes, because the API caches each key's allowlist briefly (≤5 min).
 
 ## Rate limits
 
