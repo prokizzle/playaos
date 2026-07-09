@@ -1,0 +1,119 @@
+---
+title: "Quickstart"
+description: Embed PlayaOS dues and directory widgets on your site with a single script tag — no framework required.
+---
+
+The **`@playaos/embed-sdk`** is a framework-agnostic set of [Web Components](https://developer.mozilla.org/en-US/docs/Web/API/Web_Components). Drop a `<script>` tag on your HTML page and you get custom elements that render live camp data into their own shadow DOM: `<playaos-dues>` and `<playaos-directory>` (a third element, `<playaos-apply>`, is in progress). No React, no build step, no Tailwind. (Which pages can host the widgets is currently limited by CORS — see the note below.)
+
+> **Note** — If your site is a React app, use [`@playaos/sdk`](/sdks/sdk) instead (Provider + hooks + drop-in components). The embed SDK is the zero-framework counterpart for plain HTML, static sites, and CMS pages.
+
+<Warning>
+  The embed SDK is pre-release. The `@playaos/embed-sdk` package is not yet published to npm, so the CDN URLs below will not resolve until it ships. The widgets also currently only work when served from a `playaos.app` origin — the apex or a `*.playaos.app` subdomain (see [Reference → CORS](/embed-widgets/reference#cors-and-embedding-origins)) — third-party domains such as Squarespace or WordPress are not permitted yet. Check with the PlayaOS team before building against these docs in production.
+</Warning>
+
+## Install
+
+<Steps>
+  <Step title="Get a camp key">
+    Every widget authenticates with a **camp key** — a `pk_live_*` public key. In the PlayaOS platform console at [app.playaos.app](https://app.playaos.app), open your org and go to **Developer → API Keys**, create a **live** key, and copy it. See [Authentication](/authentication#generating-a-key) for details.
+
+    The widgets require a live (`pk_live_*`) key — the config endpoint they call on load rejects `pk_test_*` keys.
+
+    A camp key is a **public** key — it only exposes what your org has explicitly enabled for embedding, and member-specific data still requires the visitor to sign in.
+  </Step>
+  <Step title="Add the SDK script">
+    Load the bundle once, anywhere in your page. It self-registers the custom elements on load. This script-tag (global) build also exposes a `window.PlayaOS` helper object; with a bundler import (below) you use named exports instead of `window.PlayaOS`.
+
+    ```html
+    <script src="https://cdn.jsdelivr.net/npm/@playaos/embed-sdk/dist/sdk.global.js"></script>
+    ```
+
+    Using a bundler instead of a script tag? Install the package and import it for its side effects:
+
+    ```ts
+    import "@playaos/embed-sdk";
+    ```
+  </Step>
+  <Step title="Drop in a widget">
+    Place any `<playaos-*>` element and give it your camp key via the `camp-key` attribute. Anything you nest inside is shown as placeholder content until the widget finishes loading.
+
+    ```html
+    <playaos-dues camp-key="pk_live_YOUR_KEY">
+      <p>Loading dues…</p>
+    </playaos-dues>
+    ```
+  </Step>
+</Steps>
+
+## Full example
+
+A complete page embedding both the dues and directory widgets:
+
+```html index.html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Join Our Camp</title>
+    <script src="https://cdn.jsdelivr.net/npm/@playaos/embed-sdk/dist/sdk.global.js"></script>
+  </head>
+  <body>
+    <h1>Pay Your Dues</h1>
+    <playaos-dues camp-key="pk_live_YOUR_KEY">
+      <p>Loading dues…</p>
+    </playaos-dues>
+
+    <h1>Camp Directory</h1>
+    <playaos-directory camp-key="pk_live_YOUR_KEY">
+      <p>Loading directory…</p>
+    </playaos-directory>
+  </body>
+</html>
+```
+
+Each element fetches your org's public config from `https://api.playaos.app/api/embed/v1/config` using the `camp-key`, then renders itself. A widget shows **"Feature is disabled."** if that feature is turned off for your org, so you can safely leave an element on the page while a feature is being set up.
+
+## Which SDK should I use?
+
+| Your site | Use | Docs |
+| --- | --- | --- |
+| React / Next.js app | `@playaos/sdk` (Provider + hooks + components) | [/sdks/sdk](/sdks/sdk) |
+| Plain HTML, static site, or CMS | `@playaos/embed-sdk` (Web Components) | this page |
+| Server-side scripts / backend | `@playaos/api-client` (REST client) | [/sdks/api-client](/sdks/api-client) |
+| AI agents | `@playaos/mcp` (MCP server) | [/sdks/mcp](/sdks/mcp) |
+
+Prefer your own application form UI? You can also submit applications directly to the [embed API](/external-camps/embed-form) with the `X-Camp-Key` header.
+
+## Embedding in a CMS
+
+The script tag and elements paste into an HTML/embed block — Squarespace Code Blocks, WordPress Custom HTML blocks, Webflow embeds, etc.
+
+<Info>
+  Today the embed API only returns cross-origin headers for `playaos.app` and its subdomains (plus `localhost` and PlayaOS preview deploys). A widget running on your camp's PlayaOS-hosted page works out of the box; embedding on an external domain is not yet supported by the API's CORS policy. See [Reference → CORS and embedding origins](/embed-widgets/reference#cors-and-embedding-origins).
+</Info>
+
+## Verify
+
+- [ ] The SDK script loads without a 404 in the browser network tab.
+- [ ] `window.PlayaOS` is defined in the console.
+- [ ] Your `<playaos-dues>` element renders payment tiers (or a clear "not set up yet" / "Feature is disabled." message).
+
+## Next steps
+
+<CodeGroup>
+```text Dues
+Configure the dues payment widget, tiers, and the
+"check my status" sign-in flow → /embed-widgets/dues
+```
+
+```text Directory
+Show an auth-gated member directory on your
+site → /embed-widgets/directory
+```
+
+```text Reference
+Every element, attribute, the window.PlayaOS API,
+endpoints, and limits → /embed-widgets/reference
+```
+</CodeGroup>
