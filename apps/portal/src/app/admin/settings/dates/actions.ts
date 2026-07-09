@@ -3,6 +3,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { regenerateCalendarFeedToken } from "@playa-os/portal-data/calendar/feed-token";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -88,5 +89,17 @@ export async function deleteImportantDate(id: string) {
       invalidate.settingsDates();
     },
     { action: "deleteImportantDate" },
+  );
+}
+
+export async function regenerateCalendarFeed() {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
+      // Overwrites the token → the previous feed URL immediately stops resolving.
+      await regenerateCalendarFeedToken(orgId);
+      invalidate.settingsDates();
+    },
+    { action: "regenerateCalendarFeed" },
   );
 }
