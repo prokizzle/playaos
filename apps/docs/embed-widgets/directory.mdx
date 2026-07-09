@@ -1,0 +1,45 @@
+---
+title: "Directory widget"
+description: "Embed the <playaos-directory> web component to show a sign-in-gated, dues-gated camp member directory on your site."
+---
+
+The `<playaos-directory>` element shows your camp's member directory. It is **gated twice**: a visitor must sign in, and the signed-in member must have paid dues.
+
+```html
+<playaos-directory camp-key="pk_live_YOUR_KEY">
+  <p>Loading directory…</p>
+</playaos-directory>
+```
+
+## What it renders
+
+| Situation | Behavior |
+| --- | --- |
+| `features.directory` is off | Shows **"Feature is disabled."** and nothing else. |
+| Enabled | Shows a **"Sign in to view the directory"** button. |
+| Signed in with paid dues | Renders a card per member. |
+| Signed in without paid dues | The request is rejected (`403`, requires paid dues); the widget currently surfaces this as its generic error message. |
+| No members | Shows **"No members to show."** |
+| Error | Shows **"Couldn't load the directory — please try again"** and re-enables the button. |
+
+Clicking **"Sign in to view the directory"** opens the PlayaOS sign-in popup (see [Member sign-in](/embed-widgets/reference#member-sign-in)), then loads the directory.
+
+<Info>
+  The directory endpoint requires the signed-in member to have **paid dues** — it returns `403 dues_required` otherwise. Pair this widget with [`<playaos-dues>`](/embed-widgets/dues) so members can pay before viewing the roster.
+</Info>
+
+## Member cards
+
+Each card shows only safe, display-oriented fields — no email, phone, or other PII:
+
+| Field | Notes |
+| --- | --- |
+| Avatar | The member's photo, or their initial when no photo is set. |
+| Display name | The member's directory display name. |
+| Meta line | Admin title (or role) · home city, when present. |
+| **747** badge | Shown only for members flagged as `747`. |
+
+## See also
+
+- [Dues widget](/embed-widgets/dues) — members can pay dues to unlock the directory.
+- [Reference](/embed-widgets/reference) — attributes, member sign-in, endpoints, and limits.

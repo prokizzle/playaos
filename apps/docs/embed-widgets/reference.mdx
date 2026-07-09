@@ -1,0 +1,117 @@
+---
+title: "Reference"
+description: Elements, attributes, the window.PlayaOS API, embed endpoints, camp keys, CORS, and rate limits for the PlayaOS embed SDK.
+---
+
+## Elements
+
+Importing the SDK bundle registers three custom elements as a side effect. Each takes a single `camp-key` attribute and renders into an open shadow root.
+
+| Element | Attribute | Auth | Status |
+| --- | --- | --- | --- |
+| `<playaos-dues>` | `camp-key` (required) | Payment is anonymous; "check status" needs sign-in | Stable |
+| `<playaos-directory>` | `camp-key` (required) | Member sign-in + paid dues | Stable |
+| `<playaos-apply>` | `camp-key` (required) | — | **Placeholder** |
+
+<Info>
+  `<playaos-apply>` is currently a placeholder that only renders the org name — the full application form web component is in progress. To collect applications today, use the React [`<ApplicationForm>`](/sdks/application-form) or post directly to the [applications endpoint](/external-camps/embed-form).
+</Info>
+
+### Loading and error states
+
+- Before config loads, the element shows whatever you nest inside it (your placeholder), or **"Loading..."**.
+- A missing or empty `camp-key` renders an error: **`Missing "camp-key" attribute`**.
+- Each element renders into a shadow root (open mode), so your page CSS does not affect it and its markup does not leak into your page. The shadow boundary provides the style isolation; open mode just means scripts on the page can still read `element.shadowRoot`.
+- The elements do **not** dispatch any custom DOM events.
+
+## Member sign-in
+
+The dues "check status" panel and the directory use a popup-based sign-in:
+
+- Clicking a sign-in button opens `https://auth.playaos.app/embed/authorize` in a 480×640 popup. **The call must run inside a user gesture** (a click) or the browser blocks the popup — the widgets handle this for you.
+- On success the popup posts a short-lived (~15 minute) token back to your page. The token is validated strictly against the auth origin and held **in memory only** — it is never written to `localStorage` and does not survive a page reload.
+- If popups are blocked, the flow reports **"Auth popup blocked — allow popups for this site"**.
+
+## `window.PlayaOS`
+
+Loading the global (IIFE) build exposes helpers on `window.PlayaOS`. These are for advanced/custom flows — the widgets call them internally, so you rarely need them directly.
+
+| Function | Purpose |
+| --- | --- |
+| `fetchConfig(campKey)` | Fetch and cache (60s) the org's public config. |
+| `openAuthPopup(campKey)` | Open the sign-in popup; resolves with a token. |
+| `refreshAuth(campKey)` | Re-open the popup to mint a fresh token (single-flight per key). |
+| `ensureFreshToken(campKey, bufferSec?)` | Return the current token, refreshing if missing or near expiry. Call from a user gesture. |
+| `getToken()` / `getAuthState()` | Read the current token / `{ token, profileId, expiresAt }`. |
+| `setToken(token, profileId, expiresAt?)` | Store a token you obtained yourself (`profileId` may be `null`). |
+| `clearAuth()` | Clear the in-memory session. |
+| `isExpired()` / `isExpiring(bufferSec?)` | Check token expiry (decoded from the JWT `exp`). |
+| `PlayaosElement` | The abstract base class the elements extend. |
+
+## Config
+
+Elements fetch `GET https://api.playaos.app/api/embed/v1/config?camp_key=…` and render from the result. The response is cached publicly for 60 seconds:
+
+```json
+{
+  "org":    { "name": "Camp Example", "slug": "camp-example" },
+  "stripe": { "publishableKey": null },
+  "theme":  { "primaryColor": null, "fontFamily": null },
+  "features": { "dues": true, "directory": true, "apply": true },
+  "dues": {
+    "widgets": [
+      { "tierKey": "base", "widgetId": "abc123", "label": "Base dues" }
+    ]
+  }
+}
+```
+
+- **`features`** are **default-on**: a feature is enabled unless its flag is explicitly `false`.
+- **`stripe.publishableKey`** and the **`theme`** fields are always `null` today — reserved for future use.
+- **`dues.widgets`** lists the active Givebutter dues tiers for the org's active camp year (or the current calendar year if no camp year is marked active).
+
+## Endpoints
+
+The embed API endpoints relevant to these widgets, all under `https://api.playaos.app/api/embed/v1`. The dues and directory widgets call `/config`, `/dues/me`, and `/directory`; `/commitments` and `POST /applications` power the application flow (used by the [React form](/sdks/application-form) or called directly), not the current web components.
+
+| Endpoint | Auth | Notes |
+| --- | --- | --- |
+| `GET /config` | Camp key as `?camp_key=` query param | Public org config. |
+| `GET /commitments` | `X-Camp-Key` header | Application commitment definitions. |
+| `POST /applications` | `X-Camp-Key` header | Anonymous application submission; `409` on duplicate. |
+| `GET /dues/me` | `X-Camp-Key` header + `Authorization: Bearer <token>` | The signed-in member's own dues status. |
+| `GET /directory` | `X-Camp-Key` header + `Authorization: Bearer <token>` | Member directory; `403` unless the member has paid dues. |
+
+> **Note** — Only `/config` takes the camp key as a query parameter (`camp_key`). Every other endpoint takes it as the **`X-Camp-Key`** request header.
+
+## Camp keys
+
+A **camp key** is a public key string prefixed `pk_live_` (production) or `pk_test_` (test), issued from the platform console at **Developer → API Keys** (see [Authentication](/authentication#generating-a-key)). It maps to a single org.
+
+- It authenticates the **anonymous** endpoints (`/config`, `/commitments`, `POST /applications`) on its own.
+- It is **not** sufficient for the widget member endpoints (`/dues/me`, `/directory`), which also require a signed-in member token.
+- `/config` requires a **live** (`pk_live_`) key — it rejects `pk_test_`. The other anonymous endpoints (`/commitments`, `POST /applications`) accept either live or test keys. Because every widget calls `/config` first, the widgets need a live key.
+- **Revocation is not instant** — a revoked key can remain usable for up to ~5 minutes due to server-side caching.
+
+## CORS and embedding origins
+
+<Warning>
+  The embed API currently returns cross-origin headers only for **`playaos.app` and its subdomains** (the apex plus `*.playaos.app`), and `localhost` / PlayaOS preview deploys (`*-feeling-mindful.vercel.app`). A browser on any other domain (e.g. `yourcamp.com`, a Squarespace/WordPress site) is blocked by CORS. Until the allowlist is broadened, embed widgets are supported on your PlayaOS-hosted pages, not on arbitrary third-party domains.
+</Warning>
+
+## Rate limits
+
+The widget member endpoints (`/dues/me`, `/directory`) are rate limited:
+
+- **60 requests/minute** per org.
+- **20 requests/minute** per `(org, IP)`.
+
+Over the limit returns `429 Too Many Requests`.
+
+## Theming
+
+The `theme` config fields (`primaryColor`, `fontFamily`) are reserved and return `null` today; widgets render with built-in styles inside their shadow root. Per-widget theming is planned for a future release.
+
+## Versioning
+
+The SDK is versioned with the `@playaos/embed-sdk` package. For production, pin a specific version in your CDN URL (e.g. `.../@playaos/embed-sdk@0.1.0/dist/sdk.global.js`) and add [Subresource Integrity](https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity) once the package is published, rather than tracking the latest build implicitly.
