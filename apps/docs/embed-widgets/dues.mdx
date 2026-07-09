@@ -1,0 +1,56 @@
+---
+title: "Dues widget"
+description: "Embed the <playaos-dues> web component to collect camp dues via Givebutter and let members check their payment status."
+---
+
+The `<playaos-dues>` element renders your camp's dues payment tiers (powered by [Givebutter](https://givebutter.com)) and an optional, sign-in-gated "check my status" panel.
+
+```html
+<playaos-dues camp-key="pk_live_YOUR_KEY">
+  <p>Loading dues…</p>
+</playaos-dues>
+```
+
+## What it renders
+
+The widget reads your org's config from the embed API and adapts to how many dues tiers you have configured:
+
+| Situation | Behavior |
+| --- | --- |
+| `features.dues` is off | Shows **"Feature is disabled."** and nothing else. |
+| No dues widgets configured | Shows **"Dues payment isn't set up yet for _{camp}_."** |
+| One dues tier | Mounts the Givebutter payment widget directly. |
+| Multiple dues tiers | Renders a **"Choose a dues tier"** button group; clicking a tier swaps in its Givebutter widget. |
+
+Tiers come from the Givebutter dues widgets configured for your org's active camp year (in the platform console) — or the current calendar year if no camp year is marked active. Each tier button is labeled with its configured label, falling back to the tier key.
+
+> **Note** — Paying dues is **anonymous** — a visitor does not need a PlayaOS account to pay. Only the "check my status" panel below requires signing in.
+
+## Check-my-status panel
+
+Below the payment widget, the element shows a **"Sign in to check your dues status"** button. Clicking it opens a PlayaOS sign-in popup (see [Member sign-in](/embed-widgets/reference#member-sign-in)), then calls the member dues endpoint and shows one of:
+
+| Status | Message |
+| --- | --- |
+| Paid in full | **"Paid ✓"** — the payment tiers are hidden. |
+| Partially paid | **"You've paid $X of $Y — $Z remaining"** |
+| Unpaid | **"You owe $X"** |
+| No record | **"No dues on file for your account"** |
+| Error | **"Couldn't load your status — please try again"** (button re-enables so the visitor can retry) |
+
+The status reflects the signed-in member's **own** latest camp year — the member is resolved from the verified sign-in token, never from a parameter.
+
+## Troubleshooting
+
+<Warning>
+  The Givebutter payment widget is loaded from `widgets.givebutter.com`. If a visitor has a content blocker or privacy extension that blocks it, the widget shows **"Payment widget failed to load. Try disabling content blockers and refreshing."** This is the single most common support issue — mention it near your embed.
+</Warning>
+
+- **Nothing renders / stuck on your placeholder** — confirm the `camp-key` attribute is set to a valid, non-revoked `pk_live_*` key and that the SDK script loaded (no 404).
+- **"Feature is disabled."** — dues embedding is turned off for your org; enable it in the platform console.
+- **Styling** — the widget renders inside a shadow root, so your page's CSS does not leak in. Theming hooks are reserved for a future release (see [Reference → Theming](/embed-widgets/reference#theming)).
+
+## See also
+
+- [Directory widget](/embed-widgets/directory) — the auth-gated member list.
+- [Reference](/embed-widgets/reference) — attributes, the `window.PlayaOS` API, endpoints, and limits.

@@ -53,6 +53,10 @@
       ]
     },
     {
+      "group": "Embed Widgets",
+      "pages": ["embed-widgets/quickstart", "embed-widgets/dues", "embed-widgets/directory", "embed-widgets/reference"]
+    },
+    {
       "group": "Members",
       "pages": ["api-reference/members/list", "api-reference/members/get"]
     },
