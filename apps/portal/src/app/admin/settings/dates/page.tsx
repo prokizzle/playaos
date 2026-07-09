@@ -1,15 +1,25 @@
+import { headers } from "next/headers";
+
 import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { getOrCreateCalendarFeedToken } from "@playa-os/portal-data/calendar/feed-token";
 import { Button, Card, Field, Input, PageHeader, Select } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 
-import { createImportantDate, deleteImportantDate, updateImportantDate } from "./actions";
+import { createImportantDate, deleteImportantDate, regenerateCalendarFeed, updateImportantDate } from "./actions";
 import { DateRow } from "./date-row";
 
 export default async function AdminDatesPage() {
   const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
+
+  const feedToken = await getOrCreateCalendarFeedToken(orgId);
+  const headerStore = await headers();
+  const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host") ?? "";
+  const feedPath = `/api/calendar/${feedToken}.ics`;
+  const httpsUrl = `https://${host}${feedPath}`;
+  const webcalUrl = `webcal://${host}${feedPath}`;
 
   const dates = await dbAdmin
     .select()
@@ -32,6 +42,32 @@ export default async function AdminDatesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Important Dates" />
+
+      {host && (
+        <Card title="Calendar subscription">
+          <p className="text-sm text-base-content/70">
+            Members can subscribe to this camp's important dates in their calendar app — new and changed dates show up
+            automatically. Share this link or add a Subscribe button to your site. Regenerating the link revokes the old
+            one.
+          </p>
+          <Field htmlFor="calendar-feed-url" label="Feed URL">
+            <Input id="calendar-feed-url" readOnly defaultValue={httpsUrl} />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <a className="btn btn-primary btn-sm" href={webcalUrl}>
+              Subscribe
+            </a>
+            <form
+              action={async () => {
+                "use server";
+                await regenerateCalendarFeed();
+              }}
+            >
+              <Button type="submit">Regenerate link</Button>
+            </form>
+          </div>
+        </Card>
+      )}
 
       <Card>
         {/* Title rendered inline as `card-title` (original DaisyUI pattern)
