@@ -107,7 +107,50 @@ describe("listDiscountCodesForOrg", () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value).toEqual([{ id: 5, code: "EARLY25" }]);
     expect(createGivebutterClientMock).toHaveBeenCalledWith({ apiKey: "secret-key" });
-    expect(clientMock.campaigns.discountCodes.list).toHaveBeenCalledWith(123);
+    expect(clientMock.campaigns.discountCodes.list).toHaveBeenCalledWith(123, 1);
+  });
+
+  it("follows pagination and returns codes from every page", async () => {
+    clientMock.campaigns.discountCodes.list
+      .mockResolvedValueOnce({ data: [{ id: 1, code: "A" }], meta: { current_page: 1, last_page: 2 } })
+      .mockResolvedValueOnce({ data: [{ id: 2, code: "B" }], meta: { current_page: 2, last_page: 2 } });
+
+    const result = await listDiscountCodesForOrg({ db: mockDb("k"), orgId: "org-1", campaignId: "123" });
+
+    expect(result.ok).toBe(true);
+    if (result.ok)
+      expect(result.value).toEqual([
+        { id: 1, code: "A" },
+        { id: 2, code: "B" },
+      ]);
+    expect(clientMock.campaigns.discountCodes.list).toHaveBeenCalledTimes(2);
+    expect(clientMock.campaigns.discountCodes.list).toHaveBeenNthCalledWith(2, 123, 2);
+  });
+
+  it("stops paginating when meta.last_page is missing (no infinite loop)", async () => {
+    clientMock.campaigns.discountCodes.list.mockResolvedValue({
+      data: [{ id: 1, code: "A" }],
+      meta: { current_page: 1 }, // malformed: no last_page
+    });
+
+    const result = await listDiscountCodesForOrg({ db: mockDb("k"), orgId: "org-1", campaignId: "123" });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value).toEqual([{ id: 1, code: "A" }]);
+    expect(clientMock.campaigns.discountCodes.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles numeric-string meta and fails loud past the page cap", async () => {
+    // last_page as a string, always ahead of current_page → never completes → exceeds MAX_PAGES.
+    clientMock.campaigns.discountCodes.list.mockResolvedValue({
+      data: [{ id: 1, code: "A" }],
+      meta: { current_page: "1", last_page: "999" },
+    });
+
+    const result = await listDiscountCodesForOrg({ db: mockDb("k"), orgId: "org-1", campaignId: "123" });
+
+    expect(result.ok).toBe(false); // the throw is mapped to an internal failure — no silent partial list
+    if (!result.ok) expect(result.code).toBe("internal");
   });
 });
 

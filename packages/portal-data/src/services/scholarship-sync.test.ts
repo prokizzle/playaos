@@ -7,7 +7,16 @@ const { mockSelect, mockUpdateSet } = vi.hoisted(() => ({
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
-    select: () => ({ from: () => ({ where: () => ({ limit: () => mockSelect() }) }) }),
+    // where() is either awaited directly (reconcile) or chained with .limit() (single-row lookups).
+    // .limit() returns the SAME promise so each query consumes exactly one mockSelect() result.
+    select: () => ({
+      from: () => ({
+        where: () => {
+          const p = mockSelect();
+          return Object.assign(p, { limit: () => p });
+        },
+      }),
+    }),
     update: () => ({
       set: (v: unknown) => ({
         where: () => {
@@ -18,7 +27,7 @@ vi.mock("@playa-os/db/client", () => ({
     }),
   },
 }));
-vi.mock("@playa-os/db/schema", () => ({ discountCodes: {}, discountsApplied: {} }));
+vi.mock("@playa-os/db/schema", () => ({ discountCodes: {}, discountsApplied: {}, scholarships: {} }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
 const gb = vi.hoisted(() => ({
@@ -29,7 +38,7 @@ const gb = vi.hoisted(() => ({
 }));
 vi.mock("../givebutter/campaigns", () => gb);
 
-import { deactivateDiscountCode, syncScholarshipCodeToGivebutter } from "./scholarship-sync";
+import { deactivateDiscountCode, reconcileScholarshipCodes, syncScholarshipCodeToGivebutter } from "./scholarship-sync";
 
 const CODE_ROW = {
   code: "SCHOLAR1",
@@ -161,5 +170,99 @@ describe("deactivateDiscountCode", () => {
 
     expect(mockUpdateSet).toHaveBeenCalledWith({ isActive: false });
     expect(gb.deleteDiscountCodeForOrg).not.toHaveBeenCalled();
+  });
+});
+
+describe("reconcileScholarshipCodes", () => {
+  it("returns zeros and skips Givebutter when the org has no dues campaign", async () => {
+    gb.resolveDuesCampaignId.mockResolvedValue(null);
+    const result = await reconcileScholarshipCodes("org-1");
+    expect(result).toEqual({ matched: 0, created: 0, orphansInGivebutter: 0 });
+    expect(gb.listDiscountCodesForOrg).not.toHaveBeenCalled();
+  });
+
+  it("counts a matched code and backfills a missing link", async () => {
+    gb.resolveDuesCampaignId.mockResolvedValue("camp-1");
+    gb.listDiscountCodesForOrg.mockResolvedValue({ ok: true, value: [{ id: 42, code: "SCHOLAR1" }] });
+    mockSelect
+      .mockResolvedValueOnce([{ discountCodeId: "dc-1" }]) // scholarships
+      .mockResolvedValueOnce([{ id: "dc-1", code: "SCHOLAR1", gbId: null, isActive: true }]); // local codes
+
+    const result = await reconcileScholarshipCodes("org-1");
+
+    expect(result).toEqual({ matched: 1, created: 0, orphansInGivebutter: 0 });
+    expect(mockUpdateSet).toHaveBeenCalledWith({ givebutterDiscountCodeId: "42", givebutterCampaignId: "camp-1" });
+  });
+
+  it("reports Givebutter codes with no matching scholarship as orphans (without deleting)", async () => {
+    gb.resolveDuesCampaignId.mockResolvedValue("camp-1");
+    gb.listDiscountCodesForOrg.mockResolvedValue({
+      ok: true,
+      value: [
+        { id: 42, code: "SCHOLAR1" },
+        { id: 99, code: "PROMO" },
+      ],
+    });
+    mockSelect
+      .mockResolvedValueOnce([{ discountCodeId: "dc-1" }])
+      .mockResolvedValueOnce([{ id: "dc-1", code: "SCHOLAR1", gbId: "42", gbCampaignId: "camp-1", isActive: true }]);
+
+    const result = await reconcileScholarshipCodes("org-1");
+
+    expect(result).toEqual({ matched: 1, created: 0, orphansInGivebutter: 1 });
+    expect(gb.deleteDiscountCodeForOrg).not.toHaveBeenCalled();
+    expect(mockUpdateSet).not.toHaveBeenCalled(); // link already fully correct (id + campaign)
+  });
+
+  it("continues the batch when one code's re-create throws", async () => {
+    gb.resolveDuesCampaignId.mockResolvedValue("camp-1");
+    gb.listDiscountCodesForOrg.mockResolvedValue({ ok: true, value: [{ id: 42, code: "MATCHED" }] });
+    gb.createDiscountCodeForOrg.mockResolvedValue({ ok: false, code: "internal", error: "500" }); // re-create fails → sync throws
+    mockSelect
+      .mockResolvedValueOnce([{ discountCodeId: "dc-1" }, { discountCodeId: "dc-2" }]) // scholarships
+      .mockResolvedValueOnce([
+        { id: "dc-1", code: "MISSING", gbId: null, gbCampaignId: null, isActive: true },
+        { id: "dc-2", code: "MATCHED", gbId: "42", gbCampaignId: "camp-1", isActive: true },
+      ]) // active local codes
+      .mockResolvedValueOnce([
+        {
+          code: "MISSING",
+          discountType: "fixed",
+          discountValue: "50",
+          validUntil: null,
+          givebutterDiscountCodeId: null,
+        },
+      ]); // sync's re-lookup of dc-1
+
+    const result = await reconcileScholarshipCodes("org-1");
+
+    // dc-1's re-create threw (caught + logged); dc-2 still matched — the batch was not aborted.
+    expect(result).toEqual({ matched: 1, created: 0, orphansInGivebutter: 0 });
+  });
+
+  it("does not count an inactive scholarship's lingering Givebutter code as an orphan", async () => {
+    gb.resolveDuesCampaignId.mockResolvedValue("camp-1");
+    gb.listDiscountCodesForOrg.mockResolvedValue({
+      ok: true,
+      value: [
+        { id: 42, code: "ACTIVE" },
+        { id: 99, code: "REVOKED" }, // lingers in Givebutter for a revoked scholarship
+      ],
+    });
+    mockSelect.mockResolvedValueOnce([{ discountCodeId: "dc-1" }, { discountCodeId: "dc-2" }]).mockResolvedValueOnce([
+      { id: "dc-1", code: "ACTIVE", gbId: "42", isActive: true },
+      { id: "dc-2", code: "REVOKED", gbId: null, isActive: false },
+    ]);
+
+    const result = await reconcileScholarshipCodes("org-1");
+
+    // REVOKED is a scholarship code (inactive) — excluded from orphans; only ACTIVE is healed.
+    expect(result).toEqual({ matched: 1, created: 0, orphansInGivebutter: 0 });
+  });
+
+  it("throws when the Givebutter list fails", async () => {
+    gb.resolveDuesCampaignId.mockResolvedValue("camp-1");
+    gb.listDiscountCodesForOrg.mockResolvedValue({ ok: false, code: "internal", error: "500" });
+    await expect(reconcileScholarshipCodes("org-1")).rejects.toThrow(/Givebutter discount-code list failed/);
   });
 });
