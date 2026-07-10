@@ -1993,6 +1993,10 @@ export const discountCodes = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
     orgId: uuid("org_id").notNull(),
+    // PLA-939: Givebutter-side linkage for this code (set by Slice 2 when the code is pushed to
+    // Givebutter). Nullable — local-only codes carry no linkage until synced.
+    givebutterDiscountCodeId: text("givebutter_discount_code_id"),
+    givebutterCampaignId: text("givebutter_campaign_id"),
   },
   (table) => [
     index("idx_discount_codes_code")
