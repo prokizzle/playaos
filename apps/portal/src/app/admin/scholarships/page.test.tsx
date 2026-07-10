@@ -22,7 +22,11 @@ vi.mock("./actions", () => ({
   deleteScholarshipFromForm: vi.fn(),
   markScholarshipExpired: vi.fn(),
   markScholarshipUsed: vi.fn(),
+  refreshScholarshipsFromGivebutter: vi.fn(),
 }));
+// The refresh button is a client component (useRouter/useTransition) with its own tests; stub it
+// so the server-component page test doesn't need the next/navigation router.
+vi.mock("./refresh-from-givebutter-button", () => ({ RefreshFromGivebutterButton: () => null }));
 vi.mock("@playaos/ui-kit", () => ({
   Button: ({ children, disabled }: { children?: ReactNode; disabled?: boolean }) => (
     <button type="button" disabled={disabled}>

@@ -48,8 +48,11 @@ export function createGivebutterClient(opts: { apiKey: string }) {
       delete: (id: number): Promise<void> => request(apiKey, "DELETE", `/campaigns/${id}`),
 
       discountCodes: {
-        list: <T = unknown>(campaignId: number): Promise<{ data: T[] }> =>
-          request(apiKey, "GET", `/campaigns/${campaignId}/discount-codes`),
+        list: <T = unknown>(
+          campaignId: number,
+          page?: number,
+        ): Promise<{ data: T[]; meta?: { current_page: number; last_page: number } }> =>
+          request(apiKey, "GET", `/campaigns/${campaignId}/discount-codes${page ? `?page=${page}` : ""}`),
 
         get: <T = unknown>(campaignId: number, id: number): Promise<{ data: T }> =>
           request(apiKey, "GET", `/campaigns/${campaignId}/discount-codes/${id}`),

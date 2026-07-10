@@ -17,6 +17,7 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import {
   deactivateDiscountCode,
   reactivateDiscountCode,
+  reconcileScholarshipCodes,
   syncDiscountCodeUsage,
   syncScholarshipCodeToGivebutter,
 } from "@playa-os/portal-data/services/scholarship-sync";
@@ -354,5 +355,22 @@ export async function getScholarshipStats(year?: number) {
       return stats;
     },
     { action: "getScholarshipStats" },
+  );
+}
+
+/**
+ * Admin refresh (PLA-938): reconcile local scholarship discount codes against Givebutter — backfill
+ * missing links, re-create any that are absent from Givebutter, and report Givebutter-only codes.
+ * Finance-admin gated. Returns the reconcile counts for the result banner.
+ */
+export async function refreshScholarshipsFromGivebutter() {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireFinanceAdminContext();
+      const result = await reconcileScholarshipCodes(orgId);
+      invalidateScholarshipCaches();
+      return result;
+    },
+    { action: "refreshScholarshipsFromGivebutter" },
   );
 }
