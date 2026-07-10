@@ -40,6 +40,7 @@ vi.mock("@playa-os/portal-data/services/scholarship-sync", () => ({
   deactivateDiscountCode: vi.fn(),
   reactivateDiscountCode: vi.fn(),
   syncDiscountCodeUsage: vi.fn(),
+  syncScholarshipCodeToGivebutter: vi.fn(),
 }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminScholarships: vi.fn(), settingsDiscounts: vi.fn() },
