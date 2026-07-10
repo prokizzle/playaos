@@ -16,7 +16,6 @@ import { onboardingRouter } from "./routers/onboarding";
 import { orgsRouter } from "./routers/orgs";
 import { paymentsRouter } from "./routers/payments";
 import { profilesRouter } from "./routers/profiles";
-import { scholarshipsRouter } from "./routers/scholarships";
 import { settingsRouter } from "./routers/settings";
 import { sheltersRouter } from "./routers/shelters";
 import { shiftsRouter } from "./routers/shifts";
@@ -26,10 +25,12 @@ import { router } from "./trpc";
 /**
  * Root tRPC router.
  *
- * Merges all 23 domain-specific routers. (The `dues` router was deleted in
- * PLA-683 — it was a divergent re-implementation of the portal's dues logic
+ * Merges the domain-specific routers. (The `dues` router was deleted in PLA-683
+ * and the `scholarships` router in PLA-937 — both were divergent re-implementations
  * with no consumers anywhere in the repo. Dues management lives in
- * apps/portal/src/app/member/pay-dues/ and apps/portal/src/app/api/member/dues/.)
+ * apps/portal/src/app/member/pay-dues/ and apps/portal/src/app/api/member/dues/;
+ * scholarships live in apps/portal/src/app/admin/scholarships/ + the Givebutter-synced
+ * scholarship-sync service in packages/portal-data.)
  */
 export const appRouter = router({
   account: accountRouter,
@@ -50,7 +51,6 @@ export const appRouter = router({
   orgs: orgsRouter,
   payments: paymentsRouter,
   profiles: profilesRouter,
-  scholarships: scholarshipsRouter,
   settings: settingsRouter,
   shelters: sheltersRouter,
   shifts: shiftsRouter,
