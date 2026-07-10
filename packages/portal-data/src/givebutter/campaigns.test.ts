@@ -61,18 +61,40 @@ describe("listCampaignsForOrg", () => {
 });
 
 describe("createDiscountCodeForOrg", () => {
-  it("creates a discount code", async () => {
+  it("creates a discount code with the official Givebutter body", async () => {
     clientMock.campaigns.discountCodes.create.mockResolvedValue({ data: { id: 5, code: "EARLY25" } });
     const result = await createDiscountCodeForOrg({
       db: mockDb("k"),
       orgId: "org-1",
-      campaignId: 1,
+      campaignId: "1",
       code: "EARLY25",
-      type: "percentage",
-      amount: 25,
+      type: "percent",
+      value: 25,
     });
     expect(result.ok).toBe(true);
-    if (result.ok) expect((result.value as { code: string }).code).toBe("EARLY25");
+    if (result.ok) expect(result.value.code).toBe("EARLY25");
+    expect(clientMock.campaigns.discountCodes.create).toHaveBeenCalledWith(1, {
+      code: "EARLY25",
+      value: 25,
+      type: "percent",
+    });
+  });
+
+  it.each([
+    "not-a-number",
+    "",
+  ])("rejects an invalid campaign id (%j) without calling Givebutter", async (campaignId) => {
+    const result = await createDiscountCodeForOrg({
+      db: mockDb("k"),
+      orgId: "org-1",
+      campaignId,
+      code: "X",
+      value: 10,
+      type: "percent",
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.code).toBe("not_found");
+    expect(clientMock.campaigns.discountCodes.create).not.toHaveBeenCalled();
   });
 });
 
@@ -80,7 +102,7 @@ describe("listDiscountCodesForOrg", () => {
   it("lists discount codes for the requested campaign with the org API key", async () => {
     clientMock.campaigns.discountCodes.list.mockResolvedValue({ data: [{ id: 5, code: "EARLY25" }] });
 
-    const result = await listDiscountCodesForOrg({ db: mockDb("secret-key"), orgId: "org-1", campaignId: 123 });
+    const result = await listDiscountCodesForOrg({ db: mockDb("secret-key"), orgId: "org-1", campaignId: "123" });
 
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value).toEqual([{ id: 5, code: "EARLY25" }]);

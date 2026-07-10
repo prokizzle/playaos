@@ -24,17 +24,18 @@ embedAdminGivebutter.get("/campaigns", async (c) => {
 embedAdminGivebutter.get("/campaigns/:campaignId/discount-codes", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
-  const campaignId = parseInt(c.req.param("campaignId"), 10);
+  const campaignId = c.req.param("campaignId");
   const result = await listDiscountCodesForOrg({ db: dbAdmin, orgId: auth.orgId, campaignId });
   if (!result.ok) return c.json({ error: result.error, code: result.code }, result.code === "not_found" ? 404 : 500);
   return c.json(result.value, 200);
 });
 
+// Matches the official Givebutter create-discount-code body (PLA-937): value + percent|fixed type.
 const discountCodeSchema = z.object({
   code: z.string(),
-  type: z.string(),
-  amount: z.number(),
-  active: z.boolean().optional(),
+  value: z.number(),
+  type: z.enum(["percent", "fixed"]),
+  expirationDate: z.string().optional(),
 });
 
 embedAdminGivebutter.post("/campaigns/:campaignId/discount-codes", async (c) => {
@@ -48,14 +49,14 @@ embedAdminGivebutter.post("/campaigns/:campaignId/discount-codes", async (c) => 
   }
   const parsed = discountCodeSchema.safeParse(raw);
   if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message, code: "validation" }, 400);
-  const campaignId = parseInt(c.req.param("campaignId"), 10);
+  const campaignId = c.req.param("campaignId");
   const result = await createDiscountCodeForOrg({
     db: dbAdmin,
     orgId: auth.orgId,
     campaignId,
     ...parsed.data,
   });
-  if (!result.ok) return c.json({ error: result.error, code: result.code }, 500);
+  if (!result.ok) return c.json({ error: result.error, code: result.code }, result.code === "not_found" ? 404 : 500);
   return c.json(result.value, 201);
 });
 

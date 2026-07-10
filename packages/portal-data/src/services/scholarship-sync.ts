@@ -11,7 +11,104 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { discountCodes, discountsApplied } from "@playa-os/db/schema";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, sql } from "drizzle-orm";
+
+import {
+  createDiscountCodeForOrg,
+  deleteDiscountCodeForOrg,
+  type GivebutterDiscountType,
+  listDiscountCodesForOrg,
+  resolveDuesCampaignId,
+} from "../givebutter/campaigns";
+
+/** Map a local discount_codes.discountType to a Givebutter type. `set_price` has no GB equivalent. */
+function toGivebutterType(discountType: string): GivebutterDiscountType | null {
+  if (discountType === "fixed") return "fixed";
+  if (discountType === "percent") return "percent";
+  return null;
+}
+
+/**
+ * Push a local discount code to Givebutter and store the returned linkage (PLA-937). Idempotent-ish:
+ * resolves the org's dues campaign (`givebutter_tier_mappings`), creates the GB code, and records
+ * `givebutterDiscountCodeId` + `givebutterCampaignId` on the row so a later revoke can DELETE it.
+ *
+ * Returns `{ synced: false, reason }` (no throw) when Givebutter simply isn't usable for this org —
+ * no campaign mapped, integration inactive, or an unsupported `set_price` type. Throws only on a real
+ * Givebutter API failure so the caller can compensate (e.g. delete the just-created local code).
+ */
+export async function syncScholarshipCodeToGivebutter(
+  discountCodeId: string,
+  orgId: string,
+): Promise<{ synced: boolean; reason?: string }> {
+  const [code] = await dbAdmin
+    .select({
+      code: discountCodes.code,
+      discountType: discountCodes.discountType,
+      discountValue: discountCodes.discountValue,
+      validUntil: discountCodes.validUntil,
+      givebutterDiscountCodeId: discountCodes.givebutterDiscountCodeId,
+    })
+    .from(discountCodes)
+    .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)))
+    .limit(1);
+  if (!code) throw new Error(`discount_code ${discountCodeId} does not belong to org ${orgId}`);
+  if (code.givebutterDiscountCodeId) return { synced: true }; // already linked
+
+  const gbType = toGivebutterType(code.discountType);
+  if (!gbType) {
+    logError(new Error(`discount_code ${discountCodeId} type "${code.discountType}" has no Givebutter equivalent`), {
+      action: "scholarship-sync/syncToGivebutter",
+      extra: { orgId, discountCodeId },
+    });
+    return { synced: false, reason: "unsupported_type" };
+  }
+
+  const campaignId = await resolveDuesCampaignId(dbAdmin, orgId);
+  if (!campaignId) return { synced: false, reason: "no_campaign" };
+
+  const created = await createDiscountCodeForOrg({
+    db: dbAdmin,
+    orgId,
+    campaignId,
+    code: code.code,
+    value: Number(code.discountValue),
+    type: gbType,
+    expirationDate: code.validUntil ?? undefined,
+  });
+  if (!created.ok) {
+    if (created.code === "not_found" || created.code === "integration_inactive") {
+      return { synced: false, reason: "not_configured" };
+    }
+    throw new Error(`Givebutter discount-code create failed: ${created.error}`);
+  }
+
+  // The create response omits the id (per the Givebutter API), so confirm it via list + match on
+  // the (unique) code string.
+  let gbId: number | null = created.value?.id ?? null;
+  if (!gbId) {
+    const list = await listDiscountCodesForOrg({ db: dbAdmin, orgId, campaignId });
+    if (list.ok) gbId = list.value.find((c) => c.code === code.code)?.id ?? null;
+  }
+  if (!gbId) {
+    // The code WAS created in Givebutter (and applies at checkout) — we just couldn't resolve its
+    // id to store the link. Do NOT throw: throwing makes the caller roll back the local row while
+    // the Givebutter code lives on, orphaned. Instead leave it unlinked and let the Slice-3 admin
+    // refresh reconcile it by matching the code string. The scholarship stays usable meanwhile.
+    logError(new Error("Givebutter discount code created but its id could not be resolved"), {
+      action: "scholarship-sync/syncToGivebutter",
+      extra: { orgId, discountCodeId, code: code.code },
+    });
+    return { synced: false, reason: "id_unresolved" };
+  }
+
+  await dbAdmin
+    .update(discountCodes)
+    .set({ givebutterDiscountCodeId: String(gbId), givebutterCampaignId: campaignId })
+    .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)));
+  return { synced: true };
+}
 
 /**
  * Mark a discount code as used: deactivate it, bump usage count, and record
@@ -62,23 +159,64 @@ export async function syncDiscountCodeUsage(discountCodeId: string, userId: stri
 }
 
 /**
- * Deactivate a discount code (set is_active = false). orgId required so the
- * UPDATE can't affect another tenant's code if IDs collide.
+ * Deactivate a discount code (set is_active = false) and revoke it in Givebutter (PLA-937).
+ * orgId required so the UPDATE can't affect another tenant's code if IDs collide.
+ *
+ * Givebutter has no soft-disable, so a linked code is revoked by DELETE. The local deactivate is
+ * authoritative and always runs first; the Givebutter delete is best-effort (logged on failure) —
+ * the Slice-3 admin refresh reconciles any code that fails to delete.
  */
 export async function deactivateDiscountCode(discountCodeId: string, orgId: string) {
+  const [code] = await dbAdmin
+    .select({
+      givebutterDiscountCodeId: discountCodes.givebutterDiscountCodeId,
+      givebutterCampaignId: discountCodes.givebutterCampaignId,
+    })
+    .from(discountCodes)
+    .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)))
+    .limit(1);
+
   await dbAdmin
     .update(discountCodes)
     .set({ isActive: false })
     .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)));
+
+  if (code?.givebutterDiscountCodeId && code.givebutterCampaignId) {
+    const result = await deleteDiscountCodeForOrg({
+      db: dbAdmin,
+      orgId,
+      campaignId: code.givebutterCampaignId,
+      discountCodeId: code.givebutterDiscountCodeId,
+    });
+    if (result.ok) {
+      await dbAdmin
+        .update(discountCodes)
+        .set({ givebutterDiscountCodeId: null, givebutterCampaignId: null })
+        .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)));
+    } else {
+      logError(new Error(`Givebutter discount-code delete failed: ${result.error}`), {
+        action: "scholarship-sync/deactivate-gb",
+        extra: { orgId, discountCodeId },
+      });
+    }
+  }
 }
 
 /**
- * Reactivate a discount code (set is_active = true). orgId required for the
- * same cross-tenant safety as deactivate.
+ * Reactivate a discount code (set is_active = true) and re-create it in Givebutter (PLA-937).
+ * orgId required for the same cross-tenant safety as deactivate. Givebutter has no reactivate —
+ * deactivate deletes the code — so this re-creates it. Best-effort: local reactivate stays
+ * authoritative and the Givebutter re-create is logged (not thrown) on failure.
  */
 export async function reactivateDiscountCode(discountCodeId: string, orgId: string) {
   await dbAdmin
     .update(discountCodes)
     .set({ isActive: true })
     .where(and(eq(discountCodes.id, discountCodeId), eq(discountCodes.orgId, orgId)));
+
+  try {
+    await syncScholarshipCodeToGivebutter(discountCodeId, orgId);
+  } catch (err) {
+    logError(err, { action: "scholarship-sync/reactivate-gb", extra: { orgId, discountCodeId } });
+  }
 }

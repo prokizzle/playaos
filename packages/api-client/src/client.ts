@@ -444,7 +444,7 @@ export class PlayaOSClient {
             ),
           create: (
             campaignId: number,
-            payload: { code: string; type: string; amount: number; active?: boolean },
+            payload: { code: string; value: number; type: "percent" | "fixed"; expirationDate?: string },
             opts: { accessToken: string; signal?: AbortSignal },
           ): Promise<unknown> =>
             adminEmbed(

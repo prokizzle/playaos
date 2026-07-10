@@ -18,10 +18,11 @@ import {
   deactivateDiscountCode,
   reactivateDiscountCode,
   syncDiscountCodeUsage,
+  syncScholarshipCodeToGivebutter,
 } from "@playa-os/portal-data/services/scholarship-sync";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
-import { ConflictError, ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
@@ -95,21 +96,51 @@ export async function createScholarship(input: CreateScholarshipInput) {
         throw err;
       }
 
-      const [scholarship] = await dbAdmin
-        .insert(scholarships)
-        .values({
-          userId: input.userId,
-          promoCode: code,
-          discountAmount: input.discountAmount.toString(),
-          discountCodeId: discountCode.id,
-          reason: input.reason || null,
-          year,
-          status: "assigned",
-          orgId,
-        })
-        .returning();
+      // Push the code to Givebutter so it applies at the dues checkout (PLA-937). A real Givebutter
+      // API failure rolls back the just-created local code (no orphan) and surfaces a retryable
+      // error; a missing/inactive integration or no dues campaign leaves the code local-only.
+      try {
+        await syncScholarshipCodeToGivebutter(discountCode.id, orgId);
+      } catch (gbErr) {
+        await dbAdmin
+          .delete(discountCodes)
+          .where(and(eq(discountCodes.id, discountCode.id), eq(discountCodes.orgId, orgId)));
+        logError(gbErr, { action: "createScholarship", extra: { step: "syncToGivebutter", orgId } });
+        // ValidationError (an ActionError) so withErrorHandling surfaces this guidance to the admin
+        // instead of collapsing it to the generic "Something went wrong" message.
+        throw new ValidationError(
+          "Couldn't create the Givebutter discount code. Check the Givebutter integration and try again.",
+        );
+      }
 
-      if (!scholarship) throw new NotFoundError("scholarship");
+      // If the scholarship insert fails after the discount code (local + Givebutter) already exists,
+      // compensate by removing the code — otherwise a promo code is left that still applies at
+      // checkout for a scholarship that was never created. Best-effort Givebutter delete.
+      const scholarship = await (async () => {
+        try {
+          const [row] = await dbAdmin
+            .insert(scholarships)
+            .values({
+              userId: input.userId,
+              promoCode: code,
+              discountAmount: input.discountAmount.toString(),
+              discountCodeId: discountCode.id,
+              reason: input.reason || null,
+              year,
+              status: "assigned",
+              orgId,
+            })
+            .returning();
+          if (!row) throw new NotFoundError("scholarship");
+          return row;
+        } catch (scholarshipErr) {
+          await deactivateDiscountCode(discountCode.id, orgId).catch(() => undefined);
+          await dbAdmin
+            .delete(discountCodes)
+            .where(and(eq(discountCodes.id, discountCode.id), eq(discountCodes.orgId, orgId)));
+          throw scholarshipErr;
+        }
+      })();
 
       invalidateScholarshipCaches();
       // Analytics is fire-and-forget; swallow rejection so it can't escape
