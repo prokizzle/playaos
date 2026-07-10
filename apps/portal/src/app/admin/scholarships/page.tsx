@@ -10,8 +10,10 @@ import {
   deleteScholarshipFromForm,
   markScholarshipExpired,
   markScholarshipUsed,
+  refreshScholarshipsFromGivebutter,
 } from "./actions";
 import { loadAdminScholarshipsData } from "./page-data";
+import { RefreshFromGivebutterButton } from "./refresh-from-givebutter-button";
 
 export default async function AdminScholarshipsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   // Finance sub-role required (the admin layout already gates admin/super
@@ -58,6 +60,7 @@ export default async function AdminScholarshipsPage({ searchParams }: { searchPa
           <h1 className="font-bold text-2xl">Scholarships</h1>
           <p className="text-base-content/60">Manage Givebutter promo code discounts for members</p>
         </div>
+        <RefreshFromGivebutterButton action={refreshScholarshipsFromGivebutter} />
       </div>
 
       {actionError && (

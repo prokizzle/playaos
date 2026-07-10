@@ -122,10 +122,27 @@ export async function listDiscountCodesForOrg(input: {
   const { db, orgId, campaignId } = input;
   if (!campaignId || !Number.isFinite(Number(campaignId))) return INVALID_CAMPAIGN;
   return withActiveGivebutterApiKey({ db, orgId }, "givebutter/listDiscountCodes", async (apiKey) => {
-    const result = await createGivebutterClient({ apiKey }).campaigns.discountCodes.list<GivebutterDiscountCode>(
-      Number(campaignId),
-    );
-    return result.data;
+    const client = createGivebutterClient({ apiKey });
+    const id = Number(campaignId);
+    // Paginate: an org can accumulate more discount codes than one page. A partial list would make
+    // the reconcile (PLA-938) treat later-page codes as missing and re-create them as duplicates.
+    const all: GivebutterDiscountCode[] = [];
+    const MAX_PAGES = 100; // hard bound so a malformed/looping `meta` can't page forever
+    let completed = false;
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const result = await client.campaigns.discountCodes.list<GivebutterDiscountCode>(id, page);
+      all.push(...result.data);
+      // Coerce in case the API returns numeric strings; a missing/non-numeric last_page → stop.
+      const lastPage = Number(result.meta?.last_page);
+      if (!Number.isFinite(lastPage) || Number(result.meta?.current_page) >= lastPage) {
+        completed = true;
+        break;
+      }
+    }
+    // Fail loud rather than return a partial list — reconcile would treat unseen later-page codes as
+    // missing and re-create them as duplicates.
+    if (!completed) throw new Error(`Givebutter discount-code list exceeded ${MAX_PAGES} pages for campaign ${id}`);
+    return all;
   });
 }
 
