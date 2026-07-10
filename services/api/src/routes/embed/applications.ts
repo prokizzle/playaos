@@ -2,10 +2,19 @@ import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { resolveCampKey } from "@playa-os/portal-infra/embed/camp-key";
 import { applicationSchema } from "@playaos/api-client/schemas";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 
 const embedApplications = new Hono();
+
+const SUBMITTABLE_PROFILE_STATUSES = ["registered", "pending"] as const;
+const SUBMITTABLE_PROFILE_STATUS_SET = new Set<string>(SUBMITTABLE_PROFILE_STATUSES);
+
+class EmbedApplicationConflict extends Error {}
+
+function isUniqueViolation(e: unknown): boolean {
+  return typeof e === "object" && e !== null && "code" in e && (e as { code?: string }).code === "23505";
+}
 
 /**
  * POST /api/embed/v1/applications — anonymous applicant submission for external
@@ -41,23 +50,32 @@ embedApplications.post("/", async (c) => {
 
   try {
     const existingProfile = await dbAdmin.query.profiles.findFirst({
-      columns: { id: true, status: true },
+      columns: { id: true, role: true, status: true },
       where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
     });
 
     let userId: string;
+    let draftApplicationId: string | null = null;
 
     if (existingProfile) {
+      if (existingProfile.role !== "applicant" || !SUBMITTABLE_PROFILE_STATUS_SET.has(existingProfile.status ?? "")) {
+        return c.json(
+          { error: "This email already belongs to an existing camp profile", code: "profile_not_applicant" },
+          409,
+        );
+      }
+
       userId = existingProfile.id;
 
       const existingApp = await dbAdmin.query.applications.findFirst({
-        columns: { status: true },
+        columns: { id: true, status: true },
         where: and(eq(applications.userId, userId), eq(applications.year, year), eq(applications.orgId, orgId)),
       });
 
       if (existingApp && existingApp.status !== "draft") {
         return c.json({ error: "An application already exists for this email", code: "duplicate" }, 409);
       }
+      draftApplicationId = existingApp?.id ?? null;
     } else {
       const newId = crypto.randomUUID();
       const referralCode = crypto.randomUUID().slice(0, 8);
@@ -89,22 +107,8 @@ embedApplications.post("/", async (c) => {
       }
     }
 
-    await dbAdmin
-      .update(profiles)
-      .set({
-        firstName: data.first_name,
-        lastName: data.last_name,
-        phone: data.phone ?? null,
-        status: "pending",
-        birthday: data.birthday || null,
-        homeCity: data.hometown || null,
-      })
-      .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
-
     const submittedAt = new Date().toISOString();
-    const appId = crypto.randomUUID();
-    await dbAdmin.insert(applications).values({
-      id: appId,
+    const applicationData = {
       userId,
       orgId,
       year,
@@ -126,10 +130,67 @@ embedApplications.post("/", async (c) => {
       commitmentValues: data.commitments ?? {},
       draftStep: null,
       submittedAt,
+    };
+
+    const appId = await dbAdmin.transaction(async (tx) => {
+      const [updatedProfile] = await tx
+        .update(profiles)
+        .set({
+          firstName: data.first_name,
+          lastName: data.last_name,
+          phone: data.phone ?? null,
+          status: "pending",
+          birthday: data.birthday || null,
+          homeCity: data.hometown || null,
+        })
+        .where(
+          and(
+            eq(profiles.id, userId),
+            eq(profiles.orgId, orgId),
+            eq(profiles.role, "applicant"),
+            inArray(profiles.status, SUBMITTABLE_PROFILE_STATUSES),
+          ),
+        )
+        .returning({ id: profiles.id });
+      if (!updatedProfile) throw new EmbedApplicationConflict();
+
+      if (draftApplicationId) {
+        const [updated] = await tx
+          .update(applications)
+          .set(applicationData)
+          .where(
+            and(
+              eq(applications.id, draftApplicationId),
+              eq(applications.userId, userId),
+              eq(applications.orgId, orgId),
+              eq(applications.status, "draft"),
+            ),
+          )
+          .returning({ id: applications.id });
+        if (!updated) throw new EmbedApplicationConflict();
+        return updated.id;
+      }
+
+      const newAppId = crypto.randomUUID();
+      try {
+        await tx.insert(applications).values({ id: newAppId, ...applicationData });
+      } catch (insertErr) {
+        // A concurrent submit can win the applications_user_id_year_key unique index — surface a
+        // recoverable 409 rather than a generic 500.
+        if (isUniqueViolation(insertErr)) throw new EmbedApplicationConflict();
+        throw insertErr;
+      }
+      return newAppId;
     });
 
-    return c.json({ applicationId: appId, status: "pending" }, 201);
-  } catch (_err) {
+    return c.json({ applicationId: appId, status: "pending" }, draftApplicationId ? 200 : 201);
+  } catch (err) {
+    if (err instanceof EmbedApplicationConflict) {
+      return c.json(
+        { error: "Application state changed; please refresh and try again", code: "application_conflict" },
+        409,
+      );
+    }
     return c.json({ error: "Internal error", code: "internal" }, 500);
   }
 });

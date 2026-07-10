@@ -125,6 +125,9 @@ const ADMIN_ONLY_TABLES = new Set([
   "suppressed_addresses",
 ]);
 
+/** Tables intentionally exposed only to bypass-RLS service roles; no policies means deny-all for browser roles. */
+const DENY_ALL_TABLES = new Set(["migration_sessions"]);
+
 /** Tables whose policies CAN be public-access (listings, communities, etc.). */
 const PUBLIC_OK_TABLES = new Set([
   "listings",
@@ -177,7 +180,6 @@ const KNOWN_MISSING_RLS = new Set([
   "security_events", // audit log, system-managed
   "circuit_breaker_state", // infra, system-managed
   "interview_booking_tokens", // TODO: PLA-341 follow-up
-  "migration_sessions", // PLA-209, encrypted at rest
   "member_camp_years", // TODO: PLA-341 follow-up — core tenant table without RLS
   "shelters", // TODO: PLA-341 follow-up — core tenant table without RLS
   "shelter_assignments", // TODO: PLA-341 follow-up — core tenant table without RLS
@@ -219,7 +221,7 @@ describe("RLS policy audit (PLA-341)", () => {
 
   // Policy existence
   it("every RLS-enabled table has at least one policy", () => {
-    const skip = new Set([...GLOBAL_TABLES, ...LOOKUP_TABLES, ...KNOWN_MISSING_POLICIES]);
+    const skip = new Set([...GLOBAL_TABLES, ...LOOKUP_TABLES, ...KNOWN_MISSING_POLICIES, ...DENY_ALL_TABLES]);
     const missing = new Set<string>();
 
     for (const table of rlsTables) {
@@ -359,5 +361,16 @@ describe("RLS policy audit (PLA-341)", () => {
           `Add: ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY;`,
       );
     }
+  });
+
+  it("migration sessions are denied to browser roles", () => {
+    const sql = allSql();
+
+    expect(rlsTables.has("migration_sessions"), "migration_sessions must have RLS enabled").toBe(true);
+    expect(sql).toMatch(
+      /revoke\s+all\s+on\s+table\s+public\.migration_sessions\s+from\s+public,\s*anon,\s*authenticated/i,
+    );
+    expect(sql).toMatch(/grant\s+all\s+on\s+table\s+public\.migration_sessions\s+to\s+postgres,\s*service_role/i);
+    expect(policies.get("migration_sessions") ?? [], "deny-all table must not expose browser policies").toHaveLength(0);
   });
 });
