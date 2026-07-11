@@ -12,6 +12,7 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { type CampService, getCampServices } from "@playa-os/portal-data/camp-services";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getShiftRoles } from "@playa-os/portal-data/shifts/roles";
+import { getEventDateBounds } from "@playa-os/portal-data/shifts/utils";
 import { BulkCreateShiftsDialog } from "@playa-os/portal-ui/admin/bulk-create-shifts-dialog";
 import { BulkEditShiftsDialog } from "@playa-os/portal-ui/admin/bulk-edit-shifts-dialog";
 import { CreateShiftDialog, type CreateShiftDialogActions } from "@playa-os/portal-ui/admin/create-shift-dialog";
@@ -146,14 +147,19 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
   const year = activeYear.year;
 
   const allImportantDates = await dbAdmin
-    .select({ date: importantDates.date, title: importantDates.title, category: importantDates.category })
+    .select({
+      date: importantDates.date,
+      endDate: importantDates.endDate,
+      title: importantDates.title,
+      category: importantDates.category,
+    })
     .from(importantDates)
     .where(and(eq(importantDates.year, year), eq(importantDates.orgId, orgId)))
     .orderBy(asc(importantDates.date));
 
-  const eventDates = allImportantDates.filter((d) => d.category === "event");
-  const eventStartDate = eventDates?.[0]?.date || null;
-  const eventEndDate = eventDates?.[eventDates.length - 1]?.date || null;
+  // Multi-day events store their last day in end_date, so the shift-creation max must use it —
+  // otherwise a single "Gate Opens" row (date=Aug 30, end_date=Sep 7) caps shifts at Aug 30.
+  const { start: eventStartDate, end: eventEndDate } = getEventDateBounds(allImportantDates);
 
   const importantDatesList = allImportantDates.map((d) => ({
     date: d.date,
