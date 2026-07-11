@@ -2,6 +2,7 @@ import { AwsClient } from "https://esm.sh/aws4fetch@1";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { buildEmailLogRow } from "./email-log.ts";
+import { handleSendFailure } from "./email-retry.ts";
 import { buildSesEmailRequestBody, isEmailLoggable, type EmailPayload } from "./email-send.ts";
 
 // `supabase` is the service-role client created in index.ts (same @supabase/supabase-js@2).
@@ -26,10 +27,20 @@ export async function processEmailMessage(message: Record<string, unknown>, supa
 
   let sesMessageId: string | null = null;
   const resendApiKey = Deno.env.get("RESEND_API_KEY");
-  if (resendApiKey) {
-    await sendViaResend({ to, subject, html, from, replyTo, apiKey: resendApiKey });
-  } else {
-    sesMessageId = await sendViaSes({ to, subject, html, from, replyTo }, loggable);
+  try {
+    if (resendApiKey) {
+      await sendViaResend({ to, subject, html, from, replyTo, apiKey: resendApiKey });
+    } else {
+      sesMessageId = await sendViaSes({ to, subject, html, from, replyTo }, loggable);
+    }
+  } catch (sendErr) {
+    // Record a durable email_retries row for attributable sends with content and ack — the
+    // retry registry (6-step backoff), not pgmq's 3-read/DLQ path, owns retries here. Sends
+    // that can't be recorded rethrow so pgmq redelivers / dead-letters. See handleSendFailure.
+    if (await handleSendFailure(supabase, { loggable, orgId, to, subject, html, emailType }, sendErr)) {
+      return;
+    }
+    throw sendErr;
   }
 
   if (!loggable) return;

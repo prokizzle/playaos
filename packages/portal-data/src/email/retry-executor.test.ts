@@ -10,6 +10,10 @@ const updateWhere = vi.fn().mockResolvedValue(undefined);
 const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
 const update = vi.fn().mockReturnValue({ set: updateSet });
 const sendEmail = vi.fn();
+const isCircuitOpen = vi.fn().mockResolvedValue(false);
+const recordSuccess = vi.fn();
+const recordFailure = vi.fn();
+const tryHalfOpen = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -44,6 +48,13 @@ vi.mock("drizzle-orm", () => ({
   or: vi.fn(),
   sql: vi.fn(() => ({})),
 }));
+vi.mock("./circuit-breaker", () => ({
+  isCircuitOpen: (...a: unknown[]) => isCircuitOpen(...a),
+  recordSuccess: (...a: unknown[]) => recordSuccess(...a),
+  recordFailure: (...a: unknown[]) => recordFailure(...a),
+  tryHalfOpen: (...a: unknown[]) => tryHalfOpen(...a),
+  getDomain: (address: string) => address.split("@")[1]?.toLowerCase() ?? "unknown",
+}));
 
 import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 
@@ -69,6 +80,7 @@ describe("processDueRetries", () => {
 
     const count = await processDueRetries();
 
+    expect(tryHalfOpen).toHaveBeenCalled();
     expect(count).toBe(1);
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({ to: "member@example.com", subject: "Reminder", html: "<html>Body</html>" }),
@@ -111,5 +123,53 @@ describe("processDueRetries", () => {
     const count = await processDueRetries();
     expect(count).toBe(0);
     expect(select).not.toHaveBeenCalled();
+    expect(tryHalfOpen).not.toHaveBeenCalled();
+  });
+
+  it("defers the row past the cooldown (no send) when the domain circuit is open", async () => {
+    limit.mockResolvedValueOnce([row()]);
+    isCircuitOpen.mockResolvedValueOnce(true);
+
+    const count = await processDueRetries();
+
+    expect(isCircuitOpen).toHaveBeenCalledWith("example.com");
+    expect(sendEmail).not.toHaveBeenCalled();
+    // Row is pushed forward (nextRetryAt bumped) so it doesn't starve other domains, and
+    // is not counted as an attempt or marked delivered/dead.
+    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ nextRetryAt: expect.any(String) }));
+    expect(updateSet).not.toHaveBeenCalledWith(expect.objectContaining({ status: expect.anything() }));
+    expect(count).toBe(0);
+  });
+
+  it("records a circuit-breaker success after a delivered re-send", async () => {
+    limit.mockResolvedValueOnce([row()]);
+    sendEmail.mockResolvedValueOnce({ id: "sent-1" });
+
+    await processDueRetries();
+
+    expect(recordSuccess).toHaveBeenCalledWith("example.com");
+    expect(recordFailure).not.toHaveBeenCalled();
+  });
+
+  it("records a circuit-breaker failure when the re-send fails", async () => {
+    limit.mockResolvedValueOnce([row()]);
+    sendEmail.mockRejectedValueOnce(new Error("smtp 421"));
+
+    await processDueRetries();
+
+    expect(recordFailure).toHaveBeenCalledWith("example.com");
+    expect(recordSuccess).not.toHaveBeenCalled();
+  });
+
+  it("does not trip the domain breaker when the provider hits a plan limit", async () => {
+    limit.mockResolvedValueOnce([row()]);
+    vi.mocked(getEmailProvider).mockRejectedValueOnce(
+      new PlanLimitError({ limitName: "email", currentCount: 0, maxAllowed: 0, planName: "free" }),
+    );
+
+    await processDueRetries();
+
+    expect(recordFailure).not.toHaveBeenCalled();
+    expect(recordSuccess).not.toHaveBeenCalled();
   });
 });
