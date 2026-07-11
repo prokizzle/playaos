@@ -202,6 +202,33 @@ export interface ImportantDate {
   category: string | null;
 }
 
+export interface EventDateBoundsInput {
+  date: string;
+  endDate: string | null;
+  category: string | null;
+}
+
+/**
+ * Inclusive date bounds for shift creation, derived from the org's `event` important dates.
+ * Event rows can be multi-day — the last day lives in `end_date` — so the end bound is the
+ * max of `(endDate ?? date)` across event rows. Without this, a single "Gate Opens" row with
+ * date=2026-08-30 / end_date=2026-09-07 would cap shift creation at Aug 30 (its first day).
+ * ISO `YYYY-MM-DD` strings compare lexicographically = chronologically.
+ */
+export function getEventDateBounds(dates: EventDateBoundsInput[]): { start: string | null; end: string | null } {
+  const events = dates.filter((d) => d.category === "event");
+  if (events.length === 0) return { start: null, end: null };
+
+  let start = events[0].date;
+  let end = events[0].endDate ?? events[0].date;
+  for (const d of events) {
+    if (d.date < start) start = d.date;
+    const candidateEnd = d.endDate ?? d.date;
+    if (candidateEnd > end) end = candidateEnd;
+  }
+  return { start, end };
+}
+
 const EVENT_CATEGORY_EMOJI: Record<string, string> = {
   build: "",
   strike: "",
