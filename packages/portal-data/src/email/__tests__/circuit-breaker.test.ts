@@ -41,6 +41,18 @@ describe("isCircuitOpen", () => {
     mockDb.query.circuitBreakerState.findFirst.mockResolvedValue({ state: "open" });
     expect(await isCircuitOpen("gmail.com")).toBe(true);
   });
+
+  it("hydrates the cache from a DB half_open state so probes aren't lost after a restart", async () => {
+    // Fresh domain: DB says half_open, in-memory cache is empty (simulates a new process).
+    mockDb.query.circuitBreakerState.findFirst.mockResolvedValue({ state: "half_open" });
+    expect(await isCircuitOpen("half-open-hydrate.example")).toBe(false);
+
+    // Second call must be served from the cache (populated above) — no second DB read —
+    // which is what lets a later recordSuccess/recordFailure find and advance the entry.
+    mockDb.query.circuitBreakerState.findFirst.mockClear();
+    expect(await isCircuitOpen("half-open-hydrate.example")).toBe(false);
+    expect(mockDb.query.circuitBreakerState.findFirst).not.toHaveBeenCalled();
+  });
 });
 
 describe("recordFailure + recordSuccess", () => {

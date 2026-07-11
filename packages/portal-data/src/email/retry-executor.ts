@@ -4,6 +4,8 @@ import { emailRetries } from "@playa-os/db/schema";
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "@playa-os/portal-data/contracts/emails";
 import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
 
+import { getDomain, isCircuitOpen, recordFailure, recordSuccess, tryHalfOpen } from "./circuit-breaker";
+import { CIRCUIT_BREAKER_COOLDOWN_MS } from "./circuit-breaker-policy";
 import { getEmailProvider } from "./providers/resolve";
 import { getNextRetryAt, MAX_RETRIES } from "./retry-config";
 
@@ -37,6 +39,10 @@ export async function processDueRetries(orgId?: string): Promise<number> {
   }
 
   try {
+    // Let recovered domain circuits probe on this pass before selecting due rows — every
+    // caller (cron + per-org admin path) gets consistent recovery, not just the cron route.
+    await tryHalfOpen();
+
     // Common conditions: pending status + due (or explicit retry via orgId)
     const baseWhere = orgId
       ? and(
@@ -71,6 +77,23 @@ export async function processDueRetries(orgId?: string): Promise<number> {
           continue;
         }
 
+        // Skip domains whose circuit breaker is open — a failing recipient domain shouldn't
+        // burn retry budget. Defer the row past the breaker cooldown (rather than leaving it
+        // due) so a backlog of open-circuit rows isn't re-selected at the front of every
+        // batch, starving other domains. tryHalfOpen() lets probe traffic through after the
+        // same cooldown, so the deferred row gets its chance then.
+        const domain = getDomain(row.recipientAddress);
+        if (await isCircuitOpen(domain)) {
+          await dbAdmin
+            .update(emailRetries)
+            .set({
+              nextRetryAt: new Date(Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS).toISOString(),
+              updatedAt: new Date().toISOString(),
+            })
+            .where(eq(emailRetries.id, row.id));
+          continue;
+        }
+
         // Re-send the stored content via the org's provider (same resolution as the
         // original send). Delivered → terminal; a re-failure advances the backoff.
         let delivered = false;
@@ -94,6 +117,7 @@ export async function processDueRetries(orgId?: string): Promise<number> {
         }
 
         if (delivered) {
+          recordSuccess(domain);
           await dbAdmin
             .update(emailRetries)
             .set({ status: "delivered", updatedAt: new Date().toISOString() })
@@ -104,6 +128,7 @@ export async function processDueRetries(orgId?: string): Promise<number> {
             .set({ status: "dead", updatedAt: new Date().toISOString() })
             .where(eq(emailRetries.id, row.id));
         } else {
+          recordFailure(domain);
           const nextCount = (row.retryCount ?? 0) + 1;
           const nextAt = getNextRetryAt(nextCount);
           await dbAdmin

@@ -30,6 +30,13 @@ export async function isCircuitOpen(domain: string): Promise<boolean> {
     cache.set(domain, createCircuitState("open", Date.now()));
     return true;
   }
+  if (row?.state === "half_open") {
+    // Hydrate the cache so a probe's recordSuccess/recordFailure can advance the circuit.
+    // Without this, after a process restart the cache is empty and recordSuccess no-ops,
+    // leaving the domain stuck half_open and never closing.
+    cache.set(domain, createCircuitState("half_open"));
+    return false;
+  }
   return false;
 }
 
