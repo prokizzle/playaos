@@ -2,17 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import dynamic from "next/dynamic";
-
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button } from "@playaos/ui-kit";
 import { Download, ExternalLink, X } from "lucide-react";
-import "@cyntler/react-doc-viewer/dist/index.css";
 
-import { logError } from "@playa-os/portal-infra/errors/logger";
-
-import { type DocViewerRendererLike, excludeUnsafeRenderers } from "./doc-viewer-renderers";
-
-const DocViewer = dynamic(() => import("@cyntler/react-doc-viewer").then((m) => m.default), { ssr: false });
+import { resolvePreviewMode } from "./document-preview";
 
 interface DocumentViewerDialogProps {
   filePath: string;
@@ -24,40 +18,9 @@ interface DocumentViewerDialogProps {
   signedDocumentId?: string | null;
 }
 
-const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "ogg", "mov", "m4v"]);
-
-function getFileExtension(name: string): string | undefined {
-  return name.split(".").pop()?.toLowerCase();
-}
-
-function isVideoFile(name: string): boolean {
-  const ext = getFileExtension(name);
-  return !!ext && VIDEO_EXTENSIONS.has(ext);
-}
-
-function getFileType(name: string): string | undefined {
-  const ext = getFileExtension(name);
-  if (!ext) return undefined;
-
-  const typeMap: Record<string, string> = {
-    pdf: "pdf",
-    png: "png",
-    jpg: "jpg",
-    jpeg: "jpeg",
-    gif: "gif",
-    bmp: "bmp",
-    doc: "doc",
-    docx: "docx",
-    xls: "xls",
-    xlsx: "xlsx",
-    ppt: "ppt",
-    pptx: "pptx",
-    csv: "csv",
-    txt: "txt",
-  };
-
-  return typeMap[ext];
-}
+// Cap the inline text preview so a large upload can't freeze the tab; the file is always
+// downloadable in full via the header button.
+const MAX_TEXT_PREVIEW_CHARS = 200_000;
 
 export function DocumentViewerDialog({
   filePath,
@@ -71,25 +34,16 @@ export function DocumentViewerDialog({
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // biome-ignore lint/suspicious/noExplicitAny: DocViewerRenderers is typed as any[] by the library
-  const [renderers, setRenderers] = useState<any[] | null>(null);
+  const [textContent, setTextContent] = useState<string | null>(null);
+  const [textTruncated, setTextTruncated] = useState(false);
+  const [textFailed, setTextFailed] = useState(false);
 
-  // Load renderers on mount (client-side only). TXTRenderer is excluded for security
-  // (PLA-821) via excludeUnsafeRenderers. On chunk-load failure we store an empty set,
-  // which the render path treats as "preview unavailable" and offers a download instead
-  // (null = still loading, non-empty = ready, empty = failed).
-  useEffect(() => {
-    import("@cyntler/react-doc-viewer")
-      .then((m) => {
-        setRenderers(excludeUnsafeRenderers(m.DocViewerRenderers as DocViewerRendererLike[]));
-      })
-      .catch((error) => {
-        logError(error, { action: "DocumentViewerDialog.loadRenderers" });
-        setRenderers([]);
-      });
-  }, []);
+  // A signed document is always a generated PDF regardless of its display name (which usually
+  // has no `.pdf` extension), so force pdf mode — otherwise it falls back to download-only.
+  const mode = signedDocumentId ? "pdf" : resolvePreviewMode(fileName);
 
   useEffect(() => {
+    let active = true;
     if (open) {
       dialogRef.current?.showModal();
       setLoading(true);
@@ -99,29 +53,37 @@ export function DocumentViewerDialog({
         // Fetch the native signed PDF via member API
         fetch(`/api/member/documents/signed-pdf?docId=${signedDocumentId}`)
           .then(async (res) => {
+            if (!active) return;
             if (res.status === 202) {
               setError("Your signed PDF is being generated. Please close and try again in a moment.");
               return;
             }
             if (!res.ok) {
               const err = await res.json().catch(() => ({ error: "Failed to load signed document" }));
-              setError(err.error || "Failed to load signed document");
+              if (active) setError(err.error || "Failed to load signed document");
               return;
             }
-            const blob = await res.blob();
-            setSignedUrl(URL.createObjectURL(blob));
+            // The endpoint 302-redirects to a cross-origin signed storage URL. Use the final
+            // redirected URL so the PDF loads cross-origin (no app-origin blob: that could
+            // execute HTML if its content-type were ever wrong) and we don't buffer the whole
+            // PDF into memory.
+            setSignedUrl(res.url);
           })
           .catch((error) => {
+            if (!active) return;
             setError("Failed to load signed document");
             logError(error, {
               action: "DocumentViewerDialog.fetchSignedPdf",
               extra: { signedDocumentId },
             });
           })
-          .finally(() => setLoading(false));
+          .finally(() => {
+            if (active) setLoading(false);
+          });
       } else {
         getDownloadUrl(filePath)
           .then((result) => {
+            if (!active) return;
             if (result.error) {
               setError(result.error);
             } else if (result.url) {
@@ -129,35 +91,93 @@ export function DocumentViewerDialog({
             }
           })
           .catch((error) => {
+            if (!active) return;
             setError("Failed to load document");
             logError(error, {
               action: "DocumentViewerDialog.getDownloadUrl",
               extra: { filePath },
             });
           })
-          .finally(() => setLoading(false));
+          .finally(() => {
+            if (active) setLoading(false);
+          });
       }
     } else {
       dialogRef.current?.close();
-      // Revoke blob URL if we created one
-      if (signedUrl?.startsWith("blob:")) {
-        URL.revokeObjectURL(signedUrl);
-      }
       setSignedUrl(null);
       setError(null);
     }
-  }, [open, filePath, getDownloadUrl, signedDocumentId, signedUrl]);
+    // Invalidate this run's async work when open/filePath/signedDocumentId changes (or on
+    // unmount) so a slower previous request can't resolve later and overwrite a newer
+    // document's state. signedUrl is intentionally not a dependency — every preview URL is a
+    // plain cross-origin https URL now, so there's no blob: to revoke.
+    return () => {
+      active = false;
+    };
+  }, [open, filePath, getDownloadUrl, signedDocumentId]);
 
-  const fileType = getFileType(fileName);
-  // <DocViewer> can only render a file when a loaded renderer advertises its type — this
-  // mirrors the library's own matching. TXTRenderer is removed for security (PLA-821), so
-  // .txt — and any unsupported type, or a failed renderer chunk — uses the download
-  // fallback instead of the library's "No Renderer Error!".
-  const hasMatchingRenderer =
-    !!fileType &&
-    (renderers?.some((renderer: DocViewerRendererLike) => renderer.fileTypes?.includes(fileType)) ?? false);
-  const showDocViewer = renderers !== null && hasMatchingRenderer;
-  const showDownloadFallback = renderers !== null && !hasMatchingRenderer;
+  // Plain-text preview: fetch the file and render it as React-escaped text (never HTML).
+  // This is the safe replacement for the removed third-party TXT renderer (PLA-821).
+  useEffect(() => {
+    if (mode !== "text" || !signedUrl) {
+      setTextContent(null);
+      setTextTruncated(false);
+      setTextFailed(false);
+      return;
+    }
+    const controller = new AbortController();
+    let cancelled = false;
+    setTextContent(null);
+    setTextTruncated(false);
+    setTextFailed(false);
+
+    (async () => {
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+      try {
+        const res = await fetch(signedUrl, { signal: controller.signal });
+        // Treat non-2xx (e.g. an expired signed URL → 403) as a failure so we fall back to
+        // Download instead of rendering an error body as the file's contents.
+        if (!res.ok || !res.body) throw new Error(`text preview fetch failed: ${res.status}`);
+
+        // Stream and stop once we have enough for the preview, so a large upload can't be
+        // pulled fully into memory just to be truncated afterward.
+        reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let text = "";
+        while (text.length < MAX_TEXT_PREVIEW_CHARS) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          text += decoder.decode(value, { stream: true });
+        }
+        text += decoder.decode(); // flush any buffered trailing multibyte bytes
+        // Truncated if the last chunk overshot the cap, or (when it landed exactly on the
+        // cap) if the stream still has more — a file that ends exactly at the cap is not.
+        let truncated = text.length > MAX_TEXT_PREVIEW_CHARS;
+        if (!truncated && text.length === MAX_TEXT_PREVIEW_CHARS) {
+          truncated = !(await reader.read()).done;
+        }
+        if (cancelled) return;
+        setTextContent(text.slice(0, MAX_TEXT_PREVIEW_CHARS));
+        setTextTruncated(truncated);
+      } catch (error) {
+        // An abort from cleanup (dialog closed / file switched) is expected — ignore it.
+        if (cancelled) return;
+        setTextFailed(true);
+        logError(error, { action: "DocumentViewerDialog.loadText", extra: { filePath } });
+      } finally {
+        // Release the stream whether we finished, broke early at the cap, or errored mid-read.
+        await reader?.cancel().catch(() => undefined);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort(); // stop the in-flight fetch/stream, not just flip the flag
+    };
+  }, [mode, signedUrl, filePath]);
+
+  const ready = !!signedUrl && !loading && !error;
+  const showDownloadFallback = ready && (mode === "download" || (mode === "text" && textFailed));
 
   return (
     <dialog ref={dialogRef} className="modal modal-bottom sm:modal-middle" onClose={() => onOpenChange(false)}>
@@ -195,39 +215,56 @@ export function DocumentViewerDialog({
             </div>
           )}
 
-          {signedUrl && !loading && !error && isVideoFile(fileName) && (
+          {ready && mode === "video" && (
             <div className="flex h-full items-center justify-center bg-neutral p-4">
               {/* biome-ignore lint/a11y/useMediaCaption: user-uploaded content, no captions available */}
-              <video controls className="max-h-full max-w-full" src={signedUrl} />
+              <video controls className="max-h-full max-w-full" src={signedUrl ?? undefined} />
             </div>
           )}
 
-          {signedUrl && !loading && !error && !isVideoFile(fileName) && renderers === null && (
-            <div className="flex h-full items-center justify-center">
-              <span className="loading loading-spinner loading-lg" />
+          {ready && mode === "image" && (
+            <div className="flex h-full items-center justify-center bg-neutral p-4">
+              {/* biome-ignore lint/performance/noImgElement: preview of an arbitrary-dimension user upload via a temporary signed URL — next/image needs configured remote domains + known dimensions */}
+              <img src={signedUrl ?? undefined} alt={fileName} className="max-h-full max-w-full object-contain" />
             </div>
           )}
 
-          {signedUrl && !loading && !error && !isVideoFile(fileName) && showDocViewer && (
-            <div className="h-full">
-              <DocViewer
-                documents={[{ uri: signedUrl, fileName, fileType }]}
-                pluginRenderers={renderers}
-                config={{
-                  header: { disableHeader: true },
-                }}
-                style={{ height: "100%" }}
-              />
-            </div>
+          {ready && mode === "pdf" && (
+            // Native browser PDF viewer. No `sandbox`: Chromium's built-in PDF viewer renders
+            // a blank frame inside a script-less sandbox. referrerPolicy keeps the
+            // time-limited signed URL from leaking as a referrer if the viewer opens a link.
+            <iframe
+              title={fileName}
+              src={signedUrl ?? undefined}
+              referrerPolicy="no-referrer"
+              className="h-full w-full"
+            />
           )}
 
-          {/* No inline preview available (txt disabled for security, or the renderer
-              chunk failed to load) — offer the download fallback. */}
-          {signedUrl && !loading && !error && !isVideoFile(fileName) && showDownloadFallback && (
+          {ready &&
+            mode === "text" &&
+            !textFailed &&
+            (textContent === null ? (
+              <div className="flex h-full items-center justify-center">
+                <span className="loading loading-spinner loading-lg" />
+              </div>
+            ) : (
+              <pre className="h-full overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-sm">
+                {textContent}
+                {textTruncated && (
+                  <span className="mt-4 block text-base-content/50 italic">
+                    … preview truncated. Use Download to view the full file.
+                  </span>
+                )}
+              </pre>
+            ))}
+
+          {/* Office / unknown types, or a failed text fetch — no safe inline preview. */}
+          {showDownloadFallback && (
             <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
               <p className="text-base-content/70">Preview unavailable. Use the Download button to open this file.</p>
               <Button asChild variant="primary" size="sm">
-                <a href={signedUrl} target="_blank" rel="noopener noreferrer">
+                <a href={signedUrl ?? undefined} target="_blank" rel="noopener noreferrer">
                   <ExternalLink className="h-4 w-4" />
                   Open in new tab
                 </a>
@@ -236,7 +273,7 @@ export function DocumentViewerDialog({
           )}
         </div>
 
-        {/* Fallback footer — always available when we have a URL */}
+        {/* Fallback footer — always available when we have a URL but hit a load error */}
         {signedUrl && !loading && error && (
           <div className="border-base-300 border-t px-4 py-3 text-center">
             <Button asChild variant="primary" size="sm">
