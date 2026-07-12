@@ -38,14 +38,10 @@ export default async function LogisticsPage() {
   }
   const currentYear = activeYear.year;
 
-  // Several of these views (dailyHeadcount / buildWeekHeadcount /
-  // strikeCrewHeadcount / tshirtSizeTotals) are defined against
-  // EXTRACT(year FROM CURRENT_DATE) in the DB schema, so they only
-  // return rows for the server's calendar year. Guard against mixing
-  // year contexts when active year != server year.
-  const serverYear = new Date().getFullYear();
-  const viewsMatchActiveYear = currentYear === serverYear;
-
+  // The headcount views (daily_headcount / build_week_headcount / strike_crew_headcount /
+  // tshirt_size_totals) are org-scoped and keyed off the active camp year (PLA-942/944), so
+  // query them directly — no server-year gate. (rv_amperage_totals / shelter_type_distribution
+  // are still server-year keyed; tracked separately.)
   const [
     dailyRows,
     rvAmpRows,
@@ -59,20 +55,12 @@ export default async function LogisticsPage() {
     ticketGapResult,
     sapDayResult,
   ] = await Promise.all([
-    viewsMatchActiveYear
-      ? dbAdmin.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue)
-      : Promise.resolve([]),
+    dbAdmin.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue),
     dbAdmin.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId)),
     dbAdmin.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId)),
-    viewsMatchActiveYear
-      ? dbAdmin.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId))
-      : Promise.resolve([]),
-    viewsMatchActiveYear
-      ? dbAdmin.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId))
-      : Promise.resolve([]),
-    viewsMatchActiveYear
-      ? dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId))
-      : Promise.resolve([]),
+    dbAdmin.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId)),
+    dbAdmin.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId)),
+    dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId)),
     // Badge count joins profiles + filters by `status === 'active'` so it
     // matches the unsure-dates page contract (`getUnsureDateMembers` filters
     // the same way). Without the join the badge over-counts non-active
