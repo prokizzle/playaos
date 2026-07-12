@@ -5984,7 +5984,7 @@ export const rvAmperageTotals = pgView("rv_amperage_totals", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   totalLengthFt: bigint("total_length_ft", { mode: "number" }),
 }).as(
-  sql`SELECT org_id, COALESCE(rv_amperage::text, 'Unknown'::text) AS amperage, count(*) AS rv_count, COALESCE(sum(rv_length_ft), 0::bigint) AS total_length_ft FROM shelters s WHERE shelter_type = 'rv'::text AND year = EXTRACT(year FROM now())::integer GROUP BY org_id, rv_amperage ORDER BY org_id, rv_amperage`,
+  sql`SELECT s.org_id, COALESCE(s.rv_amperage::text, 'Unknown'::text) AS amperage, count(*) AS rv_count, COALESCE(sum(s.rv_length_ft), 0::bigint) AS total_length_ft FROM shelters s JOIN camp_years active_cy ON active_cy.org_id = s.org_id AND active_cy.status = 'active'::text AND s.year = active_cy.year WHERE s.shelter_type = 'rv'::text GROUP BY s.org_id, s.rv_amperage ORDER BY s.org_id, s.rv_amperage`,
 );
 
 export const shelterTypeDistribution = pgView("shelter_type_distribution", {
@@ -5997,7 +5997,7 @@ export const shelterTypeDistribution = pgView("shelter_type_distribution", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   currentOccupants: bigint("current_occupants", { mode: "number" }),
 }).as(
-  sql`SELECT s.org_id, s.shelter_type, count(*) AS shelter_count, COALESCE(sum(s.max_occupants), 0::bigint) AS total_capacity, count(DISTINCT sa.user_id) AS current_occupants FROM shelters s LEFT JOIN shelter_assignments sa ON s.id = sa.shelter_id AND sa.org_id = s.org_id WHERE s.year = EXTRACT(year FROM now())::integer GROUP BY s.org_id, s.shelter_type ORDER BY s.org_id, (count(*)) DESC`,
+  sql`SELECT s.org_id, s.shelter_type, count(*) AS shelter_count, COALESCE(sum(s.max_occupants), 0::bigint) AS total_capacity, count(DISTINCT sa.user_id) AS current_occupants FROM shelters s JOIN camp_years active_cy ON active_cy.org_id = s.org_id AND active_cy.status = 'active'::text AND s.year = active_cy.year LEFT JOIN shelter_assignments sa ON s.id = sa.shelter_id AND sa.org_id = s.org_id GROUP BY s.org_id, s.shelter_type ORDER BY s.org_id, (count(*)) DESC`,
 );
 
 export const dailyHeadcount = pgView("daily_headcount", {
@@ -6087,7 +6087,7 @@ export const shelterOccupancy = pgView("shelter_occupancy", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   occupantCount: bigint("occupant_count", { mode: "number" }),
 }).as(
-  sql`SELECT s.org_id, s.id AS shelter_id, s.name AS shelter_name, s.shelter_type, s.rv_amperage, s.max_occupants, owner.name AS owner_name, owner.id AS owner_id, array_agg(DISTINCT member.name ORDER BY member.name) FILTER (WHERE member.name IS NOT NULL) AS members, count(DISTINCT sa.user_id) AS occupant_count FROM shelters s LEFT JOIN profiles owner ON owner.id = s.owner_user_id AND owner.org_id = s.org_id LEFT JOIN shelter_assignments sa ON sa.shelter_id = s.id AND sa.org_id = s.org_id LEFT JOIN profiles member ON member.id = sa.user_id AND member.org_id = s.org_id WHERE s.year = EXTRACT(year FROM now())::integer GROUP BY s.org_id, s.id, s.name, s.shelter_type, s.rv_amperage, s.max_occupants, owner.name, owner.id ORDER BY s.org_id, s.name`,
+  sql`SELECT s.org_id, s.id AS shelter_id, s.name AS shelter_name, s.shelter_type, s.rv_amperage, s.max_occupants, owner.name AS owner_name, owner.id AS owner_id, array_agg(DISTINCT member.name ORDER BY member.name) FILTER (WHERE member.name IS NOT NULL) AS members, count(DISTINCT sa.user_id) AS occupant_count FROM shelters s JOIN camp_years active_cy ON active_cy.org_id = s.org_id AND active_cy.status = 'active'::text AND s.year = active_cy.year LEFT JOIN profiles owner ON owner.id = s.owner_user_id AND owner.org_id = s.org_id LEFT JOIN shelter_assignments sa ON sa.shelter_id = s.id AND sa.org_id = s.org_id LEFT JOIN profiles member ON member.id = sa.user_id AND member.org_id = s.org_id GROUP BY s.org_id, s.id, s.name, s.shelter_type, s.rv_amperage, s.max_occupants, owner.name, owner.id ORDER BY s.org_id, s.name`,
 );
 
 // PLA-836 (migration 207a): source→target id map for the migration execute engine — re-run
