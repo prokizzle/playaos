@@ -2,6 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { getEventPhaseBounds, shiftDays } from "@playa-os/portal-data/queries/event-phase";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { ChefHat, Moon, Sun, Sunrise } from "lucide-react";
 import type { Metadata } from "next";
@@ -22,30 +23,30 @@ interface PhaseConfig {
   color: string;
 }
 
-// Build PHASES from the active camp year so dates aren't hard-coded to 2025.
-// The MM-DD windows match the camp's annual schedule (build week mid-Aug,
-// event week ~Aug 25–Sep 1, strike first week of Sep). When `important_dates`
-// gets per-org overrides, swap this for that lookup (§V.V3).
-function buildPhases(year: number): Record<Phase, PhaseConfig> {
+// Build/burn/strike windows anchored to the org's event ("burn") dates — from important_dates
+// (PLA-941), honoring multi-day end_date — with build the ~work-week before and strike the week
+// after. getEventPhaseBounds falls back to a Labor-Day-derived burn week when the org hasn't set
+// its event dates, so this is no longer hardcoded to a fixed Aug 25–Sep 1 window.
+function buildPhasesFromBurn(burn: { start: string; end: string }): Record<Phase, PhaseConfig> {
   return {
     build: {
       name: "Build Week",
-      start: `${year}-08-20`,
-      end: `${year}-08-24`,
+      start: shiftDays(burn.start, -5),
+      end: shiftDays(burn.start, -1),
       meals: ["breakfast", "lunch", "dinner"],
       color: "bg-warning/10 border-warning/30",
     },
     burn: {
       name: "Burn Week",
-      start: `${year}-08-25`,
-      end: `${year}-09-01`,
+      start: burn.start,
+      end: burn.end,
       meals: ["breakfast", "dinner"],
       color: "bg-error/10 border-error/30",
     },
     strike: {
       name: "Strike",
-      start: `${year}-09-02`,
-      end: `${year}-09-08`,
+      start: shiftDays(burn.end, 1),
+      end: shiftDays(burn.end, 7),
       meals: ["breakfast", "lunch", "dinner"],
       color: "bg-info/10 border-info/30",
     },
@@ -103,21 +104,24 @@ export default async function MealsReportPage() {
     );
   }
 
-  const PHASES = buildPhases(year);
   const yearStart = `${year}-01-01`;
   const yearEnd = `${year}-12-31`;
 
-  const headcounts = await dbAdmin
-    .select()
-    .from(dailyHeadcount)
-    .where(
-      and(
-        eq(dailyHeadcount.orgId, orgId),
-        gte(dailyHeadcount.dateValue, yearStart),
-        lte(dailyHeadcount.dateValue, yearEnd),
-      ),
-    )
-    .orderBy(dailyHeadcount.dateValue);
+  const [headcounts, burn] = await Promise.all([
+    dbAdmin
+      .select()
+      .from(dailyHeadcount)
+      .where(
+        and(
+          eq(dailyHeadcount.orgId, orgId),
+          gte(dailyHeadcount.dateValue, yearStart),
+          lte(dailyHeadcount.dateValue, yearEnd),
+        ),
+      )
+      .orderBy(dailyHeadcount.dateValue),
+    getEventPhaseBounds(orgId, year),
+  ]);
+  const PHASES = buildPhasesFromBurn(burn);
 
   // Group by phase
   const phaseData: Record<Phase, typeof headcounts> = {

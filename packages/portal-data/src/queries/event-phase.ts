@@ -26,6 +26,16 @@ export function defaultEventPhaseBounds(year: number): { start: string; end: str
   return { start: toIso(start), end };
 }
 
+/** Add (or subtract, with a negative delta) whole days to a YYYY-MM-DD date (UTC). */
+export function shiftDays(iso: string, delta: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) {
+    throw new Error(`shiftDays: invalid date "${iso}" (expected YYYY-MM-DD)`);
+  }
+  d.setUTCDate(d.getUTCDate() + delta);
+  return toIso(d);
+}
+
 /**
  * Inclusive event-phase (burn week) date bounds for an org + year. Prefers the org's own
  * `event` important dates (honoring multi-day `end_date`); falls back to a Labor-Day-derived
