@@ -143,23 +143,14 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
   if (!activeYear) throw new NotFoundError("active camp year");
   const year = activeYear.year;
 
-  // Fetch daily headcount from view. NOTE: the `daily_headcount` view is
-  // defined against `EXTRACT(year FROM CURRENT_DATE)` (see
-  // packages/db/src/schema/schema.ts), so it only returns rows for the
-  // server's current calendar year. When the camp's active year is the
-  // server year, this matches the rest of the export. When it differs
-  // (e.g. off-season setup for a future year), the headcount section
-  // intentionally returns an empty list rather than mixing year contexts.
+  // daily_headcount is org-scoped and keyed off the org's active camp year (PLA-942), so query
+  // it directly regardless of the server's calendar year.
   const { dailyHeadcount } = await import("@playa-os/db/schema");
-  const serverYear = new Date().getFullYear();
-  const headcounts =
-    year === serverYear
-      ? await dbAdmin
-          .select()
-          .from(dailyHeadcount)
-          .where(eq(dailyHeadcount.orgId, orgId))
-          .orderBy(dailyHeadcount.dateValue)
-      : [];
+  const headcounts = await dbAdmin
+    .select()
+    .from(dailyHeadcount)
+    .where(eq(dailyHeadcount.orgId, orgId))
+    .orderBy(dailyHeadcount.dateValue);
 
   // Get attending user_ids
   const attendingCampYears = await dbAdmin
