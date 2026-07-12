@@ -4,6 +4,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount, tshirtSizeTotals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { getEventPhaseBounds } from "@playa-os/portal-data/queries/event-phase";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { Users } from "lucide-react";
@@ -15,11 +16,6 @@ export const metadata: Metadata = {
   description: "Meals, build week, event week, and strike headcounts",
 };
 
-/** Event phase bounds (Aug 25–Sep 1) for a given data year — keep in sync with aggregate view cutoffs. */
-function eventPhaseDateBounds(year: number): { start: string; end: string } {
-  return { start: `${year}-08-25`, end: `${year}-09-01` };
-}
-
 function formatDate(dateStr: string): string {
   const date = new Date(`${dateStr}T12:00:00`);
   return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -29,10 +25,9 @@ export default async function HeadcountsPage() {
   const { orgId } = await requireAdminContext();
   // Year from the org's active camp year — matches roster drill-downs and hub tiles (PLA-827).
   const year = await getActiveCampYear(orgId);
-  const { start: eventStart, end: eventEnd } = eventPhaseDateBounds(year);
   const yearStart = `${year}-01-01`;
   const yearEnd = `${year}-12-31`;
-  const [dailyRows, buildWeekRows, strikeRows, tshirtRows] = await Promise.all([
+  const [dailyRows, buildWeekRows, strikeRows, tshirtRows, eventPhase] = await Promise.all([
     dbAdmin
       .select()
       .from(dailyHeadcount)
@@ -47,7 +42,9 @@ export default async function HeadcountsPage() {
     dbAdmin.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId)),
     dbAdmin.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId)),
     dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId)),
+    getEventPhaseBounds(orgId, year),
   ]);
+  const { start: eventStart, end: eventEnd } = eventPhase;
 
   const dailyHeadcountData = dailyRows;
   const buildWeek = buildWeekRows[0] ?? null;
