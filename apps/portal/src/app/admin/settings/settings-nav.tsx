@@ -10,6 +10,7 @@ import {
   Bike,
   Calendar,
   CalendarDays,
+  ClipboardList,
   Clock,
   CreditCard,
   Database,
@@ -35,6 +36,7 @@ const settingsNavSections: SidebarNavSection[] = [
     title: "Members",
     items: [
       { href: "/admin/settings/member-features", label: "Member Features", icon: FileSliders },
+      { href: "/admin/settings/questionnaire", label: "Onboarding Questionnaire", icon: ClipboardList },
       { href: "/admin/settings/auth", label: "Sign-in Options", icon: Shield },
       {
         href: "/admin/settings/scheduling",

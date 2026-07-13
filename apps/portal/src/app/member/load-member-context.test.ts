@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockProfile, mockCampYear, mockOrg, mockDocs, mockSigs, mockSelect } = vi.hoisted(() => ({
+const { mockProfile, mockCampYear, mockOrg, mockQuestionnaire, mockDocs, mockSigs, mockSelect } = vi.hoisted(() => ({
   mockProfile: vi.fn(),
   mockCampYear: vi.fn(),
   mockOrg: vi.fn(),
+  mockQuestionnaire: vi.fn(),
   mockDocs: vi.fn(),
   mockSigs: vi.fn(),
   mockSelect: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock("@playa-os/db/client", () => ({
       profiles: { findFirst: mockProfile },
       memberCampYears: { findFirst: mockCampYear },
       organizations: { findFirst: mockOrg },
+      campSettings: { findFirst: mockQuestionnaire },
       documents: { findMany: mockDocs },
       documentSignatures: { findMany: mockSigs },
     },
@@ -26,6 +28,7 @@ vi.mock("@playa-os/db/schema", () => ({
   documents: {},
   memberCampYears: {},
   organizations: {},
+  campSettings: {},
   profiles: {},
   shelterAssignments: {},
   shelters: {},
@@ -55,6 +58,7 @@ describe("loadMemberContext", () => {
     mockProfile.mockResolvedValue({ role: "member", name: "A", email: "a@x.com" });
     mockCampYear.mockResolvedValue({ attendanceResponse: "attending", shelterWizardDone: false });
     mockOrg.mockResolvedValue({ name: "Camp", logoUrl: null, heroUrl: null });
+    mockQuestionnaire.mockResolvedValue(undefined);
     mockDocs.mockResolvedValue([]);
     mockSigs.mockResolvedValue([]);
     setShelterRows([]);
