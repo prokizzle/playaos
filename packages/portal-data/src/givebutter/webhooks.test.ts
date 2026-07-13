@@ -235,6 +235,29 @@ describe("provisionGivebutterWebhook", () => {
     });
   });
 
+  it("disables a secretless duplicate before creating a replacement", async () => {
+    clientMethods.listWebhooks
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [{ id: "wh-orphan", url: URL, signature: null }] });
+    clientMethods.createWebhook
+      .mockRejectedValueOnce(
+        new GivebutterApiError("duplicate", 422, { message: "A webhook with these values already exists." }),
+      )
+      .mockResolvedValueOnce({ id: "wh-new", url: URL, signature: "whsec_new" });
+
+    await expect(provisionGivebutterWebhook({ apiKey: "gb-key", webhookUrl: URL })).resolves.toEqual({
+      webhookId: "wh-new",
+      signingSecret: "whsec_new",
+    });
+
+    expect(clientMethods.updateWebhook).toHaveBeenCalledWith("wh-orphan", {
+      url: URL,
+      events: GIVEBUTTER_WEBHOOK_EVENTS,
+      enabled: false,
+    });
+    expect(clientMethods.createWebhook).toHaveBeenCalledTimes(2);
+  });
+
   it("throws when no signing secret can be obtained", async () => {
     clientMethods.listWebhooks.mockResolvedValue({ data: [] });
     clientMethods.createWebhook.mockResolvedValue({ id: "wh-new", url: URL, signature: null });

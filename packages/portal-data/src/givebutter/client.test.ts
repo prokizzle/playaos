@@ -171,6 +171,23 @@ describe("GivebutterClient", () => {
     );
   });
 
+  it("accepts numeric-string pagination metadata", async () => {
+    const webhook = { id: "wh-1", url: "https://brc.playaos.app/api/webhooks/givebutter", signature: "whsec_1" };
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ data: [webhook], meta: { last_page: "2" } }))
+      .mockResolvedValueOnce(jsonResponse({ data: [], meta: { last_page: "2" } }));
+
+    await expect(new GivebutterClient("gb-key").listWebhooks()).resolves.toEqual({ data: [webhook] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("accepts an empty webhook page with zero pagination metadata", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse({ data: [], meta: { last_page: 0 } }));
+
+    await expect(new GivebutterClient("gb-key").listWebhooks()).resolves.toEqual({ data: [] });
+  });
+
   it("fetches a single webhook by id, unwrapping the data envelope", async () => {
     const webhook = {
       id: "wh-1",
