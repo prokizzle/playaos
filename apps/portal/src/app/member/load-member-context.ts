@@ -1,5 +1,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import {
+  campSettings,
   documentSignatures,
   documents,
   memberCampYears,
@@ -9,6 +10,7 @@ import {
   shelters,
 } from "@playa-os/db/schema";
 import { isNotAttending } from "@playa-os/portal-data/contracts/attendance";
+import { type CustomFieldDefinition, parseCustomFieldDefinitions } from "@playa-os/portal-data/contracts/custom-fields";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
@@ -45,6 +47,7 @@ export interface MemberProfile {
   tshirtSize?: string | null;
   profilePhotoPath?: string | null;
   onboardingPasswordDone?: boolean | null;
+  customFields?: Record<string, string | string[] | boolean | number | null> | null;
 }
 
 export interface MemberCampYear {
@@ -72,6 +75,7 @@ export interface MemberContextErrors {
   campYear: unknown | null;
   org: unknown | null;
   shelter: unknown | null;
+  questionnaire: unknown | null;
 }
 
 export interface MemberContext {
@@ -80,6 +84,7 @@ export interface MemberContext {
   org: MemberOrg | null;
   unsignedDocs: UnsignedDocument[];
   hasConfirmedShelter: boolean;
+  questionnaireDefinitions: CustomFieldDefinition[];
   errors: MemberContextErrors;
 }
 
@@ -92,7 +97,7 @@ async function capture<T>(promise: Promise<T>): Promise<{ data: T | null; error:
 }
 
 export async function loadMemberContext(profileId: string, orgId: string, year: number): Promise<MemberContext> {
-  const [profileResult, campYearResult, orgResult] = await Promise.all([
+  const [profileResult, campYearResult, orgResult, questionnaireResult] = await Promise.all([
     capture(
       dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
@@ -110,6 +115,7 @@ export async function loadMemberContext(profileId: string, orgId: string, year: 
           tshirtSize: true,
           profilePhotoPath: true,
           onboardingPasswordDone: true,
+          customFields: true,
         },
       }),
     ),
@@ -129,6 +135,12 @@ export async function loadMemberContext(profileId: string, orgId: string, year: 
         columns: { logoUrl: true, heroUrl: true, name: true },
       }),
     ),
+    capture(
+      dbAdmin.query.campSettings.findFirst({
+        where: and(eq(campSettings.orgId, orgId), eq(campSettings.key, "profile_custom_field_definitions")),
+        columns: { value: true },
+      }),
+    ),
   ]);
 
   const profile = (profileResult.data ?? null) as MemberProfile | null;
@@ -140,6 +152,7 @@ export async function loadMemberContext(profileId: string, orgId: string, year: 
     campYear: campYearResult.error,
     org: orgResult.error,
     shelter: null,
+    questionnaire: questionnaireResult.error,
   };
 
   const isApplicant = profile?.role === "applicant";
@@ -181,7 +194,15 @@ export async function loadMemberContext(profileId: string, orgId: string, year: 
     hasConfirmedShelter = (shelterResult.data?.length ?? 0) > 0;
   }
 
-  return { profile, campYear, org, unsignedDocs, hasConfirmedShelter, errors };
+  return {
+    profile,
+    campYear,
+    org,
+    unsignedDocs,
+    hasConfirmedShelter,
+    questionnaireDefinitions: parseCustomFieldDefinitions(questionnaireResult.data?.value),
+    errors,
+  };
 }
 
 /**

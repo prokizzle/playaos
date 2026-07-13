@@ -81,6 +81,16 @@ vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
 }));
 
+const mockGetActiveCampYear = vi.hoisted(() => vi.fn().mockResolvedValue(2026));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: (...args: unknown[]) => mockGetActiveCampYear(...args),
+}));
+
+const mockGetQuestionnaireDefinitions = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock("@playa-os/portal-data/settings/questionnaire", () => ({
+  getProfileQuestionnaireDefinitions: (...args: unknown[]) => mockGetQuestionnaireDefinitions(...args),
+}));
+
 // Mock fee calculator
 const mockCalculateMemberFees = vi.fn().mockResolvedValue({
   feeTierId: "tier-rv-30",
@@ -106,22 +116,34 @@ const {
   mockQueryAssignmentFindFirst,
   mockQueryAssignmentFindMany,
   mockQueryProfileFindFirst,
+  mockUpdateSet,
   mockDb,
 } = vi.hoisted(() => {
   const mockUpdateWhere = vi.fn();
   const mockInsertReturning = vi.fn().mockResolvedValue([{ id: "shelter-1" }]);
-  const mockInsertValues = vi.fn().mockImplementation(() => ({ returning: mockInsertReturning }));
+  const mockInsertValues = vi.fn().mockImplementation(() => ({
+    returning: mockInsertReturning,
+    onConflictDoUpdate: vi.fn(),
+  }));
   const mockQueryFindFirst = vi.fn().mockResolvedValue(null);
   const mockQueryAssignmentFindFirst = vi.fn().mockResolvedValue(null);
   const mockQueryAssignmentFindMany = vi.fn().mockResolvedValue([]);
+  const mockQueryCampYearFindFirst = vi.fn().mockResolvedValue(null);
   const mockQueryProfileFindFirst = vi.fn().mockResolvedValue(null);
+  const mockUpdateSet = vi.fn();
 
   const mockDb: Record<string, unknown> = {};
   Object.assign(mockDb, {
-    update: () => ({ set: () => ({ where: (...args: unknown[]) => mockUpdateWhere(...args) }) }),
+    update: () => ({
+      set: (...args: unknown[]) => {
+        mockUpdateSet(...args);
+        return { where: (...whereArgs: unknown[]) => mockUpdateWhere(...whereArgs) };
+      },
+    }),
     insert: () => ({ values: (...args: unknown[]) => mockInsertValues(...args) }),
     query: {
       shelters: { findFirst: (...args: unknown[]) => mockQueryFindFirst(...args) },
+      campYears: { findFirst: (...args: unknown[]) => mockQueryCampYearFindFirst(...args) },
       shelterAssignments: {
         findFirst: (...args: unknown[]) => mockQueryAssignmentFindFirst(...args),
         findMany: (...args: unknown[]) => mockQueryAssignmentFindMany(...args),
@@ -138,7 +160,9 @@ const {
     mockQueryFindFirst,
     mockQueryAssignmentFindFirst,
     mockQueryAssignmentFindMany,
+    mockQueryCampYearFindFirst,
     mockQueryProfileFindFirst,
+    mockUpdateSet,
     mockDb,
   };
 });
@@ -173,8 +197,67 @@ import {
   setAttendanceResponse,
   setPasswordAndMarkDone,
   skipPasswordGate,
+  updateQuestionnaire,
   updateRequiredFields,
 } from "./actions";
+
+describe("updateQuestionnaire", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetQuestionnaireDefinitions.mockResolvedValue([]);
+    mockGetActiveCampYear.mockResolvedValue(2026);
+    mockQueryProfileFindFirst.mockResolvedValue({ customFields: {} });
+    mockUpdateWhere.mockResolvedValue(undefined);
+  });
+
+  it("preserves stored values for conditional questions that become hidden", async () => {
+    mockGetQuestionnaireDefinitions.mockResolvedValue([
+      {
+        key: "shelter",
+        label: "Shelter",
+        type: "select",
+        options: [
+          { value: "tent", label: "Tent" },
+          { value: "rv", label: "RV" },
+        ],
+      },
+      {
+        key: "rv_details",
+        label: "RV details",
+        type: "text",
+        visibleWhen: { key: "shelter", equals: "rv" },
+      },
+    ]);
+    mockQueryProfileFindFirst.mockResolvedValue({ customFields: { unrelated: "keep", rv_details: "old" } });
+
+    const result = await updateQuestionnaire({ shelter: "tent" });
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateSet).toHaveBeenCalledWith({
+      customFields: { unrelated: "keep", rv_details: "old", shelter: "tent" },
+    });
+  });
+
+  it("normalizes an unsure transport answer to null in the active camp year", async () => {
+    mockGetQuestionnaireDefinitions.mockResolvedValue([
+      {
+        key: "transport",
+        label: "Transport",
+        type: "select",
+        target: "campYear.transportMode",
+        options: [
+          { value: "personal_vehicle", label: "Personal vehicle" },
+          { value: "unsure", label: "Unsure" },
+        ],
+      },
+    ]);
+
+    const result = await updateQuestionnaire({ transport: "unsure" });
+
+    expect(result.success).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: 2026, transportMode: null }));
+  });
+});
 
 describe("updateRequiredFields", () => {
   beforeEach(() => {
