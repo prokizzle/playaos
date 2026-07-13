@@ -21,6 +21,7 @@
     "@playa-os/queue": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@playaos/api-client": "workspace:*",
+    "@playaos/react": "workspace:*",
     "@playaos/sdk": "workspace:*",
     "@playaos/ui": "workspace:*",
     "@playaos/ui-kit": "workspace:*",
