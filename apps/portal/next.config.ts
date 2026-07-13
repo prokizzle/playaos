@@ -23,7 +23,6 @@ const nextConfig: NextConfig = {
     "@playaos/ui-kit",
     "@playaos/sdk",
     "@playa-os/auth",
-    "@playaos/api-client",
     "@playa-os/shared",
     "@playa-os/portal-data",
     "@playa-os/portal-ui",

@@ -20,7 +20,6 @@
     ],
     "paths": {
       "@/*": ["./src/*"],
-      "@playaos/api-client": ["../../packages/api-client/src"],
       "@playa-os/auth": ["../../packages/auth/src"],
       "@playa-os/casl": ["../../packages/casl/src"],
       "@playa-os/casl/*": ["../../packages/casl/src/*"],
