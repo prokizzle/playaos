@@ -10,9 +10,10 @@ import { GivebutterWidget } from "./givebutter-widget";
 interface PayDuesModalProps {
   isOpen: boolean;
   onClose: () => void;
+  accountId: string | null;
 }
 
-export function PayDuesModal({ isOpen, onClose }: PayDuesModalProps) {
+export function PayDuesModal({ isOpen, onClose, accountId }: PayDuesModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -54,7 +55,7 @@ export function PayDuesModal({ isOpen, onClose }: PayDuesModalProps) {
           </Button>
         </div>
 
-        <GivebutterWidget widgetId="pd5yyj" />
+        <GivebutterWidget widgetId="pd5yyj" accountId={accountId} />
       </div>
       <form method="dialog" className="modal-backdrop">
         <button type="button" onClick={onClose}>

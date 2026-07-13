@@ -5,6 +5,7 @@ import {
   addOns,
   commitments,
   feeTiers,
+  givebutterIntegrations,
   givebutterWidgets,
   memberAddOns,
   memberCampYears,
@@ -30,6 +31,7 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
     profileRow,
     rvShelterRow,
     scholarshipRow,
+    givebutterIntegrationRow,
     widgetRowsList,
     campYearRow,
     commitmentDefRows,
@@ -75,6 +77,11 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
         eq(scholarships.orgId, orgId),
       ),
       columns: { id: true, promoCode: true, discountAmount: true, status: true },
+    }),
+
+    dbAdmin.query.givebutterIntegrations.findFirst({
+      where: and(eq(givebutterIntegrations.orgId, orgId), eq(givebutterIntegrations.isActive, true)),
+      columns: { widgetAccountId: true },
     }),
 
     dbAdmin
@@ -152,6 +159,7 @@ export async function loadPayDuesRows({ orgId, userId, year }: { orgId: string; 
     profileRow,
     rvShelterRow,
     scholarshipRow,
+    givebutterIntegrationRow,
     widgetRowsList,
     campYearRow,
     commitmentDefRows,

@@ -8,6 +8,7 @@ export interface GivebutterStatus {
   connected: boolean;
   isActive: boolean;
   apiKeyLast4: string;
+  widgetAccountId: string | null;
   webhookSecretSet: boolean;
   webhookUrl: string;
 }
@@ -23,15 +24,24 @@ async function buildWebhookUrl(orgId: string): Promise<string> {
 /** Masked status — never returns the raw apiKey/webhookSecret. */
 export async function getGivebutterStatus(orgId: string): Promise<GivebutterStatus> {
   const row = await dbAdmin.query.givebutterIntegrations.findFirst({
-    columns: { apiKey: true, webhookSecret: true, isActive: true },
+    columns: { apiKey: true, widgetAccountId: true, webhookSecret: true, isActive: true },
     where: eq(givebutterIntegrations.orgId, orgId),
   });
   const webhookUrl = await buildWebhookUrl(orgId);
-  if (!row) return { connected: false, isActive: false, apiKeyLast4: "", webhookSecretSet: false, webhookUrl };
+  if (!row)
+    return {
+      connected: false,
+      isActive: false,
+      apiKeyLast4: "",
+      widgetAccountId: null,
+      webhookSecretSet: false,
+      webhookUrl,
+    };
   return {
     connected: true,
     isActive: row.isActive,
     apiKeyLast4: row.apiKey.slice(-4),
+    widgetAccountId: row.widgetAccountId,
     webhookSecretSet: row.webhookSecret.length > 0,
     webhookUrl,
   };

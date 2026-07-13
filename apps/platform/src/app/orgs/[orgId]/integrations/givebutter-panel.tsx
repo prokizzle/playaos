@@ -9,6 +9,7 @@ export interface GivebutterIntegrationStatus {
   connected: boolean;
   isActive: boolean;
   apiKeyLast4: string;
+  widgetAccountId: string | null;
   webhookSecretSet: boolean;
   webhookUrl: string;
 }
@@ -16,7 +17,7 @@ export interface GivebutterIntegrationStatus {
 type VoidResult = { success: true } | { success: false; error: string };
 
 export interface GivebutterPanelActions {
-  save: (input: { apiKey: string }) => Promise<VoidResult>;
+  save: (input: { apiKey: string; widgetAccountId: string }) => Promise<VoidResult>;
   setActive: (isActive: boolean) => Promise<VoidResult>;
   disconnect: () => Promise<VoidResult>;
 }
@@ -29,6 +30,7 @@ interface GivebutterPanelProps {
 
 export function GivebutterPanel({ actions, initial, onChanged }: GivebutterPanelProps) {
   const [apiKey, setApiKey] = useState("");
+  const [widgetAccountId, setWidgetAccountId] = useState(initial.widgetAccountId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -54,7 +56,7 @@ export function GivebutterPanel({ actions, initial, onChanged }: GivebutterPanel
   function handleSave(e: FormEvent) {
     e.preventDefault();
     void run(
-      () => actions.save({ apiKey }),
+      () => actions.save({ apiKey, widgetAccountId }),
       () => setApiKey(""),
     );
   }
@@ -111,6 +113,16 @@ export function GivebutterPanel({ actions, initial, onChanged }: GivebutterPanel
         )}
 
         <form onSubmit={handleSave} className="space-y-3">
+          <Field htmlFor="gb-widget-account-id" label="Givebutter Widget Account ID">
+            <Input
+              id="gb-widget-account-id"
+              type="text"
+              autoComplete="off"
+              value={widgetAccountId}
+              onChange={(e) => setWidgetAccountId(e.target.value)}
+              placeholder="Paste the Account ID from Givebutter Widgets"
+            />
+          </Field>
           <Field htmlFor="gb-api-key" label="Givebutter API key">
             <Input
               id="gb-api-key"
@@ -122,7 +134,7 @@ export function GivebutterPanel({ actions, initial, onChanged }: GivebutterPanel
             />
           </Field>
           <div className="card-actions flex-wrap gap-2">
-            <Button variant="primary" size="sm" type="submit" disabled={busy || !apiKey}>
+            <Button variant="primary" size="sm" type="submit" disabled={busy || !apiKey || !widgetAccountId}>
               {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
               {initial.connected ? "Replace credentials" : "Connect Givebutter"}
             </Button>

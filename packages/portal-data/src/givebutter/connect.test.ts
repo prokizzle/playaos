@@ -42,7 +42,7 @@ describe("connectGivebutterIntegration", () => {
     provisionMock.mockResolvedValue({ webhookId: "wh-new", signingSecret: "whsec_new" });
     onConflictDoUpdate.mockResolvedValue(undefined);
 
-    await connectGivebutterIntegration({ orgId: "org-1", apiKey: "gb-key" });
+    await connectGivebutterIntegration({ orgId: "org-1", apiKey: "gb-key", widgetAccountId: "acct-1" });
 
     expect(provisionMock).toHaveBeenCalledWith({
       apiKey: "gb-key",
@@ -53,6 +53,7 @@ describe("connectGivebutterIntegration", () => {
       expect.objectContaining({
         orgId: "org-1",
         apiKey: "gb-key",
+        widgetAccountId: "acct-1",
         webhookSecret: "whsec_new",
         webhookId: "wh-new",
         isActive: true,
@@ -62,6 +63,7 @@ describe("connectGivebutterIntegration", () => {
       expect.objectContaining({
         set: expect.objectContaining({
           apiKey: "gb-key",
+          widgetAccountId: "acct-1",
           webhookSecret: "whsec_new",
           webhookId: "wh-new",
           isActive: true,
@@ -76,7 +78,7 @@ describe("connectGivebutterIntegration", () => {
     provisionMock.mockResolvedValue({ webhookId: "wh-new", signingSecret: "whsec_new" });
     onConflictDoUpdate.mockResolvedValue(undefined);
 
-    await connectGivebutterIntegration({ orgId: "org-1", apiKey: "gb-key" });
+    await connectGivebutterIntegration({ orgId: "org-1", apiKey: "gb-key", widgetAccountId: "acct-1" });
 
     expect(provisionMock).toHaveBeenCalledWith(expect.objectContaining({ existingWebhookId: null }));
   });
@@ -84,7 +86,9 @@ describe("connectGivebutterIntegration", () => {
   it("throws and writes nothing when the org has no subdomain", async () => {
     orgFindFirst.mockResolvedValue({ slug: null });
 
-    await expect(connectGivebutterIntegration({ orgId: "org-1", apiKey: "gb-key" })).rejects.toThrow(/no subdomain/);
+    await expect(
+      connectGivebutterIntegration({ orgId: "org-1", apiKey: "gb-key", widgetAccountId: "acct-1" }),
+    ).rejects.toThrow(/no subdomain/);
     expect(provisionMock).not.toHaveBeenCalled();
     expect(insertValues).not.toHaveBeenCalled();
   });

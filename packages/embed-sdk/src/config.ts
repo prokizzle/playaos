@@ -19,7 +19,7 @@ export interface OrgConfig {
   theme: { primaryColor: string | null; fontFamily: string | null };
   features: Record<string, boolean>;
   /** Active Givebutter dues widgets per tier (empty if dues off / none configured). */
-  dues?: { widgets: DuesWidget[] };
+  dues?: { accountId?: string | null; widgets: DuesWidget[] };
 }
 
 const configCache = new Map<string, { config: OrgConfig; expiresAt: number }>();

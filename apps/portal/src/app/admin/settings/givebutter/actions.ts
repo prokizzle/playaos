@@ -28,11 +28,13 @@ export async function saveApiKey(formData: FormData): Promise<Result<void>> {
     async () => {
       const { orgId } = await requireFinanceContext();
       const apiKey = ((formData.get("apiKey") as string) ?? "").trim();
+      const widgetAccountId = ((formData.get("widgetAccountId") as string) ?? "").trim();
       if (!apiKey) throw new ValidationError("API key is required");
+      if (!widgetAccountId) throw new ValidationError("Givebutter Widget Account ID is required");
 
       // Provision the webhook via the Givebutter API and store the returned
       // signing secret — the admin no longer pastes a webhook secret (PLA-766).
-      await connectGivebutterIntegration({ orgId, apiKey });
+      await connectGivebutterIntegration({ orgId, apiKey, widgetAccountId });
       invalidate.settingsGivebutter();
     },
     { action: "saveApiKey" },
