@@ -15,13 +15,14 @@ import { getMyDuesStatus } from "../dues-status";
 import "../index";
 
 function baseConfig(over: Partial<OrgConfig> = {}): OrgConfig {
+  const { dues, ...rest } = over;
   return {
     org: { name: "Test Camp", slug: "test-camp" },
     stripe: { publishableKey: null },
     theme: { primaryColor: null, fontFamily: null },
     features: { dues: true, directory: true, apply: true },
-    dues: { widgets: [] },
-    ...over,
+    dues: { accountId: "acct-test", widgets: [], ...dues },
+    ...rest,
   };
 }
 
@@ -65,11 +66,34 @@ describe("<playaos-dues>", () => {
   });
 
   it("mounts the Givebutter widget directly for a single tier", () => {
-    const el = renderDues(baseConfig({ dues: { widgets: [{ tierKey: "default", widgetId: "abc123", label: null }] } }));
+    const el = renderDues(
+      baseConfig({
+        dues: { accountId: "acct-test", widgets: [{ tierKey: "default", widgetId: "abc123", label: null }] },
+      }),
+    );
     const gb = el.shadowRoot?.querySelector("givebutter-widget");
     expect(gb).not.toBeNull();
     expect(gb?.getAttribute("id")).toBe("abc123");
     expect(el.shadowRoot?.querySelector("[role='group']")).toBeNull();
+  });
+
+  it("loads the configured Givebutter account", () => {
+    const el = renderDues(
+      baseConfig({
+        dues: { accountId: "acct-camp", widgets: [{ tierKey: "default", widgetId: "abc123", label: null }] },
+      }),
+    );
+    expect(el.shadowRoot?.querySelector("givebutter-widget")).not.toBeNull();
+    const script = document.head.querySelector<HTMLScriptElement>("script[data-playaos-givebutter]");
+    expect(script?.src).toContain("acct=acct-camp");
+  });
+
+  it("shows a setup message when the Givebutter account is missing", () => {
+    const el = renderDues(
+      baseConfig({ dues: { accountId: null, widgets: [{ tierKey: "default", widgetId: "abc123", label: null }] } }),
+    );
+    expect(el.shadowRoot?.textContent).toContain("not configured for this camp");
+    expect(document.head.querySelector("script[data-playaos-givebutter]")).toBeNull();
   });
 
   it("renders a tier selector for multiple tiers and mounts the chosen widget on click", () => {

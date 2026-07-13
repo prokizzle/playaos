@@ -19,6 +19,7 @@ import { useDuesTierSelection } from "./use-dues-tier-selection";
 interface PayDuesClientProps {
   initialTier: DuesTier | null;
   widgets: WidgetConfig[];
+  givebutterAccountId: string | null;
   tiers: DuesTierInfo[];
   /** Tier id → blocking reasons. Tiers not in the map are eligible. T4 wires
    *  this into <DuesTierSelector>; this slice only passes it through. */
@@ -35,6 +36,7 @@ interface PayDuesClientProps {
 export function PayDuesClient({
   initialTier,
   widgets,
+  givebutterAccountId,
   tiers,
   blockedTiers,
   commitments,
@@ -109,7 +111,7 @@ export function PayDuesClient({
           <div className="card-body">
             <h2 className="card-title">{completePaymentTitle}</h2>
             <RichText html={nonprofitNoteHtml} className="mb-4 text-base-content/60 text-sm" />
-            <GivebutterWidget key={widgetId} widgetId={widgetId} />
+            <GivebutterWidget key={widgetId} widgetId={widgetId} accountId={givebutterAccountId} />
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { givebutterWidgets, memberDuesStatus, shelters } from "@playa-os/db/schema";
+import { givebutterIntegrations, givebutterWidgets, memberDuesStatus, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import {
   ensureResolvedWidgetId,
@@ -32,6 +32,11 @@ export default async function PayRvFeesPage() {
     .limit(1);
 
   const hasPaidRvDues = duesStatusRow?.hasPaidRvDues === true;
+
+  const givebutterIntegration = await dbAdmin.query.givebutterIntegrations.findFirst({
+    where: and(eq(givebutterIntegrations.orgId, orgId), eq(givebutterIntegrations.isActive, true)),
+    columns: { widgetAccountId: true },
+  });
 
   // Check if user OWNS an RV shelter (matches gate system logic in portal-data gates/server)
   const rvShelterRow = await dbAdmin
@@ -215,7 +220,7 @@ export default async function PayRvFeesPage() {
               <p className="mb-4 text-base-content/60 text-sm">
                 Your RV placement fee covers electricity, water, and waste services for the event.
               </p>
-              <GivebutterWidget widgetId={rvWidgetId} />
+              <GivebutterWidget widgetId={rvWidgetId} accountId={givebutterIntegration?.widgetAccountId ?? null} />
             </Card>
           )}
         </>

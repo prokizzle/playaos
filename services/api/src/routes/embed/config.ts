@@ -1,5 +1,12 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { campKeys, campYears, givebutterWidgets, organizations, orgConfigs } from "@playa-os/db/schema";
+import {
+  campKeys,
+  campYears,
+  givebutterIntegrations,
+  givebutterWidgets,
+  organizations,
+  orgConfigs,
+} from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 
@@ -30,7 +37,7 @@ embedConfig.get("/", async (c) => {
     return c.json({ error: "Unknown camp key", code: "not_found" }, 404);
   }
 
-  const [org, config, activeYear] = await Promise.all([
+  const [org, config, activeYear, givebutterIntegration] = await Promise.all([
     dbAdmin.query.organizations.findFirst({
       where: eq(organizations.id, keyRow.orgId),
       columns: { name: true, slug: true },
@@ -42,6 +49,10 @@ embedConfig.get("/", async (c) => {
     dbAdmin.query.campYears.findFirst({
       where: and(eq(campYears.orgId, keyRow.orgId), eq(campYears.status, "active")),
       columns: { year: true },
+    }),
+    dbAdmin.query.givebutterIntegrations.findFirst({
+      where: and(eq(givebutterIntegrations.orgId, keyRow.orgId), eq(givebutterIntegrations.isActive, true)),
+      columns: { widgetAccountId: true },
     }),
   ]);
   if (!org) {
@@ -89,7 +100,7 @@ embedConfig.get("/", async (c) => {
       directory: flags.directory !== false,
       apply: flags.apply !== false,
     },
-    dues: { widgets: duesWidgets },
+    dues: { accountId: givebutterIntegration?.widgetAccountId ?? null, widgets: duesWidgets },
   });
 });
 

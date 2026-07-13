@@ -9,6 +9,7 @@ const dbMock = vi.hoisted(() => {
       organizations: { findFirst: vi.fn() },
       orgConfigs: { findFirst: vi.fn() },
       campYears: { findFirst: vi.fn() },
+      givebutterIntegrations: { findFirst: vi.fn() },
     },
     select: vi.fn(() => ({ from: () => ({ where: () => ({ orderBy: () => Promise.resolve(widgetRows.value) }) }) })),
     __widgetRows: widgetRows,
@@ -18,6 +19,7 @@ vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
 vi.mock("@playa-os/db/schema", () => ({
   campKeys: {},
   campYears: {},
+  givebutterIntegrations: {},
   givebutterWidgets: {},
   orgConfigs: {},
   organizations: {},
@@ -32,6 +34,7 @@ function req(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   dbMock.__widgetRows.value = [];
+  dbMock.query.givebutterIntegrations.findFirst.mockResolvedValue(null);
 });
 
 describe("GET /api/embed/v1/config", () => {
@@ -67,6 +70,7 @@ describe("GET /api/embed/v1/config", () => {
     const body = await res.json();
     expect(body.org).toEqual({ name: "Test Camp", slug: "test-camp" });
     expect(body.features).toEqual({ dues: true, directory: false, apply: true });
+    expect(body.dues).toEqual({ accountId: null, widgets: [] });
     expect(res.headers.get("Cache-Control")).toContain("max-age=60");
   });
 
@@ -101,6 +105,7 @@ describe("GET /api/embed/v1/config", () => {
     dbMock.query.campKeys.findFirst.mockResolvedValue({ orgId: "org-1" });
     dbMock.query.organizations.findFirst.mockResolvedValue({ name: "Test Camp", slug: "test-camp" });
     dbMock.query.orgConfigs.findFirst.mockResolvedValue({ featureFlags: { dues: true } });
+    dbMock.query.givebutterIntegrations.findFirst.mockResolvedValue({ widgetAccountId: "acct-camp" });
     dbMock.query.campYears.findFirst.mockResolvedValue({ year: 2026 });
     dbMock.__widgetRows.value = [
       { tierKey: "base", widgetId: "base01", label: "Base" },
@@ -114,6 +119,7 @@ describe("GET /api/embed/v1/config", () => {
       { tierKey: "base", widgetId: "base01", label: "Base" },
       { tierKey: "supporter", widgetId: "sup02", label: "Supporter" },
     ]);
+    expect(body.dues.accountId).toBe("acct-camp");
   });
 
   it("falls back to the current calendar year for dues widgets when no active year", async () => {
@@ -137,7 +143,7 @@ describe("GET /api/embed/v1/config", () => {
 
     const res = await req("/?camp_key=pk_live_00000000000000000000000000000001");
     const body = await res.json();
-    expect(body.dues).toEqual({ widgets: [] });
+    expect(body.dues).toEqual({ accountId: null, widgets: [] });
     expect(dbMock.select).not.toHaveBeenCalled();
   });
 });
