@@ -37,6 +37,7 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
     effectiveSelectedTier,
     selectedTier,
     widgets,
+    givebutterAccountId,
     minAmount,
     duesConfigured,
     commitmentDefs,
@@ -65,6 +66,7 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
         <PayDuesClient
           initialTier={(effectiveSelectedTier as DuesTier | null) ?? null}
           widgets={widgets}
+          givebutterAccountId={givebutterAccountId}
           tiers={duesTiers}
           blockedTiers={blockedTiers}
           commitments={commitmentDefs}

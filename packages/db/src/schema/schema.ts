@@ -668,6 +668,7 @@ export const givebutterIntegrations = pgTable(
     id: uuid().defaultRandom().primaryKey().notNull(),
     orgId: uuid("org_id").notNull(),
     apiKey: text("api_key").notNull(),
+    widgetAccountId: text("widget_account_id"),
     webhookSecret: text("webhook_secret").notNull(),
     webhookId: text("webhook_id"),
     isActive: boolean("is_active").default(true).notNull(),

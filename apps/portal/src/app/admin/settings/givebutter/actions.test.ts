@@ -48,6 +48,7 @@ const API_KEY_ERROR_MESSAGE = "API key is required";
 function apiKeyForm(apiKey = " gb_live_123 "): FormData {
   const formData = new FormData();
   formData.set("apiKey", apiKey);
+  formData.set("widgetAccountId", " acct-1 ");
   return formData;
 }
 
@@ -65,7 +66,11 @@ describe("saveApiKey", () => {
   it("provisions the integration with the trimmed api key and invalidates settings", async () => {
     await saveApiKey(apiKeyForm());
 
-    expect(connectGivebutter).toHaveBeenCalledWith({ orgId: "org-1", apiKey: "gb_live_123" });
+    expect(connectGivebutter).toHaveBeenCalledWith({
+      orgId: "org-1",
+      apiKey: "gb_live_123",
+      widgetAccountId: "acct-1",
+    });
     expect(invalidate.settingsGivebutter).toHaveBeenCalled();
     expect(logError).not.toHaveBeenCalled();
   });

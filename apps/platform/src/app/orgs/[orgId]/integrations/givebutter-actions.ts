@@ -27,16 +27,23 @@ export async function getGivebutterStatusAction(
   return getGivebutterStatus(orgId);
 }
 
-export async function saveGivebutterAction(orgId: string, input: { apiKey: string }): Promise<ActionResult> {
+export async function saveGivebutterAction(
+  orgId: string,
+  input: { apiKey: string; widgetAccountId: string },
+): Promise<ActionResult> {
   if (!(await authorize(orgId))) return { success: false, error: "not_authorized" };
   const apiKey = input.apiKey.trim();
+  const widgetAccountId = input.widgetAccountId.trim();
   if (!apiKey) {
     return { success: false, error: "API key is required." };
+  }
+  if (!widgetAccountId) {
+    return { success: false, error: "Givebutter Widget Account ID is required." };
   }
   try {
     // Provision the webhook via the Givebutter API and store the returned signing
     // secret — the admin no longer pastes a webhook secret (PLA-766).
-    await connectGivebutterIntegration({ orgId, apiKey });
+    await connectGivebutterIntegration({ orgId, apiKey, widgetAccountId });
     revalidatePath(`/orgs/${orgId}/integrations`);
     return { success: true };
   } catch (error) {

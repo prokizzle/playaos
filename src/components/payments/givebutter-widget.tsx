@@ -8,6 +8,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 
 interface GivebutterWidgetProps {
   widgetId: string;
+  accountId: string | null;
   className?: string;
 }
 
@@ -19,11 +20,21 @@ interface GivebutterWidgetProps {
  * Note: Givebutter widgets auto-adjust height during checkout. The widget's iframe
  * can be styled via CSS to fill available space using [id^="gbnp-"] selector.
  */
-export function GivebutterWidget({ widgetId, className }: GivebutterWidgetProps) {
+export function GivebutterWidget({ widgetId, accountId, className }: GivebutterWidgetProps) {
   const [scriptFailed, setScriptFailed] = useState(false);
 
   // Sanitize widgetId to only allow alphanumeric characters
   const sanitizedId = widgetId.replace(/[^a-zA-Z0-9]/g, "");
+
+  if (!sanitizedId) return null;
+
+  if (!accountId) {
+    return <div className="alert alert-warning">Givebutter is not configured for this camp yet.</div>;
+  }
+
+  const scriptUrl = new URL("https://widgets.givebutter.com/latest.umd.cjs");
+  scriptUrl.searchParams.set("acct", accountId);
+  scriptUrl.searchParams.set("p", "other");
 
   if (scriptFailed) {
     return (
@@ -36,7 +47,7 @@ export function GivebutterWidget({ widgetId, className }: GivebutterWidgetProps)
   return (
     <>
       <Script
-        src="https://widgets.givebutter.com/latest.umd.cjs?acct=1ITc0Ov3e6ILK2L5&p=other"
+        src={scriptUrl.toString()}
         strategy="lazyOnload"
         onError={(e: Error) => {
           logError(e, { action: "givebutter.scriptLoad" });

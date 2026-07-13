@@ -11,12 +11,18 @@ import { GivebutterWidget } from "./givebutter-widget";
 
 interface GivebutterCheckoutModalProps {
   widgetId: string;
+  accountId: string | null;
   selectedTier: DuesTierInfo | null;
   /** Label for the CTA button. Defaults to "Pay Now". */
   buttonLabel?: string;
 }
 
-export function GivebutterCheckoutModal({ widgetId, selectedTier, buttonLabel }: GivebutterCheckoutModalProps) {
+export function GivebutterCheckoutModal({
+  widgetId,
+  accountId,
+  selectedTier,
+  buttonLabel,
+}: GivebutterCheckoutModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mounted, setMounted] = useState(false);
 
@@ -47,7 +53,9 @@ export function GivebutterCheckoutModal({ widgetId, selectedTier, buttonLabel }:
               <X className="h-4 w-4" />
             </Button>
           </div>
-          <div className="py-4">{mounted && <GivebutterWidget key={widgetId} widgetId={widgetId} />}</div>
+          <div className="py-4">
+            {mounted && <GivebutterWidget key={widgetId} widgetId={widgetId} accountId={accountId} />}
+          </div>
         </div>
         <form method="dialog" className="modal-backdrop">
           <button type="submit">close</button>

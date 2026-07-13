@@ -7,6 +7,7 @@ const baseInitial = {
   connected: false,
   isActive: false,
   apiKeyLast4: "",
+  widgetAccountId: null,
   webhookSecretSet: false,
   webhookUrl: "https://brc.playaos.app/api/webhooks/givebutter",
 };
@@ -38,11 +39,12 @@ describe("GivebutterPanel", () => {
     expect(screen.getByText(/webhook secret set/i)).toBeInTheDocument();
   });
 
-  it("calls save with just the entered api key", async () => {
+  it("calls save with the entered api key and widget account id", async () => {
     const actions = makeActions();
     render(<GivebutterPanel actions={actions} initial={baseInitial} />);
     fireEvent.change(screen.getByLabelText(/givebutter api key/i), { target: { value: "k-1" } });
+    fireEvent.change(screen.getByLabelText(/widget account id/i), { target: { value: "acct-1" } });
     fireEvent.click(screen.getByRole("button", { name: /connect givebutter/i }));
-    await waitFor(() => expect(actions.save).toHaveBeenCalledWith({ apiKey: "k-1" }));
+    await waitFor(() => expect(actions.save).toHaveBeenCalledWith({ apiKey: "k-1", widgetAccountId: "acct-1" }));
   });
 });

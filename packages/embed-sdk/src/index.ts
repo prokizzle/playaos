@@ -40,13 +40,14 @@ function _disabledP(): HTMLParagraphElement {
 // Givebutter hosted-widget loader. The script registers the <givebutter-widget>
 // custom element globally; once defined it upgrades any such element, including
 // ones inside our shadow root. Loaded once, lazily, only when a widget mounts.
-const GIVEBUTTER_SCRIPT_SRC = "https://widgets.givebutter.com/latest.umd.cjs?acct=1ITc0Ov3e6ILK2L5&p=other";
 // Marker attribute for locating our injected script — a simple presence selector
 // avoids escaping the query-param-laden src URL in querySelector.
 const GIVEBUTTER_SCRIPT_MARKER = "data-playaos-givebutter";
 
-function ensureGivebutterScript(onError: () => void): void {
-  const existing = document.querySelector<HTMLScriptElement>(`script[${GIVEBUTTER_SCRIPT_MARKER}]`);
+function ensureGivebutterScript(accountId: string, onError: () => void): void {
+  const existing = [...document.querySelectorAll<HTMLScriptElement>(`script[${GIVEBUTTER_SCRIPT_MARKER}]`)].find(
+    (script) => script.dataset.givebutterAccountId === accountId,
+  );
   if (existing) {
     if (existing.dataset.failed === "true") {
       // Already failed — surface immediately for this mount.
@@ -60,7 +61,11 @@ function ensureGivebutterScript(onError: () => void): void {
   }
   const script = document.createElement("script");
   script.setAttribute(GIVEBUTTER_SCRIPT_MARKER, "");
-  script.src = GIVEBUTTER_SCRIPT_SRC;
+  script.dataset.givebutterAccountId = accountId;
+  const url = new URL("https://widgets.givebutter.com/latest.umd.cjs");
+  url.searchParams.set("acct", accountId);
+  url.searchParams.set("p", "other");
+  script.src = url.toString();
   script.async = true;
   script.addEventListener(
     "error",
@@ -82,22 +87,33 @@ function showWidgetLoadError(mount: HTMLElement): void {
   mount.replaceChildren(p);
 }
 
+function showWidgetConfigError(mount: HTMLElement): void {
+  const p = document.createElement("p");
+  p.setAttribute("role", "alert");
+  p.textContent = "Givebutter is not configured for this camp yet.";
+  mount.replaceChildren(p);
+}
+
 // Givebutter widget ids are short alphanumeric slugs; strip anything else so the
 // id is safe as an attribute (defense-in-depth — the config API already controls it).
 function sanitizeWidgetId(id: string): string {
   return id.replace(/[^a-zA-Z0-9]/g, "");
 }
 
-function mountGivebutterWidget(mount: HTMLElement, widget: DuesWidget): void {
+function mountGivebutterWidget(mount: HTMLElement, widget: DuesWidget, accountId: string | null): void {
   const id = sanitizeWidgetId(widget.widgetId);
   if (!id) return;
+  if (!accountId) {
+    showWidgetConfigError(mount);
+    return;
+  }
   const el = document.createElement("givebutter-widget");
   el.setAttribute("id", id);
   el.style.display = "block";
   el.style.width = "100%";
   el.style.minHeight = "600px";
   mount.replaceChildren(el);
-  ensureGivebutterScript(() => showWidgetLoadError(mount));
+  ensureGivebutterScript(accountId, () => showWidgetLoadError(mount));
 }
 
 class PlayaosDuesElement extends PlayaosElement {
@@ -129,7 +145,7 @@ class PlayaosDuesElement extends PlayaosElement {
     mount.setAttribute("data-widget-mount", "");
 
     if (widgets.length === 1) {
-      mountGivebutterWidget(mount, widgets[0]);
+      mountGivebutterWidget(mount, widgets[0], config.dues?.accountId ?? null);
     } else {
       // Multiple tiers → let the member pick before loading the hosted widget.
       // A plain button group (role="group"), not a tabs pattern — these buttons
@@ -144,7 +160,7 @@ class PlayaosDuesElement extends PlayaosElement {
         button.textContent = widget.label ?? widget.tierKey;
         button.setAttribute("data-tier-key", widget.tierKey);
         button.addEventListener("click", () => {
-          mountGivebutterWidget(mount, widget);
+          mountGivebutterWidget(mount, widget, config.dues?.accountId ?? null);
         });
         tierGroup.appendChild(button);
       }

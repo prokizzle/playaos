@@ -36,6 +36,7 @@ export interface PayDuesData {
   effectiveSelectedTier: string | null;
   selectedTier: DuesTierInfo | null;
   widgets: WidgetConfig[];
+  givebutterAccountId: string | null;
   minAmount: number | null;
   duesConfigured: boolean;
   commitmentDefs: CommitmentDef[];
@@ -61,6 +62,7 @@ export async function loadPayDuesData({
     profileRow,
     rvShelterRow,
     scholarshipRow,
+    givebutterIntegrationRow,
     widgetRowsList,
     campYearRow,
     commitmentDefRows,
@@ -121,6 +123,7 @@ export async function loadPayDuesData({
     effectiveSelectedTier,
     selectedTier,
     widgets,
+    givebutterAccountId: givebutterIntegrationRow?.widgetAccountId ?? null,
     minAmount,
     duesConfigured,
     commitmentDefs,

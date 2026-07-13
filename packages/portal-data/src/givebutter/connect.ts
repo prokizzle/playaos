@@ -19,8 +19,12 @@ export function givebutterWebhookUrl(slug: string): string {
  * Throws if the org has no subdomain (no webhook URL) or provisioning fails; the
  * caller should surface the error and avoid storing a half-configured integration.
  */
-export async function connectGivebutterIntegration(params: { orgId: string; apiKey: string }): Promise<void> {
-  const { orgId, apiKey } = params;
+export async function connectGivebutterIntegration(params: {
+  orgId: string;
+  apiKey: string;
+  widgetAccountId: string;
+}): Promise<void> {
+  const { orgId, apiKey, widgetAccountId } = params;
 
   const org = await dbAdmin.query.organizations.findFirst({
     columns: { slug: true },
@@ -46,9 +50,16 @@ export async function connectGivebutterIntegration(params: { orgId: string; apiK
   // (it re-reads by id/url), so the next connect attempt self-heals the row.
   await dbAdmin
     .insert(givebutterIntegrations)
-    .values({ orgId, apiKey, webhookSecret: signingSecret, webhookId, isActive: true })
+    .values({ orgId, apiKey, widgetAccountId, webhookSecret: signingSecret, webhookId, isActive: true })
     .onConflictDoUpdate({
       target: givebutterIntegrations.orgId,
-      set: { apiKey, webhookSecret: signingSecret, webhookId, isActive: true, updatedAt: new Date().toISOString() },
+      set: {
+        apiKey,
+        widgetAccountId,
+        webhookSecret: signingSecret,
+        webhookId,
+        isActive: true,
+        updatedAt: new Date().toISOString(),
+      },
     });
 }
