@@ -1,10 +1,8 @@
+import { feeAssignments, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-// Import schema tables from packages/db via relative path
-// (services/api does not yet declare @playa-os/db as a workspace dependency)
-import { feeAssignments, shelterAssignments, shelters } from "../../../../../packages/db/src/schema/schema";
 import { ConflictError, NotFoundError } from "../../lib/errors";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
 

@@ -1,7 +1,7 @@
+import { emailTemplates } from "@playa-os/db/schema";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { emailTemplates } from "../../../../../packages/db/src/schema/schema";
 import { getEmailTemplateVariables } from "../lib/email-template-variables";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../trpc";
 

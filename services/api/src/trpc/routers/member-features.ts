@@ -1,8 +1,3 @@
-import { fetchPlayaArt, fetchPlayaEvents } from "@playa-os/shared/playa";
-import { TRPCError } from "@trpc/server";
-import { and, asc, eq, notInArray } from "drizzle-orm";
-import { z } from "zod";
-
 import {
   bikeInventory,
   bikeRentals,
@@ -17,7 +12,12 @@ import {
   packingListCategories,
   packingListItems,
   playaResources,
-} from "../../../../../packages/db/src/schema/schema";
+} from "@playa-os/db/schema";
+import { fetchPlayaArt, fetchPlayaEvents } from "@playa-os/shared/playa";
+import { TRPCError } from "@trpc/server";
+import { and, asc, eq, notInArray } from "drizzle-orm";
+import { z } from "zod";
+
 import { ConflictError, NotFoundError } from "../../lib/errors";
 import type { TRPCContext } from "../context";
 import { protectedProcedure, router } from "../trpc";

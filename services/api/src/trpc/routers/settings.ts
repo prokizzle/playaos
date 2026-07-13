@@ -1,9 +1,3 @@
-import { TRPCError } from "@trpc/server";
-import { and, eq, isNull, sql } from "drizzle-orm";
-import { z } from "zod";
-
-// Import schema tables from packages/db via relative path
-// (services/api does not yet declare @playa-os/db as a workspace dependency)
 import {
   adminTeamMembers,
   adminTeams,
@@ -19,7 +13,11 @@ import {
   organizations,
   orgIntegrations,
   pricingWindows,
-} from "../../../../../packages/db/src/schema/schema";
+} from "@playa-os/db/schema";
+import { TRPCError } from "@trpc/server";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
+
 import { NotFoundError, ValidationError } from "../../lib/errors";
 import { protectedProcedure, router } from "../trpc";
 
