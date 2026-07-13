@@ -16,7 +16,7 @@ export {
   removeShiftSignup,
   updateSignupRole,
 } from "./shift-assignment-actions";
-export { clearShiftsForDate, copyShiftDay, publishShiftAssignments } from "./shift-batch-actions";
+export { clearShiftsForDate, copyShiftDay, notifyAssignedMembers } from "./shift-batch-actions";
 export { bulkCreateShifts, createShift, deleteShift, updateShift } from "./shift-crud-actions";
 export type { RosterMember, RosterShelter, ShelterForShift } from "./shift-query-actions";
 export {

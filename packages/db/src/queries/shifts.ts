@@ -120,7 +120,7 @@ export async function createShift(orgId: string, input: CreateShiftInput) {
     startTime: input.startTime ?? null,
     endTime: input.endTime ?? null,
     notes: input.notes ?? null,
-    isPublished: input.isPublished ?? false,
+    isPublished: input.isPublished ?? true,
   };
   // Preserve an explicit `null` (unlimited capacity); omit only when undefined
   // so the DB default applies. `?? undefined` would silently swallow null.

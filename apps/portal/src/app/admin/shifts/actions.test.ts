@@ -151,7 +151,7 @@ import {
   getAvailableSheltersForShift,
   getShelterMatesForShift,
   getUnassignedMembers,
-  publishShiftAssignments,
+  notifyAssignedMembers,
   removeShiftSignup,
   updateShift,
   updateShiftType,
@@ -1351,7 +1351,7 @@ describe("getShelterMatesForShift", () => {
   });
 });
 
-describe("publishShiftAssignments", () => {
+describe("notifyAssignedMembers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDefaults();
@@ -1375,7 +1375,7 @@ describe("publishShiftAssignments", () => {
       },
     ]);
 
-    const result = await publishShiftAssignments();
+    const result = await notifyAssignedMembers();
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -1385,13 +1385,12 @@ describe("publishShiftAssignments", () => {
         }),
       );
     }
-    // Marks shifts as published
-    expect(mockUpdateSet).toHaveBeenCalledWith({ isPublished: true });
-    // Sends push notification
+    // Does not publish (shifts are visible on creation) — only sends the push notification
+    expect(mockUpdateSet).not.toHaveBeenCalledWith(expect.objectContaining({ isPublished: expect.anything() }));
     expect(sendPush).toHaveBeenCalledWith(
       expect.objectContaining({
         userIds: ["u-1"],
-        title: "Shift Assignments Published",
+        title: "Your shift assignments",
       }),
     );
   });
@@ -1399,7 +1398,7 @@ describe("publishShiftAssignments", () => {
   it("throws when no assignments found", async () => {
     mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await publishShiftAssignments();
+    const result = await notifyAssignedMembers();
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -1412,7 +1411,7 @@ describe("publishShiftAssignments", () => {
     // signups are excluded at the DB level — the query returns no rows
     mockSelectWhere.mockResolvedValueOnce([]);
 
-    const result = await publishShiftAssignments();
+    const result = await notifyAssignedMembers();
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -1436,7 +1435,7 @@ describe("publishShiftAssignments", () => {
       },
     ]);
 
-    const result = await publishShiftAssignments();
+    const result = await notifyAssignedMembers();
 
     expect(result.success).toBe(true);
     expect(sendPush).toHaveBeenCalledWith(expect.objectContaining({ userIds: ["u-1"] }));
@@ -1470,7 +1469,7 @@ describe("publishShiftAssignments", () => {
       },
     ]);
 
-    const result = await publishShiftAssignments();
+    const result = await notifyAssignedMembers();
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -1497,7 +1496,7 @@ describe("publishShiftAssignments", () => {
       },
     ]);
 
-    const result = await publishShiftAssignments();
+    const result = await notifyAssignedMembers();
 
     expect(result.success).toBe(true);
   });
@@ -2260,7 +2259,7 @@ describe("clearShiftsForDate – additional branches", () => {
   });
 });
 
-describe("publishShiftAssignments – additional branches", () => {
+describe("notifyAssignedMembers – additional branches", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDefaults();
@@ -2283,7 +2282,7 @@ describe("publishShiftAssignments – additional branches", () => {
       },
     ]);
 
-    const result = await publishShiftAssignments();
+    const result = await notifyAssignedMembers();
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -2319,7 +2318,7 @@ describe("publishShiftAssignments – additional branches", () => {
       },
     ]);
 
-    const result = await publishShiftAssignments();
+    const result = await notifyAssignedMembers();
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -2362,7 +2361,7 @@ describe("publishShiftAssignments – additional branches", () => {
       },
     ]);
 
-    const result = await publishShiftAssignments();
+    const result = await notifyAssignedMembers();
 
     expect(result.success).toBe(true);
     if (result.success) {
