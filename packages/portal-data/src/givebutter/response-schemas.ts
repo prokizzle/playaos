@@ -49,4 +49,7 @@ export const webhookResponseSchema = z.union([
   z.object({ data: webhookSchema }),
   webhookSchema.transform((data) => ({ data })),
 ]);
-export const webhooksSchema = z.object({ data: z.array(webhookSchema) });
+export const webhooksSchema = z.object({
+  data: z.array(webhookSchema),
+  meta: z.object({ last_page: z.number().optional() }).optional(),
+});

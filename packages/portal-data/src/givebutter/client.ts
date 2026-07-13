@@ -88,7 +88,16 @@ export class GivebutterClient {
    * in provisionGivebutterWebhook assumes this single page (PLA-766).
    */
   async listWebhooks() {
-    return this.request("/webhooks?per_page=100", webhooksSchema);
+    const firstPage = await this.request("/webhooks?per_page=100", webhooksSchema);
+    const pages = [firstPage.data];
+    const lastPage = firstPage.meta?.last_page ?? 1;
+
+    for (let page = 2; page <= lastPage; page++) {
+      const nextPage = await this.request(`/webhooks?per_page=100&page=${page}`, webhooksSchema);
+      pages.push(nextPage.data);
+    }
+
+    return { data: pages.flat() };
   }
 
   /** Fetch a single webhook by id — used to re-read `signature` when create omits it. */

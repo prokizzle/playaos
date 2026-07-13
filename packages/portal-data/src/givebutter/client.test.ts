@@ -153,6 +153,24 @@ describe("GivebutterClient", () => {
     );
   });
 
+  it("fetches all webhook pages", async () => {
+    const firstWebhook = { id: "wh-1", url: "https://brc.playaos.app/api/webhooks/givebutter", signature: "whsec_1" };
+    const secondWebhook = { id: "wh-2", url: "https://brc.playaos.app/api/webhooks/givebutter", signature: "whsec_2" };
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ data: [firstWebhook], meta: { last_page: 2 } }))
+      .mockResolvedValueOnce(jsonResponse({ data: [secondWebhook], meta: { last_page: 2 } }));
+
+    await expect(new GivebutterClient("gb-key").listWebhooks()).resolves.toEqual({
+      data: [firstWebhook, secondWebhook],
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "https://api.givebutter.com/v1/webhooks?per_page=100&page=2",
+      expect.any(Object),
+    );
+  });
+
   it("fetches a single webhook by id, unwrapping the data envelope", async () => {
     const webhook = {
       id: "wh-1",
