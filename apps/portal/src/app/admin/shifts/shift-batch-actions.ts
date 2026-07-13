@@ -147,10 +147,10 @@ export async function copyShiftDay(sourceDate: string, targetDate: string) {
 }
 
 /**
- * Publish shift assignments by sending push notifications to all members with confirmed signups.
- * Shift assignment emails are handled by a third-party service.
+ * Notify all members with confirmed shift assignments that their shifts are scheduled (push).
+ * Shifts are visible to members as soon as they're created — this only sends the notification.
  */
-export async function publishShiftAssignments() {
+export async function notifyAssignedMembers() {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
@@ -173,9 +173,9 @@ export async function publishShiftAssignments() {
           profileEmail: profiles.email,
         })
         .from(shifts)
-        .innerJoin(shiftTypes, eq(shiftTypes.id, shifts.shiftTypeId))
-        .innerJoin(shiftSignups, eq(shiftSignups.shiftId, shifts.id))
-        .innerJoin(profiles, eq(profiles.id, shiftSignups.userId))
+        .innerJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
+        .innerJoin(shiftSignups, and(eq(shiftSignups.shiftId, shifts.id), eq(shiftSignups.orgId, orgId)))
+        .innerJoin(profiles, and(eq(profiles.id, shiftSignups.userId), eq(profiles.orgId, orgId)))
         .where(and(eq(shifts.year, year), eq(shifts.orgId, orgId), eq(shiftSignups.status, "confirmed")));
 
       if (rows.length === 0) {
@@ -188,20 +188,13 @@ export async function publishShiftAssignments() {
         throw new ValidationError("No confirmed shift assignments to notify");
       }
 
-      // Only mark shifts that have confirmed signups as published
-      const publishedShiftIds = [...new Set(rows.map((r) => r.shiftId))];
-      await dbAdmin
-        .update(shifts)
-        .set({ isPublished: true })
-        .where(and(inArray(shifts.id, publishedShiftIds), eq(shifts.orgId, orgId)));
-
       // Batch all member IDs into a single push notification
       const allUserIds = [...memberShifts.values()].map((m) => m.userId);
       sendPush({
         userIds: allUserIds,
         orgId,
-        title: "Shift Assignments Published",
-        body: "Your shift assignments are available",
+        title: "Your shift assignments",
+        body: "Your scheduled shifts are ready to view",
         category: "shift_assignment_notification",
       }).catch(pushNoop);
 
@@ -211,6 +204,6 @@ export async function publishShiftAssignments() {
         notificationsFailed: 0,
       };
     },
-    { action: "publishShiftAssignments" },
+    { action: "notifyAssignedMembers" },
   );
 }

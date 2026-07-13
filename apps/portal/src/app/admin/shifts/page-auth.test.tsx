@@ -52,7 +52,7 @@ vi.mock("@playa-os/portal-ui/admin/bulk-edit-shifts-dialog", () => ({ BulkEditSh
 vi.mock("@playa-os/portal-ui/admin/create-shift-dialog", () => ({ CreateShiftDialog: () => null }));
 vi.mock("@playa-os/portal-ui/admin/export-shifts-button", () => ({ ExportShiftsButton: () => null }));
 vi.mock("@playa-os/portal-ui/admin/manage-shift-types-dialog", () => ({ ManageShiftTypesDialog: () => null }));
-vi.mock("@playa-os/portal-ui/admin/publish-shifts-button", () => ({ PublishShiftsButton: () => null }));
+vi.mock("@playa-os/portal-ui/admin/notify-members-button", () => ({ NotifyMembersButton: () => null }));
 vi.mock("@playa-os/portal-ui/admin/shift-day-planner-view", () => ({ ShiftDayPlannerView: () => null }));
 vi.mock("@playa-os/portal-ui/admin/shift-spreadsheet-view", () => ({ ShiftSpreadsheetView: () => null }));
 vi.mock("./actions", () => ({
@@ -68,7 +68,7 @@ vi.mock("./actions", () => ({
   fetchRosterWithQuotas: vi.fn(),
   getAvailableMembersForShift: vi.fn(),
   getAvailableSheltersForShift: vi.fn(),
-  publishShiftAssignments: vi.fn(),
+  notifyAssignedMembers: vi.fn(),
   removeShiftSignup: vi.fn(),
   updateShift: vi.fn(),
   updateShiftType: vi.fn(),

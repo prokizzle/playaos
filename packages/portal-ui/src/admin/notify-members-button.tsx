@@ -6,28 +6,28 @@ import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { Bell, Send } from "lucide-react";
 
-interface PublishStats {
+interface NotifyStats {
   notificationsSent?: number;
   notificationsFailed?: number;
   totalMembers?: number;
 }
 
-type PublishResult =
-  | Result<PublishStats>
+type NotifyResult =
+  | Result<NotifyStats>
   | ({
       success?: boolean;
       error?: string;
-    } & PublishStats);
+    } & NotifyStats);
 
-interface PublishShiftsButtonProps {
-  onPublish: () => Promise<PublishResult>;
+interface NotifyMembersButtonProps {
+  onNotify: () => Promise<NotifyResult>;
 }
 
 /**
- * Button to publish shift assignments by sending email notifications to all assigned members.
- * Per NotebookLM: Publish/Notify button
+ * Button to notify members with confirmed shift assignments (push). Shifts are visible to members
+ * as soon as they're created — this only sends the assignment notification.
  */
-export function PublishShiftsButton({ onPublish }: PublishShiftsButtonProps) {
+export function NotifyMembersButton({ onNotify }: NotifyMembersButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [result, setResult] = useState<{
@@ -50,7 +50,7 @@ export function PublishShiftsButton({ onPublish }: PublishShiftsButtonProps) {
 
   function handleConfirm() {
     startTransition(async () => {
-      const res = normalizePublishResult(await onPublish());
+      const res = normalizeNotifyResult(await onNotify());
       setResult(res);
     });
   }
@@ -59,7 +59,7 @@ export function PublishShiftsButton({ onPublish }: PublishShiftsButtonProps) {
     <>
       <Button variant="primary" size="sm" onClick={handleOpenDialog}>
         <Bell className="h-4 w-4" />
-        Publish & Notify
+        Notify Members
       </Button>
 
       {/* Confirmation Modal */}
@@ -67,18 +67,16 @@ export function PublishShiftsButton({ onPublish }: PublishShiftsButtonProps) {
         <div className="modal-box">
           <h3 className="flex items-center gap-2 font-bold text-lg">
             <Send className="h-5 w-5" />
-            Publish Shift Assignments
+            Notify Assigned Members
           </h3>
 
           {!result ? (
             <>
               <p className="py-4">
-                This will send email notifications to all members with confirmed shift assignments, informing them of
-                their scheduled shifts.
+                This will send a push notification to all members with confirmed shift assignments, letting them know
+                their shifts are scheduled.
               </p>
-              <p className="mb-4 text-base-content/70 text-sm">
-                Make sure all shift assignments are finalized before publishing.
-              </p>
+              <p className="mb-4 text-base-content/70 text-sm">Only members with confirmed assignments are notified.</p>
 
               <div className="modal-action">
                 <Button type="button" variant="ghost" onClick={handleCloseDialog} disabled={isPending}>
@@ -150,7 +148,7 @@ export function PublishShiftsButton({ onPublish }: PublishShiftsButtonProps) {
   );
 }
 
-function normalizePublishResult(result: PublishResult) {
+function normalizeNotifyResult(result: NotifyResult) {
   if (!result.success) {
     return result;
   }
