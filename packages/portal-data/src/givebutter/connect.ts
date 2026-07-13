@@ -35,7 +35,7 @@ export async function connectGivebutterIntegration(params: {
   }
 
   const existing = await dbAdmin.query.givebutterIntegrations.findFirst({
-    columns: { webhookId: true },
+    columns: { webhookId: true, webhookSecret: true },
     where: eq(givebutterIntegrations.orgId, orgId),
   });
 
@@ -43,6 +43,7 @@ export async function connectGivebutterIntegration(params: {
     apiKey,
     webhookUrl: givebutterWebhookUrl(org.slug),
     existingWebhookId: existing?.webhookId ?? null,
+    ...(existing?.webhookSecret ? { existingWebhookSecret: existing.webhookSecret } : {}),
   });
 
   // Provision (remote) then persist (local). If this upsert throws, the webhook
