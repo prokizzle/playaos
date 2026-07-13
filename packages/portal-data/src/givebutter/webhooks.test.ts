@@ -10,10 +10,12 @@ const clientMethods = vi.hoisted(() => ({
 vi.mock("./client", () => {
   class GivebutterApiError extends Error {
     statusCode: number;
-    constructor(message: string, statusCode: number) {
+    responseBody?: unknown;
+    constructor(message: string, statusCode: number, responseBody?: unknown) {
       super(message);
       this.name = "GivebutterApiError";
       this.statusCode = statusCode;
+      this.responseBody = responseBody;
     }
   }
   return {
@@ -31,7 +33,7 @@ const URL = "https://brc.playaos.app/api/webhooks/givebutter";
 
 describe("provisionGivebutterWebhook", () => {
   afterEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   it("creates a new webhook when none exists and no id is stored", async () => {
@@ -93,6 +95,7 @@ describe("provisionGivebutterWebhook", () => {
 
   it("reuses the stored secret when an existing webhook read omits it", async () => {
     clientMethods.getWebhook.mockResolvedValue({ id: "wh-stored", url: URL, signature: null });
+    clientMethods.listWebhooks.mockResolvedValue({ data: [{ id: "wh-stored", url: URL, signature: null }] });
     clientMethods.updateWebhook.mockResolvedValue({ id: "wh-stored", url: URL, signature: null });
 
     await expect(
@@ -209,6 +212,27 @@ describe("provisionGivebutterWebhook", () => {
       events: GIVEBUTTER_WEBHOOK_EVENTS,
     });
     expect(clientMethods.createWebhook).not.toHaveBeenCalled();
+  });
+
+  it("recovers an existing webhook when creation reports a duplicate", async () => {
+    clientMethods.listWebhooks.mockReset();
+    clientMethods.listWebhooks
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [{ id: "wh-existing", url: URL, signature: "whsec_existing" }] });
+    clientMethods.createWebhook.mockRejectedValue(
+      new GivebutterApiError("duplicate", 422, { message: "A webhook with these values already exists." }),
+    );
+    clientMethods.updateWebhook.mockResolvedValue({ id: "wh-existing", url: URL, signature: "whsec_existing" });
+
+    await expect(provisionGivebutterWebhook({ apiKey: "gb-key", webhookUrl: URL })).resolves.toEqual({
+      webhookId: "wh-existing",
+      signingSecret: "whsec_existing",
+    });
+
+    expect(clientMethods.updateWebhook).toHaveBeenCalledWith("wh-existing", {
+      url: URL,
+      events: GIVEBUTTER_WEBHOOK_EVENTS,
+    });
   });
 
   it("throws when no signing secret can be obtained", async () => {
