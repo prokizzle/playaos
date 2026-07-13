@@ -145,6 +145,10 @@ export const invalidate = {
     // Refresh the whole member segment so the nav + route guards pick up the change.
     revalidatePath("/member", "layout");
   },
+  settingsQuestionnaire: () => {
+    revalidatePath("/admin/settings/questionnaire");
+    revalidatePath("/member", "layout");
+  },
   settingsBranding: () => {
     revalidatePath("/admin/settings/branding");
     revalidatePath("/");

@@ -53,12 +53,14 @@ vi.mock("./onboarding/actions", () => ({
   setAttendanceResponse: vi.fn(),
   setPasswordAndMarkDone: vi.fn(),
   skipPasswordGate: vi.fn(),
+  updateQuestionnaire: vi.fn(),
   updateRequiredFields: vi.fn(),
 }));
 vi.mock("./onboarding/attendance-gate", () => ({ AttendanceGate: () => <div>ATTENDANCE_GATE</div> }));
 vi.mock("./onboarding/document-signing-gate", () => ({ DocumentSigningGate: () => <div>DOC_GATE</div> }));
 vi.mock("./onboarding/password-gate", () => ({ PasswordGate: () => <div>PASSWORD_GATE</div> }));
 vi.mock("./onboarding/profile-gate", () => ({ ProfileGate: () => <div>PROFILE_GATE</div> }));
+vi.mock("./onboarding/questionnaire-gate", () => ({ QuestionnaireGate: () => <div>QUESTIONNAIRE_GATE</div> }));
 vi.mock("./onboarding/shelter-wizard", () => ({ ShelterWizard: () => <div>SHELTER_WIZARD</div> }));
 // loadMemberContext + isNotAttending: mock the loader; isNotAttending stays real.
 vi.mock("./load-member-context", () => ({ loadMemberContext: mockLoadMemberContext }));
@@ -76,6 +78,18 @@ const INCOMPLETE_PROFILE = {
   emergencyContactPhone: null,
   dietaryRestrictions: null,
   tshirtSize: null,
+  customFields: {},
+};
+
+const COMPLETE_PROFILE = {
+  ...INCOMPLETE_PROFILE,
+  firstName: "A",
+  lastName: "B",
+  phone: "555-0100",
+  emergencyContactName: "E",
+  emergencyContactPhone: "555-0101",
+  dietaryRestrictions: ["none"],
+  tshirtSize: "M",
 };
 
 function ctx(attendanceResponse: string) {
@@ -86,6 +100,18 @@ function ctx(attendanceResponse: string) {
     unsignedDocs: [],
     hasConfirmedShelter: false,
     errors: { profile: null, campYear: null, org: null, shelter: null },
+  };
+}
+
+function completeCtx(questionnaireDefinitions: object[], customFields: Record<string, unknown>) {
+  return {
+    profile: { ...COMPLETE_PROFILE, customFields },
+    campYear: { attendanceResponse: "attending", shelterWizardDone: true, transportMode: "personal_vehicle" },
+    org: { name: "Camp", logoUrl: null, heroUrl: null },
+    unsignedDocs: [],
+    hasConfirmedShelter: true,
+    questionnaireDefinitions,
+    errors: { profile: null, campYear: null, org: null, shelter: null, questionnaire: null },
   };
 }
 
@@ -125,5 +151,50 @@ describe("MemberLayout not-attending gate skip", () => {
     await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
 
     expect(mockUpsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("shows the questionnaire gate when a required answer is missing", async () => {
+    mockLoadMemberContext.mockResolvedValue(
+      completeCtx([{ key: "ticket", label: "Ticket", type: "text", required: true }], {}),
+    );
+
+    const view = await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
+
+    expect(view.container.textContent).toContain("QUESTIONNAIRE_GATE");
+    expect(view.container.textContent).not.toContain("CHILDREN");
+  });
+
+  it("renders the portal when the questionnaire is complete", async () => {
+    mockLoadMemberContext.mockResolvedValue(
+      completeCtx([{ key: "ticket", label: "Ticket", type: "text", required: true }], { ticket: "secured" }),
+    );
+
+    const view = await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
+
+    expect(view.container.textContent).toContain("CHILDREN");
+    expect(view.container.textContent).not.toContain("QUESTIONNAIRE_GATE");
+  });
+
+  it("does not require a hidden conditional question", async () => {
+    mockLoadMemberContext.mockResolvedValue(
+      completeCtx(
+        [
+          { key: "shelter", label: "Shelter", type: "text", required: true },
+          {
+            key: "rv",
+            label: "RV details",
+            type: "text",
+            required: true,
+            visibleWhen: { key: "shelter", equals: "rv" },
+          },
+        ],
+        { shelter: "tent" },
+      ),
+    );
+
+    const view = await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
+
+    expect(view.container.textContent).toContain("CHILDREN");
+    expect(view.container.textContent).not.toContain("QUESTIONNAIRE_GATE");
   });
 });

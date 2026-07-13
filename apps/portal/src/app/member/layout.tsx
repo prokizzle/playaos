@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { isNotAttending } from "@playa-os/portal-data/contracts/attendance";
+import { validateCustomFieldAnswers } from "@playa-os/portal-data/contracts/custom-fields";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { isPathAllowed } from "@playa-os/portal-data/settings/member-features";
@@ -32,12 +33,14 @@ import {
   setAttendanceResponse,
   setPasswordAndMarkDone,
   skipPasswordGate,
+  updateQuestionnaire,
   updateRequiredFields,
 } from "./onboarding/actions";
 import { AttendanceGate } from "./onboarding/attendance-gate";
 import { DocumentSigningGate } from "./onboarding/document-signing-gate";
 import { PasswordGate } from "./onboarding/password-gate";
 import { ProfileGate } from "./onboarding/profile-gate";
+import { QuestionnaireGate } from "./onboarding/questionnaire-gate";
 import { ShelterWizard } from "./onboarding/shelter-wizard";
 
 export default async function MemberLayout({ children }: { children: React.ReactNode }) {
@@ -74,11 +77,8 @@ export default async function MemberLayout({ children }: { children: React.React
 
   // Load profile / camp-year / org + the gate-relevant doc & shelter data in one place.
   // Non-blocking read failures come back in `errors` so the shell still renders.
-  const { profile, campYear, org, unsignedDocs, hasConfirmedShelter, errors } = await loadMemberContext(
-    profileId,
-    orgId,
-    year,
-  );
+  const { profile, campYear, org, unsignedDocs, hasConfirmedShelter, questionnaireDefinitions, errors } =
+    await loadMemberContext(profileId, orgId, year);
   for (const [step, error] of Object.entries(errors)) {
     if (error) logError(error, { action: "member/layout/loadMemberContext", extra: { step, profileId, orgId } });
   }
@@ -144,6 +144,20 @@ export default async function MemberLayout({ children }: { children: React.React
       !profileFields.tshirt_size ||
       !profileFields.transport_mode);
 
+  const questionnaireValues =
+    profile?.customFields && typeof profile.customFields === "object" && !Array.isArray(profile.customFields)
+      ? profile.customFields
+      : {};
+  const hasIncompleteQuestionnaire =
+    !needsPasswordSetup &&
+    !needsAttendanceConfirmation &&
+    !hasUnsignedDocs &&
+    !hasIncompleteProfile &&
+    !isNotAttendingThisYear &&
+    profile?.role !== "applicant" &&
+    questionnaireDefinitions.length > 0 &&
+    validateCustomFieldAnswers(questionnaireDefinitions, questionnaireValues).errors.length > 0;
+
   // Shelter wizard gate: shown after the profile gate when the member has no confirmed
   // shelter assignment for the year (hasConfirmedShelter comes from the loader).
   const needsShelterWizard =
@@ -151,13 +165,19 @@ export default async function MemberLayout({ children }: { children: React.React
     !needsAttendanceConfirmation &&
     !hasUnsignedDocs &&
     !hasIncompleteProfile &&
+    !hasIncompleteQuestionnaire &&
     !isNotAttendingThisYear &&
     profile?.role !== "applicant" &&
     !campYear?.shelterWizardDone &&
     !hasConfirmedShelter;
 
   const isGateActive =
-    needsPasswordSetup || needsAttendanceConfirmation || hasUnsignedDocs || hasIncompleteProfile || needsShelterWizard;
+    needsPasswordSetup ||
+    needsAttendanceConfirmation ||
+    hasUnsignedDocs ||
+    hasIncompleteProfile ||
+    hasIncompleteQuestionnaire ||
+    needsShelterWizard;
 
   // Determine what to render in the main content area
   let mainContent: React.ReactNode;
@@ -181,6 +201,15 @@ export default async function MemberLayout({ children }: { children: React.React
     );
   } else if (hasIncompleteProfile) {
     mainContent = <ProfileGate profile={profileFields} actions={{ updateRequiredFields }} logoSrc={logo.src} />;
+  } else if (hasIncompleteQuestionnaire) {
+    mainContent = (
+      <QuestionnaireGate
+        definitions={questionnaireDefinitions}
+        values={questionnaireValues}
+        actions={{ updateQuestionnaire }}
+        logoSrc={logo.src}
+      />
+    );
   } else if (needsShelterWizard) {
     mainContent = (
       <ShelterWizard

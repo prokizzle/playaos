@@ -1,9 +1,15 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { assertValidAttendanceResponse } from "@playa-os/portal-data/contracts";
+import {
+  CUSTOM_FIELD_TRANSPORT_VALUES,
+  type CustomFieldsData,
+  isCustomFieldVisible,
+  validateCustomFieldAnswers,
+} from "@playa-os/portal-data/contracts/custom-fields";
 import {
   assertRvFieldsIfRequired,
   assertShelterDescriptionIfOther,
@@ -15,9 +21,11 @@ import {
 } from "@playa-os/portal-data/contracts/shelters";
 import { sendEmail } from "@playa-os/portal-data/email/client";
 import { ShelterJoinRequestEmail } from "@playa-os/portal-data/email/templates/shelter-join-request";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
+import { getProfileQuestionnaireDefinitions } from "@playa-os/portal-data/settings/questionnaire";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -28,6 +36,8 @@ import { and, eq } from "drizzle-orm";
 import { signShelterInviteToken } from "@/lib/tokens/shelter-invite";
 
 import { createServerSupabaseClient } from "../../../lib/supabase-server";
+
+type TransportMode = Exclude<(typeof CUSTOM_FIELD_TRANSPORT_VALUES)[number], "unsure">;
 
 export interface RequiredProfileFields {
   first_name: string;
@@ -68,6 +78,158 @@ export async function updateRequiredFields(data: RequiredProfileFields) {
       invalidate.memberProfile();
     },
     { action: "updateRequiredFields" },
+  );
+}
+
+export async function updateQuestionnaire(answers: Record<string, unknown>) {
+  return withErrorHandling(
+    async () => {
+      const { orgId, userId } = await requireOrgContext();
+      const definitions = await getProfileQuestionnaireDefinitions(orgId);
+      const result = validateCustomFieldAnswers(definitions, answers);
+      if (result.errors.length > 0) throw new ValidationError(result.errors.join(" "));
+
+      const profile = await dbAdmin.query.profiles.findFirst({
+        where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+        columns: { customFields: true },
+      });
+      if (!profile) throw new NotFoundError("Profile");
+
+      const existing =
+        profile.customFields && typeof profile.customFields === "object" && !Array.isArray(profile.customFields)
+          ? profile.customFields
+          : {};
+      const profilePatch: {
+        firstName?: string;
+        lastName?: string;
+        phone?: string | null;
+        emergencyContactName?: string | null;
+        emergencyContactPhone?: string | null;
+        dietaryRestrictions?: string[] | null;
+        tshirtSize?: string | null;
+      } = {};
+      let transportMode: TransportMode | null | undefined;
+
+      for (const definition of definitions) {
+        const value = result.values[definition.key];
+        if (value === undefined || !isCustomFieldVisible(definition, answers as CustomFieldsData)) continue;
+        switch (definition.target) {
+          case "profile.firstName":
+            if (value === null) {
+              break;
+            }
+            if (typeof value !== "string")
+              throw new ValidationError(`${definition.label} must be text to map to first name.`);
+            profilePatch.firstName = value;
+            break;
+          case "profile.lastName":
+            if (value === null) {
+              break;
+            }
+            if (typeof value !== "string")
+              throw new ValidationError(`${definition.label} must be text to map to last name.`);
+            profilePatch.lastName = value;
+            break;
+          case "profile.phone":
+            if (value === null) {
+              profilePatch.phone = null;
+              break;
+            }
+            if (typeof value !== "string")
+              throw new ValidationError(`${definition.label} must be text to map to phone.`);
+            profilePatch.phone = value;
+            break;
+          case "profile.emergencyContactName":
+            if (value === null) {
+              profilePatch.emergencyContactName = null;
+              break;
+            }
+            if (typeof value !== "string")
+              throw new ValidationError(`${definition.label} must be text to map to emergency name.`);
+            profilePatch.emergencyContactName = value;
+            break;
+          case "profile.emergencyContactPhone":
+            if (value === null) {
+              profilePatch.emergencyContactPhone = null;
+              break;
+            }
+            if (typeof value !== "string")
+              throw new ValidationError(`${definition.label} must be text to map to emergency phone.`);
+            profilePatch.emergencyContactPhone = value;
+            break;
+          case "profile.dietaryRestrictions":
+            if (value === null) {
+              profilePatch.dietaryRestrictions = null;
+              break;
+            }
+            if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+              throw new ValidationError(`${definition.label} must be a list to map to dietary restrictions.`);
+            }
+            profilePatch.dietaryRestrictions = value;
+            break;
+          case "profile.tshirtSize":
+            if (value === null) {
+              profilePatch.tshirtSize = null;
+              break;
+            }
+            if (typeof value !== "string")
+              throw new ValidationError(`${definition.label} must be text to map to t-shirt size.`);
+            profilePatch.tshirtSize = value.toUpperCase();
+            break;
+          case "campYear.transportMode":
+            if (value === null) {
+              transportMode = null;
+              break;
+            }
+            if (value === "unsure") {
+              transportMode = null;
+              break;
+            }
+            if (
+              typeof value !== "string" ||
+              !CUSTOM_FIELD_TRANSPORT_VALUES.includes(value as (typeof CUSTOM_FIELD_TRANSPORT_VALUES)[number])
+            )
+              throw new ValidationError(`${definition.label} must be text to map to transport.`);
+            transportMode = value as TransportMode;
+            break;
+          default:
+            break;
+        }
+      }
+
+      const activeYear = await getActiveCampYear(orgId);
+      const visibleValues = Object.fromEntries(
+        definitions
+          .filter((definition) => isCustomFieldVisible(definition, answers as CustomFieldsData))
+          .map((definition) => [definition.key, result.values[definition.key]]),
+      );
+      await dbAdmin.transaction(async (tx) => {
+        if (Object.keys(profilePatch).length > 0 || Object.keys(result.values).length > 0) {
+          await tx
+            .update(profiles)
+            .set({ ...profilePatch, customFields: { ...existing, ...visibleValues } })
+            .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
+        }
+        if (transportMode !== undefined) {
+          await tx
+            .insert(memberCampYears)
+            .values({
+              userId,
+              year: activeYear,
+              orgId,
+              transportMode,
+              updatedAt: new Date().toISOString(),
+            })
+            .onConflictDoUpdate({
+              target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId],
+              set: { transportMode, updatedAt: new Date().toISOString() },
+            });
+        }
+      });
+
+      invalidate.memberProfile();
+    },
+    { action: "updateQuestionnaire" },
   );
 }
 
