@@ -18,6 +18,10 @@ import { getMemberShiftQuotaStatus } from "../../../../../packages/portal-data/s
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { adminProcedure, router } from "../trpc";
 
+// Mirror of MAX_BULK_SHIFTS in the portal bulkCreateShifts action — keep dates × windows well under
+// Postgres's 65535 bind-param ceiling and cap accidental/abusive mass inserts (admin-gated).
+const MAX_BULK_SHIFTS = 500;
+
 const shiftRoleSchema = z.enum([
   "lead",
   "grill_master",
@@ -107,15 +111,23 @@ export const shiftsRouter = router({
     .input(
       z.object({
         shift_type_id: z.string(),
-        shift_date: z.string(),
-        start_time: z.string(),
-        end_time: z.string(),
-        max_slots: z.number(),
+        shift_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
+        start_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must be HH:MM (24h)"),
+        end_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must be HH:MM (24h)"),
+        max_slots: z.number().int().min(1),
         notes: z.string().optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      const year = new Date().getFullYear();
+      if (input.start_time >= input.end_time) {
+        throw new ValidationError("End time must be after start time");
+      }
+
+      const shiftType = await ctx.dbAdmin.query.shiftTypes.findFirst({
+        where: and(eq(shiftTypes.id, input.shift_type_id), eq(shiftTypes.orgId, ctx.orgId)),
+        columns: { id: true },
+      });
+      if (!shiftType) throw new NotFoundError("Shift type");
 
       await ctx.dbAdmin.insert(shifts).values({
         shiftTypeId: input.shift_type_id,
@@ -124,34 +136,63 @@ export const shiftsRouter = router({
         endTime: input.end_time,
         maxSlots: input.max_slots,
         notes: input.notes ?? null,
-        year,
+        // Derive year from the shift date, not the server clock.
+        year: Number(input.shift_date.slice(0, 4)),
         orgId: ctx.orgId,
       });
     }),
 
-  /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — bulkCreateShifts */
+  /** Port from apps/portal/src/app/admin/shifts/shift-crud-actions.ts — bulkCreateShifts */
   bulkCreateShifts: adminProcedure
     .input(
       z.object({
         shiftTypeId: z.string(),
-        dates: z.array(z.string()),
-        startTime: z.string(),
-        endTime: z.string(),
-        maxSlots: z.number(),
+        dates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")).min(1),
+        windows: z
+          .array(
+            z.object({
+              startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must be HH:MM (24h)"),
+              endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must be HH:MM (24h)"),
+              maxSlots: z.number().int().min(1),
+            }),
+          )
+          .min(1),
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      const year = new Date().getFullYear();
+      for (const window of input.windows) {
+        if (window.startTime >= window.endTime) {
+          throw new ValidationError("End time must be after start time");
+        }
+      }
 
-      const shiftValues = input.dates.map((date) => ({
-        shiftTypeId: input.shiftTypeId,
-        shiftDate: date,
-        startTime: input.startTime,
-        endTime: input.endTime,
-        maxSlots: input.maxSlots,
-        year,
-        orgId: ctx.orgId,
-      }));
+      const uniqueSlots = new Set(input.windows.map((window) => `${window.startTime}-${window.endTime}`));
+      if (uniqueSlots.size !== input.windows.length) {
+        throw new ValidationError("Remove duplicate time windows (two windows share the same start and end time)");
+      }
+
+      if (input.dates.length * input.windows.length > MAX_BULK_SHIFTS) {
+        throw new ValidationError(`Too many shifts to create at once (max ${MAX_BULK_SHIFTS})`);
+      }
+
+      const shiftType = await ctx.dbAdmin.query.shiftTypes.findFirst({
+        where: and(eq(shiftTypes.id, input.shiftTypeId), eq(shiftTypes.orgId, ctx.orgId)),
+        columns: { id: true },
+      });
+      if (!shiftType) throw new NotFoundError("Shift type");
+
+      // One shift per (date × window); derive year from each date, not the server clock.
+      const shiftValues = input.dates.flatMap((date) =>
+        input.windows.map((window) => ({
+          shiftTypeId: input.shiftTypeId,
+          shiftDate: date,
+          startTime: window.startTime,
+          endTime: window.endTime,
+          maxSlots: window.maxSlots,
+          year: Number(date.slice(0, 4)),
+          orgId: ctx.orgId,
+        })),
+      );
 
       await ctx.dbAdmin.insert(shifts).values(shiftValues);
     }),

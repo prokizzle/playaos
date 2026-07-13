@@ -336,7 +336,7 @@ describe("bulkCreateShifts", () => {
     mockFindFirst.mockResolvedValueOnce({ id: "type-123" }); // shiftType org check
     const dates = ["2025-08-25", "2025-08-26", "2025-08-27"];
 
-    const result = await bulkCreateShifts("type-123", dates, "09:00", "12:00", 6);
+    const result = await bulkCreateShifts("type-123", dates, [{ startTime: "09:00", endTime: "12:00", maxSlots: 6 }]);
 
     expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalledWith(
@@ -352,6 +352,137 @@ describe("bulkCreateShifts", () => {
         expect.objectContaining({
           shiftDate: "2025-08-27",
         }),
+      ]),
+    );
+  });
+
+  it("creates one shift per date × time window", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "type-123" }); // shiftType org check
+    const dates = ["2025-08-30", "2025-08-31"];
+    const windows = [
+      { startTime: "11:00", endTime: "13:00", maxSlots: 5 },
+      { startTime: "16:00", endTime: "18:00", maxSlots: 5 },
+    ];
+
+    const result = await bulkCreateShifts("type-123", dates, windows);
+
+    expect(result.success).toBe(true);
+    const inserted = mockInsertValues.mock.calls[0][0];
+    expect(inserted).toHaveLength(4); // 2 dates × 2 windows
+    expect(inserted).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          shiftDate: "2025-08-30",
+          startTime: "11:00",
+          endTime: "13:00",
+          maxSlots: 5,
+          year: 2025,
+          orgId: "org-1",
+        }),
+        expect.objectContaining({ shiftDate: "2025-08-30", startTime: "16:00", endTime: "18:00" }),
+        expect.objectContaining({ shiftDate: "2025-08-31", startTime: "11:00", endTime: "13:00" }),
+        expect.objectContaining({ shiftDate: "2025-08-31", startTime: "16:00", endTime: "18:00" }),
+      ]),
+    );
+  });
+
+  it("rejects when no time windows are provided", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "type-123" });
+
+    const result = await bulkCreateShifts("type-123", ["2025-08-30"], []);
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("time window");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.adminShifts).not.toHaveBeenCalled();
+  });
+
+  it("rejects a time window whose end is not after its start", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "type-123" });
+
+    const result = await bulkCreateShifts(
+      "type-123",
+      ["2025-08-30"],
+      [{ startTime: "18:00", endTime: "16:00", maxSlots: 5 }],
+    );
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("End time must be after start time");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.adminShifts).not.toHaveBeenCalled();
+  });
+
+  it("rejects when no dates are provided", async () => {
+    const result = await bulkCreateShifts("type-123", [], [{ startTime: "09:00", endTime: "12:00", maxSlots: 6 }]);
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("at least one date");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.adminShifts).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed date", async () => {
+    const result = await bulkCreateShifts(
+      "type-123",
+      ["08/30/2025"],
+      [{ startTime: "09:00", endTime: "12:00", maxSlots: 6 }],
+    );
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("YYYY-MM-DD");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("rejects when any window has maxSlots below one", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "type-123" });
+
+    const result = await bulkCreateShifts(
+      "type-123",
+      ["2025-08-30"],
+      [
+        { startTime: "09:00", endTime: "12:00", maxSlots: 6 },
+        { startTime: "13:00", endTime: "15:00", maxSlots: 0 },
+      ],
+    );
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("at least 1");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.adminShifts).not.toHaveBeenCalled();
+  });
+
+  it("rejects duplicate time windows", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "type-123" });
+
+    const result = await bulkCreateShifts(
+      "type-123",
+      ["2025-08-30"],
+      [
+        { startTime: "09:00", endTime: "12:00", maxSlots: 6 },
+        { startTime: "09:00", endTime: "12:00", maxSlots: 6 },
+      ],
+    );
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("duplicate time windows");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("derives each shift's year from its own date across a year boundary", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "type-123" });
+
+    const result = await bulkCreateShifts(
+      "type-123",
+      ["2025-12-31", "2026-01-01"],
+      [{ startTime: "09:00", endTime: "12:00", maxSlots: 6 }],
+    );
+
+    expect(result.success).toBe(true);
+    const inserted = mockInsertValues.mock.calls[0][0];
+    expect(inserted).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ shiftDate: "2025-12-31", year: 2025 }),
+        expect.objectContaining({ shiftDate: "2026-01-01", year: 2026 }),
       ]),
     );
   });
