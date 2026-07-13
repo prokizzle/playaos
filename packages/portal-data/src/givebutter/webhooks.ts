@@ -46,7 +46,7 @@ export async function provisionGivebutterWebhook(params: {
   // Givebutter does not reliably return a secret when reading an existing webhook.
   // If we cannot prove that the matched webhook's secret is already stored locally,
   // disable the orphan and create a fresh webhook so setup can obtain a secret.
-  const knownSecret = webhook?.signature ?? (webhook?.id === existingWebhookId ? existingWebhookSecret : null);
+  let knownSecret = webhook?.signature ?? (webhook?.id === existingWebhookId ? existingWebhookSecret : null);
   if (matchingWebhooks.length === 0 && knownSecret) {
     matchingWebhooks = (await client.listWebhooks()).data.filter((w) => w.url === webhookUrl);
   }
@@ -69,9 +69,39 @@ export async function provisionGivebutterWebhook(params: {
   }
 
   // 3. Sync the matched webhook's events, or create a new one.
-  webhook = webhook
-    ? await client.updateWebhook(webhook.id, { url: webhookUrl, events })
-    : await client.createWebhook({ url: webhookUrl, events });
+  if (webhook) {
+    webhook = await client.updateWebhook(webhook.id, { url: webhookUrl, events });
+  } else {
+    try {
+      webhook = await client.createWebhook({ url: webhookUrl, events });
+    } catch (error) {
+      const responseBody = error instanceof GivebutterApiError ? error.responseBody : null;
+      const duplicateMessage =
+        responseBody && typeof responseBody === "object" && "message" in responseBody
+          ? responseBody.message
+          : undefined;
+      if (
+        error instanceof GivebutterApiError &&
+        error.statusCode === 422 &&
+        duplicateMessage === "A webhook with these values already exists."
+      ) {
+        matchingWebhooks = (await client.listWebhooks()).data.filter((w) => w.url === webhookUrl);
+        webhook = matchingWebhooks.find((w) => w.signature) ?? matchingWebhooks[0] ?? null;
+        knownSecret = webhook?.signature ?? null;
+        if (!webhook) throw error;
+        if (knownSecret) {
+          for (const orphan of matchingWebhooks) {
+            if (orphan.id !== webhook.id && !orphan.signature) {
+              await client.updateWebhook(orphan.id, { url: webhookUrl, events, enabled: false });
+            }
+          }
+        }
+        webhook = await client.updateWebhook(webhook.id, { url: webhookUrl, events });
+      } else {
+        throw error;
+      }
+    }
+  }
 
   // The signing secret may be omitted on create/update — re-read to obtain it.
   let signingSecret = webhook.signature ?? knownSecret;
