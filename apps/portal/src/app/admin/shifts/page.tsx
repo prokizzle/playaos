@@ -18,7 +18,7 @@ import { BulkEditShiftsDialog } from "@playa-os/portal-ui/admin/bulk-edit-shifts
 import { CreateShiftDialog, type CreateShiftDialogActions } from "@playa-os/portal-ui/admin/create-shift-dialog";
 import { ExportShiftsButton } from "@playa-os/portal-ui/admin/export-shifts-button";
 import { ManageShiftTypesDialog } from "@playa-os/portal-ui/admin/manage-shift-types-dialog";
-import { PublishShiftsButton } from "@playa-os/portal-ui/admin/publish-shifts-button";
+import { NotifyMembersButton } from "@playa-os/portal-ui/admin/notify-members-button";
 import { ShiftDayPlannerView } from "@playa-os/portal-ui/admin/shift-day-planner-view";
 import { ShiftSpreadsheetView } from "@playa-os/portal-ui/admin/shift-spreadsheet-view";
 import { Button, Card } from "@playaos/ui-kit";
@@ -37,7 +37,7 @@ import {
   fetchRosterWithQuotas,
   getAvailableMembersForShift,
   getAvailableSheltersForShift,
-  publishShiftAssignments,
+  notifyAssignedMembers,
   removeShiftSignup,
   updateShift,
   updateShiftType,
@@ -46,7 +46,7 @@ import {
 
 interface SecondaryActionsProps {
   className?: string;
-  onPublish: typeof publishShiftAssignments;
+  onNotify: typeof notifyAssignedMembers;
   shifts: Array<{
     id: string;
     shift_date: string;
@@ -87,7 +87,7 @@ interface SecondaryActionsProps {
 
 function SecondaryActions({
   className,
-  onPublish,
+  onNotify,
   shifts,
   shiftRoles,
   shiftTypes,
@@ -103,7 +103,7 @@ function SecondaryActions({
 }: SecondaryActionsProps) {
   return (
     <div className={className}>
-      <PublishShiftsButton onPublish={onPublish} />
+      <NotifyMembersButton onNotify={onNotify} />
       <ExportShiftsButton shifts={shifts} shiftRoles={shiftRoles} />
       <ManageShiftTypesDialog
         shiftTypes={shiftTypes}
@@ -279,7 +279,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
   };
 
   const secondaryActionsProps = {
-    onPublish: publishShiftAssignments,
+    onNotify: notifyAssignedMembers,
     shifts: transformedShifts,
     shiftRoles: shiftRolesForUI,
     shiftTypes: shiftTypesList,

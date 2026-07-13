@@ -4385,7 +4385,7 @@ export const shifts = pgTable(
     year: integer().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    isPublished: boolean("is_published").default(false),
+    isPublished: boolean("is_published").default(true),
     orgId: uuid("org_id").notNull(),
     requiredWorkers: integer("required_workers").default(1).notNull(),
   },
