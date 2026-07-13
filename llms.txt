@@ -1,166 +1,213 @@
-# PlayaOS — agent context
+# PlayaOS
 
-PlayaOS is a multi-tenant Burning Man camp membership and operations platform.
-Next.js 16 (App Router), pnpm workspace, Drizzle + Supabase Postgres, Clerk auth.
+PlayaOS is a camp operating system for Burning Man camps and other temporary
+communities. It combines a public camp site, member portal, admin operations,
+organization management, a typed API, embeddable React components, and AI
+agent access.
 
-This file is the AI/agent entry point. Start here.
+This file is a product and usage guide for AI agents. Use it to understand what
+PlayaOS can do for a camp, member, administrator, developer, or AI assistant.
+It is not a repository implementation guide.
 
-## Repo orientation
+## Product Surfaces
 
-- **Root `src/`** is the portal app — most code lives here. `apps/portal` and
-  `apps/platform` are extraction targets but not active.
-- **`packages/`** — `api-client`, `auth`, `db`, `mcp`, `shared`, `ui`,
-  `ui-default`, `ui-kit`. Workspace deps via `@playaos/*` and `@playa-os/*`.
-- **`services/`** — `ai`, `api` (tRPC + REST Hono), `workers`. Built independently.
-- **`docs/glossary.md`** — domain vocabulary. Use these terms in code/UI/docs.
-- **`.cursor/rules/*.mdc`** — scoped per-topic guides (server actions, API,
-  cache, tests, email, schema regen, forms, components, etc.). The closest
-  rule to what you're touching is the right context.
-- **`CLAUDE.md`** — top-level conventions and quality bar.
+### Camp Portal
 
-## When to read which doc
+Every camp has a branded portal at its camp URL. The portal has public,
+member, and administrator experiences.
 
-- Building or modifying a UI in the portal → see "UI kit" below + `.cursor/rules/ui-kit.mdc`.
-- Server actions / API routes → `.cursor/rules/api-routes.mdc`, `.cursor/rules/server-actions.mdc`.
-- Database / Drizzle / migrations → `CLAUDE.md` Database section + `.cursor/rules/database-schema-regen.mdc`.
-- Auth / org context → `CLAUDE.md` Auth + Org Context sections.
-- Forms specifically → `.cursor/rules/form-patterns.mdc` + the UI kit Field/Input/Select primitives.
+Public capabilities:
 
-## UI kit — three-tier architecture
+- Camp landing pages, events, marketplace listings, directory pages, and public
+  information.
+- Member application and referral flows.
+- Configurable application questions and camp-specific content.
+- Public calendar, embedded forms, donation links, and other camp widgets.
 
-PlayaOS ships three UI packages. Pick the right one when writing imports:
+Member capabilities:
 
-| Package | What it is | When to import from it |
-|---|---|---|
-| `@playaos/ui` | **Headless** primitives. No styling, just structure + behavior contracts (forwardRef, accessibility wiring, loading↔disabled coupling). | Building a new primitive, or wrapping the kit at a different brand. Rare from portal code. |
-| `@playaos/ui-default` | **DaisyUI-styled** wrappers around the headless layer. Vanilla Tailwind classes. | Apps that want PlayaOS structure without the brand colors (rare). |
-| `@playaos/ui-kit` | **PlayaOS-branded** wrappers around ui-default with token-based color overrides. | **Default for portal code.** This is what `src/**/*.tsx` should import. |
+- Account access and camp onboarding.
+- Attendance confirmation and camp-year profile completion.
+- Configurable onboarding questionnaires. Camp administrators can define custom
+  questions, conditional questions, and mappings to profile fields such as name,
+  phone, dietary restrictions, shirt size, and transport mode.
+- Application status, dues and payments, documents and waivers, notifications,
+  important dates, and camp announcements.
+- Member dashboard and readiness checklist.
+- Shift browsing and signup, commitments, meetings and RSVPs.
+- Shelter creation, RV details, shelter membership, invitations, and requests.
+- Directory browsing, profile editing, profile photos, preferences, and devices.
+- Packing lists, bike registration, marketplace listings, playa resources, and
+  referrals.
+- Givebutter donation and payment flows, with member attribution when enabled.
 
-The portal's Next config has all three in `transpilePackages`. New portal code should import from `@playaos/ui-kit` unless there's a specific reason to pick a lower layer.
+Administrator capabilities:
 
-## UI kit — component catalog (primitives shipped so far)
+- Dashboard, member directory, member profiles, tags, accounts, applications,
+  onboarding, and audit history.
+- Approve, reject, waitlist, and manage applications.
+- Configure camp years, branding, themes, member features, important dates,
+  commitments, documents, waivers, and configurable questionnaires.
+- Manage dues, discounts, fees, payments, scholarships, budgets, bookkeeping,
+  exports, and financial provider integrations.
+- Manage shifts, scheduling, teams, logistics, shelters, vehicle passes,
+  check-in, headcounts, meals, inventory, vendors, bikes, tasks, and meetings.
+- Send and manage email templates, deliveries, analytics, notifications, and
+  retries.
+- Connect Givebutter, Stripe, Google services, and other integrations. Configure
+  Givebutter webhooks, catalog synchronization, donation widgets, and camp-
+  specific site installation settings.
+- Configure API keys, queues, service settings, access, and organization-level
+  feature flags.
 
-Each primitive is available at all three layers; portal code imports from `@playaos/ui-kit`.
+### Platform Console
 
-| Component | Required props | Notes |
-|---|---|---|
-| `Button` | — | `variant: "primary"\|"ghost"\|"outline"\|"error"\|"success"`, `size: "xs"\|"sm"\|"md"`. `loading` ↔ disabled + `aria-busy`; pair with `loadingLabel="Saving…"` for screen-reader-friendly status. **Default `type="button"`** so a forgotten prop can't accidentally submit a form. Use `asChild` to render a `Link`/`a` with button styling. |
-| `Badge` | — | Status pill primitive. `tone: "neutral"\|"ghost"\|"success"\|"warning"\|"error"\|"info"\|"primary"\|"secondary"`, `size: "xs"\|"sm"\|"md"`. Prefer over raw `badge badge-*` spans in portal/platform code. |
-| `PlanBadge` | `plan` | Normalizes nullable plan IDs to a display label (`null` → `Free`) and applies the canonical tone. Use for org plan chips instead of ad hoc badge spans. |
-| `Field` | `htmlFor` (required), `label` | Wraps `<fieldset>` + `<label htmlFor>` + child input + optional helper/error message. **Required `htmlFor` is enforced at the type level** to block orphaned labels. `error` replaces `helper` when set. Don't pass `className="fieldset ..."` — the wrapper already prepends `fieldset`. |
-| `Input` | — | Forwards to `<input>` with forwardRef. `inputSize: "sm"\|"md"` (avoids native `size` clash). Brand layer adds `focus-visible` ring. |
-| `Select` | — | Mirrors Input. `selectSize: "sm"\|"md"`. Children are `<option>` elements. |
-| `Textarea` | — | Mirrors Input but renders `<textarea>`. `textareaSize: "sm"\|"md"\|"lg"`, `bordered` (default true). `rows` passes through as the native HTML attribute. Pass `id` matching the parent `Field`'s `htmlFor` to wire the label. |
-| `PageHeader` | `title` | Always wraps `title` in `<h1>`. **Do NOT pass an `<h1>` as `title`** — produces nested headings. Pass plain text or non-heading ReactNodes. |
-| `Card` | — | Replaces both inline `card bg-base-100 shadow` divs and the legacy `SectionCard` atom. Header band is conditional on `title`/`subtitle`/`actions`. `variant: "default"\|"danger"` for semantic surfaces like destructive account sections. `noPadding` for flush content (e.g. tables). `headerVariant: "default" \| "uniform"` — `default` uses DaisyUI-aligned `flex ... px-6 py-4`; `uniform` uses legacy portal `p-6` and drops the flex layout when no actions are present (use this for full-form add/edit cards). Per-slot className props (`titleClassName`, `subtitleClassName`, `actionsClassName`) match `PageHeader`'s shape. |
-| `Checkbox` | `label` | Inline checkbox with wrapper-`<label>` strategy — the entire row is the hit target, no `htmlFor` plumbing. **Don't use `Field` for checkboxes** — Field is for stacked label-on-top fields; checkboxes are inline. `size: "sm"\|"md"\|"lg"`, `variant: "default"\|"warning"\|"success"\|"error"`, optional `description` linked via `aria-describedby`. Slot classNames (`labelClassName`, `textClassName`, `descriptionClassName`, `wrapperClassName`) for fine-tuning. |
-| `StepIndicator` | `steps`, `currentStep` | Multi-step wizard progress indicator. Uses 1-based `currentStep` and marks each item with `data-step`, `data-active`, and `data-completed` for tests and state-aware styling. |
+The platform console is the cross-camp control plane. It is for platform users
+and organization administrators rather than individual camp members.
 
-## UI kit — layout shells
+- Create and manage organizations and camp slugs.
+- View organization settings, branding, billing, admins, audit history, and
+  integrations.
+- Manage organization migration and provisioning workflows.
+- Manage developer access and OAuth client provisioning.
+- Access platform moderation and platform-wide settings.
+- Switch into an organization to administer its camp portal.
 
-| Layout | Required props | Notes |
-|---|---|---|
-| `AdminShellLayout` | `orgName`, `profileName`, `children` | DaisyUI drawer with responsive sidebar. Default chrome covers org name + profile + flat nav (when `navItems` provided) + Member View link. Both `navItems` and `navSlot` are optional — pass `navItems` for a flat list, `navSlot` to replace the default rendering with a feature-gated nav (portal `<AdminNav>`), or omit both for a sidebar without nav. When both are passed, `navSlot` wins. **Slots** for extension: `sidebarHeaderExtra` (badge after profile name), `sidebarSections` (between main nav and Member View — e.g. Advanced Settings), `sidebarFooter` (below Member View — Sign Out). Member View link is configurable (`memberViewHref`/`memberViewLabel`) and can be hidden (`hideMemberView`). `NavItem.icon?` prepends an icon before the label. For provider wrappers (toast contexts, etc.) wrap externally in JSX — the kit doesn't ship a "provider slot." |
-| `MemberShellLayout` | `navbarLogo`, `sidebarLogo`, `userMenuSlot`, `nav`, `children` | Sibling shell for the member portal — different shape from `AdminShellLayout`. Logo is split into two slots: `navbarLogo` (compact, mobile navbar) and `sidebarLogo` (larger, sidebar header) so consumers can size each context independently. Persistent top navbar (mobile + desktop) holds `userMenuSlot` (typically `<UserMenu />`) which owns sign-out — there's deliberately NO `sidebarFooter` for sign-out as in admin. Optional `profileName` (sidebar secondary line) and `sidebarFooter` (e.g. conditional Admin Panel link). |
+### API
 
-Both shells delegate the mobile hamburger to an internal `<DrawerHamburger>` client subcomponent (`packages/ui/src/internal/`). It renders a real `<button>` with full disclosure semantics: native focus + Enter/Space activation, `aria-expanded` mirroring the drawer state, `aria-controls` pointing at the disclosed region (the sidebar `<aside>` panel — each shell assigns it a derived id), and a document-level Escape handler that closes the drawer when open (no-op when closed). Listener attaches at bubble phase so well-behaved nested widgets that `stopPropagation` on Escape close themselves first. Don't compose `<DrawerHamburger>` directly — it's an implementation detail of the shells.
+The PlayaOS API lets external sites, automations, and integrations operate on a
+camp's data using scoped API keys. The API supports typed requests and responses
+for:
 
-## UI kit — molecules (composed behaviors)
+- Organization configuration and feature information.
+- Members and individual member profiles.
+- Applications and application status transitions.
+- Dues, payment status, payment links, and the payment ledger.
+- Shifts, publishing, signups, assignments, rosters, and coverage.
+- Active waivers and waiver signatures.
+- Commitments and other camp configuration used by application flows.
+- Realtime event streams for member, application, dues, and shift changes.
 
-Behavior molecules own a state machine but leave layout to render-prop callbacks. Use them when you'd otherwise hand-roll the same `useState` quartet on every consumer.
+Typical API integrations include a camp's own website, custom admin dashboards,
+registration systems, reporting tools, donation flows, and automation agents.
+Use the API client's typed schemas and the API's generated documentation rather
+than guessing request or response shapes.
 
-| Molecule | Purpose | Notes |
-|---|---|---|
-| `EditableRow` | Editable table row state machine | Owns `editing`/`saving`/`deleting`/`error` state + the `<tr>` wrapper. `actions={{ update(formData), delete?() }}` — `delete` is **optional** (rows that only support edit, e.g. vendor payments, omit it; `deleteState.run` is then a no-op). Render `display({ startEdit, deleteState })` for read mode and `edit({ saveState, cancel })` for edit mode. Save errors keep edit mode open; delete normally unmounts the row on success (only errors stay visible). Doesn't ship a confirmation primitive — wrap your `delete` with `confirm()` if needed. Mode flips no-op while a save/delete is in flight (prevents silent state loss). |
+API keys are scoped. Common scopes include `members:read`, `members:write`,
+`applications:read`, `applications:write`, `dues:read`, `dues:write`,
+`shifts:read`, `shifts:write`, `org:read`, and `emails:write`. A key should have
+the narrowest scopes needed for its integration.
 
-## Anti-patterns to avoid
+### React Integrations and SDK
 
-Caught during review of the first dogfood pilot (PR #163):
+`@playaos/react` is the primary React integration package. It provides:
 
-1. **Don't pass `className="fieldset ..."` to `<Field>`.** The wrapper already
-   adds `fieldset`, so doing so produces `fieldset fieldset ...` in the DOM.
-   Just pass layout classes (`md:col-span-4`, `min-w-40 flex-1`, etc.).
-2. **Don't pass `<h1>Foo</h1>` as `<PageHeader title>`.** `PageHeader` already
-   renders an `<h1>`; nesting produces invalid markup. Pass `"Foo"` or a span.
-3. **Don't make `Field` `htmlFor` optional.** It's required for accessibility
-   (WCAG 1.3.1 / 4.1.2). The type system enforces this — TS errors are real.
-4. **Don't use `loadingLabel="…"` for ambiguous status.** Screen readers will
-   announce "horizontal ellipsis" or nothing useful. Use `"Saving…"`,
-   `"Deleting…"`, etc. so the announce is meaningful.
-5. **Don't use `focus:` for the brand ring.** Use `focus-visible:` —
-   keyboard-only focus, not mouse-click focus.
+- `PlayaOSProvider` and access to the configured API client.
+- Query hooks for organizations, members, applications, dues, shifts,
+  commitments, waivers, and member updates.
+- Mutation hooks for submitting applications, creating/updating/deactivating
+  members, signing waivers, and signing up for shifts.
+- `ApplicationForm`, a self-contained themed application wizard that uses the
+  same validation contract as the portal.
+- `GivebutterDonateButton` and URL helpers that attribute donations to a PlayaOS
+  member when a profile id is available.
+- `usePlayaOSAuth` and waiver-signature helpers for authenticated integrations.
 
-## Common patterns
+`@playaos/sdk` provides the lightweight provider/context entry point for camps
+embedding PlayaOS in their own site. Use `@playaos/api-client` directly when a
+non-React integration needs typed API access.
 
-### Form layout (from `/admin/settings/dates`)
+The SDK and React package are appropriate for camp websites that need to show
+members, accept applications, expose dues or shifts, embed donation flows, or
+build a custom camp experience without recreating PlayaOS data contracts.
 
-```tsx
-import { Button, Card, Field, Input, PageHeader, Select } from "@playaos/ui-kit";
+### AI and MCP
 
-<PageHeader title="Important Dates" />
+`@playaos/mcp` exposes PlayaOS to MCP-compatible AI clients. An AI assistant can
+use a camp API key to:
 
-<Card title="Add New Date">
-  <form action={createDate} className="grid gap-4 md:grid-cols-4">
-    <Field htmlFor="title" label="Title">
-      <Input id="title" name="title" required />
-    </Field>
-    <Field htmlFor="category" label="Category">
-      <Select id="category" name="category" defaultValue="event">
-        <option value="event">Event</option>
-        {/* ... */}
-      </Select>
-    </Field>
-    <div className="flex items-end">
-      <Button type="submit">Add</Button>
-    </div>
-    <Field htmlFor="description" label="Description (optional)" className="md:col-span-4">
-      <Input id="description" name="description" />
-    </Field>
-  </form>
-</Card>
-```
+- Read organization context, member lists and profiles, applications, dues,
+  and shifts.
+- Update application status, sign members up for shifts, and return dues
+  payment links.
+- Read camp snapshots through `playaos://org`, `playaos://members`,
+  `playaos://applications`, and `playaos://dues` resources.
 
-### Card with flush table
+The MCP server is configured with the camp URL and an API key. Respect API key
+scopes, camp boundaries, member privacy, and confirmation requirements before
+performing writes. Email sending is reserved for a future MCP tool and should
+not be assumed to be available.
 
-```tsx
-<Card title="Members" noPadding>
-  <div className="overflow-x-auto">
-    <table className="table">{/* ... */}</table>
-  </div>
-</Card>
-```
+## Packages and Reusable Capabilities
 
-### Loading-aware action button
+- `@playaos/api-client`: typed client, errors, schemas, and API contracts.
+- `@playaos/react`: React provider, hooks, application form, donation button,
+  and waiver components.
+- `@playaos/sdk`: lightweight embeddable SDK provider.
+- `@playaos/mcp`: MCP server for AI assistants.
+- `@playaos/ui`: unstyled accessible components and behavior primitives.
+- `@playaos/ui-default`: neutral styled component layer.
+- `@playaos/ui-kit`: PlayaOS-branded component layer with design tokens,
+  application/member shells, forms, cards, data tables, directory cards,
+  plan-limit alerts, and block-canvas primitives.
+- `@playa-os/portal-data`: shared camp-domain contracts, queries, settings,
+  email, payments, applications, members, and onboarding behavior.
+- `@playa-os/portal-auth`: organization and member access context.
+- `@playa-os/portal-infra`: shared cache, errors, storage, logging, and service
+  infrastructure.
 
-```tsx
-const [saving, setSaving] = useState(false);
+## UI Kits
 
-<Button loading={saving} loadingLabel="Saving…" onClick={handleSave}>
-  Save
-</Button>
-```
+Choose the UI layer based on the integration:
 
-The `loading` prop disables the button, sets `aria-busy="true"`, and swaps
-the visible label. Pair with the underlying server action's pending state.
+| Package | Use |
+|---|---|
+| `@playaos/ui` | Accessible behavior and structure with no visual styling. Use when bringing a custom design system. |
+| `@playaos/ui-default` | Styled, neutral primitives for applications that want consistent controls without PlayaOS branding. |
+| `@playaos/ui-kit` | Branded PlayaOS components for camp portals, admin consoles, and embeddable PlayaOS experiences. |
 
-## Pilot status (PLA-428)
+The kits include form controls, buttons, cards, page headers, checkboxes,
+selects, textareas, data tables, pagination, sortable rows, shell layouts,
+directory profile cards, plan-limit alerts, step indicators, and block-canvas
+building blocks. Prefer the highest-level kit that matches the desired brand;
+do not rebuild these primitives when a kit component fits.
 
-The kit is mid-adoption. As of PR #163, the only portal page consuming
-the kit end-to-end is `/admin/settings/dates`. Subsequent migrations land
-as their own PRs (PLA-428 epic). When migrating a page:
+## Agent Skills
 
-1. Import from `@playaos/ui-kit`.
-2. Replace inline DaisyUI patterns (`<div className="card ...">`,
-   `<fieldset className="fieldset">`, `<button className="btn ...">`) with
-   the kit primitives.
-3. Add a structural Playwright spec under `e2e/smoke/<page>.admin.spec.ts`
-   asserting the migrated primitives render their semantic markup.
-4. Verify visual identity in dev — the default layer maps to DaisyUI
-   classes that match the portal's existing look. Visual diff should be zero.
+AI agents working with PlayaOS can use the skill catalog to complete product
+work. The useful skill families include:
 
-## Discovery for agents
+- Product and growth: onboarding, signup, forms, page conversion, content,
+  SEO, referrals, retention, pricing, and campaigns.
+- Operations: Linear issue management, project updates, cycles, labels,
+  releases, Sentry investigation, and incident repair.
+- Quality: browser QA, accessibility, responsive design, UI/UX review, E2E
+  testing, and visual regression checks.
+- Integrations: API connector building, Google Workspace, email operations,
+  analytics, payments, and data workflows.
+- Product development: API design, data modeling, authentication, frontend
+  patterns, error handling, and release operations.
 
-This file is at the repo root. The detailed scoped guides live in
-`.cursor/rules/`. CLAUDE.md is the top-level conventions doc. New agent
-context for the UI kit should be added here AND mirrored in
-`.cursor/rules/ui-kit.mdc` so cursor users get the scoped variant.
+When a task names a skill, use that skill before acting. When a task concerns a
+product capability, use this file to identify the relevant surface and package
+first, then consult the capability's detailed docs.
+
+## Product Vocabulary
+
+Use the terms in `docs/glossary.md`. In particular, distinguish an
+organization/camp, profile/member, applicant, camp year, application, dues
+collection, payment, shelter, shift, waiver, and commitment. Treat data as
+organization-scoped and do not expose one camp's data in another camp's
+experience.
+
+## Related References
+
+- `docs/glossary.md` for domain vocabulary.
+- `docs/PRD-configurable-custom-fields-jsonb.md` for configurable questions,
+  profile mappings, and custom JSON fields.
+- `docs/decisions/007-embed-sdk-package.md` for SDK embedding goals.
+- `docs/decisions/008-sdk-realtime-transport-sse.md` for realtime integrations.
+- `docs/decisions/009-block-canvas-architecture.md` for configurable content.
+- `packages/react/README.md`, `packages/sdk/README.md`, and
+  `packages/mcp/README.md` for integration examples.
+- `packages/ui/README.md` and `packages/ui-kit/README.md` for UI kit usage.

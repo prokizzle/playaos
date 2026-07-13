@@ -619,6 +619,9 @@ importers:
       '@playaos/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@playaos/react':
+        specifier: workspace:*
+        version: link:../../packages/react
       '@playaos/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
