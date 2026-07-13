@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo } from "react";
 
 import { createClient } from "@playaos/api-client";
 import { ApplicationForm, PlayaOSProvider } from "@playaos/react";
@@ -13,7 +13,7 @@ interface PortalApplicationFormProps {
 }
 
 export function PortalApplicationForm({ apiUrl, campKey, orgId, referralCode }: PortalApplicationFormProps) {
-  const [client] = useState(() => createClient({ baseUrl: apiUrl, apiKey: campKey }));
+  const client = useMemo(() => createClient({ baseUrl: apiUrl, apiKey: campKey }), [apiUrl, campKey]);
 
   return (
     <PlayaOSProvider client={client}>

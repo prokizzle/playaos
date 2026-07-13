@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { headers } from "next/headers";
 
 import { resolveOrgFromHost } from "@playa-os/portal-auth";
@@ -5,9 +7,11 @@ import type { Metadata } from "next";
 
 import { PortalApplicationForm } from "./portal-application-form";
 
+const getOrgForHost = cache((host: string) => resolveOrgFromHost(host));
+
 export async function generateMetadata(): Promise<Metadata> {
   const headerStore = await headers();
-  const org = await resolveOrgFromHost(headerStore.get("x-org-host") ?? headerStore.get("host") ?? "");
+  const org = await getOrgForHost(headerStore.get("x-org-host") ?? headerStore.get("host") ?? "");
   const name = org?.name ?? "Camp";
 
   return {
@@ -18,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ApplyPage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
   const headerStore = await headers();
-  const org = await resolveOrgFromHost(headerStore.get("x-org-host") ?? headerStore.get("host") ?? "");
+  const org = await getOrgForHost(headerStore.get("x-org-host") ?? headerStore.get("host") ?? "");
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "";
   const campKey = process.env.NEXT_PUBLIC_PLAYAOS_API_KEY ?? "";
   const orgId = org?.id ?? "";
