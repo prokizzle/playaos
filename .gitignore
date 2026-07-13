@@ -154,3 +154,6 @@ skills/
 .superpowers/
 
 .claude/scheduled_tasks.lock
+
+# Playwright-MCP browser debug captures (local only)
+.playwright-mcp/

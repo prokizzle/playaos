@@ -4,13 +4,52 @@ import { useRef, useState } from "react";
 
 import { Button } from "@playaos/ui-kit";
 import { eachDayOfInterval, format, parseISO } from "date-fns";
-import { Calendar, Copy } from "lucide-react";
+import { Calendar, Copy, Plus, Trash2 } from "lucide-react";
 
 interface ShiftType {
   id: string;
   name: string;
   duration_hours: number;
 }
+
+interface ShiftWindow {
+  startTime: string;
+  endTime: string;
+  maxSlots: number;
+}
+
+// Local UI row: a stable id keeps React keys correct across add/remove reordering.
+interface WindowRow extends ShiftWindow {
+  id: string;
+}
+
+// Mirror of MAX_BULK_SHIFTS in the bulkCreateShifts server action — the server is authoritative;
+// this is a friendlier client-side guard so the admin sees the limit before submitting.
+const MAX_BULK_SHIFTS = 500;
+
+// Monotonic counter for stable, unique React keys — no crypto dependency (SSR / older-browser safe).
+// React keys are never serialized into HTML, so a server/client counter divergence can't affect
+// hydration; the id only needs to be stable and unique within a single dialog instance's list.
+let windowIdSeq = 0;
+function newWindowRow(win: ShiftWindow): WindowRow {
+  windowIdSeq += 1;
+  return { ...win, id: `w${windowIdSeq}` };
+}
+
+function minutesBetween(startTime: string, endTime: string): number {
+  const [sh, sm] = startTime.split(":").map(Number);
+  const [eh, em] = endTime.split(":").map(Number);
+  return eh * 60 + em - (sh * 60 + sm);
+}
+
+function addMinutes(time: string, minutes: number): string {
+  const [h, m] = time.split(":").map(Number);
+  const total = (((h * 60 + m + minutes) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+const DEFAULT_WINDOW: ShiftWindow = { startTime: "09:00", endTime: "12:00", maxSlots: 6 };
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 interface BulkCreateShiftsDialogProps {
   shiftTypes: ShiftType[];
@@ -19,9 +58,7 @@ interface BulkCreateShiftsDialogProps {
   onBulkCreate: (
     shiftTypeId: string,
     dates: string[],
-    startTime: string,
-    endTime: string,
-    maxSlots: number,
+    windows: ShiftWindow[],
   ) => Promise<{ error?: string; success?: boolean }>;
 }
 
@@ -36,9 +73,10 @@ export function BulkCreateShiftsDialog({
   const [error, setError] = useState<string | null>(null);
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
   const [shiftTypeId, setShiftTypeId] = useState("");
-  const [startTime, setStartTime] = useState("09:00");
-  const [endTime, setEndTime] = useState("12:00");
-  const [maxSlots, setMaxSlots] = useState(6);
+  // Lazy initializer so newWindowRow runs once (not on every render).
+  const [windows, setWindows] = useState<WindowRow[]>(() => [newWindowRow(DEFAULT_WINDOW)]);
+
+  const totalShifts = selectedDates.length * windows.length;
 
   // Generate available dates for selection
   const availableDates =
@@ -52,6 +90,8 @@ export function BulkCreateShiftsDialog({
   function openDialog() {
     setError(null);
     setSelectedDates([]);
+    setShiftTypeId("");
+    setWindows([newWindowRow(DEFAULT_WINDOW)]);
     dialogRef.current?.showModal();
   }
 
@@ -71,6 +111,31 @@ export function BulkCreateShiftsDialog({
     setSelectedDates([]);
   }
 
+  // Seed the next window back-to-back after the last one (same duration) so the default add is a
+  // distinct, non-overlapping slot rather than a duplicate.
+  function addWindow() {
+    setWindows((prev) => {
+      const last = prev[prev.length - 1];
+      const duration = minutesBetween(last.startTime, last.endTime);
+      const startTime = last.endTime;
+      const endTime = duration > 0 ? addMinutes(startTime, duration) : "";
+      // Fall back to a valid default when the previous row is incomplete/invalid (e.g. a cleared time
+      // input) or when a back-to-back seed would wrap past midnight into a start >= end row.
+      if (!TIME_RE.test(startTime) || !TIME_RE.test(endTime) || endTime <= startTime) {
+        return [...prev, newWindowRow({ ...DEFAULT_WINDOW, maxSlots: last.maxSlots })];
+      }
+      return [...prev, newWindowRow({ startTime, endTime, maxSlots: last.maxSlots })];
+    });
+  }
+
+  function removeWindow(id: string) {
+    setWindows((prev) => (prev.length > 1 ? prev.filter((w) => w.id !== id) : prev));
+  }
+
+  function updateWindow(id: string, patch: Partial<ShiftWindow>) {
+    setWindows((prev) => prev.map((w) => (w.id === id ? { ...w, ...patch } : w)));
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
@@ -84,10 +149,30 @@ export function BulkCreateShiftsDialog({
       return;
     }
 
+    if (windows.some((w) => w.startTime >= w.endTime)) {
+      setError("Each time window's end time must be after its start time");
+      return;
+    }
+
+    const slots = new Set(windows.map((w) => `${w.startTime}-${w.endTime}`));
+    if (slots.size !== windows.length) {
+      setError("Remove duplicate time windows (two windows share the same start and end time)");
+      return;
+    }
+
+    if (totalShifts > MAX_BULK_SHIFTS) {
+      setError(`Too many shifts (${totalShifts}). Reduce dates or time windows (max ${MAX_BULK_SHIFTS}).`);
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
-    const result = await onBulkCreate(shiftTypeId, selectedDates.sort(), startTime, endTime, maxSlots);
+    const result = await onBulkCreate(
+      shiftTypeId,
+      [...selectedDates].sort(),
+      windows.map(({ startTime, endTime, maxSlots }) => ({ startTime, endTime, maxSlots })),
+    );
 
     setLoading(false);
 
@@ -140,62 +225,77 @@ export function BulkCreateShiftsDialog({
               </select>
             </fieldset>
 
-            {/* Time and Slots */}
-            <div className="grid grid-cols-3 gap-4">
-              <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="bulk_start_time">
-                  Start Time
-                </label>
-                <input
-                  id="bulk_start_time"
-                  type="time"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  className="input input-bordered w-full"
-                  required
-                />
-              </fieldset>
-              <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="bulk_end_time">
-                  End Time
-                </label>
-                <input
-                  id="bulk_end_time"
-                  type="time"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                  className="input input-bordered w-full"
-                  required
-                />
-              </fieldset>
-              <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="bulk_max_slots">
-                  Max Signups
-                </label>
-                <input
-                  id="bulk_max_slots"
-                  type="number"
-                  min="1"
-                  value={maxSlots}
-                  onChange={(e) => setMaxSlots(parseInt(e.target.value, 10) || 6)}
-                  className="input input-bordered w-full"
-                  required
-                />
-              </fieldset>
-            </div>
+            {/* Time Windows — each selected date gets one shift per window */}
+            <fieldset className="fieldset">
+              <legend className="fieldset-legend">Time Windows</legend>
+              <div className="mb-2 flex justify-end">
+                <Button type="button" variant="ghost" size="xs" className="gap-1" onClick={addWindow}>
+                  <Plus className="h-3 w-3" />
+                  Add time window
+                </Button>
+              </div>
+              <div className="space-y-2">
+                {windows.map((window) => (
+                  <div key={window.id} className="flex items-end gap-2">
+                    <div className="grid flex-1 grid-cols-3 gap-2">
+                      <label className="flex flex-col gap-1">
+                        <span className="text-base-content/60 text-xs">Start</span>
+                        <input
+                          type="time"
+                          value={window.startTime}
+                          onChange={(e) => updateWindow(window.id, { startTime: e.target.value })}
+                          className="input input-bordered input-sm w-full"
+                          required
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-base-content/60 text-xs">End</span>
+                        <input
+                          type="time"
+                          value={window.endTime}
+                          onChange={(e) => updateWindow(window.id, { endTime: e.target.value })}
+                          className="input input-bordered input-sm w-full"
+                          required
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-base-content/60 text-xs">Max signups</span>
+                        <input
+                          type="number"
+                          min="1"
+                          value={window.maxSlots}
+                          onChange={(e) => updateWindow(window.id, { maxSlots: parseInt(e.target.value, 10) || 1 })}
+                          className="input input-bordered input-sm w-full"
+                          required
+                        />
+                      </label>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-error"
+                      aria-label="Remove time window"
+                      disabled={windows.length === 1}
+                      onClick={() => removeWindow(window.id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </fieldset>
 
             {/* Date Selection */}
             <fieldset className="fieldset">
-              <div className="mb-2 flex items-center justify-between">
-                <legend className="fieldset-legend">Select Dates ({selectedDates.length} selected)</legend>
-                <div className="flex gap-2">
-                  <Button type="button" variant="ghost" size="xs" onClick={selectAllDates}>
-                    Select All
-                  </Button>
-                  <Button type="button" variant="ghost" size="xs" onClick={clearAllDates}>
-                    Clear
-                  </Button>
-                </div>
+              <legend className="fieldset-legend">Select Dates ({selectedDates.length} selected)</legend>
+              <div className="mb-2 flex justify-end gap-2">
+                <Button type="button" variant="ghost" size="xs" onClick={selectAllDates}>
+                  Select All
+                </Button>
+                <Button type="button" variant="ghost" size="xs" onClick={clearAllDates}>
+                  Clear
+                </Button>
               </div>
 
               {availableDates.length === 0 ? (
@@ -229,10 +329,12 @@ export function BulkCreateShiftsDialog({
             </fieldset>
 
             {/* Preview */}
-            {selectedDates.length > 0 && (
+            {totalShifts > 0 && (
               <div className="rounded-lg border border-info/20 bg-info/10 p-3">
                 <p className="text-info text-sm">
-                  This will create <strong>{selectedDates.length}</strong> shifts with {maxSlots} slots each.
+                  This will create <strong>{totalShifts}</strong> shifts ({selectedDates.length} date
+                  {selectedDates.length === 1 ? "" : "s"} × {windows.length} time window
+                  {windows.length === 1 ? "" : "s"}).
                 </p>
               </div>
             )}
@@ -241,9 +343,9 @@ export function BulkCreateShiftsDialog({
               <Button type="button" variant="ghost" onClick={closeDialog}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" disabled={loading || selectedDates.length === 0 || !shiftTypeId}>
+              <Button type="submit" variant="primary" disabled={loading || totalShifts === 0 || !shiftTypeId}>
                 {loading ? <span className="loading loading-spinner loading-sm" /> : <Copy className="h-4 w-4" />}
-                {loading ? "Creating..." : `Create ${selectedDates.length} Shifts`}
+                {loading ? "Creating..." : `Create ${totalShifts} Shift${totalShifts === 1 ? "" : "s"}`}
               </Button>
             </div>
           </form>
