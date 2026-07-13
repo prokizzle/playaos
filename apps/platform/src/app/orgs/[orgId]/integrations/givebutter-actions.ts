@@ -1,9 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-
 import { connectGivebutterIntegration } from "@playa-os/portal-data/givebutter/connect";
 
+import { invalidate } from "@/lib/cache/invalidate";
 import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
 import {
@@ -44,7 +43,7 @@ export async function saveGivebutterAction(
     // Provision the webhook via the Givebutter API and store the returned signing
     // secret — the admin no longer pastes a webhook secret (PLA-766).
     await connectGivebutterIntegration({ orgId, apiKey, widgetAccountId });
-    revalidatePath(`/orgs/${orgId}/integrations`);
+    invalidate.givebutterIntegrations(orgId);
     return { success: true };
   } catch (error) {
     // Log the real cause (Givebutter API error, DB failure, etc.) — the user-facing
@@ -63,7 +62,7 @@ export async function setGivebutterActiveAction(orgId: string, isActive: boolean
   if (!(await authorize(orgId))) return { success: false, error: "not_authorized" };
   try {
     await setGivebutterActive(orgId, isActive);
-    revalidatePath(`/orgs/${orgId}/integrations`);
+    invalidate.givebutterIntegrations(orgId);
     return { success: true };
   } catch {
     return { success: false, error: "Failed to update Givebutter status. Please try again." };
@@ -74,7 +73,7 @@ export async function disconnectGivebutterAction(orgId: string): Promise<ActionR
   if (!(await authorize(orgId))) return { success: false, error: "not_authorized" };
   try {
     await disconnectGivebutter(orgId);
-    revalidatePath(`/orgs/${orgId}/integrations`);
+    invalidate.givebutterIntegrations(orgId);
     return { success: true };
   } catch {
     return { success: false, error: "Failed to disconnect Givebutter. Please try again." };

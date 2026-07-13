@@ -9,7 +9,7 @@ const { requirePlatformUser, requireOrgAccess, gbFindFirst, orgFindFirst, connec
 }));
 
 vi.mock("@/lib/platform-auth", () => ({ requirePlatformUser, requireOrgAccess }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/cache/invalidate", () => ({ invalidate: { givebutterIntegrations: vi.fn() } }));
 vi.mock("@playa-os/portal-data/givebutter/connect", () => ({
   connectGivebutterIntegration: (...a: unknown[]) => connectGivebutter(...a),
 }));
@@ -69,6 +69,12 @@ describe("saveGivebutterAction", () => {
   it("rejects an empty api key and does not provision", async () => {
     const result = await saveGivebutterAction(ORG, { apiKey: "", widgetAccountId: "acct-1" });
     expect(result).toEqual({ success: false, error: "API key is required." });
+    expect(connectGivebutter).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty widget account ID and does not provision", async () => {
+    const result = await saveGivebutterAction(ORG, { apiKey: "key-1", widgetAccountId: " " });
+    expect(result).toEqual({ success: false, error: "Givebutter Widget Account ID is required." });
     expect(connectGivebutter).not.toHaveBeenCalled();
   });
 

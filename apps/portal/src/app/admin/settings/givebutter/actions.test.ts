@@ -45,10 +45,10 @@ import { saveApiKey } from "./actions";
 const FINANCE_ERROR_MESSAGE = "Finance role required.";
 const API_KEY_ERROR_MESSAGE = "API key is required";
 
-function apiKeyForm(apiKey = " gb_live_123 "): FormData {
+function apiKeyForm(apiKey = " gb_live_123 ", widgetAccountId = " acct-1 "): FormData {
   const formData = new FormData();
   formData.set("apiKey", apiKey);
-  formData.set("widgetAccountId", " acct-1 ");
+  formData.set("widgetAccountId", widgetAccountId);
   return formData;
 }
 
@@ -83,6 +83,17 @@ describe("saveApiKey", () => {
     expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: API_KEY_ERROR_MESSAGE }), {
       action: "saveApiKey",
     });
+  });
+
+  it("refuses a missing widget account ID before provisioning", async () => {
+    await saveApiKey(apiKeyForm(" gb_live_123 ", " "));
+
+    expect(connectGivebutter).not.toHaveBeenCalled();
+    expect(invalidate.settingsGivebutter).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Givebutter Widget Account ID is required" }),
+      { action: "saveApiKey" },
+    );
   });
 
   it("refuses non-finance admins before provisioning", async () => {

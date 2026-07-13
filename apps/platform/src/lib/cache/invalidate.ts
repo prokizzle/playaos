@@ -7,4 +7,7 @@ export const invalidate = {
   moderationQueue() {
     revalidatePath("/moderation");
   },
+  givebutterIntegrations(orgId: string) {
+    revalidatePath(`/orgs/${orgId}/integrations`);
+  },
 };
