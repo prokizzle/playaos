@@ -95,8 +95,13 @@ export async function provisionGivebutterWebhook(params: {
               await client.updateWebhook(orphan.id, { url: webhookUrl, events, enabled: false });
             }
           }
+          webhook = await client.updateWebhook(webhook.id, { url: webhookUrl, events });
+        } else {
+          for (const orphan of matchingWebhooks) {
+            await client.updateWebhook(orphan.id, { url: webhookUrl, events, enabled: false });
+          }
+          webhook = await client.createWebhook({ url: webhookUrl, events });
         }
-        webhook = await client.updateWebhook(webhook.id, { url: webhookUrl, events });
       } else {
         throw error;
       }
