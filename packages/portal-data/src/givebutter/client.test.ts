@@ -119,6 +119,22 @@ describe("GivebutterClient", () => {
     );
   });
 
+  it("accepts Givebutter's bare webhook response from create", async () => {
+    const webhook = {
+      id: "wh-1",
+      name: null,
+      signature: "whsec_abc",
+      events: ["transaction.succeeded"],
+      enabled: true,
+      url: "https://brc.playaos.app/api/webhooks/givebutter",
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(webhook, { status: 201 }));
+
+    await expect(
+      new GivebutterClient("gb-key").createWebhook({ url: webhook.url, events: webhook.events }),
+    ).resolves.toEqual(webhook);
+  });
+
   it("lists webhooks and ignores the pagination envelope fields", async () => {
     const webhook = {
       id: "wh-1",

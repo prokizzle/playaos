@@ -43,5 +43,10 @@ const webhookSchema = z.object({
   events: z.array(z.string()).optional(),
   enabled: z.boolean().optional(),
 });
-export const webhookResponseSchema = z.object({ data: webhookSchema });
+// Givebutter returns webhook resources as a bare object for some mutations and
+// as `{ data: ... }` for reads. Normalize both shapes for the client callers.
+export const webhookResponseSchema = z.union([
+  z.object({ data: webhookSchema }),
+  webhookSchema.transform((data) => ({ data })),
+]);
 export const webhooksSchema = z.object({ data: z.array(webhookSchema) });
