@@ -51,5 +51,5 @@ export const webhookResponseSchema = z.union([
 ]);
 export const webhooksSchema = z.object({
   data: z.array(webhookSchema),
-  meta: z.object({ last_page: z.number().optional() }).optional(),
+  meta: z.object({ last_page: z.coerce.number().int().nonnegative().nullish() }).optional(),
 });

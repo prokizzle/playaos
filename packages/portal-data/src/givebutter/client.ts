@@ -16,6 +16,8 @@ import {
   webhooksSchema,
 } from "./response-schemas";
 
+const GIVEBUTTER_MAX_WEBHOOK_PAGES = 100;
+
 export class GivebutterApiError extends Error {
   constructor(
     message: string,
@@ -84,13 +86,13 @@ export class GivebutterClient {
 
   /**
    * List webhook subscriptions. Requests a large page so a realistic account
-   * (a camp has ~1 webhook) returns all of them at once; the url-match idempotency
-   * in provisionGivebutterWebhook assumes this single page (PLA-766).
+   * (a camp has ~1 webhook) usually returns all of them at once, then follows
+   * Givebutter's pagination metadata when it does not (PLA-766).
    */
   async listWebhooks() {
     const firstPage = await this.request("/webhooks?per_page=100", webhooksSchema);
     const pages = [firstPage.data];
-    const lastPage = firstPage.meta?.last_page ?? 1;
+    const lastPage = Math.min(firstPage.meta?.last_page ?? 1, GIVEBUTTER_MAX_WEBHOOK_PAGES);
 
     for (let page = 2; page <= lastPage; page++) {
       const nextPage = await this.request(`/webhooks?per_page=100&page=${page}`, webhooksSchema);
