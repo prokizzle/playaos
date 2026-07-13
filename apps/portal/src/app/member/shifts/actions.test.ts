@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockProfilesFindFirst,
@@ -79,10 +79,20 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 
 import { cancelShiftSignup, signUpForShift } from "./actions";
 
+// Pin "today" so the shift-date floor is deterministic (LA-tz date = 2026-07-01).
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date("2026-07-01T12:00:00Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 function setDefaults() {
   mockProfilesFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
   mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: null, departureDate: null });
-  mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2025-08-30", maxSlots: 5, isPublished: true });
+  mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-30", maxSlots: 5, isPublished: true });
   mockSignupFindFirst.mockResolvedValue(undefined);
   mockSelectWhere.mockResolvedValue([{ cnt: 0 }]);
   mockInsertValues.mockResolvedValue([]);
@@ -150,7 +160,7 @@ describe("signUpForShift", () => {
   });
 
   it("rejects a shift outside the member's attendance dates", async () => {
-    mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2025-09-01", departureDate: "2025-09-05" });
+    mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2026-09-01", departureDate: "2026-09-05" });
 
     const result = await signUpForShift("shift-1");
 
@@ -170,13 +180,23 @@ describe("signUpForShift", () => {
   });
 
   it("allows signup when maxSlots is null (unlimited capacity)", async () => {
-    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2025-08-30", maxSlots: null, isPublished: true });
+    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-30", maxSlots: null, isPublished: true });
     mockSelectWhere.mockResolvedValue([{ cnt: 100 }]);
 
     const result = await signUpForShift("shift-1");
 
     expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalled();
+  });
+
+  it("rejects a shift that has already started", async () => {
+    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-06-01", maxSlots: 5, isPublished: true });
+
+    const result = await signUpForShift("shift-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("already started");
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("rejects when there is no active camp year", async () => {

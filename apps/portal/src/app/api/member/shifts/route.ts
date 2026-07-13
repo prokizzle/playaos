@@ -248,12 +248,17 @@ export async function POST(request: NextRequest) {
     }
 
     const shift = await dbAdmin.query.shifts.findFirst({
-      columns: { id: true, shiftDate: true, maxSlots: true },
-      where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
+      columns: { id: true, shiftDate: true, maxSlots: true, isPublished: true },
+      where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId), eq(shifts.year, year)),
     });
 
-    if (!shift) {
+    if (!shift?.isPublished) {
       return apiError("Shift not found", 404);
+    }
+
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
+    if (shift.shiftDate < today) {
+      return apiError("This shift has already started", 400);
     }
 
     const [signupCountRow] = await dbAdmin

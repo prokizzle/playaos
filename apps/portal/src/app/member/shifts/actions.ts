@@ -52,6 +52,10 @@ export async function signUpForShift(shiftId: string) {
       });
       if (!shift?.isPublished) throw new NotFoundError("Shift");
 
+      // Members can only sign up for shifts today or later (matches the available-shifts UI filter).
+      const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
+      if (shift.shiftDate < today) throw new ValidationError("This shift has already started");
+
       const existing = await dbAdmin.query.shiftSignups.findFirst({
         columns: { id: true },
         where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, userId), eq(shiftSignups.orgId, orgId)),
