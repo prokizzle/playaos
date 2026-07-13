@@ -1,8 +1,8 @@
+import { applications, profiles, shiftSignups } from "@playa-os/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { applications, profiles, shiftSignups } from "../../../../../packages/db/src/schema/schema";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
 
 /**

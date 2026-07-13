@@ -1,8 +1,7 @@
+import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 
-// Import schema tables from packages/db via relative path
-import { memberCampYears, profiles } from "../../../../../packages/db/src/schema/schema";
 import { adminProcedure, router } from "../trpc";
 
 export const calendarRouter = router({

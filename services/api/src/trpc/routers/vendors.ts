@@ -1,7 +1,7 @@
+import { vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { vendorPayments, vendorQuotes, vendors } from "../../../../../packages/db/src/schema/schema";
 import { protectedProcedure, router } from "../trpc";
 
 /**

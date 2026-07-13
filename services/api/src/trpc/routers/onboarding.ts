@@ -1,8 +1,8 @@
+import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { profiles, shelterAssignments, shelters } from "../../../../../packages/db/src/schema/schema";
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { protectedProcedure, router } from "../trpc";
 import { upsertCampYear } from "./shared/camp-year";

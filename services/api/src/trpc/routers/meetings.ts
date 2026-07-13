@@ -1,8 +1,8 @@
+import { meetingDateOptions, meetingRsvps, meetings } from "@playa-os/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { meetingDateOptions, meetingRsvps, meetings } from "../../../../../packages/db/src/schema/schema";
 import { protectedProcedure, router } from "../trpc";
 
 /**
