@@ -1,8 +1,8 @@
+import { organizations, orgIntegrations, profiles } from "@playa-os/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { organizations, orgIntegrations, profiles } from "../../../../../packages/db/src/schema/schema";
 import { ConflictError } from "../../lib/errors";
 import { protectedProcedure, router } from "../trpc";
 

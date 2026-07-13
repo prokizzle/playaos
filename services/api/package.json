@@ -18,6 +18,7 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@playa-os/auth": "workspace:*",
     "@playa-os/db": "workspace:*",
+    "@playa-os/portal-data": "workspace:*",
     "@playa-os/portal-infra": "workspace:*",
     "@playa-os/queue": "workspace:*",
     "@playa-os/shared": "workspace:*",

@@ -1,8 +1,8 @@
+import { notificationLog } from "@playa-os/db/schema";
 import { TRPCError } from "@trpc/server";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { notificationLog } from "../../../../../packages/db/src/schema/schema";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
 
 /**

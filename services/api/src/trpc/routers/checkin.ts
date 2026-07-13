@@ -1,8 +1,7 @@
+import { checkinLog, profiles } from "@playa-os/db/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
-// Import schema tables from packages/db via relative path
-import { checkinLog, profiles } from "../../../../../packages/db/src/schema/schema";
 import { adminProcedure, router } from "../trpc";
 
 export const checkinRouter = router({

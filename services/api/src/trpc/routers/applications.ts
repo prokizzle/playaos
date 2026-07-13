@@ -1,16 +1,10 @@
+import { applicationAuditLogs, applications, interviewerWorkload, profiles } from "@playa-os/db/schema";
 import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
-// Schema tables imported from shared packages/db (relative path within monorepo)
-import {
-  applicationAuditLogs,
-  applications,
-  interviewerWorkload,
-  profiles,
-} from "../../../../../packages/db/src/schema/schema";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
 
 // Zod schema matching ApplicationFormData from src/app/(app)/(public)/apply/schemas.ts

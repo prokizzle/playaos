@@ -1,7 +1,7 @@
+import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 
-import { memberCampYears, profiles } from "../../../../../packages/db/src/schema/schema";
 import { NotFoundError } from "../../lib/errors";
 import { protectedProcedure, router } from "../trpc";
 

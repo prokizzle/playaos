@@ -1,9 +1,3 @@
-import { validateShiftAssignment } from "@playa-os/shared/shifts";
-import { and, eq, inArray, not, sql } from "drizzle-orm";
-import { z } from "zod";
-
-// Import schema tables from packages/db via relative path
-// (services/api does not yet declare @playa-os/db as a workspace dependency)
 import {
   memberCampYears,
   organizations,
@@ -13,8 +7,12 @@ import {
   shiftSignups,
   shifts,
   shiftTypes,
-} from "../../../../../packages/db/src/schema/schema";
-import { getMemberShiftQuotaStatus } from "../../../../../packages/portal-data/src/shifts/utils";
+} from "@playa-os/db/schema";
+import { getMemberShiftQuotaStatus } from "@playa-os/portal-data/shifts/utils";
+import { validateShiftAssignment } from "@playa-os/shared/shifts";
+import { and, eq, inArray, not, sql } from "drizzle-orm";
+import { z } from "zod";
+
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { adminProcedure, router } from "../trpc";
 
