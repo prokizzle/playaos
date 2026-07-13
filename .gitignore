@@ -157,3 +157,6 @@ skills/
 
 # Playwright-MCP browser debug captures (local only)
 .playwright-mcp/
+
+# Supabase edge-function Deno lockfile (local only)
+deno.lock

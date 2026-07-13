@@ -6,10 +6,13 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { checkShiftGate } from "@playa-os/portal-data/gates";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Card } from "@playaos/ui-kit";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull } from "drizzle-orm";
 import { Users } from "lucide-react";
 
 import { GateLockScreen } from "@/components/gates/gate-lock-screen";
+
+import { cancelShiftSignup, signUpForShift } from "./actions";
+import { type AvailableShift, AvailableShifts } from "./available-shifts";
 
 interface MemberShift {
   signup_id: string;
@@ -87,6 +90,93 @@ async function fetchMemberPublishedShifts(userId: string, orgId: string): Promis
   }));
 }
 
+function isEligibleForShiftDate(shiftDate: string, arrivalDate: string | null, departureDate: string | null): boolean {
+  if (!arrivalDate && !departureDate) return true;
+  const date = new Date(shiftDate);
+  if (arrivalDate && date < new Date(arrivalDate)) return false;
+  if (departureDate && date > new Date(departureDate)) return false;
+  return true;
+}
+
+// Published, not-yet-past shifts the member can browse and sign up for, annotated with fill counts,
+// eligibility (within the member's attendance window), and whether the member is already on it.
+async function fetchAvailableShifts(
+  userId: string,
+  orgId: string,
+  arrivalDate: string | null,
+  departureDate: string | null,
+  today: string,
+  year: number,
+): Promise<AvailableShift[]> {
+  const rows = await dbAdmin
+    .select({
+      id: shifts.id,
+      shiftDate: shifts.shiftDate,
+      startTime: shifts.startTime,
+      endTime: shifts.endTime,
+      maxSlots: shifts.maxSlots,
+      shiftTypeName: shiftTypes.name,
+    })
+    .from(shifts)
+    .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
+    .where(
+      and(eq(shifts.orgId, orgId), eq(shifts.year, year), eq(shifts.isPublished, true), gte(shifts.shiftDate, today)),
+    )
+    .orderBy(asc(shifts.shiftDate), asc(shifts.startTime));
+
+  const shiftIds = rows.map((r) => r.id);
+  if (shiftIds.length === 0) return [];
+
+  const [counts, mine] = await Promise.all([
+    dbAdmin
+      .select({ shiftId: shiftSignups.shiftId, cnt: count() })
+      .from(shiftSignups)
+      .where(
+        and(
+          inArray(shiftSignups.shiftId, shiftIds),
+          eq(shiftSignups.orgId, orgId),
+          isNull(shiftSignups.canceledAt),
+          isNull(shiftSignups.waitlistedAt),
+        ),
+      )
+      .groupBy(shiftSignups.shiftId),
+    dbAdmin
+      .select({ id: shiftSignups.id, shiftId: shiftSignups.shiftId })
+      .from(shiftSignups)
+      .where(
+        and(
+          eq(shiftSignups.userId, userId),
+          eq(shiftSignups.orgId, orgId),
+          inArray(shiftSignups.shiftId, shiftIds),
+          isNull(shiftSignups.canceledAt),
+          isNull(shiftSignups.waitlistedAt),
+        ),
+      ),
+  ]);
+
+  const countMap = new Map(counts.map((c) => [c.shiftId, Number(c.cnt)]));
+  const mineMap = new Map(mine.map((m) => [m.shiftId, m.id]));
+
+  return rows.map((r) => {
+    const currentSignups = countMap.get(r.id) ?? 0;
+    const maxSlots = r.maxSlots; // number | null; null = unlimited capacity
+    const signupId = mineMap.get(r.id) ?? null;
+    return {
+      id: r.id,
+      shiftTypeName: r.shiftTypeName ?? "Unknown",
+      shiftDate: r.shiftDate ?? "",
+      startTime: r.startTime ?? "",
+      endTime: r.endTime ?? "",
+      currentSignups,
+      maxSlots,
+      isFull: maxSlots != null && currentSignups >= maxSlots,
+      isEligible: isEligibleForShiftDate(r.shiftDate ?? "", arrivalDate, departureDate),
+      isSignedUp: signupId !== null,
+      signupId,
+    };
+  });
+}
+
 export default async function MemberShiftsPage() {
   const { orgId, userId } = await requireOrgContext();
 
@@ -138,12 +228,28 @@ export default async function MemberShiftsPage() {
     .filter((s) => s.shift_date < today)
     .sort((a, b) => b.shift_date.localeCompare(a.shift_date));
 
+  const availableShifts =
+    profile.status === "active" && currentYear !== undefined
+      ? await fetchAvailableShifts(
+          userId,
+          orgId,
+          campYear?.arrivalDate ?? null,
+          campYear?.departureDate ?? null,
+          today,
+          currentYear,
+        )
+      : [];
+
   return (
     <div className="container space-y-6 py-6">
       <div>
-        <h1 className="font-bold text-2xl">My Shifts</h1>
-        <p className="text-base-content/60">View your assigned shifts and who you&apos;re working with</p>
+        <h1 className="font-bold text-2xl">Shifts</h1>
+        <p className="text-base-content/60">Browse open shifts, sign up, and see who you&apos;re working with</p>
       </div>
+
+      {profile.status === "active" && (
+        <AvailableShifts shifts={availableShifts} actions={{ signUp: signUpForShift, cancel: cancelShiftSignup }} />
+      )}
 
       <Card title="Upcoming Shifts">
         {upcomingShifts.length === 0 ? (
@@ -211,8 +317,10 @@ export default async function MemberShiftsPage() {
 
       {myShifts.length === 0 && (
         <div className="rounded-lg border border-dashed p-8 text-center">
-          <p className="text-base-content/60">You don&apos;t have any shifts assigned yet.</p>
-          <p className="mt-1 text-base-content/60 text-sm">Shifts will be assigned by camp organizers.</p>
+          <p className="text-base-content/60">You haven&apos;t signed up for any shifts yet.</p>
+          <p className="mt-1 text-base-content/60 text-sm">
+            Sign up for an available shift above, or your camp organizers may assign you one.
+          </p>
         </div>
       )}
     </div>
