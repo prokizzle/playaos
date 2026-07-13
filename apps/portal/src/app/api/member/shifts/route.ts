@@ -133,7 +133,14 @@ export async function GET(request: NextRequest) {
       })
       .from(shifts)
       .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
-      .where(and(gte(shifts.shiftDate, dateFilter), eq(shifts.orgId, orgId)))
+      .where(
+        and(
+          gte(shifts.shiftDate, dateFilter),
+          eq(shifts.orgId, orgId),
+          eq(shifts.isPublished, true),
+          eq(shifts.year, year),
+        ),
+      )
       .orderBy(asc(shifts.shiftDate), asc(shifts.startTime));
 
     const shiftIds = shiftsData.map((s) => s.id);
@@ -164,8 +171,8 @@ export async function GET(request: NextRequest) {
     return apiSuccess({
       shifts: shiftsData.map((shift) => {
         const currentSignups = signupCountMap.get(shift.id) ?? 0;
-        const maxSlots = shift.maxSlots ?? 2;
-        const isFull = currentSignups >= maxSlots;
+        const maxSlots = shift.maxSlots; // null = unlimited capacity
+        const isFull = maxSlots != null && currentSignups >= maxSlots;
         const isSignedUp = userShiftIds.has(shift.id);
         const isEligible =
           profile.status === "active" && isEligibleForShiftDate(shift.shiftDate, arrivalDate, departureDate);
@@ -261,8 +268,8 @@ export async function POST(request: NextRequest) {
         ),
       );
     const currentSignups = Number(signupCountRow?.cnt ?? 0);
-    const maxSlots = shift.maxSlots ?? 2;
-    if (currentSignups >= maxSlots) {
+    // null maxSlots = unlimited capacity (see packages/db/src/queries/shifts.ts)
+    if (shift.maxSlots != null && currentSignups >= shift.maxSlots) {
       return apiError("Shift is full", 409);
     }
 
@@ -324,7 +331,7 @@ export async function DELETE(request: NextRequest) {
       return apiError("Signup not found", 404);
     }
 
-    await dbAdmin.delete(shiftSignups).where(eq(shiftSignups.id, signupId));
+    await dbAdmin.delete(shiftSignups).where(and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)));
 
     return apiSuccess({ success: true });
   } catch (error) {
