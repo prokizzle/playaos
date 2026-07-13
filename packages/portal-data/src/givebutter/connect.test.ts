@@ -38,7 +38,7 @@ describe("connectGivebutterIntegration", () => {
 
   it("provisions with the org url + stored webhook id, then upserts the returned secret", async () => {
     orgFindFirst.mockResolvedValue({ slug: "brc" });
-    gbFindFirst.mockResolvedValue({ webhookId: "wh-old" });
+    gbFindFirst.mockResolvedValue({ webhookId: "wh-old", webhookSecret: "whsec_old" });
     provisionMock.mockResolvedValue({ webhookId: "wh-new", signingSecret: "whsec_new" });
     onConflictDoUpdate.mockResolvedValue(undefined);
 
@@ -48,6 +48,7 @@ describe("connectGivebutterIntegration", () => {
       apiKey: "gb-key",
       webhookUrl: "https://brc.playaos.app/api/webhooks/givebutter",
       existingWebhookId: "wh-old",
+      existingWebhookSecret: "whsec_old",
     });
     expect(insertValues).toHaveBeenCalledWith(
       expect.objectContaining({

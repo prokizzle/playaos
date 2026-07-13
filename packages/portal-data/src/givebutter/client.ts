@@ -106,11 +106,16 @@ export class GivebutterClient {
     return res.data;
   }
 
-  /** Update an existing webhook's url/events (Givebutter requires at least one event). */
-  async updateWebhook(id: string, params: { url: string; events: string[] }) {
+  /** Update an existing webhook's url/events or enabled state (Givebutter requires at least one event). */
+  async updateWebhook(id: string, params: { url: string; events: string[]; enabled?: boolean }) {
+    const body = {
+      url: params.url,
+      events: params.events,
+      ...(params.enabled === undefined ? {} : { enabled: params.enabled }),
+    };
     const res = await this.request(`/webhooks/${id}`, webhookResponseSchema, {
       method: "PUT",
-      body: JSON.stringify({ url: params.url, events: params.events }),
+      body: JSON.stringify(body),
     });
     return res.data;
   }

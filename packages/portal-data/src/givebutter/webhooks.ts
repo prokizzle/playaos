@@ -22,10 +22,12 @@ export async function provisionGivebutterWebhook(params: {
   webhookUrl: string;
   events?: string[];
   existingWebhookId?: string | null;
+  existingWebhookSecret?: string | null;
 }): Promise<ProvisionedWebhook> {
-  const { apiKey, webhookUrl, existingWebhookId } = params;
+  const { apiKey, webhookUrl, existingWebhookId, existingWebhookSecret } = params;
   const events = params.events ?? GIVEBUTTER_WEBHOOK_EVENTS;
   const client = new GivebutterClient(apiKey);
+  let matchingWebhooks: Awaited<ReturnType<GivebutterClient["listWebhooks"]>>["data"] = [];
 
   // 1. Reuse the stored webhook id if it still exists on Givebutter's side.
   let webhook = existingWebhookId
@@ -37,7 +39,33 @@ export async function provisionGivebutterWebhook(params: {
 
   // 2. Otherwise match an existing webhook by url (first connect, or the id was lost).
   if (!webhook) {
-    webhook = (await client.listWebhooks()).data.find((w) => w.url === webhookUrl) ?? null;
+    matchingWebhooks = (await client.listWebhooks()).data.filter((w) => w.url === webhookUrl);
+    webhook = matchingWebhooks.find((w) => w.signature) ?? matchingWebhooks[0] ?? null;
+  }
+
+  // Givebutter does not reliably return a secret when reading an existing webhook.
+  // If we cannot prove that the matched webhook's secret is already stored locally,
+  // disable the orphan and create a fresh webhook so setup can obtain a secret.
+  const knownSecret = webhook?.signature ?? (webhook?.id === existingWebhookId ? existingWebhookSecret : null);
+  if (matchingWebhooks.length === 0 && knownSecret) {
+    matchingWebhooks = (await client.listWebhooks()).data.filter((w) => w.url === webhookUrl);
+  }
+  if (knownSecret) {
+    for (const orphan of matchingWebhooks) {
+      if (orphan.id !== webhook?.id && !orphan.signature) {
+        await client.updateWebhook(orphan.id, { url: webhookUrl, events, enabled: false });
+      }
+    }
+  } else if (webhook && !knownSecret) {
+    if (matchingWebhooks.length === 0) {
+      matchingWebhooks = (await client.listWebhooks()).data.filter((w) => w.url === webhookUrl);
+    }
+    for (const orphan of matchingWebhooks) {
+      if (!orphan.signature) {
+        await client.updateWebhook(orphan.id, { url: webhookUrl, events, enabled: false });
+      }
+    }
+    webhook = null;
   }
 
   // 3. Sync the matched webhook's events, or create a new one.
@@ -46,7 +74,7 @@ export async function provisionGivebutterWebhook(params: {
     : await client.createWebhook({ url: webhookUrl, events });
 
   // The signing secret may be omitted on create/update — re-read to obtain it.
-  let signingSecret = webhook.signature;
+  let signingSecret = webhook.signature ?? knownSecret;
   if (!signingSecret) {
     signingSecret = (await client.getWebhook(webhook.id)).signature;
   }
