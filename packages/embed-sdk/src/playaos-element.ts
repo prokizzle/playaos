@@ -28,8 +28,8 @@ export abstract class PlayaosElement extends HTMLElement {
     this._load();
   }
 
-  attributeChangedCallback(name: string, _oldValue: string | null, newValue: string | null): void {
-    if (name === "camp-key" && newValue && newValue !== _oldValue) {
+  attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
+    if (name === "camp-key" && newValue && newValue !== oldValue && this.isConnected) {
       this._load();
     }
   }

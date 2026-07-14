@@ -2656,11 +2656,13 @@ export const emailRetries = pgTable(
       foreignColumns: [organizations.id],
       name: "email_retries_org_id_fkey",
     }).onDelete("cascade"),
-    pgPolicy("email_retries_read_org", {
+    pgPolicy("email_retries_read_admin", {
       as: "permissive",
       for: "select",
       to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
+      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = email_retries.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
     }),
   ],
 );
