@@ -1,10 +1,12 @@
 import type { DbSchema } from "@playa-os/db/client";
 import { shiftSignups, shifts } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { fromZonedTime } from "date-fns-tz";
 import { and, asc, eq, isNull, not, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 type Db = PostgresJsDatabase<DbSchema>;
+const SHIFT_TIMEZONE = "America/Los_Angeles";
 
 type SignupErrorCode = "shift_not_found" | "not_published" | "already_started" | "already_signed_up" | "internal";
 
@@ -43,8 +45,10 @@ export async function signUpForShift(input: {
     if (!shift.isPublished) return { ok: false, code: "not_published", error: "Shift is not published" };
 
     const now = new Date();
+    const today = now.toLocaleDateString("sv-SE", { timeZone: SHIFT_TIMEZONE });
+    if (shift.shiftDate < today) return { ok: false, code: "already_started", error: "Shift has already started" };
     if (shift.startTime) {
-      const shiftStart = new Date(`${shift.shiftDate}T${shift.startTime}`);
+      const shiftStart = fromZonedTime(`${shift.shiftDate}T${shift.startTime}`, SHIFT_TIMEZONE);
       if (now >= shiftStart) return { ok: false, code: "already_started", error: "Shift has already started" };
     }
 
@@ -52,11 +56,24 @@ export async function signUpForShift(input: {
 
     // Lock the shift row while checking capacity and inserting so concurrent signups serialize.
     const transactionResult = await db.transaction<SignupResult | null>(async (tx) => {
-      const [lockedShift] = await tx.execute<{ max_slots: number | null; is_published: boolean }>(
-        sql`select ${shifts.maxSlots}, ${shifts.isPublished} from ${shifts} where ${shifts.id} = ${shiftId} and ${shifts.orgId} = ${orgId} for update`,
+      const [lockedShift] = await tx.execute<{
+        max_slots: number | null;
+        is_published: boolean;
+        shift_date: string;
+        start_time: string | null;
+      }>(
+        sql`select ${shifts.maxSlots}, ${shifts.isPublished}, ${shifts.shiftDate}, ${shifts.startTime} from ${shifts} where ${shifts.id} = ${shiftId} and ${shifts.orgId} = ${orgId} for update`,
       );
       if (!lockedShift) return { ok: false, code: "shift_not_found", error: "Shift not found" };
       if (!lockedShift.is_published) return { ok: false, code: "not_published", error: "Shift is not published" };
+      const lockedNow = new Date();
+      const lockedToday = lockedNow.toLocaleDateString("sv-SE", { timeZone: SHIFT_TIMEZONE });
+      if (lockedShift.shift_date < lockedToday)
+        return { ok: false, code: "already_started", error: "Shift has already started" };
+      if (lockedShift.start_time) {
+        const shiftStart = fromZonedTime(`${lockedShift.shift_date}T${lockedShift.start_time}`, SHIFT_TIMEZONE);
+        if (lockedNow >= shiftStart) return { ok: false, code: "already_started", error: "Shift has already started" };
+      }
 
       const activeCount = await tx
         .select({ count: sql<number>`count(*)::int` })
