@@ -67,9 +67,11 @@
 | Term | Definition |
 |------|-----------|
 | **Shift** | A scheduled work period. Has a type, date, time, and capacity. |
-| **Shift Type** | Category of work (kitchen, setup, breakdown, etc.). Defined per camp year. |
+| **Shift Type** | Category of work (kitchen, setup, breakdown, etc.). Defined per org. |
 | **Shift Assignment** | An admin assigning a member to a specific shift. Distinct from signup. |
 | **Shift Signup** | A member volunteering for an available shift. Self-service. |
+
+See [Shifts developer guide](guides/shifts.md) for workflow, API, and implementation details.
 
 ## Ticketing
 
@@ -160,4 +162,4 @@ When multiple words could describe the same thing, use the canonical term:
 
 ---
 
-*Last updated: 2026-02-26. Update this file when new domain concepts are introduced or terminology decisions are made.*
+*Last updated: 2026-07-13. Update this file when new domain concepts are introduced or terminology decisions are made.*
