@@ -14,6 +14,7 @@ const isCircuitOpen = vi.fn().mockResolvedValue(false);
 const recordSuccess = vi.fn();
 const recordFailure = vi.fn();
 const tryHalfOpen = vi.fn().mockResolvedValue(undefined);
+const isSuppressed = vi.fn().mockResolvedValue(false);
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -55,13 +56,19 @@ vi.mock("./circuit-breaker", () => ({
   tryHalfOpen: (...a: unknown[]) => tryHalfOpen(...a),
   getDomain: (address: string) => address.split("@")[1]?.toLowerCase() ?? "unknown",
 }));
+vi.mock("./suppression", () => ({
+  isSuppressed: (...a: unknown[]) => isSuppressed(...a),
+}));
 
 import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 
 import { getEmailProvider } from "./providers/resolve";
 import { processDueRetries } from "./retry-executor";
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  isSuppressed.mockResolvedValue(false);
+});
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: "r1",
@@ -104,6 +111,18 @@ describe("processDueRetries", () => {
 
     expect(sendEmail).not.toHaveBeenCalled();
     expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ status: "dead" }));
+  });
+
+  it("marks a retry suppressed without re-sending when the recipient is suppressed", async () => {
+    limit.mockResolvedValueOnce([row()]);
+    isSuppressed.mockResolvedValueOnce(true);
+
+    const count = await processDueRetries();
+
+    expect(isSuppressed).toHaveBeenCalledWith("member@example.com", "o1");
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ status: "suppressed" }));
+    expect(count).toBe(0);
   });
 
   it("marks a row dead (no retry churn) when the provider hits a plan limit", async () => {
