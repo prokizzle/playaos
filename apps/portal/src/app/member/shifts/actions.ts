@@ -7,7 +7,10 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
+import { fromZonedTime } from "date-fns-tz";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
+
+const SHIFT_TIMEZONE = "America/Los_Angeles";
 
 // A shift date is eligible when it falls within the member's arrival/departure window (inclusive).
 // Mirrors isEligibleForShiftDate in api/member/shifts/route.ts.
@@ -71,12 +74,30 @@ export async function signUpForShift(shiftId: string) {
         const [lockedShift] = await tx.execute<{
           max_slots: number | null;
           is_published: boolean;
+          shift_date: string;
+          start_time: string | null;
           year: number;
         }>(
-          sql`select ${shifts.maxSlots}, ${shifts.isPublished}, ${shifts.year} from ${shifts} where ${shifts.id} = ${shiftId} and ${shifts.orgId} = ${orgId} for update`,
+          sql`select ${shifts.maxSlots}, ${shifts.isPublished}, ${shifts.shiftDate}, ${shifts.startTime}, ${shifts.year} from ${shifts} where ${shifts.id} = ${shiftId} and ${shifts.orgId} = ${orgId} for update`,
         );
 
         if (!lockedShift?.is_published || lockedShift.year !== activeYear.year) throw new NotFoundError("Shift");
+        const lockedNow = new Date();
+        const lockedToday = lockedNow.toLocaleDateString("sv-SE", { timeZone: SHIFT_TIMEZONE });
+        if (lockedShift.shift_date < lockedToday) throw new ValidationError("This shift has already started");
+        if (lockedShift.start_time) {
+          const shiftStart = fromZonedTime(`${lockedShift.shift_date}T${lockedShift.start_time}`, SHIFT_TIMEZONE);
+          if (lockedNow >= shiftStart) throw new ValidationError("This shift has already started");
+        }
+        if (
+          !isEligibleForShiftDate(
+            lockedShift.shift_date,
+            campYear?.arrivalDate ?? null,
+            campYear?.departureDate ?? null,
+          )
+        ) {
+          throw new ValidationError("This shift is outside your attendance dates");
+        }
         const maxSlots = lockedShift?.max_slots ?? null;
         const lockedExisting = await tx.query.shiftSignups.findFirst({
           columns: { id: true },

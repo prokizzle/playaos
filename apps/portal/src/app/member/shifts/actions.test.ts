@@ -104,7 +104,9 @@ function setDefaults() {
   mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-30", maxSlots: 5, isPublished: true });
   mockSignupFindFirst.mockResolvedValue(undefined);
   mockSelectWhere.mockResolvedValue([{ cnt: 0 }]);
-  mockExecute.mockResolvedValue([{ max_slots: 5, is_published: true, year: 2025 }]);
+  mockExecute.mockResolvedValue([
+    { max_slots: 5, is_published: true, shift_date: "2026-08-30", start_time: null, year: 2025 },
+  ]);
   mockInsertValues.mockResolvedValue([]);
   mockDeleteWhere.mockResolvedValue([]);
 }
@@ -180,11 +182,38 @@ describe("signUpForShift", () => {
   });
 
   it("rechecks publication under the shift lock", async () => {
-    mockExecute.mockResolvedValueOnce([{ max_slots: 5, is_published: false, year: 2025 }]);
+    mockExecute.mockResolvedValueOnce([
+      { max_slots: 5, is_published: false, shift_date: "2026-08-30", start_time: null, year: 2025 },
+    ]);
 
     const result = await signUpForShift("shift-1");
 
     expect(result.success).toBe(false);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the shift date under the lock", async () => {
+    mockExecute.mockResolvedValueOnce([
+      { max_slots: 5, is_published: true, shift_date: "2026-06-30", start_time: null, year: 2025 },
+    ]);
+
+    const result = await signUpForShift("shift-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("already started");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("rechecks attendance dates under the lock", async () => {
+    mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2026-08-01", departureDate: "2026-09-05" });
+    mockExecute.mockResolvedValueOnce([
+      { max_slots: 5, is_published: true, shift_date: "2026-07-31", start_time: null, year: 2025 },
+    ]);
+
+    const result = await signUpForShift("shift-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("attendance dates");
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
@@ -210,13 +239,27 @@ describe("signUpForShift", () => {
 
   it("allows signup when maxSlots is null (unlimited capacity)", async () => {
     mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-30", maxSlots: null, isPublished: true });
-    mockExecute.mockResolvedValueOnce([{ max_slots: null, is_published: true, year: 2025 }]);
+    mockExecute.mockResolvedValueOnce([
+      { max_slots: null, is_published: true, shift_date: "2026-08-30", start_time: null, year: 2025 },
+    ]);
     mockSelectWhere.mockResolvedValue([{ cnt: 100 }]);
 
     const result = await signUpForShift("shift-1");
 
     expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalled();
+  });
+
+  it("rechecks the shift start time under the lock", async () => {
+    mockExecute.mockResolvedValueOnce([
+      { max_slots: 5, is_published: true, shift_date: "2026-07-01", start_time: "04:00", year: 2025 },
+    ]);
+
+    const result = await signUpForShift("shift-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("already started");
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("rejects a shift that has already started", async () => {
