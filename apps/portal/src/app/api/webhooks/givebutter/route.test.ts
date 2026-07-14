@@ -111,6 +111,14 @@ const refundBody = {
   },
 };
 
+const refundCreatedBody = {
+  event: "refund.created",
+  data: {
+    id: "refund-1",
+    transaction_id: "gb-txn-1",
+  },
+};
+
 describe("POST /api/webhooks/givebutter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -338,11 +346,43 @@ describe("POST /api/webhooks/givebutter", () => {
     expect(mockProcessGivebutterPayment).not.toHaveBeenCalled();
   });
 
+  it("enqueues a refund.created event to the givebutter_refund queue", async () => {
+    const res = await POST(makeRequest(refundCreatedBody));
+
+    expect(res.status).toBe(200);
+    expect(mockEnqueue).toHaveBeenCalledWith(
+      "givebutter_refund",
+      expect.objectContaining({ type: "givebutter_refund", transactionId: "gb-txn-1", orgId: "org-1" }),
+    );
+    expect(mockProcessGivebutterPayment).not.toHaveBeenCalled();
+  });
+
+  it("normalizes a numeric refund.created transaction ID before enqueueing", async () => {
+    const res = await POST(
+      makeRequest({ ...refundCreatedBody, data: { ...refundCreatedBody.data, transaction_id: 42 } }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockEnqueue).toHaveBeenCalledWith(
+      "givebutter_refund",
+      expect.objectContaining({ transactionId: "42", orgId: "org-1" }),
+    );
+  });
+
   it("returns 500 when the refund enqueue fails so Givebutter retries the webhook", async () => {
     mockEnqueue.mockRejectedValueOnce(new Error("queue unavailable"));
 
     const res = await POST(makeRequest(refundBody));
 
     expect(res.status).toBe(500);
+  });
+
+  it("returns 500 when the refund.created enqueue fails so Givebutter retries the webhook", async () => {
+    mockEnqueue.mockRejectedValueOnce(new Error("queue unavailable"));
+
+    const res = await POST(makeRequest(refundCreatedBody));
+
+    expect(res.status).toBe(500);
+    expect(mockProcessGivebutterPayment).not.toHaveBeenCalled();
   });
 });
