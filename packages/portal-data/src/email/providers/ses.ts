@@ -46,7 +46,7 @@ export class SesProvider implements EmailProvider {
         // supported only by configured email integrations such as SMTP.
         FromEmailAddress: `${this.fromName} <${this.fromAddress}>`,
         Destination: { ToAddresses: [params.to] },
-        ReplyToAddresses: params.replyTo ? [params.replyTo] : undefined,
+        ...(params.replyTo ? { ReplyToAddresses: [params.replyTo] } : {}),
         Content: {
           Simple: {
             Subject: { Data: params.subject, Charset: "UTF-8" },
