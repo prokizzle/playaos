@@ -1,11 +1,10 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { PLANS, toPlanId } from "@playa-os/db/plans";
 import { organizations, orgIntegrations } from "@playa-os/db/schema";
 import { decryptCredentials } from "@playa-os/portal-infra/crypto/integration";
-import { PlanLimitError } from "@playa-os/portal-infra/errors/errors";
 import { and, eq } from "drizzle-orm";
 
 import { ResendProvider } from "./resend";
+import { SesProvider } from "./ses";
 import type { SmtpCredentials } from "./smtp";
 import { SmtpProvider } from "./smtp";
 import type { EmailProvider } from "./types";
@@ -14,24 +13,6 @@ export async function getEmailProvider(orgId: string | null): Promise<EmailProvi
   // Platform scope
   if (orgId === null) {
     return resolvePlatformProvider();
-  }
-
-  // Org scope — check plan first
-  const org = await dbAdmin.query.organizations.findFirst({
-    where: eq(organizations.id, orgId),
-    columns: { plan: true },
-  });
-
-  const planId = toPlanId(org?.plan);
-  const plan = PLANS[planId];
-
-  if (planId === "free") {
-    throw new PlanLimitError({
-      limitName: "email",
-      currentCount: 0,
-      maxAllowed: 0,
-      planName: plan.name,
-    });
   }
 
   // Look for org-configured transactional provider
@@ -47,8 +28,13 @@ export async function getEmailProvider(orgId: string | null): Promise<EmailProvi
     return instantiateProvider(integration.provider, integration.credentials);
   }
 
-  // Fallback: PlayaOS Resend with env key
-  return getFallbackResend();
+  const org = await dbAdmin.query.organizations.findFirst({
+    where: eq(organizations.id, orgId),
+    columns: { settings: true },
+  });
+
+  // Fallback: PlayaOS-managed SES sender. This is available to every camp.
+  return new SesProvider({ fromName: getEmailFromName(org?.settings) });
 }
 
 async function resolvePlatformProvider(): Promise<EmailProvider> {
@@ -60,8 +46,8 @@ async function resolvePlatformProvider(): Promise<EmailProvider> {
     return instantiateProvider(integration.provider, integration.credentials);
   }
 
-  // Bootstrap fallback: use env var
-  return getFallbackResend();
+  // Bootstrap fallback: use platform-managed SES
+  return getFallbackSes();
 }
 
 function instantiateProvider(provider: string, encryptedCredentials: unknown): EmailProvider {
@@ -70,6 +56,8 @@ function instantiateProvider(provider: string, encryptedCredentials: unknown): E
   switch (provider) {
     case "resend":
       return new ResendProvider(creds.apiKey as string);
+    case "ses":
+      return new SesProvider(creds as { region?: string; fromName?: string });
     case "smtp":
       return new SmtpProvider(creds as unknown as SmtpCredentials);
     default:
@@ -77,8 +65,15 @@ function instantiateProvider(provider: string, encryptedCredentials: unknown): E
   }
 }
 
-function getFallbackResend(): ResendProvider {
-  const key = process.env.RESEND_API_KEY;
-  if (!key) throw new Error("RESEND_API_KEY environment variable is not set");
-  return new ResendProvider(key);
+function getFallbackSes(): SesProvider {
+  return new SesProvider();
+}
+
+function getEmailFromName(settings: unknown): string {
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return "PlayaOS";
+  const value = (settings as Record<string, unknown>).emailFromName;
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (!trimmed) return "PlayaOS";
+  if (/[\r\n]/.test(trimmed)) return "PlayaOS";
+  return trimmed;
 }

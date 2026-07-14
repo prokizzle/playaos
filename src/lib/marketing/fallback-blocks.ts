@@ -71,8 +71,8 @@ export function pricingFallbackBlocks(appUrl: string): ReadonlyArray<Block> {
       id: "hero-1",
       kind: "hero",
       props: {
-        title: "Pricing that grows with your camp",
-        subtitle: "Start free, upgrade when you need more. No surprises, no per-seat tax.",
+        title: "PlayaOS is free for every camp",
+        subtitle: "Run your camp with the full PlayaOS feature set at no cost.",
         primaryCta: { label: "Get started free", href: `${appUrl}/sign-up` },
         secondaryCta: { label: "Talk to us", href: "mailto:hello@playaos.app" },
       },
@@ -106,7 +106,7 @@ export function pricingFallbackBlocks(appUrl: string): ReadonlyArray<Block> {
       kind: "cta",
       props: {
         headline: "Ready to run your camp the easy way?",
-        body: "Free for up to 25 members. Upgrade any time.",
+        body: "No member caps, feature tiers, or paid upgrades. Bring your whole camp.",
         cta: { label: "Start free", href: `${appUrl}/sign-up` },
       },
     },

@@ -24,7 +24,7 @@ describe("getCampBranding", () => {
     const branding = getCampBranding();
     expect(branding.name).toBe("Camp");
     expect(branding.shortName).toBe("Camp");
-    expect(branding.emailFrom).toBe("noreply@example.com");
+    expect(branding.emailFrom).toBe("info@playaos.app");
     expect(branding.contactEmail).toBe("info@example.com");
     expect(branding.campType).toBe("Burning Man Theme Camp");
   });
@@ -43,7 +43,7 @@ describe("getCampBranding", () => {
     expect(branding.shortName).toBe("TC");
     expect(branding.appUrl).toBe("https://app.test.com");
     expect(branding.siteUrl).toBe("https://test.com");
-    expect(branding.emailFrom).toBe("hello@test.com");
+    expect(branding.emailFrom).toBe("info@playaos.app");
     expect(branding.contactEmail).toBe("contact@test.com");
     expect(branding.orgName).toBe("Test Org");
   });
@@ -95,7 +95,7 @@ describe("getCampBranding", () => {
 
     const branding = getCampBranding();
     expect(branding.campType).toBe("Art Collective");
-    expect(branding.emailFromName).toBe("Test From");
+    expect(branding.emailFromName).toBe("PlayaOS");
     expect(branding.budgetEmail).toBe("budget@test.com");
     expect(branding.inboundDomain).toBe("inbound.test.com");
     expect(branding.givebutterUrl).toBe("https://givebutter.com/test");

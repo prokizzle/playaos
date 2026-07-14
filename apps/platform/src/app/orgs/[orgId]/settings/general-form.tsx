@@ -15,6 +15,7 @@ interface GeneralFormProps {
     description: string | null;
     tagline: string | null;
     contactEmail: string | null;
+    emailFromName?: string;
   };
   actions: {
     updateGeneral: (input: GeneralInput) => Promise<{ success: boolean; error?: string }>;
@@ -28,6 +29,7 @@ export function GeneralForm({ initialValues, actions }: GeneralFormProps) {
   const [description, setDescription] = useState(initialValues.description ?? "");
   const [tagline, setTagline] = useState(initialValues.tagline ?? "");
   const [contactEmail, setContactEmail] = useState(initialValues.contactEmail ?? "");
+  const [emailFromName, setEmailFromName] = useState(initialValues.emailFromName ?? "PlayaOS");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,12 +38,29 @@ export function GeneralForm({ initialValues, actions }: GeneralFormProps) {
       description: description.trim() || null,
       tagline: tagline.trim() || null,
       contactEmail: contactEmail.trim() || null,
+      emailFromName: emailFromName.trim() || "PlayaOS",
     });
   };
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <FormFeedback error={error} success={success} />
+
+      <fieldset className="fieldset">
+        <legend className="fieldset-legend">Email Sender Name</legend>
+        <input
+          type="text"
+          aria-label="Email Sender"
+          className="input input-bordered w-full bg-base-200"
+          value={emailFromName}
+          onChange={(e) => setEmailFromName(e.target.value)}
+          maxLength={80}
+          disabled={isPending}
+        />
+        <p className="mt-1 text-base-content/60 text-xs">
+          Emails send from info@playaos.app unless your camp configures an email integration.
+        </p>
+      </fieldset>
 
       <fieldset className="fieldset">
         <legend className="fieldset-legend">Name</legend>

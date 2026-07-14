@@ -67,6 +67,7 @@ describe("updateGeneral", () => {
       description: "d",
       tagline: "t",
       contactEmail: null,
+      emailFromName: "PlayaOS",
     });
     expect(result).toEqual({ success: true });
   });
