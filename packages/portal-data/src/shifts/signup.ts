@@ -48,20 +48,31 @@ export async function signUpForShift(input: {
       if (now >= shiftStart) return { ok: false, code: "already_started", error: "Shift has already started" };
     }
 
-    // Gate 1: count active (non-waitlisted) signups
-    const activeCount = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(shiftSignups)
-      .where(
-        and(eq(shiftSignups.shiftId, shiftId), isNull(shiftSignups.waitlistedAt), isNull(shiftSignups.canceledAt)),
-      );
-
-    const atCapacity = activeCount[0].count >= (shift.maxSlots ?? 6);
     const signupId = crypto.randomUUID();
 
-    // Gate 2: insert with ON CONFLICT to enforce UNIQUE(shiftId, userId)
-    if (atCapacity) {
-      await db
+    // Lock the shift row while checking capacity and inserting so concurrent signups serialize.
+    const transactionResult = await db.transaction<SignupResult | null>(async (tx) => {
+      const [lockedShift] = await tx.execute<{ max_slots: number | null; is_published: boolean }>(
+        sql`select ${shifts.maxSlots}, ${shifts.isPublished} from ${shifts} where ${shifts.id} = ${shiftId} and ${shifts.orgId} = ${orgId} for update`,
+      );
+      if (!lockedShift) return { ok: false, code: "shift_not_found", error: "Shift not found" };
+      if (!lockedShift.is_published) return { ok: false, code: "not_published", error: "Shift is not published" };
+
+      const activeCount = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(shiftSignups)
+        .where(
+          and(
+            eq(shiftSignups.shiftId, shiftId),
+            eq(shiftSignups.orgId, orgId),
+            isNull(shiftSignups.waitlistedAt),
+            isNull(shiftSignups.canceledAt),
+          ),
+        );
+      const atCapacity = activeCount[0].count >= (lockedShift.max_slots ?? 6);
+
+      // Gate 2: insert with ON CONFLICT to enforce UNIQUE(shiftId, userId)
+      await tx
         .insert(shiftSignups)
         .values({
           id: signupId,
@@ -69,25 +80,17 @@ export async function signUpForShift(input: {
           userId,
           orgId,
           role: role ?? "volunteer",
-          waitlistedAt: new Date().toISOString(),
+          ...(atCapacity ? { waitlistedAt: new Date().toISOString() } : {}),
         })
         .onConflictDoNothing({ target: [shiftSignups.shiftId, shiftSignups.userId] });
-    } else {
-      await db
-        .insert(shiftSignups)
-        .values({
-          id: signupId,
-          shiftId,
-          userId,
-          orgId,
-          role: role ?? "volunteer",
-        })
-        .onConflictDoNothing({ target: [shiftSignups.shiftId, shiftSignups.userId] });
-    }
+
+      return null;
+    });
+    if (transactionResult) return transactionResult;
 
     // Verify insert actually happened (onConflictDoNothing returns zero rows on conflict)
     const inserted = await db.query.shiftSignups.findFirst({
-      where: and(eq(shiftSignups.id, signupId)),
+      where: and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)),
       columns: { id: true, waitlistedAt: true },
     });
     if (!inserted) return { ok: false, code: "already_signed_up", error: "Already signed up for this shift" };

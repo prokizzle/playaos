@@ -7,7 +7,7 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNull, sql } from "drizzle-orm";
 
 // A shift date is eligible when it falls within the member's arrival/departure window (inclusive).
 // Mirrors isEligibleForShiftDate in api/member/shifts/route.ts.
@@ -66,31 +66,46 @@ export async function signUpForShift(shiftId: string) {
         throw new ValidationError("This shift is outside your attendance dates");
       }
 
-      // A null maxSlots means unlimited capacity (see packages/db/src/queries/shifts.ts) — only
-      // enforce a cap when maxSlots is set. v1 capacity is a read-then-insert (matches the existing
-      // api/member/shifts POST); two concurrent signups could briefly over-fill a shift — atomic
-      // enforcement (locked count + insert) is tracked in PLA-951.
-      if (shift.maxSlots != null) {
-        const [countRow] = await dbAdmin
-          .select({ cnt: count() })
-          .from(shiftSignups)
-          .where(
-            and(
-              eq(shiftSignups.shiftId, shiftId),
-              eq(shiftSignups.orgId, orgId),
-              isNull(shiftSignups.canceledAt),
-              isNull(shiftSignups.waitlistedAt),
-            ),
-          );
-        if (Number(countRow?.cnt ?? 0) >= shift.maxSlots) throw new ConflictError("This shift is full");
-      }
+      await dbAdmin.transaction(async (tx) => {
+        // Serialize capacity checks for this shift so concurrent requests cannot both claim the last slot.
+        const [lockedShift] = await tx.execute<{
+          max_slots: number | null;
+          is_published: boolean;
+          year: number;
+        }>(
+          sql`select ${shifts.maxSlots}, ${shifts.isPublished}, ${shifts.year} from ${shifts} where ${shifts.id} = ${shiftId} and ${shifts.orgId} = ${orgId} for update`,
+        );
 
-      await dbAdmin.insert(shiftSignups).values({
-        shiftId,
-        userId,
-        signedUpByUserId: userId,
-        status: "signed_up",
-        orgId,
+        if (!lockedShift?.is_published || lockedShift.year !== activeYear.year) throw new NotFoundError("Shift");
+        const maxSlots = lockedShift?.max_slots ?? null;
+        const lockedExisting = await tx.query.shiftSignups.findFirst({
+          columns: { id: true },
+          where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, userId), eq(shiftSignups.orgId, orgId)),
+        });
+        if (lockedExisting) throw new ConflictError("You're already signed up for this shift");
+
+        if (maxSlots != null) {
+          const [countRow] = await tx
+            .select({ cnt: count() })
+            .from(shiftSignups)
+            .where(
+              and(
+                eq(shiftSignups.shiftId, shiftId),
+                eq(shiftSignups.orgId, orgId),
+                isNull(shiftSignups.canceledAt),
+                isNull(shiftSignups.waitlistedAt),
+              ),
+            );
+          if (Number(countRow?.cnt ?? 0) >= maxSlots) throw new ConflictError("This shift is full");
+        }
+
+        await tx.insert(shiftSignups).values({
+          shiftId,
+          userId,
+          signedUpByUserId: userId,
+          status: "signed_up",
+          orgId,
+        });
       });
 
       invalidate.memberShifts();
