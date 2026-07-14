@@ -7,6 +7,7 @@ const {
   mockSignupFindFirst,
   mockSelectWhere,
   mockInsertValues,
+  mockExecute,
   mockDeleteFn,
   mockDeleteWhere,
   mockGetActiveYear,
@@ -17,6 +18,7 @@ const {
   mockSignupFindFirst: vi.fn(),
   mockSelectWhere: vi.fn().mockResolvedValue([{ cnt: 0 }]),
   mockInsertValues: vi.fn().mockResolvedValue([]),
+  mockExecute: vi.fn().mockResolvedValue([]),
   mockDeleteFn: vi.fn(),
   mockDeleteWhere: vi.fn().mockResolvedValue([]),
   mockGetActiveYear: vi.fn().mockResolvedValue({ year: 2025, orgId: "org-1", status: "active" }),
@@ -40,6 +42,13 @@ vi.mock("@playa-os/db/client", () => {
 
   return {
     dbAdmin: {
+      transaction: async (callback: (tx: unknown) => unknown) =>
+        callback({
+          execute: mockExecute,
+          select: vi.fn(() => makeSelectChain()),
+          insert: vi.fn(() => ({ values: (...args: unknown[]) => mockInsertValues(...args) })),
+          query: { shiftSignups: { findFirst: (...args: unknown[]) => mockSignupFindFirst(...args) } },
+        }),
       select: vi.fn(() => makeSelectChain()),
       insert: vi.fn(() => ({ values: (...args: unknown[]) => mockInsertValues(...args) })),
       delete: (...args: unknown[]) => {
@@ -95,6 +104,7 @@ function setDefaults() {
   mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-30", maxSlots: 5, isPublished: true });
   mockSignupFindFirst.mockResolvedValue(undefined);
   mockSelectWhere.mockResolvedValue([{ cnt: 0 }]);
+  mockExecute.mockResolvedValue([{ max_slots: 5, is_published: true, year: 2025 }]);
   mockInsertValues.mockResolvedValue([]);
   mockDeleteWhere.mockResolvedValue([]);
 }
@@ -109,6 +119,7 @@ describe("signUpForShift", () => {
     const result = await signUpForShift("shift-1");
 
     expect(result.success).toBe(true);
+    expect(mockExecute).toHaveBeenCalledTimes(1);
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         shiftId: "shift-1",
@@ -159,6 +170,24 @@ describe("signUpForShift", () => {
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
+  it("returns a conflict when a duplicate appears after the pre-check", async () => {
+    mockSignupFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ id: "signup-1" });
+
+    const result = await signUpForShift("shift-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("already signed up");
+  });
+
+  it("rechecks publication under the shift lock", async () => {
+    mockExecute.mockResolvedValueOnce([{ max_slots: 5, is_published: false, year: 2025 }]);
+
+    const result = await signUpForShift("shift-1");
+
+    expect(result.success).toBe(false);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
   it("rejects a shift outside the member's attendance dates", async () => {
     mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2026-09-01", departureDate: "2026-09-05" });
 
@@ -181,6 +210,7 @@ describe("signUpForShift", () => {
 
   it("allows signup when maxSlots is null (unlimited capacity)", async () => {
     mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-30", maxSlots: null, isPublished: true });
+    mockExecute.mockResolvedValueOnce([{ max_slots: null, is_published: true, year: 2025 }]);
     mockSelectWhere.mockResolvedValue([{ cnt: 100 }]);
 
     const result = await signUpForShift("shift-1");
