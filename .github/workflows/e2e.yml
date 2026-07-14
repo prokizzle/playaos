@@ -36,7 +36,7 @@ jobs:
         run: pnpm exec playwright install chromium --with-deps
 
       - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v2
+        uses: supabase/setup-cli@v3
         with:
           version: latest
 
