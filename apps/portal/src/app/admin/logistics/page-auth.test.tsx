@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockGetActiveYear } = vi.hoisted(() => ({
+const { mockRequireAdminContext, mockGetActiveYear, mockSelect } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockGetActiveYear: vi.fn(),
+  mockSelect: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
@@ -12,32 +13,64 @@ vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequi
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
 
 vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: new Proxy(
-    {},
-    {
-      get() {
-        throw new Error("db should not be touched in gate-only tests");
-      },
-    },
-  ),
+  dbAdmin: { select: mockSelect },
 }));
 
 vi.mock("@playaos/ui-kit", () => ({
   Button: ({ children }: { children?: ReactNode }) => children ?? null,
-  Card: ({ children }: { children?: ReactNode }) => children ?? null,
+  Card: ({ children, title }: { children?: ReactNode; title?: ReactNode }) => (
+    <section>
+      {title}
+      {children}
+    </section>
+  ),
   PageHeader: () => null,
-  StatCard: () => null,
+  StatCard: ({ label, value, sub }: { label?: ReactNode; value?: ReactNode; sub?: ReactNode }) => (
+    <article>
+      {label} {value} {sub}
+    </article>
+  ),
 }));
 
 const { default: LogisticsPage } = await import("./page");
+
+function makeQuery(result: unknown[]) {
+  const query = Promise.resolve(result) as Promise<unknown[]> & {
+    from: ReturnType<typeof vi.fn>;
+    innerJoin: ReturnType<typeof vi.fn>;
+    where: ReturnType<typeof vi.fn>;
+    orderBy: ReturnType<typeof vi.fn>;
+    limit: ReturnType<typeof vi.fn>;
+  };
+  query.from = vi.fn().mockReturnValue(query);
+  query.innerJoin = vi.fn().mockReturnValue(query);
+  query.where = vi.fn().mockReturnValue(query);
+  query.orderBy = vi.fn().mockReturnValue(query);
+  query.limit = vi.fn().mockReturnValue(query);
+  return query;
+}
+
+function queueSelects(results: unknown[][]) {
+  let index = 0;
+  mockSelect.mockImplementation(() => {
+    const result = results[index];
+    if (result === undefined) {
+      throw new Error(`Unexpected dbAdmin.select() call ${index + 1}`);
+    }
+    index += 1;
+    return makeQuery(result);
+  });
+}
 
 function collectText(node: unknown): string {
   if (node == null || typeof node === "boolean") return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(collectText).join(" ");
   if (typeof node === "object") {
-    const el = node as { props?: { children?: unknown } };
-    return collectText(el.props?.children);
+    const el = node as {
+      props?: { children?: unknown; label?: unknown; sub?: unknown; title?: unknown; value?: unknown };
+    };
+    return collectText([el.props?.title, el.props?.label, el.props?.value, el.props?.sub, el.props?.children]);
   }
   return "";
 }
@@ -45,8 +78,16 @@ function collectText(node: unknown): string {
 describe("admin logistics page gates", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-01T12:00:00Z"));
+    mockSelect.mockReset();
     mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
     mockGetActiveYear.mockResolvedValue(null);
+    queueSelects([]);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("gates entry with requireAdminContext (§V.V2)", async () => {
@@ -65,5 +106,42 @@ describe("admin logistics page gates", () => {
     mockGetActiveYear.mockResolvedValueOnce(null);
     const tree = await LogisticsPage();
     expect(collectText(tree)).toContain("No active camp year");
+    expect(mockSelect).not.toHaveBeenCalled();
+  });
+
+  it("renders active-year headcount views even when the camp year is not the server year", async () => {
+    const activeCampYear = 2037;
+    mockGetActiveYear.mockResolvedValueOnce({ year: activeCampYear });
+    queueSelects([
+      [
+        {
+          dateValue: `${activeCampYear}-08-29`,
+          totalPresent: 47,
+          vegans: 5,
+          vegetarians: 8,
+          glutenFree: 3,
+          dairyFree: 2,
+          nutAllergies: 1,
+        },
+      ],
+      [],
+      [],
+      [{ sapCount: 9, confirmedBuildWeek: 6 }],
+      [{ strikeCrewCount: 7 }],
+      [{ size: "XL", count: 4 }],
+      [{ count: 1 }],
+      [{ totalAllocated: 12 }],
+      [{ count: 5 }],
+      [{ count: 2 }],
+      [],
+    ]);
+
+    const tree = await LogisticsPage();
+    const text = collectText(tree);
+
+    expect(text).toContain("Peak Attendance 47");
+    expect(text).toContain("Build Week 9 6 confirmed");
+    expect(text).toContain("Strike Crew 7");
+    expect(text).toMatch(/T-Shirt Order[\s\S]*XL\s+4/);
   });
 });
