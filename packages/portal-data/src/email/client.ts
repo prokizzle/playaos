@@ -10,6 +10,7 @@ import { render } from "@react-email/components";
 
 import { getEmailProvider } from "./providers/resolve";
 import { enqueueEmailRetry } from "./retry-enqueue";
+import { isSuppressed } from "./suppression";
 import { getTemplateOverride } from "./template-overrides";
 
 function getFromEmail() {
@@ -54,6 +55,14 @@ export async function sendEmail({
   orgId,
   templateVariables,
 }: SendEmailOptions) {
+  if (await isSuppressed(to, orgId)) {
+    logInfo(`Skipped suppressed recipient for "${emailType}"`, {
+      action: "sendEmail.suppressed",
+      extra: { emailType, to },
+    });
+    return { success: false, error: "Recipient address is suppressed" };
+  }
+
   // Queue path: pre-render HTML and enqueue
   // NOTE: Queue path uses global Resend API key via the consumer.
   // Org-specific providers and template overrides are bypassed.

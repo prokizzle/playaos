@@ -32,6 +32,14 @@ vi.mock("./providers/resolve", () => ({
   }),
 }));
 
+const { mockIsSuppressed } = vi.hoisted(() => ({
+  mockIsSuppressed: vi.fn().mockResolvedValue(false),
+}));
+
+vi.mock("./suppression", () => ({
+  isSuppressed: (...args: unknown[]) => mockIsSuppressed(...args),
+}));
+
 const { mockInsert, mockValues } = vi.hoisted(() => {
   const mockValues = vi.fn().mockReturnValue(Promise.resolve());
   const mockInsert = vi.fn().mockReturnValue({ values: mockValues });
@@ -70,6 +78,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 describe("sendEmail (queue path)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsSuppressed.mockResolvedValue(false);
     mockIsQueueEnabled.mockReturnValue(true);
     mockValues.mockReturnValue(Promise.resolve());
     mockInsert.mockReturnValue({ values: mockValues });
@@ -132,11 +141,29 @@ describe("sendEmail (queue path)", () => {
     expect(result).toEqual({ success: false, error: "pgmq unavailable" });
     expect(mockProviderSendEmail).not.toHaveBeenCalled();
   });
+
+  it("does not enqueue mail to a suppressed recipient", async () => {
+    mockIsSuppressed.mockResolvedValueOnce(true);
+
+    const result = await sendEmail({
+      to: "suppressed@example.com",
+      subject: "Queued email",
+      react: mockReactElement,
+      emailType: "application_received",
+      orgId: "org-1",
+    });
+
+    expect(result).toEqual({ success: false, error: "Recipient address is suppressed" });
+    expect(mockIsSuppressed).toHaveBeenCalledWith("suppressed@example.com", "org-1");
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(mockProviderSendEmail).not.toHaveBeenCalled();
+  });
 });
 
 describe("sendEmail", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsSuppressed.mockResolvedValue(false);
     mockIsQueueEnabled.mockReturnValue(false);
     mockValues.mockReturnValue(Promise.resolve());
     mockInsert.mockReturnValue({ values: mockValues });
