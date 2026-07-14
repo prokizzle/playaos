@@ -13,7 +13,7 @@ export function PlanCard({ plan, planExpiresAt }: PlanCardProps) {
       {planExpiresAt && (
         <p className="text-base-content/60 text-sm">Renews / expires {new Date(planExpiresAt).toLocaleDateString()}</p>
       )}
-      <p className="text-base-content/60 text-xs">Upgrades and billing are managed separately.</p>
+      <p className="text-base-content/60 text-xs">All PlayaOS features are included at no cost.</p>
     </div>
   );
 }

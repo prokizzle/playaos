@@ -37,6 +37,7 @@ export interface GeneralInput {
   description: string | null;
   tagline: string | null;
   contactEmail: string | null;
+  emailFromName?: string;
 }
 
 export interface BrandingInput {
@@ -104,6 +105,14 @@ export async function updateGeneral(orgId: string, input: GeneralInput): Promise
   const emailParsed = z.union([z.literal(""), z.email()]).safeParse(input.contactEmail ?? "");
   if (!emailParsed.success) return { success: false, error: "Contact email must be a valid email address." };
   const contactEmail = emailParsed.data === "" ? null : emailParsed.data;
+  const emailFromName = z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[^\r\n]*$/, "Email sender name cannot contain line breaks.")
+    .safeParse(input.emailFromName ?? "PlayaOS");
+  if (!emailFromName.success) return { success: false, error: firstIssue(emailFromName.error) };
   // Partial update: only the identity fields this section owns. updateOrgSettings leaves
   // image/color columns untouched, so a concurrent branding upload can't be clobbered.
   return toResult(
@@ -112,6 +121,7 @@ export async function updateGeneral(orgId: string, input: GeneralInput): Promise
       description: input.description,
       tagline: input.tagline,
       contactEmail,
+      emailFromName: emailFromName.data,
     }),
     orgId,
   );

@@ -24,6 +24,7 @@ export interface OrgSettings {
   authPrimaryColor: string | null;
   authLegalCopy: string | null;
   authShowPoweredBy: boolean;
+  emailFromName: string;
 }
 
 export interface UpdateOrgSettingsFields {
@@ -37,6 +38,7 @@ export interface UpdateOrgSettingsFields {
   authPrimaryColor?: string | null;
   authLegalCopy?: string | null;
   authShowPoweredBy?: boolean;
+  emailFromName?: string;
 }
 
 /** Read identity/branding/plan/domain fields for an org. Authz is enforced by the caller. */
@@ -58,11 +60,22 @@ export async function getOrgSettings(orgId: string): Promise<OrgSettings | null>
       authPrimaryColor: organizations.authPrimaryColor,
       authLegalCopy: organizations.authLegalCopy,
       authShowPoweredBy: organizations.authShowPoweredBy,
+      settings: organizations.settings,
     })
     .from(organizations)
     .where(eq(organizations.id, orgId))
     .limit(1);
-  return org ?? null;
+  if (!org) return null;
+  const { settings: rawSettings, ...orgData } = org;
+  const settings: Record<string, unknown> =
+    rawSettings && typeof rawSettings === "object" && !Array.isArray(rawSettings)
+      ? (rawSettings as Record<string, unknown>)
+      : {};
+  const emailFromName = settings.emailFromName;
+  return {
+    ...orgData,
+    emailFromName: typeof emailFromName === "string" && emailFromName.trim() ? emailFromName : "PlayaOS",
+  };
 }
 
 /**
@@ -83,6 +96,18 @@ export async function updateOrgSettings(orgId: string, fields: UpdateOrgSettings
   if (fields.authPrimaryColor !== undefined) updates.authPrimaryColor = fields.authPrimaryColor;
   if (fields.authLegalCopy !== undefined) updates.authLegalCopy = fields.authLegalCopy;
   if (fields.authShowPoweredBy !== undefined) updates.authShowPoweredBy = fields.authShowPoweredBy;
+  if (fields.emailFromName !== undefined) {
+    const existing = await dbAdmin.query.organizations.findFirst({
+      where: eq(organizations.id, orgId),
+      columns: { settings: true },
+    });
+    const rawSettings = existing?.settings;
+    const settings: Record<string, unknown> =
+      rawSettings && typeof rawSettings === "object" && !Array.isArray(rawSettings)
+        ? (rawSettings as Record<string, unknown>)
+        : {};
+    updates.settings = { ...settings, emailFromName: fields.emailFromName };
+  }
   await dbAdmin.update(organizations).set(updates).where(eq(organizations.id, orgId));
 }
 
