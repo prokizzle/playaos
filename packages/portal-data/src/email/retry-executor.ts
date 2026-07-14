@@ -8,6 +8,7 @@ import { getDomain, isCircuitOpen, recordFailure, recordSuccess, tryHalfOpen } f
 import { CIRCUIT_BREAKER_COOLDOWN_MS } from "./circuit-breaker-policy";
 import { getEmailProvider } from "./providers/resolve";
 import { getNextRetryAt, MAX_RETRIES } from "./retry-config";
+import { isSuppressed } from "./suppression";
 
 const BATCH_SIZE = 50;
 
@@ -73,6 +74,14 @@ export async function processDueRetries(orgId?: string): Promise<number> {
           await dbAdmin
             .update(emailRetries)
             .set({ status: "dead", updatedAt: new Date().toISOString() })
+            .where(eq(emailRetries.id, row.id));
+          continue;
+        }
+
+        if (await isSuppressed(row.recipientAddress, row.orgId)) {
+          await dbAdmin
+            .update(emailRetries)
+            .set({ status: "suppressed", updatedAt: new Date().toISOString() })
             .where(eq(emailRetries.id, row.id));
           continue;
         }
