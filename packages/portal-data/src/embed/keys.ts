@@ -1,5 +1,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { campKeys } from "@playa-os/db/schema";
+import { sql } from "drizzle-orm";
 
 import { randomBytes } from "node:crypto";
 
@@ -48,4 +49,23 @@ export async function getActiveCampKey(orgId: string): Promise<string | null> {
     orderBy: (keys, { asc }) => [asc(keys.createdAt)],
   });
   return row?.key ?? null;
+}
+
+/** Return an active key, creating one for organizations provisioned before camp keys existed. */
+export async function getOrProvisionCampKey(orgId: string): Promise<string> {
+  return dbAdmin.transaction(async (tx) => {
+    // Serialize legacy lazy provisioning per org so concurrent /apply requests
+    // cannot create multiple active keys for the same organization.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${orgId}, 0))`);
+    const existing = await tx.query.campKeys.findFirst({
+      where: (keys, { and, eq, isNull }) => and(eq(keys.orgId, orgId), isNull(keys.revokedAt)),
+      columns: { key: true },
+      orderBy: (keys, { asc }) => [asc(keys.createdAt)],
+    });
+    if (existing) return existing.key;
+
+    const key = generateCampKey();
+    await tx.insert(campKeys).values({ orgId, key, name: "Default" });
+    return key;
+  });
 }

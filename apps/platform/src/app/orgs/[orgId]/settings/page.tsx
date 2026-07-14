@@ -61,6 +61,7 @@ export default async function OrgSettingsPage({ params }: OrgSettingsProps) {
               description: settings.description,
               tagline: settings.tagline,
               contactEmail: settings.contactEmail,
+              emailFromName: settings.emailFromName,
             }}
             actions={{ updateGeneral: updateGeneral.bind(null, orgId) }}
           />

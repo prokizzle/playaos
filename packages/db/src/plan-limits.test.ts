@@ -35,20 +35,20 @@ describe("checkPlanLimit", () => {
     await expect(checkPlanLimit("org-1", "members")).resolves.toBeUndefined();
   });
 
-  it("throws PlanLimitError when at member limit", async () => {
+  it("allows unlimited members on the free plan", async () => {
     mockFindFirst.mockResolvedValue({ plan: "free" });
     const chain = mockCountChain();
     chain.where.mockResolvedValue([{ count: 10 }]);
 
-    await expect(checkPlanLimit("org-1", "members")).rejects.toThrow("Your Free plan allows 10 members");
+    await expect(checkPlanLimit("org-1", "members")).resolves.toBeUndefined();
   });
 
-  it("throws PlanLimitError when over member limit", async () => {
+  it("allows members beyond the former free-plan limit", async () => {
     mockFindFirst.mockResolvedValue({ plan: "free" });
     const chain = mockCountChain();
     chain.where.mockResolvedValue([{ count: 15 }]);
 
-    await expect(checkPlanLimit("org-1", "members")).rejects.toThrow("Your Free plan allows 10 members");
+    await expect(checkPlanLimit("org-1", "members")).resolves.toBeUndefined();
   });
 
   it("passes for camp plan with higher limits", async () => {
@@ -64,13 +64,13 @@ describe("checkPlanLimit", () => {
     const chain = mockCountChain();
     chain.where.mockResolvedValue([{ count: 10 }]);
 
-    await expect(checkPlanLimit("org-1", "members")).rejects.toThrow("Your Free plan allows 10 members");
+    await expect(checkPlanLimit("org-1", "members")).resolves.toBeUndefined();
   });
 
-  it("throws for customDomain boolean gate on free plan", async () => {
+  it("allows custom domains on the free plan", async () => {
     mockFindFirst.mockResolvedValue({ plan: "free" });
 
-    await expect(checkPlanLimit("org-1", "customDomain")).rejects.toThrow("custom domains");
+    await expect(checkPlanLimit("org-1", "customDomain")).resolves.toBeUndefined();
   });
 
   it("passes for customDomain on pro plan", async () => {
@@ -79,10 +79,10 @@ describe("checkPlanLimit", () => {
     await expect(checkPlanLimit("org-1", "customDomain")).resolves.toBeUndefined();
   });
 
-  it("throws for campScopedMarketplace boolean gate on free plan", async () => {
+  it("allows camp marketplace on the free plan", async () => {
     mockFindFirst.mockResolvedValue({ plan: "free" });
 
-    await expect(checkPlanLimit("org-1", "campScopedMarketplace")).rejects.toThrow("camp-scoped marketplace");
+    await expect(checkPlanLimit("org-1", "campScopedMarketplace")).resolves.toBeUndefined();
   });
 
   it("passes for campScopedMarketplace on camp plan", async () => {
@@ -96,7 +96,7 @@ describe("checkPlanLimit", () => {
     const chain = mockCountChain();
     chain.where.mockResolvedValue([{ count: 5 }]);
 
-    await expect(checkPlanLimit("org-1", "admins")).rejects.toThrow("Your Free plan allows 5 admin users");
+    await expect(checkPlanLimit("org-1", "admins")).resolves.toBeUndefined();
   });
 
   it("passes for network plan with Infinity limits", async () => {
@@ -112,7 +112,7 @@ describe("checkPlanLimit", () => {
     const chain = mockCountChain();
     chain.where.mockResolvedValue([{ count: 100 }]);
 
-    await expect(checkPlanLimit("org-1", "broadcasts")).rejects.toThrow("monthly broadcasts");
+    await expect(checkPlanLimit("org-1", "broadcasts")).resolves.toBeUndefined();
   });
 
   it("passes broadcasts when under limit on camp plan", async () => {
@@ -128,7 +128,7 @@ describe("checkPlanLimit", () => {
     const chain = mockCountChain();
     chain.where.mockResolvedValue([{ count: 10 }]);
 
-    await expect(checkPlanLimit("org-1", "members")).rejects.toThrow("Free");
+    await expect(checkPlanLimit("org-1", "members")).resolves.toBeUndefined();
   });
 
   it("handles unknown plan gracefully", async () => {
@@ -137,7 +137,7 @@ describe("checkPlanLimit", () => {
     chain.where.mockResolvedValue([{ count: 10 }]);
 
     // Falls back to PLANS.free
-    await expect(checkPlanLimit("org-1", "members")).rejects.toThrow("Free");
+    await expect(checkPlanLimit("org-1", "members")).resolves.toBeUndefined();
   });
 
   it.each([
@@ -297,10 +297,10 @@ describe("runWithCapGate", () => {
     await runWithCapGate("org-1", ["members", "admins"], async () => undefined);
 
     expect(mockFindFirst).toHaveBeenCalledTimes(2);
-    expect(selectCallCount).toBe(2);
+    expect(selectCallCount).toBe(0);
   });
 
-  it("surfaces PlanLimitError from checkPlanLimit before running the action", async () => {
+  it("runs the action when the free plan has no cap", async () => {
     mockTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
       const chain: Record<string, ReturnType<typeof vi.fn>> = {};
       chain.from = vi.fn().mockReturnValue(chain);
@@ -316,7 +316,7 @@ describe("runWithCapGate", () => {
     });
 
     const action = vi.fn();
-    await expect(runWithCapGate("org-1", "members", action)).rejects.toThrow(/members/);
-    expect(action).not.toHaveBeenCalled();
+    await expect(runWithCapGate("org-1", "members", action)).resolves.toBeUndefined();
+    expect(action).toHaveBeenCalledOnce();
   });
 });

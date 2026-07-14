@@ -9,7 +9,6 @@ import { closeMobileDrawer, SidebarNav, type SidebarNavSection } from "@playaos/
 import {
   ArrowLeft,
   Building2,
-  CreditCard,
   Import,
   KeyRound,
   LayoutDashboard,
@@ -39,7 +38,6 @@ function orgSections(base: string): SidebarNavSection[] {
         { href: base, label: "Dashboard", icon: LayoutDashboard, exact: true },
         { href: `${base}/admins`, label: "Admins", icon: Users },
         { href: `${base}/settings`, label: "Settings", icon: Settings },
-        { href: `${base}/billing`, label: "Billing", icon: CreditCard },
         { href: `${base}/integrations`, label: "Integrations", icon: Plug },
         { href: `${base}/developer`, label: "Developer", icon: KeyRound },
         { href: `${base}/migration`, label: "Migration", icon: Import },

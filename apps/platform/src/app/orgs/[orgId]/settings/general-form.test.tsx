@@ -33,6 +33,7 @@ describe("GeneralForm", () => {
         description: "desc",
         tagline: "tag",
         contactEmail: null,
+        emailFromName: "PlayaOS",
       }),
     );
   });
@@ -47,6 +48,7 @@ describe("GeneralForm", () => {
           description: null,
           tagline: null,
           contactEmail: "old@camp.org",
+          emailFromName: "PlayaOS",
         }}
         actions={{ updateGeneral }}
       />,

@@ -158,7 +158,7 @@ describe("sendEmail", () => {
       expect.objectContaining({
         to: "user@example.com",
         subject: "Test",
-        from: expect.stringContaining("noreply@example.com"),
+        from: expect.stringContaining("info@playaos.app"),
       }),
     );
     expect(mockInsert).toHaveBeenCalled();

@@ -11,10 +11,8 @@
  * (PLA-414). retryAfter is derived from the returned window_start so all
  * clock references come from the same Postgres source.
  *
- * Limits:
- *   - free:    60 requests / minute
- *   - camp:   600 requests / minute
- *   - network: unlimited (handler short-circuits before any SQL)
+ * All plan tiers are currently unlimited. The limiter remains in place so a
+ * future abuse policy can be introduced without changing API middleware.
  */
 
 import { sql } from "drizzle-orm";
@@ -28,8 +26,8 @@ const WINDOW_MS = 60_000;
 // `satisfies Record<PlanId, ...>` enforces exhaustiveness: adding a new PlanId
 // without updating this map is a compile error.
 const PER_PLAN_LIMIT = {
-  free: 60,
-  camp: 600,
+  free: null,
+  camp: null,
   network: null,
 } as const satisfies Record<PlanId, number | null>;
 
