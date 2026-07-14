@@ -64,12 +64,49 @@ function isPaymentPayload(value: unknown): value is GivebutterPaymentPayload {
   );
 }
 
+interface GivebutterRefundCreatedPayload {
+  event: "refund.created";
+  data: {
+    transaction_id: string | number;
+  };
+}
+
+/** Narrow a verified webhook body to the standalone refund event Givebutter provisions. */
+function isRefundCreatedPayload(value: unknown): value is GivebutterRefundCreatedPayload {
+  if (typeof value !== "object" || value === null) return false;
+  if ((value as { event?: unknown }).event !== "refund.created") return false;
+  const data = (value as { data?: unknown }).data as Record<string, unknown> | undefined;
+  return !!data && (typeof data.transaction_id === "string" || typeof data.transaction_id === "number");
+}
+
+async function enqueueRefund(params: { host: string; orgId: string; transactionId: string }): Promise<Response | null> {
+  try {
+    const refundPayload: GivebutterRefundPayload = {
+      type: "givebutter_refund",
+      transactionId: params.transactionId,
+      orgId: params.orgId,
+      retryCount: 0,
+    };
+    await enqueue("givebutter_refund", refundPayload);
+    return null;
+  } catch (enqueueError) {
+    logWarning("Failed to enqueue Givebutter refund", {
+      action: "webhook:givebutter",
+      extra: {
+        ...params,
+        error: enqueueError instanceof Error ? enqueueError.message : "unknown",
+      },
+    });
+    return new Response(JSON.stringify({ error: "Refund enqueue failed" }), { status: 500 });
+  }
+}
+
 /**
  * Givebutter inbound webhook receiver (PLA-656, re-homed from the deleted root
  * route src/app/api/webhooks/givebutter/route.ts — ADR-031). Resolves the org
  * from the host header, loads that org's givebutter_integrations row via dbAdmin,
  * verifies the signature header against the stored webhook secret, and dispatches
- * to the Givebutter payment/ticket processors.
+ * to the Givebutter payment/ticket processors and refund queue.
  */
 export async function POST(request: NextRequest) {
   const signature = request.headers.get("signature") ?? "";
@@ -238,26 +275,8 @@ export async function POST(request: NextRequest) {
       // Refund — enqueue for the givebutter_refund consumer (applyRefund / RPC reverses the
       // payment, dues, add-ons, etc.); do NOT record it as a payment. 500 on enqueue failure
       // so Givebutter retries the webhook rather than dropping the refund (PLA-824).
-      try {
-        const refundPayload: GivebutterRefundPayload = {
-          type: "givebutter_refund",
-          transactionId: event.data.id,
-          orgId,
-          retryCount: 0,
-        };
-        await enqueue("givebutter_refund", refundPayload);
-      } catch (enqueueError) {
-        logWarning("Failed to enqueue Givebutter refund", {
-          action: "webhook:givebutter",
-          extra: {
-            host,
-            orgId,
-            transactionId: event.data.id,
-            error: enqueueError instanceof Error ? enqueueError.message : "unknown",
-          },
-        });
-        return new Response(JSON.stringify({ error: "Refund enqueue failed" }), { status: 500 });
-      }
+      const enqueueFailure = await enqueueRefund({ host, orgId, transactionId: event.data.id });
+      if (enqueueFailure) return enqueueFailure;
       return new Response(JSON.stringify({ received: true, orgId, event: "transaction.refunded" }), { status: 200 });
     }
 
@@ -279,6 +298,12 @@ export async function POST(request: NextRequest) {
       }
     }
     return new Response(JSON.stringify({ received: true, orgId, event: "transaction.succeeded" }), { status: 200 });
+  }
+
+  if (isRefundCreatedPayload(event)) {
+    const enqueueFailure = await enqueueRefund({ host, orgId, transactionId: String(event.data.transaction_id) });
+    if (enqueueFailure) return enqueueFailure;
+    return new Response(JSON.stringify({ received: true, orgId, event: "refund.created" }), { status: 200 });
   }
 
   // Unhandled event type — ack so Givebutter doesn't retry an event we deliberately ignore.
