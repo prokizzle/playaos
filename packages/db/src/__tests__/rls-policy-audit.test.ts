@@ -122,6 +122,7 @@ const ADMIN_ONLY_TABLES = new Set([
   "dismissed_duplicates",
   "account_merge_logs",
   "email_logs",
+  "email_retries",
   "suppressed_addresses",
 ]);
 
@@ -372,5 +373,14 @@ describe("RLS policy audit (PLA-341)", () => {
     );
     expect(sql).toMatch(/grant\s+all\s+on\s+table\s+public\.migration_sessions\s+to\s+postgres,\s*service_role/i);
     expect(policies.get("migration_sessions") ?? [], "deny-all table must not expose browser policies").toHaveLength(0);
+  });
+
+  it("email retry payloads are only readable by admins", () => {
+    const sql = allSql();
+
+    expect(sql).toMatch(/drop\s+policy\s+if\s+exists\s+email_retries_read_org\s+on\s+public\.email_retries/i);
+    expect(sql).toMatch(/create\s+policy\s+"email_retries_read_admin"\s+on\s+public\.email_retries/i);
+    expect(sql).toMatch(/p\.supabase_user_id\s*=\s*public\.current_supabase_user_id\(\)/i);
+    expect(sql).toMatch(/p\.role\s+in\s+\('admin',\s*'super_admin'\)/i);
   });
 });
