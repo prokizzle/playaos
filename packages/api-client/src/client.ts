@@ -76,8 +76,14 @@ function buildEmbedUrl(base: string, path: string): string {
   return `${base}/api/embed/v1${path}`;
 }
 
+function withCampKey(url: string, campKey: string): string {
+  const embedUrl = new URL(url);
+  embedUrl.searchParams.set("camp_key", campKey);
+  return embedUrl.toString();
+}
+
 async function getEmbed<T>(url: string, campKey: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(withCampKey(url, campKey), {
     headers: { "X-Camp-Key": campKey },
     signal,
   });
@@ -92,7 +98,7 @@ async function getEmbedAuthed<T>(
 ): Promise<T> {
   const headers: Record<string, string> = { "X-Camp-Key": campKey };
   if (opts?.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
-  const res = await fetch(url, { headers, signal: opts?.signal });
+  const res = await fetch(withCampKey(url, campKey), { headers, signal: opts?.signal });
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
 }
@@ -128,7 +134,7 @@ async function postEmbed<T>(
     "Content-Type": "application/json",
   };
   if (opts?.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
-  const res = await fetch(url, {
+  const res = await fetch(withCampKey(url, campKey), {
     method: "POST",
     headers,
     body: JSON.stringify(body),
@@ -149,7 +155,7 @@ async function putEmbed<T>(
     "Content-Type": "application/json",
   };
   if (opts?.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
-  const res = await fetch(url, {
+  const res = await fetch(withCampKey(url, campKey), {
     method: "PUT",
     headers,
     body: JSON.stringify(body),
@@ -166,7 +172,7 @@ async function deleteEmbed<T>(
 ): Promise<T> {
   const headers: Record<string, string> = { "X-Camp-Key": campKey };
   if (opts?.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
-  const res = await fetch(url, { method: "DELETE", headers, signal: opts?.signal });
+  const res = await fetch(withCampKey(url, campKey), { method: "DELETE", headers, signal: opts?.signal });
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
 }

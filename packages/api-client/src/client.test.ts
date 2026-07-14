@@ -141,7 +141,7 @@ describe("PlayaOSClient", () => {
       const out = await c.applications.create(samplePayload);
       expect(out).toEqual({ applicationId: "app-1", status: "pending" });
       const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
-      expect(url).toBe("https://x/api/embed/v1/applications");
+      expect(url).toBe("https://x/api/embed/v1/applications?camp_key=pk_live_test");
       expect(init.method).toBe("POST");
       expect(init.headers).toEqual({
         "X-Camp-Key": "pk_live_test",
@@ -161,7 +161,7 @@ describe("PlayaOSClient", () => {
       });
       await c.applications.create(samplePayload);
       const [url] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
-      expect(url).toBe("https://camp.playaos.app/api/embed/v1/applications");
+      expect(url).toBe("https://camp.playaos.app/api/embed/v1/applications?camp_key=pk_live_test");
     });
 
     it("adds Authorization: Bearer when accessToken is provided", async () => {
@@ -252,7 +252,7 @@ describe("PlayaOSClient", () => {
 
       expect(out.signed).toBe(true);
       const [url, init] = fetchMock.mock.calls[0];
-      expect(url).toBe("https://x/api/embed/v1/waivers/org-1/status?applicationId=app-1");
+      expect(url).toBe("https://x/api/embed/v1/waivers/org-1/status?applicationId=app-1&camp_key=pk_live_test");
       expect((init.headers as Record<string, string>)["X-Camp-Key"]).toBe("pk_live_test");
     });
 
@@ -270,7 +270,7 @@ describe("PlayaOSClient", () => {
 
       expect(out.url).toBe("https://signed/url");
       const [url, init] = fetchMock.mock.calls[0];
-      expect(url).toBe("https://x/api/embed/v1/waivers/org-1/signatures/sig-1/pdf");
+      expect(url).toBe("https://x/api/embed/v1/waivers/org-1/signatures/sig-1/pdf?camp_key=pk_live_test");
       expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt-1");
     });
   });
@@ -295,7 +295,7 @@ describe("client.waivers.active", () => {
     const result = await client.waivers.active("org-1");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://test.playaos.app/api/embed/v1/waivers/org-1/active",
+      "https://test.playaos.app/api/embed/v1/waivers/org-1/active?camp_key=pk_live_abc",
       expect.objectContaining({ headers: expect.objectContaining({ "X-Camp-Key": "pk_live_abc" }) }),
     );
     expect(result).toEqual(waiver);
@@ -331,7 +331,7 @@ describe("client.waivers.sign", () => {
     const result = await client.waivers.sign(PAYLOAD);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://test.playaos.app/api/embed/v1/waivers/sign",
+      "https://test.playaos.app/api/embed/v1/waivers/sign?camp_key=pk_live_abc",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify(PAYLOAD),
@@ -353,7 +353,7 @@ describe("client.waivers.sign", () => {
     await client.waivers.sign(PAYLOAD, { accessToken: "jwt.value" });
 
     expect(globalThis.fetch).toHaveBeenCalledWith(
-      "https://test.playaos.app/api/embed/v1/waivers/sign",
+      "https://test.playaos.app/api/embed/v1/waivers/sign?camp_key=pk_live_abc",
       expect.objectContaining({
         headers: expect.objectContaining({ Authorization: "Bearer jwt.value" }),
       }),
@@ -422,7 +422,7 @@ describe("members.selfUpdate (PLA-700)", () => {
     await c.members.selfUpdate({ bio: "hello" }, { accessToken: "jwt" });
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("https://x/api/embed/v1/members/self");
+    expect(url).toBe("https://x/api/embed/v1/members/self?camp_key=pk");
     expect(init.method).toBe("PUT");
     expect((init.headers as Record<string, string>)["X-Camp-Key"]).toBe("pk");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt");
