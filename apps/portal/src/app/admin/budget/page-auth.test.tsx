@@ -122,6 +122,6 @@ describe("admin budget page gates", () => {
     const tree = await AdminBudgetPage();
     const banner = findByTag(tree, BANNER_TAG);
     expect(banner).not.toBeNull();
-    expect((banner?.props as { hasPlanningYear?: boolean }).hasPlanningYear).toBe(true);
+    expect((banner?.props as { hasPlanningYear?: boolean })?.hasPlanningYear).toBe(true);
   });
 });

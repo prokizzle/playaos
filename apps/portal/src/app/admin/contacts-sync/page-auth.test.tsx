@@ -103,7 +103,7 @@ describe("admin contacts-sync page gates", () => {
     const tree = await AdminContactsSyncPage();
     const status = findByTag(tree, STATUS_TAG);
     expect(status).not.toBeNull();
-    expect((status?.props as { preview?: unknown[]; totalCount?: number }).preview).toEqual([]);
-    expect((status?.props as { preview?: unknown[]; totalCount?: number }).totalCount).toBe(0);
+    expect((status?.props as { preview?: unknown[]; totalCount?: number })?.preview).toEqual([]);
+    expect((status?.props as { preview?: unknown[]; totalCount?: number })?.totalCount).toBe(0);
   });
 });
