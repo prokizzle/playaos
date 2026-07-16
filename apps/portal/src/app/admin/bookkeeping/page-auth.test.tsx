@@ -107,6 +107,6 @@ describe("admin bookkeeping page gates", () => {
     const tree = await BookkeepingPage();
     const banner = findByTag(tree, BANNER_TAG);
     expect(banner).not.toBeNull();
-    expect((banner?.props as { hasPlanningYear?: boolean }).hasPlanningYear).toBe(true);
+    expect((banner?.props as { hasPlanningYear?: boolean })?.hasPlanningYear).toBe(true);
   });
 });
