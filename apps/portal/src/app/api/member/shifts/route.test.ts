@@ -56,6 +56,7 @@ vi.mock("@playa-os/db/client", () => {
     chain.where = vi.fn(() => chain);
     chain.orderBy = vi.fn(() => chain);
     chain.groupBy = vi.fn(() => chain);
+    chain.for = vi.fn(() => chain);
     // biome-ignore lint/suspicious/noThenProperty: mock thenable for Drizzle query chains
     chain.then = (resolve: (v: unknown[]) => unknown, reject: (e: unknown) => unknown) =>
       resolveNext().then(resolve, reject);
@@ -63,20 +64,27 @@ vi.mock("@playa-os/db/client", () => {
     return chain;
   }
 
+  const dbLike = {
+    select: vi.fn(() => makeSelectChain()),
+    insert: vi.fn(() => ({ values: (...args: unknown[]) => mockInsertValues(...args) })),
+    delete: vi.fn(() => ({ where: (...args: unknown[]) => mockDeleteWhere(...args) })),
+    query: {
+      profiles: { findFirst: (...args: unknown[]) => mockProfilesFindFirst(...args) },
+      memberCampYears: { findFirst: (...args: unknown[]) => mockCampYearsFindFirst(...args) },
+      shifts: { findFirst: (...args: unknown[]) => mockShiftFindFirst(...args) },
+      shiftSignups: {
+        findFirst: (...args: unknown[]) => mockSignupFindFirst(...args),
+        findMany: (...args: unknown[]) => mockSignupFindMany(...args),
+      },
+    },
+  };
+
   return {
     dbAdmin: {
-      select: vi.fn(() => makeSelectChain()),
-      insert: vi.fn(() => ({ values: (...args: unknown[]) => mockInsertValues(...args) })),
-      delete: vi.fn(() => ({ where: (...args: unknown[]) => mockDeleteWhere(...args) })),
-      query: {
-        profiles: { findFirst: (...args: unknown[]) => mockProfilesFindFirst(...args) },
-        memberCampYears: { findFirst: (...args: unknown[]) => mockCampYearsFindFirst(...args) },
-        shifts: { findFirst: (...args: unknown[]) => mockShiftFindFirst(...args) },
-        shiftSignups: {
-          findFirst: (...args: unknown[]) => mockSignupFindFirst(...args),
-          findMany: (...args: unknown[]) => mockSignupFindMany(...args),
-        },
-      },
+      ...dbLike,
+      // POST runs its capacity check + insert inside a FOR UPDATE transaction;
+      // the tx exposes the same select/insert/query surface as dbAdmin.
+      transaction: async (fn: (tx: typeof dbLike) => unknown) => fn(dbLike),
     },
   };
 });
@@ -198,7 +206,8 @@ describe("POST /api/member/shifts", () => {
     mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-30", maxSlots: 4, isPublished: true });
     mockSignupFindFirst.mockResolvedValue(null);
     mockInsertValues.mockResolvedValue([]);
-    selectResults.push([{ cnt: 0 }]);
+    // POST transaction consumes two selects: the FOR UPDATE shift-row lock, then the capacity count.
+    selectResults.push([{ maxSlots: 4, isPublished: true, shiftDate: "2026-08-30" }], [{ cnt: 0 }]);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-08-01T12:00:00Z"));
   });
@@ -231,7 +240,8 @@ describe("POST /api/member/shifts", () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Shift not found" });
     expect(mockInsertValues).not.toHaveBeenCalled();
-    expect(selectResults).toHaveLength(1);
+    // Outer isPublished check returns before the transaction — neither select is consumed.
+    expect(selectResults).toHaveLength(2);
   });
 
   it("rejects shifts before today's Los Angeles date", async () => {
@@ -243,18 +253,38 @@ describe("POST /api/member/shifts", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "This shift has already started" });
     expect(mockInsertValues).not.toHaveBeenCalled();
-    expect(selectResults).toHaveLength(1);
+    // Outer date check returns before the transaction — neither select is consumed.
+    expect(selectResults).toHaveLength(2);
   });
 
   it("allows a shift on the current Los Angeles date before UTC midnight", async () => {
     vi.setSystemTime(new Date("2026-08-01T06:30:00Z")); // 2026-07-31 23:30 in America/Los_Angeles.
     mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2026-07-01", departureDate: "2026-08-31" });
     mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-07-31", maxSlots: 4, isPublished: true });
+    // The locked-row date must match the shift under test so the boundary is
+    // validated by the under-lock date check, not just the outer read.
+    selectResults.length = 0;
+    selectResults.push([{ maxSlots: 4, isPublished: true, shiftDate: "2026-07-31" }], [{ cnt: 0 }]);
 
     const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
 
     expect(res.status).toBe(201);
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ shiftId: "shift-1" }));
+  });
+
+  it("rejects a same-day shift whose start time has already passed", async () => {
+    vi.setSystemTime(new Date("2026-08-01T20:00:00Z")); // 2026-08-01 13:00 in America/Los_Angeles.
+    mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2026-07-01", departureDate: "2026-08-31" });
+    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-01", maxSlots: 4, isPublished: true });
+    // Today's shift with a 09:00 LA start time — already past the mocked 13:00 "now".
+    selectResults.length = 0;
+    selectResults.push([{ maxSlots: 4, isPublished: true, shiftDate: "2026-08-01", startTime: "09:00" }], [{ cnt: 0 }]);
+
+    const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "This shift has already started" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 });
 

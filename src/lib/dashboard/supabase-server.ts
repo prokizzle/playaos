@@ -50,9 +50,13 @@ export async function createDashboardSupabaseClient() {
             cookieStore.set(name, value, options);
           }
         } catch (err) {
-          const msg = err instanceof Error ? err.message : "";
+          // Match case-insensitively: Next.js throws "Cookies can only be
+          // modified in a Server Action or Route Handler." (capital C), which
+          // the previous case-sensitive check missed — leaking the expected
+          // RSC error to Sentry (PLA-931).
+          const msg = (err instanceof Error ? err.message : "").toLowerCase();
           if (
-            msg.includes("cookies can only be modified in a Server Action") ||
+            msg.includes("cookies can only be modified") ||
             msg.includes("cookies() can only be modified") ||
             msg.includes("static generation store")
           ) {
