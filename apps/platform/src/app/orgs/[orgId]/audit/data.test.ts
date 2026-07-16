@@ -173,7 +173,7 @@ describe("getOrgAuditTimeline", () => {
 
     await getOrgAuditTimeline(TARGET_ORG, { cursor });
 
-    const emailWhere = (emailFindMany.mock.calls[0]?.[0] as { where: { and: unknown[] } }).where.and;
+    const emailWhere = (emailFindMany.mock.calls[0]?.[0] as { where: { and: unknown[] } })?.where.and;
     // The keyset OR clause is appended after the org-eq filter.
     expect(emailWhere).toContainEqual({
       or: [
@@ -216,14 +216,14 @@ describe("getOrgAuditTimeline", () => {
     webhookLimit.mockResolvedValue([]);
 
     await getOrgAuditTimeline(TARGET_ORG, { limit: 0 });
-    expect((emailFindMany.mock.calls[0]?.[0] as { limit: number }).limit).toBe(1);
+    expect((emailFindMany.mock.calls[0]?.[0] as { limit: number })?.limit).toBe(1);
     expect(webhookLimit.mock.calls[0]?.[0]).toBe(1);
 
     emailFindMany.mockClear();
     webhookLimit.mockClear();
 
     await getOrgAuditTimeline(TARGET_ORG, { limit: -10 });
-    expect((emailFindMany.mock.calls[0]?.[0] as { limit: number }).limit).toBe(1);
+    expect((emailFindMany.mock.calls[0]?.[0] as { limit: number })?.limit).toBe(1);
     expect(webhookLimit.mock.calls[0]?.[0]).toBe(1);
   });
 
@@ -232,7 +232,7 @@ describe("getOrgAuditTimeline", () => {
     webhookLimit.mockResolvedValue([]);
 
     await getOrgAuditTimeline(TARGET_ORG, { limit: 9999 });
-    expect((emailFindMany.mock.calls[0]?.[0] as { limit: number }).limit).toBe(200);
+    expect((emailFindMany.mock.calls[0]?.[0] as { limit: number })?.limit).toBe(200);
     expect(webhookLimit.mock.calls[0]?.[0]).toBe(200);
   });
 });

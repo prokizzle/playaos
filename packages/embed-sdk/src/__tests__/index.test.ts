@@ -316,10 +316,16 @@ describe("<playaos-apply>", () => {
     return el;
   }
 
+  function getRequiredInput(el: HTMLElement, testId: string): HTMLInputElement {
+    const input = el.shadowRoot?.querySelector<HTMLInputElement>(`[data-testid='${testId}']`);
+    if (!input) throw new Error(`Missing input: ${testId}`);
+    return input;
+  }
+
   function fillCoreFields(el: HTMLElement): void {
-    (el.shadowRoot?.querySelector("[data-testid='apply-first-name']") as HTMLInputElement).value = "Ada";
-    (el.shadowRoot?.querySelector("[data-testid='apply-last-name']") as HTMLInputElement).value = "Lovelace";
-    (el.shadowRoot?.querySelector("[data-testid='apply-email']") as HTMLInputElement).value = "ada@example.com";
+    getRequiredInput(el, "apply-first-name").value = "Ada";
+    getRequiredInput(el, "apply-last-name").value = "Lovelace";
+    getRequiredInput(el, "apply-email").value = "ada@example.com";
   }
 
   afterEach(() => {
@@ -400,9 +406,9 @@ describe("<playaos-apply>", () => {
   it("shows a configuration error (not a user error) when camp-key is missing", async () => {
     const el = document.createElement("playaos-apply") as HTMLElement & { render: (c: OrgConfig) => void };
     el.render(baseConfig()); // no camp-key attribute set
-    (el.shadowRoot?.querySelector("[data-testid='apply-first-name']") as HTMLInputElement).value = "Ada";
-    (el.shadowRoot?.querySelector("[data-testid='apply-last-name']") as HTMLInputElement).value = "Lovelace";
-    (el.shadowRoot?.querySelector("[data-testid='apply-email']") as HTMLInputElement).value = "ada@example.com";
+    getRequiredInput(el, "apply-first-name").value = "Ada";
+    getRequiredInput(el, "apply-last-name").value = "Lovelace";
+    getRequiredInput(el, "apply-email").value = "ada@example.com";
     const result = el.shadowRoot?.querySelector("[data-testid='apply-result']");
     el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']")?.click();
     await vi.waitFor(() => {
@@ -429,7 +435,7 @@ describe("<playaos-apply>", () => {
     el.setAttribute("referral-code", "FRIEND10");
     el.render(baseConfig());
     fillCoreFields(el);
-    (el.shadowRoot?.querySelector("[data-testid='apply-phone']") as HTMLInputElement).value = "5551234567";
+    getRequiredInput(el, "apply-phone").value = "5551234567";
     el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']")?.click();
     await vi.waitFor(() => {
       expect(submitApplication).toHaveBeenCalledTimes(1);

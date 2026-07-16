@@ -82,7 +82,7 @@ describe("admin notifications page", () => {
     const tree = await AdminNotificationsPage();
     const composer = findByTag(tree, COMPOSER_TAG);
     expect(composer).not.toBeNull();
-    expect((composer?.props as { history?: unknown }).history).toEqual(data);
+    expect((composer?.props as { history?: unknown })?.history).toEqual(data);
   });
 
   it("falls back to empty history when getNotificationHistory returns failure", async () => {
@@ -91,6 +91,6 @@ describe("admin notifications page", () => {
     const composer = findByTag(tree, COMPOSER_TAG);
     expect(composer).not.toBeNull();
     // Critical: failure must produce an empty array, not undefined / Result.
-    expect((composer?.props as { history?: unknown }).history).toEqual([]);
+    expect((composer?.props as { history?: unknown })?.history).toEqual([]);
   });
 });

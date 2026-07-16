@@ -90,9 +90,9 @@ describe("EditModeProvider", () => {
     const saved = onSave.mock.calls[0]?.[0] as ReadonlyArray<Block>;
     // Second arg is an AbortSignal — verify the new contract.
     expect(onSave.mock.calls[0]?.[1]).toBeInstanceOf(AbortSignal);
-    expect((saved[0]?.props as { nested: { deep: string } }).nested.deep).toBe("patched");
+    expect((saved[0]?.props as { nested: { deep: string } })?.nested.deep).toBe("patched");
     // Sibling keys preserved.
-    expect((saved[0]?.props as { title: string }).title).toBe("Hello");
+    expect((saved[0]?.props as { title: string })?.title).toBe("Hello");
   });
 
   it("coalesces multiple rapid dispatches into one debounced onSave", () => {
@@ -127,7 +127,7 @@ describe("EditModeProvider", () => {
     const saved = onSave.mock.calls[0]?.[0] as ReadonlyArray<Block>;
     // Second arg is an AbortSignal — verify the new contract.
     expect(onSave.mock.calls[0]?.[1]).toBeInstanceOf(AbortSignal);
-    expect((saved[0]?.props as { title: string }).title).toBe("C");
+    expect((saved[0]?.props as { title: string })?.title).toBe("C");
   });
 
   it("aborts the previous save's signal when a newer dispatch lands", () => {
