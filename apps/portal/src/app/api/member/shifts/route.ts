@@ -5,6 +5,7 @@ import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@pl
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { fromZonedTime } from "date-fns-tz";
 import { and, asc, count, eq, gte, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
@@ -261,43 +262,73 @@ export async function POST(request: NextRequest) {
       return apiError("This shift has already started", 400);
     }
 
-    const [signupCountRow] = await dbAdmin
-      .select({ cnt: count() })
-      .from(shiftSignups)
-      .where(
-        and(
-          eq(shiftSignups.shiftId, shiftId),
-          eq(shiftSignups.orgId, orgId),
-          isNull(shiftSignups.canceledAt),
-          isNull(shiftSignups.waitlistedAt),
-        ),
-      );
-    const currentSignups = Number(signupCountRow?.cnt ?? 0);
-    // null maxSlots = unlimited capacity (see packages/db/src/queries/shifts.ts)
-    if (shift.maxSlots != null && currentSignups >= shift.maxSlots) {
-      return apiError("Shift is full", 409);
-    }
-
     if (!isEligibleForShiftDate(shift.shiftDate, arrivalDate, departureDate)) {
       return apiError("Shift is outside your attendance dates", 400);
     }
 
-    const existing = await dbAdmin.query.shiftSignups.findFirst({
-      columns: { id: true },
-      where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)),
+    // Serialize the capacity check + insert under a shift-row lock so two
+    // concurrent signups can't over-fill a shift (PLA-951; mirrors the atomic
+    // signUpForShift server action in ../../member/shifts/actions.ts).
+    const outcome = await dbAdmin.transaction(async (tx) => {
+      const [lockedShift] = await tx
+        .select({
+          maxSlots: shifts.maxSlots,
+          isPublished: shifts.isPublished,
+          shiftDate: shifts.shiftDate,
+          startTime: shifts.startTime,
+        })
+        .from(shifts)
+        .where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId), eq(shifts.year, year)))
+        .for("update");
+      // Re-validate publish state, start date/time, and attendance eligibility
+      // under the lock — mirrors the signUpForShift server action so a shift
+      // edited between the outer read and here can't slip a signup through.
+      if (!lockedShift?.isPublished) return "not_found" as const;
+      const lockedNow = new Date();
+      const lockedToday = lockedNow.toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
+      if (lockedShift.shiftDate < lockedToday) return "started" as const;
+      if (lockedShift.startTime) {
+        const shiftStart = fromZonedTime(`${lockedShift.shiftDate}T${lockedShift.startTime}`, "America/Los_Angeles");
+        if (lockedNow >= shiftStart) return "started" as const;
+      }
+      if (!isEligibleForShiftDate(lockedShift.shiftDate, arrivalDate, departureDate)) return "ineligible" as const;
+
+      const alreadySignedUp = await tx.query.shiftSignups.findFirst({
+        columns: { id: true },
+        where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)),
+      });
+      if (alreadySignedUp) return "duplicate" as const;
+
+      if (lockedShift.maxSlots != null) {
+        const [countRow] = await tx
+          .select({ cnt: count() })
+          .from(shiftSignups)
+          .where(
+            and(
+              eq(shiftSignups.shiftId, shiftId),
+              eq(shiftSignups.orgId, orgId),
+              isNull(shiftSignups.canceledAt),
+              isNull(shiftSignups.waitlistedAt),
+            ),
+          );
+        if (Number(countRow?.cnt ?? 0) >= lockedShift.maxSlots) return "full" as const;
+      }
+
+      await tx.insert(shiftSignups).values({
+        shiftId,
+        userId: user.id,
+        signedUpByUserId: user.id,
+        status: "signed_up",
+        orgId,
+      });
+      return "ok" as const;
     });
 
-    if (existing) {
-      return apiError("Already signed up for this shift", 409);
-    }
-
-    await dbAdmin.insert(shiftSignups).values({
-      shiftId,
-      userId: user.id,
-      signedUpByUserId: user.id,
-      status: "signed_up",
-      orgId,
-    });
+    if (outcome === "not_found") return apiError("Shift not found", 404);
+    if (outcome === "started") return apiError("This shift has already started", 400);
+    if (outcome === "ineligible") return apiError("Shift is outside your attendance dates", 400);
+    if (outcome === "duplicate") return apiError("Already signed up for this shift", 409);
+    if (outcome === "full") return apiError("Shift is full", 409);
 
     return apiSuccess({ success: true }, 201);
   } catch (error) {
