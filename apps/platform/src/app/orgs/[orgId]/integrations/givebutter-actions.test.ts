@@ -27,6 +27,14 @@ vi.mock("@playa-os/db", () => ({
 
 vi.mock("drizzle-orm", () => ({ eq: vi.fn() }));
 
+vi.mock("@playa-os/portal-data/givebutter/credentials", () => ({
+  resolveGivebutterSecrets: async (row: { apiKey?: string; webhookSecret?: string }) => ({
+    apiKey: row.apiKey ?? "",
+    webhookSecret: row.webhookSecret ?? "",
+  }),
+  disconnectGivebutterCredentials: vi.fn(),
+}));
+
 import { getGivebutterStatusAction, saveGivebutterAction } from "./givebutter-actions";
 
 const ORG = "00000000-0000-4000-8000-000000000001";

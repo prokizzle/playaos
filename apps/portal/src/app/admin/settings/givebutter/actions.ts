@@ -1,10 +1,11 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { feeTiers, givebutterIntegrations, givebutterTierMappings, profiles } from "@playa-os/db/schema";
+import { feeTiers, givebutterTierMappings, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { profileHasExplicitAdminRole } from "@playa-os/portal-auth/roles";
 import { connectGivebutterIntegration } from "@playa-os/portal-data/givebutter/connect";
+import { getGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentials";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -91,11 +92,8 @@ export async function triggerManualSync(): Promise<Result<void>> {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const integration = await dbAdmin.query.givebutterIntegrations.findFirst({
-        where: eq(givebutterIntegrations.orgId, orgId),
-        columns: { apiKey: true },
-      });
-      if (!integration?.apiKey) throw new ValidationError("API key not configured");
+      const secrets = await getGivebutterSecrets(orgId);
+      if (!secrets?.apiKey) throw new ValidationError("API key not configured");
 
       // Placeholder: catalog sync will be wired when Givebutter client exists (PLA-717)
       invalidate.settingsGivebutter();

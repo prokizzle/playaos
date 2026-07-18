@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFindFirst = vi.hoisted(() => vi.fn());
 const connectGivebutter = vi.hoisted(() => vi.fn());
+const getGivebutterSecrets = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: vi.fn().mockResolvedValue({
@@ -27,6 +28,10 @@ vi.mock("@playa-os/portal-data/givebutter/connect", () => ({
   connectGivebutterIntegration: (...args: unknown[]) => connectGivebutter(...args),
 }));
 
+vi.mock("@playa-os/portal-data/givebutter/credentials", () => ({
+  getGivebutterSecrets: (...args: unknown[]) => getGivebutterSecrets(...args),
+}));
+
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: {
     settingsGivebutter: vi.fn(),
@@ -40,7 +45,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
-import { saveApiKey } from "./actions";
+import { saveApiKey, triggerManualSync } from "./actions";
 
 const FINANCE_ERROR_MESSAGE = "Finance role required.";
 const API_KEY_ERROR_MESSAGE = "API key is required";
@@ -109,6 +114,34 @@ describe("saveApiKey", () => {
     expect(invalidate.settingsGivebutter).not.toHaveBeenCalled();
     expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: FINANCE_ERROR_MESSAGE }), {
       action: "saveApiKey",
+    });
+  });
+});
+
+describe("triggerManualSync", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFindFirst.mockResolvedValue({ role: "admin", adminRoles: ["finance"], isDeveloper: false });
+  });
+
+  it("invalidates settings when the api key resolves from Vault", async () => {
+    getGivebutterSecrets.mockResolvedValue({ apiKey: "gb_live_123", webhookSecret: "whsec" });
+
+    await triggerManualSync();
+
+    expect(getGivebutterSecrets).toHaveBeenCalledWith("org-1");
+    expect(invalidate.settingsGivebutter).toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("errors when no integration secret is configured", async () => {
+    getGivebutterSecrets.mockResolvedValue(null);
+
+    await triggerManualSync();
+
+    expect(invalidate.settingsGivebutter).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: "API key not configured" }), {
+      action: "triggerManualSync",
     });
   });
 });

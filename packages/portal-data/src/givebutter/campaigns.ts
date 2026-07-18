@@ -1,9 +1,11 @@
 import type { DbSchema } from "@playa-os/db/client";
-import { givebutterIntegrations, givebutterTierMappings } from "@playa-os/db/schema";
+import { givebutterTierMappings } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { createGivebutterClient } from "@playa-os/portal-infra/integrations/givebutter/client";
 import { asc, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+
+import { getGivebutterSecrets } from "./credentials";
 
 type Db = PostgresJsDatabase<DbSchema>;
 
@@ -12,12 +14,8 @@ type GbResult<T> =
   | { ok: false; code: "not_found" | "integration_inactive" | "internal"; error: string };
 
 async function getApiKey(db: Db, orgId: string): Promise<string | null> {
-  const row = await db.query.givebutterIntegrations.findFirst({
-    where: eq(givebutterIntegrations.orgId, orgId),
-    columns: { apiKey: true, isActive: true },
-  });
-  if (!row?.isActive) return null;
-  return row.apiKey;
+  const secrets = await getGivebutterSecrets(orgId, { db });
+  return secrets?.apiKey || null;
 }
 
 function mapError(err: unknown, action: string, orgId: string): Extract<GbResult<never>, { ok: false }> {
