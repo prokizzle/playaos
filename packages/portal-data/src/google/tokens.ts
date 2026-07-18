@@ -1,21 +1,24 @@
 // Centralized Google OAuth token management
-// Reads/writes from admin_google_tokens table (decoupled from interviewers)
+// Reads/writes admin_google_tokens + org_google_connections. Token secrets
+// (access_token + refresh_token) are encrypted at rest in Supabase Vault
+// (ADR-053); see ./credentials for the resolve + read-modify-write helpers.
 
 import { dbAdmin } from "@playa-os/db/client";
 import { adminGoogleTokens, orgGoogleConnections } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { addMinutes, parseISO } from "date-fns";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import { refreshAccessToken } from "./config";
+import {
+  type GoogleTokenRecord,
+  resolveGoogleTokens,
+  saveAdminGoogleTokens,
+  saveOrgGoogleConnection,
+} from "./credentials";
 import { GoogleAuthError } from "./errors";
 
-export interface GoogleTokenRecord {
-  access_token: string;
-  refresh_token: string;
-  token_expires_at: string;
-  granted_scopes: string[];
-}
+export type { GoogleTokenRecord } from "./credentials";
 
 /**
  * Fetch Google OAuth tokens for a user.
@@ -25,6 +28,7 @@ export async function getGoogleTokens(userId: string): Promise<GoogleTokenRecord
   const row = await dbAdmin.query.adminGoogleTokens.findFirst({
     where: eq(adminGoogleTokens.userId, userId),
     columns: {
+      credentialsVaultId: true,
       accessToken: true,
       refreshToken: true,
       tokenExpiresAt: true,
@@ -33,13 +37,7 @@ export async function getGoogleTokens(userId: string): Promise<GoogleTokenRecord
   });
 
   if (!row) return null;
-
-  return {
-    access_token: row.accessToken,
-    refresh_token: row.refreshToken,
-    token_expires_at: row.tokenExpiresAt,
-    granted_scopes: row.grantedScopes,
-  };
+  return resolveGoogleTokens(row);
 }
 
 /**
@@ -69,36 +67,22 @@ export async function upsertGoogleTokens(
   },
   orgId: string,
 ): Promise<void> {
-  const now = new Date().toISOString();
-  await dbAdmin
-    .insert(adminGoogleTokens)
-    .values({
-      orgId,
-      userId,
-      accessToken: tokens.access_token,
-      refreshToken: tokens.refresh_token,
-      tokenExpiresAt: tokens.token_expires_at.toISOString(),
-      grantedScopes: tokens.granted_scopes,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: adminGoogleTokens.userId,
-      set: {
-        // Refresh `orgId` too — a user re-connecting under a different
-        // profile/org would otherwise keep the stale tenant tag on the
-        // token row, breaking org-scoped lookups and RLS.
-        orgId,
-        accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token,
-        tokenExpiresAt: tokens.token_expires_at.toISOString(),
-        grantedScopes: tokens.granted_scopes,
-        updatedAt: now,
-      },
-    });
+  await saveAdminGoogleTokens({
+    userId,
+    // Refresh `orgId` too — a user re-connecting under a different profile/org
+    // would otherwise keep the stale tenant tag on the token row, breaking
+    // org-scoped lookups and RLS.
+    orgId,
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token,
+    tokenExpiresAt: tokens.token_expires_at.toISOString(),
+    grantedScopes: tokens.granted_scopes,
+  });
 }
 
 /**
- * Delete Google OAuth tokens for a user (disconnect).
+ * Delete Google OAuth tokens for a user (disconnect). The BEFORE DELETE trigger
+ * (ADR-053) purges the row's Vault secret.
  */
 export async function deleteGoogleTokens(userId: string): Promise<void> {
   await dbAdmin.delete(adminGoogleTokens).where(eq(adminGoogleTokens.userId, userId));
@@ -111,11 +95,23 @@ export async function deleteGoogleTokens(userId: string): Promise<void> {
  * stale tokens are deleted and a GoogleAuthError is thrown.
  */
 export async function getValidGoogleAccessToken(userId: string): Promise<string> {
-  const tokens = await getGoogleTokens(userId);
+  const row = await dbAdmin.query.adminGoogleTokens.findFirst({
+    where: eq(adminGoogleTokens.userId, userId),
+    columns: {
+      orgId: true,
+      credentialsVaultId: true,
+      accessToken: true,
+      refreshToken: true,
+      tokenExpiresAt: true,
+      grantedScopes: true,
+    },
+  });
 
-  if (!tokens) {
+  if (!row) {
     throw new GoogleAuthError("User has not connected Google", "NOT_CONNECTED");
   }
+
+  const tokens = await resolveGoogleTokens(row);
 
   // Check if token is expired (with 5 minute buffer)
   const expiresAt = parseISO(tokens.token_expires_at);
@@ -129,15 +125,16 @@ export async function getValidGoogleAccessToken(userId: string): Promise<string>
       // above). Double-buffering here forced refresh churn 10 minutes early.
       const newExpiresAt = addMinutes(new Date(), Math.floor(refreshed.expires_in / 60));
 
-      const updatePayload: Record<string, string> = {
+      // Google omits refresh_token on silent refresh — pass "" and the helper
+      // preserves the stored one (never blanking a live credential).
+      await saveAdminGoogleTokens({
+        userId,
+        orgId: row.orgId,
         accessToken: refreshed.access_token,
+        refreshToken: refreshed.refresh_token ?? "",
         tokenExpiresAt: newExpiresAt.toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      if (refreshed.refresh_token) {
-        updatePayload.refreshToken = refreshed.refresh_token;
-      }
-      await dbAdmin.update(adminGoogleTokens).set(updatePayload).where(eq(adminGoogleTokens.userId, userId));
+        grantedScopes: tokens.granted_scopes,
+      });
 
       return refreshed.access_token;
     } catch (err) {
@@ -165,15 +162,16 @@ export interface OrgGoogleConnectionRecord extends GoogleTokenRecord {
 export async function getOrgGoogleTokens(orgId: string): Promise<GoogleTokenRecord | null> {
   const row = await dbAdmin.query.orgGoogleConnections.findFirst({
     where: eq(orgGoogleConnections.orgId, orgId),
-    columns: { accessToken: true, refreshToken: true, tokenExpiresAt: true, grantedScopes: true },
+    columns: {
+      credentialsVaultId: true,
+      accessToken: true,
+      refreshToken: true,
+      tokenExpiresAt: true,
+      grantedScopes: true,
+    },
   });
   if (!row) return null;
-  return {
-    access_token: row.accessToken,
-    refresh_token: row.refreshToken,
-    token_expires_at: row.tokenExpiresAt,
-    granted_scopes: row.grantedScopes,
-  };
+  return resolveGoogleTokens(row);
 }
 
 /**
@@ -198,6 +196,7 @@ export async function getOrgGoogleConnection(orgId: string): Promise<OrgGoogleCo
   const row = await dbAdmin.query.orgGoogleConnections.findFirst({
     where: eq(orgGoogleConnections.orgId, orgId),
     columns: {
+      credentialsVaultId: true,
       accessToken: true,
       refreshToken: true,
       tokenExpiresAt: true,
@@ -207,11 +206,9 @@ export async function getOrgGoogleConnection(orgId: string): Promise<OrgGoogleCo
     },
   });
   if (!row) return null;
+  const tokens = await resolveGoogleTokens(row);
   return {
-    access_token: row.accessToken,
-    refresh_token: row.refreshToken,
-    token_expires_at: row.tokenExpiresAt,
-    granted_scopes: row.grantedScopes,
+    ...tokens,
     calendar_id: row.calendarId,
     calendar_name: row.calendarName,
   };
@@ -223,37 +220,20 @@ export async function upsertOrgGoogleConnection(
   tokens: { access_token: string; refresh_token: string; token_expires_at: Date; granted_scopes: string[] },
   connectedByUserId: string | null,
 ): Promise<void> {
-  const now = new Date().toISOString();
-  await dbAdmin
-    .insert(orgGoogleConnections)
-    .values({
-      orgId,
-      accessToken: tokens.access_token,
-      refreshToken: tokens.refresh_token,
-      tokenExpiresAt: tokens.token_expires_at.toISOString(),
-      grantedScopes: tokens.granted_scopes,
-      connectedByUserId,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: orgGoogleConnections.orgId,
-      set: {
-        accessToken: tokens.access_token,
-        // Preserve the live refresh token atomically: Google omits a refresh_token on
-        // silent re-consent, so callers pass "" in that case. NULLIF('','') → NULL, and
-        // COALESCE then falls back to the existing column value. Doing this in the
-        // conflict-set (not app-level read-modify-write) closes the clobber race where two
-        // concurrent connects could overwrite a fresh token with a stale one.
-        refreshToken: sql`COALESCE(NULLIF(EXCLUDED.refresh_token, ''), ${orgGoogleConnections.refreshToken})`,
-        tokenExpiresAt: tokens.token_expires_at.toISOString(),
-        grantedScopes: tokens.granted_scopes,
-        connectedByUserId,
-        updatedAt: now,
-      },
-    });
+  // The caller passes "" for refresh_token on silent re-consent — saveOrgGoogleConnection
+  // preserves the live token via a Vault read-modify-write (replacing the old
+  // COALESCE(NULLIF(...)) conflict-set, which no longer works with a single opaque blob).
+  await saveOrgGoogleConnection({
+    orgId,
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token,
+    tokenExpiresAt: tokens.token_expires_at.toISOString(),
+    grantedScopes: tokens.granted_scopes,
+    connectedByUserId,
+  });
 }
 
-/** Disconnect: delete the org connection row. */
+/** Disconnect: delete the org connection row. The BEFORE DELETE trigger purges the Vault secret. */
 export async function deleteOrgGoogleConnection(orgId: string): Promise<void> {
   await dbAdmin.delete(orgGoogleConnections).where(eq(orgGoogleConnections.orgId, orgId));
 }
@@ -264,11 +244,22 @@ export async function deleteOrgGoogleConnection(orgId: string): Promise<void> {
  * disconnected (spec §Error handling: mark disconnected, prompt re-connect).
  */
 export async function getValidOrgGoogleAccessToken(orgId: string): Promise<string> {
-  const tokens = await getOrgGoogleTokens(orgId);
-  if (!tokens) {
+  const row = await dbAdmin.query.orgGoogleConnections.findFirst({
+    where: eq(orgGoogleConnections.orgId, orgId),
+    columns: {
+      credentialsVaultId: true,
+      accessToken: true,
+      refreshToken: true,
+      tokenExpiresAt: true,
+      grantedScopes: true,
+      connectedByUserId: true,
+    },
+  });
+  if (!row) {
     throw new GoogleAuthError("Org has not connected Google", "NOT_CONNECTED");
   }
 
+  const tokens = await resolveGoogleTokens(row);
   const expiresAt = parseISO(tokens.token_expires_at);
   const isExpired = expiresAt < addMinutes(new Date(), 5);
   if (!isExpired) return tokens.access_token;
@@ -276,15 +267,14 @@ export async function getValidOrgGoogleAccessToken(orgId: string): Promise<strin
   try {
     const refreshed = await refreshAccessToken(tokens.refresh_token);
     const newExpiresAt = addMinutes(new Date(), Math.floor(refreshed.expires_in / 60));
-    const updatePayload: { accessToken: string; tokenExpiresAt: string; updatedAt: string; refreshToken?: string } = {
+    await saveOrgGoogleConnection({
+      orgId,
       accessToken: refreshed.access_token,
+      refreshToken: refreshed.refresh_token ?? "",
       tokenExpiresAt: newExpiresAt.toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    if (refreshed.refresh_token) {
-      updatePayload.refreshToken = refreshed.refresh_token;
-    }
-    await dbAdmin.update(orgGoogleConnections).set(updatePayload).where(eq(orgGoogleConnections.orgId, orgId));
+      grantedScopes: tokens.granted_scopes,
+      connectedByUserId: row.connectedByUserId,
+    });
     return refreshed.access_token;
   } catch (err) {
     if (err instanceof GoogleAuthError && err.code === "INVALID_GRANT") {
