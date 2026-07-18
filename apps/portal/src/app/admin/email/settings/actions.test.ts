@@ -1,38 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockDelete = vi.hoisted(() => vi.fn());
-const mockInsert = vi.hoisted(() => vi.fn());
-const mockUpdate = vi.hoisted(() => vi.fn());
 const mockFindFirst = vi.hoisted(() => vi.fn());
+const mockTxFindMany = vi.hoisted(() => vi.fn());
+const mockUpdate = vi.hoisted(() => vi.fn());
 const mockTransaction = vi.hoisted(() => vi.fn());
 const mockRequireAdminContext = vi.hoisted(() => vi.fn());
-const mockEncryptCredentials = vi.hoisted(() => vi.fn());
+const mockUpsertVaultSecret = vi.hoisted(() => vi.fn());
+const mockDeleteVaultSecret = vi.hoisted(() => vi.fn());
+const mockTxDeleteWhere = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockTxInsertValues = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+
+vi.mock("@playa-os/db", () => ({
+  upsertVaultSecret: (...args: unknown[]) => mockUpsertVaultSecret(...args),
+  deleteVaultSecret: (...args: unknown[]) => mockDeleteVaultSecret(...args),
+}));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
-    delete: mockDelete,
-    insert: mockInsert,
     update: mockUpdate,
     transaction: mockTransaction,
     query: { orgIntegrations: { findFirst: mockFindFirst } },
   },
 }));
 
-vi.mock("@playa-os/db/schema", () => ({
-  orgIntegrations: {},
-}));
+vi.mock("@playa-os/db/schema", () => ({ orgIntegrations: {} }));
 
-vi.mock("@playa-os/portal-auth/context", () => ({
-  requireAdminContext: mockRequireAdminContext,
-}));
+vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
 
-vi.mock("@playa-os/portal-infra/cache", () => ({
-  invalidate: { adminEmailSettings: vi.fn() },
-}));
-
-vi.mock("@playa-os/portal-infra/crypto/integration", () => ({
-  encryptCredentials: mockEncryptCredentials,
-}));
+vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { adminEmailSettings: vi.fn() } }));
 
 vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   withErrorHandling: vi.fn(async (fn: () => Promise<unknown>) => {
@@ -45,25 +40,14 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   }),
 }));
 
-vi.mock("drizzle-orm", () => ({
-  and: vi.fn(),
-  eq: vi.fn(),
-}));
+vi.mock("drizzle-orm", () => ({ and: vi.fn(), eq: vi.fn() }));
 
 import { saveCampaignsIntegration, saveTransactionalProvider } from "./actions";
 
 const ORG_ID = "org-1";
 
 function makeCtx() {
-  return {
-    orgId: ORG_ID,
-    profileId: "user-1",
-    userId: "user-1",
-    clerkUserId: "clerk-1",
-    clerkOrgId: "co-1",
-    role: "admin",
-    email: "a@b.com",
-  };
+  return { orgId: ORG_ID, profileId: "user-1", userId: "user-1", role: "admin", email: "a@b.com" };
 }
 
 function makeForm(fields: Record<string, string>) {
@@ -72,17 +56,14 @@ function makeForm(fields: Record<string, string>) {
   return fd;
 }
 
-function setupDelete() {
-  const where = vi.fn().mockResolvedValue(undefined);
-  mockDelete.mockReturnValue({ where });
-  return { where };
-}
-
+// Transaction mock: tx exposes the surface the actions use — query.findMany (purge),
+// delete, insert.
 function setupTransaction() {
   mockTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => {
     const tx = {
-      delete: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
-      insert: vi.fn().mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) }),
+      query: { orgIntegrations: { findMany: mockTxFindMany } },
+      delete: vi.fn().mockReturnValue({ where: mockTxDeleteWhere }),
+      insert: vi.fn().mockReturnValue({ values: mockTxInsertValues }),
     };
     await fn(tx);
   });
@@ -91,16 +72,19 @@ function setupTransaction() {
 beforeEach(() => {
   vi.clearAllMocks();
   mockRequireAdminContext.mockResolvedValue(makeCtx());
-  mockEncryptCredentials.mockReturnValue("encrypted");
+  mockUpsertVaultSecret.mockResolvedValue("vault-id");
+  mockTxFindMany.mockResolvedValue([]);
 });
 
 describe("saveTransactionalProvider", () => {
-  it("deletes existing row and inserts resend row when valid key provided", async () => {
-    setupDelete();
+  it("replaces with a resend row via Vault when a valid key is provided", async () => {
     setupTransaction();
     const result = await saveTransactionalProvider(makeForm({ provider: "resend", apiKey: "re_key" }));
     expect(result.success).toBe(true);
-    expect(mockEncryptCredentials).toHaveBeenCalledWith({ apiKey: "re_key" });
+    expect(mockUpsertVaultSecret).toHaveBeenCalledWith({ apiKey: "re_key" }, expect.anything());
+    expect(mockTxInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "resend", credentialsVaultId: "vault-id" }),
+    );
   });
 
   it("returns error when resend key is missing", async () => {
@@ -132,7 +116,10 @@ describe("saveTransactionalProvider", () => {
     await saveTransactionalProvider(
       makeForm({ provider: "smtp", smtpHost: "h", smtpPort: "465", smtpUser: "u", smtpPass: "p" }),
     );
-    expect(mockEncryptCredentials).toHaveBeenCalledWith(expect.objectContaining({ secure: true, port: 465 }));
+    expect(mockUpsertVaultSecret).toHaveBeenCalledWith(
+      expect.objectContaining({ secure: true, port: 465 }),
+      expect.anything(),
+    );
   });
 
   it("saves SMTP with secure=false for non-465 port", async () => {
@@ -140,30 +127,42 @@ describe("saveTransactionalProvider", () => {
     await saveTransactionalProvider(
       makeForm({ provider: "smtp", smtpHost: "h", smtpPort: "587", smtpUser: "u", smtpPass: "p" }),
     );
-    expect(mockEncryptCredentials).toHaveBeenCalledWith(expect.objectContaining({ secure: false, port: 587 }));
+    expect(mockUpsertVaultSecret).toHaveBeenCalledWith(
+      expect.objectContaining({ secure: false, port: 587 }),
+      expect.anything(),
+    );
   });
 
-  it("only deletes (no insert) when provider is default", async () => {
+  it("only purges/deletes (no insert) when provider is default", async () => {
     setupTransaction();
     const result = await saveTransactionalProvider(makeForm({ provider: "default" }));
     expect(result.success).toBe(true);
-    expect(mockEncryptCredentials).not.toHaveBeenCalled();
+    expect(mockUpsertVaultSecret).not.toHaveBeenCalled();
+    expect(mockTxInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("deletes the old Vault secret when replacing an existing integration", async () => {
+    setupTransaction();
+    mockTxFindMany.mockResolvedValue([{ credentialsVaultId: "old-secret" }]);
+    await saveTransactionalProvider(makeForm({ provider: "resend", apiKey: "re_key" }));
+    expect(mockDeleteVaultSecret).toHaveBeenCalledWith("old-secret", expect.anything());
   });
 });
 
 describe("saveCampaignsIntegration", () => {
-  it("deletes campaigns row when disabled", async () => {
-    setupDelete();
+  it("deletes the campaigns row and its Vault secret when disabled", async () => {
+    setupTransaction();
+    mockTxFindMany.mockResolvedValue([{ credentialsVaultId: "old-secret" }]);
     const result = await saveCampaignsIntegration(makeForm({ enabled: "false" }));
     expect(result.success).toBe(true);
-    expect(mockDelete).toHaveBeenCalled();
+    expect(mockDeleteVaultSecret).toHaveBeenCalledWith("old-secret", expect.anything());
   });
 
-  it("inserts campaigns row when enabled with new api key", async () => {
+  it("inserts a campaigns row via Vault when enabled with a new api key", async () => {
     setupTransaction();
     const result = await saveCampaignsIntegration(makeForm({ enabled: "true", apiKey: "brevo_key" }));
     expect(result.success).toBe(true);
-    expect(mockEncryptCredentials).toHaveBeenCalledWith({ apiKey: "brevo_key" });
+    expect(mockUpsertVaultSecret).toHaveBeenCalledWith({ apiKey: "brevo_key" }, expect.anything());
   });
 
   it("errors when enabled with no key and no existing row", async () => {
@@ -181,7 +180,6 @@ describe("saveCampaignsIntegration", () => {
 
     const result = await saveCampaignsIntegration(makeForm({ enabled: "true", apiKey: "" }));
     expect(result.success).toBe(true);
-    expect(mockUpdate).toHaveBeenCalled();
     expect(mockSet).toHaveBeenCalledWith({ isActive: true });
     expect(mockTransaction).not.toHaveBeenCalled();
   });

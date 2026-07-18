@@ -1,3 +1,4 @@
+import { deleteVaultSecret, saveIntegrationCredentialsToVault } from "@playa-os/db";
 import {
   adminTeamMembers,
   adminTeams,
@@ -894,37 +895,13 @@ const integrationsRouter = router({
         apiKey: z.string().min(1).startsWith("re_"),
       }),
     )
-    .mutation(async ({ input, ctx }) => {
-      // TODO: Encrypt credentials when crypto module is available in the API service.
-      // For now, store the raw key. In production, use encryptCredentials().
-      const credentials = { apiKey: input.apiKey };
-
-      const [existing] = await ctx.dbAdmin
-        .select({ id: orgIntegrations.id })
-        .from(orgIntegrations)
-        .where(and(isNull(orgIntegrations.orgId), eq(orgIntegrations.provider, "resend")))
-        .limit(1);
-
-      if (existing) {
-        await ctx.dbAdmin
-          .update(orgIntegrations)
-          .set({
-            credentials,
-            isActive: true,
-            verifiedAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          })
-          .where(eq(orgIntegrations.id, existing.id));
-      } else {
-        await ctx.dbAdmin.insert(orgIntegrations).values({
-          orgId: null,
-          scope: "platform",
-          provider: "resend",
-          credentials,
-          isActive: true,
-          verifiedAt: new Date().toISOString(),
-        });
-      }
+    .mutation(async ({ input }) => {
+      await saveIntegrationCredentialsToVault({
+        orgId: null,
+        scope: "platform",
+        provider: "resend",
+        credentials: { apiKey: input.apiKey },
+      });
 
       return { success: true };
     }),
@@ -939,50 +916,37 @@ const integrationsRouter = router({
         pass: z.string().min(1),
       }),
     )
-    .mutation(async ({ input, ctx }) => {
-      // TODO: Encrypt credentials when crypto module is available in the API service.
-      const credentials = {
-        host: input.host,
-        port: input.port,
-        secure: input.secure,
-        user: input.user,
-        pass: input.pass,
-      };
-
-      const [existing] = await ctx.dbAdmin
-        .select({ id: orgIntegrations.id })
-        .from(orgIntegrations)
-        .where(and(isNull(orgIntegrations.orgId), eq(orgIntegrations.provider, "smtp")))
-        .limit(1);
-
-      if (existing) {
-        await ctx.dbAdmin
-          .update(orgIntegrations)
-          .set({
-            credentials,
-            isActive: true,
-            verifiedAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          })
-          .where(eq(orgIntegrations.id, existing.id));
-      } else {
-        await ctx.dbAdmin.insert(orgIntegrations).values({
-          orgId: null,
-          scope: "platform",
-          provider: "smtp",
-          credentials,
-          isActive: true,
-          verifiedAt: new Date().toISOString(),
-        });
-      }
+    .mutation(async ({ input }) => {
+      await saveIntegrationCredentialsToVault({
+        orgId: null,
+        scope: "platform",
+        provider: "smtp",
+        credentials: {
+          host: input.host,
+          port: input.port,
+          secure: input.secure,
+          user: input.user,
+          pass: input.pass,
+        },
+      });
 
       return { success: true };
     }),
 
   disconnect: protectedProcedure.input(z.object({ provider: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.dbAdmin
-      .delete(orgIntegrations)
-      .where(and(isNull(orgIntegrations.orgId), eq(orgIntegrations.provider, input.provider)));
+    await ctx.dbAdmin.transaction(async (tx) => {
+      const stale = await tx.query.orgIntegrations.findMany({
+        where: and(isNull(orgIntegrations.orgId), eq(orgIntegrations.provider, input.provider)),
+        columns: { credentialsVaultId: true },
+      });
+      await tx
+        .delete(orgIntegrations)
+        .where(and(isNull(orgIntegrations.orgId), eq(orgIntegrations.provider, input.provider)));
+      // Delete the Vault secret so it isn't orphaned (ADR-053).
+      for (const row of stale) {
+        if (row.credentialsVaultId) await deleteVaultSecret(row.credentialsVaultId, { db: tx });
+      }
+    });
 
     return { success: true };
   }),
