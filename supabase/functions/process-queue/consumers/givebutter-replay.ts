@@ -65,30 +65,25 @@ export async function processGivebutterReplayMessage(message: Record<string, unk
     throw new Error(`Webhook log ${webhookLogId} belongs to org ${logRows[0].org_id}, not ${orgId}`);
   }
 
-  // 2. Resolve the org's webhook secret + slug. The active integration row's
-  // webhook_secret is the per-org secret the portal route verifies against;
-  // embed the org slug in the same query.
-  const intParams = new URLSearchParams({
-    org_id: `eq.${orgId}`,
-    is_active: "eq.true",
-    select: "webhook_secret,organizations(slug)",
+  // 2. Resolve the org's webhook secret via the locked-down SECURITY DEFINER RPC
+  // (ADR-053). It reads the secret from Vault when the integration has been
+  // migrated, else the legacy plaintext column — the vault schema is never
+  // exposed to PostgREST. The RPC already filters to the active integration.
+  const secretRes = await fetch(`${supabaseUrl}/rest/v1/rpc/get_givebutter_webhook_secret`, {
+    method: "POST",
+    headers: { ...dbHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_org_id: orgId }),
   });
-  const intRes = await fetch(`${supabaseUrl}/rest/v1/givebutter_integrations?${intParams}`, { headers: dbHeaders });
-  if (!intRes.ok) {
-    const body = await intRes.text().catch(() => "");
-    throw new Error(`Failed to fetch integration for org ${orgId}: ${intRes.status} ${body}`);
+  if (!secretRes.ok) {
+    const body = await secretRes.text().catch(() => "");
+    throw new Error(`Failed to resolve webhook secret for org ${orgId}: ${secretRes.status} ${body}`);
   }
-  const intRows = (await intRes.json()) as Array<{
-    webhook_secret: string | null;
-    organizations: { slug: string } | null;
-  }>;
-
-  const secret: string | undefined = intRows?.[0]?.webhook_secret ?? undefined;
-  let slug: string | undefined = intRows?.[0]?.organizations?.slug ?? undefined;
+  const secret: string | undefined = ((await secretRes.json()) as string | null) ?? undefined;
 
   // The per-org provisioned secret is authoritative (PLA-766) — there is no env
-  // fallback. Resolve the slug separately only if the integration join omitted it.
-  if (secret && !slug) {
+  // fallback. Resolve the org slug for the x-org-host header.
+  let slug: string | undefined;
+  if (secret) {
     const orgParams = new URLSearchParams({ id: `eq.${orgId}`, select: "slug" });
     const orgRes = await fetch(`${supabaseUrl}/rest/v1/organizations?${orgParams}`, { headers: dbHeaders });
     if (orgRes.ok) {

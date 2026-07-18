@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { getSupabaseUserIdByEmail } from "@playa-os/db/queries";
 import { givebutterIntegrations, organizations } from "@playa-os/db/schema";
+import { resolveGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentials";
 import {
   type GivebutterPaymentPayload,
   INVALID_PAYLOAD_ERROR,
@@ -124,14 +125,15 @@ export async function POST(request: NextRequest) {
   const integration = org
     ? await dbAdmin.query.givebutterIntegrations.findFirst({
         where: and(eq(givebutterIntegrations.orgId, org.id), eq(givebutterIntegrations.isActive, true)),
+        columns: { credentialsVaultId: true, apiKey: true, webhookSecret: true },
       })
     : null;
 
   // The per-org provisioned signing secret is authoritative (PLA-766) — there is
   // no global env fallback. An org with no active, provisioned integration cannot
-  // be verified and is rejected.
+  // be verified and is rejected. Secret resolves from Vault (ADR-053).
   const orgId = org?.id;
-  const secret = integration?.webhookSecret;
+  const secret = integration ? (await resolveGivebutterSecrets(integration)).webhookSecret : undefined;
 
   if (!orgId || !secret) {
     logWarning("Givebutter webhook rejected: no active integration with a webhook secret", {

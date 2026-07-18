@@ -671,6 +671,7 @@ export const givebutterIntegrations = pgTable(
     widgetAccountId: text("widget_account_id"),
     webhookSecret: text("webhook_secret").notNull(),
     webhookId: text("webhook_id"),
+    credentialsVaultId: uuid("credentials_vault_id"),
     isActive: boolean("is_active").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
