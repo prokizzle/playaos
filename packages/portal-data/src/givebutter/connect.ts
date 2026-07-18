@@ -3,6 +3,7 @@ import { givebutterIntegrations, organizations } from "@playa-os/db/schema";
 import { BASE_DOMAIN } from "@playa-os/shared";
 import { eq } from "drizzle-orm";
 
+import { resolveGivebutterSecrets, saveGivebutterCredentials } from "./credentials";
 import { provisionGivebutterWebhook } from "./webhooks";
 
 /** Per-org Givebutter webhook URL — the portal subdomain receiver. */
@@ -35,32 +36,27 @@ export async function connectGivebutterIntegration(params: {
   }
 
   const existing = await dbAdmin.query.givebutterIntegrations.findFirst({
-    columns: { webhookId: true, webhookSecret: true },
+    columns: { credentialsVaultId: true, apiKey: true, webhookId: true, webhookSecret: true },
     where: eq(givebutterIntegrations.orgId, orgId),
   });
+  const existingSecrets = existing ? await resolveGivebutterSecrets(existing) : null;
 
   const { webhookId, signingSecret } = await provisionGivebutterWebhook({
     apiKey,
     webhookUrl: givebutterWebhookUrl(org.slug),
     existingWebhookId: existing?.webhookId ?? null,
-    ...(existing?.webhookSecret ? { existingWebhookSecret: existing.webhookSecret } : {}),
+    ...(existingSecrets?.webhookSecret ? { existingWebhookSecret: existingSecrets.webhookSecret } : {}),
   });
 
-  // Provision (remote) then persist (local). If this upsert throws, the webhook
-  // exists on Givebutter's side but isn't stored yet; provisioning is idempotent
-  // (it re-reads by id/url), so the next connect attempt self-heals the row.
-  await dbAdmin
-    .insert(givebutterIntegrations)
-    .values({ orgId, apiKey, widgetAccountId, webhookSecret: signingSecret, webhookId, isActive: true })
-    .onConflictDoUpdate({
-      target: givebutterIntegrations.orgId,
-      set: {
-        apiKey,
-        widgetAccountId,
-        webhookSecret: signingSecret,
-        webhookId,
-        isActive: true,
-        updatedAt: new Date().toISOString(),
-      },
-    });
+  // Provision (remote) then persist (local) — secrets go to Vault (ADR-053). If
+  // this write throws, the webhook exists on Givebutter's side but isn't stored
+  // yet; provisioning is idempotent (it re-reads by id/url), so the next connect
+  // attempt self-heals the row.
+  await saveGivebutterCredentials({
+    orgId,
+    apiKey,
+    webhookSecret: signingSecret,
+    widgetAccountId,
+    webhookId,
+  });
 }

@@ -28,7 +28,7 @@ afterEach(() => {
 /** Build a fetch stub that routes by URL and records the replay POST. */
 function stubFetch(opts: {
   logRows?: unknown[];
-  integrationRows?: unknown[];
+  secret?: string | null;
   orgRows?: unknown[];
   replayOk?: boolean;
 }) {
@@ -40,11 +40,11 @@ function stubFetch(opts: {
         status: 200,
       });
     }
-    if (url.includes("/rest/v1/givebutter_integrations")) {
-      return new Response(
-        JSON.stringify(opts.integrationRows ?? [{ webhook_secret: SECRET, organizations: { slug: SLUG } }]),
-        { status: 200 },
-      );
+    // The consumer resolves the webhook secret via the locked-down SECURITY DEFINER
+    // RPC (ADR-053), which returns a bare scalar (string or null).
+    if (url.includes("/rest/v1/rpc/get_givebutter_webhook_secret")) {
+      const value = opts.secret === undefined ? SECRET : opts.secret;
+      return new Response(JSON.stringify(value), { status: 200 });
     }
     if (url.includes("/rest/v1/organizations")) {
       return new Response(JSON.stringify(opts.orgRows ?? [{ slug: SLUG }]), { status: 200 });
@@ -98,8 +98,8 @@ describe("processGivebutterReplayMessage", () => {
     expect(replayCall(calls)).toBeUndefined();
   });
 
-  it("throws when no secret can be resolved (no integration row, no env secret)", async () => {
-    const { calls } = stubFetch({ integrationRows: [], orgRows: [{ slug: SLUG }] });
+  it("throws when no secret can be resolved (RPC returns null)", async () => {
+    const { calls } = stubFetch({ secret: null, orgRows: [{ slug: SLUG }] });
     await expect(processGivebutterReplayMessage({ webhookLogId: LOG, orgId: ORG })).rejects.toThrow(/no webhook secret/);
     expect(replayCall(calls)).toBeUndefined();
   });
