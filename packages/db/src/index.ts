@@ -18,3 +18,4 @@ export {
   type DefaultListItem,
 } from "./seed/default-packing-list";
 export { seedDefaultChecklist, seedDefaultPackingList } from "./seed/seed-org-lists";
+export * from "./vault";
