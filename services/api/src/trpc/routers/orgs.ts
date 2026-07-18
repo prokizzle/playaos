@@ -1,3 +1,4 @@
+import { deleteVaultSecret, saveIntegrationCredentialsToVault } from "@playa-os/db";
 import { organizations, orgIntegrations, profiles } from "@playa-os/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
@@ -149,37 +150,12 @@ export const orgsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      // TODO: Encrypt credentials via KMS (replaces encryptCredentials)
-      // For now, store as plaintext JSON — MUST be replaced before production
-      const credentials = { apiKey: input.apiKey };
-
-      // Upsert: the unique index uses COALESCE so onConflictDoUpdate won't work directly
-      const [existing] = await ctx.dbAdmin
-        .select({ id: orgIntegrations.id })
-        .from(orgIntegrations)
-        .where(and(eq(orgIntegrations.orgId, ctx.orgId), eq(orgIntegrations.provider, "resend")))
-        .limit(1);
-
-      if (existing) {
-        await ctx.dbAdmin
-          .update(orgIntegrations)
-          .set({
-            credentials,
-            isActive: true,
-            verifiedAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          })
-          .where(eq(orgIntegrations.id, existing.id));
-      } else {
-        await ctx.dbAdmin.insert(orgIntegrations).values({
-          orgId: ctx.orgId,
-          scope: "org",
-          provider: "resend",
-          credentials,
-          isActive: true,
-          verifiedAt: new Date().toISOString(),
-        });
-      }
+      await saveIntegrationCredentialsToVault({
+        orgId: ctx.orgId,
+        scope: "org",
+        provider: "resend",
+        credentials: { apiKey: input.apiKey },
+      });
 
       return { success: true };
     }),
@@ -196,43 +172,18 @@ export const orgsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      // TODO: Encrypt credentials via KMS (replaces encryptCredentials)
-      // For now, store as plaintext JSON — MUST be replaced before production
-      const credentials = {
-        host: input.host,
-        port: input.port,
-        secure: input.secure,
-        user: input.user,
-        pass: input.pass,
-      };
-
-      // Upsert: the unique index uses COALESCE so onConflictDoUpdate won't work directly
-      const [existing] = await ctx.dbAdmin
-        .select({ id: orgIntegrations.id })
-        .from(orgIntegrations)
-        .where(and(eq(orgIntegrations.orgId, ctx.orgId), eq(orgIntegrations.provider, "smtp")))
-        .limit(1);
-
-      if (existing) {
-        await ctx.dbAdmin
-          .update(orgIntegrations)
-          .set({
-            credentials,
-            isActive: true,
-            verifiedAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          })
-          .where(eq(orgIntegrations.id, existing.id));
-      } else {
-        await ctx.dbAdmin.insert(orgIntegrations).values({
-          orgId: ctx.orgId,
-          scope: "org",
-          provider: "smtp",
-          credentials,
-          isActive: true,
-          verifiedAt: new Date().toISOString(),
-        });
-      }
+      await saveIntegrationCredentialsToVault({
+        orgId: ctx.orgId,
+        scope: "org",
+        provider: "smtp",
+        credentials: {
+          host: input.host,
+          port: input.port,
+          secure: input.secure,
+          user: input.user,
+          pass: input.pass,
+        },
+      });
 
       return { success: true };
     }),
@@ -343,9 +294,19 @@ export const orgsRouter = router({
   disconnectIntegration: protectedProcedure
     .input(z.object({ provider: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.dbAdmin
-        .delete(orgIntegrations)
-        .where(and(eq(orgIntegrations.orgId, ctx.orgId), eq(orgIntegrations.provider, input.provider)));
+      await ctx.dbAdmin.transaction(async (tx) => {
+        const stale = await tx.query.orgIntegrations.findMany({
+          where: and(eq(orgIntegrations.orgId, ctx.orgId), eq(orgIntegrations.provider, input.provider)),
+          columns: { credentialsVaultId: true },
+        });
+        await tx
+          .delete(orgIntegrations)
+          .where(and(eq(orgIntegrations.orgId, ctx.orgId), eq(orgIntegrations.provider, input.provider)));
+        // Delete the Vault secret so it isn't orphaned (ADR-053).
+        for (const row of stale) {
+          if (row.credentialsVaultId) await deleteVaultSecret(row.credentialsVaultId, { db: tx });
+        }
+      });
 
       return { success: true };
     }),

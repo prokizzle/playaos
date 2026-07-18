@@ -4,6 +4,11 @@ const { mockFindFirst } = vi.hoisted(() => ({
   mockFindFirst: vi.fn(),
 }));
 const mockOrgFindFirst = vi.hoisted(() => vi.fn().mockResolvedValue(null));
+const mockGetVaultSecret = vi.hoisted(() => vi.fn().mockResolvedValue(null));
+
+vi.mock("@playa-os/db", () => ({
+  getVaultSecret: (...args: unknown[]) => mockGetVaultSecret(...args),
+}));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -96,6 +101,27 @@ describe("getEmailProvider", () => {
 
     const provider = await getEmailProvider("org-1");
     expect(provider.name).toBe("resend");
+  });
+
+  it("reads credentials from Vault when credentialsVaultId is set", async () => {
+    mockGetVaultSecret.mockResolvedValueOnce({ apiKey: "re_from_vault" });
+    mockFindFirst.mockResolvedValue({
+      provider: "resend",
+      credentialsVaultId: "vault-secret-1",
+      credentials: {},
+      isActive: true,
+    });
+
+    const provider = await getEmailProvider("org-1");
+    expect(provider.name).toBe("resend");
+    expect(mockGetVaultSecret).toHaveBeenCalledWith("vault-secret-1");
+  });
+
+  it("falls back to SES when the integration has no resolvable credentials", async () => {
+    mockFindFirst.mockResolvedValue({ provider: "resend", credentialsVaultId: null, credentials: {}, isActive: true });
+
+    const provider = await getEmailProvider("org-1");
+    expect(provider.name).toBe("ses");
   });
 
   it("falls back to platform-managed SES for orgs with no integration", async () => {

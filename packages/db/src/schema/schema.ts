@@ -5196,6 +5196,10 @@ export const orgIntegrations = pgTable(
     provider: text().notNull(),
     category: text().default("transactional").notNull(),
     credentials: jsonb().default({}).notNull(),
+    // ADR-053: credentials are stored in Supabase Vault; this holds the secret UUID.
+    // The `credentials` jsonb column is legacy (plaintext/env-key blob) and is
+    // dropped after the backfill removes the transitional read fallback.
+    credentialsVaultId: uuid("credentials_vault_id"),
     metadata: jsonb().default({}).notNull(),
     isActive: boolean("is_active").default(false).notNull(),
     verifiedAt: timestamp("verified_at", { withTimezone: true, mode: "string" }),

@@ -1,3 +1,4 @@
+import { getVaultSecret } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { organizations, orgIntegrations } from "@playa-os/db/schema";
 import { decryptCredentials } from "@playa-os/portal-infra/crypto/integration";
@@ -25,7 +26,10 @@ export async function getEmailProvider(orgId: string | null): Promise<EmailProvi
   });
 
   if (integration) {
-    return instantiateProvider(integration.provider, integration.credentials);
+    const creds = await resolveCredentials(integration);
+    // Missing/empty credentials (e.g. a deleted Vault secret) fall through to the
+    // SES fallback rather than constructing a provider with undefined values.
+    if (Object.keys(creds).length > 0) return instantiateProvider(integration.provider, creds);
   }
 
   const org = await dbAdmin.query.organizations.findFirst({
@@ -43,16 +47,38 @@ async function resolvePlatformProvider(): Promise<EmailProvider> {
   });
 
   if (integration) {
-    return instantiateProvider(integration.provider, integration.credentials);
+    const creds = await resolveCredentials(integration);
+    // Missing/empty credentials (e.g. a deleted Vault secret) fall through to the
+    // SES fallback rather than constructing a provider with undefined values.
+    if (Object.keys(creds).length > 0) return instantiateProvider(integration.provider, creds);
   }
 
   // Bootstrap fallback: use platform-managed SES
   return getFallbackSes();
 }
 
-function instantiateProvider(provider: string, encryptedCredentials: unknown): EmailProvider {
-  const creds = decryptCredentials(encryptedCredentials as string);
+/**
+ * Resolve an integration's credentials (ADR-053). Preferred path reads the
+ * decrypted secret from Supabase Vault by `credentialsVaultId`. Transitional
+ * fallback for rows not yet backfilled: a legacy env-key-encrypted string is
+ * decrypted; a raw plaintext object (older services/api tRPC writes) is used
+ * as-is. The fallback is removed in a follow-up once the backfill completes.
+ */
+async function resolveCredentials(integration: {
+  credentialsVaultId: string | null;
+  credentials: unknown;
+}): Promise<Record<string, unknown>> {
+  if (integration.credentialsVaultId) {
+    const secret = await getVaultSecret(integration.credentialsVaultId);
+    if (secret) return secret;
+  }
+  const raw = integration.credentials;
+  if (typeof raw === "string") return decryptCredentials(raw);
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  return {};
+}
 
+function instantiateProvider(provider: string, creds: Record<string, unknown>): EmailProvider {
   switch (provider) {
     case "resend":
       return new ResendProvider(creds.apiKey as string);
