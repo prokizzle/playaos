@@ -5,7 +5,6 @@ const PROACTIVE_REFRESH_HOURS = 48;
 
 interface ExpiringToken {
   user_id: string;
-  refresh_token: string;
   token_expires_at: string;
   first_name: string | null;
   email: string;
@@ -75,10 +74,12 @@ Deno.serve(async (req) => {
     const now = new Date();
     const windowEnd = new Date(now.getTime() + EXPIRY_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
-    // Find tokens expiring within the window (filter out null emails to match original)
+    // Find tokens expiring within the window (filter out null emails to match original).
+    // refresh_token is Vault-backed (ADR-053) and resolved per-row via the RPC below,
+    // so it is no longer selected here. token_expires_at stays a plaintext column.
     const { data: rows, error: queryError } = await supabase
       .from("admin_google_tokens")
-      .select("user_id, refresh_token, token_expires_at, profiles!inner(first_name, email)")
+      .select("user_id, token_expires_at, profiles!inner(first_name, email)")
       .lte("token_expires_at", windowEnd)
       .not("profiles.email", "is", null);
 
@@ -109,10 +110,22 @@ Deno.serve(async (req) => {
         const expiresAt = new Date(row.token_expires_at);
         const withinWindow = expiresAt <= proactiveThreshold;
 
-        if (!withinWindow || !row.refresh_token?.trim()) return;
+        if (!withinWindow) return;
+
+        // Resolve the refresh token via the locked-down SECURITY DEFINER RPC
+        // (Vault-backed, ADR-053) — the vault schema is not exposed to PostgREST.
+        const { data: refreshToken, error: secretError } = await supabase.rpc("get_admin_google_refresh_token", {
+          p_user_id: row.user_id,
+        });
+        if (secretError) {
+          console.error(`Failed to resolve refresh token for ${row.user_id}:`, secretError);
+          failed++;
+          return;
+        }
+        if (!refreshToken || !String(refreshToken).trim()) return;
 
         try {
-          const tokens = await refreshAccessToken(row.refresh_token);
+          const tokens = await refreshAccessToken(String(refreshToken));
 
           if (!tokens.access_token || typeof tokens.expires_in !== "number") {
             console.error(`Invalid token response shape for ${row.user_id}: has_access_token=${!!tokens.access_token}, expires_in_type=${typeof tokens.expires_in}`);
@@ -124,18 +137,14 @@ Deno.serve(async (req) => {
           const bufferMinutes = Math.floor(tokens.expires_in / 60) - 5;
           const newExpiresAt = new Date(now.getTime() + bufferMinutes * 60 * 1000).toISOString();
 
-          const updateData: Record<string, string> = {
-            access_token: tokens.access_token,
-            token_expires_at: newExpiresAt,
-          };
-          if (tokens.refresh_token) {
-            updateData.refresh_token = tokens.refresh_token;
-          }
-
-          const { error: updateError } = await supabase
-            .from("admin_google_tokens")
-            .update(updateData)
-            .eq("user_id", row.user_id);
+          // Rotate via the RPC's read-modify-write, which preserves the stored
+          // refresh_token when Google omits one ("").
+          const { error: updateError } = await supabase.rpc("set_admin_google_tokens", {
+            p_user_id: row.user_id,
+            p_access_token: tokens.access_token,
+            p_refresh_token: tokens.refresh_token ?? "",
+            p_token_expires_at: newExpiresAt,
+          });
 
           if (updateError) {
             console.error(`Failed to update token for ${row.user_id}:`, updateError);
