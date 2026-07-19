@@ -1674,6 +1674,9 @@ export const campYears = pgTable(
   (table) => [
     index("idx_camp_years_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     index("idx_camp_years_rolled_from").using("btree", table.rolledFromYear.asc().nullsLast().op("int4_ops")),
+    uniqueIndex("camp_years_one_active_per_org")
+      .using("btree", table.orgId.asc().nullsLast().op("uuid_ops"))
+      .where(sql`status = 'active'`),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
