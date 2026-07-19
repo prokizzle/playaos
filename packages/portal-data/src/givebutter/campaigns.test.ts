@@ -80,22 +80,22 @@ describe("createDiscountCodeForOrg", () => {
     });
   });
 
-  it.each([
-    "not-a-number",
-    "",
-  ])("rejects an invalid campaign id (%j) without calling Givebutter", async (campaignId) => {
-    const result = await createDiscountCodeForOrg({
-      db: mockDb("k"),
-      orgId: "org-1",
-      campaignId,
-      code: "X",
-      value: 10,
-      type: "percent",
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.code).toBe("not_found");
-    expect(clientMock.campaigns.discountCodes.create).not.toHaveBeenCalled();
-  });
+  it.each(["not-a-number", ""])(
+    "rejects an invalid campaign id (%j) without calling Givebutter",
+    async (campaignId) => {
+      const result = await createDiscountCodeForOrg({
+        db: mockDb("k"),
+        orgId: "org-1",
+        campaignId,
+        code: "X",
+        value: 10,
+        type: "percent",
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.code).toBe("not_found");
+      expect(clientMock.campaigns.discountCodes.create).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("listDiscountCodesForOrg", () => {

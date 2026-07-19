@@ -44,14 +44,13 @@ describe("resolveCorsOrigin", () => {
     expect(getAllowedEmbedOrigins).not.toHaveBeenCalled();
   });
 
-  it.each([
-    "https://example.com",
-    "https://playaos.app.evil.test",
-    "https://localhost.evil.com",
-  ])("blocks third-party origin %s on a non-embed route", async (origin) => {
-    expect(await resolveCorsOrigin(origin, ctx(INTERNAL_PATH))).toBeNull();
-    expect(getAllowedEmbedOrigins).not.toHaveBeenCalled();
-  });
+  it.each(["https://example.com", "https://playaos.app.evil.test", "https://localhost.evil.com"])(
+    "blocks third-party origin %s on a non-embed route",
+    async (origin) => {
+      expect(await resolveCorsOrigin(origin, ctx(INTERNAL_PATH))).toBeNull();
+      expect(getAllowedEmbedOrigins).not.toHaveBeenCalled();
+    },
+  );
 
   describe("embed route — per-camp-key gate", () => {
     it("reflects a third-party origin listed in the key's allowlist", async () => {

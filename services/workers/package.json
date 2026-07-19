@@ -17,11 +17,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1086.0",
-    "@aws-sdk/client-ses": "^3.1086.0",
-    "@aws-sdk/client-sesv2": "^3.1086.0",
-    "@aws-sdk/client-sns": "^3.1086.0",
-    "@aws-sdk/lib-dynamodb": "^3.1086.0",
+    "@aws-sdk/client-dynamodb": "^3.1090.0",
+    "@aws-sdk/client-ses": "^3.1090.0",
+    "@aws-sdk/client-sesv2": "^3.1090.0",
+    "@aws-sdk/client-sns": "^3.1090.0",
+    "@aws-sdk/lib-dynamodb": "^3.1090.0",
     "@playa-os/db": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "node-cron": "^4.6.0",

@@ -218,7 +218,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@aws-sdk/client-sesv2": "^3.1086.0",
+    "@aws-sdk/client-sesv2": "^3.1090.0",
     "@getbrevo/brevo": "^6.0.2",
     "@playa-os/auth": "workspace:*",
     "@playa-os/casl": "workspace:*",
@@ -228,7 +228,7 @@
     "@playa-os/queue": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@react-email/components": "^1.0.12",
-    "ai": "^7.0.26",
+    "ai": "^7.0.31",
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
     "drizzle-orm": "^0.45.2",
@@ -257,9 +257,8 @@
     "@types/nodemailer": "^8.0.1",
     "@types/react": "^19.2.17",
     "@types/sanitize-html": "^2.16.1",
-    "@types/uuid": "^11.0.0",
     "@vitejs/plugin-react": "^6.0.3",
-    "fast-check": "^4.8.0",
+    "fast-check": "^4.9.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.10"
   }
