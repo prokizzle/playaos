@@ -9,6 +9,18 @@ interface FileWithPreview extends File {
   errors: readonly FileError[];
 }
 
+/**
+ * Augment a dropped file with a preview URL + rejection errors. react-dropzone 19
+ * types `onDrop`/`FileRejection.file` as `FileWithPath`; taking a plain `File` here
+ * (which `FileWithPath` satisfies) keeps the cast to our `FileWithPreview` shape valid.
+ */
+const attachPreview = (file: File, errors: readonly FileError[]): FileWithPreview => {
+  const withPreview = file as FileWithPreview;
+  withPreview.preview = URL.createObjectURL(file);
+  withPreview.errors = errors;
+  return withPreview;
+};
+
 type UseR2UploadOptions = {
   bucketName: "photos" | "documents";
   path?: string;
@@ -41,17 +53,9 @@ const useR2Upload = (options: UseR2UploadOptions) => {
     (acceptedFiles: File[], fileRejections: FileRejection[]) => {
       const validFiles = acceptedFiles
         .filter((file) => !files.find((x) => x.name === file.name))
-        .map((file) => {
-          (file as FileWithPreview).preview = URL.createObjectURL(file);
-          (file as FileWithPreview).errors = [];
-          return file as FileWithPreview;
-        });
+        .map((file) => attachPreview(file, []));
 
-      const invalidFiles = fileRejections.map(({ file, errors: fileErrors }) => {
-        (file as FileWithPreview).preview = URL.createObjectURL(file);
-        (file as FileWithPreview).errors = fileErrors;
-        return file as FileWithPreview;
-      });
+      const invalidFiles = fileRejections.map(({ file, errors: fileErrors }) => attachPreview(file, fileErrors));
 
       const newFiles = [...files, ...validFiles, ...invalidFiles];
 
