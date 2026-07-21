@@ -22,7 +22,7 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
-    "@types/node": "^22.19.17",
+    "@types/node": "^22.20.1",
     "typescript": "^6.0.3",
     "vitest": "^4.1.10"
   },
