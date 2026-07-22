@@ -1,6 +1,7 @@
 import type { ErrorHandler } from "hono";
 
 import { ApiError, TooManyRequestsError } from "../lib/errors";
+import { logger } from "../lib/logger";
 import { captureException } from "../lib/sentry";
 import { getRequestId, readApiKeyContext } from "./error-handler-context";
 import {
@@ -27,10 +28,10 @@ export const errorHandler: ErrorHandler = (err, c) => {
   const apiKey = readApiKeyContext(c);
 
   if (isProductionRuntime(process.env)) {
-    // biome-ignore lint/suspicious/noConsole: intentional server-side logging
-    console.error(
-      "[API Error]",
-      buildProductionErrorLog({
+    logger.error({
+      level: "error",
+      event: "api_error",
+      ...buildProductionErrorLog({
         requestId,
         method: c.req.method,
         path: c.req.path,
@@ -38,14 +39,23 @@ export const errorHandler: ErrorHandler = (err, c) => {
         errorCode: getErrorCode(err),
         errorClass: err.name,
       }),
-    );
+    });
   } else {
-    // biome-ignore lint/suspicious/noConsole: intentional server-side logging
-    console.error(`[API Error] ${err.message}`, {
+    // Non-prod (dev + preview): keep full diagnostics — message + stack — on top
+    // of the same status/errorCode fields the prod line carries, so the log shape
+    // is consistent across environments.
+    logger.error({
+      level: "error",
+      event: "api_error",
+      requestId,
+      method: c.req.method,
+      path: c.req.path,
+      status: getStatusCode(err),
+      errorCode: getErrorCode(err),
+      errorClass: err.name,
+      message: err.message,
       name: err.name,
       stack: err.stack,
-      path: c.req.path,
-      method: c.req.method,
     });
   }
 
@@ -54,18 +64,15 @@ export const errorHandler: ErrorHandler = (err, c) => {
       c.header("Retry-After", String(err.retryAfterSeconds));
       // Per-key rate-limit hit: warn-level structured log so log-search can
       // answer "how often is each key throttled" without a DB writes-on-429.
-      // biome-ignore lint/suspicious/noConsole: structured rate-limit log
-      console.warn(
-        JSON.stringify(
-          buildRateLimitHitLog({
-            method: c.req.method,
-            path: c.req.path,
-            requestId,
-            orgId: apiKey?.orgId,
-            keyId: apiKey?.keyId,
-            retryAfterSeconds: err.retryAfterSeconds,
-          }),
-        ),
+      logger.warn(
+        buildRateLimitHitLog({
+          method: c.req.method,
+          path: c.req.path,
+          requestId,
+          orgId: apiKey?.orgId,
+          keyId: apiKey?.keyId,
+          retryAfterSeconds: err.retryAfterSeconds,
+        }),
       );
     }
     return c.json(
