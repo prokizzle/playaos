@@ -20,6 +20,7 @@ import { z } from "zod";
 
 import { ApiError, ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors";
 import { logger } from "../../lib/logger";
+import { throwCoreFailure } from "../lib/core-errors";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
 
 /**
@@ -199,23 +200,6 @@ const profileFormDataSchema = z.object({
 });
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
-
-/** Map a shared member core's error codes to tRPC error codes (PLA-702). */
-function throwOnMemberFailure(result: { ok: false; code: string; error: string }): never {
-  throw new TRPCError({
-    code:
-      result.code === "not_found"
-        ? "NOT_FOUND"
-        : result.code === "conflict"
-          ? "CONFLICT"
-          : result.code === "plan_limit"
-            ? "PRECONDITION_FAILED"
-            : result.code === "internal"
-              ? "INTERNAL_SERVER_ERROR"
-              : "BAD_REQUEST",
-    message: result.error,
-  });
-}
 
 export const profilesRouter = router({
   // ── Admin member management (src/app/(app)/(portal)/admin/members/actions.ts) ──
@@ -422,7 +406,7 @@ export const profilesRouter = router({
         lastName: input.data.last_name,
         phone: input.data.phone,
       });
-      if (!result.ok) throwOnMemberFailure(result);
+      if (!result.ok) throwCoreFailure(result);
     }),
 
   /** Port from admin/members/actions.ts — updateAdminRoles */
