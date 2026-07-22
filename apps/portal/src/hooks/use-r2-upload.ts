@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { type FileError, type FileRejection, useDropzone } from "react-dropzone";
 
@@ -141,6 +141,30 @@ const useR2Upload = (options: UseR2UploadOptions) => {
     setFiles([]);
     setErrors([]);
     setSuccesses([]);
+  }, []);
+
+  // Object URLs created by attachPreview are only released explicitly. Revoke any
+  // preview no longer referenced by files (removal, replacement, reset) and the
+  // rest on unmount.
+  const previewUrlsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const current = new Set(files.map((file) => file.preview).filter((preview): preview is string => !!preview));
+    for (const url of previewUrlsRef.current) {
+      if (!current.has(url)) {
+        URL.revokeObjectURL(url);
+      }
+    }
+    previewUrlsRef.current = current;
+  }, [files]);
+
+  useEffect(() => {
+    return () => {
+      for (const url of previewUrlsRef.current) {
+        URL.revokeObjectURL(url);
+      }
+      previewUrlsRef.current = new Set();
+    };
   }, []);
 
   useEffect(() => {
