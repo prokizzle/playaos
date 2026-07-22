@@ -5,6 +5,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzl
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
+import { throwCoreFailure } from "../lib/core-errors";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
 
 // Zod schema matching ApplicationFormData from src/app/(app)/(public)/apply/schemas.ts
@@ -41,21 +42,6 @@ const applicationFiltersSchema = z.object({
 
 // Camp capacity from env (0 = no limit)
 const CAMP_CAPACITY = parseInt(process.env.CAMP_CAPACITY || "0", 10);
-
-/** Map the shared transition core's error codes to tRPC error codes (PLA-702). */
-function throwOnTransitionFailure(result: { ok: false; code: string; error: string }): never {
-  throw new TRPCError({
-    code:
-      result.code === "not_found"
-        ? "NOT_FOUND"
-        : result.code === "capacity"
-          ? "CONFLICT"
-          : result.code === "internal"
-            ? "INTERNAL_SERVER_ERROR"
-            : "BAD_REQUEST",
-    message: result.error,
-  });
-}
 
 export const applicationsRouter = router({
   // ─── Admin procedures (from src/app/(app)/(portal)/admin/applications/actions.ts) ───
@@ -175,7 +161,7 @@ export const applicationsRouter = router({
         to: "invite_sent",
         actorProfileId: actorUserId,
       });
-      if (!result.ok) throwOnTransitionFailure(result);
+      if (!result.ok) throwCoreFailure(result);
       return { success: true };
     }),
 
@@ -189,19 +175,7 @@ export const applicationsRouter = router({
       to: "approved",
       actorProfileId: actorUserId,
     });
-    if (!result.ok) {
-      throw new TRPCError({
-        code:
-          result.code === "not_found"
-            ? "NOT_FOUND"
-            : result.code === "capacity"
-              ? "CONFLICT"
-              : result.code === "internal"
-                ? "INTERNAL_SERVER_ERROR"
-                : "BAD_REQUEST",
-        message: result.error,
-      });
-    }
+    if (!result.ok) throwCoreFailure(result);
     return { success: true };
   }),
 
@@ -218,7 +192,7 @@ export const applicationsRouter = router({
         actorProfileId: actorUserId,
         rejectionReason: input.reason,
       });
-      if (!result.ok) throwOnTransitionFailure(result);
+      if (!result.ok) throwCoreFailure(result);
       return { success: true };
     }),
 
@@ -235,7 +209,7 @@ export const applicationsRouter = router({
         actorProfileId: actorUserId,
         rejectionReason: input.reason,
       });
-      if (!result.ok) throwOnTransitionFailure(result);
+      if (!result.ok) throwCoreFailure(result);
       return { success: true };
     }),
 
@@ -275,7 +249,7 @@ export const applicationsRouter = router({
         to: "interviewed",
         actorProfileId: actorUserId,
       });
-      if (!result.ok) throwOnTransitionFailure(result);
+      if (!result.ok) throwCoreFailure(result);
       return { success: true };
     }),
 
