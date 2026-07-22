@@ -19,6 +19,7 @@ import { and, count, desc, eq, ilike, inArray, ne, or, type SQL } from "drizzle-
 import { z } from "zod";
 
 import { ApiError, ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors";
+import { logger } from "../../lib/logger";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
 
 /**
@@ -36,36 +37,31 @@ import { adminProcedure, protectedProcedure, router } from "../trpc";
 // to a request by (orgId, path, near-timestamp) via log search.
 function mapPlanLimitError(orgId: string, err: unknown): never {
   if (err instanceof PlanLimitError) {
-    // biome-ignore lint/suspicious/noConsole: intentional structured logging — billing funnel signal
-    console.info(
-      JSON.stringify({
-        level: "info",
-        event: "plan_limit_rejected",
-        timestamp: new Date().toISOString(),
-        orgId,
-        limitName: err.limitName,
-        currentCount: err.currentCount,
-        maxAllowed: err.maxAllowed,
-        planName: err.planName,
-      }),
-    );
+    // Billing funnel signal — structured info line.
+    logger.info({
+      level: "info",
+      event: "plan_limit_rejected",
+      timestamp: new Date().toISOString(),
+      orgId,
+      limitName: err.limitName,
+      currentCount: err.currentCount,
+      maxAllowed: err.maxAllowed,
+      planName: err.planName,
+    });
     throw new TRPCError({ code: "FORBIDDEN", message: err.message, cause: err });
   }
   // Domain errors from the action (ConflictError, NotFoundError, etc.) are expected
   // and don't indicate a gate malfunction — only truly unexpected errors are loud.
   if (!(err instanceof ApiError) && !(err instanceof TRPCError)) {
-    // biome-ignore lint/suspicious/noConsole: intentional structured logging — gate-internal failure
-    console.error(
-      JSON.stringify({
-        level: "error",
-        event: "plan_limit_gate_error",
-        timestamp: new Date().toISOString(),
-        orgId,
-        errorName: err instanceof Error ? err.name : typeof err,
-        errorMessage: err instanceof Error ? err.message : String(err),
-        errorStack: err instanceof Error ? err.stack : undefined,
-      }),
-    );
+    logger.error({
+      level: "error",
+      event: "plan_limit_gate_error",
+      timestamp: new Date().toISOString(),
+      orgId,
+      errorName: err instanceof Error ? err.name : typeof err,
+      errorMessage: err instanceof Error ? err.message : String(err),
+      errorStack: err instanceof Error ? err.stack : undefined,
+    });
   }
   throw err;
 }

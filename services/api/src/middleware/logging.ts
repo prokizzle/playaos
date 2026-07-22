@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 
 import { ApiError } from "../lib/errors";
+import { logger } from "../lib/logger";
 import { buildRequestLogLine, buildSlowRequestLogLine } from "./log-lines";
 // Pull in the Hono ContextVariableMap augmentation so c.get("apiKey") /
 // c.set("apiKey", …) are typed everywhere this module (and its tests) loads.
@@ -63,13 +64,10 @@ export function requestLogger(): MiddlewareHandler {
         ...(apiKey?.keyId ? { keyId: apiKey.keyId } : {}),
       });
 
-      // biome-ignore lint/suspicious/noConsole: structured request log
-      console.log(JSON.stringify(line));
+      logger.info(line);
 
       if (duration_ms > SLOW_REQUEST_THRESHOLD_MS) {
-        const slow = buildSlowRequestLogLine(line);
-        // biome-ignore lint/suspicious/noConsole: structured slow-request log
-        console.warn(JSON.stringify(slow));
+        logger.warn(buildSlowRequestLogLine(line));
       }
     }
   };

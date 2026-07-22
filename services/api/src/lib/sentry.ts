@@ -11,6 +11,8 @@
  */
 import * as Sentry from "@sentry/node";
 
+import { logger } from "./logger";
+
 let initialized = false;
 
 // Resolve environment + release across deploy targets. Vercel injects
@@ -46,8 +48,13 @@ if (process.env.SENTRY_DSN) {
     initialized = true;
   } catch (err) {
     // Never let Sentry init crash the function. Surface to stderr only.
-    // biome-ignore lint/suspicious/noConsole: bootstrap diagnostics
-    console.error("[sentry] init failed", err);
+    logger.error({
+      level: "error",
+      event: "sentry_init_failed",
+      errorName: err instanceof Error ? err.name : typeof err,
+      error: err instanceof Error ? err.message : String(err),
+      errorStack: err instanceof Error ? err.stack : undefined,
+    });
   }
 }
 
