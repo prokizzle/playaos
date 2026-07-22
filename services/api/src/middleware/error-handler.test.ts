@@ -32,6 +32,17 @@ function stringifyLogCalls(spy: ReturnType<typeof vi.spyOn>) {
   return JSON.stringify(spy.mock.calls);
 }
 
+function parseJsonLogLine(spy: ReturnType<typeof vi.spyOn>) {
+  if (spy.mock.calls.length !== 1) {
+    throw new Error(`expected exactly one log line, got ${spy.mock.calls.length}`);
+  }
+  const arg = spy.mock.calls[0]?.[0];
+  if (typeof arg !== "string") {
+    throw new Error(`expected a JSON-string log line, got ${typeof arg}`);
+  }
+  return JSON.parse(arg) as Record<string, unknown>;
+}
+
 describe("errorHandler", () => {
   let consoleError: ReturnType<typeof vi.spyOn>;
   let consoleWarn: ReturnType<typeof vi.spyOn>;
@@ -62,7 +73,9 @@ describe("errorHandler", () => {
 
     expect(response.status).toBe(500);
     expect(consoleError).toHaveBeenCalledTimes(1);
-    expect(consoleError).toHaveBeenCalledWith("[API Error]", {
+    expect(parseJsonLogLine(consoleError)).toMatchObject({
+      level: "error",
+      event: "api_error",
       errorClass: "Error",
       errorCode: "UNKNOWN",
       method: "POST",
@@ -89,10 +102,13 @@ describe("errorHandler", () => {
 
     await errorHandler(error, createContext());
 
-    expect(consoleError).toHaveBeenCalledWith(`[API Error] ${error.message}`, {
+    expect(parseJsonLogLine(consoleError)).toMatchObject({
+      level: "error",
+      event: "api_error",
       method: "POST",
       name: "Error",
       path: "/api/v1/profiles",
+      message: error.message,
       stack: error.stack,
     });
   });
@@ -105,10 +121,13 @@ describe("errorHandler", () => {
     const response = await errorHandler(error, createContext());
 
     expect(response.status).toBe(500);
-    expect(consoleError).toHaveBeenCalledWith(`[API Error] ${error.message}`, {
+    expect(parseJsonLogLine(consoleError)).toMatchObject({
+      level: "error",
+      event: "api_error",
       method: "POST",
       name: "Error",
       path: "/api/v1/profiles",
+      message: error.message,
       stack: error.stack,
     });
   });
@@ -123,7 +142,9 @@ describe("errorHandler", () => {
     const response = await errorHandler(error, createContext({ variables: { requestId: "req_456" } }));
 
     expect(response.status).toBe(400);
-    expect(consoleError).toHaveBeenCalledWith("[API Error]", {
+    expect(parseJsonLogLine(consoleError)).toMatchObject({
+      level: "error",
+      event: "api_error",
       errorClass: "ApiError",
       errorCode: "VALIDATION",
       method: "POST",
