@@ -58,6 +58,5 @@ describe("applicationsRouter.getCurrentUserApplication", () => {
 
     expect(eq).toHaveBeenCalledWith(profiles.supabaseUserId, SUPABASE_USER_ID);
     expect(eq).toHaveBeenCalledWith(profiles.orgId, ORG_ID);
-    expect(eq).not.toHaveBeenCalledWith(profiles.clerkUserId, SUPABASE_USER_ID);
   });
 });

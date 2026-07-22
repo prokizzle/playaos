@@ -4741,7 +4741,6 @@ END`),
     burningManBefore: boolean("burning_man_before"),
     customFields: jsonb("custom_fields").default({}),
     orgId: uuid("org_id").notNull(),
-    clerkUserId: text("clerk_user_id"),
     supabaseUserId: uuid("supabase_user_id"),
     onboardingPasswordDone: boolean("onboarding_password_done").default(false).notNull(),
     isTestAccount: boolean("is_test_account").default(false).notNull(),
@@ -4762,11 +4761,6 @@ END`),
     index("idx_profiles_role").using("btree", table.role.asc().nullsLast().op("text_ops")),
     index("idx_profiles_shift_capabilities").using("gin", table.shiftCapabilities.asc().nullsLast().op("array_ops")),
     index("idx_profiles_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
-    uniqueIndex("profiles_clerk_user_id_org_id_key").using(
-      "btree",
-      table.clerkUserId.asc().nullsLast().op("text_ops"),
-      table.orgId.asc().nullsLast().op("text_ops"),
-    ),
     uniqueIndex("profiles_supabase_user_id_org_id_key")
       .using(
         "btree",
@@ -4991,7 +4985,6 @@ export const organizations = pgTable(
   "organizations",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    clerkOrgId: text("clerk_org_id"),
     name: text().notNull(),
     slug: text().notNull(),
     settings: jsonb().default({}),
@@ -5002,7 +4995,6 @@ export const organizations = pgTable(
     features: jsonb().default({}),
     plan: text().default("free"),
     planExpiresAt: timestamp("plan_expires_at", { withTimezone: true, mode: "string" }),
-    ownerClerkUserId: text("owner_clerk_user_id"),
     ownerSupabaseUserId: uuid("owner_supabase_user_id"),
     onboardingDismissed: boolean("onboarding_dismissed").default(false),
     logoUrl: text("logo_url"),
@@ -5030,7 +5022,6 @@ export const organizations = pgTable(
     communityId: uuid("community_id"),
   },
   (table) => [
-    uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast().op("text_ops")),
     uniqueIndex("organizations_custom_domain_key").using("btree", table.customDomain.asc().nullsLast().op("text_ops")),
     index("organizations_owner_supabase_user_id_idx")
       .using("btree", table.ownerSupabaseUserId.asc().nullsLast().op("uuid_ops"))
@@ -5104,7 +5095,6 @@ export const orgConfigs = pgTable(
     orgId: uuid("org_id").primaryKey().notNull(),
     planTier: text("plan_tier"),
     featureFlags: jsonb("feature_flags").default({}).notNull(),
-    clerkMetadataHash: text("clerk_metadata_hash"),
     syncedAt: timestamp("synced_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
   (table) => [
