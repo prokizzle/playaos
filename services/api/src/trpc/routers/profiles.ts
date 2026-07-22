@@ -13,6 +13,11 @@ import {
   statusCountsAgainstMemberCap,
   type Tx,
 } from "@playa-os/db";
+import {
+  PROFILE_STATUSES,
+  PROFILE_TRANSITIONS,
+  type ProfileStatus,
+} from "@playa-os/portal-data/contracts/profile-status";
 import { updateMemberForOrg } from "@playa-os/portal-data/members/admin";
 import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, ilike, inArray, ne, or, type SQL } from "drizzle-orm";
@@ -83,35 +88,12 @@ async function runWithOrgLockTRPC<T>(orgId: string, action: (tx: Tx) => Promise<
   return runWithOrgLock(orgId, action).catch((err) => mapPlanLimitError(orgId, err));
 }
 
-// ── Profile status state machine (ported from src/lib/contracts/profile-status.ts) ──
-
-const PROFILE_STATUSES = [
-  "registered",
-  "pending",
-  "invite_sent",
-  "interview_scheduled",
-  "interviewed",
-  "approved",
-  "waitlisted",
-  "active",
-  "rejected",
-  "inactive",
-] as const;
-
-type ProfileStatus = (typeof PROFILE_STATUSES)[number];
-
-const PROFILE_TRANSITIONS: Record<ProfileStatus, ProfileStatus[]> = {
-  registered: ["pending"],
-  pending: ["invite_sent", "approved", "waitlisted", "rejected"],
-  invite_sent: ["interview_scheduled", "interviewed", "approved", "waitlisted", "rejected"],
-  interview_scheduled: ["interviewed", "approved", "waitlisted", "rejected"],
-  interviewed: ["approved", "waitlisted", "rejected"],
-  waitlisted: ["approved", "rejected"],
-  approved: ["active"],
-  active: ["inactive"],
-  rejected: [],
-  inactive: ["active"],
-};
+// ── Profile status state machine ──
+// The authoritative status set + transitions live in the contracts package
+// (@playa-os/portal-data/contracts/profile-status) and are imported above; these
+// thin wrappers only re-express the contract's assertions as tRPC BAD_REQUEST
+// errors (the contract throws its own ContractError). Keeping the state machine
+// in one place stops the two copies from drifting (PLA-909).
 
 function assertValidProfileStatus(status: string): asserts status is ProfileStatus {
   if (!PROFILE_STATUSES.includes(status as ProfileStatus)) {
