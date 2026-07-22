@@ -78,17 +78,15 @@ describe.skipIf(!hasDb)("payment-status ledger functions (integration)", () => {
   }
 
   beforeAll(async () => {
-    // Clearly integration-test-only identifiers, keyed on clerk_org_id (like the
-    // rate-limits integration test) so this can never collide with or overwrite a
-    // real org in a developer DB.
+    // Clearly integration-test-only slug so this can never collide with or
+    // overwrite a real org in a developer DB.
     const orgRows = await dbAdmin.execute<{ id: string }>(sql`
-      INSERT INTO organizations (clerk_org_id, name, slug)
+      INSERT INTO organizations (name, slug)
       VALUES (
-        ${`integration_test_${SUFFIX}`},
         'Integration Test — PLA-789 Payment Status',
         ${`integration-test-${SUFFIX.replace(/_/g, "-")}`}
       )
-      ON CONFLICT (clerk_org_id) DO UPDATE SET name = EXCLUDED.name, slug = EXCLUDED.slug
+      ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
       RETURNING id
     `);
     orgId = orgRows[0].id;

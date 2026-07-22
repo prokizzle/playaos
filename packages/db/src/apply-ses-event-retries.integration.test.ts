@@ -19,7 +19,6 @@ import { dbAdmin } from "./client";
 
 const hasDb = !!process.env.DATABASE_URL;
 
-const TEST_EXTERNAL_AUTH_ORG_ID = "org_integration_test_ses_retries_pla936";
 const TEST_ORG_SLUG = "org-integration-test-ses-retries-pla936";
 
 describe.skipIf(!hasDb)("apply_ses_event → email_retries registry (integration)", () => {
@@ -85,9 +84,9 @@ describe.skipIf(!hasDb)("apply_ses_event → email_retries registry (integration
 
   beforeAll(async () => {
     const rows = await dbAdmin.execute<{ id: string }>(sql`
-      INSERT INTO organizations (clerk_org_id, name, slug)
-      VALUES (${TEST_EXTERNAL_AUTH_ORG_ID}, 'Integration Test — SES Retries (PLA-936)', ${TEST_ORG_SLUG})
-      ON CONFLICT (clerk_org_id) DO UPDATE SET name = EXCLUDED.name, slug = EXCLUDED.slug
+      INSERT INTO organizations (name, slug)
+      VALUES ('Integration Test — SES Retries (PLA-936)', ${TEST_ORG_SLUG})
+      ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
       RETURNING id
     `);
     testOrgId = rows[0].id;
