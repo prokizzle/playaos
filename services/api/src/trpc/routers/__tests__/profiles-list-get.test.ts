@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../shared/camp-year.js", () => ({
   upsertCampYear: vi.fn().mockResolvedValue(undefined),
+  getActiveCampYear: vi.fn().mockResolvedValue(2026),
 }));
 
 vi.mock("@playa-os/db", () => ({
