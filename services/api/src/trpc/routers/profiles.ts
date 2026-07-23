@@ -2,7 +2,6 @@ import {
   applications,
   checkPlanLimit,
   type LimitName,
-  memberCampYears,
   PlanLimitError,
   profileEditLogs,
   profiles,
@@ -20,13 +19,13 @@ import {
 } from "@playa-os/portal-data/contracts/profile-status";
 import { updateMemberForOrg } from "@playa-os/portal-data/members/admin";
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq, ilike, inArray, ne, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
-import { ApiError, ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors";
+import { ApiError, ConflictError, NotFoundError } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { throwCoreFailure } from "../lib/core-errors";
-import { adminProcedure, protectedProcedure, router } from "../trpc";
+import { adminProcedure, router } from "../trpc";
 
 /**
  * Profiles router — member/admin profile management.
@@ -114,72 +113,9 @@ function assertValidProfileTransition(from: ProfileStatus | null, to: ProfileSta
   }
 }
 
-import { upsertCampYear } from "./shared/camp-year";
-
-// ── Zod schemas ──
-
-const profileFormDataSchema = z.object({
-  first_name: z.string().min(1),
-  last_name: z.string().min(1),
-  phone: z.string().optional(),
-  referred_by_user_id: z.string().nullable().optional(),
-  emergency_contact_name: z.string().optional(),
-  emergency_contact_relationship: z.string().optional(),
-  emergency_contact_phone: z.string().optional(),
-  birthday: z.string().optional(),
-  arrival_date: z.string().optional(),
-  arrival_time: z.enum(["morning", "afternoon", "evening", ""]).optional(),
-  departure_date: z.string().optional(),
-  departure_time: z.enum(["morning", "afternoon", "evening", ""]).optional(),
-  is_build_week: z.boolean().optional(),
-  build_arrival_date: z.string().optional(),
-  is_strike: z.boolean().optional(),
-  transport_mode: z
-    .enum(["personal_vehicle", "rv", "burner_bus", "burner_air", "private_plane", "rideshare", "other", "unsure"])
-    .optional(),
-  burner_bus_arrival_date: z.string().optional(),
-  burner_bus_arrival_time: z.string().optional(),
-  burner_air_arrival_date: z.string().optional(),
-  burner_air_arrival_time: z.string().optional(),
-  burner_air_departure_date: z.string().optional(),
-  burner_air_departure_time: z.string().optional(),
-  private_plane_arrival_date: z.string().optional(),
-  private_plane_arrival_time: z.string().optional(),
-  private_plane_departure_date: z.string().optional(),
-  private_plane_departure_time: z.string().optional(),
-  departure_transport_mode: z
-    .enum(["personal_vehicle", "rv", "burner_bus", "burner_air", "private_plane", "rideshare", "other", "unsure"])
-    .optional(),
-  burner_bus_departure_date: z.string().optional(),
-  burner_bus_departure_time: z.string().optional(),
-  container_service: z.string().optional(),
-  container_item_count: z.number().optional(),
-  container_shipping_notes: z.string().optional(),
-  dietary_restrictions: z.array(z.string()).optional(),
-  other_allergies: z.string().optional(),
-  has_epipen: z.boolean().optional(),
-  wants_bike_rental: z.boolean().optional(),
-  bike_type_preference: z.enum(["ebike", "pedal"]).optional(),
-  tshirt_size: z.string().optional(),
-  cook_or_clean_preference: z.enum(["cook", "clean", "no_preference"]).optional(),
-  team_interests: z.array(z.string()).optional(),
-  admin_title: z.string().optional(),
-  playa_name: z.string().max(50).optional(),
-  bio: z.string().max(500).optional(),
-  home_city: z.string().optional(),
-  social_media: z
-    .object({
-      instagram: z.string().optional(),
-      twitter: z.string().optional(),
-      tiktok: z.string().optional(),
-      facebook: z.string().optional(),
-    })
-    .optional(),
-  show_socials_in_directory: z.boolean().optional(),
-  directory_name_display: z.enum(["name", "playa_name", "both"]).optional(),
-  attendance_response: z.enum(["attending", "not_attending", "undecided"]).optional(),
-  years_attended: z.array(z.number()).optional(),
-});
+import { profileSelfProcedures } from "./profiles-self";
+import { getActiveCampYear, upsertCampYear } from "./shared/camp-year";
+import { profileFormDataSchema } from "./shared/profile-schemas";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
 
@@ -493,8 +429,8 @@ export const profilesRouter = router({
         homeCity: data.home_city || null,
       };
 
-      // Year-scoped fields go to member_camp_years
-      const currentYear = new Date().getFullYear();
+      // Year-scoped fields go to member_camp_years, keyed off the active camp year.
+      const currentYear = await getActiveCampYear(ctx.dbAdmin, ctx.orgId);
       const campYearFields = {
         arrivalDate: data.arrival_date || null,
         departureDate: data.departure_date || null,
@@ -654,273 +590,6 @@ export const profilesRouter = router({
     await ctx.dbAdmin.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, ctx.orgId)));
   }),
 
-  // ── Member self-service (src/app/(app)/(portal)/member/profile/actions.ts) ──
-
-  /** Port from member/profile/actions.ts — updateProfile (self) */
-  updateSelf: protectedProcedure.input(profileFormDataSchema).mutation(async ({ input, ctx }) => {
-    const userId = ctx.profileId;
-    if (!userId) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
-    }
-
-    const currentYear = new Date().getFullYear();
-
-    // Write profile-only fields
-    await ctx.dbAdmin
-      .update(profiles)
-      .set({
-        firstName: input.first_name,
-        lastName: input.last_name,
-        phone: input.phone || null,
-        emergencyContactName: input.emergency_contact_name || null,
-        emergencyContactRelationship: input.emergency_contact_relationship || null,
-        emergencyContactPhone: input.emergency_contact_phone || null,
-        birthday: input.birthday || null,
-        dietaryRestrictions: input.dietary_restrictions || [],
-        otherAllergies: input.other_allergies || null,
-        hasEpipen: input.has_epipen || false,
-        tshirtSize: input.tshirt_size || null,
-        teamInterests: input.team_interests || [],
-        adminTitle: input.admin_title || null,
-        playaName: input.playa_name || null,
-        bio: input.bio || null,
-        homeCity: input.home_city || null,
-        referredByUserId: input.referred_by_user_id || null,
-        socialMedia: input.social_media || null,
-        showSocialsInDirectory: input.show_socials_in_directory || false,
-        directoryNameDisplay: input.directory_name_display || "name",
-      })
-      .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
-
-    // Write year-scoped fields
-    await upsertCampYear(ctx.dbAdmin, userId, currentYear, ctx.orgId, {
-      arrivalDate: input.arrival_date || null,
-      arrivalTime: input.arrival_time || null,
-      departureDate: input.departure_date || null,
-      departureTime: input.departure_time || null,
-      isBuildWeek: input.is_build_week || false,
-      buildArrivalDate: input.build_arrival_date || null,
-      isStrike: input.is_strike || false,
-      transportMode: input.transport_mode === "unsure" ? null : input.transport_mode || null,
-      burnerBusArrivalDate: input.burner_bus_arrival_date || null,
-      burnerBusArrivalTime: input.burner_bus_arrival_time || null,
-      burnerAirArrivalDate: input.burner_air_arrival_date || null,
-      burnerAirArrivalTime: input.burner_air_arrival_time || null,
-      burnerAirDepartureDate: input.burner_air_departure_date || null,
-      burnerAirDepartureTime: input.burner_air_departure_time || null,
-      privatePlaneArrivalDate: input.private_plane_arrival_date || null,
-      privatePlaneArrivalTime: input.private_plane_arrival_time || null,
-      privatePlaneDepartureDate: input.private_plane_departure_date || null,
-      privatePlaneDepartureTime: input.private_plane_departure_time || null,
-      departureTransportMode:
-        input.departure_transport_mode === "unsure" ? null : input.departure_transport_mode || null,
-      burnerBusDepartureDate: input.burner_bus_departure_date || null,
-      burnerBusDepartureTime: input.burner_bus_departure_time || null,
-      containerService: input.container_service || null,
-      containerItemCount: input.container_item_count || 0,
-      containerShippingNotes: input.container_shipping_notes || null,
-      wantsBikeRental: input.wants_bike_rental || false,
-      bikeTypePreference: input.bike_type_preference || null,
-      cookOrCleanPreference: input.cook_or_clean_preference || null,
-      attendanceResponse: input.attendance_response,
-    });
-  }),
-
-  /** Port from member/profile/actions.ts — getProfile (self) */
-  getSelf: protectedProcedure.query(async ({ ctx }) => {
-    const userId = ctx.profileId;
-    if (!userId) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
-    }
-
-    const currentYear = new Date().getFullYear();
-
-    const [[profile], [campYear], yearsAttendedRows] = await Promise.all([
-      ctx.dbAdmin
-        .select()
-        .from(profiles)
-        .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)))
-        .limit(1),
-      ctx.dbAdmin
-        .select()
-        .from(memberCampYears)
-        .where(
-          and(
-            eq(memberCampYears.userId, userId),
-            eq(memberCampYears.year, currentYear),
-            eq(memberCampYears.orgId, ctx.orgId),
-          ),
-        )
-        .limit(1),
-      ctx.dbAdmin
-        .select({ year: memberCampYears.year })
-        .from(memberCampYears)
-        .where(and(eq(memberCampYears.userId, userId), eq(memberCampYears.orgId, ctx.orgId)))
-        .orderBy(memberCampYears.year),
-    ]);
-
-    if (!profile) return null;
-
-    const attendanceResponse = (campYear as Record<string, unknown> | undefined)?.attendanceResponse ?? null;
-    const yearsAttended = yearsAttendedRows.map((r) => r.year);
-
-    return {
-      ...profile,
-      ...campYear,
-      attendance_response: attendanceResponse,
-      is_attending_this_year: attendanceResponse === "attending",
-      years_attended: yearsAttended,
-    };
-  }),
-
-  /** Port from member/profile/actions.ts — searchMembers */
-  search: protectedProcedure.input(z.object({ query: z.string().min(2) })).query(async ({ input, ctx }) => {
-    const userId = ctx.profileId;
-
-    const whereConditions = [eq(profiles.orgId, ctx.orgId), inArray(profiles.status, ["active", "pending"])];
-
-    if (userId) {
-      whereConditions.push(ne(profiles.id, userId));
-    }
-
-    const searchResults = await ctx.dbAdmin
-      .select({ id: profiles.id, name: profiles.name })
-      .from(profiles)
-      .where(and(...whereConditions))
-      .limit(50);
-
-    // Filter by name in-app since ilike on generated columns requires raw SQL
-    const filtered = searchResults.filter((p) => (p.name ?? "").toLowerCase().includes(input.query.toLowerCase()));
-
-    return filtered.slice(0, 5).map((p) => ({
-      id: p.id,
-      displayName: p.name || "Unknown",
-      fullName: p.name,
-    }));
-  }),
-
-  /** Port from member/profile/actions.ts — getReferrerById */
-  getReferrer: protectedProcedure.input(z.object({ referrerUserId: z.string() })).query(async ({ input, ctx }) => {
-    if (!input.referrerUserId) return null;
-
-    const [profile] = await ctx.dbAdmin
-      .select({ id: profiles.id, name: profiles.name })
-      .from(profiles)
-      .where(and(eq(profiles.id, input.referrerUserId), eq(profiles.orgId, ctx.orgId)))
-      .limit(1);
-
-    if (!profile) return null;
-
-    return { id: profile.id, displayName: profile.name || "Unknown", fullName: profile.name };
-  }),
-
-  /** Port from member/profile/actions.ts — uploadPhoto (presigned URL flow) */
-  uploadPhoto: protectedProcedure
-    .input(
-      z.object({
-        fileName: z.string(),
-        fileType: z.string(),
-        fileSize: z.number(),
-      }),
-    )
-    .mutation(async ({ input, ctx }) => {
-      const userId = ctx.profileId;
-      if (!userId) {
-        throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
-      }
-
-      // Validate file type
-      const ALLOWED_MIME_TYPES: Record<string, string> = {
-        "image/jpeg": "jpg",
-        "image/png": "png",
-        "image/webp": "webp",
-      };
-
-      if (!ALLOWED_MIME_TYPES[input.fileType]) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "File must be a JPEG, PNG, or WebP image",
-        });
-      }
-
-      if (input.fileSize > 5 * 1024 * 1024) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "File must be less than 5MB",
-        });
-      }
-
-      // Note: In the API service, photo upload uses a two-step presigned URL flow.
-      // The client calls this procedure to get a presigned URL, uploads directly to S3/R2,
-      // then the URL is saved. For now, return metadata for the client to handle upload.
-      const fileExt = ALLOWED_MIME_TYPES[input.fileType];
-      const key = `${userId}.${fileExt}`;
-
-      // TODO: Wire up S3 presigned URL generation when storage layer is migrated
-      // For now, return the expected key so the client can coordinate with the storage API
-      return {
-        key,
-        userId,
-        message: "Photo upload presigned URL generation not yet wired — storage layer pending migration",
-      };
-    }),
-
-  /** Port from member/profile/actions.ts — updateCommunicationPreferences */
-  updateCommunicationPreferences: protectedProcedure
-    .input(z.object({ emailMarketingOptIn: z.boolean() }))
-    .mutation(async ({ input, ctx }) => {
-      const userId = ctx.profileId;
-      if (!userId) {
-        throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
-      }
-
-      const updateData: Record<string, unknown> = {
-        emailMarketingOptIn: input.emailMarketingOptIn,
-      };
-
-      // Track opt-in/opt-out timestamps for legal compliance
-      if (input.emailMarketingOptIn) {
-        updateData.marketingOptInAt = new Date().toISOString();
-      } else {
-        updateData.marketingOptOutAt = new Date().toISOString();
-      }
-
-      await ctx.dbAdmin
-        .update(profiles)
-        .set(updateData)
-        .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
-    }),
-
-  /** Port from member/profile/actions.ts — updateAdminNotificationPreferences */
-  updateAdminNotificationPreferences: protectedProcedure
-    .input(
-      z.object({
-        newApplications: z.boolean().optional(),
-        memberChanges: z.boolean().optional(),
-        paymentReceived: z.boolean().optional(),
-        shiftUpdates: z.boolean().optional(),
-      }),
-    )
-    .mutation(async ({ input, ctx }) => {
-      const userId = ctx.profileId;
-      if (!userId) {
-        throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
-      }
-
-      // Verify user is an admin
-      const [profile] = await ctx.dbAdmin
-        .select({ role: profiles.role })
-        .from(profiles)
-        .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)))
-        .limit(1);
-
-      if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
-        throw new ForbiddenError("Not authorized");
-      }
-
-      await ctx.dbAdmin
-        .update(profiles)
-        .set({ adminNotificationPrefs: input })
-        .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
-    }),
+  // ── Member self-service — extracted to ./profiles-self (PLA-916) ──
+  ...profileSelfProcedures,
 });
