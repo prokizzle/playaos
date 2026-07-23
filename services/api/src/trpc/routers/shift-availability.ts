@@ -1,4 +1,5 @@
 import {
+  campYears as campYearsTable,
   memberCampYears,
   organizations,
   profiles,
@@ -13,7 +14,22 @@ import { validateShiftAssignment } from "@playa-os/shared/shifts";
 import { and, eq, inArray, not } from "drizzle-orm";
 import { z } from "zod";
 
+import type { TRPCContext } from "../context";
 import { adminProcedure } from "../trpc";
+
+/**
+ * Resolve the org's active camp year, falling back to the current calendar year
+ * when no camp year is marked active. Mirrors `getActiveCampYear` in
+ * member-features.ts. The schema import is aliased to `campYearsTable` so it
+ * doesn't shadow the local `campYears` result-row variables in the procedures.
+ */
+async function getActiveCampYear(db: TRPCContext["dbAdmin"], orgId: string): Promise<number> {
+  const active = await db.query.campYears.findFirst({
+    columns: { year: true },
+    where: and(eq(campYearsTable.orgId, orgId), eq(campYearsTable.status, "active")),
+  });
+  return active?.year ?? new Date().getFullYear();
+}
 
 /**
  * Shift availability + roster query procedures, extracted from the shifts router
@@ -23,9 +39,11 @@ import { adminProcedure } from "../trpc";
 export const shiftAvailabilityProcedures = {
   /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — getAvailableMembersForShift */
   getAvailableMembersForShift: adminProcedure
-    .input(z.object({ shiftDate: z.string() }))
+    .input(z.object({ shiftDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "shiftDate must be in YYYY-MM-DD format") }))
     .query(async ({ input, ctx }) => {
-      const currentYear = new Date().getFullYear();
+      // Derive the year from the shift date, not the server clock — the two
+      // desync off-season (project convention).
+      const currentYear = Number(input.shiftDate.slice(0, 4));
 
       // Get all active members with dietary restrictions and shift capabilities
       const members = await ctx.dbAdmin
@@ -96,9 +114,11 @@ export const shiftAvailabilityProcedures = {
 
   /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — getAvailableSheltersForShift */
   getAvailableSheltersForShift: adminProcedure
-    .input(z.object({ shiftDate: z.string() }))
+    .input(z.object({ shiftDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "shiftDate must be in YYYY-MM-DD format") }))
     .query(async ({ input, ctx }) => {
-      const year = new Date().getFullYear();
+      // Derive the year from the shift date, not the server clock (matches the
+      // sibling getAvailableMembersForShift).
+      const year = Number(input.shiftDate.slice(0, 4));
 
       // Get shelters with occupants for the current year
       const shelterRows = await ctx.dbAdmin
@@ -112,8 +132,11 @@ export const shiftAvailabilityProcedures = {
           profileStatus: profiles.status,
         })
         .from(shelters)
-        .leftJoin(shelterAssignments, eq(shelterAssignments.shelterId, shelters.id))
-        .leftJoin(profiles, eq(profiles.id, shelterAssignments.userId))
+        .leftJoin(
+          shelterAssignments,
+          and(eq(shelterAssignments.shelterId, shelters.id), eq(shelterAssignments.orgId, ctx.orgId)),
+        )
+        .leftJoin(profiles, and(eq(profiles.id, shelterAssignments.userId), eq(profiles.orgId, ctx.orgId)))
         .where(and(eq(shelters.year, year), eq(shelters.orgId, ctx.orgId)))
         .orderBy(shelters.name);
 
@@ -199,13 +222,13 @@ export const shiftAvailabilityProcedures = {
 
   /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — getUnassignedMembers */
   getUnassignedMembers: adminProcedure.query(async ({ ctx }) => {
-    const year = new Date().getFullYear();
+    const year = await getActiveCampYear(ctx.dbAdmin, ctx.orgId);
 
     // Get all member IDs who have confirmed signups this year
     const signupRows = await ctx.dbAdmin
       .select({ userId: shiftSignups.userId })
       .from(shiftSignups)
-      .innerJoin(shifts, eq(shifts.id, shiftSignups.shiftId))
+      .innerJoin(shifts, and(eq(shifts.id, shiftSignups.shiftId), eq(shifts.orgId, ctx.orgId)))
       .where(and(eq(shiftSignups.status, "confirmed"), eq(shifts.year, year), eq(shiftSignups.orgId, ctx.orgId)));
 
     const assignedUserIds = new Set(signupRows.map((s) => s.userId));
@@ -313,8 +336,8 @@ export const shiftAvailabilityProcedures = {
         profileStatus: profiles.status,
       })
       .from(shelterAssignments)
-      .innerJoin(shelters, eq(shelters.id, shelterAssignments.shelterId))
-      .innerJoin(profiles, eq(profiles.id, shelterAssignments.userId))
+      .innerJoin(shelters, and(eq(shelters.id, shelterAssignments.shelterId), eq(shelters.orgId, ctx.orgId)))
+      .innerJoin(profiles, and(eq(profiles.id, shelterAssignments.userId), eq(profiles.orgId, ctx.orgId)))
       .where(
         and(
           eq(shelterAssignments.orgId, ctx.orgId),
@@ -349,7 +372,7 @@ export const shiftAvailabilityProcedures = {
 
   /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — fetchRosterWithQuotas */
   fetchRosterWithQuotas: adminProcedure.query(async ({ ctx }) => {
-    const year = new Date().getFullYear();
+    const year = await getActiveCampYear(ctx.dbAdmin, ctx.orgId);
 
     // Fetch active members
     const members = await ctx.dbAdmin
@@ -377,7 +400,7 @@ export const shiftAvailabilityProcedures = {
         shelterName: shelters.name,
       })
       .from(shelterAssignments)
-      .innerJoin(shelters, eq(shelters.id, shelterAssignments.shelterId))
+      .innerJoin(shelters, and(eq(shelters.id, shelterAssignments.shelterId), eq(shelters.orgId, ctx.orgId)))
       .where(and(eq(shelterAssignments.orgId, ctx.orgId), inArray(shelterAssignments.userId, memberIds)));
 
     const memberShelterMap = new Map(
@@ -393,8 +416,8 @@ export const shiftAvailabilityProcedures = {
         shiftTypeName: shiftTypes.name,
       })
       .from(shiftSignups)
-      .innerJoin(shifts, eq(shifts.id, shiftSignups.shiftId))
-      .innerJoin(shiftTypes, eq(shiftTypes.id, shifts.shiftTypeId))
+      .innerJoin(shifts, and(eq(shifts.id, shiftSignups.shiftId), eq(shifts.orgId, ctx.orgId)))
+      .innerJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, ctx.orgId)))
       .where(
         and(
           eq(shiftSignups.orgId, ctx.orgId),
