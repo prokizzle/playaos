@@ -6,18 +6,18 @@ alwaysApply: false
 
 # File Conventions
 
-- **Auth pages:** `src/app/(auth)/*` — login, SSO callback. Single route with host-based rendering (platform vs portal).
-- **Platform pages:** `src/app/(platform)/*` — platform console (org management). Uses Clerk session directly.
-- **Admin pages:** `src/app/(portal)/admin/*` — camp admin portal. Requires admin role + profile in org.
-- **Member pages:** `src/app/(portal)/member/*` — camp member portal. Requires auth + profile in org.
-- **Public pages:** `src/app/(public)/*` — no auth required.
-- **Migrations:** `migrations/` — sequential SQL files (001-, 002-, …).
+- **Auth app:** `apps/auth` (`auth.playaos.app`) — sign-in / SSO callback (Supabase Auth).
+- **Platform console:** `apps/platform` (`app.playaos.app`) — org management. Uses the Supabase session (`requirePlatformUser()` / `requireOrgAccess()`).
+- **Admin pages:** `apps/portal/src/app/admin/*` — camp admin portal. Requires admin role + profile in org.
+- **Member pages:** `apps/portal/src/app/member/*` — camp member portal. Requires auth + profile in org.
+- **Marketing / public site:** root `src/app/**` (`playaos.app`) — public marketing pages (the portal was extracted to `apps/portal`).
+- **Migrations:** `supabase/migrations/` — timestamped SQL files (the legacy `packages/db/migrations/001-…` dir is defunct).
 
 ## Org Context
 
-- **Platform** (`app.playaos.app` / `localhost`): Route group `(platform)`. Uses `auth()` from Clerk.
-- **Portal** (`{slug}.playaos.app`): Route group `(portal)`. Uses `requireOrgContext()` which resolves org from `x-org-host` header and finds user's profile by `clerkUserId + orgId`.
-- **Profiles are per-org**: One Clerk user can have one profile per org. Composite unique index `(clerk_user_id, org_id)`.
+- **Platform** (`app.playaos.app` / `localhost`): `apps/platform`. Uses `requirePlatformUser()` / `requireOrgAccess()` (Supabase session). Clerk was fully removed — don't reintroduce `@clerk/*`.
+- **Portal** (`{slug}.playaos.app`): `apps/portal`. Uses `requireOrgContext()`, which resolves the org from the subdomain host and finds the user's profile by `(orgId, supabaseUserId)` (forwarded as the `x-playaos-supabase-user-id` header).
+- **Profiles are per-org**: One Supabase user can have one profile per org. Auth-link unique index `(supabase_user_id, org_id)` (`profiles_supabase_user_id_org_id_key`).
 - **Org creation** auto-provisions a `super_admin` profile for the owner.
 
 Reference: CLAUDE.md § File Conventions, Org Context.

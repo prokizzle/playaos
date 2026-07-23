@@ -168,7 +168,7 @@ Use **Zustand** when:
 
 ## Auth
 
-- **Runtime auth is Supabase Auth.** `apps/auth` (`auth.playaos.app`) creates and signs in human accounts with Supabase Auth. `profiles.supabase_user_id` links a Supabase `auth.users.id` to a per-org profile. **Clerk has been fully removed from runtime** (portal, platform, API). The legacy `profiles.clerk_user_id` column may still hold historical values but is not used for auth — don't reintroduce `@clerk/*`.
+- **Runtime auth is Supabase Auth.** `apps/auth` (`auth.playaos.app`) creates and signs in human accounts with Supabase Auth. `profiles.supabase_user_id` links a Supabase `auth.users.id` to a per-org profile. **Clerk has been fully removed from runtime** (portal, platform, API), and the legacy `profiles.clerk_user_id` / `organizations.clerk_org_id` / `owner_clerk_user_id` columns were dropped (PLA-926) — don't reintroduce `@clerk/*`.
 - **Supabase Auth cookies:** `apps/auth` uses `@supabase/ssr`; in production-shaped environments the auth cookie domain is `.{NEXT_PUBLIC_BASE_DOMAIN}` so `auth.playaos.app`, `app.playaos.app`, and `{slug}.playaos.app` share the session. Localhost dev omits the domain option.
 - **Supabase OAuth client provisioning:** `apps/auth` exposes `POST /api/admin/oauth/clients` for server-to-server provisioning of Supabase OAuth Server clients. It requires `Authorization: Bearer ${AUTH_ADMIN_API_TOKEN}` and uses `SUPABASE_SECRET_KEY` only server-side. Local mappings live in `oauth_clients.client_id` plus `oauth_clients.supabase_client_id`; confidential clients must store a `client_secret_ref`, never the raw secret.
 - **Server actions & pages:** use `requireOrgContext()` from `@playa-os/portal-auth` — returns `{ orgId, profileId, userId, supabaseUserId, role, email, ability }`. The profile is resolved by `(orgId, supabaseUserId)`. Platform uses `requirePlatformUser()` / `requireOrgAccess()` from `apps/platform/src/lib/platform-auth.ts`.
@@ -185,7 +185,7 @@ Use **Zustand** when:
 - **Platform** (`app.playaos.app` / `localhost`): Manages organizations. Uses `requirePlatformUser()` / `requireOrgAccess()` (Supabase session) from `apps/platform/src/lib/platform-auth.ts`.
 - **Portal** (`{slug}.playaos.app`): Per-camp portal. Uses `requireOrgContext()` → `requirePortalAuth()` which resolves the org from the subdomain host and finds the user's profile by `(orgId, supabaseUserId)` (header `x-playaos-supabase-user-id`).
 - **Org resolution**: The **portal** middleware (`apps/portal/src/middleware.ts`) resolves the org from the subdomain via `resolveOrgFromHost()` (`@playa-os/portal-auth`) → hostname → org row. The **platform** middleware (`apps/platform/src/middleware.ts`) only enforces the Supabase session — platform is the single `app.` host with no per-camp subdomain to resolve.
-- **Profiles are per-org**: A Supabase user can have one profile per org. The auth-link unique index is `(supabase_user_id, org_id)` (`profiles_supabase_user_id_org_id_key`); `clerk_user_id` is legacy and unused.
+- **Profiles are per-org**: A Supabase user can have one profile per org. The auth-link unique index is `(supabase_user_id, org_id)` (`profiles_supabase_user_id_org_id_key`).
 - **Org creation** (`apps/platform/src/app/orgs/new/actions.ts`): creates the DB org row, seeds CASL abilities, and provisions a `super_admin` profile linked to the owner's `supabaseUserId` (no Clerk org). Wrap both writes in `db.transaction` (see the `profiles.org_id` FK quirk below).
 
 ## Error Handling
