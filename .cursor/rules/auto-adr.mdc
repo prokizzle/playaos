@@ -27,7 +27,7 @@ Write one when ANY of these is true:
 | **Adoption of a new external library that shapes architecture** | Replacing one auth provider with another, adopting a new state-management library, switching ORMs |
 | **Removal/deprecation of a long-standing pattern** | Dropping a CASL-equivalent, removing webhook idempotency, abandoning a feature-flag system |
 | **Change to root config that affects every consumer** | `next.config.*` `transpilePackages` additions, `tailwind.config.*` preset changes, `drizzle.config.*` driver swap, `pnpm.overrides` introductions |
-| **Auth, middleware, or org-resolution changes** | `src/proxy.ts` middleware logic, `src/lib/auth/*`, Clerk session-claims changes, RLS strategy change |
+| **Auth, middleware, or org-resolution changes** | per-app middleware (`apps/{portal,platform}/src/middleware.ts`), `@playa-os/portal-auth`, Supabase auth-hook / JWT-claims changes, RLS strategy change |
 | **DB schema decisions, not just migrations** | Choosing jsonb over a relational table for a feature, partial unique indexes, RLS policy patterns |
 | **Cross-cutting conventions** | New error type, new directory layout, new test infra (Playwright project shape, vitest mock patterns) |
 
@@ -113,12 +113,13 @@ next.config.*:
   - new transpilePackages
   - new images.remotePatterns categories
   - new redirects/rewrites that aren't a one-off
-src/proxy.ts:
+apps/{portal,platform}/src/middleware.ts:
   - any logic change to org resolution, auth gating, or header forwarding
-src/lib/auth/**:
+    (the old root `src/proxy.ts` is disabled — `src/proxy.disabled.ts`)
+@playa-os/portal-auth, apps/platform/src/lib/platform-auth.ts:
   - new requireXContext() helper
   - changes to ability/role flow
-  - changes to clerk session claims
+  - changes to the Supabase auth hook / JWT claims
 src/lib/errors/**:
   - new ErrorCode or top-level error class
   - changes to withErrorHandling shape
