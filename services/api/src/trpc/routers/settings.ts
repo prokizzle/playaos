@@ -2,15 +2,12 @@ import { deleteVaultSecret, saveIntegrationCredentialsToVault } from "@playa-os/
 import {
   adminTeamMembers,
   adminTeams,
-  availabilityOverrides,
   campSettings,
   campYears,
   discountCodes,
   feeTiers,
   givebutterWidgets,
   importantDates,
-  interviewerAvailability,
-  interviewers,
   organizations,
   orgIntegrations,
   pricingWindows,
@@ -21,6 +18,7 @@ import { z } from "zod";
 
 import { NotFoundError, ValidationError } from "../../lib/errors";
 import { protectedProcedure, router } from "../trpc";
+import { schedulingRouter } from "./settings-scheduling";
 
 // ── Camp year status transitions (ported from src/lib/contracts) ──
 
@@ -362,182 +360,6 @@ const pricingRouter = router({
           maxAmount: input.maxAmount ?? null,
         })
         .where(and(eq(pricingWindows.id, input.id), eq(pricingWindows.orgId, ctx.orgId)));
-    }),
-});
-
-// ---------------------------------------------------------------------------
-// settings.scheduling
-// Source: src/app/(app)/(portal)/admin/settings/scheduling/actions.ts
-// ---------------------------------------------------------------------------
-const schedulingRouter = router({
-  updateAvailability: protectedProcedure
-    .input(
-      z.object({
-        interviewerId: z.string(),
-        dayOfWeek: z.number().int().min(0).max(6),
-        startTime: z.string(),
-        endTime: z.string(),
-        timezone: z.string(),
-      }),
-    )
-    .mutation(async ({ input, ctx }) => {
-      // Verify interviewer belongs to current user's org
-      const [interviewer] = await ctx.dbAdmin
-        .select({ id: interviewers.id, userId: interviewers.userId })
-        .from(interviewers)
-        .where(and(eq(interviewers.id, input.interviewerId), eq(interviewers.orgId, ctx.orgId)))
-        .limit(1);
-
-      if (!interviewer) {
-        throw new NotFoundError("Interviewer", input.interviewerId);
-      }
-
-      const [row] = await ctx.dbAdmin
-        .insert(interviewerAvailability)
-        .values({
-          interviewerId: input.interviewerId,
-          dayOfWeek: input.dayOfWeek,
-          startTime: input.startTime,
-          endTime: input.endTime,
-          timezone: input.timezone,
-          orgId: ctx.orgId,
-        })
-        .returning();
-
-      return {
-        id: row.id,
-        day_of_week: row.dayOfWeek,
-        start_time: row.startTime,
-        end_time: row.endTime,
-        timezone: row.timezone,
-      };
-    }),
-
-  deleteAvailability: protectedProcedure
-    .input(z.object({ availabilityId: z.string() }))
-    .mutation(async ({ input, ctx }) => {
-      // Verify availability exists in this org
-      const [availability] = await ctx.dbAdmin
-        .select({ id: interviewerAvailability.id })
-        .from(interviewerAvailability)
-        .where(and(eq(interviewerAvailability.id, input.availabilityId), eq(interviewerAvailability.orgId, ctx.orgId)))
-        .limit(1);
-
-      if (!availability) {
-        throw new NotFoundError("Availability", input.availabilityId);
-      }
-
-      await ctx.dbAdmin
-        .delete(interviewerAvailability)
-        .where(and(eq(interviewerAvailability.id, input.availabilityId), eq(interviewerAvailability.orgId, ctx.orgId)));
-    }),
-
-  addOverride: protectedProcedure
-    .input(
-      z.object({
-        interviewerId: z.string(),
-        overrideDate: z.string(),
-        overrideType: z.enum(["block", "available"]),
-        startTime: z.string().nullable(),
-        endTime: z.string().nullable(),
-      }),
-    )
-    .mutation(async ({ input, ctx }) => {
-      // Verify interviewer belongs to current user's org
-      const [interviewer] = await ctx.dbAdmin
-        .select({ id: interviewers.id, userId: interviewers.userId })
-        .from(interviewers)
-        .where(and(eq(interviewers.id, input.interviewerId), eq(interviewers.orgId, ctx.orgId)))
-        .limit(1);
-
-      if (!interviewer) {
-        throw new NotFoundError("Interviewer", input.interviewerId);
-      }
-
-      const [row] = await ctx.dbAdmin
-        .insert(availabilityOverrides)
-        .values({
-          interviewerId: input.interviewerId,
-          overrideDate: input.overrideDate,
-          overrideType: input.overrideType,
-          startTime: input.startTime,
-          endTime: input.endTime,
-          orgId: ctx.orgId,
-        })
-        .returning();
-
-      return {
-        id: row.id,
-        override_date: row.overrideDate,
-        override_type: row.overrideType,
-        start_time: row.startTime,
-        end_time: row.endTime,
-        reason: row.reason,
-      };
-    }),
-
-  deleteOverride: protectedProcedure.input(z.object({ overrideId: z.string() })).mutation(async ({ input, ctx }) => {
-    // Verify override exists in this org
-    const [override] = await ctx.dbAdmin
-      .select({ id: availabilityOverrides.id })
-      .from(availabilityOverrides)
-      .where(and(eq(availabilityOverrides.id, input.overrideId), eq(availabilityOverrides.orgId, ctx.orgId)))
-      .limit(1);
-
-    if (!override) {
-      throw new NotFoundError("Override", input.overrideId);
-    }
-
-    await ctx.dbAdmin
-      .delete(availabilityOverrides)
-      .where(and(eq(availabilityOverrides.id, input.overrideId), eq(availabilityOverrides.orgId, ctx.orgId)));
-  }),
-
-  updateSchedulingType: protectedProcedure
-    .input(
-      z.object({
-        schedulingType: z.enum(["google", "external", "manual"]),
-        externalUrl: z.string().url().optional(),
-      }),
-    )
-    .mutation(async ({ input, ctx }) => {
-      // Validate external URL if provided
-      if (input.schedulingType === "external" && input.externalUrl) {
-        try {
-          new URL(input.externalUrl);
-        } catch {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid URL format" });
-        }
-      }
-
-      // Note: ctx.profileId may not be available in all contexts.
-      // The upsert uses the user identity from context.
-      const userId = ctx.profileId ?? ctx.user?.sub;
-      if (!userId) {
-        throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
-      }
-
-      const [data] = await ctx.dbAdmin
-        .insert(interviewers)
-        .values({
-          userId,
-          schedulingType: input.schedulingType,
-          externalSchedulingUrl: input.schedulingType === "external" ? (input.externalUrl ?? null) : null,
-          isActive: true,
-          orgId: ctx.orgId,
-        })
-        .onConflictDoUpdate({
-          target: [interviewers.userId],
-          set: {
-            schedulingType: input.schedulingType,
-            externalSchedulingUrl: input.schedulingType === "external" ? (input.externalUrl ?? null) : null,
-            isActive: true,
-            updatedAt: new Date().toISOString(),
-          },
-        })
-        .returning();
-
-      return data;
     }),
 });
 
