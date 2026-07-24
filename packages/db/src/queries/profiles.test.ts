@@ -4,8 +4,13 @@ const mockFindFirst = vi.fn();
 const mockFindMany = vi.fn();
 const mockGroupBy = vi.fn();
 const mockOrderBy = vi.fn();
+const mockInnerJoin = vi.fn();
+const mockCampYearFindFirst = vi.fn();
 const mockWhere = vi.fn(() => ({ groupBy: () => mockGroupBy(), orderBy: (...a: unknown[]) => mockOrderBy(...a) }));
-const mockFrom = vi.fn(() => ({ where: (...a: unknown[]) => mockWhere(...a) }));
+const mockFrom = vi.fn(() => ({
+  where: (...a: unknown[]) => mockWhere(...a),
+  innerJoin: (...a: unknown[]) => mockInnerJoin(...a),
+}));
 const mockSelect = vi.fn(() => ({ from: (...a: unknown[]) => mockFrom(...a) }));
 
 vi.mock("../client", () => ({
@@ -14,6 +19,9 @@ vi.mock("../client", () => ({
       profiles: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
         findMany: (...args: unknown[]) => mockFindMany(...args),
+      },
+      campYears: {
+        findFirst: (...args: unknown[]) => mockCampYearFindFirst(...args),
       },
     },
     select: () => mockSelect(),
@@ -39,12 +47,18 @@ describe("profile queries", () => {
     mockWhere.mockReset();
     mockGroupBy.mockReset();
     mockOrderBy.mockReset();
+    mockInnerJoin.mockReset();
+    mockCampYearFindFirst.mockReset();
     mockGroupBy.mockResolvedValue([{ role: "member", status: "active", count: 3 }]);
     mockWhere.mockReturnValue({
       groupBy: (...a: unknown[]) => mockGroupBy(...a),
       orderBy: (...a: unknown[]) => mockOrderBy(...a),
     });
-    mockFrom.mockReturnValue({ where: (...a: unknown[]) => mockWhere(...a) });
+    mockInnerJoin.mockReturnValue({ where: (...a: unknown[]) => mockWhere(...a) });
+    mockFrom.mockReturnValue({
+      where: (...a: unknown[]) => mockWhere(...a),
+      innerJoin: (...a: unknown[]) => mockInnerJoin(...a),
+    });
     mockSelect.mockReturnValue({ from: (...a: unknown[]) => mockFrom(...a) });
   });
 
@@ -130,5 +144,24 @@ describe("listDirectoryProfiles", () => {
     expect(rows).toEqual([row]);
     expect(mockWhere).toHaveBeenCalled();
     expect(mockOrderBy).toHaveBeenCalled();
+  });
+
+  it("applies a name search without the attending join", async () => {
+    mockOrderBy.mockResolvedValue([{ id: "p1", name: "Ada" }]);
+    const rows = await listDirectoryProfiles("org-1", { search: "ada" });
+    expect(rows).toEqual([{ id: "p1", name: "Ada" }]);
+    expect(mockWhere).toHaveBeenCalled();
+    // No attending filter → no active-year lookup and no member_camp_years join.
+    expect(mockCampYearFindFirst).not.toHaveBeenCalled();
+    expect(mockInnerJoin).not.toHaveBeenCalled();
+  });
+
+  it("attendingOnly looks up the active camp year and inner-joins member_camp_years", async () => {
+    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+    mockOrderBy.mockResolvedValue([{ id: "p2", name: "Bo" }]);
+    const rows = await listDirectoryProfiles("org-1", { attendingOnly: true });
+    expect(rows).toEqual([{ id: "p2", name: "Bo" }]);
+    expect(mockCampYearFindFirst).toHaveBeenCalled();
+    expect(mockInnerJoin).toHaveBeenCalled();
   });
 });

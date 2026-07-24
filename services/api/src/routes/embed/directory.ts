@@ -36,7 +36,11 @@ embedDirectory.get("/", async (c) => {
     return c.json({ error: "Directory access requires paid dues", code: "dues_required" }, 403);
   }
 
-  const rows = await listDirectoryProfiles(auth.orgId);
+  // Optional filters (Slice 2): ?search=<name substring> and ?attending=true
+  // (members marked attending for the active camp year).
+  const search = c.req.query("search")?.trim() || undefined;
+  const attendingOnly = c.req.query("attending") === "true";
+  const rows = await listDirectoryProfiles(auth.orgId, { search, attendingOnly });
   const members = rows.map((r) =>
     DirectoryMemberSchema.parse({
       displayName: directoryDisplayName(r.name, r.playaName, r.directoryNameDisplay),

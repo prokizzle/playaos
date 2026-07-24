@@ -1,6 +1,6 @@
 import { type ApplicationInput, submitApplication } from "./applications";
 import type { DuesWidget, OrgConfig } from "./config";
-import { getDirectory } from "./directory";
+import { type DirectoryMember, getDirectory } from "./directory";
 import { getMyDuesStatus } from "./dues-status";
 import { PlayaosElement } from "./playaos-element";
 
@@ -238,12 +238,87 @@ class PlayaosDirectoryElement extends PlayaosElement {
     list.setAttribute("data-testid", "directory-list");
     list.setAttribute("aria-live", "polite");
 
+    const campKey = this.getAttribute("camp-key") ?? "";
+
+    // Filter controls (Slice 2) — hidden until the member signs in, since they
+    // only apply to a loaded directory.
+    const controls = document.createElement("div");
+    controls.hidden = true;
+    controls.setAttribute("data-testid", "directory-controls");
+
+    const searchInput = document.createElement("input");
+    searchInput.type = "search";
+    searchInput.placeholder = "Search by name";
+    searchInput.setAttribute("aria-label", "Search the directory by name");
+    searchInput.setAttribute("data-testid", "directory-search");
+
+    const attendingLabel = document.createElement("label");
+    const attendingCheckbox = document.createElement("input");
+    attendingCheckbox.type = "checkbox";
+    attendingCheckbox.setAttribute("data-testid", "directory-attending");
+    attendingLabel.append(attendingCheckbox, document.createTextNode(" Attending this year"));
+
+    controls.append(searchInput, attendingLabel);
+
     const signInBtn = document.createElement("button");
     signInBtn.type = "button";
     signInBtn.setAttribute("data-testid", "directory-signin");
     signInBtn.textContent = "Sign in to view the directory";
 
-    const campKey = this.getAttribute("camp-key") ?? "";
+    const renderMembers = (members: DirectoryMember[]): void => {
+      list.textContent = "";
+      if (members.length === 0) {
+        list.textContent = "No members to show.";
+        return;
+      }
+      for (const m of members) {
+        const card = document.createElement("div");
+        card.setAttribute("data-testid", "directory-card");
+        if (m.photoUrl) {
+          const avatar = document.createElement("img");
+          avatar.src = m.photoUrl;
+          avatar.alt = "";
+          card.appendChild(avatar);
+        } else {
+          const avatar = document.createElement("div");
+          avatar.setAttribute("aria-hidden", "true");
+          avatar.textContent = (m.displayName.trim()[0] ?? "?").toUpperCase();
+          card.appendChild(avatar);
+        }
+        const name = document.createElement("div");
+        name.textContent = m.displayName;
+        const meta = document.createElement("div");
+        meta.textContent = [m.adminTitle ?? m.role, m.homeCity].filter(Boolean).join(" · ");
+        card.append(name, meta);
+        if (m.is747) {
+          const badge = document.createElement("span");
+          badge.textContent = "747";
+          card.appendChild(badge);
+        }
+        list.appendChild(card);
+      }
+    };
+
+    // Re-fetch with the current filter state. Used by the search/attending
+    // controls; failures leave the controls in place so the user can retry.
+    // A monotonic sequence guards against out-of-order responses: rapid filter
+    // changes fire concurrent requests, and a stale one resolving last must not
+    // overwrite the newest results.
+    let loadSeq = 0;
+    const loadDirectory = async (): Promise<void> => {
+      const seq = ++loadSeq;
+      try {
+        const members = await getDirectory(campKey, {
+          search: searchInput.value,
+          attending: attendingCheckbox.checked,
+        });
+        if (seq !== loadSeq) return;
+        renderMembers(members);
+      } catch {
+        if (seq !== loadSeq) return;
+        list.textContent = "Couldn't load the directory — please try again";
+      }
+    };
 
     signInBtn.addEventListener("click", async () => {
       if (!campKey) {
@@ -256,37 +331,8 @@ class PlayaosDirectoryElement extends PlayaosElement {
       try {
         const members = await getDirectory(campKey);
         signInBtn.hidden = true;
-        list.textContent = "";
-        if (members.length === 0) {
-          list.textContent = "No members to show.";
-          return;
-        }
-        for (const m of members) {
-          const card = document.createElement("div");
-          card.setAttribute("data-testid", "directory-card");
-          if (m.photoUrl) {
-            const avatar = document.createElement("img");
-            avatar.src = m.photoUrl;
-            avatar.alt = "";
-            card.appendChild(avatar);
-          } else {
-            const avatar = document.createElement("div");
-            avatar.setAttribute("aria-hidden", "true");
-            avatar.textContent = (m.displayName.trim()[0] ?? "?").toUpperCase();
-            card.appendChild(avatar);
-          }
-          const name = document.createElement("div");
-          name.textContent = m.displayName;
-          const meta = document.createElement("div");
-          meta.textContent = [m.adminTitle ?? m.role, m.homeCity].filter(Boolean).join(" · ");
-          card.append(name, meta);
-          if (m.is747) {
-            const badge = document.createElement("span");
-            badge.textContent = "747";
-            card.appendChild(badge);
-          }
-          list.appendChild(card);
-        }
+        controls.hidden = false;
+        renderMembers(members);
       } catch {
         signInBtn.disabled = false;
         signInBtn.textContent = prev;
@@ -294,7 +340,15 @@ class PlayaosDirectoryElement extends PlayaosElement {
       }
     });
 
-    root.append(signInBtn, list);
+    // Debounce the name search; the attending toggle re-fetches immediately.
+    let searchTimer: ReturnType<typeof setTimeout> | undefined;
+    searchInput.addEventListener("input", () => {
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => void loadDirectory(), 300);
+    });
+    attendingCheckbox.addEventListener("change", () => void loadDirectory());
+
+    root.append(signInBtn, controls, list);
     this.shadow.appendChild(root);
   }
 }
