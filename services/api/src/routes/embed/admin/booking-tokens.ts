@@ -6,6 +6,8 @@ import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { parseEmbedJsonBody } from "../parse-body";
+
 const embedAdminBookingTokens = new Hono();
 
 const createSchema = z.object({
@@ -18,17 +20,8 @@ embedAdminBookingTokens.post("/", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
 
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-
-  const parsed = createSchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
-  }
+  const parsed = await parseEmbedJsonBody(c, createSchema, "Invalid request body");
+  if (!parsed.ok) return parsed.response;
 
   try {
     const result = await createBookingToken(dbAdmin, auth.orgId, parsed.data);

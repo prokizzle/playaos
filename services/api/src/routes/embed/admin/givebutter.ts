@@ -11,6 +11,8 @@ import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { parseEmbedJsonBody } from "../parse-body";
+
 const embedAdminGivebutter = new Hono();
 
 embedAdminGivebutter.get("/campaigns", async (c) => {
@@ -41,14 +43,8 @@ const discountCodeSchema = z.object({
 embedAdminGivebutter.post("/campaigns/:campaignId/discount-codes", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-  const parsed = discountCodeSchema.safeParse(raw);
-  if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message, code: "validation" }, 400);
+  const parsed = await parseEmbedJsonBody(c, discountCodeSchema);
+  if (!parsed.ok) return parsed.response;
   const campaignId = c.req.param("campaignId");
   const result = await createDiscountCodeForOrg({
     db: dbAdmin,
@@ -65,14 +61,8 @@ const ticketSchema = z.object({ name: z.string(), price: z.number(), totalQuanti
 embedAdminGivebutter.post("/campaigns/:campaignId/tickets", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-  const parsed = ticketSchema.safeParse(raw);
-  if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message, code: "validation" }, 400);
+  const parsed = await parseEmbedJsonBody(c, ticketSchema);
+  if (!parsed.ok) return parsed.response;
   const campaignId = parseInt(c.req.param("campaignId"), 10);
   const result = await createTicketForOrg({ db: dbAdmin, orgId: auth.orgId, campaignId, ...parsed.data });
   if (!result.ok) return c.json({ error: result.error, code: result.code }, 500);

@@ -6,6 +6,8 @@ import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { parseEmbedJsonBody } from "../parse-body";
+
 /**
  * Admin embed surface for interview scheduling availability (PLA-713).
  * Mounted at /api/embed/v1/admin/scheduling. Bearer-only admin JWT.
@@ -34,17 +36,8 @@ embedAdminScheduling.put("/availability/:userId", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
 
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-
-  const parsed = setAvailabilitySchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
-  }
+  const parsed = await parseEmbedJsonBody(c, setAvailabilitySchema, "Invalid request body");
+  if (!parsed.ok) return parsed.response;
 
   const result = await setInterviewerAvailability(dbAdmin, auth.orgId, c.req.param("userId"), parsed.data);
   return c.json({ windows: result }, 200);
