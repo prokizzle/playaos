@@ -8,6 +8,7 @@ vi.mock("../directory", () => ({ getDirectory: vi.fn() }));
 vi.mock("../applications", () => ({ submitApplication: vi.fn() }));
 
 import { submitApplication } from "../applications";
+import type { DirectoryMember } from "../directory";
 import { getDirectory } from "../directory";
 import { getMyDuesStatus } from "../dues-status";
 
@@ -286,6 +287,79 @@ describe("<playaos-directory>", () => {
     // sign-in button should be hidden — assert on the captured ref to avoid a
     // shadow-DOM re-query race after waitFor.
     expect(btn?.hidden).toBe(true);
+  });
+
+  it("hides the search + attending controls until sign-in, then reveals them", async () => {
+    vi.mocked(getDirectory).mockResolvedValue([]);
+    const el = renderDirectoryWithKey("camp-1", configWithDirectory);
+    const controls = el.shadowRoot?.querySelector<HTMLElement>("[data-testid='directory-controls']");
+    expect(controls).not.toBeNull();
+    expect(controls?.hidden).toBe(true);
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.click();
+    await vi.waitFor(() => expect(controls?.hidden).toBe(false));
+  });
+
+  it("re-fetches with attending=true when the attending checkbox is toggled", async () => {
+    vi.mocked(getDirectory).mockResolvedValue([]);
+    const el = renderDirectoryWithKey("camp-1", configWithDirectory);
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.click();
+    const checkbox = el.shadowRoot?.querySelector<HTMLInputElement>("[data-testid='directory-attending']");
+    await vi.waitFor(() => expect(checkbox).not.toBeNull());
+    if (!checkbox) throw new Error("attending checkbox missing");
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => {
+      expect(getDirectory).toHaveBeenCalledWith("camp-1", { search: "", attending: true });
+    });
+  });
+
+  it("re-fetches with the search term (debounced) when typing", async () => {
+    vi.mocked(getDirectory).mockResolvedValue([]);
+    const el = renderDirectoryWithKey("camp-1", configWithDirectory);
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.click();
+    const search = el.shadowRoot?.querySelector<HTMLInputElement>("[data-testid='directory-search']");
+    await vi.waitFor(() => expect(search).not.toBeNull());
+    if (!search) throw new Error("search input missing");
+    search.value = "ada";
+    search.dispatchEvent(new Event("input"));
+    await vi.waitFor(() => {
+      expect(getDirectory).toHaveBeenCalledWith("camp-1", { search: "ada", attending: false });
+    });
+  });
+
+  it("does not let a stale filter response overwrite a newer one", async () => {
+    const fresh = [
+      { displayName: "Fresh F.", photoUrl: null, homeCity: null, role: "member", adminTitle: null, is747: false },
+    ];
+    const stale = [
+      { displayName: "Stale S.", photoUrl: null, homeCity: null, role: "member", adminTitle: null, is747: false },
+    ];
+    let resolveStale: ((v: DirectoryMember[]) => void) | undefined;
+    vi.mocked(getDirectory)
+      .mockResolvedValueOnce([]) // sign-in load
+      .mockImplementationOnce(() => new Promise<DirectoryMember[]>((r) => (resolveStale = r))) // filter load #1 (stale, pending)
+      .mockResolvedValueOnce(fresh); // filter load #2 (fresh)
+
+    const el = renderDirectoryWithKey("camp-1", configWithDirectory);
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.click();
+    const checkbox = el.shadowRoot?.querySelector<HTMLInputElement>("[data-testid='directory-attending']");
+    await vi.waitFor(() => expect(checkbox).not.toBeNull());
+    if (!checkbox) throw new Error("attending checkbox missing");
+
+    // Fire two filter loads back to back; #1 stays pending, #2 resolves fresh.
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event("change"));
+    checkbox.checked = false;
+    checkbox.dispatchEvent(new Event("change"));
+
+    const list = el.shadowRoot?.querySelector("[data-testid='directory-list']");
+    await vi.waitFor(() => expect(list?.textContent).toContain("Fresh F."));
+
+    // The stale response now resolves last — it must be ignored.
+    resolveStale?.(stale);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(list?.textContent).toContain("Fresh F.");
+    expect(list?.textContent).not.toContain("Stale S.");
   });
 
   it("re-enables the button and shows an error message on failure", async () => {
