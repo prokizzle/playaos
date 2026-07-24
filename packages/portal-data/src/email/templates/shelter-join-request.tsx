@@ -1,4 +1,4 @@
-import { Link, Text } from "@react-email/components";
+import { Link, Text } from "react-email";
 
 import type { EmailBaseContent } from "../email-content";
 import { BaseTemplate, styles } from "./base-template";

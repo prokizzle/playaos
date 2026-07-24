@@ -25,8 +25,6 @@
     "@playaos/sdk": "workspace:*",
     "@playaos/ui": "workspace:*",
     "@playaos/ui-kit": "workspace:*",
-    "@react-email/components": "^1.0.12",
-    "@react-email/render": "^2.1.0",
     "@sentry/nextjs": "^10.65.0",
     "@supabase/ssr": "^0.12.3",
     "@supabase/supabase-js": "^2.110.7",
@@ -48,6 +46,7 @@
     "p-queue": "^9.3.1",
     "react": "19.2.7",
     "react-dom": "19.2.7",
+    "react-email": "^6.9.1",
     "resend": "^6.17.2",
     "stripe": "^22.3.2",
     "tailwind-merge": "^3.6.0"

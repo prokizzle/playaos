@@ -1,4 +1,4 @@
-import { Button, Section, Text } from "@react-email/components";
+import { Button, Section, Text } from "react-email";
 
 import type { EmailBaseContent, EmailTemplateContent } from "../email-content";
 import { getEmailBaseDefaults, interpolateVariables } from "../email-content";

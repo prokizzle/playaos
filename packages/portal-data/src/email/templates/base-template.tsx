@@ -1,4 +1,4 @@
-import { Body, Container, Head, Html, Img, Link, Preview, Section, Text } from "@react-email/components";
+import { Body, Container, Head, Html, Img, Link, Preview, Section, Text } from "react-email";
 import sanitizeHtml from "sanitize-html";
 
 import type { EmailBaseContent } from "../email-content";

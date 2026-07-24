@@ -6,7 +6,7 @@ import { getDefaultEmailFrom, getDefaultEmailFromName } from "@playa-os/portal-d
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import type { EmailQueuePayload } from "@playa-os/queue";
 import { enqueue, isQueueEnabled } from "@playa-os/queue";
-import { render } from "@react-email/components";
+import { render } from "react-email";
 
 import { getEmailProvider } from "./providers/resolve";
 import { enqueueEmailRetry } from "./retry-enqueue";

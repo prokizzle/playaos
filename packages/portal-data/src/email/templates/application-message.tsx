@@ -1,4 +1,4 @@
-import { Hr, Text } from "@react-email/components";
+import { Hr, Text } from "react-email";
 
 import type { EmailBaseContent } from "../email-content";
 import { nl2br } from "../nl2br";

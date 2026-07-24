@@ -1,7 +1,7 @@
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
-import { Link, Text } from "@react-email/components";
 import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
+import { Link, Text } from "react-email";
 
 import type { EmailBaseContent, EmailTemplateContent } from "../email-content";
 import { interpolateVariables } from "../email-content";
