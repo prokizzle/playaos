@@ -94,6 +94,8 @@ try {
   if (err instanceof ApiClientError) {
     console.error(err.status, err.code, err.message);
     // 404, "NOT_FOUND", "Member not found"
+    // err.retryAfter is the Retry-After header in seconds when the server sends a
+    // numeric one (commonly on 429/503); undefined otherwise.
   }
 }
 ```

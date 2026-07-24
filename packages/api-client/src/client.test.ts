@@ -54,6 +54,14 @@ describe("PlayaOSClient", () => {
     await expect(c.org.get()).rejects.toMatchObject({ name: "ApiClientError", status: 403 });
   });
 
+  it("schedule methods reject with a resolved ApiClientError, not the parseError promise", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "gone", code: "NOT_FOUND" }), { status: 404, statusText: "Not Found" }),
+    );
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+    await expect(c.schedule.getSlots("tok")).rejects.toBeInstanceOf(ApiClientError);
+  });
+
   it("dues.list sends query params", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
     const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
