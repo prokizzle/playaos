@@ -4,9 +4,14 @@ const mockFindFirst = vi.fn();
 const mockFindMany = vi.fn();
 const mockGroupBy = vi.fn();
 const mockOrderBy = vi.fn();
+const mockLimit = vi.fn();
 const mockInnerJoin = vi.fn();
 const mockCampYearFindFirst = vi.fn();
-const mockWhere = vi.fn(() => ({ groupBy: () => mockGroupBy(), orderBy: (...a: unknown[]) => mockOrderBy(...a) }));
+const mockWhere = vi.fn(() => ({
+  groupBy: () => mockGroupBy(),
+  orderBy: (...a: unknown[]) => mockOrderBy(...a),
+  limit: (...a: unknown[]) => mockLimit(...a),
+}));
 const mockFrom = vi.fn(() => ({
   where: (...a: unknown[]) => mockWhere(...a),
   innerJoin: (...a: unknown[]) => mockInnerJoin(...a),
@@ -31,6 +36,7 @@ vi.mock("../client", () => ({
 import {
   countProfilesByRoleAndStatus,
   directoryDisplayName,
+  getDirectoryMemberDetail,
   getProfileByEmail,
   getProfileById,
   getProfileIdBySupabaseUser,
@@ -47,12 +53,14 @@ describe("profile queries", () => {
     mockWhere.mockReset();
     mockGroupBy.mockReset();
     mockOrderBy.mockReset();
+    mockLimit.mockReset();
     mockInnerJoin.mockReset();
     mockCampYearFindFirst.mockReset();
     mockGroupBy.mockResolvedValue([{ role: "member", status: "active", count: 3 }]);
     mockWhere.mockReturnValue({
       groupBy: (...a: unknown[]) => mockGroupBy(...a),
       orderBy: (...a: unknown[]) => mockOrderBy(...a),
+      limit: (...a: unknown[]) => mockLimit(...a),
     });
     mockInnerJoin.mockReturnValue({ where: (...a: unknown[]) => mockWhere(...a) });
     mockFrom.mockReturnValue({
@@ -163,5 +171,72 @@ describe("listDirectoryProfiles", () => {
     expect(rows).toEqual([{ id: "p2", name: "Bo" }]);
     expect(mockCampYearFindFirst).toHaveBeenCalled();
     expect(mockInnerJoin).toHaveBeenCalled();
+  });
+});
+
+describe("getDirectoryMemberDetail", () => {
+  beforeEach(() => {
+    // This describe is outside "profile queries", so reset the leaf mocks it
+    // asserts on (call counts + queued once-values) between its own tests.
+    mockLimit.mockReset();
+    mockCampYearFindFirst.mockReset();
+    mockOrderBy.mockReset();
+  });
+
+  const memberRow = (over: Record<string, unknown>) => ({
+    id: "m1",
+    name: "Ada",
+    playaName: null,
+    directoryNameDisplay: "name",
+    profilePhotoPath: null,
+    homeCity: "SF",
+    role: "member",
+    adminTitle: null,
+    is747: false,
+    bio: "hi",
+    socialMedia: { instagram: "ada" },
+    showSocialsInDirectory: true,
+    ...over,
+  });
+
+  it("returns detail with socials + camp-year data when the member allows socials", async () => {
+    mockLimit
+      .mockResolvedValueOnce([memberRow({})]) // member
+      .mockResolvedValueOnce([{ arrivalDate: "2026-08-25", departureDate: null }]); // active campYear
+    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+    mockOrderBy.mockResolvedValue([{ year: 2024 }, { year: 2026 }]);
+    const d = await getDirectoryMemberDetail("org-1", "m1");
+    expect(d?.socialMedia).toEqual({ instagram: "ada" });
+    expect(d?.bio).toBe("hi");
+    expect(d?.arrivalDate).toBe("2026-08-25");
+    expect(d?.yearsAttended).toEqual([2024, 2026]);
+  });
+
+  it("sanitizes socials — trims, drops non-string/empty, and skips unsafe keys", async () => {
+    // JSON.parse gives a real own "__proto__" key (as jsonb from the db would).
+    const rawSocials = JSON.parse(
+      '{"instagram":"  ada  ","twitter":42,"tiktok":"  ","facebook":"fb","__proto__":"evil"}',
+    );
+    mockLimit.mockResolvedValueOnce([memberRow({ socialMedia: rawSocials })]).mockResolvedValueOnce([]);
+    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+    mockOrderBy.mockResolvedValue([]);
+    const d = await getDirectoryMemberDetail("org-1", "m1");
+    expect(d?.socialMedia).toEqual({ instagram: "ada", facebook: "fb" }); // trimmed + filtered
+    expect(Object.keys(d?.socialMedia ?? {})).not.toContain("__proto__");
+  });
+
+  it("nulls socials when the member hides them (showSocialsInDirectory=false)", async () => {
+    mockLimit.mockResolvedValueOnce([memberRow({ showSocialsInDirectory: false })]).mockResolvedValueOnce([]);
+    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+    mockOrderBy.mockResolvedValue([]);
+    const d = await getDirectoryMemberDetail("org-1", "m1");
+    expect(d?.socialMedia).toBeNull();
+  });
+
+  it("returns null for a non-directory member without doing year lookups", async () => {
+    mockLimit.mockResolvedValueOnce([]);
+    const d = await getDirectoryMemberDetail("org-1", "nope");
+    expect(d).toBeNull();
+    expect(mockCampYearFindFirst).not.toHaveBeenCalled();
   });
 });
