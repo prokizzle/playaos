@@ -1,16 +1,9 @@
 import { z } from "@hono/zod-openapi";
 
-export const APPLICATION_STATUSES = [
-  "draft",
-  "pending",
-  "invite_sent",
-  "interview_scheduled",
-  "interviewed",
-  "approved",
-  "waitlisted",
-  "rejected",
-  "spam",
-] as const;
+// Re-exported from the canonical contract so the v1 OpenAPI status enum can't
+// drift from the internal application-status source of truth (PLA-928). The
+// values were byte-identical to this former local copy.
+export { APPLICATION_STATUSES } from "@playa-os/portal-data/contracts";
 
 export const ApplicationSchema = z
   .object({
