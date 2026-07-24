@@ -22,6 +22,23 @@ describe("getDirectory", () => {
     expect((init as RequestInit).headers).toMatchObject({ Authorization: "Bearer tok-1", "X-Camp-Key": "camp-1" });
     expect(res).toEqual(rows);
   });
+  it("appends search + attending query params when provided", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[]", { status: 200 }));
+    await getDirectory("camp-1", { search: "  Ada  ", attending: true });
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.get("camp_key")).toBe("camp-1");
+    expect(url.searchParams.get("search")).toBe("Ada"); // trimmed
+    expect(url.searchParams.get("attending")).toBe("true");
+  });
+
+  it("omits search/attending params when empty or false", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[]", { status: 200 }));
+    await getDirectory("camp-1", { search: "   ", attending: false });
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.has("search")).toBe(false);
+    expect(url.searchParams.has("attending")).toBe(false);
+  });
+
   it("throws EmbedDirectoryError on non-ok", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 401 }));
     await expect(getDirectory("camp-1")).rejects.toBeInstanceOf(EmbedDirectoryError);

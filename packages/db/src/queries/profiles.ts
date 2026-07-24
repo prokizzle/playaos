@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
-import { campYears, memberDuesStatus, profiles } from "../schema/schema";
+import { campYears, memberCampYears, memberDuesStatus, profiles } from "../schema/schema";
 
 type ProfileFilters = {
   role?: "applicant" | "member" | "admin" | "super_admin";
@@ -136,23 +136,73 @@ export interface DirectoryProfileRow {
 
 const DIRECTORY_ROLES = ["member", "admin", "super_admin"];
 
+export interface DirectoryFilters {
+  /** Case-insensitive substring match on the member's display name. */
+  search?: string;
+  /** Restrict to members marked "attending" for the org's active camp year. */
+  attendingOnly?: boolean;
+}
+
 /** Safe-projection directory list for an org. Selects ONLY display-safe columns (no PII).
- *  Excludes test accounts; restricts to directory roles; name-ordered. */
-export async function listDirectoryProfiles(orgId: string): Promise<DirectoryProfileRow[]> {
+ *  Excludes test accounts; restricts to directory roles; name-ordered. Optional
+ *  name search + "attending this year" filter (member_camp_years join), mirroring
+ *  the portal directory (apps/portal/src/app/member/directory/page.tsx). */
+export async function listDirectoryProfiles(
+  orgId: string,
+  filters: DirectoryFilters = {},
+): Promise<DirectoryProfileRow[]> {
+  const conditions: SQL[] = [
+    eq(profiles.orgId, orgId),
+    inArray(profiles.role, DIRECTORY_ROLES),
+    eq(profiles.isTestAccount, false),
+  ];
+
+  const search = filters.search?.trim();
+  if (search) {
+    conditions.push(ilike(profiles.name, `%${search}%`));
+  }
+
+  const selection = {
+    id: profiles.id,
+    name: profiles.name,
+    playaName: profiles.playaName,
+    directoryNameDisplay: profiles.directoryNameDisplay,
+    profilePhotoPath: profiles.profilePhotoPath,
+    homeCity: profiles.homeCity,
+    role: profiles.role,
+    adminTitle: profiles.adminTitle,
+    is747: sql<boolean>`coalesce((${profiles.customFields} ->> 'is747Alumni')::boolean, false)`,
+  };
+
+  if (filters.attendingOnly) {
+    const activeYear = await dbAdmin.query.campYears.findFirst({
+      columns: { year: true },
+      where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
+    });
+    const year = activeYear?.year ?? new Date().getFullYear();
+
+    // Only members with a member_camp_years row marked "attending" for the active
+    // camp year — same rule the portal directory applies.
+    return dbAdmin
+      .select(selection)
+      .from(profiles)
+      .innerJoin(
+        memberCampYears,
+        and(
+          eq(memberCampYears.userId, profiles.id),
+          eq(memberCampYears.orgId, profiles.orgId),
+          eq(memberCampYears.year, year),
+          eq(memberCampYears.attendanceResponse, "attending"),
+        ),
+      )
+      .where(and(...conditions))
+      .orderBy(asc(profiles.name));
+  }
+
   return dbAdmin
-    .select({
-      id: profiles.id,
-      name: profiles.name,
-      playaName: profiles.playaName,
-      directoryNameDisplay: profiles.directoryNameDisplay,
-      profilePhotoPath: profiles.profilePhotoPath,
-      homeCity: profiles.homeCity,
-      role: profiles.role,
-      adminTitle: profiles.adminTitle,
-      is747: sql<boolean>`coalesce((${profiles.customFields} ->> 'is747Alumni')::boolean, false)`,
-    })
+    .select(selection)
     .from(profiles)
-    .where(and(eq(profiles.orgId, orgId), inArray(profiles.role, DIRECTORY_ROLES), eq(profiles.isTestAccount, false)))
+    .where(and(...conditions))
     .orderBy(asc(profiles.name));
 }
 

@@ -52,7 +52,19 @@ describe("GET /api/embed/v1/directory", () => {
       },
     ]);
     expect(JSON.stringify(body)).not.toContain("ada@x.com"); // no PII leaks even if the row carries it
-    expect(listMock).toHaveBeenCalledWith("org-1");
+    expect(listMock).toHaveBeenCalledWith("org-1", { search: undefined, attendingOnly: false });
+  });
+  it("passes search + attending query params through to the query", async () => {
+    auth.fn.mockResolvedValue({ orgId: "org-1", profileId: "p1", error: null });
+    listMock.mockResolvedValue([]);
+    await embedDirectory.request("/?search=%20Ada%20&attending=true");
+    expect(listMock).toHaveBeenCalledWith("org-1", { search: "Ada", attendingOnly: true });
+  });
+  it("treats attending values other than 'true' as false and omits blank search", async () => {
+    auth.fn.mockResolvedValue({ orgId: "org-1", profileId: "p1", error: null });
+    listMock.mockResolvedValue([]);
+    await embedDirectory.request("/?search=%20%20&attending=1");
+    expect(listMock).toHaveBeenCalledWith("org-1", { search: undefined, attendingOnly: false });
   });
   it("401 on auth failure", async () => {
     auth.fn.mockResolvedValue({ orgId: null, profileId: null, error: "bad", status: 401 });
