@@ -670,8 +670,8 @@ export class PlayaOSClient {
       opts?: { signal?: AbortSignal },
     ): Promise<{ slots: { startsAt: string; endsAt: string }[] }> => {
       const url = `${this.embedBaseUrl}/api/embed/v1/schedule/${encodeURIComponent(token)}`;
-      return fetch(url, { signal: opts?.signal }).then((res) => {
-        if (!res.ok) throw parseError(res);
+      return fetch(url, { signal: opts?.signal }).then(async (res) => {
+        if (!res.ok) throw await parseError(res);
         return res.json() as Promise<{ slots: { startsAt: string; endsAt: string }[] }>;
       });
     },
@@ -683,16 +683,16 @@ export class PlayaOSClient {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         signal: opts?.signal,
-      }).then((res) => {
-        if (!res.ok) throw parseError(res);
+      }).then(async (res) => {
+        if (!res.ok) throw await parseError(res);
         return res.json() as Promise<BookSlotResponse>;
       });
     },
     /** Cancel an interview booking (PLA-714). Public. */
     cancel: (token: string, opts?: { signal?: AbortSignal }): Promise<BookSlotResponse> => {
       const url = `${this.embedBaseUrl}/api/embed/v1/schedule/${encodeURIComponent(token)}/cancel`;
-      return fetch(url, { method: "POST", signal: opts?.signal }).then((res) => {
-        if (!res.ok) throw parseError(res);
+      return fetch(url, { method: "POST", signal: opts?.signal }).then(async (res) => {
+        if (!res.ok) throw await parseError(res);
         return res.json() as Promise<BookSlotResponse>;
       });
     },
@@ -708,8 +708,8 @@ export class PlayaOSClient {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         signal: opts?.signal,
-      }).then((res) => {
-        if (!res.ok) throw parseError(res);
+      }).then(async (res) => {
+        if (!res.ok) throw await parseError(res);
         return res.json() as Promise<BookSlotResponse>;
       });
     },
