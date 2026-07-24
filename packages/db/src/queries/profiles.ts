@@ -56,6 +56,19 @@ export async function getProfileIdBySupabaseUser(supabaseUserId: string, orgId: 
 }
 
 /**
+ * WHERE condition for "this profile row belongs to this Supabase user in this org"
+ * — the profile-in-org authorization predicate shared by the tRPC context and the
+ * embed member/admin auth helpers. Centralized so the three-part rule
+ * (id + orgId + supabaseUserId) can't drift between the API surfaces (PLA-928).
+ * Callers pick their own `columns` selection.
+ */
+export function profileInOrgWhere(profileId: string, orgId: string, supabaseUserId: string): SQL {
+  // `and` is typed `SQL | undefined` because it can receive undefined conditions;
+  // with three defined predicates it always returns an SQL expression.
+  return and(eq(profiles.id, profileId), eq(profiles.orgId, orgId), eq(profiles.supabaseUserId, supabaseUserId)) as SQL;
+}
+
+/**
  * Get a profile by email address.
  */
 export async function getProfileByEmail(email: string, orgId: string) {

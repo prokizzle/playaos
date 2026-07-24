@@ -7,6 +7,7 @@ import {
   verifyPlayaOSToken,
   verifySupabaseJwt,
 } from "@playa-os/auth";
+import { profileInOrgWhere } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -65,11 +66,7 @@ export async function authenticateEmbedRequest(request: NextRequest): Promise<Em
 
   const profile = await dbAdmin.query.profiles.findFirst({
     columns: { id: true },
-    where: and(
-      eq(profiles.id, orgContext.context.profileId),
-      eq(profiles.orgId, orgId),
-      eq(profiles.supabaseUserId, orgContext.context.supabaseUserId),
-    ),
+    where: profileInOrgWhere(orgContext.context.profileId, orgId, orgContext.context.supabaseUserId),
   });
 
   if (!profile) {
@@ -201,11 +198,7 @@ export async function authenticateEmbedAdminRequest(request: NextRequest): Promi
   const orgId = orgContext.context.orgId;
   const profile = await dbAdmin.query.profiles.findFirst({
     columns: { id: true, name: true },
-    where: and(
-      eq(profiles.id, orgContext.context.profileId),
-      eq(profiles.orgId, orgId),
-      eq(profiles.supabaseUserId, orgContext.context.supabaseUserId),
-    ),
+    where: profileInOrgWhere(orgContext.context.profileId, orgId, orgContext.context.supabaseUserId),
   });
 
   if (!profile) {

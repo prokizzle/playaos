@@ -1,7 +1,6 @@
-import { profiles } from "@playa-os/db/schema";
+import { profileInOrgWhere } from "@playa-os/db";
 import type { Role } from "@playa-os/shared";
 import type { FetchCreateContextFnOptions } from "@trpc/server/adapters/fetch";
-import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 
 import { dbAdmin } from "../lib/db";
@@ -65,11 +64,7 @@ export async function createContext(_opts: FetchCreateContextFnOptions, c: Conte
 
     const profile = await dbAdmin.query.profiles.findFirst({
       columns: { id: true, orgId: true, supabaseUserId: true, email: true, role: true },
-      where: and(
-        eq(profiles.id, authUser.profileId),
-        eq(profiles.orgId, orgId),
-        eq(profiles.supabaseUserId, authUser.sub),
-      ),
+      where: profileInOrgWhere(authUser.profileId, orgId, authUser.sub),
     });
     if (!profile) return unauthenticatedContext();
 
