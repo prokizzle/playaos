@@ -6,6 +6,8 @@ import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { parseEmbedJsonBody } from "../parse-body";
+
 /**
  * Admin embed surface for announcements (PLA-706). Mounted at
  * /api/embed/v1/admin/announcements. Bearer-only admin JWT
@@ -33,17 +35,8 @@ embedAdminAnnouncements.post("/send", async (c) => {
     return c.json({ error: auth.error, code: "auth" }, auth.status);
   }
 
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-
-  const parsed = sendSchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
-  }
+  const parsed = await parseEmbedJsonBody(c, sendSchema, "Invalid request body");
+  if (!parsed.ok) return parsed.response;
 
   const result = await sendAnnouncement(dbAdmin, auth.orgId, {
     subject: parsed.data.subject,

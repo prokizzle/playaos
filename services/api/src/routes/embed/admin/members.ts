@@ -6,6 +6,8 @@ import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { parseEmbedJsonBody } from "../parse-body";
+
 /**
  * Admin embed surface for members (PLA-702, re-homed from the deleted root routes
  * src/app/api/embed/v1/admin/members/* — PLA-489). Mounted at /api/embed/v1/admin/
@@ -36,17 +38,8 @@ embedAdminMembers.post("/", async (c) => {
     return c.json({ error: auth.error, code: "auth" }, auth.status);
   }
 
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-
-  const parsed = createSchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
-  }
+  const parsed = await parseEmbedJsonBody(c, createSchema, "Invalid request body");
+  if (!parsed.ok) return parsed.response;
 
   const result = await createMemberForOrg({
     db: dbAdmin,
@@ -74,17 +67,8 @@ embedAdminMembers.patch("/:id", async (c) => {
     return c.json({ error: auth.error, code: "auth" }, auth.status);
   }
 
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-
-  const parsed = patchSchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
-  }
+  const parsed = await parseEmbedJsonBody(c, patchSchema, "Invalid request body");
+  if (!parsed.ok) return parsed.response;
 
   const id = c.req.param("id");
 

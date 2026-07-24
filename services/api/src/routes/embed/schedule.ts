@@ -4,6 +4,7 @@ import { computeAvailableSlots, getSlotParams } from "@playa-os/portal-data/sche
 import { resolveToken } from "@playa-os/portal-data/scheduling/tokens";
 import { Hono } from "hono";
 
+import { parseEmbedJsonBody } from "./parse-body";
 import { bookSchema, classifyBookingError, rescheduleSchema } from "./schedule-helpers";
 
 const embedSchedule = new Hono();
@@ -23,17 +24,8 @@ embedSchedule.get("/:token", async (c) => {
 
 // POST /schedule/:token/book
 embedSchedule.post("/:token/book", async (c) => {
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-
-  const parsed = bookSchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
-  }
+  const parsed = await parseEmbedJsonBody(c, bookSchema, "Invalid request body");
+  if (!parsed.ok) return parsed.response;
 
   const token = c.req.param("token");
   const tokenRow = await resolveToken(dbAdmin, token);
@@ -65,17 +57,8 @@ embedSchedule.post("/:token/cancel", async (c) => {
 
 // POST /schedule/:token/reschedule
 embedSchedule.post("/:token/reschedule", async (c) => {
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-
-  const parsed = rescheduleSchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
-  }
+  const parsed = await parseEmbedJsonBody(c, rescheduleSchema, "Invalid request body");
+  if (!parsed.ok) return parsed.response;
 
   const token = c.req.param("token");
   const tokenRow = await resolveToken(dbAdmin, token);

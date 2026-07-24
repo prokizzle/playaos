@@ -10,6 +10,8 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { parseEmbedJsonBody } from "./parse-body";
+
 /**
  * Waiver embed surface (PLA-588, re-homed from the deleted root routes — see
  * docs/superpowers/specs/2026-06-04-waivers-embed-api-design.md). Mounted at
@@ -70,17 +72,8 @@ embedWaivers.post("/sign", async (c) => {
     return c.json({ error: authResult.error, code: "auth" }, authResult.status);
   }
 
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-
-  const parsed = signSchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
-  }
+  const parsed = await parseEmbedJsonBody(c, signSchema, "Invalid request body");
+  if (!parsed.ok) return parsed.response;
   const { waiverId, applicationId, signerName, signatureImageData } = parsed.data;
 
   const waiver = await dbAdmin.query.documents.findFirst({
