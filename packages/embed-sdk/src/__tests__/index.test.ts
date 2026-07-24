@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OrgConfig } from "../config";
 
 vi.mock("../dues-status", () => ({ getMyDuesStatus: vi.fn() }));
-vi.mock("../directory", () => ({ getDirectory: vi.fn() }));
+vi.mock("../directory", () => ({ getDirectory: vi.fn(), getMemberDetail: vi.fn() }));
 vi.mock("../applications", () => ({ submitApplication: vi.fn() }));
 
 import { submitApplication } from "../applications";
 import type { DirectoryMember } from "../directory";
-import { getDirectory } from "../directory";
+import { getDirectory, getMemberDetail } from "../directory";
 import { getMyDuesStatus } from "../dues-status";
 
 // Importing the entry point self-registers the custom elements (side effect).
@@ -222,6 +222,7 @@ const configDirectoryOff = baseConfig({ features: { dues: true, directory: false
 describe("<playaos-directory>", () => {
   afterEach(() => {
     vi.mocked(getDirectory).mockReset();
+    vi.mocked(getMemberDetail).mockReset();
   });
 
   it("is registered as a custom element", () => {
@@ -243,8 +244,17 @@ describe("<playaos-directory>", () => {
 
   it("renders N member cards after clicking the sign-in button", async () => {
     vi.mocked(getDirectory).mockResolvedValueOnce([
-      { displayName: "Ada X.", photoUrl: null, homeCity: "SF", role: "member", adminTitle: null, is747: true },
       {
+        id: "m1",
+        displayName: "Ada X.",
+        photoUrl: null,
+        homeCity: "SF",
+        role: "member",
+        adminTitle: null,
+        is747: true,
+      },
+      {
+        id: "m2",
         displayName: "Bo Y.",
         photoUrl: "https://cdn/b.jpg",
         homeCity: null,
@@ -329,10 +339,26 @@ describe("<playaos-directory>", () => {
 
   it("does not let a stale filter response overwrite a newer one", async () => {
     const fresh = [
-      { displayName: "Fresh F.", photoUrl: null, homeCity: null, role: "member", adminTitle: null, is747: false },
+      {
+        id: "m-fresh",
+        displayName: "Fresh F.",
+        photoUrl: null,
+        homeCity: null,
+        role: "member",
+        adminTitle: null,
+        is747: false,
+      },
     ];
     const stale = [
-      { displayName: "Stale S.", photoUrl: null, homeCity: null, role: "member", adminTitle: null, is747: false },
+      {
+        id: "m-stale",
+        displayName: "Stale S.",
+        photoUrl: null,
+        homeCity: null,
+        role: "member",
+        adminTitle: null,
+        is747: false,
+      },
     ];
     let resolveStale: ((v: DirectoryMember[]) => void) | undefined;
     vi.mocked(getDirectory)
@@ -377,6 +403,89 @@ describe("<playaos-directory>", () => {
       expect(list?.textContent).toContain("Couldn't");
     });
     expect(btn?.disabled).toBe(false);
+  });
+
+  it("opens a member's detail view on card click and returns via Back", async () => {
+    vi.mocked(getDirectory).mockResolvedValue([
+      {
+        id: "m1",
+        displayName: "Ada X.",
+        photoUrl: null,
+        homeCity: "SF",
+        role: "member",
+        adminTitle: null,
+        is747: false,
+      },
+    ]);
+    vi.mocked(getMemberDetail).mockResolvedValue({
+      id: "m1",
+      displayName: "Ada X.",
+      photoUrl: null,
+      homeCity: "SF",
+      role: "member",
+      adminTitle: null,
+      is747: false,
+      bio: "hello there",
+      socialMedia: { instagram: "ada" },
+      arrivalDate: "2026-08-25",
+      departureDate: null,
+      yearsAttended: [2026],
+    });
+    const el = renderDirectoryWithKey("camp-1", configWithDirectory);
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.click();
+    const list = el.shadowRoot?.querySelector<HTMLElement>("[data-testid='directory-list']");
+    await vi.waitFor(() => expect(list?.querySelector("[data-testid='directory-card']")).not.toBeNull());
+
+    list?.querySelector<HTMLElement>("[data-testid='directory-card']")?.click();
+    const detail = el.shadowRoot?.querySelector<HTMLElement>("[data-testid='directory-detail']");
+    await vi.waitFor(() => {
+      expect(detail?.hidden).toBe(false);
+      expect(detail?.querySelector("[data-testid='directory-detail-bio']")?.textContent).toBe("hello there");
+    });
+    expect(vi.mocked(getMemberDetail)).toHaveBeenCalledWith("camp-1", "m1");
+    expect(detail?.querySelector("[data-testid='directory-detail-socials']")).not.toBeNull();
+    expect(list?.hidden).toBe(true);
+
+    detail?.querySelector<HTMLButtonElement>("[data-testid='directory-detail-back']")?.click();
+    expect(detail?.hidden).toBe(true);
+    expect(list?.hidden).toBe(false);
+  });
+
+  it("omits socials in the detail view when the member hides them", async () => {
+    vi.mocked(getDirectory).mockResolvedValue([
+      {
+        id: "m1",
+        displayName: "Bo Y.",
+        photoUrl: null,
+        homeCity: null,
+        role: "member",
+        adminTitle: null,
+        is747: false,
+      },
+    ]);
+    vi.mocked(getMemberDetail).mockResolvedValue({
+      id: "m1",
+      displayName: "Bo Y.",
+      photoUrl: null,
+      homeCity: null,
+      role: "member",
+      adminTitle: null,
+      is747: false,
+      bio: null,
+      socialMedia: null,
+      arrivalDate: null,
+      departureDate: null,
+      yearsAttended: [],
+    });
+    const el = renderDirectoryWithKey("camp-1", configWithDirectory);
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='directory-signin']")?.click();
+    const list = el.shadowRoot?.querySelector<HTMLElement>("[data-testid='directory-list']");
+    await vi.waitFor(() => expect(list?.querySelector("[data-testid='directory-card']")).not.toBeNull());
+
+    list?.querySelector<HTMLElement>("[data-testid='directory-card']")?.click();
+    const detail = el.shadowRoot?.querySelector<HTMLElement>("[data-testid='directory-detail']");
+    await vi.waitFor(() => expect(detail?.querySelector("[data-testid='directory-detail-name']")).not.toBeNull());
+    expect(detail?.querySelector("[data-testid='directory-detail-socials']")).toBeNull();
   });
 });
 

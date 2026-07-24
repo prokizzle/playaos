@@ -206,6 +206,113 @@ export async function listDirectoryProfiles(
     .orderBy(asc(profiles.name));
 }
 
+export interface DirectoryMemberDetail extends DirectoryProfileRow {
+  bio: string | null;
+  /** null when the member hides socials (showSocialsInDirectory=false) or has none set. */
+  socialMedia: Record<string, string> | null;
+  arrivalDate: string | null;
+  departureDate: string | null;
+  yearsAttended: number[];
+}
+
+/** Coerce a jsonb value to a string→string map, dropping non-string and
+ *  empty/whitespace-only entries. The profile socialMedia column is jsonb and the
+ *  self-update schema is permissive, so the stored shape isn't guaranteed —
+ *  sanitize before returning so callers get a value that matches its type. */
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function toStringMap(raw: unknown): Record<string, string> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (UNSAFE_KEYS.has(key) || typeof value !== "string") continue;
+    const trimmed = value.trim();
+    if (trimmed) out[key] = trimmed;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+/** Safe-projection detail for one directory member (Slice 3): the list fields plus
+ *  bio, active-year arrival/departure, camp-year history, and socials — the last
+ *  gated by the member's showSocialsInDirectory. Returns null when the id is not a
+ *  directory-eligible member in the org. Mirrors the portal member detail page. */
+export async function getDirectoryMemberDetail(orgId: string, memberId: string): Promise<DirectoryMemberDetail | null> {
+  const [member] = await dbAdmin
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      playaName: profiles.playaName,
+      directoryNameDisplay: profiles.directoryNameDisplay,
+      profilePhotoPath: profiles.profilePhotoPath,
+      homeCity: profiles.homeCity,
+      role: profiles.role,
+      adminTitle: profiles.adminTitle,
+      is747: sql<boolean>`coalesce((${profiles.customFields} ->> 'is747Alumni')::boolean, false)`,
+      bio: profiles.bio,
+      socialMedia: profiles.socialMedia,
+      showSocialsInDirectory: profiles.showSocialsInDirectory,
+    })
+    .from(profiles)
+    .where(
+      and(
+        eq(profiles.id, memberId),
+        eq(profiles.orgId, orgId),
+        inArray(profiles.role, DIRECTORY_ROLES),
+        eq(profiles.isTestAccount, false),
+      ),
+    )
+    .limit(1);
+
+  if (!member) return null;
+
+  const activeYear = await dbAdmin.query.campYears.findFirst({
+    columns: { year: true },
+    where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
+  });
+
+  // Arrival/departure are for the org's ACTIVE camp year only. With no active
+  // camp year there is no meaningful "this year" to show, so leave them null
+  // rather than guessing a year from the server clock.
+  let campYear: { arrivalDate: string | null; departureDate: string | null } | undefined;
+  if (activeYear) {
+    [campYear] = await dbAdmin
+      .select({ arrivalDate: memberCampYears.arrivalDate, departureDate: memberCampYears.departureDate })
+      .from(memberCampYears)
+      .where(
+        and(
+          eq(memberCampYears.userId, memberId),
+          eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.year, activeYear.year),
+        ),
+      )
+      .limit(1);
+  }
+
+  const yearRows = await dbAdmin
+    .select({ year: memberCampYears.year })
+    .from(memberCampYears)
+    .where(and(eq(memberCampYears.userId, memberId), eq(memberCampYears.orgId, orgId)))
+    .orderBy(asc(memberCampYears.year));
+
+  const showSocials = member.showSocialsInDirectory === true;
+  return {
+    id: member.id,
+    name: member.name,
+    playaName: member.playaName,
+    directoryNameDisplay: member.directoryNameDisplay,
+    profilePhotoPath: member.profilePhotoPath,
+    homeCity: member.homeCity,
+    role: member.role,
+    adminTitle: member.adminTitle,
+    is747: member.is747,
+    bio: member.bio,
+    socialMedia: showSocials ? toStringMap(member.socialMedia) : null,
+    arrivalDate: campYear?.arrivalDate ?? null,
+    departureDate: campYear?.departureDate ?? null,
+    yearsAttended: yearRows.map((r) => r.year),
+  };
+}
+
 export async function canAccessMemberDirectory(orgId: string, profileId: string): Promise<boolean> {
   const profile = await dbAdmin.query.profiles.findFirst({
     columns: { role: true },
