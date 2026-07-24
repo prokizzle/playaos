@@ -12,12 +12,6 @@ concurrency:
   group: publish-embed-sdk-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  NODE_VERSION: "22"
-  PNPM_VERSION: "10.28.0"
-  PACKAGE_DIR: packages/embed-sdk
-  PACKAGE_NAME: "@playaos/embed-sdk"
-
 jobs:
   publish:
     name: Build and publish
@@ -29,53 +23,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+      - name: Publish
+        uses: ./.github/actions/publish-package
         with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Check if version changed from npm registry
-        id: version-check
-        run: |
-          LOCAL_VERSION="$(node -p "require('./${{ env.PACKAGE_DIR }}/package.json').version")"
-          REGISTRY_VERSION="$(npm view ${{ env.PACKAGE_NAME }} version 2>/dev/null || echo "0.0.0")"
-          echo "Local version:  $LOCAL_VERSION"
-          echo "Registry version: $REGISTRY_VERSION"
-          if [ "$LOCAL_VERSION" != "$REGISTRY_VERSION" ]; then
-            echo "Version changed — publishing."
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Version unchanged — skipping publish."
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upgrade npm for trusted publishing
-        if: steps.version-check.outputs.should_publish == 'true'
-        run: npm install --global npm@^11.5.1
-
-      - name: Install dependencies
-        if: steps.version-check.outputs.should_publish == 'true'
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck @playaos/embed-sdk
-        if: steps.version-check.outputs.should_publish == 'true'
-        run: pnpm --filter @playaos/embed-sdk typecheck
-
-      - name: Build @playaos/embed-sdk
-        if: steps.version-check.outputs.should_publish == 'true'
-        run: pnpm --filter @playaos/embed-sdk build
-
-      - name: Remove placeholder npm auth (enable OIDC token exchange)
-        if: steps.version-check.outputs.should_publish == 'true'
-        run: sed -i '/_authToken=/d' "${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
-
-      - name: Publish to npm
-        if: steps.version-check.outputs.should_publish == 'true'
-        working-directory: ${{ env.PACKAGE_DIR }}
-        run: npm publish --access public
+          package-name: "@playaos/embed-sdk"
+          package-dir: packages/embed-sdk
