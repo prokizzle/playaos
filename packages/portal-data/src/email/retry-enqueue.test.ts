@@ -7,7 +7,7 @@ const suppressAddress = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { insert: (...args: unknown[]) => insert(...args) } }));
 vi.mock("@playa-os/db/schema", () => ({ emailRetries: {} }));
-vi.mock("@react-email/components", () => ({ render: vi.fn().mockResolvedValue("<html>Hi</html>") }));
+vi.mock("react-email", () => ({ render: vi.fn().mockResolvedValue("<html>Hi</html>") }));
 vi.mock("./suppression", () => ({ suppressAddress: (...args: unknown[]) => suppressAddress(...args) }));
 
 import { enqueueEmailRetry } from "./retry-enqueue";

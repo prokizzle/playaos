@@ -1,5 +1,5 @@
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
-import { Text } from "@react-email/components";
+import { Text } from "react-email";
 
 import type { EmailBaseContent, EmailTemplateContent } from "../email-content";
 import { interpolateVariables } from "../email-content";

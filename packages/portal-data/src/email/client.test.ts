@@ -17,7 +17,7 @@ vi.mock("@playa-os/queue", () => ({
   enqueue: mockEnqueue,
 }));
 
-vi.mock("@react-email/components", () => ({
+vi.mock("react-email", () => ({
   render: vi.fn().mockResolvedValue("<html>rendered</html>"),
 }));
 

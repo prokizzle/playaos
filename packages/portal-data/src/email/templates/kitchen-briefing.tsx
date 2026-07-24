@@ -1,4 +1,4 @@
-import { Hr, Text } from "@react-email/components";
+import { Hr, Text } from "react-email";
 
 import type { EmailBaseContent, EmailTemplateContent } from "../email-content";
 import { interpolateVariables } from "../email-content";

@@ -7,8 +7,8 @@ import { EMAIL_PREVIEW_TEMPLATES } from "@playa-os/portal-data/email/preview-con
 import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { render } from "@react-email/components";
 import { and, eq, inArray } from "drizzle-orm";
+import { render } from "react-email";
 
 /**
  * Renders an email template to HTML for preview. Used by the template preview page.

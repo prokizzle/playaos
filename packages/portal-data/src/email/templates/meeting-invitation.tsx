@@ -1,5 +1,5 @@
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
-import { Link, Section, Text } from "@react-email/components";
+import { Link, Section, Text } from "react-email";
 
 import { BaseTemplate, styles } from "./base-template";
 

@@ -1,5 +1,5 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import { render } from "@react-email/components";
+import { render } from "react-email";
 
 import type { EmailProvider, SendEmailParams, SendEmailResult } from "./types";
 
