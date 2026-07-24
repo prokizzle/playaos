@@ -6,16 +6,11 @@ on:
       - main
     paths:
       - "packages/mcp/**"
+  workflow_dispatch:
 
 concurrency:
   group: publish-mcp-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  NODE_VERSION: "20"
-  PNPM_VERSION: "10.28.0"
-  PACKAGE_DIR: packages/mcp
-  PACKAGE_NAME: "@playaos/mcp"
 
 jobs:
   publish:
@@ -28,53 +23,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+      # mcp differs from the OIDC packages: Node 20, a `test` verify step, two
+      # @playa-os/* workspace dependency builds, and classic NPM_TOKEN publishing.
+      - name: Publish
+        uses: ./.github/actions/publish-package
         with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Check if version changed from npm registry
-        id: version-check
-        run: |
-          LOCAL_VERSION="$(node -p "require('./${{ env.PACKAGE_DIR }}/package.json').version")"
-          REGISTRY_VERSION="$(npm view ${{ env.PACKAGE_NAME }} version 2>/dev/null || echo "0.0.0")"
-          echo "Local version:  $LOCAL_VERSION"
-          echo "Registry version: $REGISTRY_VERSION"
-          if [ "$LOCAL_VERSION" != "$REGISTRY_VERSION" ]; then
-            echo "Version changed — publishing."
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Version unchanged — skipping publish."
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Install dependencies
-        if: steps.version-check.outputs.should_publish == 'true'
-        run: pnpm install --frozen-lockfile
-
-      - name: Build MCP workspace dependencies
-        if: steps.version-check.outputs.should_publish == 'true'
-        run: |
-          pnpm --filter @playa-os/shared build
-          pnpm --filter @playa-os/db build
-
-      - name: Test @playaos/mcp
-        if: steps.version-check.outputs.should_publish == 'true'
-        run: pnpm --filter @playaos/mcp test
-
-      - name: Build @playaos/mcp
-        if: steps.version-check.outputs.should_publish == 'true'
-        run: pnpm --filter @playaos/mcp build
-
-      - name: Publish to npm
-        if: steps.version-check.outputs.should_publish == 'true'
-        working-directory: ${{ env.PACKAGE_DIR }}
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          package-name: "@playaos/mcp"
+          package-dir: packages/mcp
+          node-version: "20"
+          verify-command: test
+          dependency-packages: "@playa-os/shared @playa-os/db"
+          auth: token
+          npm-token: ${{ secrets.NPM_TOKEN }}
