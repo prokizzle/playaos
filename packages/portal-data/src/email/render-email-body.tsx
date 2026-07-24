@@ -1,4 +1,4 @@
-import { Section } from "@react-email/components";
+import { Section } from "react-email";
 import sanitizeHtml from "sanitize-html";
 
 import { interpolateVariables } from "./email-content";

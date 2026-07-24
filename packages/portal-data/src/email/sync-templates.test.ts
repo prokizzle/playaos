@@ -23,7 +23,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 }));
 
 const mockRender = vi.fn().mockResolvedValue("<html>rendered</html>");
-vi.mock("@react-email/components", () => ({
+vi.mock("react-email", () => ({
   render: (...args: unknown[]) => mockRender(...args),
 }));
 
@@ -199,7 +199,7 @@ describe("syncTemplatesToResend", () => {
     expect(results).toHaveLength(2);
   });
 
-  it("renders each template element via @react-email/components render()", async () => {
+  it("renders each template element via react-email render()", async () => {
     mockTemplatesList.mockResolvedValue({ data: { data: [] }, error: null });
     mockTemplatesCreate.mockResolvedValue({ data: { id: "x" }, error: null });
 

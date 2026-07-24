@@ -1,6 +1,6 @@
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { render } from "@react-email/components";
+import { render } from "react-email";
 
 import { EMAIL_PREVIEW_TEMPLATES } from "./preview-config";
 import { EMAIL_PREVIEW_METADATA } from "./preview-metadata";

@@ -1,7 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { emailRetries } from "@playa-os/db/schema";
 import type { EmailType } from "@playa-os/portal-data/contracts/emails";
-import { render } from "@react-email/components";
+import { render } from "react-email";
 
 import { classifyFailure, type FailureClass } from "./failure-classification";
 import { getNextRetryAt } from "./retry-config";

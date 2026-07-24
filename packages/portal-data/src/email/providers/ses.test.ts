@@ -34,11 +34,11 @@ vi.mock("@aws-sdk/client-sesv2", () => ({
   },
 }));
 
-vi.mock("@react-email/components", () => ({
+vi.mock("react-email", () => ({
   render: vi.fn().mockResolvedValue("<p>Rendered body</p>"),
 }));
 
-import { render } from "@react-email/components";
+import { render } from "react-email";
 
 import { SesProvider } from "./ses";
 

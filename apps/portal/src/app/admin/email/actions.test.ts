@@ -50,7 +50,7 @@ vi.mock("@playa-os/portal-data/email/preview-config", () => ({
   ],
 }));
 
-vi.mock("@react-email/components", () => ({
+vi.mock("react-email", () => ({
   render: mockRender,
 }));
 
