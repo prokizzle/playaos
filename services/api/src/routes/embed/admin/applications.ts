@@ -8,6 +8,8 @@ import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { parseEmbedJsonBody } from "../parse-body";
+
 /**
  * Admin embed surface for applications (PLA-702, re-homed from the deleted root
  * route src/app/api/embed/v1/admin/applications/[id]/route.ts — PLA-489). Mounted
@@ -28,17 +30,8 @@ embedAdminApplications.patch("/:id", async (c) => {
     return c.json({ error: auth.error, code: "auth" }, auth.status);
   }
 
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-
-  const parsed = transitionSchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
-  }
+  const parsed = await parseEmbedJsonBody(c, transitionSchema, "Invalid request body");
+  if (!parsed.ok) return parsed.response;
 
   const result = await transitionApplicationForOrg({
     db: dbAdmin,
@@ -79,15 +72,8 @@ const noteSchema = z.object({ body: z.string().min(1) });
 embedAdminApplications.post("/:id/notes", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-  const parsed = noteSchema.safeParse(raw);
-  if (!parsed.success)
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid body", code: "validation" }, 400);
+  const parsed = await parseEmbedJsonBody(c, noteSchema, "Invalid body");
+  if (!parsed.ok) return parsed.response;
   const result = await addNote({
     db: dbAdmin,
     orgId: auth.orgId,
@@ -104,15 +90,8 @@ const tagsSchema = z.object({ tags: z.array(z.string()) });
 embedAdminApplications.put("/:id/tags", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-  const parsed = tagsSchema.safeParse(raw);
-  if (!parsed.success)
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid body", code: "validation" }, 400);
+  const parsed = await parseEmbedJsonBody(c, tagsSchema, "Invalid body");
+  if (!parsed.ok) return parsed.response;
   const result = await setTags({
     db: dbAdmin,
     orgId: auth.orgId,
@@ -127,15 +106,8 @@ const scoreSchema = z.object({ value: z.number().int().min(1).max(5) });
 embedAdminApplications.put("/:id/scores", async (c) => {
   const auth = await authenticateEmbedAdminRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-  const parsed = scoreSchema.safeParse(raw);
-  if (!parsed.success)
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid body", code: "validation" }, 400);
+  const parsed = await parseEmbedJsonBody(c, scoreSchema, "Invalid body");
+  if (!parsed.ok) return parsed.response;
   const result = await setScore({
     db: dbAdmin,
     orgId: auth.orgId,

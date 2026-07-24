@@ -6,6 +6,8 @@ import { authenticateEmbedRequest } from "@playa-os/portal-infra/embed/auth";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { parseEmbedJsonBody } from "./parse-body";
+
 const embedShifts = new Hono();
 
 const signupSchema = z.object({ shiftId: z.string(), role: z.string().optional() });
@@ -14,14 +16,8 @@ embedShifts.post("/signup", async (c) => {
   const auth = await authenticateEmbedRequest(c.req.raw as unknown as NextRequest);
   if (auth.error !== null) return c.json({ error: auth.error, code: "auth" }, auth.status);
 
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-  const parsed = signupSchema.safeParse(raw);
-  if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message, code: "validation" }, 400);
+  const parsed = await parseEmbedJsonBody(c, signupSchema);
+  if (!parsed.ok) return parsed.response;
 
   const result = await signUpForShift({
     db: dbAdmin,

@@ -5,6 +5,8 @@ import { applicationSchema } from "@playaos/api-client/schemas";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 
+import { parseEmbedJsonBody } from "./parse-body";
+
 const embedApplications = new Hono();
 
 const SUBMITTABLE_PROFILE_STATUSES = ["registered", "pending"] as const;
@@ -32,17 +34,8 @@ embedApplications.post("/", async (c) => {
     return c.json({ error: "Invalid camp key", code: "invalid_camp_key" }, 401);
   }
 
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
-  }
-
-  const parsed = applicationSchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
-  }
+  const parsed = await parseEmbedJsonBody(c, applicationSchema, "Invalid request body");
+  if (!parsed.ok) return parsed.response;
 
   const data = parsed.data;
   const year = new Date().getFullYear();
