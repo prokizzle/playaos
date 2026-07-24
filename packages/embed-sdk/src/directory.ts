@@ -2,12 +2,22 @@ import { ensureFreshToken } from "./auth";
 import { EMBED_API_BASE } from "./config";
 
 export interface DirectoryMember {
+  id: string;
   displayName: string;
   photoUrl: string | null;
   homeCity: string | null;
   role: string;
   adminTitle: string | null;
   is747: boolean;
+}
+
+export interface DirectoryMemberDetail extends DirectoryMember {
+  bio: string | null;
+  /** null when the member hides socials or has none set. */
+  socialMedia: Record<string, string> | null;
+  arrivalDate: string | null;
+  departureDate: string | null;
+  yearsAttended: number[];
 }
 
 export class EmbedDirectoryError extends Error {
@@ -39,4 +49,16 @@ export async function getDirectory(campKey: string, query: DirectoryQuery = {}):
   });
   if (!res.ok) throw new EmbedDirectoryError(res.status);
   return (await res.json()) as DirectoryMember[];
+}
+
+/** Fetch one directory member's detail (bio, arrival/departure, camp-year history,
+ *  and socials when the member allows them). Triggers the auth popup if needed. */
+export async function getMemberDetail(campKey: string, memberId: string): Promise<DirectoryMemberDetail> {
+  const token = await ensureFreshToken(campKey);
+  const params = new URLSearchParams({ camp_key: campKey });
+  const res = await fetch(`${EMBED_API_BASE}/directory/${encodeURIComponent(memberId)}?${params.toString()}`, {
+    headers: { Authorization: `Bearer ${token}`, "X-Camp-Key": campKey },
+  });
+  if (!res.ok) throw new EmbedDirectoryError(res.status);
+  return (await res.json()) as DirectoryMemberDetail;
 }

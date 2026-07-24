@@ -1,6 +1,6 @@
 import { type ApplicationInput, submitApplication } from "./applications";
 import type { DuesWidget, OrgConfig } from "./config";
-import { type DirectoryMember, getDirectory } from "./directory";
+import { type DirectoryMember, getDirectory, getMemberDetail } from "./directory";
 import { getMyDuesStatus } from "./dues-status";
 import { PlayaosElement } from "./playaos-element";
 
@@ -16,6 +16,14 @@ export {
   setToken,
 } from "./auth";
 export { fetchConfig } from "./config";
+export {
+  type DirectoryMember,
+  type DirectoryMemberDetail,
+  type DirectoryQuery,
+  EmbedDirectoryError,
+  getDirectory,
+  getMemberDetail,
+} from "./directory";
 export { PlayaosElement };
 
 // ── Placeholder elements (sub-class as features are built) ────────
@@ -265,6 +273,130 @@ class PlayaosDirectoryElement extends PlayaosElement {
     signInBtn.setAttribute("data-testid", "directory-signin");
     signInBtn.textContent = "Sign in to view the directory";
 
+    // Detail view (Slice 3) — hidden until a member card is opened.
+    const detail = document.createElement("div");
+    detail.hidden = true;
+    detail.setAttribute("data-testid", "directory-detail");
+
+    // Build a safe outbound link for a social handle. A value that is already an
+    // http(s) URL is used as-is (non-http(s) like javascript: is rejected → null);
+    // otherwise a known platform maps to a canonical profile URL. When this returns
+    // null the caller renders the handle as plain text.
+    const socialUrl = (platform: string, handle: string): string | null => {
+      const h = handle.trim().replace(/^@/, "");
+      if (!h) return null;
+      if (/^https?:\/\//i.test(h)) return h;
+      switch (platform) {
+        case "instagram":
+          return `https://instagram.com/${encodeURIComponent(h)}`;
+        case "twitter":
+          return `https://twitter.com/${encodeURIComponent(h)}`;
+        case "tiktok":
+          return `https://tiktok.com/@${encodeURIComponent(h)}`;
+        case "facebook":
+          return `https://facebook.com/${encodeURIComponent(h)}`;
+        default:
+          return null;
+      }
+    };
+
+    let detailSeq = 0;
+    const showDetail = async (memberId: string, trigger?: HTMLElement): Promise<void> => {
+      // Guard against out-of-order responses when cards are opened in quick
+      // succession (mirrors loadDirectory's loadSeq).
+      const seq = ++detailSeq;
+      detail.textContent = "";
+      detail.hidden = false;
+      list.hidden = true;
+      controls.hidden = true;
+
+      const back = document.createElement("button");
+      back.type = "button";
+      back.setAttribute("data-testid", "directory-detail-back");
+      back.textContent = "← Back";
+      back.addEventListener("click", () => {
+        // Invalidate any still-loading detail so its response is dropped instead
+        // of writing into the now-hidden panel.
+        detailSeq++;
+        detail.hidden = true;
+        list.hidden = false;
+        controls.hidden = false;
+        // Return focus to the card that opened the panel (not the now-hidden Back).
+        trigger?.focus();
+      });
+      const body = document.createElement("div");
+      body.setAttribute("aria-live", "polite");
+      body.textContent = "Loading…";
+      detail.append(back, body);
+      // Move focus into the panel so keyboard users who opened a card via
+      // Enter/Space don't stay on the now-hidden card.
+      back.focus();
+
+      try {
+        const d = await getMemberDetail(campKey, memberId);
+        if (seq !== detailSeq) return;
+        body.textContent = "";
+
+        const name = document.createElement("h3");
+        name.setAttribute("data-testid", "directory-detail-name");
+        name.textContent = d.displayName;
+        const meta = document.createElement("div");
+        meta.textContent = [d.adminTitle ?? d.role, d.homeCity].filter(Boolean).join(" · ");
+        body.append(name, meta);
+
+        if (d.bio) {
+          const bio = document.createElement("p");
+          bio.setAttribute("data-testid", "directory-detail-bio");
+          bio.textContent = d.bio;
+          body.appendChild(bio);
+        }
+
+        if (d.arrivalDate || d.departureDate) {
+          const dates = document.createElement("div");
+          dates.setAttribute("data-testid", "directory-detail-dates");
+          dates.textContent = `Arrives ${d.arrivalDate ?? "—"} · Departs ${d.departureDate ?? "—"}`;
+          body.appendChild(dates);
+        }
+
+        if (d.yearsAttended.length > 0) {
+          const years = document.createElement("div");
+          years.setAttribute("data-testid", "directory-detail-years");
+          for (const y of d.yearsAttended) {
+            const badge = document.createElement("span");
+            badge.textContent = String(y);
+            years.appendChild(badge);
+          }
+          body.appendChild(years);
+        }
+
+        // socialMedia is null when the member hides socials or has none — nothing rendered.
+        if (d.socialMedia) {
+          const socials = document.createElement("div");
+          socials.setAttribute("data-testid", "directory-detail-socials");
+          for (const [platform, handle] of Object.entries(d.socialMedia)) {
+            if (!handle) continue;
+            const url = socialUrl(platform, handle);
+            if (url) {
+              const a = document.createElement("a");
+              a.textContent = platform;
+              a.href = url;
+              a.target = "_blank";
+              a.rel = "noopener noreferrer";
+              socials.appendChild(a);
+            } else {
+              const span = document.createElement("span");
+              span.textContent = `${platform}: ${handle}`;
+              socials.appendChild(span);
+            }
+          }
+          if (socials.childElementCount > 0) body.appendChild(socials);
+        }
+      } catch {
+        if (seq !== detailSeq) return;
+        body.textContent = "Couldn't load this member — please try again";
+      }
+    };
+
     const renderMembers = (members: DirectoryMember[]): void => {
       list.textContent = "";
       if (members.length === 0) {
@@ -274,6 +406,18 @@ class PlayaosDirectoryElement extends PlayaosElement {
       for (const m of members) {
         const card = document.createElement("div");
         card.setAttribute("data-testid", "directory-card");
+        // Open the member's detail view (Slice 3).
+        card.setAttribute("role", "button");
+        card.tabIndex = 0;
+        card.addEventListener("click", () => void showDetail(m.id, card));
+        card.addEventListener("keydown", (e) => {
+          // Ignore auto-repeat so holding Enter/Space opens the detail once.
+          if (e.repeat) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            void showDetail(m.id, card);
+          }
+        });
         if (m.photoUrl) {
           const avatar = document.createElement("img");
           avatar.src = m.photoUrl;
@@ -348,7 +492,7 @@ class PlayaosDirectoryElement extends PlayaosElement {
     });
     attendingCheckbox.addEventListener("change", () => void loadDirectory());
 
-    root.append(signInBtn, controls, list);
+    root.append(signInBtn, controls, list, detail);
     this.shadow.appendChild(root);
   }
 }
