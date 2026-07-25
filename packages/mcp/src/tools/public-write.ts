@@ -3,9 +3,15 @@
  * these act AS a gift-layer account and require a personal `pk_user_*` key. The
  * key is verified per-request by the transport host (`withMcpAuth` in
  * services/api/app/mcp/route.ts), which puts the resolved account on
- * `extra.authInfo.extra.supabaseUserId`. A request without a valid key still
- * reaches these tools (the public server also serves anonymous read tools) but
- * gets a clear "requires a key" error instead of acting unauthenticated.
+ * `extra.authInfo.extra.supabaseUserId` and the granted scopes on
+ * `extra.authInfo.scopes`.
+ *
+ * Every write funnels through the shared `withAccountWrite` guard
+ * (`account-auth.ts`), which fails closed on a missing account, asserts the
+ * write scope (a read-only key is rejected by EVERY write tool), and applies a
+ * per-account write rate limit — so the guard can't be forgotten on the next
+ * write tool. A request without a valid key still reaches these tools (the
+ * public server also serves anonymous read tools) but gets a clear error.
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -14,6 +20,7 @@ import { z } from "zod";
 
 import { safeHandler } from "../tool-helpers.js";
 import { toolError } from "../tool-results.js";
+import { withAccountWrite } from "./account-auth.js";
 
 const LISTING_CATEGORIES = [
   "for_sale",
@@ -28,23 +35,8 @@ const LISTING_CATEGORIES = [
   "missed_connections",
 ] as const;
 
-const REQUIRES_KEY =
-  "This tool acts on your account and requires a personal API key. Send it as `Authorization: Bearer pk_user_...` (create one at https://playaos.app/dashboard/developer).";
 const REQUIRES_EMAIL = "This tool requires your account to have an email address before creating a listing.";
 const REPLY_EMAIL_MISMATCH = "replyEmail must match the email address on your account.";
-
-interface ResolvedAccount {
-  supabaseUserId: string;
-  email: string | null;
-}
-
-/** The signed-in account, if the request carried a valid pk_user_* key. */
-function resolveAccount(extra: { authInfo?: { extra?: Record<string, unknown> } }): ResolvedAccount | null {
-  const id = extra.authInfo?.extra?.supabaseUserId;
-  if (typeof id !== "string") return null;
-  const email = extra.authInfo?.extra?.email;
-  return { supabaseUserId: id, email: typeof email === "string" ? email : null };
-}
 
 function emailsMatch(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
@@ -68,28 +60,27 @@ export function registerPublicWriteTools(server: McpServer): void {
         subcategory: z.string().max(100).optional(),
       },
     },
-    async (input, extra) => {
-      const account = resolveAccount(extra);
-      if (!account) return toolError(REQUIRES_KEY);
-      if (!account.email) return toolError(REQUIRES_EMAIL);
-      const accountEmail = account.email;
-      if (!emailsMatch(input.replyEmail, accountEmail)) return toolError(REPLY_EMAIL_MISMATCH);
-      return safeHandler(async () => {
-        const { id } = await createListing(
-          { supabaseUserId: account.supabaseUserId },
-          {
-            category: input.category,
-            title: input.title,
-            body: input.body,
-            replyEmail: accountEmail,
-            price: input.price ?? null,
-            location: input.location ?? null,
-            subcategory: input.subcategory ?? null,
-          },
-        );
-        return { listingId: id };
-      });
-    },
+    (input, extra) =>
+      withAccountWrite(extra, async (account) => {
+        if (!account.email) return toolError(REQUIRES_EMAIL);
+        const accountEmail = account.email;
+        if (!emailsMatch(input.replyEmail, accountEmail)) return toolError(REPLY_EMAIL_MISMATCH);
+        return safeHandler(async () => {
+          const { id } = await createListing(
+            { supabaseUserId: account.supabaseUserId },
+            {
+              category: input.category,
+              title: input.title,
+              body: input.body,
+              replyEmail: accountEmail,
+              price: input.price ?? null,
+              location: input.location ?? null,
+              subcategory: input.subcategory ?? null,
+            },
+          );
+          return { listingId: id };
+        });
+      }),
   );
 
   // ─── playaos_vote_packing_item ────────────────────────────────────
@@ -104,14 +95,13 @@ export function registerPublicWriteTools(server: McpServer): void {
         value: z.union([z.literal(1), z.literal(-1)]),
       },
     },
-    async (input, extra) => {
-      const supabaseUserId = resolveAccount(extra)?.supabaseUserId;
-      if (!supabaseUserId) return toolError(REQUIRES_KEY);
-      return safeHandler(async () => {
-        await voteOnCatalogItem(supabaseUserId, input.catalogItemId, input.value);
-        return { ok: true };
-      });
-    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeHandler(async () => {
+          await voteOnCatalogItem(account.supabaseUserId, input.catalogItemId, input.value);
+          return { ok: true };
+        }),
+      ),
   );
 
   // ─── playaos_add_packing_item ─────────────────────────────────────
@@ -127,17 +117,16 @@ export function registerPublicWriteTools(server: McpServer): void {
         qty: z.number().int().min(1).optional(),
       },
     },
-    async (input, extra) => {
-      const supabaseUserId = resolveAccount(extra)?.supabaseUserId;
-      if (!supabaseUserId) return toolError(REQUIRES_KEY);
-      return safeHandler(async () => {
-        const { id } = await createPersonalItem(supabaseUserId, {
-          name: input.name,
-          category: input.category,
-          qty: input.qty ?? 1,
-        });
-        return { itemId: id };
-      });
-    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeHandler(async () => {
+          const { id } = await createPersonalItem(account.supabaseUserId, {
+            name: input.name,
+            category: input.category,
+            qty: input.qty ?? 1,
+          });
+          return { itemId: id };
+        }),
+      ),
   );
 }
