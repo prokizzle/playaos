@@ -11,10 +11,15 @@ vi.mock("@playa-os/shared/playa", () => ({
   fetchPlayaArt: () => mockFetchArt(),
 }));
 
+const mockGetListingById = vi.fn();
+const mockGetCampBySlug = vi.fn();
+
 vi.mock("@playa-os/db", () => ({
   DEFAULT_PACKING_LIST: [{ name: "Shelter", items: [{ name: "Tent", notes: null }] }],
   listPublicCamps: (...args: unknown[]) => mockListCamps(...args),
   listPublicListings: (...args: unknown[]) => mockListListings(...args),
+  getPublicListingById: (...args: unknown[]) => mockGetListingById(...args),
+  getPublicCampBySlug: (...args: unknown[]) => mockGetCampBySlug(...args),
 }));
 
 import { registerPublicTools } from "./public";
@@ -51,17 +56,59 @@ describe("public MCP tools", () => {
     server = makeServer();
   });
 
-  it("registers exactly the five public gift-layer tools", () => {
+  it("registers the public gift-layer tools plus the Deep Research search/fetch pair", () => {
     const names = Object.keys(
       (server as unknown as { _registeredTools: Record<string, unknown> })._registeredTools,
     ).sort();
     expect(names).toEqual([
+      "fetch",
       "playaos_get_packing_template",
       "playaos_list_art",
       "playaos_list_camp_directory",
       "playaos_list_events",
       "playaos_search_listings",
+      "search",
     ]);
+  });
+
+  it("search returns {results} as structuredContent + JSON text, without widget meta", async () => {
+    mockFetchEvents.mockResolvedValue([
+      { uid: "e1", title: "Yoga", url: "https://bm/e1", year: 2026, occurrence_set: [] },
+    ]);
+    mockFetchArt.mockResolvedValue([]);
+    mockListCamps.mockResolvedValue([]);
+    mockListListings.mockResolvedValue([]);
+    const result = await callTool(server, "search", { query: "yoga" });
+    expect(result._meta).toBeUndefined();
+    expect(result.structuredContent).toEqual(parse(result));
+    const value = parse(result) as { results: Array<{ id: string; title: string; url: string }> };
+    expect(value.results).toContainEqual({ id: "event:e1", title: "Yoga", url: "https://bm/e1" });
+  });
+
+  it("fetch resolves a listing and returns the Deep Research document shape", async () => {
+    mockGetListingById.mockResolvedValue({
+      id: "l1",
+      category: "for_sale",
+      subcategory: null,
+      title: "Bike",
+      body: "A good bike",
+      price: null,
+      location: null,
+      createdAt: null,
+    });
+    const result = await callTool(server, "fetch", { id: "listing:l1" });
+    const value = parse(result) as { id: string; title: string; text: string; url: string; metadata: unknown };
+    expect(value.id).toBe("listing:l1");
+    expect(value.title).toBe("Bike");
+    expect(value.url).toBe("https://playaos.app/marketplace/l1");
+    expect(result.structuredContent).toEqual(value);
+  });
+
+  it("fetch surfaces a sanitized not-found error for an unknown id", async () => {
+    mockFetchEvents.mockResolvedValue([]);
+    const result = await callTool(server, "fetch", { id: "event:nope" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/not found/i);
   });
 
   it("playaos_list_events returns events + total and filters by query", async () => {

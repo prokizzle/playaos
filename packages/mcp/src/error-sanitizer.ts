@@ -10,6 +10,7 @@ const SAFE_MESSAGE_PREFIXES = [
   "Member not found",
   "Organization not found",
   "Application not found",
+  "Resource not found",
   "Shift not found",
   "Shift is full",
   "Member is already signed up",
