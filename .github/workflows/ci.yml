@@ -14,13 +14,17 @@ env:
   PNPM_VERSION: "10.28.0"
 
 jobs:
-  # Graphite CI Optimizer: skips redundant jobs when a commit's tree is
-  # already covered by a parent PR's run further up the stack. Token lives
-  # in org secrets as GRAPHITE_TOKEN (rotate via the Graphite dashboard).
+  # Optimize CI: two independent skip signals, both honored only on pull_request.
+  #   1. Graphite CI Optimizer — skips redundant jobs when a commit's tree is
+  #      already covered by a parent PR's run further up a stack. Token lives in
+  #      org secrets as GRAPHITE_TOKEN (rotate via the Graphite dashboard).
+  #   2. Docs-only — skips the heavy jobs when the PR changes only docs
+  #      (docs/** or *.md); such a change has nothing for lint/build/test to
+  #      verify. See ADR-056.
   #
-  # Fail-safe defaults: the step is `continue-on-error` and the job output
-  # falls back to `skip='false'` so any optimizer failure (missing token,
-  # fork PR, action error, network blip) causes downstream jobs to RUN —
+  # Fail-safe defaults: both detection steps are `continue-on-error` and the job
+  # output falls back to `skip='false'` so ANY failure (missing token/gh, fork
+  # PR, action error, network blip, empty diff) causes downstream jobs to RUN —
   # never silently skip and let an untested commit ride a "neutral" branch
   # protection result onto main.
   optimize_ci:
@@ -33,9 +37,9 @@ jobs:
     # protection and must never be skipped, even if the action reports the tree
     # as covered by a stacked PR run.
     outputs:
-      skip: ${{ (github.event_name == 'pull_request' && steps.check_skip.outputs.skip) || 'false' }}
+      skip: ${{ (github.event_name == 'pull_request' && (steps.check_skip.outputs.skip == 'true' || steps.docs_only.outputs.docs_only == 'true')) && 'true' || 'false' }}
     steps:
-      - name: Optimize CI
+      - name: Graphite CI optimizer (stack dedup)
         id: check_skip
         continue-on-error: true
         # Pinned to v0.0.10 (SHA) for supply-chain + reproducibility.
@@ -43,6 +47,31 @@ jobs:
         uses: withgraphite/graphite-ci-action@402a89bc8aa6db18ae1f9c61953d001d5f9d828f
         with:
           graphite_token: ${{ secrets.GRAPHITE_TOKEN }}
+
+      # Skip the heavy jobs when the PR touches ONLY docs (docs/** or *.md).
+      # Content-based via the GitHub API (paginated, so a >100-file PR can't slip
+      # a code file past the check). Fail-safe: any error leaves docs_only unset,
+      # so `skip` falls back to 'false' and the full suite runs. See ADR-056.
+      - name: Detect docs-only change
+        id: docs_only
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_FILES_URL: ${{ github.event.pull_request.url }}/files
+        run: |
+          set -euo pipefail
+          files="$(gh api --paginate "$PR_FILES_URL" --jq '.[].filename')"
+          if [ -z "$files" ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # docs-only iff EVERY changed file is under docs/ or ends in .md
+          if printf '%s\n' "$files" | grep -qvE '^docs/|\.md$'; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
 
   lint:
     name: Lint
