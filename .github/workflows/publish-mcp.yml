@@ -23,15 +23,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # mcp differs from the OIDC packages: Node 20, a `test` verify step, two
-      # @playa-os/* workspace dependency builds, and classic NPM_TOKEN publishing.
+      # mcp still differs from the other OIDC packages in two ways: a `test` verify
+      # step and two @playa-os/* workspace dependency builds. Auth is now OIDC
+      # trusted publishing (default), like @playaos/api-client and @playaos/react —
+      # no NPM_TOKEN. Node is pinned to 22 (>= 22.14, required for trusted
+      # publishing) rather than inheriting the action default; the action also
+      # upgrades npm to >= 11.5.1.
       - name: Publish
         uses: ./.github/actions/publish-package
         with:
           package-name: "@playaos/mcp"
           package-dir: packages/mcp
-          node-version: "20"
+          node-version: "22"
           verify-command: test
           dependency-packages: "@playa-os/shared @playa-os/db"
-          auth: token
-          npm-token: ${{ secrets.NPM_TOKEN }}
