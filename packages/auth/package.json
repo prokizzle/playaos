@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@playa-os/shared": "workspace:*",
-    "jose": "^6.2.3"
+    "jose": "^6.2.4"
   },
   "peerDependencies": {
     "next": ">=14.0.0"
