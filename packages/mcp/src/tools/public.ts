@@ -13,7 +13,9 @@ import { DEFAULT_PACKING_LIST, listPublicCamps, listPublicListings } from "@play
 import { fetchPlayaArt, fetchPlayaEvents } from "@playa-os/shared/playa";
 import { z } from "zod";
 
-import { safeWidgetHandler } from "../tool-helpers.js";
+import { safeWidgetHandler, sanitizeError } from "../tool-helpers.js";
+import { toolError } from "../tool-results.js";
+import { fetchResource, searchResources } from "./public-search.js";
 import {
   artWidget,
   directoryWidget,
@@ -146,5 +148,51 @@ export function registerPublicTools(server: McpServer): void {
       safeWidgetHandler(listingsMeta, async () => ({
         listings: await listPublicListings({ query: input.query, category: input.category, limit: RESULT_LIMIT }),
       })),
+  );
+
+  // ─── search / fetch (ChatGPT Deep Research) ───────────────────────
+  // Deep Research requires these EXACT tool names + result shapes. Unlike the
+  // gift-layer tools above, these are plain structured data (no widget meta):
+  // the `{results}` / `{id,title,text,url,metadata}` object is returned as
+  // `structuredContent` AND a JSON text block. Errors sanitize the same way.
+
+  server.registerTool(
+    "search",
+    {
+      title: "Search PlayaOS",
+      description:
+        "Search PlayaOS public data (Burning Man events + art, the public camp directory, and the marketplace). Returns matching results with an opaque id, title, and url; pass an id to `fetch` for the full record.",
+      inputSchema: {
+        query: z.string(),
+      },
+    },
+    async (input) => {
+      try {
+        const value = await searchResources(input.query);
+        return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }], structuredContent: value };
+      } catch (err) {
+        return toolError(sanitizeError(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "fetch",
+    {
+      title: "Fetch a PlayaOS resource",
+      description:
+        "Fetch the full record for a single PlayaOS resource by the opaque `id` returned from `search` (e.g. `event:<uid>`, `art:<uid>`, `camp:<slug>`, `listing:<id>`).",
+      inputSchema: {
+        id: z.string(),
+      },
+    },
+    async (input) => {
+      try {
+        const value = await fetchResource(input.id);
+        return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }], structuredContent: value };
+      } catch (err) {
+        return toolError(sanitizeError(err));
+      }
+    },
   );
 }
