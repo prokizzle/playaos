@@ -11,6 +11,7 @@ vi.mock("@playa-os/db", () => ({
   createPersonalItem: (...a: unknown[]) => mockCreatePersonalItem(...a),
 }));
 
+import { __resetAccountWriteLimit } from "./account-auth";
 import { registerPublicWriteTools } from "./public-write";
 
 type ToolResult = { content: Array<{ text: string }>; isError?: boolean; structuredContent?: Record<string, unknown> };
@@ -32,6 +33,7 @@ function callTool(server: McpServer, name: string, args: Record<string, unknown>
 
 const AUTHED = {
   authInfo: {
+    scopes: ["public:write"],
     extra: {
       supabaseUserId: "11111111-1111-4111-8111-111111111111",
       email: "owner@example.com",
@@ -41,14 +43,34 @@ const AUTHED = {
 const ANON = {};
 const AUTHED_WITHOUT_EMAIL = {
   authInfo: {
+    scopes: ["public:write"],
     extra: {
       supabaseUserId: "11111111-1111-4111-8111-111111111111",
     },
   },
 };
+/** A verified key that carries NO write scope (read-only). */
+const READ_ONLY = {
+  authInfo: {
+    scopes: ["public:read"],
+    extra: {
+      supabaseUserId: "11111111-1111-4111-8111-111111111111",
+      email: "owner@example.com",
+    },
+  },
+};
+
+const WRITE_TOOLS: Array<[string, Record<string, unknown>]> = [
+  ["playaos_create_listing", { category: "free", title: "t", body: "b", replyEmail: "owner@example.com" }],
+  ["playaos_vote_packing_item", { catalogItemId: "22222222-2222-4222-8222-222222222222", value: 1 }],
+  ["playaos_add_packing_item", { name: "Tent", category: "shelter" }],
+];
 
 describe("registerPublicWriteTools", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    __resetAccountWriteLimit();
+  });
 
   it("create_listing errors (does not write) without a pk_user_ key", async () => {
     const r = await callTool(
@@ -135,5 +157,13 @@ describe("registerPublicWriteTools", () => {
       "11111111-1111-4111-8111-111111111111",
       expect.objectContaining({ name: "Tent", category: "shelter", qty: 1 }),
     );
+  });
+
+  it.each(WRITE_TOOLS)("%s rejects a read-only key (no write scope) and does not write", async (tool, args) => {
+    const r = await callTool(makeServer(), tool, args, READ_ONLY);
+    expect(r.isError).toBe(true);
+    expect(mockCreateListing).not.toHaveBeenCalled();
+    expect(mockVote).not.toHaveBeenCalled();
+    expect(mockCreatePersonalItem).not.toHaveBeenCalled();
   });
 });
