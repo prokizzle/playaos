@@ -1,5 +1,6 @@
 import {
   registerCampAdminTools,
+  registerCampReadTools,
   registerPublicReadTools,
   registerPublicTools,
   registerPublicWriteTools,
@@ -18,7 +19,10 @@ import { checkMcpRateLimit } from "../../src/lib/mcp-rate-limit";
  * write (`registerPublicWriteTools` — create listing / vote / add packing item),
  * read (`registerPublicReadTools` — my listings / my packing list), and the
  * camp-admin foundation (`registerCampAdminTools` — `playaos_my_camps`, the
- * per-call org-selection discovery tool for Slice 2 / ADR-057).
+ * per-call org-selection discovery tool for Slice 2 / ADR-057) plus the
+ * camp-admin READ tools (`registerCampReadTools` — `playaos_camp_members` /
+ * `playaos_camp_shifts`, CASL-gated by the caller's role in the camp, Slice 2.2
+ * / PLA-967).
  * `withMcpAuth` verifies each request via `verifyMcpBearer` — a personal
  * `pk_user_*` key OR an audience-bound Supabase OAuth token for the org-less
  * `mcp_personal` client (PLA-961 / ADR-055 Slice 1) — and puts the account on
@@ -34,6 +38,7 @@ const handler = createMcpHandler(async (server) => {
   registerPublicWriteTools(server);
   registerPublicReadTools(server);
   registerCampAdminTools(server);
+  registerCampReadTools(server);
 });
 
 const authed = withMcpAuth(handler, verifyMcpBearer, {

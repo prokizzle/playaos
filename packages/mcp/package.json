@@ -25,6 +25,7 @@
   "dependencies": {},
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "@playa-os/casl": "workspace:*",
     "@playa-os/db": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "tsup": "^8.5.1",
