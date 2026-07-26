@@ -1,6 +1,6 @@
 # 057. MCP OAuth Slice 2 — camp-admin, org-scoped tools
 
-**Status:** Proposed (skeleton — open questions, not yet decided)
+**Status:** Accepted (org-binding = one client + per-call org selection; build tracked under PLA-963)
 
 **Date:** 2026-07-25
 
@@ -16,7 +16,12 @@ Slice 1 carries three simplifications that Slice 2 must revisit:
 
 ## Open questions (resolve before building)
 
-Each is a decision the skeleton exists to force; none are settled.
+> **Resolved — see the "Decision (org binding resolved)" section below**, which
+> supersedes this list. Q1 is settled (one client + per-call org selection),
+> and Q2–Q7 follow from it. This section is retained as the framing that forced
+> the decision.
+
+Each is a decision the skeleton existed to force.
 
 1. **Org binding — where does the org come from?** A camp-admin token must carry (or resolve to) an org. Candidate approaches:
    - **(a) Per-org OAuth client.** Provision one `oauth_clients` row per camp (ADR-019 already supports org-scoped clients); the ADR-020 hook injects `org_id`/`profile_id`/`profile_role` by `client_id → org`. Clean org isolation, but every camp needs its own connector registration + redirect URIs, and a user in N camps manages N connections.
@@ -35,7 +40,55 @@ Each is a decision the skeleton exists to force; none are settled.
 
 7. **Revocation gap (carry-over).** Stateless JWT verification can't revoke a leaked admin token before expiry — worse blast radius than gift-layer. Pin a short access-token TTL and document it; consider whether admin tools warrant a stateful check (per-request profile/role lookup) despite the latency.
 
-## Considered and rejected (preliminary)
+## Decision (org binding resolved)
+
+**Q1 → one shared client + per-call org selection.** Slice 2 reuses the **same
+org-less OAuth token** as the gift-layer ([ADR-058](058-mcp-oauth-dcr-client-presence-binding.md) client-presence binding) — no
+per-org clients, no org claim in the token. Because the hosted MCP transport is
+**stateless** (no session to hold an "active org"), org selection is a **per-call
+argument**, not a server-side mode:
+
+- Every camp-admin tool takes an explicit **`orgSlug`** argument.
+- A discovery tool — **`playaos_my_camps`** — lists the camps the caller (`sub`)
+  has a profile in, so the agent knows what it can pass.
+
+This resolves the dependent questions:
+
+- **Q2 (multi-camp).** No account switching / multiple grants — a single token
+  acts on any camp the user belongs to; the agent picks per call.
+- **Q3 (consent UI).** Already shipped in Slice 1 (the `apps/auth` app's
+  `/oauth/consent` route, PLA-961). The token is org-less, so there is **no
+  per-org consent** — org
+  authorization happens in-tool (below), not at the AS.
+- **Q4 (authz, no custom scopes).** The org-less token carries **no
+  `profile_role` claim** (the ADR-020 hook injects org/role only for org-scoped
+  clients, which this isn't). So each tool **looks up the caller's profile in
+  the `orgSlug` org by `(supabaseUserId = sub, orgId)`**, derives the role, and
+  builds CASL from it — mirroring the `/api/v1` path over `@playa-os/portal-data`.
+  Authz is a per-call DB lookup, not a claim read.
+- **Q5 (confused-deputy).** The per-call membership lookup **is** the org gate: a
+  token can only act on orgs where the caller has a profile; there is no
+  cross-org replay because org is never trusted from the token. Portal/platform
+  still reject org-less tokens (PLA-964).
+- **Q7 (revocation).** Because authz is a per-request profile+role lookup, a
+  revoked/removed profile (or downgraded role) fails the gate immediately — this
+  **narrows** the stateless-revocation gap for admin tools (better than the gift
+  layer's pure `sub`-scoping). It does **not** fully close it: a stolen token
+  stays usable until expiry for as long as the user remains authorized in the
+  target org, so short access-token TTL still applies as the primary control.
+
+**Cost accepted (per the Q1 tradeoff):** correctness now rides on the per-call
+membership/role gate rather than token-level org scoping — every camp-admin tool
+MUST go through a shared `withOrgAccount(orgSlug)` guard (resolve account → resolve
+profile in org → build ability), so the check can't be forgotten. This mirrors the
+Slice-1 `withAccountWrite` shared-guard pattern.
+
+**Q6 (tool surface) — Slice-2 build order (PLA-963 sub-issues):**
+1. Foundation: `withOrgAccount` guard + `playaos_my_camps`.
+2. Reads: `playaos_camp_members`, `playaos_camp_shifts` (CASL-gated, no mutations).
+3. Writes: `playaos_approve_member` etc., each behind per-action confirmation.
+
+## Considered and rejected
 
 - **Extend Slice 1's org-less client to carry an org.** Rejected: ADR-055 (blocker #4) defines the personal MCP client kind as org-less precisely to keep it separate from org-scoped clients; overloading it reintroduces exactly the personal-vs-org conflict that decision resolved. (Slice 1 enforces the org-less invariant with a DB CHECK; ADR-055 owns the exact name.)
 - **Reuse the in-house embed camp-key IdP** (`apps/auth embed/authorize`, `issuePlayaOSToken`). Rejected for the same reason as Slice 1: it is not a Supabase OAuth surface and hosted MCP connectors speak OAuth to the Supabase AS, not the embed IdP.
