@@ -39,7 +39,7 @@ The pre-provisioned `mcp_personal` client and the `MCP_PERSONAL_CLIENT_ID` env v
 
 ## Follow-ups (hardening — tracked separately)
 
-- Audience-bind portal/platform token acceptance (so a rogue DCR client's token can't act there), **or** move the MCP OAuth surface to a dedicated Supabase project / AS so DCR there doesn't widen the main project's surface.
+- ~~Audience-bind portal/platform token acceptance (so a rogue DCR client's token can't act there)~~ — **done (PLA-964).** Every Supabase-token path already required org claims (rejecting org-less DCR/`mcp_personal` tokens) except `requirePortalAuth`'s Bearer branch, which took the org from the host and accepted any token by `sub`; it now rejects an OAuth-*client* token (carries `client_id`) whose org claims don't match the host org. Platform uses cookie-session `getUser()` (no Bearer path). A dedicated Supabase project / AS for MCP remains an option if broader isolation is wanted.
 - Re-pin `/mcp` to a client allowlist if Supabase later supports DCR-with-redirect-URI-allowlist or resource indicators.
 
 ## Cross-references

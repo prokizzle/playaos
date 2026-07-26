@@ -152,6 +152,115 @@ describe("requirePortalAuth", () => {
     expect(mockVerifySupabaseJwt).toHaveBeenCalledTimes(1);
   });
 
+  function bearerHeaders() {
+    return new Headers({
+      "x-org-host": "waffles.playaos.app",
+      authorization: `Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`,
+    });
+  }
+  const baseClaims = {
+    sub: "00000000-0000-4000-8000-000000000001",
+    aud: "authenticated",
+    iss: "https://project.supabase.co/auth/v1",
+    exp: 1,
+    iat: 1,
+    role: "authenticated",
+  };
+
+  it("rejects a Bearer token from an OAuth client carrying no org claims (confused-deputy guard, ADR-058)", async () => {
+    mockHeaders.mockResolvedValue(bearerHeaders());
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: { ...baseClaims, client_id: "rogue-dcr-client" } });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({ ok: false, reason: "missing_org_claims" });
+
+    await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+    expect(mockProfilesFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("rejects a Bearer token with a present-but-empty client_id (fail closed)", async () => {
+    mockHeaders.mockResolvedValue(bearerHeaders());
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: { ...baseClaims, client_id: "  " } });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({ ok: false, reason: "missing_org_claims" });
+
+    await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+    expect(mockProfilesFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("rejects a Bearer token whose org claim does not match the host org", async () => {
+    mockHeaders.mockResolvedValue(bearerHeaders());
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: { ...baseClaims, client_id: "camp-a-client", org_id: "org-2", profile_id: "p", profile_role: "member" },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        supabaseUserId: baseClaims.sub,
+        orgId: "org-2",
+        profileId: "p",
+        role: "member",
+        email: null,
+        clientId: "camp-a-client",
+      },
+    });
+
+    await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+    expect(mockProfilesFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("accepts a bare session Bearer token (no client_id), org from host (PLA-647 preserved)", async () => {
+    mockHeaders.mockResolvedValue(bearerHeaders());
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: { ...baseClaims } });
+    mockProfilesFindFirst.mockResolvedValueOnce({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      supabaseUserId: baseClaims.sub,
+    });
+
+    const result = await requirePortalAuth();
+    expect(result.orgId).toBe("org-1");
+    expect(mockSupabaseClaimsToOrgContext).not.toHaveBeenCalled();
+  });
+
+  it("accepts a Bearer token from an org-scoped OAuth client when its org matches the host", async () => {
+    mockHeaders.mockResolvedValue(bearerHeaders());
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        ...baseClaims,
+        client_id: "camp-client",
+        org_id: "org-1",
+        profile_id: "profile-1",
+        profile_role: "member",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        supabaseUserId: baseClaims.sub,
+        orgId: "org-1",
+        profileId: "profile-1",
+        role: "member",
+        email: "t@x.com",
+        clientId: "camp-client",
+      },
+    });
+    mockProfilesFindFirst.mockResolvedValueOnce({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      supabaseUserId: baseClaims.sub,
+    });
+
+    const result = await requirePortalAuth();
+    expect(result.orgId).toBe("org-1");
+  });
+
   it("resolves org + profile from verified Supabase middleware headers", async () => {
     mockHeaders.mockResolvedValue(
       new Headers({
