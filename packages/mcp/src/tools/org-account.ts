@@ -14,7 +14,9 @@
  * admin tools are revocation-safe (ADR-057 Q7).
  */
 
-import { listUserCamps } from "@playa-os/db";
+import { type AppAbility, buildOrgAbility } from "@playa-os/casl";
+import { dbAdmin, listUserCamps, orgAbilities } from "@playa-os/db";
+import { and, eq } from "drizzle-orm";
 
 import { sanitizeError } from "../tool-helpers.js";
 import { type ToolResult, toolError } from "../tool-results.js";
@@ -23,13 +25,47 @@ import { type ToolExtra, withAccount } from "./account-auth.js";
 const REQUIRES_ORG_SLUG = "Pass the camp's `orgSlug` — call `playaos_my_camps` to see the camps you belong to.";
 const NOT_A_MEMBER = "You don't have a profile in that camp. Call `playaos_my_camps` to see the camps you belong to.";
 
+/** A camp profile with no explicit role is treated as a plain member (mirrors portal-auth). */
+const DEFAULT_ROLE = "member";
+
 /** The caller resolved against a specific camp they belong to. */
 export interface OrgAccount {
   supabaseUserId: string;
   orgId: string;
   orgSlug: string;
-  /** The caller's role in this camp (drives CASL in the tool). */
+  /** The caller's role in this camp. */
   role: string | null;
+  /**
+   * CASL ability built from the camp's `org_abilities` rows for the caller's
+   * role — the per-call authorization gate. Tools check `ability.can(action,
+   * subject)` before touching data, mirroring the `requireOrgContext()` path
+   * (ADR-057 Q4). Because it's rebuilt every call, a removed/downgraded profile
+   * loses access immediately (revocation-safe, ADR-057 Q7).
+   */
+  ability: AppAbility;
+}
+
+/**
+ * Build the caller's CASL ability for a camp from the stored `org_abilities`
+ * rows for their role — the same inputs `buildAbilityForProfile` uses in
+ * portal-auth. `dbAdmin` is required because the caller has no RLS context here
+ * (the token names a user, not an org); tenant isolation is the explicit
+ * `orgId`/`role` filter.
+ */
+async function buildCampAbility(orgId: string, role: string | null): Promise<AppAbility> {
+  const effectiveRole = role ?? DEFAULT_ROLE;
+  const rules = await dbAdmin.query.orgAbilities.findMany({
+    where: and(eq(orgAbilities.orgId, orgId), eq(orgAbilities.role, effectiveRole)),
+  });
+  return buildOrgAbility(
+    effectiveRole,
+    rules.map((r) => ({
+      action: r.action,
+      subject: r.subject,
+      conditions: r.conditions as Record<string, unknown> | null | undefined,
+      inverted: r.inverted ?? undefined,
+    })),
+  );
 }
 
 /**
@@ -58,11 +94,19 @@ export async function withOrgAccount(
     const camp = camps.find((c) => c.slug === slug);
     if (!camp) return toolError(NOT_A_MEMBER);
 
+    let ability: AppAbility;
+    try {
+      ability = await buildCampAbility(camp.orgId, camp.role);
+    } catch (err) {
+      return toolError(sanitizeError(err));
+    }
+
     return handler({
       supabaseUserId: account.supabaseUserId,
       orgId: camp.orgId,
       orgSlug: camp.slug,
       role: camp.role,
+      ability,
     });
   });
 }

@@ -7,6 +7,8 @@ import { createRequire } from "node:module";
 
 // Authenticated camp-admin tools (PLA-963, Slice 2) — per-call orgSlug selection.
 export { registerCampAdminTools } from "./tools/camp-admin.js";
+// Authenticated camp-admin READ tools (PLA-967, Slice 2.2) — roster + shifts, CASL-gated.
+export { registerCampReadTools } from "./tools/camp-read.js";
 // Re-exported so a transport host (e.g. mcp-handler in services/api) can register
 // the anonymous public tools onto its own McpServer (PLA-848 / M2).
 export { registerPublicTools } from "./tools/public.js";
