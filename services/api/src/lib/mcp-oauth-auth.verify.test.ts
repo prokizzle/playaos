@@ -41,7 +41,6 @@ function req(auth?: string): Request {
 describe("verifyMcpBearer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv("MCP_PERSONAL_CLIENT_ID", CLIENT);
     mockLooksLikeSupabaseJwt.mockReturnValue(true);
   });
 
@@ -65,7 +64,7 @@ describe("verifyMcpBearer", () => {
     expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
-  it("accepts a Supabase OAuth token minted for the mcp_personal client", async () => {
+  it("accepts a Supabase OAuth token carrying a client_id", async () => {
     mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: jwtClaims() });
     const info = await verifyMcpBearer(req(), "eyJ.jwt.token");
     expect(info).toEqual({
@@ -82,26 +81,21 @@ describe("verifyMcpBearer", () => {
     expect(info?.extra?.supabaseUserId).toBe(USER);
   });
 
-  it("rejects a Supabase session token (no client_id) — audience binding", async () => {
+  it("rejects a Supabase session token (no client_id)", async () => {
     mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: jwtClaims({ client_id: undefined }) });
     expect(await verifyMcpBearer(req(), "eyJ.jwt.token")).toBeUndefined();
   });
 
-  it("rejects a token from a different OAuth client — audience binding", async () => {
-    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: jwtClaims({ client_id: "other-camp-client" }) });
-    expect(await verifyMcpBearer(req(), "eyJ.jwt.token")).toBeUndefined();
+  it("accepts a token from any OAuth client (DCR client_ids are dynamic)", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: jwtClaims({ client_id: "chatgpt-dcr-client" }) });
+    const info = await verifyMcpBearer(req(), "eyJ.jwt.token");
+    expect(info?.clientId).toBe("chatgpt-dcr-client");
+    expect(info?.extra?.supabaseUserId).toBe(USER);
   });
 
   it("rejects an expired / invalid Supabase token", async () => {
     mockVerifySupabaseJwt.mockResolvedValue({ ok: false, reason: "expired" });
     expect(await verifyMcpBearer(req(), "eyJ.jwt.token")).toBeUndefined();
-  });
-
-  it("fails closed when MCP_PERSONAL_CLIENT_ID is unset (cannot audience-bind)", async () => {
-    vi.stubEnv("MCP_PERSONAL_CLIENT_ID", "");
-    const info = await verifyMcpBearer(req(), "eyJ.jwt.token");
-    expect(info).toBeUndefined();
-    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
   it("ignores a non-Supabase, non-pk_user token", async () => {
