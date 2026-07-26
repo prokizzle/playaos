@@ -1,6 +1,6 @@
 # 055. MCP OAuth resource-server for account-scoped tools
 
-**Status:** Proposed
+**Status:** Accepted
 
 **Date:** 2026-07-25
 
@@ -45,6 +45,22 @@ Make `/mcp` an OAuth 2.1 Resource Server over Supabase-issued tokens, scoped to 
 8. **New tools:** read-scoped `playaos_my_listings`, `playaos_my_packing_list` (as the OAuth user; matching the registered `playaos_*` tool-ID convention). Slice-1 writes stay **gift-layer only** (`playaos_create_listing`, `playaos_vote_packing_item`, `playaos_add_packing_item`) — no `/api/v1` camp mutations.
 
 9. **Tests:** PRM route; token verification (valid / expired / wrong-issuer / **wrong-audience or other-client** rejected); a read-only token rejected by **every** write tool; anonymous fallback; a fail-closed enumeration over all account tools.
+
+## Resolution (Slice 1 — as built)
+
+How each de-risk gate and blocker above landed once the Supabase OAuth Server was validated on prod:
+
+1. **OAuth Server is LIVE (gate 1a done).** The beta AS is enabled on the prod project — discovery (`/auth/v1/.well-known/oauth-authorization-server`), authorize, token, and OIDC-userinfo respond. The earlier `config.toml enabled=false` reflected a stale local config, not prod.
+
+2. **Org-less client — Option A (blocker #4).** Migration `20260725000000_pla961_mcp_personal_oauth_client.sql` adds a dedicated **`type = 'mcp_personal'`** client kind to `oauth_clients`: secret-less (like `public`) and permitted to carry a **null `org_id`** (guarded by `oauth_clients_personal_org_check` so every *other* kind still requires an org). The ADR-020 `custom_access_token_hook` now looks up `client_type` and **short-circuits (`RETURN event`) for `mcp_personal`** — no org/profile claims injected — so the token stays org-less, matching `buildPublicRlsToken(org_id: '')`. The ADR-019 provisioner + admin route (`apps/auth`) gained `clientType`/nullable-`orgId` support to mint it.
+
+3. **Scopes — collapse model (gates 1c, blocker #6).** The Supabase OAuth Server does **not** support custom `mcp:read`/`mcp:write` scopes (it advertises only `openid profile email phone`), so the scope *split* is unbuildable on the beta server. Slice 1 **collapses** to a single write-capable personal grant: `/mcp` grants a verified personal OAuth token `public:write` (the same scope the `pk_user_*` path issues). Per-tool enforcement from #6 is retained — write tools funnel through `withAccountWrite` (asserts `public:write` in-handler); read tools use `withAccount` (account required, no scope). A read/write split is deferred until the AS can issue custom scopes (revisit in Slice 2).
+
+4. **Audience binding — option (a) (blocker #3).** `verifyMcpBearer` accepts a Supabase JWT only when `claims.client_id === MCP_PERSONAL_CLIENT_ID` (the provisioned `mcp_personal` client). Absent/mismatched `client_id` — including a bare `aud=authenticated` session token, or a token minted for any other OAuth client — is rejected. `client_id` is native in OAuth-token claims (proven by the ADR-020 hook reading it), so no `aud`-stamping hook is needed.
+
+5. **DCR MUST remain disabled — ops invariant (gate 1b).** Dynamic Client Registration (`/auth/v1/oauth/clients/register`, `allow_dynamic_registration`) MUST be **disabled** on the shared Supabase AS: it is shared org-wide, so open DCR would widen the redirect-URI attack surface for every project on the project ref, and it is used **nowhere** in-repo (all clients are pre-provisioned via the ADR-019 admin route). Verify it stays off — the discovery document must not advertise a `registration_endpoint`, and `POST /oauth/clients/register` must return 403. (Verified disabled on prod 2026-07-25.)
+
+6. **One-time provisioning + config.** The single org-less `mcp_personal` client is provisioned once via `POST apps/auth /api/admin/oauth/clients` (secret-key gated) with the ChatGPT/Claude connector redirect URIs; its returned `client_id` is set as **`MCP_PERSONAL_CLIENT_ID`** on the `playa-os-api` Vercel project. Without that env var `/mcp` fails closed on the OAuth path (the `pk_user_*` path is unaffected).
 
 ## Considered and rejected
 

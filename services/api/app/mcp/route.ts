@@ -1,8 +1,7 @@
-import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
-import { verifyPublicApiKey } from "@playa-os/db";
-import { registerPublicTools, registerPublicWriteTools } from "@playaos/mcp";
+import { registerPublicReadTools, registerPublicTools, registerPublicWriteTools } from "@playaos/mcp";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 
+import { verifyMcpBearer } from "../../src/lib/mcp-oauth-auth";
 import { checkMcpRateLimit } from "../../src/lib/mcp-rate-limit";
 
 /**
@@ -10,11 +9,15 @@ import { checkMcpRateLimit } from "../../src/lib/mcp-rate-limit";
  *
  * Hosted via `mcp-handler` (Vercel's adapter) — a stateless Streamable-HTTP
  * transport for the Next App Router. Registers the anonymous public gift-layer
- * tools (events, art, packing, directory) PLUS the authenticated write tools
- * (create listing / vote / add packing item). `withMcpAuth` verifies a personal
- * `pk_user_*` key per request (optional — anonymous read tools still work) and
- * puts the account on `authInfo.extra.supabaseUserId`; the write tools require
- * it. Kept isolated from the per-org private MCP.
+ * tools (events, art, packing, directory) PLUS the authenticated account tools:
+ * write (`registerPublicWriteTools` — create listing / vote / add packing item)
+ * and read (`registerPublicReadTools` — my listings / my packing list).
+ * `withMcpAuth` verifies each request via `verifyMcpBearer` — a personal
+ * `pk_user_*` key OR an audience-bound Supabase OAuth token for the org-less
+ * `mcp_personal` client (PLA-961 / ADR-055 Slice 1) — and puts the account on
+ * `authInfo.extra.supabaseUserId`; the account tools require it. Auth is
+ * optional (anonymous public reads still work). Kept isolated from the per-org
+ * private MCP.
  *
  * A dedicated Next route (not the Hono catch-all), so `checkMcpRateLimit` stands
  * in for Hono's rate-limit guard. See ADR-public-mcp-transport.
@@ -22,26 +25,13 @@ import { checkMcpRateLimit } from "../../src/lib/mcp-rate-limit";
 const handler = createMcpHandler(async (server) => {
   registerPublicTools(server);
   registerPublicWriteTools(server);
+  registerPublicReadTools(server);
 });
 
-/**
- * Resolve a `pk_user_*` bearer to the owning account. Returns undefined for a
- * missing/non-pk_user_/invalid/revoked key; with `required: false` the request
- * still proceeds anonymously (the authed tools then report they need a key).
- */
-async function verifyPkUserToken(_req: Request, bearerToken?: string): Promise<AuthInfo | undefined> {
-  if (!bearerToken?.startsWith("pk_user_")) return undefined;
-  const verified = await verifyPublicApiKey(bearerToken);
-  if (!verified) return undefined;
-  return {
-    token: bearerToken,
-    clientId: verified.keyId,
-    scopes: ["public:write"],
-    extra: { supabaseUserId: verified.supabaseUserId, email: verified.email },
-  };
-}
-
-const authed = withMcpAuth(handler, verifyPkUserToken, { required: false });
+const authed = withMcpAuth(handler, verifyMcpBearer, {
+  required: false,
+  resourceMetadataPath: "/.well-known/oauth-protected-resource/mcp",
+});
 
 async function guarded(req: Request): Promise<Response> {
   const limited = checkMcpRateLimit(req);

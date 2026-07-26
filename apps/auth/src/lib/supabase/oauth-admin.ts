@@ -5,10 +5,17 @@ import bcrypt from "bcryptjs";
 
 import { getSupabaseUrl } from "./env";
 
+/**
+ * `mcp_personal` is the org-less gift-layer MCP client (PLA-961 / ADR-055 Slice 1):
+ * secret-less like `public`, but may carry a null `orgId`. Every other client
+ * type is org-scoped.
+ */
+export type OAuthClientType = "public" | "confidential" | "mcp_personal";
+
 export interface ProvisionSupabaseOAuthClientInput {
-  orgId: string;
+  orgId: string | null;
   label: string;
-  clientType: "public" | "confidential";
+  clientType: OAuthClientType;
   redirectUris: string[];
   requiresShortSession: boolean;
   clientSecretRef?: string | null;
@@ -21,7 +28,7 @@ export interface ProvisionedOAuthClient {
   clientSecret: string | null;
   clientSecretRef: string | null;
   name: string;
-  type: "public" | "confidential";
+  type: OAuthClientType;
   redirectUris: string[];
   requiresShortSession: boolean;
   createdAt: string | null;
@@ -44,13 +51,14 @@ function getSupabaseSecretKey(): string {
   return value;
 }
 
-function tokenEndpointAuthMethod(clientType: "public" | "confidential"): "none" | "client_secret_post" {
-  return clientType === "public" ? "none" : "client_secret_post";
+function tokenEndpointAuthMethod(clientType: OAuthClientType): "none" | "client_secret_post" {
+  // Only confidential clients authenticate with a secret; public + mcp_personal are secret-less.
+  return clientType === "confidential" ? "client_secret_post" : "none";
 }
 
 export async function createSupabaseOAuthClient(params: {
   label: string;
-  clientType: "public" | "confidential";
+  clientType: OAuthClientType;
   redirectUris: string[];
 }): Promise<SupabaseOAuthClientResponse> {
   const secretKey = getSupabaseSecretKey();
@@ -98,8 +106,16 @@ export async function provisionSupabaseOAuthClient(
   if (input.clientType === "confidential" && !input.clientSecretRef) {
     throw new Error("clientSecretRef is required for confidential OAuth clients");
   }
-  if (input.clientType === "public" && input.clientSecretRef) {
+  if (input.clientType !== "confidential" && input.clientSecretRef) {
     throw new Error("clientSecretRef is only valid for confidential OAuth clients");
+  }
+  // Bind org-nullness to the client kind exactly: personal MCP clients are
+  // org-less; every other kind is org-scoped.
+  if (input.clientType !== "mcp_personal" && input.orgId == null) {
+    throw new Error("orgId is required for public and confidential OAuth clients");
+  }
+  if (input.clientType === "mcp_personal" && input.orgId != null) {
+    throw new Error("mcp_personal OAuth clients must be org-less (orgId must be null)");
   }
 
   const supabaseClient = await createSupabaseOAuthClient({
@@ -165,7 +181,7 @@ export async function provisionSupabaseOAuthClient(
     client: {
       ...inserted,
       clientSecret: supabaseClient.client_secret ?? null,
-      type: inserted.type as "public" | "confidential",
+      type: inserted.type as OAuthClientType,
     },
   };
 }

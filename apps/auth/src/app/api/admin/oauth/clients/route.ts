@@ -15,15 +15,20 @@ const noStoreHeaders = {
 
 const createOAuthClientSchema = z
   .object({
-    orgId: z.string().uuid(),
+    // Nullable for the org-less `mcp_personal` client (PLA-961 / ADR-055 Slice 1).
+    orgId: z
+      .string()
+      .uuid()
+      .nullish()
+      .transform((v) => v ?? null),
     label: z.string().trim().min(1),
-    clientType: z.enum(["public", "confidential"]),
+    clientType: z.enum(["public", "confidential", "mcp_personal"]),
     redirectUris: z.array(z.string().url()).min(1),
     requiresShortSession: z.boolean().default(false),
     clientSecretRef: z.string().trim().min(1).optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.clientType === "public" && data.clientSecretRef) {
+    if (data.clientType !== "confidential" && data.clientSecretRef) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "clientSecretRef is only valid for confidential OAuth clients",
@@ -35,6 +40,22 @@ const createOAuthClientSchema = z
         code: z.ZodIssueCode.custom,
         message: "clientSecretRef is required for confidential OAuth clients",
         path: ["clientSecretRef"],
+      });
+    }
+    // Bind org-nullness to the client kind exactly: personal MCP clients are
+    // org-less; every other kind is org-scoped.
+    if (data.clientType !== "mcp_personal" && data.orgId == null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "orgId is required for public and confidential OAuth clients",
+        path: ["orgId"],
+      });
+    }
+    if (data.clientType === "mcp_personal" && data.orgId != null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "mcp_personal OAuth clients must be org-less (omit orgId)",
+        path: ["orgId"],
       });
     }
   });
