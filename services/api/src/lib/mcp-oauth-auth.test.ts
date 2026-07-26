@@ -1,9 +1,7 @@
 import type { SupabaseJwtClaims } from "@playa-os/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { bindMcpPersonalToken, mcpAuthServerIssuer, mcpPersonalClientId } from "./mcp-oauth-auth";
-
-const EXPECTED_CLIENT = "mcp-personal-client-1";
+import { bindMcpOAuthToken, mcpAuthServerIssuer } from "./mcp-oauth-auth";
 
 function claims(overrides: Partial<SupabaseJwtClaims> = {}): SupabaseJwtClaims {
   return {
@@ -14,36 +12,45 @@ function claims(overrides: Partial<SupabaseJwtClaims> = {}): SupabaseJwtClaims {
     iat: 1000000000,
     role: "authenticated",
     email: "gifter@example.com",
-    client_id: EXPECTED_CLIENT,
+    client_id: "some-oauth-client",
     ...overrides,
   };
 }
 
-describe("bindMcpPersonalToken", () => {
-  it("accepts a token minted for the org-less mcp_personal client and grants write scope", () => {
-    const info = bindMcpPersonalToken("jwt-token", claims(), EXPECTED_CLIENT);
+describe("bindMcpOAuthToken", () => {
+  it("accepts a token carrying a client_id and grants write scope", () => {
+    const info = bindMcpOAuthToken("jwt-token", claims({ client_id: "chatgpt-dcr-client" }));
     expect(info).toEqual({
       token: "jwt-token",
-      clientId: EXPECTED_CLIENT,
+      clientId: "chatgpt-dcr-client",
       scopes: ["public:write"],
       extra: { supabaseUserId: "11111111-1111-4111-8111-111111111111", email: "gifter@example.com" },
     });
   });
 
-  it("rejects a Supabase session token (no client_id) — audience binding", () => {
-    expect(bindMcpPersonalToken("jwt", claims({ client_id: undefined }), EXPECTED_CLIENT)).toBeUndefined();
+  it("accepts a token from any OAuth client (DCR client_ids are dynamic)", () => {
+    expect(bindMcpOAuthToken("jwt", claims({ client_id: "another-client" }))?.clientId).toBe("another-client");
   });
 
-  it("rejects a token from a different OAuth client — audience binding", () => {
-    expect(bindMcpPersonalToken("jwt", claims({ client_id: "some-camp-client" }), EXPECTED_CLIENT)).toBeUndefined();
+  it("rejects a Supabase session token (no client_id)", () => {
+    expect(bindMcpOAuthToken("jwt", claims({ client_id: undefined }))).toBeUndefined();
+  });
+
+  it("rejects a token with an empty client_id", () => {
+    expect(bindMcpOAuthToken("jwt", claims({ client_id: "" }))).toBeUndefined();
   });
 
   it("rejects a token with no subject", () => {
-    expect(bindMcpPersonalToken("jwt", claims({ sub: "" }), EXPECTED_CLIENT)).toBeUndefined();
+    expect(bindMcpOAuthToken("jwt", claims({ sub: "" }))).toBeUndefined();
+  });
+
+  it("rejects whitespace-only client_id or sub", () => {
+    expect(bindMcpOAuthToken("jwt", claims({ client_id: "   " }))).toBeUndefined();
+    expect(bindMcpOAuthToken("jwt", claims({ sub: "  " }))).toBeUndefined();
   });
 
   it("omits email when the claim is absent", () => {
-    const info = bindMcpPersonalToken("jwt", claims({ email: undefined }), EXPECTED_CLIENT);
+    const info = bindMcpOAuthToken("jwt", claims({ email: undefined }));
     expect(info?.extra).toEqual({ supabaseUserId: "11111111-1111-4111-8111-111111111111", email: undefined });
   });
 });
@@ -69,21 +76,5 @@ describe("mcpAuthServerIssuer", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("SUPABASE_URL", "");
     expect(mcpAuthServerIssuer()).toBeUndefined();
-  });
-});
-
-describe("mcpPersonalClientId", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it("returns the configured client id, trimmed", () => {
-    vi.stubEnv("MCP_PERSONAL_CLIENT_ID", "  mcp-personal-client-1  ");
-    expect(mcpPersonalClientId()).toBe("mcp-personal-client-1");
-  });
-
-  it("returns undefined when unset", () => {
-    vi.stubEnv("MCP_PERSONAL_CLIENT_ID", "");
-    expect(mcpPersonalClientId()).toBeUndefined();
   });
 });
