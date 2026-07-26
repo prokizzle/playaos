@@ -1,6 +1,11 @@
 import { headers } from "next/headers";
 
-import { extractBearerToken, looksLikeSupabaseJwt, verifySupabaseJwt } from "@playa-os/auth";
+import {
+  extractBearerToken,
+  looksLikeSupabaseJwt,
+  supabaseClaimsToOrgContext,
+  verifySupabaseJwt,
+} from "@playa-os/auth";
 import { buildOrgAbility, isPlainFeaturesObject } from "@playa-os/casl";
 import { dbAdmin } from "@playa-os/db/client";
 import { orgAbilities, profiles } from "@playa-os/db/schema";
@@ -35,6 +40,24 @@ export async function requirePortalAuth() {
   if (token && looksLikeSupabaseJwt(token)) {
     const supabaseResult = await verifySupabaseJwt(token);
     if (!supabaseResult.ok) throw new AuthError("Invalid Supabase token");
+
+    // Confused-deputy guard (ADR-058): a token minted for an OAuth *client*
+    // (carries a `client_id` claim) must be org-scoped to THIS host's org. This
+    // rejects org-less clients — a DCR-registered or `mcp_personal` connector
+    // token has no org claims — and cross-org tokens (camp A's token replayed
+    // at camp B's host). A bare session token (no `client_id` claim, the user's
+    // own login) is unaffected: the org stays host-resolved (PLA-647).
+    //
+    // Fail closed: a present-but-empty `client_id` is a malformed OAuth token,
+    // not a session token — treat it as an OAuth token that fails the org gate.
+    const clientId =
+      typeof supabaseResult.claims.client_id === "string" ? supabaseResult.claims.client_id.trim() : null;
+    if (clientId !== null) {
+      const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
+      if (clientId.length === 0 || !orgContext.ok || orgContext.context.orgId !== org.id) {
+        throw new AuthError("Supabase token is not authorized for this camp");
+      }
+    }
 
     return buildSupabasePortalContext(org, { supabaseUserId: supabaseResult.claims.sub });
   }
