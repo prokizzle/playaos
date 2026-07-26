@@ -2,17 +2,31 @@
   "name": "PlayaOS (public)",
   "slug": "playaos-public",
   "platform": "openai-apps-sdk",
-  "description": "Browse the Burning Man public gift layer — events, art installations, the canonical packing list, the public camp directory, and the public marketplace — with rich in-chat cards. No account required. With a personal PlayaOS key you can also post marketplace listings, vote on packing-catalog items, and manage your packing list.",
+  "description": "Browse the Burning Man public gift layer — events, art installations, the canonical packing list, the public camp directory, and the public marketplace — with rich in-chat cards. No account required to browse. Sign in (OAuth) or use a personal PlayaOS key to see your own listings and packing list, post marketplace listings, and vote on packing-catalog items.",
   "mcpEndpoint": "https://api.playaos.app/mcp",
   "transport": "streamable-http",
   "authentication": {
-    "type": "none",
-    "optionalWrite": {
+    "type": "oauth2",
+    "summary": "Anonymous for the public read tools. Account-scoped tools require the connected user via OAuth 2.1, or a personal pk_user_* bearer key.",
+    "oauth": {
+      "protectedResourceMetadata": "https://api.playaos.app/.well-known/oauth-protected-resource/mcp",
+      "authorizationServer": "https://exampleprojectrefaaa.supabase.co/auth/v1",
+      "dynamicClientRegistration": true,
+      "pkce": "S256"
+    },
+    "alternativeBearer": {
       "type": "bearer",
       "keyPrefix": "pk_user_",
       "obtainFrom": "https://playaos.app/dashboard/developer",
-      "unlocks": ["playaos_create_listing", "playaos_vote_packing_item", "playaos_add_packing_item"]
-    }
+      "note": "For the CLI and hosts that don't run the OAuth flow."
+    },
+    "accountScopedTools": [
+      "playaos_my_listings",
+      "playaos_my_packing_list",
+      "playaos_create_listing",
+      "playaos_vote_packing_item",
+      "playaos_add_packing_item"
+    ]
   },
   "rateLimit": "60 requests / 60 seconds per IP",
   "categories": ["productivity", "events", "community"],
@@ -51,17 +65,34 @@
       "auth": "anonymous",
       "widget": "ui://widget/playa-listings.html"
     },
-    { "name": "playaos_create_listing", "title": "Post a marketplace listing", "auth": "pk_user_", "widget": null },
+    {
+      "name": "playaos_my_listings",
+      "title": "List your marketplace listings",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_my_packing_list",
+      "title": "List your packing items",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_create_listing",
+      "title": "Post a marketplace listing",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
     {
       "name": "playaos_vote_packing_item",
       "title": "Vote on a packing catalog item",
-      "auth": "pk_user_",
+      "auth": "oauth|pk_user_",
       "widget": null
     },
     {
       "name": "playaos_add_packing_item",
       "title": "Add an item to your packing list",
-      "auth": "pk_user_",
+      "auth": "oauth|pk_user_",
       "widget": null
     }
   ]

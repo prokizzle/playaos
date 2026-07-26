@@ -12,6 +12,21 @@
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
+/**
+ * Origin of the Supabase project — where Storage serves `getPublicUrl` assets
+ * (e.g. camp logos). Derived from env so preview/local/alternate projects work;
+ * falls back to the prod host when unset.
+ */
+function supabaseAssetOrigin(): string {
+  const raw =
+    process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "https://exampleprojectrefaaa.supabase.co";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "https://exampleprojectrefaaa.supabase.co";
+  }
+}
+
 export interface WidgetDef {
   /** The tool this widget renders for (used to name the resource). */
   toolName: string;
@@ -22,11 +37,23 @@ export interface WidgetDef {
   invoking: string;
   invoked: string;
   html: string;
+  /**
+   * Hosts the widget loads static assets (images/fonts) from. Declared in the
+   * widget CSP so ChatGPT's sandboxed iframe doesn't block them. Omit for
+   * widgets that render no external assets.
+   */
+  resourceDomains?: string[];
 }
 
-/** Tool `_meta` that binds a tool's result to its widget template. */
+/**
+ * Tool `_meta` that binds a tool's result to its widget template. Emits both the
+ * portable MCP Apps surface (`_meta.ui.resourceUri`) and the OpenAI Apps SDK
+ * keys (`openai/outputTemplate`, …) as a compatibility alias — ChatGPT reads the
+ * `openai/*` keys today; other MCP Apps hosts read `_meta.ui`.
+ */
 export function widgetToolMeta(widget: WidgetDef): Record<string, unknown> {
   return {
+    ui: { resourceUri: widget.templateUri },
     "openai/outputTemplate": widget.templateUri,
     "openai/toolInvocation/invoking": widget.invoking,
     "openai/toolInvocation/invoked": widget.invoked,
@@ -35,9 +62,35 @@ export function widgetToolMeta(widget: WidgetDef): Record<string, unknown> {
   };
 }
 
-/** Register the widget's HTML as an MCP resource at its template URI. */
+/**
+ * Resource `_meta` for a widget: description/border hints plus, when the widget
+ * loads external assets, CSP `resourceDomains`. Emitted on both the portable
+ * surface (`_meta.ui.csp.resourceDomains`, camelCase) and the legacy ChatGPT key
+ * (`_meta["openai/widgetCSP"].resource_domains`, snake_case).
+ */
+export function widgetResourceMeta(widget: WidgetDef): Record<string, unknown> {
+  const meta: Record<string, unknown> = {
+    "openai/widgetDescription": widget.description,
+    "openai/widgetPrefersBorder": true,
+  };
+  if (widget.resourceDomains && widget.resourceDomains.length > 0) {
+    meta.ui = { csp: { resourceDomains: widget.resourceDomains } };
+    meta["openai/widgetCSP"] = { resource_domains: widget.resourceDomains };
+  }
+  return meta;
+}
+
+/**
+ * Register the widget's HTML as an MCP resource at its template URI.
+ *
+ * mimeType stays `text/html+skybridge`: ChatGPT (and skybridge-detecting
+ * aggregators) key widget rendering off that exact type. The portable MCP Apps
+ * `text/html;profile=mcp-app` is intentionally NOT the primary type here — a
+ * resource carries a single mimeType, and switching it would break the live
+ * ChatGPT render for no current benefit (no MCP Apps host consumes us yet).
+ */
 export function registerWidgetResource(server: McpServer, widget: WidgetDef): void {
-  const meta = { "openai/widgetDescription": widget.description, "openai/widgetPrefersBorder": true };
+  const meta = widgetResourceMeta(widget);
   server.registerResource(
     `${widget.toolName}-widget`,
     widget.templateUri,
@@ -143,6 +196,10 @@ export const artWidget: WidgetDef = {
   invoking: "Finding art…",
   invoked: "Art loaded",
   html: widgetHtml("Burning Man art", '<div class="empty">Loading art…</div>', artRender),
+  // TODO(PLA-965): art thumbnails come straight from the Burning Man API
+  // (`api.burningman.org`); their image host can only be confirmed from an
+  // authenticated, in-season response. Declare the real `resourceDomains` once
+  // sampled — until then art thumbnails may be CSP-blocked in the widget.
 };
 
 const directoryRender = `
@@ -169,6 +226,10 @@ export const directoryWidget: WidgetDef = {
   invoking: "Finding camps…",
   invoked: "Camps loaded",
   html: widgetHtml("Public camp directory", '<div class="empty">Loading camps…</div>', directoryRender),
+  // Camp logos come from either Supabase Storage (`getPublicUrl` → project host)
+  // or Vercel Blob — the two hosts allowed for org images (see
+  // `src/lib/branding/site-images.ts` ALLOWED_IMAGE_SUFFIXES).
+  resourceDomains: [supabaseAssetOrigin(), "https://*.public.blob.vercel-storage.com"],
 };
 
 const packingRender = `

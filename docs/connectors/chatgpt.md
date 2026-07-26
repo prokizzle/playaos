@@ -6,7 +6,11 @@ the Apps SDK widgets that render results as rich cards inside ChatGPT.
 
 - **Endpoint:** `https://api.playaos.app/mcp`
 - **Transport:** Streamable HTTP
-- **Auth:** none for reads. A personal `pk_user_*` key (optional) unlocks the write tools.
+- **Auth:** anonymous for the public read tools. Account-scoped tools (the write
+  tools plus `playaos_my_listings` / `playaos_my_packing_list`) require the
+  connected user — via the connector's **OAuth 2.1** flow (recommended; the
+  endpoint advertises `/.well-known/oauth-protected-resource/mcp` and accepts
+  Supabase OAuth tokens) **or** a personal `Authorization: Bearer pk_user_*` key.
 - **Rate limit:** 60 requests / 60 seconds per IP.
 
 Machine-readable app descriptor: [`playaos-public.chatgpt-app.json`](./playaos-public.chatgpt-app.json).
@@ -15,10 +19,15 @@ Machine-readable app descriptor: [`playaos-public.chatgpt-app.json`](./playaos-p
 
 1. **Settings → Connectors → Advanced → enable Developer mode.**
 2. **Create → Add a connector / app** and paste the MCP URL: `https://api.playaos.app/mcp`.
-3. Authentication: **None** (reads). Save, then enable the app in a chat.
+3. Authentication: **OAuth** to reach the account tools (ChatGPT discovers the flow
+   from the endpoint's protected-resource metadata and completes it via the
+   Supabase-hosted consent screen); or **None** to use only the anonymous reads.
+   Save, then enable the app in a chat.
 
-To use the write tools, configure an `Authorization: Bearer pk_user_...` header
-(get a key at <https://playaos.app/dashboard/developer>).
+The account-scoped tools also accept a personal key via an
+`Authorization: Bearer pk_user_...` header (get one at
+<https://playaos.app/dashboard/developer>) — useful for the CLI and other hosts
+that don't run the OAuth flow.
 
 ## Tools
 
@@ -32,17 +41,22 @@ To use the write tools, configure an `Authorization: Bearer pk_user_...` header
 | `playaos_list_camp_directory` | List public camps | `ui://widget/playa-directory.html` |
 | `playaos_search_listings` | Search the public marketplace | `ui://widget/playa-listings.html` |
 
-**Write (require a `pk_user_*` key):**
+**Account-scoped (require OAuth or a `pk_user_*` key):**
 
 | Tool | Purpose |
 |------|---------|
+| `playaos_my_listings` | List the marketplace listings you posted |
+| `playaos_my_packing_list` | List the items on your personal packing list |
 | `playaos_create_listing` | Post a marketplace listing |
 | `playaos_vote_packing_item` | Vote on a packing-catalog item |
 | `playaos_add_packing_item` | Add an item to your personal packing list |
 
-The widgets are already served by the endpoint — `registerPublicTools`
+The widgets are served by the endpoint — `registerPublicTools`
 (`packages/mcp/src/tools/public.ts`) registers each `text/html+skybridge` resource and
-binds it via the tool's `openai/outputTemplate` `_meta`.
+binds it via tool `_meta`: the portable `ui.resourceUri` plus the OpenAI
+`openai/outputTemplate` alias. Widgets that load external assets (e.g. the
+directory's Supabase-hosted camp logos) declare their hosts in the resource CSP
+(`ui.csp.resourceDomains` + the legacy `openai/widgetCSP.resource_domains`).
 
 ## Try it
 
@@ -58,7 +72,8 @@ launch is an OpenAI review step. Finalize in
 
 - [ ] `iconUrl` — a hosted square icon.
 - [ ] `privacyPolicyUrl` — a public privacy policy (no privacy route exists yet).
-- [ ] Decide whether write tools are exposed publicly (they'd need an OAuth flow for
-      `pk_user_*` issuance rather than a manual header) or kept developer-only for launch.
-- [ ] CORS on the `/mcp` route if a browser context needs it (ADR-043 notes it's unset).
+- [x] OAuth flow for account tools — live (Supabase OAuth 2.1 server + consent
+      screen; ADR-055 / ADR-058). Account tools also accept `pk_user_*` keys.
+- [ ] CORS on the `/mcp` route if a browser context needs it (the
+      `/.well-known/oauth-protected-resource/mcp` route sets CORS; `/mcp` itself does not).
 - [ ] Pass OpenAI's app review (metadata, safety, widget rendering).
