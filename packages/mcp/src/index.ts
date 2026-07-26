@@ -5,6 +5,8 @@ import { registerTools } from "./tools/index.js";
 import { registerPublicTools } from "./tools/public.js";
 import { createRequire } from "node:module";
 
+// Authenticated camp-admin tools (PLA-963, Slice 2) — per-call orgSlug selection.
+export { registerCampAdminTools } from "./tools/camp-admin.js";
 // Re-exported so a transport host (e.g. mcp-handler in services/api) can register
 // the anonymous public tools onto its own McpServer (PLA-848 / M2).
 export { registerPublicTools } from "./tools/public.js";
