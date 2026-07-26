@@ -1,0 +1,116 @@
+import { redirect } from "next/navigation";
+
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+
+/**
+ * OAuth 2.1 consent screen (PLA-961 / ADR-055 — the deferred consent UI).
+ *
+ * Supabase's OAuth Server hands the authorize step off to this app via
+ * `authorization_url_path = "/oauth/consent"` (supabase/config.toml). It
+ * redirects the user here with an `authorization_id`; we resolve the request,
+ * show what's being granted, and POST the decision to `/api/oauth/decision`,
+ * which calls `approveAuthorization` / `denyAuthorization` and redirects back to
+ * the OAuth client (e.g. the ChatGPT connector) with the authorization code.
+ */
+export const dynamic = "force-dynamic";
+
+const SCOPE_LABELS: Record<string, string> = {
+  openid: "Confirm your identity",
+  profile: "Read your basic profile",
+  email: "Read your email address",
+  phone: "Read your phone number",
+};
+
+function ConsentShell({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="min-h-screen flex items-center justify-center bg-base-200 p-4">
+      <div className="card w-full max-w-md bg-base-100 shadow-xl">
+        <div className="card-body">{children}</div>
+      </div>
+    </main>
+  );
+}
+
+export default async function OAuthConsentPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ authorization_id?: string }>;
+}) {
+  const authorizationId = (await searchParams).authorization_id;
+
+  if (!authorizationId) {
+    return (
+      <ConsentShell>
+        <h1 className="card-title text-error">Invalid request</h1>
+        <p className="text-base-content/70">This authorization request is missing an authorization id.</p>
+      </ConsentShell>
+    );
+  }
+
+  // One client for the whole page — avoids duplicate cookie reads.
+  const supabase = await createServerSupabaseClient();
+
+  // Must be signed in to consent — bounce to login, returning here afterward.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    redirect(`/login?return_to=${encodeURIComponent(`/oauth/consent?authorization_id=${authorizationId}`)}`);
+  }
+
+  const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+
+  if (error || !data) {
+    return (
+      <ConsentShell>
+        <h1 className="card-title text-error">Authorization failed</h1>
+        <p className="text-base-content/70">{error?.message ?? "This authorization request is no longer valid."}</p>
+      </ConsentShell>
+    );
+  }
+
+  // Consent already granted for these scopes → Supabase returns only a
+  // redirect_url; send the user straight back to the client with the code.
+  if (!("authorization_id" in data)) {
+    redirect(data.redirect_url);
+  }
+
+  const scopes = data.scope
+    .split(" ")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  return (
+    <ConsentShell>
+      <h1 className="card-title">Authorize {data.client.name}</h1>
+      <p className="text-base-content/70">
+        <span className="font-medium">{data.client.name}</span> wants to access your PlayaOS account.
+      </p>
+
+      {scopes.length > 0 && (
+        <div className="mt-2">
+          <p className="text-sm font-medium">It will be able to:</p>
+          <ul className="mt-1 space-y-1 text-sm text-base-content/80">
+            {scopes.map((scope) => (
+              <li key={scope}>• {SCOPE_LABELS[scope] ?? scope}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <p className="mt-3 text-xs text-base-content/60">
+        Signed in as {user.email}. Redirects to <span className="break-all">{data.redirect_uri}</span>.
+      </p>
+
+      <form action="/api/oauth/decision" method="POST" className="card-actions mt-4 justify-end gap-2">
+        <input type="hidden" name="authorization_id" value={authorizationId} />
+        <button type="submit" name="decision" value="deny" className="btn btn-ghost">
+          Deny
+        </button>
+        <button type="submit" name="decision" value="approve" className="btn btn-primary">
+          Approve
+        </button>
+      </form>
+    </ConsentShell>
+  );
+}

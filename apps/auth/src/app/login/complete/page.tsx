@@ -8,6 +8,9 @@ import { clearStoredLoginParams, readStoredLoginParams, type StoredLoginParams }
 
 import { resolveNeutralLoginRedirect } from "../actions";
 
+/** `return_to` paths served by this auth app (not the platform host). */
+const AUTH_LOCAL_RETURN_TO_PREFIXES = ["/oauth/"] as const;
+
 function readNeutralLoginParamsFromUrl(searchParams: URLSearchParams): StoredLoginParams | null {
   const returnTo = searchParams.get("return_to");
   if (!returnTo && !searchParams.has("direct")) return null;
@@ -96,6 +99,15 @@ export default function NeutralCompleteLoginPage() {
       console.warn("[auth-app]", "rejected unsafe returnTo:", params.returnTo);
     }
     const next = sanitized ?? "/";
+    // Some return_to targets are auth-app-local routes (e.g. the OAuth consent
+    // screen at `/oauth/consent`) — they live on this host, not the platform
+    // host. Navigate same-origin instead of bouncing to `app.{BASE_DOMAIN}`,
+    // which would 404.
+    if (AUTH_LOCAL_RETURN_TO_PREFIXES.some((prefix) => next.startsWith(prefix))) {
+      clearStoredLoginParams();
+      window.location.href = next;
+      return;
+    }
     const target = platformAppUrl(next);
     if (target === null) {
       // biome-ignore lint/suspicious/noConsole: client-side observability
