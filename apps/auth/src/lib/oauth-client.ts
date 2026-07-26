@@ -28,6 +28,10 @@ export async function lookupClient(clientId: string, providedSecret?: string): P
   });
   if (!row) return { ok: false, reason: "not_found" };
   if (row.revokedAt) return { ok: false, reason: "revoked" };
+  // `mcp_personal` clients are served by Supabase's OAuth server, not this camp
+  // lookup path — reject by kind (and defensively by a null org). Never cast a
+  // personal row into a public/confidential result.
+  if (row.type === "mcp_personal" || row.orgId === null) return { ok: false, reason: "not_found" };
 
   const secretProvided = providedSecret !== undefined && providedSecret !== "";
 

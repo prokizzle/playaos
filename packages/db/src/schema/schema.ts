@@ -544,7 +544,10 @@ export const oauthClients = pgTable(
   "oauth_clients",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id").notNull(),
+    // Nullable for the org-less `mcp_personal` gift-layer client (PLA-961 / ADR-055
+    // Slice 1); every other client type is org-scoped — enforced by
+    // oauth_clients_personal_org_check below.
+    orgId: uuid("org_id"),
     clientId: text("client_id").notNull(),
     supabaseClientId: text("supabase_client_id"),
     clientSecretHash: text("client_secret_hash"),
@@ -573,9 +576,17 @@ export const oauthClients = pgTable(
       .where(sql`(supabase_client_id IS NOT NULL)`),
     check(
       "oauth_clients_check",
-      sql`((type = 'public'::text) AND (client_secret_hash IS NULL) AND (client_secret_ref IS NULL)) OR ((type = 'confidential'::text) AND ((client_secret_hash IS NOT NULL) OR (client_secret_ref IS NOT NULL)))`,
+      sql`((type = ANY (ARRAY['public'::text, 'mcp_personal'::text])) AND (client_secret_hash IS NULL) AND (client_secret_ref IS NULL)) OR ((type = 'confidential'::text) AND ((client_secret_hash IS NOT NULL) OR (client_secret_ref IS NOT NULL)))`,
     ),
-    check("oauth_clients_type_check", sql`type = ANY (ARRAY['public'::text, 'confidential'::text])`),
+    check(
+      "oauth_clients_type_check",
+      sql`type = ANY (ARRAY['public'::text, 'confidential'::text, 'mcp_personal'::text])`,
+    ),
+    // A personal MCP client is org-less; every other kind is org-scoped (PLA-961 / ADR-055).
+    check(
+      "oauth_clients_personal_org_check",
+      sql`((type = 'mcp_personal'::text) AND (org_id IS NULL)) OR ((type <> 'mcp_personal'::text) AND (org_id IS NOT NULL))`,
+    ),
   ],
 );
 

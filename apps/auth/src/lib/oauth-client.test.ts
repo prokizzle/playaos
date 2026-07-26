@@ -57,6 +57,34 @@ describe("lookupClient", () => {
     expect(result).toEqual({ ok: false, reason: "revoked" });
   });
 
+  it("returns not_found for an org-less mcp_personal client (served by Supabase, not this path)", async () => {
+    mocks.mockFindFirst.mockResolvedValue({
+      clientId: "pk_mcp",
+      type: "mcp_personal",
+      orgId: null,
+      redirectUris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+      requiresShortSession: false,
+      clientSecretHash: null,
+      revokedAt: null,
+    });
+    const result = await lookupClient("pk_mcp");
+    expect(result).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  it("returns not_found for an mcp_personal row by type, even if it carries an orgId", async () => {
+    mocks.mockFindFirst.mockResolvedValue({
+      clientId: "pk_mcp",
+      type: "mcp_personal",
+      orgId: "org-1",
+      redirectUris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+      requiresShortSession: false,
+      clientSecretHash: null,
+      revokedAt: null,
+    });
+    const result = await lookupClient("pk_mcp");
+    expect(result).toEqual({ ok: false, reason: "not_found" });
+  });
+
   it("rejects unexpected_secret for public clients", async () => {
     mocks.mockFindFirst.mockResolvedValue({
       clientId: "pk_public",
