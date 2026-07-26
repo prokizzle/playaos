@@ -257,6 +257,95 @@ describe("provisionSupabaseOAuthClient", () => {
     expect(mocks.mockInsertValues).not.toHaveBeenCalled();
   });
 
+  it("provisions an org-less mcp_personal client (secret-less, org_id null)", async () => {
+    mocks.mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        client_id: "supabase-mcp-1",
+        client_name: "PlayaOS MCP (personal)",
+        redirect_uris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+      }),
+    });
+    mocks.mockInsertReturning.mockResolvedValueOnce([
+      {
+        id: "row-mcp",
+        clientId: "supabase-mcp-1",
+        supabaseClientId: "supabase-mcp-1",
+        clientSecretRef: null,
+        name: "PlayaOS MCP (personal)",
+        type: "mcp_personal",
+        redirectUris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+        requiresShortSession: false,
+        createdAt: "2026-07-25T00:00:00Z",
+      },
+    ]);
+
+    const result = await provisionSupabaseOAuthClient({
+      orgId: null,
+      label: "PlayaOS MCP (personal)",
+      clientType: "mcp_personal",
+      redirectUris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+      requiresShortSession: false,
+    });
+
+    // Secret-less: token_endpoint_auth_method "none" like a public client.
+    expect(mocks.mockFetch).toHaveBeenCalledWith(
+      "https://project.supabase.co/auth/v1/admin/oauth/clients",
+      expect.objectContaining({
+        body: JSON.stringify({
+          client_name: "PlayaOS MCP (personal)",
+          redirect_uris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+          token_endpoint_auth_method: "none",
+        }),
+      }),
+    );
+    expect(mocks.mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: null, type: "mcp_personal", clientSecretHash: null, clientSecretRef: null }),
+    );
+    expect(result.client.type).toBe("mcp_personal");
+    expect(result.client.clientSecret).toBeNull();
+  });
+
+  it("rejects an org-less non-personal client before creating in Supabase", async () => {
+    await expect(
+      provisionSupabaseOAuthClient({
+        orgId: null,
+        label: "Browser app",
+        clientType: "public",
+        redirectUris: ["https://camp.example.com/callback"],
+        requiresShortSession: false,
+      }),
+    ).rejects.toThrow("orgId is required");
+    expect(mocks.mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects an mcp_personal client that carries an orgId", async () => {
+    await expect(
+      provisionSupabaseOAuthClient({
+        orgId: "00000000-0000-4000-8000-000000000001",
+        label: "PlayaOS MCP",
+        clientType: "mcp_personal",
+        redirectUris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+        requiresShortSession: false,
+      }),
+    ).rejects.toThrow("mcp_personal OAuth clients must be org-less");
+    expect(mocks.mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects a secret reference for mcp_personal clients", async () => {
+    await expect(
+      provisionSupabaseOAuthClient({
+        orgId: null,
+        label: "PlayaOS MCP",
+        clientType: "mcp_personal",
+        redirectUris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+        requiresShortSession: false,
+        clientSecretRef: "secrets/mcp",
+      }),
+    ).rejects.toThrow("clientSecretRef is only valid");
+    expect(mocks.mockFetch).not.toHaveBeenCalled();
+  });
+
   it("surfaces Supabase OAuth Admin API failures", async () => {
     mocks.mockFetch.mockResolvedValueOnce({
       ok: false,

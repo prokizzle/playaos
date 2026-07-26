@@ -150,6 +150,61 @@ describe("POST /api/admin/oauth/clients", () => {
     expect(provisionSupabaseOAuthClient).not.toHaveBeenCalled();
   });
 
+  it("rejects an mcp_personal client sent with an orgId", async () => {
+    const res = await POST(
+      makeRequest({
+        orgId: "00000000-0000-4000-8000-000000000001",
+        label: "PlayaOS MCP (personal)",
+        clientType: "mcp_personal",
+        redirectUris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+      }) as never,
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: "invalid_request",
+      message: "mcp_personal OAuth clients must be org-less (omit orgId)",
+    });
+    expect(provisionSupabaseOAuthClient).not.toHaveBeenCalled();
+  });
+
+  it("provisions an org-less mcp_personal client (orgId omitted → null)", async () => {
+    const res = await POST(
+      makeRequest({
+        label: "PlayaOS MCP (personal)",
+        clientType: "mcp_personal",
+        redirectUris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+      }) as never,
+    );
+
+    expect(res.status).toBe(201);
+    expect(provisionSupabaseOAuthClient).toHaveBeenCalledWith({
+      orgId: null,
+      label: "PlayaOS MCP (personal)",
+      clientType: "mcp_personal",
+      redirectUris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+      requiresShortSession: false,
+      clientSecretRef: undefined,
+    });
+  });
+
+  it("rejects an org-less public/confidential client before provisioning", async () => {
+    const res = await POST(
+      makeRequest({
+        label: "Camp site",
+        clientType: "public",
+        redirectUris: ["https://camp.example.com/callback"],
+      }) as never,
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: "invalid_request",
+      message: "orgId is required for public and confidential OAuth clients",
+    });
+    expect(provisionSupabaseOAuthClient).not.toHaveBeenCalled();
+  });
+
   it("returns structured no-store errors when provisioning fails", async () => {
     vi.mocked(provisionSupabaseOAuthClient).mockRejectedValueOnce(new Error("supabase unavailable"));
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ToolResult } from "../tool-results";
-import { __resetAccountWriteLimit, ACCOUNT_WRITE_LIMIT, withAccountWrite } from "./account-auth";
+import { __resetAccountWriteLimit, ACCOUNT_WRITE_LIMIT, withAccount, withAccountWrite } from "./account-auth";
 
 const USER = "11111111-1111-4111-8111-111111111111";
 
@@ -81,5 +81,38 @@ describe("withAccountWrite", () => {
     }
     const good = await withAccountWrite(authed(), ok);
     expect(good.isError).toBeFalsy();
+  });
+});
+
+describe("withAccount", () => {
+  it("runs the handler with the resolved account when an account is present", async () => {
+    let seen: string | undefined;
+    const r = await withAccount(authed({ email: "o@x.com" }), async (acc) => {
+      seen = acc.supabaseUserId;
+      expect(acc.email).toBe("o@x.com");
+      return ok();
+    });
+    expect(seen).toBe(USER);
+    expect(r.isError).toBeFalsy();
+  });
+
+  it("does not require a write scope (reads are allowed on a read-only token)", async () => {
+    let ran = false;
+    const r = await withAccount(authed({ scopes: ["public:read"] }), async () => {
+      ran = true;
+      return ok();
+    });
+    expect(ran).toBe(true);
+    expect(r.isError).toBeFalsy();
+  });
+
+  it("fails closed (no handler) when there is no account", async () => {
+    let ran = false;
+    const r = await withAccount({}, async () => {
+      ran = true;
+      return ok();
+    });
+    expect(ran).toBe(false);
+    expect(r.isError).toBe(true);
   });
 });

@@ -13,14 +13,16 @@
  *      IP-keyed, so one account behind a shared NAT — or many accounts on one
  *      IP — isn't individually bounded).
  *
- * Forward-compat: when the OAuth resource-server slice (PLA-961) lands, the
- * access token will carry `mcp:write`; add it to `WRITE_SCOPES` then. Today the
- * `/mcp` route issues `public:write` for a verified `pk_user_*` key.
+ * OAuth (PLA-961 / ADR-055 Slice 1) uses the **collapse scope model**: the
+ * Supabase OAuth Server can't issue custom `mcp:*` scopes, so a verified
+ * personal OAuth token is granted the same `public:write` as a `pk_user_*` key —
+ * `WRITE_SCOPES` is unchanged. A read/write split (`mcp:write`) is deferred to a
+ * later slice; extend `WRITE_SCOPES` then.
  */
 
 import { type ToolResult, toolError } from "../tool-results.js";
 
-/** Scopes that authorize an account write. Extended by the OAuth slice (`mcp:write`). */
+/** Scopes that authorize an account write. A future OAuth slice may add `mcp:write`. */
 export const WRITE_SCOPES: readonly string[] = ["public:write"];
 
 /** Per-account writes allowed per {@link ACCOUNT_WRITE_WINDOW_MS}. */
@@ -29,8 +31,9 @@ const ACCOUNT_WRITE_WINDOW_MS = 60_000;
 const CLEANUP_THRESHOLD = 10_000;
 
 const REQUIRES_KEY =
-  "This tool acts on your account and requires a personal API key. Send it as `Authorization: Bearer pk_user_...` (create one at https://playaos.app/dashboard/developer).";
-const REQUIRES_WRITE_SCOPE = "Your API key is not authorized to write. This tool needs a key with write access.";
+  "This tool acts on your account, so it needs authentication. Use a personal API key — send it as `Authorization: Bearer pk_user_...` (create one at https://playaos.app/dashboard/developer) — or sign in through an OAuth connector.";
+const REQUIRES_WRITE_SCOPE =
+  "Your credentials aren't authorized to write. This tool needs a personal API key or OAuth connector with write access.";
 const RATE_LIMITED = "You're writing too fast. Wait a moment and try again.";
 
 export interface ResolvedAccount {
@@ -103,6 +106,22 @@ export async function withAccountWrite(
   if (!account) return toolError(REQUIRES_KEY);
   if (!hasWriteScope(extra)) return toolError(REQUIRES_WRITE_SCOPE);
   if (overWriteLimit(account.supabaseUserId)) return toolError(RATE_LIMITED);
+  return handler(account);
+}
+
+/**
+ * Run `handler` with the resolved account for a READ tool. Requires an account
+ * (fails closed with the same REQUIRES_KEY guidance) but — unlike
+ * {@link withAccountWrite} — does not demand a write scope or consume the
+ * per-account write budget: reading your own data is allowed on a read-only
+ * token. The route-level IP rate limit still applies.
+ */
+export async function withAccount(
+  extra: ToolExtra,
+  handler: (account: ResolvedAccount) => Promise<ToolResult>,
+): Promise<ToolResult> {
+  const account = resolveAccount(extra);
+  if (!account) return toolError(REQUIRES_KEY);
   return handler(account);
 }
 
