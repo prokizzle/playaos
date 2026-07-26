@@ -3,30 +3,34 @@ import { extractBearerToken, looksLikeSupabaseJwt, type SupabaseJwtClaims, verif
 import { verifyPublicApiKey } from "@playa-os/db";
 
 /**
- * Hosted `/mcp` OAuth Resource Server (PLA-961 / ADR-055 Slice 1).
+ * Hosted `/mcp` OAuth Resource Server (PLA-961 / ADR-055, amended by ADR-058).
  *
  * The gift-layer "personal account" authenticates the hosted MCP with a Supabase
- * OAuth token minted for the org-less `mcp_personal` client. Two bearer shapes
- * are accepted, both fail-closed:
+ * OAuth token. Two bearer shapes are accepted, both fail-closed:
  *   1. `pk_user_*` — the legacy personal API key (unchanged).
  *   2. A Supabase OAuth JWT — signature/issuer/expiry verified against the
- *      project JWKS, then **audience-bound**: the token's `client_id` claim MUST
- *      equal the configured `mcp_personal` client. This rejects plain Supabase
- *      *session* tokens (no `client_id`) and tokens from any other OAuth client.
+ *      project JWKS, then **client-bound**: the token MUST carry a `client_id`
+ *      claim (i.e. it was minted through the OAuth authorize flow for *some*
+ *      registered client). A bare Supabase *session* token (login cookie,
+ *      `aud=authenticated`, no `client_id`) is rejected — that closes the
+ *      confused-deputy / passthrough hole for portal/platform session tokens.
  *
- * Collapse scope model (Slice 1): a verified personal token is write-capable —
- * there is no read/write split yet, so we grant `public:write`.
+ * Why not pin one `client_id`? Hosted MCP connectors (ChatGPT) obtain their
+ * client via **Dynamic Client Registration**, so their `client_id` is dynamic
+ * and unknowable ahead of time, and Supabase's AS exposes no resource-indicator
+ * (`aud`) scoping to bind against instead (ADR-058). So `/mcp` binds to
+ * "authenticated via *an* OAuth client" and scopes every action to the token's
+ * own `sub` — the gift-layer data (public marketplace posts, the caller's own
+ * packing list) is low-severity and self-scoped, which bounds the blast radius.
+ *
+ * Collapse scope model: a verified token is write-capable — no read/write split
+ * yet, so we grant `public:write`.
  */
 export const MCP_PERSONAL_SCOPES = ["public:write"] as const;
 
-/** The org-less `mcp_personal` client id the `/mcp` resource server binds to. */
-export function mcpPersonalClientId(): string | undefined {
-  return process.env.MCP_PERSONAL_CLIENT_ID?.trim() || undefined;
-}
-
 /**
- * The Supabase Authorization Server issuer that mints `mcp_personal` tokens —
- * advertised in the `/.well-known/oauth-protected-resource` metadata (RFC 9728).
+ * The Supabase Authorization Server issuer — advertised in the
+ * `/.well-known/oauth-protected-resource` metadata (RFC 9728).
  */
 export function mcpAuthServerIssuer(): string | undefined {
   const raw = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
@@ -35,22 +39,21 @@ export function mcpAuthServerIssuer(): string | undefined {
 }
 
 /**
- * Audience binding. Accept a verified Supabase JWT only when it was minted for
- * THE org-less `mcp_personal` client; otherwise return undefined (anonymous).
+ * Client binding. Accept a verified Supabase JWT only when it carries a
+ * `client_id` (minted through the OAuth flow for a registered client) and a
+ * `sub`; a bare session token (no `client_id`) is rejected. Otherwise undefined
+ * (anonymous).
  */
-export function bindMcpPersonalToken(
-  token: string,
-  claims: SupabaseJwtClaims,
-  expectedClientId: string,
-): AuthInfo | undefined {
-  if (!claims.client_id || claims.client_id !== expectedClientId) return undefined;
-  if (typeof claims.sub !== "string" || claims.sub.length === 0) return undefined;
+export function bindMcpOAuthToken(token: string, claims: SupabaseJwtClaims): AuthInfo | undefined {
+  const clientId = typeof claims.client_id === "string" ? claims.client_id.trim() : "";
+  const supabaseUserId = typeof claims.sub === "string" ? claims.sub.trim() : "";
+  if (clientId.length === 0 || supabaseUserId.length === 0) return undefined;
   return {
     token,
-    clientId: claims.client_id,
+    clientId,
     scopes: [...MCP_PERSONAL_SCOPES],
     extra: {
-      supabaseUserId: claims.sub,
+      supabaseUserId,
       email: typeof claims.email === "string" ? claims.email : undefined,
     },
   };
@@ -74,7 +77,7 @@ async function verifyPkUserToken(bearerToken: string): Promise<AuthInfo | undefi
 
 /**
  * `withMcpAuth` verifier for `/mcp`: try the personal API key, then the
- * audience-bound Supabase OAuth JWT. Anonymous (undefined) when neither matches
+ * client-bound Supabase OAuth JWT. Anonymous (undefined) when neither matches
  * — the anonymous read tools still work; write tools then report they need auth.
  */
 export async function verifyMcpBearer(req: Request, bearerToken?: string): Promise<AuthInfo | undefined> {
@@ -84,12 +87,9 @@ export async function verifyMcpBearer(req: Request, bearerToken?: string): Promi
   const pkAuth = await verifyPkUserToken(token);
   if (pkAuth) return pkAuth;
 
-  const expectedClientId = mcpPersonalClientId();
-  // Without the configured client id we cannot audience-bind — fail closed.
-  if (!expectedClientId) return undefined;
   if (!looksLikeSupabaseJwt(token)) return undefined;
 
   const result = await verifySupabaseJwt(token);
   if (!result.ok) return undefined;
-  return bindMcpPersonalToken(token, result.claims, expectedClientId);
+  return bindMcpOAuthToken(token, result.claims);
 }
