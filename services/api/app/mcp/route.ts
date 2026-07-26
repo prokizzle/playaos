@@ -1,4 +1,9 @@
-import { registerPublicReadTools, registerPublicTools, registerPublicWriteTools } from "@playaos/mcp";
+import {
+  registerCampAdminTools,
+  registerPublicReadTools,
+  registerPublicTools,
+  registerPublicWriteTools,
+} from "@playaos/mcp";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 
 import { verifyMcpBearer } from "../../src/lib/mcp-oauth-auth";
@@ -10,8 +15,10 @@ import { checkMcpRateLimit } from "../../src/lib/mcp-rate-limit";
  * Hosted via `mcp-handler` (Vercel's adapter) — a stateless Streamable-HTTP
  * transport for the Next App Router. Registers the anonymous public gift-layer
  * tools (events, art, packing, directory) PLUS the authenticated account tools:
- * write (`registerPublicWriteTools` — create listing / vote / add packing item)
- * and read (`registerPublicReadTools` — my listings / my packing list).
+ * write (`registerPublicWriteTools` — create listing / vote / add packing item),
+ * read (`registerPublicReadTools` — my listings / my packing list), and the
+ * camp-admin foundation (`registerCampAdminTools` — `playaos_my_camps`, the
+ * per-call org-selection discovery tool for Slice 2 / ADR-057).
  * `withMcpAuth` verifies each request via `verifyMcpBearer` — a personal
  * `pk_user_*` key OR an audience-bound Supabase OAuth token for the org-less
  * `mcp_personal` client (PLA-961 / ADR-055 Slice 1) — and puts the account on
@@ -26,6 +33,7 @@ const handler = createMcpHandler(async (server) => {
   registerPublicTools(server);
   registerPublicWriteTools(server);
   registerPublicReadTools(server);
+  registerCampAdminTools(server);
 });
 
 const authed = withMcpAuth(handler, verifyMcpBearer, {
