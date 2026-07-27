@@ -902,6 +902,9 @@ importers:
       '@playa-os/db':
         specifier: workspace:*
         version: link:../db
+      '@playa-os/portal-data':
+        specifier: workspace:*
+        version: link:../portal-data
       '@playa-os/shared':
         specifier: workspace:*
         version: link:../shared

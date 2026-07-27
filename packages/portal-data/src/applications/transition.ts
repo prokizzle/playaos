@@ -154,10 +154,29 @@ export async function transitionApplicationForOrg(input: {
         appUpdate.interviewedAt = now;
       }
 
-      await tx
+      // Compare-and-swap on `status`: only update if the application is still in
+      // the status we validated against (`currentStatus`). The approve path locks
+      // the org row (FOR UPDATE) but not the application row, and the tx runs at
+      // READ COMMITTED — so a concurrent decision on the same application could
+      // otherwise slip past the pre-lock `assertValidTransition` snapshot and
+      // re-write an already-decided row, duplicating the audit entry + applicant
+      // email. If the CAS matches zero rows we lost that race; abort as an
+      // invalid transition instead.
+      const [updatedApplication] = await tx
         .update(applications)
         .set(appUpdate)
-        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+        .where(
+          and(
+            eq(applications.id, applicationId),
+            eq(applications.orgId, orgId),
+            eq(applications.status, currentStatus),
+          ),
+        )
+        .returning({ id: applications.id });
+
+      if (!updatedApplication) {
+        throw new ContractError("Application was already updated", "precondition");
+      }
 
       await tx
         .update(profiles)
