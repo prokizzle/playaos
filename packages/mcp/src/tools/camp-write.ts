@@ -20,7 +20,6 @@
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { dbAdmin } from "@playa-os/db";
-import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
 import { z } from "zod";
 
 import { sanitizeError } from "../tool-helpers.js";
@@ -45,9 +44,24 @@ function approveErrorMessage(code: "not_found" | "invalid_transition" | "capacit
   }
 }
 
+/**
+ * The result type derived from the real fn via a type-level dynamic import — it
+ * resolves to the shim under this package's tsconfig and to portal-data's real
+ * signature under the host's, so it can't drift and needs no named-export import
+ * (the erased `import(...)` type keeps portal-data off the module-load path).
+ */
+type ApproveResult = Awaited<
+  ReturnType<typeof import("@playa-os/portal-data/applications/transition")["transitionApplicationForOrg"]>
+>;
+
 async function approveApplication(account: OrgAccountWrite, applicationId: string): Promise<ToolResult> {
-  let result: Awaited<ReturnType<typeof transitionApplicationForOrg>>;
+  let result: ApproveResult;
   try {
+    // Lazy import: keeps `@playa-os/portal-data` off the module-load path (it's
+    // external in the bundle and provided by the host), so the base MCP server
+    // registers/starts even where portal-data isn't resolvable — only executing
+    // an approve requires it.
+    const { transitionApplicationForOrg } = await import("@playa-os/portal-data/applications/transition");
     result = await transitionApplicationForOrg({
       db: dbAdmin,
       orgId: account.orgId,

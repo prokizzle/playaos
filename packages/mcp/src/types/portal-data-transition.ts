@@ -9,17 +9,49 @@
  * points the import at this minimal declaration so `tsc` checks against the
  * shape we actually use, without pulling portal-data's full source graph.
  * Runtime, tsup (external), and vitest (vi.mock) all resolve the real module.
+ *
+ * Only the symbols the real module actually exports are `export`ed here
+ * (`TransitionApplicationErrorCode`, `TransitionApplicationResult`,
+ * `transitionApplicationForOrg`). The rest are local helpers — exporting names
+ * the real module lacks would let callers typecheck against symbols that don't
+ * exist at runtime, defeating the point of matching the export surface.
  */
 
-export type ApplicationTransitionResult =
-  | { ok: true; value: { applicationId: string; status: string } }
-  | { ok: false; code: "not_found" | "invalid_transition" | "capacity" | "internal"; error: string };
+/**
+ * Mirrors `ApplicationStatus` / `APPLICATION_STATUSES` in
+ * `@playa-os/portal-data/contracts/application-status` (a DIFFERENT module — not
+ * re-exported by transition). Duplicated (not imported) on purpose — importing
+ * the real type would defeat the shim by pulling portal-data's source graph.
+ * Keep this list in sync if that union changes.
+ */
+type ApplicationStatus =
+  | "draft"
+  | "pending"
+  | "invite_sent"
+  | "interview_scheduled"
+  | "interviewed"
+  | "approved"
+  | "waitlisted"
+  | "rejected"
+  | "spam";
 
-export interface TransitionApplicationInput {
-  db: unknown;
+export type TransitionApplicationErrorCode = "not_found" | "invalid_transition" | "capacity" | "internal";
+
+// Name mirrors the real module's export surface (`@playa-os/portal-data/applications/transition`).
+export type TransitionApplicationResult =
+  | { ok: true; value: { applicationId: string; status: ApplicationStatus } }
+  | { ok: false; code: TransitionApplicationErrorCode; error: string };
+
+/** Minimal transaction-capable client — mirrors what the real fn accepts (a `Tx` or `{ transaction }`). */
+interface TransactionCapable {
+  transaction: <T>(fn: (tx: unknown) => Promise<T>) => Promise<T>;
+}
+
+interface TransitionApplicationInput {
+  db: TransactionCapable;
   orgId: string;
   applicationId: string;
-  to: string;
+  to: ApplicationStatus;
   actorProfileId: string;
   rejectionReason?: string;
   notify?: boolean;
@@ -27,4 +59,4 @@ export interface TransitionApplicationInput {
 
 export declare function transitionApplicationForOrg(
   input: TransitionApplicationInput,
-): Promise<ApplicationTransitionResult>;
+): Promise<TransitionApplicationResult>;
