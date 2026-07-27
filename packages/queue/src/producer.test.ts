@@ -55,4 +55,38 @@ describe("enqueue", () => {
     };
     await expect(enqueue("email", payload)).rejects.toThrow("queue not found");
   });
+
+  it("rejects a payload that fails its schema before hitting the queue", async () => {
+    // Missing required `to`/`html`/`from` — must fail fast at enqueue, not silently in the worker.
+    const bad = { type: "email", subject: "x", orgId: "org-1", retryCount: 0 } as unknown as EmailQueuePayload;
+
+    await expect(enqueue("email", bad)).rejects.toThrow(/invalid.*email.*payload/i);
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects a payload whose type does not match the target queue", async () => {
+    // A well-formed push payload sent to the email queue must be rejected.
+    const push: PushQueuePayload = { type: "push", title: "T", body: "B", category: "c", retryCount: 0 };
+
+    await expect(enqueue("email", push as unknown as EmailQueuePayload)).rejects.toThrow(/invalid/i);
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("enqueues a valid email payload after validation", async () => {
+    const payload: EmailQueuePayload = {
+      type: "email",
+      to: "test@example.com",
+      subject: "Test",
+      emailType: "transactional",
+      html: "<p>Hello</p>",
+      from: "noreply@example.com",
+      orgId: "org-1",
+      retryCount: 0,
+    };
+
+    const result = await enqueue("email", payload);
+
+    expect(mockRpc).toHaveBeenCalledWith("pgmq_send", { queue_name: "playaos_email_queue", message: payload });
+    expect(result).toEqual({ msgId: 1 });
+  });
 });

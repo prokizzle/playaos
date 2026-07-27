@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pgmqDlqName, pgmqName, QUEUE_NAMES } from "./types";
+import { pgmqDlqName, pgmqName, QUEUE_NAMES, QUEUE_PAYLOAD_SCHEMAS, queuePayloadSchema } from "./types";
 
 describe("queue naming", () => {
   it("prefixes each queue name for pgmq", () => {
@@ -8,5 +8,66 @@ describe("queue naming", () => {
       expect(pgmqName(q)).toBe(`playaos_${q}_queue`);
       expect(pgmqDlqName(q)).toBe(`playaos_${q}_dlq`);
     }
+  });
+});
+
+describe("queue payload schemas", () => {
+  it("has a schema for every queue name", () => {
+    for (const q of QUEUE_NAMES) {
+      expect(QUEUE_PAYLOAD_SCHEMAS[q]).toBeDefined();
+    }
+  });
+
+  it("each queue's schema requires the matching discriminant type", () => {
+    // The `type` literal is 1:1 with the queue name, so the per-queue schema
+    // doubles as a queue/payload-mismatch guard.
+    for (const q of QUEUE_NAMES) {
+      const parsedType = QUEUE_PAYLOAD_SCHEMAS[q].safeParse({ type: q });
+      // Either the type is accepted (and other fields flagged) or rejected, but a
+      // WRONG type is always rejected.
+      const wrongType = QUEUE_PAYLOAD_SCHEMAS[q].safeParse({ type: "definitely_not_a_queue" });
+      expect(wrongType.success).toBe(false);
+      // Sanity: a bare `{type}` is missing required fields for every queue, so it fails —
+      // this asserts the schema actually validates fields, not just the discriminant.
+      expect(parsedType.success).toBe(false);
+    }
+  });
+
+  it("accepts a fully-formed payload for representative queues", () => {
+    expect(
+      queuePayloadSchema.safeParse({
+        type: "email",
+        to: "a@b.com",
+        subject: "s",
+        emailType: "transactional",
+        html: "<p>h</p>",
+        from: "n@b.com",
+        orgId: "org-1",
+        retryCount: 0,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      QUEUE_PAYLOAD_SCHEMAS.givebutter_refund.safeParse({
+        type: "givebutter_refund",
+        transactionId: "tx-1",
+        orgId: "org-1",
+        retryCount: 0,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      QUEUE_PAYLOAD_SCHEMAS.push.safeParse({
+        type: "push",
+        title: "T",
+        body: "B",
+        category: "c",
+        retryCount: 0,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects an unknown discriminant on the top-level union", () => {
+    expect(queuePayloadSchema.safeParse({ type: "nope", retryCount: 0 }).success).toBe(false);
   });
 });
