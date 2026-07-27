@@ -43,10 +43,33 @@ export async function createGroup(input: CreateGroupInput): Promise<{ id: string
   });
 }
 
-/** The group a profile leads in this org, or `null`. */
+/**
+ * The group id a profile ACTIVELY LEADS in this org, or `null`. Resolved from an
+ * active `role='leader'` membership row — the authoritative, relational source —
+ * NOT the denormalized `member_groups.leader_profile_id` pointer, which could be
+ * stale (leader membership removed/declined) and would otherwise grant on-behalf
+ * access to a non-leader. The partial-unique "one active membership per member
+ * per org" makes this unambiguous.
+ */
+async function resolveLedGroupId(leaderProfileId: string, orgId: string): Promise<string | null> {
+  const row = await dbAdmin.query.memberGroupMembers.findFirst({
+    columns: { groupId: true },
+    where: and(
+      eq(memberGroupMembers.profileId, leaderProfileId),
+      eq(memberGroupMembers.orgId, orgId),
+      eq(memberGroupMembers.role, "leader"),
+      eq(memberGroupMembers.status, "active"),
+    ),
+  });
+  return row?.groupId ?? null;
+}
+
+/** The group a profile actively leads in this org, or `null` (relational — see {@link resolveLedGroupId}). */
 export async function getLeadGroup(leaderProfileId: string, orgId: string) {
+  const groupId = await resolveLedGroupId(leaderProfileId, orgId);
+  if (!groupId) return null;
   const group = await dbAdmin.query.memberGroups.findFirst({
-    where: and(eq(memberGroups.leaderProfileId, leaderProfileId), eq(memberGroups.orgId, orgId)),
+    where: and(eq(memberGroups.id, groupId), eq(memberGroups.orgId, orgId)),
   });
   return group ?? null;
 }
@@ -71,6 +94,11 @@ export async function assertLeadsGroupContaining(
   targetProfileId: string,
   orgId: string,
 ): Promise<string> {
+  // Resolve via getLeadGroup, which loads member_groups by (id, orgId) — so the
+  // returned group is verified to belong to `orgId`. This matters because
+  // member_group_members.group_id is FK'd to member_groups.id only (not the
+  // composite (org_id, id)); trusting the membership row's denormalized org_id
+  // alone could otherwise return a group outside the requested org.
   const group = await getLeadGroup(leaderProfileId, orgId);
   if (!group) {
     throw new ForbiddenError("You don't lead a member group in this camp.");
