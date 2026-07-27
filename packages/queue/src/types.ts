@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const QUEUE_NAMES = [
   "email",
   "push",
@@ -23,111 +25,149 @@ export function pgmqDlqName(queue: QueueName): string {
 }
 
 // ---------------------------------------------------------------------------
-// Payload types — one per queue
+// Payload schemas — one per queue (PLA-330). Zod is the single source of truth:
+// the exported interfaces are `z.infer`red from these, and `enqueue()` validates
+// against the target queue's schema so a malformed or misrouted message fails
+// fast at the call site instead of silently in the async worker.
 // ---------------------------------------------------------------------------
 
-export interface EmailQueuePayload {
-  type: "email";
-  to: string;
-  subject: string;
-  emailType: string;
-  html: string;
-  from: string;
-  memberId?: string;
-  orgId: string;
-  replyTo?: string;
-  broadcastId?: string;
-  retryCount: number;
-}
+export const emailQueuePayloadSchema = z.object({
+  type: z.literal("email"),
+  to: z.string(),
+  subject: z.string(),
+  emailType: z.string(),
+  html: z.string(),
+  from: z.string(),
+  memberId: z.string().optional(),
+  orgId: z.string(),
+  replyTo: z.string().optional(),
+  broadcastId: z.string().optional(),
+  retryCount: z.number(),
+});
 
-export interface PushQueuePayload {
-  type: "push";
-  userIds?: string[];
-  role?: string;
-  title: string;
-  body: string;
-  category: string;
-  data?: Record<string, string>;
-  retryCount: number;
-}
+export const pushQueuePayloadSchema = z.object({
+  type: z.literal("push"),
+  userIds: z.array(z.string()).optional(),
+  role: z.string().optional(),
+  title: z.string(),
+  body: z.string(),
+  category: z.string(),
+  data: z.record(z.string(), z.string()).optional(),
+  retryCount: z.number(),
+});
 
-export interface WebhookSideEffectsPayload {
-  type: "webhook_side_effects";
-  recipientId: string;
-  recipientEmail: string;
-  recipientName: string;
-  payerAmount: number;
-  paymentMethod: string;
-  isDonationOnly: boolean;
-  hasPaidDues: boolean;
-  portalUrl: string;
-  orgId: string;
-  retryCount: number;
-}
+export const webhookSideEffectsPayloadSchema = z.object({
+  type: z.literal("webhook_side_effects"),
+  recipientId: z.string(),
+  recipientEmail: z.string(),
+  recipientName: z.string(),
+  payerAmount: z.number(),
+  paymentMethod: z.string(),
+  isDonationOnly: z.boolean(),
+  hasPaidDues: z.boolean(),
+  portalUrl: z.string(),
+  orgId: z.string(),
+  retryCount: z.number(),
+});
 
-export interface AdminNotificationPayload {
-  type: "admin_notification";
-  memberName: string;
-  memberId: string;
-  changeType: string;
-  changeDetails: string[];
-  orgId: string;
-  retryCount: number;
-}
+export const adminNotificationPayloadSchema = z.object({
+  type: z.literal("admin_notification"),
+  memberName: z.string(),
+  memberId: z.string(),
+  changeType: z.string(),
+  changeDetails: z.array(z.string()),
+  orgId: z.string(),
+  retryCount: z.number(),
+});
 
-export interface AnalyticsPayload {
-  type: "analytics";
-  action: "identify" | "track";
-  userId: string;
-  data?: Record<string, unknown>;
-  event?: string;
-  retryCount: number;
-}
+export const analyticsPayloadSchema = z.object({
+  type: z.literal("analytics"),
+  action: z.enum(["identify", "track"]),
+  userId: z.string(),
+  data: z.record(z.string(), z.unknown()).optional(),
+  event: z.string().optional(),
+  retryCount: z.number(),
+});
 
-export interface OutboundWebhookQueuePayload {
-  type: "outbound_webhook";
+export const outboundWebhookQueuePayloadSchema = z.object({
+  type: z.literal("outbound_webhook"),
   /** outbound_webhook_deliveries.id — the pending delivery row to fulfill */
-  deliveryId: string;
+  deliveryId: z.string(),
   /** outbound_webhook_endpoints.id — the destination */
-  endpointId: string;
-  orgId: string;
+  endpointId: z.string(),
+  orgId: z.string(),
   /** dotted event type, e.g. "application.status_changed" */
-  eventType: string;
+  eventType: z.string(),
   /** stable idempotency key for this (endpoint, event) delivery */
-  eventId: string;
+  eventId: z.string(),
   /** serialized event JSON body that is HMAC-signed and POSTed verbatim */
-  body: string;
-  retryCount: number;
-}
+  body: z.string(),
+  retryCount: z.number(),
+});
 
-export interface GivebutterRefundPayload {
-  type: "givebutter_refund";
-  transactionId: string;
-  orgId: string;
-  retryCount: number;
-}
+export const givebutterRefundPayloadSchema = z.object({
+  type: z.literal("givebutter_refund"),
+  transactionId: z.string(),
+  orgId: z.string(),
+  retryCount: z.number(),
+});
 
-export interface GivebutterReplayPayload {
-  type: "givebutter_replay";
-  webhookLogId: string;
-  orgId: string;
-  retryCount: number;
-}
+export const givebutterReplayPayloadSchema = z.object({
+  type: z.literal("givebutter_replay"),
+  webhookLogId: z.string(),
+  orgId: z.string(),
+  retryCount: z.number(),
+});
 
-export interface GivebutterOrphanCleanupPayload {
-  type: "givebutter_orphan_cleanup";
-  transactionId: string;
-  orgId: string;
-  retryCount: number;
-}
+export const givebutterOrphanCleanupPayloadSchema = z.object({
+  type: z.literal("givebutter_orphan_cleanup"),
+  transactionId: z.string(),
+  orgId: z.string(),
+  retryCount: z.number(),
+});
 
-export type QueuePayload =
-  | EmailQueuePayload
-  | PushQueuePayload
-  | WebhookSideEffectsPayload
-  | AdminNotificationPayload
-  | AnalyticsPayload
-  | OutboundWebhookQueuePayload
-  | GivebutterRefundPayload
-  | GivebutterReplayPayload
-  | GivebutterOrphanCleanupPayload;
+// ---------------------------------------------------------------------------
+// Payload types — inferred from the schemas above (no drift possible).
+// ---------------------------------------------------------------------------
+
+export type EmailQueuePayload = z.infer<typeof emailQueuePayloadSchema>;
+export type PushQueuePayload = z.infer<typeof pushQueuePayloadSchema>;
+export type WebhookSideEffectsPayload = z.infer<typeof webhookSideEffectsPayloadSchema>;
+export type AdminNotificationPayload = z.infer<typeof adminNotificationPayloadSchema>;
+export type AnalyticsPayload = z.infer<typeof analyticsPayloadSchema>;
+export type OutboundWebhookQueuePayload = z.infer<typeof outboundWebhookQueuePayloadSchema>;
+export type GivebutterRefundPayload = z.infer<typeof givebutterRefundPayloadSchema>;
+export type GivebutterReplayPayload = z.infer<typeof givebutterReplayPayloadSchema>;
+export type GivebutterOrphanCleanupPayload = z.infer<typeof givebutterOrphanCleanupPayloadSchema>;
+
+/** Discriminated union over `type` — validates any known queue payload. */
+export const queuePayloadSchema = z.discriminatedUnion("type", [
+  emailQueuePayloadSchema,
+  pushQueuePayloadSchema,
+  webhookSideEffectsPayloadSchema,
+  adminNotificationPayloadSchema,
+  analyticsPayloadSchema,
+  outboundWebhookQueuePayloadSchema,
+  givebutterRefundPayloadSchema,
+  givebutterReplayPayloadSchema,
+  givebutterOrphanCleanupPayloadSchema,
+]);
+
+export type QueuePayload = z.infer<typeof queuePayloadSchema>;
+
+/**
+ * Per-queue payload schema. The `type` discriminant is 1:1 with the queue name,
+ * so validating a payload against `QUEUE_PAYLOAD_SCHEMAS[queue]` also rejects a
+ * payload routed to the wrong queue (e.g. a push payload sent to `email`).
+ */
+export const QUEUE_PAYLOAD_SCHEMAS: Record<QueueName, z.ZodType<QueuePayload>> = {
+  email: emailQueuePayloadSchema,
+  push: pushQueuePayloadSchema,
+  webhook_side_effects: webhookSideEffectsPayloadSchema,
+  admin_notification: adminNotificationPayloadSchema,
+  analytics: analyticsPayloadSchema,
+  outbound_webhook: outboundWebhookQueuePayloadSchema,
+  givebutter_refund: givebutterRefundPayloadSchema,
+  givebutter_replay: givebutterReplayPayloadSchema,
+  givebutter_orphan_cleanup: givebutterOrphanCleanupPayloadSchema,
+};

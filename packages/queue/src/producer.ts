@@ -3,7 +3,7 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 
 import type { QueueName, QueuePayload } from "./types";
-import { pgmqName } from "./types";
+import { pgmqName, QUEUE_PAYLOAD_SCHEMAS } from "./types";
 
 /**
  * Service-role Supabase client for enqueueing. Self-contained (no portal-infra
@@ -31,6 +31,15 @@ function createServiceClient() {
  * Returns the pgmq message ID on success.
  */
 export async function enqueue(queueName: QueueName, payload: QueuePayload): Promise<{ msgId: number }> {
+  // Validate against the target queue's schema BEFORE enqueueing. The `type`
+  // discriminant is 1:1 with the queue name, so this also rejects a payload
+  // routed to the wrong queue. Failing here surfaces the bug at the call site
+  // rather than as a silent, hard-to-trace failure in the async worker.
+  const parsed = QUEUE_PAYLOAD_SCHEMAS[queueName].safeParse(payload);
+  if (!parsed.success) {
+    throw new Error(`Invalid ${queueName} queue payload: ${parsed.error.message}`);
+  }
+
   const supabase = createServiceClient();
 
   const { data, error } = await supabase.rpc("pgmq_send", {

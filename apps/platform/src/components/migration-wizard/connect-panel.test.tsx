@@ -86,6 +86,13 @@ describe("ConnectPanel", () => {
     fillAndConnect();
 
     expect(await screen.findByRole("alert", {}, { timeout: 5000 })).toHaveTextContent("Something went wrong");
-    expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
+    // Wait for the transition to settle — same as the sibling test above. On
+    // reject, useTransition can still be pending when the alert renders, so the
+    // button label is transiently "Connecting…"; asserting the "Connect" name
+    // synchronously here flaked under CI load and intermittently dropped PRs
+    // from the merge queue.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
+    });
   });
 });
