@@ -2,14 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockListUserCamps = vi.fn();
 const mockAbilityFindMany = vi.fn();
+const mockProfileFindFirst = vi.fn();
 vi.mock("@playa-os/db", () => ({
   listUserCamps: (...a: unknown[]) => mockListUserCamps(...a),
-  dbAdmin: { query: { orgAbilities: { findMany: (...a: unknown[]) => mockAbilityFindMany(...a) } } },
+  dbAdmin: {
+    query: {
+      orgAbilities: { findMany: (...a: unknown[]) => mockAbilityFindMany(...a) },
+      profiles: { findFirst: (...a: unknown[]) => mockProfileFindFirst(...a) },
+    },
+  },
   orgAbilities: { orgId: "org_id", role: "role" },
+  profiles: { orgId: "org_id", supabaseUserId: "supabase_user_id" },
 }));
 
 import type { ToolResult } from "../tool-results";
-import { type OrgAccount, withOrgAccount } from "./org-account";
+import { __resetAccountWriteLimit } from "./account-auth";
+import { type OrgAccount, type OrgAccountWrite, withOrgAccount, withOrgAccountWrite } from "./org-account";
 
 const USER = "11111111-1111-4111-8111-111111111111";
 const authed = { authInfo: { scopes: ["public:write"], extra: { supabaseUserId: USER } } };
@@ -114,5 +122,90 @@ describe("withOrgAccount", () => {
     expect(seen?.role).toBeNull();
     expect(seen?.ability.can("read", "Shift")).toBe(true);
     expect(seen?.ability.can("read", "Member")).toBe(false);
+  });
+});
+
+describe("withOrgAccountWrite", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    __resetAccountWriteLimit();
+    mockListUserCamps.mockResolvedValue({
+      camps: [{ orgId: "org-1", name: "Waffles", slug: "waffles", role: "admin" }],
+      isPlatformAdmin: false,
+    });
+    mockAbilityFindMany.mockResolvedValue([{ action: "manage", subject: "Member", conditions: null, inverted: false }]);
+    mockProfileFindFirst.mockResolvedValue({ id: "profile-actor-1" });
+  });
+
+  it("fails closed when there is no account", async () => {
+    let ran = false;
+    const r = await withOrgAccountWrite({}, "waffles", async () => {
+      ran = true;
+      return ok();
+    });
+    expect(ran).toBe(false);
+    expect(r.isError).toBe(true);
+    expect(mockListUserCamps).not.toHaveBeenCalled();
+  });
+
+  it("rejects a read-only token (no write scope) before any org lookup", async () => {
+    let ran = false;
+    const readOnly = { authInfo: { scopes: ["public:read"], extra: { supabaseUserId: USER } } };
+    const r = await withOrgAccountWrite(readOnly, "waffles", async () => {
+      ran = true;
+      return ok();
+    });
+    expect(ran).toBe(false);
+    expect(r.isError).toBe(true);
+    expect(mockListUserCamps).not.toHaveBeenCalled();
+  });
+
+  it("rejects a camp the caller has no profile in", async () => {
+    let ran = false;
+    const r = await withOrgAccountWrite(authed, "other-camp", async () => {
+      ran = true;
+      return ok();
+    });
+    expect(ran).toBe(false);
+    expect(r.isError).toBe(true);
+  });
+
+  it("hands the handler an OrgAccountWrite with the resolved actor profileId + ability", async () => {
+    let seen: OrgAccountWrite | undefined;
+    const r = await withOrgAccountWrite(authed, "waffles", async (acc) => {
+      seen = acc;
+      return ok();
+    });
+    expect(r.isError).toBeFalsy();
+    expect(seen?.orgId).toBe("org-1");
+    expect(seen?.profileId).toBe("profile-actor-1");
+    expect(seen?.ability.can("update", "Member")).toBe(true);
+  });
+
+  it("fails closed when the caller has no profile row in the org", async () => {
+    mockProfileFindFirst.mockResolvedValue(undefined);
+    let ran = false;
+    const r = await withOrgAccountWrite(authed, "waffles", async () => {
+      ran = true;
+      return ok();
+    });
+    expect(ran).toBe(false);
+    expect(r.isError).toBe(true);
+  });
+
+  it("does NOT consume the write rate-limit budget itself (billing is deferred to the tool)", async () => {
+    // 30 guard passes (well over the 20/window limit) all succeed because the
+    // guard resolves the account but never bills a slot — the tool decides when to bill.
+    for (let i = 0; i < 30; i++) {
+      const r = await withOrgAccountWrite(authed, "waffles", async () => ok());
+      expect(r.isError).toBeFalsy();
+    }
+  });
+
+  it("returns a sanitized error (not a throw) when the profile lookup fails", async () => {
+    mockProfileFindFirst.mockRejectedValueOnce(new Error("db exploded: secret connstring"));
+    const r = await withOrgAccountWrite(authed, "waffles", async () => ok());
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).not.toContain("secret connstring");
   });
 });

@@ -98,15 +98,39 @@ function overWriteLimit(supabaseUserId: string): boolean {
  * be forgotten by a new write tool. Unauthorized/unscoped calls do NOT consume
  * the rate-limit budget (they're rejected before the account is billed).
  */
+/**
+ * The auth-presence + write-scope half of the write guard, WITHOUT consuming a
+ * rate-limit slot. Returns the resolved account on success, or a `toolError` on
+ * failure. Split out so an org-scoped write guard can require the write scope up
+ * front but defer billing until it actually mutates (e.g. after a confirmation
+ * step) — a preview must not burn the caller's write budget.
+ */
+export function requireWriteScope(extra: ToolExtra): ResolvedAccount | ToolResult {
+  const account = resolveAccount(extra);
+  if (!account) return toolError(REQUIRES_KEY);
+  if (!hasWriteScope(extra)) return toolError(REQUIRES_WRITE_SCOPE);
+  return account;
+}
+
+/**
+ * Consume one per-account write slot. Returns a `toolError` when the account is
+ * over its window limit, otherwise `null`. Call this immediately before a real
+ * mutation (not before a preview), so only actual writes are billed.
+ */
+export function consumeAccountWriteSlot(supabaseUserId: string): ToolResult | null {
+  if (overWriteLimit(supabaseUserId)) return toolError(RATE_LIMITED);
+  return null;
+}
+
 export async function withAccountWrite(
   extra: ToolExtra,
   handler: (account: ResolvedAccount) => Promise<ToolResult>,
 ): Promise<ToolResult> {
-  const account = resolveAccount(extra);
-  if (!account) return toolError(REQUIRES_KEY);
-  if (!hasWriteScope(extra)) return toolError(REQUIRES_WRITE_SCOPE);
-  if (overWriteLimit(account.supabaseUserId)) return toolError(RATE_LIMITED);
-  return handler(account);
+  const scoped = requireWriteScope(extra);
+  if ("content" in scoped) return scoped; // ToolResult error (ResolvedAccount has no `content`)
+  const limited = consumeAccountWriteSlot(scoped.supabaseUserId);
+  if (limited) return limited;
+  return handler(scoped);
 }
 
 /**

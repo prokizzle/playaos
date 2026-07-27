@@ -4,7 +4,16 @@ const shared = {
   format: ["esm"] as const,
   outDir: "dist",
   bundle: true,
-  noExternal: [/.*/],
+  // Bundle every workspace/npm dep inline so the CLI + hosted lib have no runtime
+  // node_modules requirement — EXCEPT `@playa-os/portal-data`. Its domain-write
+  // functions (used only by the camp-admin write tools) drag in react-email, the
+  // queue client, and Resend, which balloon the bundle ~4x. The only consumer of
+  // those tools is `services/api`, which already lists `@playa-os/portal-data` in
+  // `transpilePackages` and resolves it directly — so we keep it external here.
+  external: [/^@playa-os\/portal-data(\/|$)/],
+  // Bundle everything EXCEPT @playa-os/portal-data (the negative lookahead lets the
+  // `external` rule above win for it — a bare `[/.*/]` would override `external`).
+  noExternal: [/^(?!@playa-os\/portal-data(\/|$)).*/],
   splitting: false,
   dts: false,
 };
