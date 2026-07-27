@@ -2,7 +2,14 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "./src"
+    "rootDir": "./src",
+    "paths": {
+      // TS-only redirect: check the camp-write import against a minimal local
+      // shim instead of portal-data's source (which pulls .tsx + browser code
+      // that don't typecheck under this node-only config). Runtime/tsup/vitest
+      // resolve the real external module. See src/types/portal-data-transition.ts.
+      "@playa-os/portal-data/applications/transition": ["./src/types/portal-data-transition.ts"]
+    }
   },
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist"]

@@ -9,6 +9,8 @@ import { createRequire } from "node:module";
 export { registerCampAdminTools } from "./tools/camp-admin.js";
 // Authenticated camp-admin READ tools (PLA-967, Slice 2.2) — roster + shifts, CASL-gated.
 export { registerCampReadTools } from "./tools/camp-read.js";
+// Authenticated camp-admin WRITE tools (PLA-968, Slice 2.3) — CASL-gated, per-action confirmation.
+export { registerCampWriteTools } from "./tools/camp-write.js";
 // Re-exported so a transport host (e.g. mcp-handler in services/api) can register
 // the anonymous public tools onto its own McpServer (PLA-848 / M2).
 export { registerPublicTools } from "./tools/public.js";

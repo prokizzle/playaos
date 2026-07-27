@@ -25,6 +25,8 @@ function makeTx(opts: {
   application?: Record<string, unknown>;
   profileStatus?: string | null;
   profileNameEmail?: { name: string | null; email: string } | null;
+  /** Rows the compare-and-swap application UPDATE ... RETURNING resolves to. `[]` = lost race. */
+  appUpdateRows?: Array<{ id: string }>;
 }) {
   let selectCall = 0;
   return {
@@ -38,7 +40,19 @@ function makeTx(opts: {
         },
       }),
     }),
-    update: () => ({ set: () => ({ where: () => Promise.resolve() }) }),
+    update: () => ({
+      set: () => ({
+        // The application UPDATE chains `.returning()`; the profile UPDATE just
+        // awaits. Return a thenable that ALSO carries `.returning()` so both work.
+        where: () => {
+          const result = Promise.resolve() as Promise<void> & {
+            returning: () => Promise<Array<{ id: string }>>;
+          };
+          result.returning = () => Promise.resolve(opts.appUpdateRows ?? [{ id: "app-1" }]);
+          return result;
+        },
+      }),
+    }),
     insert: () => ({
       values: () => ({
         onConflictDoNothing: () => Promise.resolve(),
@@ -102,5 +116,19 @@ describe("transitionApplicationForOrg", () => {
     const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("capacity");
+  });
+
+  it("returns invalid_transition when the compare-and-swap loses a concurrent race (0 rows updated)", async () => {
+    planLimit.check.mockResolvedValue(undefined);
+    // Snapshot reads `interviewed`, but the status-guarded UPDATE matches no rows
+    // because a concurrent writer already moved the application off `interviewed`.
+    const tx = makeTx({
+      application: { userId: "u1", status: "interviewed", agreesToPrinciples: true, assignedInterviewerId: "int-1" },
+      profileStatus: "interviewed",
+      appUpdateRows: [],
+    });
+    const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("invalid_transition");
   });
 });
