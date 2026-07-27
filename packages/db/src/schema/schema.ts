@@ -4305,6 +4305,94 @@ export const shelterAssignments = pgTable(
   ],
 );
 
+export const memberGroups = pgTable(
+  "member_groups",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    name: text(),
+    leaderProfileId: uuid("leader_profile_id"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_member_groups_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_member_groups_leader").using("btree", table.leaderProfileId.asc().nullsLast().op("uuid_ops")),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "member_groups_org_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.leaderProfileId],
+      foreignColumns: [profiles.id],
+      name: "member_groups_leader_profile_id_fkey",
+    }).onDelete("set null"),
+    pgPolicy("member_groups_select_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
+
+export const memberGroupMembers = pgTable(
+  "member_group_members",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    groupId: uuid("group_id").notNull(),
+    profileId: uuid("profile_id").notNull(),
+    role: text().default("member").notNull(),
+    invitedBy: uuid("invited_by"),
+    status: text().default("pending").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_member_group_members_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_member_group_members_group").using("btree", table.groupId.asc().nullsLast().op("uuid_ops")),
+    index("idx_member_group_members_profile").using("btree", table.profileId.asc().nullsLast().op("uuid_ops")),
+    // A profile can be an ACTIVE member of at most one group per org.
+    uniqueIndex("member_group_members_one_active_per_member")
+      .on(table.orgId, table.profileId)
+      .where(sql`(status = 'active'::text)`),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "member_group_members_org_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.groupId],
+      foreignColumns: [memberGroups.id],
+      name: "member_group_members_group_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.profileId],
+      foreignColumns: [profiles.id],
+      name: "member_group_members_profile_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.invitedBy],
+      foreignColumns: [profiles.id],
+      name: "member_group_members_invited_by_fkey",
+    }).onDelete("set null"),
+    unique("member_group_members_group_id_profile_id_key").on(table.groupId, table.profileId),
+    pgPolicy("member_group_members_select_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+    check("member_group_members_role_check", sql`role = ANY (ARRAY['leader'::text, 'member'::text])`),
+    check(
+      "member_group_members_status_check",
+      sql`status = ANY (ARRAY['pending'::text, 'active'::text, 'declined'::text])`,
+    ),
+  ],
+);
+
 export const shiftSignups = pgTable(
   "shift_signups",
   {
