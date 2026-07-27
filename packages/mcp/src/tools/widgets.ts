@@ -101,9 +101,127 @@ export function registerWidgetResource(server: McpServer, widget: WidgetDef): vo
   );
 }
 
-// Shared widget chrome: reads window.openai.toolOutput, re-renders on update,
-// and provides an HTML-escape helper. The widget-specific `render(data)` is
-// injected as `renderFn`.
+/** ChatGPT `openai:set_globals` CustomEvent — `detail.globals` is a partial diff. */
+interface WidgetSetGlobalsEvent {
+  detail?: { globals?: { toolOutput?: unknown } };
+}
+
+/** A JSON-RPC 2.0 message from the portable MCP Apps host (SEP-1865). */
+interface WidgetHostMessage {
+  jsonrpc?: string;
+  id?: number;
+  result?: unknown;
+  method?: string;
+  params?: { isError?: boolean; structuredContent?: unknown };
+}
+
+/** `message` MessageEvent from the host frame (only `source`/`data` are read). */
+interface WidgetMessageEvent {
+  source?: unknown;
+  data?: WidgetHostMessage;
+}
+
+/**
+ * The subset of the iframe `window` the bootstrap touches. Narrowed (not the DOM
+ * lib `Window`) so the bootstrap stays trivially fake-able in the node test
+ * env, and so `.toString()` embedding carries no lib-DOM type coupling.
+ */
+interface WidgetWindow {
+  openai?: { toolOutput?: unknown };
+  parent?: WidgetWindow;
+  addEventListener(type: "message", fn: (e: WidgetMessageEvent) => void): void;
+  addEventListener(type: "openai:set_globals", fn: (e: WidgetSetGlobalsEvent) => void): void;
+  postMessage(message: unknown, targetOrigin: string): void;
+}
+
+/**
+ * Dual-mode widget bootstrap (PLA-965). Wires the widget's `update(data)` to
+ * whichever host transport is live, then leaves it event-driven:
+ *
+ *   - **ChatGPT (OpenAI Apps SDK).** When `win.openai` is present it is
+ *     authoritative: read `toolOutput` synchronously, then re-render on each
+ *     `openai:set_globals` diff that carries a new `toolOutput`. This is the
+ *     path that ships today — unchanged.
+ *   - **Portable MCP Apps (SEP-1865 / ext-apps, protocolVersion 2026-01-26).**
+ *     When `win.openai` is absent but the frame is embedded, speak JSON-RPC 2.0
+ *     over `postMessage`: the widget is the MCP *client*, the host a server
+ *     proxy. Register the `message` listener FIRST (so an eager `tool-result`
+ *     isn't missed), post `ui/initialize`, ack the result with
+ *     `ui/notifications/initialized`, and render `params.structuredContent`
+ *     from every `ui/notifications/tool-result` — the same object ChatGPT
+ *     exposes as `toolOutput`.
+ *
+ * The two paths are mutually exclusive on `win.openai`, so they never
+ * double-drive `update`. These are display-only widgets: they never send
+ * `tools/call`/`ui/message`/`ui/open-link`, and `ui/notifications/tool-input`
+ * is ignored (render reads only the result). `event.source === win.parent` is
+ * enforced on inbound messages; `render()` already HTML-escapes every untrusted
+ * string, so a spoofed result can at worst show escaped text, never execute.
+ *
+ * Self-contained (params + globals only, no module-scope closure) so it can be
+ * inlined into the no-build widget HTML via `.toString()` while staying
+ * unit-testable. Compiles to the package's ES2022 target — fine for every widget
+ * host (ChatGPT, Claude desktop, MCP Inspector are all modern Chromium).
+ */
+export function widgetBootstrap(win: WidgetWindow | null, update: (data: unknown) => void): void {
+  if (!win) return;
+  if (win.openai) {
+    // ChatGPT host: authoritative. Render toolOutput now + on every diff.
+    update(win.openai.toolOutput);
+    win.addEventListener("openai:set_globals", (e: WidgetSetGlobalsEvent) => {
+      if (e?.detail?.globals && e.detail.globals.toolOutput !== undefined) update(e.detail.globals.toolOutput);
+    });
+    return;
+  }
+  const host = win.parent;
+  if (!host || host === win) return;
+  // Portable MCP Apps (SEP-1865) host. JSON-RPC 2.0 over postMessage.
+  const INIT_ID = 1;
+  let initialized = false;
+  win.addEventListener("message", (e: WidgetMessageEvent) => {
+    if (e.source !== host) return; // only trust the host frame
+    const m = e.data;
+    if (m?.jsonrpc !== "2.0") return;
+    if (m.id === INIT_ID && m.result && !initialized) {
+      // ui/initialize result → ack, then wait for tool-result notifications.
+      initialized = true;
+      try {
+        host.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }, "*");
+      } catch {
+        // A host that rejects the ack still pushes tool-result; ignore.
+      }
+      return;
+    }
+    if (m.method === "ui/notifications/tool-result" && m.params) {
+      if (m.params.isError) return; // keep last good render
+      update(m.params.structuredContent);
+    }
+  });
+  try {
+    host.postMessage(
+      {
+        jsonrpc: "2.0",
+        id: INIT_ID,
+        method: "ui/initialize",
+        params: {
+          protocolVersion: "2026-01-26",
+          clientInfo: { name: "playaos-widget", version: "1.0.0" },
+          capabilities: {},
+          appCapabilities: { availableDisplayModes: ["inline"], tools: { listChanged: false } },
+        },
+      },
+      "*",
+    );
+  } catch {
+    // Not embedded / postMessage blocked: nothing to render, stay idle.
+  }
+}
+
+// Shared widget chrome: reads the tool result via whichever host transport is
+// live (ChatGPT `window.openai` or the portable MCP Apps postMessage bridge),
+// re-renders on update, and provides an HTML-escape helper. The widget-specific
+// `render(data)` is injected as `renderFn`, and the `widgetBootstrap` above is
+// inlined via `.toString()` so the HTML needs no build step.
 function widgetHtml(title: string, body: string, renderFn: string): string {
   return `<!doctype html>
 <html lang="en">
@@ -136,12 +254,8 @@ function widgetHtml(title: string, body: string, renderFn: string): string {
   function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
   ${renderFn}
   function update(data){ if (data == null) return; try { render(data); } catch (e) { /* keep last good render */ } }
-  if (typeof window !== "undefined") {
-    update(window.openai && window.openai.toolOutput);
-    window.addEventListener("openai:set_globals", function(e){
-      if (e && e.detail && e.detail.globals && e.detail.globals.toolOutput !== undefined) update(e.detail.globals.toolOutput);
-    });
-  }
+  ${widgetBootstrap.toString()}
+  widgetBootstrap(typeof window !== "undefined" ? window : null, update);
 </script>
 </body>
 </html>`;
