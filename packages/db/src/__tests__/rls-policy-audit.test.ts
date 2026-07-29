@@ -13,6 +13,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
@@ -450,5 +451,50 @@ describe("RLS policy audit (PLA-341)", () => {
     expect(sql).toMatch(/create\s+policy\s+"email_retries_read_admin"\s+on\s+public\.email_retries/i);
     expect(sql).toMatch(/p\.supabase_user_id\s*=\s*public\.current_supabase_user_id\(\)/i);
     expect(sql).toMatch(/p\.role\s+in\s+\('admin',\s*'super_admin'\)/i);
+  });
+
+  /**
+   * Everything above audits `supabase/migrations/` — the one path that reaches production.
+   * This guards the audit's own blind spot (PLA-981).
+   *
+   * `drizzle.config.ts` sets `out: "./packages/db/src/schema"`, so drizzle-kit treats that
+   * directory as a migration folder: `drizzle-kit migrate` reads `meta/_journal.json` and
+   * applies the `.sql` files it names. A baseline committed there is therefore directly
+   * applicable, bypasses `supabase/migrations` entirely, and is invisible to every check above.
+   *
+   * That is not hypothetical. The deleted `0000_medical_susan_delgado.sql` sat there for four
+   * months carrying 210 policies from the March 2026 schema — eight of them `USING (auth.uid()
+   * IS NOT NULL)`, no tenancy check at all — with zero name overlap against the 153 policies
+   * production actually runs. `scripts/setup-local.sh` reached it through a
+   * `|| pnpm drizzle-kit migrate` fallback.
+   *
+   * Regenerating the schema is still fine: `db:pull` rewrites `schema.ts` (the live ORM schema,
+   * and the only artifact `drizzle-kit push` reads) and incidentally re-emits these migration
+   * files. `.gitignore` keeps the re-emitted copies out of the repo; this test is what fails if
+   * one is force-added anyway. It reads the git index rather than the working tree so a
+   * developer's local regenerated copy never turns their test run red.
+   */
+  it("no drizzle-generated migration artifacts are committed under the drizzle out directory", () => {
+    // resolveMigrationsDir() returns <root>/supabase/migrations — two levels down from the root.
+    const repoRoot = dirname(dirname(resolveMigrationsDir()));
+    const tracked = execFileSync("git", ["ls-files", "-z", "--", "packages/db/src/schema"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    })
+      .split("\0")
+      .filter(Boolean);
+
+    // A pathspec that matches nothing would make this test vacuously green.
+    expect(tracked.length, "git ls-files matched nothing — pathspec or repoRoot is wrong").toBeGreaterThan(0);
+
+    // schema.ts / relations.ts / citext.ts / tsvector.ts are the live ORM schema and belong here.
+    // Anything drizzle-kit can *apply* does not.
+    const applicable = tracked.filter((f) => f.endsWith(".sql") || f.includes("/schema/meta/"));
+
+    expect(
+      applicable,
+      "drizzle-kit migrate applies these directly, skipping supabase/migrations and this audit — " +
+        "delete them and let .gitignore keep regenerated copies untracked",
+    ).toEqual([]);
   });
 });
