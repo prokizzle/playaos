@@ -3,6 +3,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { sendPush } from "@playa-os/portal-data/notifications/push";
 import { assertLeadsGroupContaining } from "@playa-os/portal-data/queries/member-groups";
 import {
   LEADER_EDITABLE_CAMP_YEAR_FIELDS,
@@ -228,6 +229,22 @@ export async function updateGroupMemberAction(formData: FormData): Promise<Updat
     return { success: false, error: message ?? "Couldn't save those changes." };
   }
 
+  // Same best-effort notification for an edit — a member should know when their details
+  // were changed on their behalf, and the audit trail in updateGroupMemberProfile records
+  // exactly what changed.
+  try {
+    await sendPush({
+      orgId,
+      userIds: [targetProfileId],
+      category: "member_logistics_notification",
+      title: "Your group leader updated your details",
+      body: "Your camp details were updated by your group leader. Open your profile to review them.",
+      data: { link: "/member/profile" },
+    });
+  } catch (err) {
+    logError(err, { action: "updateGroupMemberAction.notify", extra: { orgId, targetProfileId } });
+  }
+
   invalidate.memberGroup();
   invalidate.memberProfile();
   return { success: true };
@@ -286,6 +303,21 @@ export async function signUpGroupMemberForShiftAction(formData: FormData): Promi
     if (err instanceof NotFoundError) return { success: false, error: "That shift isn't available." };
     logError(err, { action: "signUpGroupMemberForShiftAction", extra: { orgId, targetProfileId, shiftId } });
     return { success: false, error: "Couldn't sign them up. Try again in a moment." };
+  }
+
+  // Tell the member their leader acted for them (PLA-973). Best-effort: the signup has
+  // already committed, so a notification failure must not report the signup as failed.
+  try {
+    await sendPush({
+      orgId,
+      userIds: [targetProfileId],
+      category: "shift_assignment_notification",
+      title: "You've been signed up for a shift",
+      body: "Your group leader signed you up for a shift. Check your shifts to see the details.",
+      data: { link: "/member/shifts" },
+    });
+  } catch (err) {
+    logError(err, { action: "signUpGroupMemberForShiftAction.notify", extra: { orgId, targetProfileId } });
   }
 
   invalidate.memberGroup();

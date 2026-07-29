@@ -1,6 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { type memberCampYears, profiles } from "@playa-os/db/schema";
+import { type memberCampYears, profileEditLogs, profiles } from "@playa-os/db/schema";
 import { ValidationError } from "@playa-os/portal-infra/errors";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { getActiveYear } from "./active-year";
@@ -147,6 +148,24 @@ export async function updateGroupMemberProfile(
     // edit while the UI reports success. upsertCampYear owns the (user_id, year, org_id) conflict
     // target, so the row is created on first edit and merged thereafter.
     await upsertCampYear(targetProfileId, campYear, orgId, campYearUpdate);
+  }
+
+  // Audit trail (PLA-973). The ADMIN edit path has always logged to profile_edit_logs;
+  // the leader path did not, so a member had no way to see what was changed on their
+  // behalf and an admin had no record of it. Best-effort: the edit already committed, so
+  // a logging failure must not surface as a failed edit.
+  try {
+    await dbAdmin.insert(profileEditLogs).values({
+      orgId,
+      profileId: targetProfileId,
+      editorUserId: leaderProfileId,
+      changes: { ...profileUpdate, ...campYearUpdate },
+    });
+  } catch (err) {
+    logError(err, {
+      action: "updateGroupMemberProfile.audit",
+      extra: { orgId, targetProfileId, leaderProfileId },
+    });
   }
 
   return { groupId, updatedProfileFields, updatedCampYearFields };
