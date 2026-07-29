@@ -14,7 +14,7 @@ export interface RecordRefundDialogActions {
 interface Member {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   status: string;
 }
 
@@ -152,7 +152,8 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
                 <option value="">Select member</option>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.email})
+                    {m.name}
+                    {m.email ? ` (${m.email})` : ""}
                   </option>
                 ))}
               </select>
@@ -271,7 +272,8 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
                 <div>
                   <p className="font-semibold">Confirm refund</p>
                   <p className="text-base-content/70">
-                    {selectedMemberRecord.name} ({selectedMemberRecord.email})
+                    {selectedMemberRecord.name}
+                    {selectedMemberRecord.email ? ` (${selectedMemberRecord.email})` : ""}
                   </p>
                 </div>
                 <p>

@@ -169,7 +169,7 @@ async function VehiclePassesContent({ orgId }: { orgId: string }) {
               members.map((member) => (
                 <tr key={member.id}>
                   <td className="font-medium">{member.name}</td>
-                  <td>{member.email}</td>
+                  <td>{member.email ?? "No email on file"}</td>
                   <td>
                     <span className={`badge ${vehiclePassBadgeClass(member.vehicle_pass_status)}`}>
                       {vehiclePassLabel(member.vehicle_pass_status)}

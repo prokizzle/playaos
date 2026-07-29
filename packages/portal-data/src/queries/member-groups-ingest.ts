@@ -25,7 +25,8 @@ export interface AddMemberToGroupInput {
   orgId: string;
   /** The acting leader — must lead a group in this org. */
   leaderProfileId: string;
-  email: string;
+  /** `null` for a member with no address — they simply can't be invited (ADR-060). */
+  email: string | null;
   firstName: string;
   lastName: string;
   phone?: string | null;
@@ -47,7 +48,10 @@ export async function addMemberToGroup(input: AddMemberToGroupInput): Promise<Ad
   }
 
   // Create-or-find the member profile. New profiles are `registered` (cap-free).
-  const existing = await getProfileByEmail(email, orgId);
+  // De-duplication is BY EMAIL, so a member with no address can never match an
+  // existing profile — every address-less add creates a new roster entry, which is
+  // correct: there is nothing to identify them by.
+  const existing = email ? await getProfileByEmail(email, orgId) : null;
   let profileId: string;
   let created: boolean;
   if (existing) {

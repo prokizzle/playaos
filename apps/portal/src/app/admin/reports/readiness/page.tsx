@@ -156,7 +156,7 @@ function ReadinessTable({
                 <td>
                   <div>
                     <p className="font-medium">{member.name}</p>
-                    <p className="text-base-content/50 text-xs">{member.email}</p>
+                    <p className="text-base-content/50 text-xs">{member.email ?? "No email on file"}</p>
                   </div>
                 </td>
                 <td className="text-center">

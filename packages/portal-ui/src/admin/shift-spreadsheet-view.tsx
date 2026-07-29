@@ -59,7 +59,7 @@ interface ShiftSpreadsheetViewProps {
     members?: Array<{
       id: string;
       name: string;
-      email?: string;
+      email?: string | null;
       arrival_date: string | null;
       departure_date: string | null;
       dietary_restrictions?: string[] | null;

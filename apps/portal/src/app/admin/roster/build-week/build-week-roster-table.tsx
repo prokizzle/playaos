@@ -9,7 +9,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 export interface BuildWeekRosterRow {
   id: string;
   name: string | null;
-  email: string;
+  email: string | null;
   role: string | null;
   buildArrivalDate: string | null;
 }

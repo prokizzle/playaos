@@ -173,7 +173,7 @@ export default async function AdminSapPage() {
   const buildUserIds = buildCampYears.map((cy) => cy.userId);
   const buildDateMap = new Map(buildCampYears.map((cy) => [cy.userId, cy.buildArrivalDate]));
 
-  let buildProfiles: { id: string; name: string | null; email: string }[] = [];
+  let buildProfiles: { id: string; name: string | null; email: string | null }[] = [];
   if (buildUserIds.length > 0) {
     buildProfiles = await dbAdmin
       .select({ id: profiles.id, name: profiles.name, email: profiles.email })

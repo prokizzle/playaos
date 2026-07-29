@@ -73,12 +73,17 @@ describe("MapFieldsPanel", () => {
   });
 
   it("surfaces blocking errors when a required target column has no source to satisfy it", async () => {
-    // members has no `email` column → profiles.email (required) can't be auto-copied.
+    // A source with only `auth_user_id` satisfies almost nothing, so every required
+    // target column with no mapping is reported — e.g. member_camp_years.year.
+    //
+    // This used to assert on profiles.email, which was the only required column on
+    // `profiles` in the WAFW plan (first_name/last_name carry defaults). Email became
+    // nullable in ADR-060, so it is no longer a required target and no longer blocks.
     const schemaAction = vi.fn().mockResolvedValue({ ok: true, tables: [src("members", ["auth_user_id"])] });
     renderPanel(schemaAction);
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(/email/);
+    expect(alert).toHaveTextContent(/year/);
     expect(screen.queryByText(/ready to continue/i)).not.toBeInTheDocument();
   });
 

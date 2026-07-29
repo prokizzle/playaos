@@ -79,7 +79,7 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
                 <td>
                   <div>
                     <div className="font-medium">{rental.member?.name}</div>
-                    <div className="text-base-content/60 text-xs">{rental.member?.email}</div>
+                    <div className="text-base-content/60 text-xs">{rental.member?.email ?? "No email on file"}</div>
                   </div>
                 </td>
                 <td>{rental.bikeType?.name}</td>

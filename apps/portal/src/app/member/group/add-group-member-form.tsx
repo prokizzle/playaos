@@ -93,13 +93,15 @@ export function AddGroupMemberForm({ action }: AddGroupMemberFormProps) {
 
       <fieldset className="fieldset">
         <label className="fieldset-legend" htmlFor="group-email">
-          Email
+          Email (optional)
         </label>
+        <span className="fieldset-label text-base-content/60 text-xs">
+          Leave blank for someone with no email — they'll still count for meals, shelter and headcounts.
+        </span>
         <input
           id="group-email"
           name="email"
           type="email"
-          required
           disabled={isPending}
           className="input input-bordered w-full"
         />

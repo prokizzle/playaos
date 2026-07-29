@@ -12,7 +12,7 @@ export interface PresenceMember {
   checkinId: string;
   userId: string;
   name: string;
-  email: string;
+  email: string | null;
   type: CheckinType | null;
   checkedInAt: string;
   notes: string | null;
@@ -22,7 +22,7 @@ export interface CheckinHistoryEntry {
   id: string;
   userId: string;
   name: string;
-  email: string;
+  email: string | null;
   type: CheckinType | null;
   checkedInAt: string;
   checkedOutAt: string | null;

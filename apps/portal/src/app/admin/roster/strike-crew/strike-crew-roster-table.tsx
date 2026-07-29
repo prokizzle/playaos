@@ -9,7 +9,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 export interface StrikeCrewRosterRow {
   id: string;
   name: string | null;
-  email: string;
+  email: string | null;
   role: string | null;
   departureDate: string | null;
 }

@@ -11,7 +11,7 @@ interface TeamMember {
   id: string;
   userId: string;
   name: string;
-  email: string;
+  email: string | null;
   role: string;
 }
 
@@ -26,7 +26,7 @@ interface Team {
 interface ActiveMember {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
 }
 
 interface TeamCardProps {
@@ -46,7 +46,7 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
       !assignedUserIds.has(m.id) &&
       (memberSearch === "" ||
         m.name.toLowerCase().includes(memberSearch.toLowerCase()) ||
-        m.email.toLowerCase().includes(memberSearch.toLowerCase())),
+        (m.email ?? "").toLowerCase().includes(memberSearch.toLowerCase())),
   );
 
   const leads = team.members.filter((m) => m.role === "lead");
@@ -211,7 +211,7 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
                       >
                         <div>
                           <div className="font-medium text-sm">{member.name}</div>
-                          <div className="text-base-content/60 text-xs">{member.email}</div>
+                          <div className="text-base-content/60 text-xs">{member.email ?? "No email on file"}</div>
                         </div>
                         <div className="flex flex-wrap gap-1">
                           <Button

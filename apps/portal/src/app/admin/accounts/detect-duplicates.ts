@@ -9,7 +9,7 @@ export interface DuplicateProfile {
   id: string;
   firstName: string;
   lastName: string;
-  email: string;
+  email: string | null;
   status: string | null;
   role: string | null;
   supabaseUserId: string | null;

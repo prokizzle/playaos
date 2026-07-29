@@ -8,7 +8,7 @@ export type SapStatus = "allocated" | "needs" | "not_needed";
 export interface SapGridMember {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   buildArrivalDate: string | null;
   sapStatus: SapStatus;
   sapArrivalDate: string | null;

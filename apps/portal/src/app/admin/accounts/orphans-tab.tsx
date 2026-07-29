@@ -128,10 +128,10 @@ export function OrphansTab({ orphans, actions }: OrphansTabProps) {
                     className="checkbox checkbox-sm"
                     checked={selected.has(orphan.id)}
                     onChange={() => toggleOne(orphan.id)}
-                    aria-label={`Select ${orphan.email}`}
+                    aria-label={`Select ${orphan.email ?? "account with no email"}`}
                   />
                 </td>
-                <td className="text-base-content/70">{orphan.email}</td>
+                <td className="text-base-content/70">{orphan.email ?? "No email on file"}</td>
                 <td className="text-base-content/50 text-xs">
                   {orphan.invitedAt ? new Date(orphan.invitedAt).toLocaleDateString() : "Not sent"}
                 </td>

@@ -11,7 +11,7 @@ import { CHECKIN_TYPE_LABELS, type CheckinType, type PresenceMember } from "./ty
 interface Member {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
 }
 
 interface CheckinFormProps {
@@ -33,7 +33,7 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
       !presentUserIds.has(m.id) &&
       (search === "" ||
         m.name.toLowerCase().includes(search.toLowerCase()) ||
-        m.email.toLowerCase().includes(search.toLowerCase())),
+        (m.email ?? "").toLowerCase().includes(search.toLowerCase())),
   );
 
   function handleSelectMember(member: Member) {
@@ -112,7 +112,7 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
                     </div>
                     <div>
                       <div className="font-medium">{member.name}</div>
-                      <div className="text-base-content/60 text-sm">{member.email}</div>
+                      <div className="text-base-content/60 text-sm">{member.email ?? "No email on file"}</div>
                     </div>
                   </button>
                 ))
@@ -127,7 +127,7 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
           </div>
           <div className="flex-1">
             <div className="font-medium">{selectedMember.name}</div>
-            <div className="text-base-content/60 text-sm">{selectedMember.email}</div>
+            <div className="text-base-content/60 text-sm">{selectedMember.email ?? "No email on file"}</div>
           </div>
           <Button variant="ghost" size="sm" onClick={() => setSelectedMember(null)}>
             Change

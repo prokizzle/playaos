@@ -265,7 +265,7 @@ export async function TicketsContent({
               members.map((member) => (
                 <tr key={member.id}>
                   <td className="font-medium">{member.name}</td>
-                  <td className="hidden sm:table-cell">{member.email}</td>
+                  <td className="hidden sm:table-cell">{member.email ?? "No email on file"}</td>
                   <td>
                     <span className={`badge ${ticketBadgeClass(member.ticket_status)}`}>
                       {ticketLabel(member.ticket_status)}

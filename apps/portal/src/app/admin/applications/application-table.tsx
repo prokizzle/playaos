@@ -103,7 +103,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
                           {app.profile.name}
                         </Link>
                       </div>
-                      <div className="text-base-content/60 text-sm">{app.profile.email}</div>
+                      <div className="text-base-content/60 text-sm">{app.profile.email ?? "No email on file"}</div>
                     </div>
                     {app.burningManBefore === false && (
                       <span className="badge badge-warning badge-sm" title="First-time Burning Man attendee">
