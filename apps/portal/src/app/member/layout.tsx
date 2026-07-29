@@ -251,7 +251,7 @@ export default async function MemberLayout({ children }: { children: React.React
   return (
     <MemberProviders>
       <ToastProvider>
-        <NotificationToastListener targetRole="member" />
+        <NotificationToastListener orgId={orgId} />
         {isGateActive ? (
           <GateShellLayout navbarLogo={navbarLogo} userMenuSlot={userMenuSlot}>
             {mainContent}

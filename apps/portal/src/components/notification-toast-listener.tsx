@@ -8,17 +8,35 @@ import { useToast } from "@playa-os/portal-ui/ui/toast";
 
 import { useRealtimeNotifications } from "@/hooks/use-realtime-notifications";
 
+/**
+ * Toasts notifications addressed to the current member.
+ *
+ * Recipient scoping is enforced SERVER-SIDE by the notification_log RLS policy
+ * (PLA-978): a session only receives rows whose `user_ids` contains that member's
+ * profile. A client-side filter would be theatre — the row would still be delivered to
+ * the browser before being discarded.
+ *
+ * The old `targetRole` prop is gone: it was accepted, never read, and had exactly one
+ * caller passing one value, so it distinguished nothing. Role is not the right axis
+ * anyway — recipiency is.
+ */
 interface NotificationToastListenerProps {
-  targetRole: "admin" | "member";
+  /**
+   * The camp currently being viewed. RLS cannot express this: a session token carries no
+   * org claim (tenancy comes from the host, ADR-024), so a multi-camp member legitimately
+   * matches their own notifications in EVERY camp they belong to. Without this filter,
+   * camp A's portal would toast a camp B notification.
+   */
+  orgId: string;
 }
 
-export function NotificationToastListener({ targetRole: _targetRole }: NotificationToastListenerProps) {
+export function NotificationToastListener({ orgId }: NotificationToastListenerProps) {
   const { toast } = useToast();
   const router = useRouter();
   const seenIds = useRef(new Set<string>());
   const initialized = useRef(false);
 
-  const notifications = useRealtimeNotifications({ initialData: [] });
+  const notifications = useRealtimeNotifications({ initialData: [], orgId });
 
   useEffect(() => {
     // On first load, just record existing IDs without toasting
