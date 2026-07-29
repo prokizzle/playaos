@@ -8,6 +8,7 @@ import { isNotAttending } from "@playa-os/portal-data/contracts/attendance";
 import { validateCustomFieldAnswers } from "@playa-os/portal-data/contracts/custom-fields";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { getLeadGroup } from "@playa-os/portal-data/queries/member-groups";
 import { isPathAllowed } from "@playa-os/portal-data/settings/member-features";
 import { getMemberFeatureAccess } from "@playa-os/portal-data/settings/member-features-store";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -67,6 +68,8 @@ export default async function MemberLayout({ children }: { children: React.React
   // also hides disabled items. Core routes (dashboard/profile/settings) and
   // onboarding always pass.
   const featureAccess = await getMemberFeatureAccess(orgId);
+  // Leader-only "My group" nav item (PLA-970). Indexed lookup on (profile, org, role, status).
+  const leadsGroup = (await getLeadGroup(profileId, orgId)) !== null;
   const requestPathname = headerList.get("x-pathname") ?? "";
   if (!isPathAllowed(featureAccess, requestPathname)) {
     redirect("/member/dashboard");
@@ -253,7 +256,7 @@ export default async function MemberLayout({ children }: { children: React.React
             sidebarLogo={sidebarLogo}
             profileName={profile?.name ?? undefined}
             userMenuSlot={userMenuSlot}
-            nav={<MemberNav access={featureAccess} />}
+            nav={<MemberNav access={featureAccess} leadsGroup={leadsGroup} />}
             sidebarFooter={
               isAdmin && (
                 <Button asChild variant="outline" className="w-full">

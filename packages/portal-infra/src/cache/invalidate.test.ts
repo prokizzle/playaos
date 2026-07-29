@@ -81,6 +81,12 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
 
+    it("memberGroup invalidates /member/group", () => {
+      invalidate.memberGroup();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/group");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
     it("memberRideshare invalidates /member/rideshare", () => {
       invalidate.memberRideshare();
       expect(revalidatePath).toHaveBeenCalledWith("/member/rideshare");

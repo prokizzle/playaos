@@ -45,6 +45,19 @@ describe("MemberNav", () => {
     expect(paymentsTitle).toBeDefined();
   });
 
+  it("hides My Group for a member who leads no group (no dead link)", async () => {
+    const MemberNav = await loadMemberNav();
+    render(<MemberNav />);
+    expect(screen.queryByText("My Group")).toBeNull();
+  });
+
+  it("shows My Group for a leader", async () => {
+    const MemberNav = await loadMemberNav();
+    render(<MemberNav leadsGroup />);
+    const link = screen.getByText("My Group").closest("a");
+    expect(link?.getAttribute("href")).toBe("/member/group");
+  });
+
   it("renders the expected item hrefs", async () => {
     const MemberNav = await loadMemberNav();
     render(<MemberNav />);

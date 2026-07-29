@@ -46,6 +46,7 @@ const navSections: SidebarNavSection[] = [
     title: "Camp",
     items: [
       { href: "/member/profile", label: "Profile", icon: User },
+      { href: "/member/group", label: "My Group", icon: Users },
       { href: "/member/shelter", label: "Shelter", icon: Home },
       { href: "/member/shifts", label: "Shifts", icon: Calendar },
       { href: "/member/meetings", label: "Meetings", icon: CalendarCheck },
@@ -88,11 +89,13 @@ const navSections: SidebarNavSection[] = [
  * Items with no feature key (Dashboard, Profile, Settings) always render. Empty
  * sections are dropped so no orphan headings remain.
  */
-function visibleSections(access: MemberFeatureAccess): SidebarNavSection[] {
+function visibleSections(access: MemberFeatureAccess, leadsGroup: boolean): SidebarNavSection[] {
   return navSections
     .map((section) => ({
       ...section,
       items: section.items.filter((item) => {
+        // "My group" is leader-only — every other member would land on an empty state (PLA-970).
+        if (item.href === "/member/group") return leadsGroup;
         const key = item.external ? "marketplace" : featureKeyForPath(item.href);
         return key ? isFeatureEnabled(access, key) : true;
       }),
@@ -100,12 +103,12 @@ function visibleSections(access: MemberFeatureAccess): SidebarNavSection[] {
     .filter((section) => section.items.length > 0);
 }
 
-export function MemberNav({ access = {} }: { access?: MemberFeatureAccess }) {
+export function MemberNav({ access = {}, leadsGroup = false }: { access?: MemberFeatureAccess; leadsGroup?: boolean }) {
   const pathname = usePathname();
 
   return (
     <SidebarNav
-      sections={visibleSections(access)}
+      sections={visibleSections(access, leadsGroup)}
       currentPath={pathname}
       linkComponent={Link}
       onNavigate={closeMobileDrawer}

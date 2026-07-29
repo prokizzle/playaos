@@ -22,6 +22,9 @@ vi.mock("next/link", () => ({ default: ({ children }: { children?: ReactNode }) 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: mockRequireOrgContext }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({ upsertCampYear: mockUpsertCampYear }));
+// The layout resolves group leadership for the leader-only "My Group" nav item (PLA-970).
+// member-groups pulls in dbAdmin at module load, so it must be mocked like the other queries.
+vi.mock("@playa-os/portal-data/queries/member-groups", () => ({ getLeadGroup: () => Promise.resolve(null) }));
 vi.mock("@playa-os/portal-data/settings/member-features", () => ({ isPathAllowed: () => true }));
 vi.mock("@playa-os/portal-data/settings/member-features-store", () => ({
   getMemberFeatureAccess: mockGetFeatureAccess,
