@@ -356,13 +356,21 @@ enabled = false
 # domain = "example.clerk.accounts.dev"
 
 # OAuth server configuration
+#
+# MUST stay in sync with prod: the OAuth 2.1 Server and DCR are ENABLED on the prod project
+# (verified live — /auth/v1/.well-known/oauth-authorization-server returns 200 with a
+# registration_endpoint). They were originally turned on via the Supabase Dashboard, which left
+# this file reading `false` — a `supabase config push` from main would then have DISABLED the
+# authorization server and DCR in prod, breaking every hosted MCP connector (ChatGPT/Claude).
+# See ADR-055 (Resolution #1: "OAuth Server is LIVE") and ADR-058 (Decision #1: "Enable DCR").
 [auth.oauth_server]
 # Enable OAuth server functionality
-enabled = false
+enabled = true
 # Path for OAuth consent flow UI
 authorization_url_path = "/oauth/consent"
-# Allow dynamic client registration
-allow_dynamic_registration = false
+# Allow dynamic client registration — required: ChatGPT's connector can only obtain a client_id
+# via DCR (ADR-058). /mcp binds on client-presence; session tokens are rejected.
+allow_dynamic_registration = true
 
 [edge_runtime]
 enabled = true
