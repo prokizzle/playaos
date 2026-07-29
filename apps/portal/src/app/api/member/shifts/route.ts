@@ -3,9 +3,10 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { isEligibleForShiftDate, signUpMemberForShift } from "@playa-os/portal-data/shifts/signup-guards";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { fromZonedTime } from "date-fns-tz";
 import { and, asc, count, eq, gte, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
@@ -36,14 +37,6 @@ async function fetchMemberShiftContext(userId: string, orgId: string, year: numb
     arrivalDate: campYear?.arrivalDate ?? null,
     departureDate: campYear?.departureDate ?? null,
   };
-}
-
-function isEligibleForShiftDate(shiftDate: string, arrivalDate: string | null, departureDate: string | null): boolean {
-  if (!arrivalDate && !departureDate) return true;
-  const date = new Date(shiftDate);
-  if (arrivalDate && date < new Date(arrivalDate)) return false;
-  if (departureDate && date > new Date(departureDate)) return false;
-  return true;
 }
 
 /**
@@ -232,106 +225,23 @@ export async function POST(request: NextRequest) {
     const { shiftId } = validated.data;
     const orgId = user.orgId;
 
-    const activeYear = await getActiveYear(orgId);
-    if (!activeYear) {
-      return apiError("No active camp year", 422);
-    }
-    const year = activeYear.year;
-
-    const { profile, arrivalDate, departureDate } = await fetchMemberShiftContext(user.id, orgId, year);
-
-    if (!profile) {
-      return apiError("Profile not found", 404);
-    }
-
-    if (profile.status !== "active") {
-      return apiError("Only active members can sign up for shifts", 403);
-    }
-
-    const shift = await dbAdmin.query.shifts.findFirst({
-      columns: { id: true, shiftDate: true, maxSlots: true, isPublished: true },
-      where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId), eq(shifts.year, year)),
-    });
-
-    if (!shift?.isPublished) {
-      return apiError("Shift not found", 404);
-    }
-
-    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
-    if (shift.shiftDate < today) {
-      return apiError("This shift has already started", 400);
-    }
-
-    if (!isEligibleForShiftDate(shift.shiftDate, arrivalDate, departureDate)) {
-      return apiError("Shift is outside your attendance dates", 400);
-    }
-
-    // Serialize the capacity check + insert under a shift-row lock so two
-    // concurrent signups can't over-fill a shift (PLA-951; mirrors the atomic
-    // signUpForShift server action in ../../member/shifts/actions.ts).
-    const outcome = await dbAdmin.transaction(async (tx) => {
-      const [lockedShift] = await tx
-        .select({
-          maxSlots: shifts.maxSlots,
-          isPublished: shifts.isPublished,
-          shiftDate: shifts.shiftDate,
-          startTime: shifts.startTime,
-        })
-        .from(shifts)
-        .where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId), eq(shifts.year, year)))
-        .for("update");
-      // Re-validate publish state, start date/time, and attendance eligibility
-      // under the lock — mirrors the signUpForShift server action so a shift
-      // edited between the outer read and here can't slip a signup through.
-      if (!lockedShift?.isPublished) return "not_found" as const;
-      const lockedNow = new Date();
-      const lockedToday = lockedNow.toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
-      if (lockedShift.shiftDate < lockedToday) return "started" as const;
-      if (lockedShift.startTime) {
-        const shiftStart = fromZonedTime(`${lockedShift.shiftDate}T${lockedShift.startTime}`, "America/Los_Angeles");
-        if (lockedNow >= shiftStart) return "started" as const;
-      }
-      if (!isEligibleForShiftDate(lockedShift.shiftDate, arrivalDate, departureDate)) return "ineligible" as const;
-
-      const alreadySignedUp = await tx.query.shiftSignups.findFirst({
-        columns: { id: true },
-        where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)),
-      });
-      if (alreadySignedUp) return "duplicate" as const;
-
-      if (lockedShift.maxSlots != null) {
-        const [countRow] = await tx
-          .select({ cnt: count() })
-          .from(shiftSignups)
-          .where(
-            and(
-              eq(shiftSignups.shiftId, shiftId),
-              eq(shiftSignups.orgId, orgId),
-              isNull(shiftSignups.canceledAt),
-              isNull(shiftSignups.waitlistedAt),
-            ),
-          );
-        if (Number(countRow?.cnt ?? 0) >= lockedShift.maxSlots) return "full" as const;
-      }
-
-      await tx.insert(shiftSignups).values({
-        shiftId,
-        userId: user.id,
-        signedUpByUserId: user.id,
-        status: "signed_up",
-        orgId,
-      });
-      return "ok" as const;
-    });
-
-    if (outcome === "not_found") return apiError("Shift not found", 404);
-    if (outcome === "started") return apiError("This shift has already started", 400);
-    if (outcome === "ineligible") return apiError("Shift is outside your attendance dates", 400);
-    if (outcome === "duplicate") return apiError("Already signed up for this shift", 409);
-    if (outcome === "full") return apiError("Shift is full", 409);
+    // Every guard lives in the shared `signUpMemberForShift` (PLA-979). This route is a
+    // thin HTTP adapter over it: the domain function throws typed errors, and the map
+    // below preserves the exact status codes this endpoint returned when the logic was
+    // inlined here.
+    await signUpMemberForShift({ orgId, targetProfileId: user.id, actorProfileId: user.id, shiftId });
 
     return apiSuccess({ success: true }, 201);
   } catch (error) {
+    // Preserve the pre-PLA-979 status codes exactly: 404 shift/profile missing,
+    // 403 inactive member, 409 duplicate or full, 400 started or outside attendance
+    // dates, 422 no active year. External callers depend on these.
+    if (error instanceof NotFoundError) return apiError(error.message, 404);
+    if (error instanceof ForbiddenError) return apiError(error.message, 403);
+    if (error instanceof ConflictError) return apiError(error.message, 409);
+    if (error instanceof ValidationError) {
+      return apiError(error.message, error.message === "No active camp year" ? 422 : 400);
+    }
     logError(error, { action: "member/shifts" });
     return apiError("Failed to sign up for shift", 500);
   }

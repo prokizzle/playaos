@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -11,6 +12,7 @@ const {
   mockSignupFindFirst,
   mockSignupFindMany,
   mockInsertValues,
+  mockSignUpMemberForShift,
   mockDeleteWhere,
   selectResults,
 } = vi.hoisted(() => ({
@@ -22,6 +24,7 @@ const {
   mockSignupFindFirst: vi.fn(),
   mockSignupFindMany: vi.fn(),
   mockInsertValues: vi.fn(),
+  mockSignUpMemberForShift: vi.fn(),
   mockDeleteWhere: vi.fn(),
   selectResults: [] as unknown[][],
 }));
@@ -38,6 +41,17 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
       status,
       headers: { "Content-Type": "application/json" },
     }),
+}));
+
+vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
+  signUpMemberForShift: (...args: unknown[]) => mockSignUpMemberForShift(...args),
+  isEligibleForShiftDate: (d: string, a: string | null, dep: string | null) => {
+    if (!a && !dep) return true;
+    const date = new Date(d);
+    if (a && date < new Date(a)) return false;
+    if (dep && date > new Date(dep)) return false;
+    return true;
+  },
 }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
@@ -203,88 +217,85 @@ describe("POST /api/member/shifts", () => {
     selectResults.length = 0;
     mockMemberAuth();
     setDefaultMemberContext();
-    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-30", maxSlots: 4, isPublished: true });
-    mockSignupFindFirst.mockResolvedValue(null);
-    mockInsertValues.mockResolvedValue([]);
-    // POST transaction consumes two selects: the FOR UPDATE shift-row lock, then the capacity count.
-    selectResults.push([{ maxSlots: 4, isPublished: true, shiftDate: "2026-08-30" }], [{ cnt: 0 }]);
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-08-01T12:00:00Z"));
+    mockSignUpMemberForShift.mockResolvedValue(undefined);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("signs up an active member for a published future shift", async () => {
+  // The guard sequence lives in packages/portal-data/src/shifts/signup-guards.test.ts.
+  // This route is an HTTP adapter, so what it owns is the identity it passes down and
+  // the status code each typed error maps to — codes this endpoint returned before the
+  // logic was extracted, and which external callers depend on.
+  it("signs up an active member and returns 201", async () => {
     const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
 
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ success: true });
-    expect(mockInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({
-        shiftId: "shift-1",
-        userId: "member-1",
-        signedUpByUserId: "member-1",
-        status: "signed_up",
-        orgId: "org-1",
-      }),
-    );
+    expect(mockSignUpMemberForShift).toHaveBeenCalledWith({
+      orgId: "org-1",
+      targetProfileId: "member-1",
+      actorProfileId: "member-1",
+      shiftId: "shift-1",
+    });
   });
 
-  it("rejects unpublished shifts instead of creating hidden member signups", async () => {
-    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-30", maxSlots: 4, isPublished: false });
+  it("returns 404 when the shift is missing or unpublished", async () => {
+    mockSignUpMemberForShift.mockRejectedValue(new NotFoundError("Shift"));
 
     const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
-
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "Shift not found" });
-    expect(mockInsertValues).not.toHaveBeenCalled();
-    // Outer isPublished check returns before the transaction — neither select is consumed.
-    expect(selectResults).toHaveLength(2);
   });
 
-  it("rejects shifts before today's Los Angeles date", async () => {
-    mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2026-07-01", departureDate: "2026-08-31" });
-    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-07-31", maxSlots: 4, isPublished: true });
+  it("returns 403 for an inactive member", async () => {
+    // Historically 403, not 400 — an inactive member is a permission failure, not a
+    // malformed request. External callers distinguish these.
+    mockSignUpMemberForShift.mockRejectedValue(new ForbiddenError("Only active members can sign up for shifts"));
 
     const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
+    expect(res.status).toBe(403);
+  });
 
+  it("returns 409 for a duplicate signup", async () => {
+    mockSignUpMemberForShift.mockRejectedValue(new ConflictError("Already signed up for this shift"));
+
+    const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
+    expect(res.status).toBe(409);
+  });
+
+  it("returns 409 when the shift is full", async () => {
+    mockSignUpMemberForShift.mockRejectedValue(new ConflictError("This shift is full"));
+
+    const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
+    expect(res.status).toBe(409);
+  });
+
+  it("returns 400 when the shift has already started", async () => {
+    mockSignUpMemberForShift.mockRejectedValue(new ValidationError("This shift has already started"));
+
+    const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "This shift has already started" });
-    expect(mockInsertValues).not.toHaveBeenCalled();
-    // Outer date check returns before the transaction — neither select is consumed.
-    expect(selectResults).toHaveLength(2);
   });
 
-  it("allows a shift on the current Los Angeles date before UTC midnight", async () => {
-    vi.setSystemTime(new Date("2026-08-01T06:30:00Z")); // 2026-07-31 23:30 in America/Los_Angeles.
-    mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2026-07-01", departureDate: "2026-08-31" });
-    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-07-31", maxSlots: 4, isPublished: true });
-    // The locked-row date must match the shift under test so the boundary is
-    // validated by the under-lock date check, not just the outer read.
-    selectResults.length = 0;
-    selectResults.push([{ maxSlots: 4, isPublished: true, shiftDate: "2026-07-31" }], [{ cnt: 0 }]);
+  it("returns 400 when the shift is outside the member's attendance dates", async () => {
+    mockSignUpMemberForShift.mockRejectedValue(
+      new ValidationError("This shift is outside the member's attendance dates"),
+    );
 
     const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
-
-    expect(res.status).toBe(201);
-    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ shiftId: "shift-1" }));
-  });
-
-  it("rejects a same-day shift whose start time has already passed", async () => {
-    vi.setSystemTime(new Date("2026-08-01T20:00:00Z")); // 2026-08-01 13:00 in America/Los_Angeles.
-    mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2026-07-01", departureDate: "2026-08-31" });
-    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-01", maxSlots: 4, isPublished: true });
-    // Today's shift with a 09:00 LA start time — already past the mocked 13:00 "now".
-    selectResults.length = 0;
-    selectResults.push([{ maxSlots: 4, isPublished: true, shiftDate: "2026-08-01", startTime: "09:00" }], [{ cnt: 0 }]);
-
-    const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
-
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "This shift has already started" });
-    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("returns 422 when there is no active camp year", async () => {
+    // Distinct from the other ValidationErrors, which are 400.
+    mockSignUpMemberForShift.mockRejectedValue(new ValidationError("No active camp year"));
+
+    const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
+    expect(res.status).toBe(422);
+  });
+
+  it("returns 500 for an unexpected error", async () => {
+    mockSignUpMemberForShift.mockRejectedValue(new Error("boom"));
+
+    const res = await POST(makeRequest("POST", "/api/member/shifts", { shiftId: "shift-1" }));
+    expect(res.status).toBe(500);
   });
 });
 

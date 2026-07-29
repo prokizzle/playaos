@@ -5,6 +5,7 @@ import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@pl
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { checkShiftGate } from "@playa-os/portal-data/gates";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { isEligibleForShiftDate } from "@playa-os/portal-data/shifts/signup-guards";
 import { Card } from "@playaos/ui-kit";
 import { and, asc, count, eq, gte, inArray, isNull } from "drizzle-orm";
 import { Users } from "lucide-react";
@@ -88,14 +89,6 @@ async function fetchMemberPublishedShifts(userId: string, orgId: string): Promis
     status: s.signupStatus ?? "signed_up",
     coworkers: coworkerMap.get(s.shiftId) || [],
   }));
-}
-
-function isEligibleForShiftDate(shiftDate: string, arrivalDate: string | null, departureDate: string | null): boolean {
-  if (!arrivalDate && !departureDate) return true;
-  const date = new Date(shiftDate);
-  if (arrivalDate && date < new Date(arrivalDate)) return false;
-  if (departureDate && date > new Date(departureDate)) return false;
-  return true;
 }
 
 // Published, not-yet-past shifts the member can browse and sign up for, annotated with fill counts,
