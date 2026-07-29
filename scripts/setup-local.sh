@@ -113,13 +113,21 @@ ok "Postgres is ready"
 # -------------------------------------------------------
 # 6. Run database migrations
 # -------------------------------------------------------
-info "Running Drizzle migrations..."
-DATABASE_URL="postgresql://playaos:playaos_dev@localhost:5432/playaos" \
-  pnpm drizzle-kit push 2>/dev/null || \
-  DATABASE_URL="postgresql://playaos:playaos_dev@localhost:5432/playaos" \
-  pnpm drizzle-kit migrate 2>/dev/null || \
-  warn "Could not run migrations automatically. Run manually: DATABASE_URL=postgresql://playaos:playaos_dev@localhost:5432/playaos pnpm drizzle-kit push"
-ok "Database schema applied"
+info "Applying database schema..."
+# `push` diffs packages/db/src/schema/schema.ts — the live ORM schema, regenerated from
+# production by `pnpm db:pull` — against the local database.
+#
+# There is deliberately no `drizzle-kit migrate` fallback here. `migrate` ignores schema.ts and
+# applies whatever packages/db/src/schema/meta/_journal.json names, which is not what production
+# runs; the baseline it used to name was four months stale and carried eight policies with no
+# tenancy check at all (PLA-981). Errors are no longer routed to /dev/null, because that fallback
+# used to fire silently.
+LOCAL_DB_URL="postgresql://playaos:playaos_dev@localhost:5432/playaos"
+if DATABASE_URL="$LOCAL_DB_URL" pnpm drizzle-kit push; then
+  ok "Database schema applied"
+else
+  warn "Schema push failed. Run manually: DATABASE_URL=\"$LOCAL_DB_URL\" pnpm drizzle-kit push"
+fi
 
 # -------------------------------------------------------
 # 7. Create DynamoDB tables
