@@ -1,23 +1,51 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireOrgContext, mockAddMemberToGroup, mockEnqueueInviteEmail, mockInvalidate, mockLogError } =
-  vi.hoisted(() => ({
-    mockRequireOrgContext: vi.fn(),
-    mockAddMemberToGroup: vi.fn(),
-    mockEnqueueInviteEmail: vi.fn(),
-    mockInvalidate: vi.fn(),
-    mockLogError: vi.fn(),
-  }));
+const {
+  mockRequireOrgContext,
+  mockAddMemberToGroup,
+  mockEnqueueInviteEmail,
+  mockInvalidate,
+  mockLogError,
+  mockUpdateGroupMemberProfile,
+  mockInvalidateProfile,
+} = vi.hoisted(() => ({
+  mockRequireOrgContext: vi.fn(),
+  mockAddMemberToGroup: vi.fn(),
+  mockEnqueueInviteEmail: vi.fn(),
+  mockInvalidate: vi.fn(),
+  mockLogError: vi.fn(),
+  mockUpdateGroupMemberProfile: vi.fn(),
+  mockInvalidateProfile: vi.fn(),
+}));
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: mockRequireOrgContext }));
 vi.mock("@playa-os/portal-data/queries/member-groups-ingest", () => ({ addMemberToGroup: mockAddMemberToGroup }));
-vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { memberGroup: mockInvalidate } }));
+vi.mock("@playa-os/portal-infra/cache", () => ({
+  invalidate: { memberGroup: mockInvalidate, memberProfile: mockInvalidateProfile },
+}));
+vi.mock("@playa-os/portal-infra/errors", () => ({
+  ForbiddenError: class ForbiddenError extends Error {},
+  ValidationError: class ValidationError extends Error {},
+}));
+vi.mock("@playa-os/portal-data/queries/member-groups-edit", () => ({
+  updateGroupMemberProfile: mockUpdateGroupMemberProfile,
+  LEADER_EDITABLE_PROFILE_FIELDS: [
+    "phone",
+    "dietaryRestrictions",
+    "hasEpipen",
+    "tshirtSize",
+    "emergencyContactName",
+    "emergencyContactRelationship",
+    "emergencyContactPhone",
+  ],
+  LEADER_EDITABLE_CAMP_YEAR_FIELDS: ["arrivalDate", "departureDate"],
+}));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mockLogError }));
 vi.mock("@playa-os/shared", () => ({ orgOrigin: (slug: string) => `https://${slug}.playaos.app` }));
 vi.mock("@/lib/members/invite-email", () => ({ enqueueInviteEmail: mockEnqueueInviteEmail }));
 
-import { addGroupMemberAction } from "./actions";
+import { addGroupMemberAction, updateGroupMemberAction } from "./actions";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -35,6 +63,11 @@ beforeEach(() => {
     value: { profileId: "new-1", groupId: "group-1", created: true },
   });
   mockEnqueueInviteEmail.mockResolvedValue(undefined);
+  mockUpdateGroupMemberProfile.mockResolvedValue({
+    groupId: "group-1",
+    updatedProfileFields: [],
+    updatedCampYearFields: [],
+  });
 });
 
 describe("addGroupMemberAction", () => {
@@ -123,5 +156,86 @@ describe("addGroupMemberAction", () => {
 
     expect(result.success).toBe(false);
     expect(mockAddMemberToGroup).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateGroupMemberAction", () => {
+  it("forwards only allowlisted fields, with leader + org from the session", async () => {
+    const fd = form({
+      target_profile_id: "member-1",
+      phone: "5551234567",
+      tshirtSize: "L",
+      dietaryRestrictions: "vegan, gluten-free",
+      arrivalDate: "2026-08-25",
+    });
+
+    const result = await updateGroupMemberAction(fd);
+
+    expect(result).toEqual({ success: true });
+    expect(mockUpdateGroupMemberProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ leaderProfileId: "leader-1", targetProfileId: "member-1", orgId: "org-1" }),
+    );
+    const { fields } = mockUpdateGroupMemberProfile.mock.calls[0][0];
+    expect(fields).toMatchObject({
+      phone: "5551234567",
+      tshirtSize: "L",
+      dietaryRestrictions: ["vegan", "gluten-free"],
+      arrivalDate: "2026-08-25",
+    });
+  });
+
+  it("never forwards an identity field even when the form supplies one", async () => {
+    const fd = form({ target_profile_id: "member-1", phone: "555", role: "admin", email: "attacker@evil.test" });
+
+    await updateGroupMemberAction(fd);
+
+    const { fields } = mockUpdateGroupMemberProfile.mock.calls[0][0];
+    expect(fields).not.toHaveProperty("role");
+    expect(fields).not.toHaveProperty("email");
+    expect(fields).toHaveProperty("phone", "555");
+  });
+
+  it("surfaces the domain error when the leader doesn't lead the target's group", async () => {
+    const { ForbiddenError } = await import("@playa-os/portal-infra/errors");
+    mockUpdateGroupMemberProfile.mockRejectedValue(new ForbiddenError("That member isn't in a group you lead."));
+
+    const result = await updateGroupMemberAction(form({ target_profile_id: "member-9", phone: "555" }));
+
+    expect(result).toEqual({ success: false, error: "That member isn't in a group you lead." });
+    expect(mockInvalidate).not.toHaveBeenCalled();
+  });
+
+  it("collapses an unexpected error and logs it", async () => {
+    mockUpdateGroupMemberProfile.mockRejectedValue(new Error("pg: connection reset"));
+
+    const result = await updateGroupMemberAction(form({ target_profile_id: "member-1", phone: "555" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Couldn't save those changes.");
+    expect(result.error).not.toContain("pg:");
+    expect(mockLogError).toHaveBeenCalled();
+  });
+
+  it("rejects a missing target without calling the domain fn", async () => {
+    const result = await updateGroupMemberAction(form({ phone: "555" }));
+
+    expect(result.success).toBe(false);
+    expect(mockUpdateGroupMemberProfile).not.toHaveBeenCalled();
+  });
+
+  it("sends an unchecked EpiPen box as false, not absent", async () => {
+    // A real browser OMITS an unchecked checkbox from the submission — it does not send "false".
+    // Build the FormData without the key at all, which is what actually reaches the action.
+    await updateGroupMemberAction(form({ target_profile_id: "member-1", phone: "5551234567" }));
+
+    const { fields } = mockUpdateGroupMemberProfile.mock.calls[0][0];
+    expect(fields.hasEpipen).toBe(false);
+  });
+
+  it("sends a checked EpiPen box as true", async () => {
+    await updateGroupMemberAction(form({ target_profile_id: "member-1", hasEpipen: "true" }));
+
+    const { fields } = mockUpdateGroupMemberProfile.mock.calls[0][0];
+    expect(fields.hasEpipen).toBe(true);
   });
 });
