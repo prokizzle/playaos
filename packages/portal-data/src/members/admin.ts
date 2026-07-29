@@ -35,7 +35,8 @@ export interface CreateMemberInput {
   actorProfileId: string;
   firstName: string;
   lastName: string;
-  email: string;
+  /** `null` for a roster member with no address on file (ADR-060) — no auth user is created. */
+  email: string | null;
   phone?: string | null;
   role?: AssignableRole;
   status?: string;
@@ -115,7 +116,11 @@ export async function createMemberForOrg(input: CreateMemberInput): Promise<Memb
       await checkPlanLimit(orgId, "admins");
     }
 
-    const supabaseUserId = await createSupabaseUser(input.email, input.firstName, input.lastName);
+    // No address means no auth user: Supabase identifies users by email, and this
+    // person may never sign in at all (ADR-060). `profiles.supabase_user_id` is
+    // nullable with a PARTIAL unique index precisely so account-less profiles are a
+    // first-class state, so the profile is created on its own.
+    const supabaseUserId = input.email ? await createSupabaseUser(input.email, input.firstName, input.lastName) : null;
 
     const profileId = crypto.randomUUID();
     try {
@@ -139,10 +144,13 @@ export async function createMemberForOrg(input: CreateMemberInput): Promise<Memb
         throw new MemberConflict("A profile with this email or referral code already exists");
       }
     } catch (dbError) {
-      try {
-        await deleteSupabaseUser(supabaseUserId);
-      } catch {
-        // Compensation failed — surface the original error below.
+      // Only compensate when an auth user was actually created.
+      if (supabaseUserId) {
+        try {
+          await deleteSupabaseUser(supabaseUserId);
+        } catch {
+          // Compensation failed — surface the original error below.
+        }
       }
       throw dbError;
     }

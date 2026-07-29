@@ -2,7 +2,7 @@ import { normalizeAdminRoles } from "@playa-os/auth";
 
 interface AccountRow {
   id: string;
-  email: string;
+  email: string | null;
   name: string | null;
   firstName: string;
   lastName: string;

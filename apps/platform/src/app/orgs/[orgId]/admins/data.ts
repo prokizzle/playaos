@@ -7,7 +7,7 @@ import { requireOrgAccess } from "@/lib/platform-auth";
 export interface OrgAdminRow {
   id: string;
   name: string | null;
-  email: string;
+  email: string | null;
   role: string | null;
   status: string | null;
 }

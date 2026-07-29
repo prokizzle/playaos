@@ -45,7 +45,7 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
       <div className="mb-8 flex items-center gap-4">
         <div>
           <h1 className="font-bold text-3xl">{profile.name}</h1>
-          <p className="text-base-content/60">{profile.email}</p>
+          <p className="text-base-content/60">{profile.email ?? "No email on file"}</p>
           <div className="mt-2 flex gap-2">
             <RoleBadge role={role} />
             <StatusBadge status={status} />

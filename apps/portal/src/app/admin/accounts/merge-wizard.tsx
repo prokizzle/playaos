@@ -259,7 +259,7 @@ function ReviewStep({ primary, duplicate, titleId, merging, error, onBack, onCon
           <div className="mt-1 font-medium">
             {primary.firstName} {primary.lastName}
           </div>
-          <div className="text-base-content/60">{primary.email}</div>
+          <div className="text-base-content/60">{primary.email ?? "No email on file"}</div>
         </div>
 
         <div className="rounded-md bg-base-200 p-3">
@@ -267,17 +267,22 @@ function ReviewStep({ primary, duplicate, titleId, merging, error, onBack, onCon
           <div className="mt-1 font-medium">
             {duplicate.firstName} {duplicate.lastName}
           </div>
-          <div className="text-base-content/60">{duplicate.email}</div>
+          <div className="text-base-content/60">{duplicate.email ?? "No email on file"}</div>
         </div>
 
         <div className="rounded-md border border-warning/30 bg-warning/10 p-3">
           <div className="font-medium text-warning-content text-xs">What will happen:</div>
           <ul className="mt-1 list-inside list-disc space-y-0.5 text-base-content/70 text-xs">
             {duplicate.supabaseUserId && !primary.supabaseUserId && (
-              <li>The auth account for {duplicate.email} will be linked to the primary profile</li>
+              <li>
+                The auth account for {duplicate.email ?? "the duplicate profile"} will be linked to the primary profile
+              </li>
             )}
             {duplicate.supabaseUserId && primary.supabaseUserId && (
-              <li>The duplicate auth account will be deleted ({primary.email} keeps its own auth account)</li>
+              <li>
+                The duplicate auth account will be deleted ({primary.email ?? "the primary account"} keeps its own auth
+                account)
+              </li>
             )}
             <li>The duplicate account and its data will be permanently deleted</li>
             <li>This merge will be logged for audit purposes</li>
@@ -318,7 +323,11 @@ function ResultStep({ result, primary, titleId, onClose }: ResultStepProps) {
         <div className="rounded-md bg-success/10 p-3">
           <div className="font-medium text-success">Accounts merged successfully</div>
           <div className="mt-1 text-base-content/60">
-            {result.mergedProfileEmail} was merged into {primary.email}.
+            {/* Either address may be absent (ADR-060). React renders `null` as nothing,
+                so without a fallback this reads " was merged into ." — a blank the type
+                system cannot flag, since null is a legal ReactNode. */}
+            {result.mergedProfileEmail ?? "An account with no email"} was merged into{" "}
+            {primary.email ?? "an account with no email"}.
           </div>
         </div>
 

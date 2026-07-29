@@ -343,7 +343,10 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
               </div>
               <div className="flex items-center gap-3">
                 <Mail className="h-4 w-4 text-base-content/60" />
-                <a href={`mailto:${profile?.email}`} className="text-primary hover:underline">
+                <a
+                  href={profile?.email ? `mailto:${profile.email}` : undefined}
+                  className="text-primary hover:underline"
+                >
                   {profile?.email || "No email"}
                 </a>
               </div>

@@ -9,8 +9,8 @@ export interface GroupMemberRow {
   profileId: string;
   role: string;
   status: string;
-  label: string;
-  email: string;
+  label: string | null;
+  email: string | null;
 }
 
 export interface GroupRow {
@@ -24,8 +24,8 @@ export interface GroupRow {
 
 export interface EligibleLeader {
   id: string;
-  label: string;
-  email: string;
+  label: string | null;
+  email: string | null;
 }
 
 /** Actions are injected so this component can be unit tested without mocking the
@@ -96,7 +96,8 @@ export function MemberGroupsManager({ groups, eligibleLeaders, actions }: Props)
                 <option value="">Select a member…</option>
                 {eligibleLeaders.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.label} ({m.email})
+                    {m.label}
+                    {m.email ? ` (${m.email})` : ""}
                   </option>
                 ))}
               </Select>

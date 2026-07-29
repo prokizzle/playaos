@@ -43,14 +43,20 @@ export async function syncMembersToContacts({ orgId, chapterId, profileIds }: Sy
   }
 
   for (const batch of batches) {
-    const contacts: CrowdedContact[] = batch.map((p) => ({
-      firstName: p.firstName ?? "",
-      lastName: p.lastName ?? "",
-      email: p.email,
-      mobile: toE164(p.phone ?? ""),
-      dateOfBirth: p.birthday ?? "",
-      idempotencyKey: p.id,
-    }));
+    // Members with no address on file (ADR-060) are EXCLUDED from contact sync rather
+    // than sent with an empty string — Crowded keys contacts by email, so a blank would
+    // either be rejected or collapse every address-less member into one contact.
+    const contacts: CrowdedContact[] = batch
+      .filter((p): p is typeof p & { email: string } => Boolean(p.email))
+      .map((p) => ({
+        firstName: p.firstName ?? "",
+        lastName: p.lastName ?? "",
+        email: p.email,
+        mobile: toE164(p.phone ?? ""),
+        dateOfBirth: p.birthday ?? "",
+        idempotencyKey: p.id,
+      }));
+    if (contacts.length === 0) continue;
 
     try {
       const result = await client.bulkCreateContacts(chapterId, { contacts });

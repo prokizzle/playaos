@@ -11,7 +11,7 @@ import { ExternalLink, Mail, Users } from "lucide-react";
 export interface UnpaidMember {
   user_id: string;
   name: string;
-  email: string;
+  email: string | null;
   member_status: string;
   total_paid: number;
   balance: number;
@@ -102,8 +102,11 @@ export function UnpaidMembers({ members, actions }: UnpaidMembersProps) {
               <tr key={member.user_id}>
                 <td className="font-medium">{member.name}</td>
                 <td>
-                  <a href={`mailto:${member.email}`} className="link link-primary text-sm">
-                    {member.email}
+                  <a
+                    href={member.email ? `mailto:${member.email}` : undefined}
+                    className={member.email ? "link link-primary text-sm" : "text-base-content/50 text-sm"}
+                  >
+                    {member.email ?? "No email on file"}
                   </a>
                 </td>
                 <td>
@@ -127,10 +130,12 @@ export function UnpaidMembers({ members, actions }: UnpaidMembersProps) {
                       )}
                       {nudgedIds.has(member.user_id) ? "Sent" : "Nudge"}
                     </Button>
-                    <Button asChild variant="ghost" size="xs">
+                    {/* The deep-link searches by email, so it is only offered for members
+                        who have one on file (ADR-060). */}
+                    <Button asChild variant="ghost" size="xs" disabled={!member.email}>
                       <Link
-                        href={`/admin/members?search=${encodeURIComponent(member.email)}`}
-                        aria-label={`Open ${member.name || member.email} in admin members`}
+                        href={`/admin/members?search=${encodeURIComponent(member.email ?? "")}`}
+                        aria-label={`Open ${member.name || member.email || "member"} in admin members`}
                       >
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </Link>

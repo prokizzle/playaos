@@ -5,7 +5,7 @@ import { profiles } from "../schema/schema";
 
 export interface AccountRow {
   id: string;
-  email: string;
+  email: string | null;
   name: string | null;
   firstName: string;
   lastName: string;
@@ -51,6 +51,7 @@ export async function listAccounts(
 export type BulkInviteStatus = "invited" | "already_member" | "not_invitable" | "error";
 
 export interface BulkInviteResult {
+  /** Echoes the caller's input address, so always present — unlike a profile row. */
   email: string;
   status: BulkInviteStatus;
   error?: string;
@@ -89,7 +90,10 @@ export async function bulkInviteByEmail(orgId: string, emails: string[]): Promis
     columns: { id: true, email: true, status: true, invitedAt: true },
   });
 
-  const byEmail = new Map(existing.map((p) => [p.email.toLowerCase(), p]));
+  // A row matched by `inArray(profiles.email, …)` necessarily has an address — a NULL
+  // can never match — but `email` is nullable since ADR-060, so narrow explicitly
+  // rather than asserting. Address-less members simply aren't invitable by email.
+  const byEmail = new Map(existing.flatMap((p) => (p.email ? ([[p.email.toLowerCase(), p]] as const) : [])));
 
   // Candidates: existing, invitable status, not already invited in the snapshot.
   const toInvite = existing

@@ -979,7 +979,8 @@ export const accountMergeLogs = pgTable(
     id: uuid().defaultRandom().primaryKey().notNull(),
     orgId: uuid("org_id").notNull(),
     primaryProfileId: uuid("primary_profile_id").notNull(),
-    mergedProfileEmail: text("merged_profile_email").notNull(),
+    // Nullable: the merged-away account may have had no address (ADR-060).
+    mergedProfileEmail: text("merged_profile_email"),
     mergedAuthProvider: text("merged_auth_provider"),
     mergedBy: uuid("merged_by"),
     mergedAt: timestamp("merged_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
@@ -4781,7 +4782,8 @@ export const profiles = pgTable(
   "profiles",
   {
     id: uuid().primaryKey().notNull(),
-    email: citext("email").notNull(),
+    // Nullable: a roster member may have no address on file (ADR-060). Never unique.
+    email: citext("email"),
     phone: text(),
     emergencyContact: text("emergency_contact"),
     birthday: date(),

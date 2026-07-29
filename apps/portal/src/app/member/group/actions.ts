@@ -51,10 +51,11 @@ function requiredField(formData: FormData, key: string): string | null {
 export async function addGroupMemberAction(formData: FormData): Promise<AddGroupMemberResult> {
   const { orgId, orgSlug, profileId } = await requireOrgContext();
 
+  // Email is OPTIONAL (ADR-060): a partner, a child, or an RV-mate may have no address
+  // at all and still needs to be on the roster for meals, shelter and headcounts.
   const email = requiredField(formData, "email");
   const firstName = requiredField(formData, "first_name");
   const lastName = requiredField(formData, "last_name");
-  if (!email) return { success: false, error: "Email is required." };
   if (!firstName) return { success: false, error: "First name is required." };
   if (!lastName) return { success: false, error: "Last name is required." };
 
@@ -77,7 +78,7 @@ export async function addGroupMemberAction(formData: FormData): Promise<AddGroup
   const sendInvite = formData.get("send_invite") === "true" || formData.get("send_invite") === "on";
 
   let invited = false;
-  if (result.value.created && sendInvite) {
+  if (result.value.created && sendInvite && email) {
     try {
       await enqueueInviteEmail(dbAdmin, {
         orgId,

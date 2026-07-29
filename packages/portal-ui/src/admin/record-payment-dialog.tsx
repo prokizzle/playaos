@@ -12,7 +12,7 @@ export interface RecordPaymentDialogActions {
 interface Member {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   balance: number;
 }
 
@@ -91,7 +91,8 @@ export function RecordPaymentDialog({ members, actions }: RecordPaymentDialogPro
                 <option value="">Select member</option>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.email})
+                    {m.name}
+                    {m.email ? ` (${m.email})` : ""}
                     {m.balance > 0
                       ? ` - $${m.balance.toFixed(2)} due`
                       : m.balance < 0
@@ -127,7 +128,8 @@ export function RecordPaymentDialog({ members, actions }: RecordPaymentDialogPro
                   .filter((m) => m.id !== selectedMember)
                   .map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name} ({m.email})
+                      {m.name}
+                      {m.email ? ` (${m.email})` : ""}
                     </option>
                   ))}
               </select>

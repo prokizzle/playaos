@@ -34,7 +34,7 @@ export async function listContacts(
   Array<{
     id: string;
     name: string | null;
-    email: string;
+    email: string | null;
     phone: string | null;
     role: string | null;
     status: string | null;

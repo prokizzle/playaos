@@ -11,7 +11,7 @@ import { sendBulkDateNudges, sendDateNudge } from "./actions";
 
 interface UnsureMember {
   id: string;
-  email: string;
+  email: string | null;
   first_name: string | null;
   name: string | null;
   arrival_date: string | null;
@@ -130,7 +130,7 @@ export function UnsureDatesList({ members }: UnsureDatesListProps) {
             {members.map((member) => (
               <tr key={member.id}>
                 <td className="font-medium">{member.name || "Unknown"}</td>
-                <td className="text-base-content/60 text-sm">{member.email}</td>
+                <td className="text-base-content/60 text-sm">{member.email ?? "No email on file"}</td>
                 <td>
                   {member.arrival_date ? (
                     <span className="badge badge-success badge-sm">{member.arrival_date}</span>

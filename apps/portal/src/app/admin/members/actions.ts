@@ -602,10 +602,13 @@ export async function deleteProfile(profileId: string) {
       }
 
       // Fire-and-forget: remove from Resend contact list without delaying the response
-      if (profile?.email && process.env.RESEND_API_KEY) {
+      // Capture the address: the `profile?.email` guard narrows here, but the narrowing
+      // does not survive into the deferred closure now that `email` is nullable.
+      const contactEmail = profile?.email;
+      if (contactEmail && process.env.RESEND_API_KEY) {
         const { enqueueResendFireAndForget, getResend } = await import("@playa-os/portal-data/email/resend-client");
         const resend = getResend();
-        enqueueResendFireAndForget(() => resend.contacts.remove({ email: profile.email }));
+        enqueueResendFireAndForget(() => resend.contacts.remove({ email: contactEmail }));
       }
 
       invalidate.adminProfiles();

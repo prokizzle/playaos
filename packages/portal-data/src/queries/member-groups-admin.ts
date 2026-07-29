@@ -99,7 +99,7 @@ export interface GroupRosterRow {
   name: string | null;
   firstName: string | null;
   lastName: string | null;
-  email: string;
+  email: string | null;
   profileStatus: string | null;
 }
 

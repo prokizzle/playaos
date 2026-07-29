@@ -141,7 +141,7 @@ export function NeedsAttentionTab({ profiles, actions }: NeedsAttentionTabProps)
                 <td className="font-medium">
                   {profile.firstName} {profile.lastName}
                 </td>
-                <td className="text-base-content/70">{profile.email}</td>
+                <td className="text-base-content/70">{profile.email ?? "No email on file"}</td>
                 <td>
                   <span className="badge badge-warning badge-sm text-xs">{getCategoryLabel(profile.category)}</span>
                 </td>

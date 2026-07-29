@@ -212,7 +212,7 @@ export default async function AdminDuesPage() {
                   {unpaidRv.map((member) => (
                     <tr key={member.userId}>
                       <td className="font-medium">{member.name || "Unknown"}</td>
-                      <td>{member.email}</td>
+                      <td>{member.email ?? "No email on file"}</td>
                       <td>
                         <span className="badge badge-warning badge-sm">{member.rvAmperage ?? "?"} AMP</span>
                       </td>
@@ -243,7 +243,7 @@ export default async function AdminDuesPage() {
                   {paidBase.map((member) => (
                     <tr key={member.userId}>
                       <td className="font-medium">{member.name || "Unknown"}</td>
-                      <td>{member.email}</td>
+                      <td>{member.email ?? "No email on file"}</td>
                       <td>
                         {member.hasPaidRvDues ? (
                           <span className="badge badge-info badge-sm">
@@ -286,7 +286,7 @@ export default async function AdminDuesPage() {
                   {donors.map((member) => (
                     <tr key={member.userId}>
                       <td className="font-medium">{member.name || "Unknown"}</td>
-                      <td>{member.email}</td>
+                      <td>{member.email ?? "No email on file"}</td>
                       <td className="text-right font-medium text-success">
                         ${Number(member.totalDonations ?? 0).toLocaleString()}
                       </td>
@@ -316,7 +316,7 @@ export default async function AdminDuesPage() {
                   {rvMembers.map((member) => (
                     <tr key={member.userId}>
                       <td className="font-medium">{member.name || "Unknown"}</td>
-                      <td>{member.email}</td>
+                      <td>{member.email ?? "No email on file"}</td>
                       <td>
                         <span
                           className={`badge badge-sm ${member.rvType === "rv_50amp" ? "badge-warning" : "badge-info"}`}

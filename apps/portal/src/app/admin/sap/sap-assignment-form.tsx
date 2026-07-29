@@ -9,7 +9,7 @@ import { format, parseISO } from "date-fns";
 interface Member {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
 }
 
 interface AvailableDay {
@@ -77,7 +77,8 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
                 <option value="">Select member...</option>
                 {members.map((member) => (
                   <option key={member.id} value={member.id}>
-                    {member.name} ({member.email})
+                    {member.name}
+                    {member.email ? ` (${member.email})` : ""}
                   </option>
                 ))}
               </select>

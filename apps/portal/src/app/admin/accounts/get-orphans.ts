@@ -7,7 +7,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 export interface OrphanProfile {
   id: string;
-  email: string;
+  email: string | null;
   createdAt: string | null;
   invitedAt: string | null;
 }

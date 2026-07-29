@@ -125,7 +125,8 @@ function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
                   className="flex flex-wrap items-center justify-between gap-2 rounded bg-base-100 p-2"
                 >
                   <span className="text-base-content/70 text-xs">
-                    {profileA.email} <span className="text-base-content/30">&lt;-&gt;</span> {profileB.email}
+                    {profileA.email ?? "No email"} <span className="text-base-content/30">&lt;-&gt;</span>{" "}
+                    {profileB.email ?? "No email"}
                   </span>
                   <div className="flex gap-2">
                     <MergeWizard profiles={[profileA, profileB]} actions={{ mergeAccounts }} />
@@ -175,7 +176,7 @@ function ProfileCard({ profile }: { profile: DuplicateProfile }) {
       <dl className="space-y-1 text-base-content/70">
         <div className="flex gap-2">
           <dt className="w-24 shrink-0 text-base-content/50">Email</dt>
-          <dd className="truncate">{profile.email}</dd>
+          <dd className="truncate">{profile.email ?? "No email on file"}</dd>
         </div>
         <div className="flex gap-2">
           <dt className="w-24 shrink-0 text-base-content/50">Status</dt>

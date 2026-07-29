@@ -248,7 +248,7 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
                 Email
               </label>
               <p id="edit-email-display" className="text-base-content/60 text-sm">
-                {member.email}
+                {member.email ?? "No email on file"}
               </p>
             </fieldset>
 

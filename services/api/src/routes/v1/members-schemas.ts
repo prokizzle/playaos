@@ -6,7 +6,7 @@ export const MemberSchema = z
     firstName: z.string(),
     lastName: z.string(),
     name: z.string().nullable(),
-    email: z.string(),
+    email: z.string().nullable(),
     phone: z.string().nullable().optional(),
     role: z.string().nullable(),
     status: z.string().nullable(),

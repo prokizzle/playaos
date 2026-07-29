@@ -87,10 +87,10 @@ export function OrgAdminsManager({ orgId, admins, pendingInvites, actions }: Org
               {admins.map((admin) => (
                 <tr key={admin.id}>
                   <td>{admin.name ?? "—"}</td>
-                  <td className="font-mono text-xs">{admin.email}</td>
+                  <td className="font-mono text-xs">{admin.email ?? "No email on file"}</td>
                   <td>
                     <Select
-                      aria-label={`Role for ${admin.email}`}
+                      aria-label={`Role for ${admin.email ?? "admin with no email"}`}
                       value={admin.role ?? "admin"}
                       disabled={busy || isLastSuperAdmin(admin)}
                       onChange={(e) =>
@@ -136,7 +136,7 @@ export function OrgAdminsManager({ orgId, admins, pendingInvites, actions }: Org
           <ul className="space-y-1 text-sm">
             {pendingInvites.map((invite) => (
               <li key={invite.id} className="font-mono text-xs">
-                {invite.email}
+                {invite.email ?? "No email on file"}
               </li>
             ))}
           </ul>

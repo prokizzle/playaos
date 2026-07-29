@@ -151,7 +151,7 @@ export function ContactsSyncPanel() {
                     <td>
                       <span className="flex items-center gap-1 text-sm">
                         <Mail className="h-3 w-3 text-base-content/40" />
-                        {member.email}
+                        {member.email ?? "No email on file"}
                       </span>
                     </td>
                     <td>
