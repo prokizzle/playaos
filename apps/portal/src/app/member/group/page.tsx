@@ -11,6 +11,7 @@ import {
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getLeadGroup, listGroupMembers } from "@playa-os/portal-data/queries/member-groups";
+import { getGroupDashboard } from "@playa-os/portal-data/queries/member-groups-dashboard";
 import { getMemberGroupMembership } from "@playa-os/portal-data/queries/member-groups-lifecycle";
 import { SHIFT_TIMEZONE } from "@playa-os/portal-data/shifts/signup-guards";
 import { Card } from "@playaos/ui-kit";
@@ -222,6 +223,7 @@ export default async function MemberGroupPage() {
   const campYearByUser = new Map(campYearRows.map((r) => [r.userId, r]));
 
   const openShifts = activeYear ? await listOpenShifts(orgId, activeYear.year) : [];
+  const dashboard = await getGroupDashboard(group.id, orgId);
 
   const displayName = (id: string): string => {
     const p = profileById.get(id);
@@ -260,6 +262,38 @@ export default async function MemberGroupPage() {
           You lead this group — add the rest of your crew here instead of each person onboarding separately.
         </p>
       </div>
+
+      <Card title="At a glance">
+        {dashboard.members.length === 0 ? (
+          <p className="text-base-content/60 text-sm">Add your first member to see their status here.</p>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <p className="font-bold text-2xl">{dashboard.members.length}</p>
+              <p className="text-base-content/60 text-sm">in your group</p>
+            </div>
+            <div>
+              <p className="font-bold text-2xl">{dashboard.incompleteCount}</p>
+              <p className="text-base-content/60 text-sm">missing details you can fill in</p>
+            </div>
+            <div>
+              <p className="font-bold text-2xl">{dashboard.noShiftCount}</p>
+              <p className="text-base-content/60 text-sm">with no shifts yet</p>
+            </div>
+          </div>
+        )}
+        {dashboard.members.some((m) => m.missingFields.length > 0) ? (
+          <ul className="mt-4 space-y-1 text-sm">
+            {dashboard.members
+              .filter((m) => m.missingFields.length > 0)
+              .map((m) => (
+                <li key={m.profileId} className="text-base-content/70">
+                  <span className="font-medium">{m.name}</span> — missing {m.missingFields.join(", ")}
+                </li>
+              ))}
+          </ul>
+        ) : null}
+      </Card>
 
       <Card title="Add a member">
         <AddGroupMemberForm action={addGroupMemberAction} />
