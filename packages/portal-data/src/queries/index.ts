@@ -20,6 +20,7 @@ export {
 export * from "./active-year";
 export * from "./camp-years";
 export * from "./member-groups";
+export * from "./member-groups-ingest";
 export * from "./profiles";
 export * from "./shelters";
 export * from "./year-financial-summary";
