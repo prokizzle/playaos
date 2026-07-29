@@ -5,15 +5,20 @@ import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@pl
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { checkShiftGate } from "@playa-os/portal-data/gates";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { isEligibleForShiftDate } from "@playa-os/portal-data/shifts/signup-guards";
+import { isEligibleForShiftDate, SHIFT_TIMEZONE } from "@playa-os/portal-data/shifts/signup-guards";
 import { Card } from "@playaos/ui-kit";
 import { and, asc, count, eq, gte, inArray, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Users } from "lucide-react";
 
 import { GateLockScreen } from "@/components/gates/gate-lock-screen";
 
 import { cancelShiftSignup, signUpForShift } from "./actions";
 import { type AvailableShift, AvailableShifts } from "./available-shifts";
+
+// Separate alias: `profiles` is already joined for coworker names, so the actor join
+// needs its own reference.
+const signedUpByProfiles = alias(profiles, "signed_up_by_profiles");
 
 interface MemberShift {
   signup_id: string;
@@ -24,6 +29,8 @@ interface MemberShift {
   end_time: string;
   status: string;
   coworkers: string[];
+  /** Set only when someone ELSE signed this member up — their group leader (PLA-972). */
+  signed_up_by_name: string | null;
 }
 
 async function fetchMemberPublishedShifts(userId: string, orgId: string): Promise<MemberShift[]> {
@@ -36,10 +43,21 @@ async function fetchMemberPublishedShifts(userId: string, orgId: string): Promis
       startTime: shifts.startTime,
       endTime: shifts.endTime,
       shiftTypeName: shiftTypes.name,
+      // Who signed this member up. Equals their own id for self-signup; differs when a
+      // group leader acted for them (PLA-972). Without reading this the column stays
+      // write-only and the member never learns a shift was booked on their behalf.
+      signedUpByUserId: shiftSignups.signedUpByUserId,
+      signedUpByName: signedUpByProfiles.name,
+      signedUpByFirstName: signedUpByProfiles.firstName,
+      signedUpByLastName: signedUpByProfiles.lastName,
     })
     .from(shiftSignups)
     .innerJoin(shifts, and(eq(shifts.id, shiftSignups.shiftId), eq(shifts.orgId, orgId)))
     .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
+    .leftJoin(
+      signedUpByProfiles,
+      and(eq(signedUpByProfiles.id, shiftSignups.signedUpByUserId), eq(signedUpByProfiles.orgId, orgId)),
+    )
     .where(
       and(
         eq(shiftSignups.userId, userId),
@@ -88,6 +106,15 @@ async function fetchMemberPublishedShifts(userId: string, orgId: string): Promis
     end_time: s.endTime || "",
     status: s.signupStatus ?? "signed_up",
     coworkers: coworkerMap.get(s.shiftId) || [],
+    // Only surface an attributor when it was someone else — showing "signed up by you"
+    // on every self-signup would be noise.
+    signed_up_by_name:
+      s.signedUpByUserId && s.signedUpByUserId !== userId
+        ? // `""` is not nullish, so `??` would not fall through to the name parts.
+          s.signedUpByName?.trim() ||
+          `${s.signedUpByFirstName ?? ""} ${s.signedUpByLastName ?? ""}`.trim() ||
+          "your group leader"
+        : null,
   }));
 }
 
@@ -212,7 +239,7 @@ export default async function MemberShiftsPage() {
 
   const myShifts = await fetchMemberPublishedShifts(userId, orgId);
 
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: SHIFT_TIMEZONE });
   const upcomingShifts = myShifts
     .filter((s) => s.shift_date >= today)
     .sort((a, b) => a.shift_date.localeCompare(b.shift_date));
@@ -268,6 +295,11 @@ export default async function MemberShiftsPage() {
                   <span className="badge badge-primary">{shift.status}</span>
                 </div>
 
+                {shift.signed_up_by_name && (
+                  <p className="mt-2 text-base-content/60 text-sm">
+                    Signed up for you by <span className="font-medium">{shift.signed_up_by_name}</span>
+                  </p>
+                )}
                 {shift.coworkers.length > 0 && (
                   <div className="mt-3 border-t pt-3">
                     <div className="flex items-center gap-2 text-base-content/70 text-sm">

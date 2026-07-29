@@ -1,15 +1,22 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles } from "@playa-os/db/schema";
+import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getLeadGroup, listGroupMembers } from "@playa-os/portal-data/queries/member-groups";
+import { SHIFT_TIMEZONE } from "@playa-os/portal-data/shifts/signup-guards";
 import { Card } from "@playaos/ui-kit";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNull } from "drizzle-orm";
 
-import { addGroupMemberAction, inviteGroupMemberAction, updateGroupMemberAction } from "./actions";
+import {
+  addGroupMemberAction,
+  inviteGroupMemberAction,
+  signUpGroupMemberForShiftAction,
+  updateGroupMemberAction,
+} from "./actions";
 import { AddGroupMemberForm } from "./add-group-member-form";
 import { EditGroupMemberForm } from "./edit-group-member-form";
 import { InviteGroupMemberButton } from "./invite-group-member-button";
+import { type OpenShiftOption, SignUpMemberForShiftForm } from "./sign-up-member-for-shift-form";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +24,64 @@ function statusLabel(status: string): string {
   if (status === "active") return "Active";
   if (status === "pending") return "Invite pending";
   return status;
+}
+
+/**
+ * Published, not-yet-started shifts in the active year that still have room.
+ *
+ * This drives the leader's picker only — it is an affordance, not a guard. The server
+ * re-checks capacity under a row lock, plus the target's attendance window, active
+ * status and duplicates, so a stale list can never produce an over-capacity signup.
+ */
+async function listOpenShifts(orgId: string, year: number): Promise<OpenShiftOption[]> {
+  // Camp-local date, not the server clock's. Uses the guard's exported constant so the
+  // picker and the server can never disagree about what "today" is.
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: SHIFT_TIMEZONE });
+
+  const rows = await dbAdmin
+    .select({
+      id: shifts.id,
+      shiftDate: shifts.shiftDate,
+      startTime: shifts.startTime,
+      maxSlots: shifts.maxSlots,
+      typeName: shiftTypes.name,
+    })
+    .from(shifts)
+    .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
+    .where(
+      and(eq(shifts.orgId, orgId), eq(shifts.year, year), eq(shifts.isPublished, true), gte(shifts.shiftDate, today)),
+    )
+    .orderBy(shifts.shiftDate, shifts.startTime);
+  if (rows.length === 0) return [];
+
+  // Canceled and waitlisted signups do not occupy a slot — same rule the guard applies.
+  const taken = await dbAdmin
+    .select({ shiftId: shiftSignups.shiftId, taken: count(shiftSignups.id) })
+    .from(shiftSignups)
+    .where(
+      and(
+        eq(shiftSignups.orgId, orgId),
+        inArray(
+          shiftSignups.shiftId,
+          rows.map((r) => r.id),
+        ),
+        isNull(shiftSignups.canceledAt),
+        isNull(shiftSignups.waitlistedAt),
+      ),
+    )
+    .groupBy(shiftSignups.shiftId);
+  const takenByShift = new Map(taken.map((t) => [t.shiftId, Number(t.taken)]));
+
+  return rows
+    .map((r) => {
+      const slotsLeft = r.maxSlots == null ? null : r.maxSlots - (takenByShift.get(r.id) ?? 0);
+      return {
+        id: r.id,
+        label: `${r.shiftDate}${r.startTime ? ` ${r.startTime.slice(0, 5)}` : ""} — ${r.typeName ?? "Shift"}`,
+        slotsLeft,
+      };
+    })
+    .filter((s) => s.slotsLeft === null || s.slotsLeft > 0);
 }
 
 export default async function MemberGroupPage() {
@@ -87,6 +152,8 @@ export default async function MemberGroupPage() {
         })
       : [];
   const campYearByUser = new Map(campYearRows.map((r) => [r.userId, r]));
+
+  const openShifts = activeYear ? await listOpenShifts(orgId, activeYear.year) : [];
 
   const displayName = (id: string): string => {
     const p = profileById.get(id);
@@ -173,7 +240,15 @@ export default async function MemberGroupPage() {
                         {p && (
                           <details>
                             <summary className="cursor-pointer text-primary text-sm">Edit info</summary>
-                            <div className="mt-3">
+                            <div className="mt-3 space-y-4">
+                              {m.status === "active" ? (
+                                <SignUpMemberForShiftForm
+                                  targetProfileId={p.id}
+                                  memberLabel={displayName(m.profileId)}
+                                  openShifts={openShifts}
+                                  action={signUpGroupMemberForShiftAction}
+                                />
+                              ) : null}
                               <EditGroupMemberForm
                                 action={updateGroupMemberAction}
                                 member={{
