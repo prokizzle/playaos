@@ -151,9 +151,18 @@ function hasOrgGuard(body: string): boolean {
   return /current_org_id\s*\(\)/.test(body);
 }
 
-/** A policy body contains a user-scoped guard. */
+/**
+ * A policy body contains a user-scoped guard.
+ *
+ * `current_profile_ids_in_org()` counts: it is a SECURITY DEFINER resolver that derives entirely
+ * from `current_supabase_user_id()` and can only return the calling user's own profile
+ * ids (PLA-978). It exists because RLS applies inside a policy's subqueries — a plain
+ * `SELECT ... FROM profiles` in a policy is itself filtered by `profiles_select`, which
+ * is org-claim-scoped and therefore empty for browser sessions. Recognising the helper
+ * keeps this audit honest rather than forcing an exemption entry.
+ */
 function hasUserGuard(body: string): boolean {
-  return /current_supabase_user_id\s*\(\)/.test(body);
+  return /current_supabase_user_id\s*\(\)/.test(body) || /current_profile_ids(_in_org)?\s*\(/.test(body);
 }
 
 /** A policy body contains an admin check (profile role lookup). */
@@ -360,6 +369,52 @@ describe("RLS policy audit (PLA-341)", () => {
       expect.fail(
         `New public table(s) without RLS:\n${orphanTables.map((t) => `  - ${t}`).join("\n")}\n\n` +
           `Add: ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY;`,
+      );
+    }
+  });
+
+  /**
+   * ADR-061: a table is only safe to publish for Realtime once its SELECT policy holds
+   * for a BROWSER session. Browser tokens carry only `sub` — session-mode logins get no
+   * `org_id` claim (ADR-020/024) — so a policy keyed on `current_org_id()` evaluates to
+   * deny-all there, and publishing the table adds WAL overhead while delivering nothing.
+   *
+   * This is the one realtime-facing path where the browser's own token reaches RLS;
+   * server-rendered pages use dbAdmin and dbRls builds its own scoped token, which is why
+   * the whole class of breakage stayed invisible for so long.
+   */
+  it("every table added to supabase_realtime has a sub-keyed SELECT policy", () => {
+    const published = new Set<string>();
+    for (const sql of readAllMigrations().values()) {
+      const re = /alter\s+publication\s+supabase_realtime\s+add\s+table\s+(?:public\.)?"?(\w+)"?/gi;
+      let m: RegExpExecArray | null;
+      // biome-ignore lint/suspicious/noAssignInExpressions: standard exec loop
+      while ((m = re.exec(sql))) published.add(m[1]);
+    }
+
+    const offenders: string[] = [];
+    for (const table of published) {
+      const tblPolicies = policies.get(table) ?? [];
+      if (tblPolicies.length === 0) {
+        offenders.push(`${table}: published for Realtime but has no policy at all`);
+        continue;
+      }
+      // At least one policy must be sub-keyed. Policies are OR'd, so one browser-reachable
+      // policy is what makes the table deliverable; an org-keyed policy alongside it is
+      // harmless (it just never contributes for a session token). The parser does not
+      // record the command, so this is the strongest claim that is actually checkable
+      // here — and it is the one that matters: without it, publishing delivers nothing.
+      if (!tblPolicies.some((p) => hasUserGuard(p.body))) {
+        offenders.push(
+          `${table}: published for Realtime but no policy is keyed on sub — ` +
+            `browser sessions carry no org_id claim, so this delivers nothing (ADR-061)`,
+        );
+      }
+    }
+
+    if (offenders.length > 0) {
+      expect.fail(
+        `${offenders.length} realtime-published policy issue(s) — see ADR-061:\n${offenders.map((o) => `  - ${o}`).join("\n")}`,
       );
     }
   });
