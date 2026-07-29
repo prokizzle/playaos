@@ -160,3 +160,10 @@ skills/
 
 # Supabase edge-function Deno lockfile (local only)
 deno.lock
+
+# drizzle.config.ts points `out` at packages/db/src/schema, so every `pnpm db:pull` re-emits a
+# migration baseline and meta/ alongside the schema TS files. Only schema.ts / relations.ts are
+# wanted. The rest is applicable by `drizzle-kit migrate`, which would bypass supabase/migrations
+# — the one path that reaches production (PLA-981, ADR-003).
+packages/db/src/schema/*.sql
+packages/db/src/schema/meta/
