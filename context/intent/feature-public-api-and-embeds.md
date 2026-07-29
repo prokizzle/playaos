@@ -1,0 +1,35 @@
+# Feature: Public API and Embeds
+
+## What
+
+Programmatic access to a camp's data for outside systems, and embeddable widgets a camp can drop
+into its own website — dues, forms, calendars, and listings — that stay in sync with the portal.
+
+Access is granted through camp-scoped credentials that a camp issues and revokes itself.
+
+## Why
+
+Many camps already have a website and an identity they do not want to abandon. Forcing them to
+choose between their own site and a working member system means they keep the spreadsheets.
+
+Embeds and an API let PlayaOS operate behind whatever a camp already has, and let technical camps
+automate the parts specific to them.
+
+## Acceptance Criteria
+
+- [ ] Camps can issue and revoke their own API credentials
+- [ ] Credentials grant access only to the issuing camp's data
+- [ ] Camps can embed portal functionality in their own website
+- [ ] Embedded widgets reflect current portal data
+- [ ] The interface is documented and versioned for outside developers
+
+## Related
+
+- [Project Intent](project-intent.md)
+- [Decision: API Paradigm](../decisions/010-api-paradigm.md)
+- [Feature: Multi-Tenancy and Org Context](feature-multi-tenancy.md)
+- [Pattern: Zod Boundary Validation](../knowledge/patterns/zod-boundary-validation.md)
+
+## Status
+- **Created**: 2026-07-29 (Phase: Intent)
+- **Status**: Active (already implemented)

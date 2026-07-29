@@ -1,0 +1,43 @@
+# Feature: Membership Lifecycle
+
+## What
+
+The path a person takes from interested outsider to prepared camp member: applying, being
+reviewed, being accepted, and completing onboarding for the year.
+
+Camps define their own application questions and onboarding questionnaires, including questions
+that only appear based on earlier answers. Applicants can be accepted, rejected, or waitlisted,
+and existing members can refer newcomers.
+
+Membership is per year — returning members re-confirm attendance and refresh their details each
+season.
+
+## Why
+
+Choosing who joins is one of the highest-stakes decisions a camp makes, and it is usually done by
+a small group under time pressure with incomplete information.
+
+Camps also need current information about who is actually coming: an out-of-date roster produces
+wrong food orders, wrong shelter counts, and wrong budgets. Making members maintain their own
+details is the only approach that scales.
+
+## Acceptance Criteria
+
+- [ ] Prospective members can apply through the camp's public site
+- [ ] Camps can define their own application and onboarding questions
+- [ ] Administrators can accept, reject, or waitlist applicants
+- [ ] Accepted members are guided through onboarding before being considered ready
+- [ ] Members confirm attendance and refresh their details each camp year
+- [ ] Existing members can refer newcomers
+
+## Related
+
+- [Project Intent](project-intent.md)
+- [Decision: Configurable Questionnaires](../decisions/005-configurable-questionnaires.md)
+- [Feature: Member Groups](feature-member-groups.md)
+- [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
+- [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md)
+
+## Status
+- **Created**: 2026-07-29 (Phase: Intent)
+- **Status**: Active (already implemented)

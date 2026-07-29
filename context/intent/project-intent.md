@@ -1,0 +1,69 @@
+# Project Intent: PlayaOS
+
+## What
+
+PlayaOS is a camp operating system for Burning Man camps and other temporary communities.
+
+A camp gets a branded portal at its own subdomain with three audiences layered on one tenant:
+
+- **Public** — landing pages, events, marketplace, directory, member application and referral flows.
+- **Members** — onboarding, dues and payments, shifts, shelter, packing, documents, directory, marketplace.
+- **Camp admins** — member and application management, finance, labor scheduling, logistics, communications, reporting.
+
+Above the camps sits a **platform console** (a cross-camp control plane for creating and
+administering organizations), plus a **typed public API**, **embeddable widgets** for a camp's own
+website, and **AI-agent access** over MCP.
+
+## Why
+
+Running a theme camp is a year-round operations problem that camps have historically solved with
+spreadsheets, group chats, and one overloaded organizer. The work is real: vetting applicants,
+collecting dues, scheduling labor, assigning shelter, tracking vehicle passes, and getting several
+hundred people to a remote desert prepared.
+
+PlayaOS exists to make that repeatable and delegable — so camp leadership scales past the memory
+of a single person, and so members can self-serve instead of queueing behind an organizer.
+
+Because every camp differs, the system is configurable rather than prescriptive: camps define
+their own application questions, onboarding questionnaires, dues tiers, and feature set.
+
+## Current State
+
+Actively developed and in production. Multi-tenant, with per-camp subdomains, an authentication
+app, a platform console, a REST API with a published SDK, and an MCP server.
+
+The codebase is a pnpm monorepo: 5 apps, 17 shared packages, 3 services, ~128 database tables,
+and 59 accepted architecture decision records.
+
+Established and stable: multi-tenancy, authentication, the portal and platform surfaces, the
+REST API, background queues, and the UI kit. Under active development: member groups, the
+marketplace/gift layer, MCP OAuth, and marketing/block-canvas.
+
+## Current Features
+
+- [Multi-Tenancy and Org Context](feature-multi-tenancy.md) — one deployment, many camps
+- [Authentication and Access Control](feature-authentication.md) — accounts, sessions, roles
+- [Membership Lifecycle](feature-membership-lifecycle.md) — apply → approve → onboard → member
+- [Dues and Payments](feature-dues-and-payments.md) — what members owe and how they pay
+- [Shifts and Labor](feature-shifts-and-labor.md) — scheduling the work of running a camp
+- [Camp Logistics](feature-camp-logistics.md) — shelter, bikes, vehicles, inventory, packing
+- [Member Groups](feature-member-groups.md) — households and crews joining as a unit
+- [Communications](feature-communications.md) — email, notifications, announcements
+- [Marketplace and Directory](feature-marketplace-and-directory.md) — member-to-member exchange
+- [Reporting and Audit](feature-reporting-and-audit.md) — operational visibility and history
+- [Public API and Embeds](feature-public-api-and-embeds.md) — external and on-site integration
+- [AI Agent Access](feature-ai-agent-access.md) — MCP tools over camp data
+
+## Related
+
+- [Framework](../.context-mesh-framework.md)
+- [Decision: Tech Stack](../decisions/001-tech-stack.md)
+- [Decision: Monorepo Architecture](../decisions/002-monorepo-architecture.md)
+- [Changelog](../evolution/changelog.md)
+- Existing product guide: [`llms.txt`](../../llms.txt)
+- Existing decision log: [`docs/decisions/`](../../docs/decisions/)
+
+## Status
+- **Created**: 2026-07-29 (Phase: Intent)
+- **Status**: Active
+- **Note**: Generated from existing codebase analysis.

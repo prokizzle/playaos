@@ -1,0 +1,47 @@
+# Pattern: UI Kit Three-Tier
+
+## Description
+
+UI primitives are layered: `@playaos/ui` (headless) → `@playaos/ui-default` (DaisyUI base) →
+`@playaos/ui-kit` (PlayaOS-branded). Portal code imports from `@playaos/ui-kit`.
+
+## When to Use
+
+Building or changing shared UI.
+
+## Pattern
+
+Behaviour and accessibility live in the headless tier; visual defaults in the middle tier;
+branding at the top. Consumers import only the top tier.
+
+Contracts worth knowing: `Field`'s `htmlFor` is required at the type level; `PageHeader` wraps
+`title` in an `<h1>` (do not pass your own); `Card` exposes per-slot className props.
+
+After editing kit source, rebuild so consumers see new types:
+`pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build`.
+
+## Example
+
+```tsx
+import { Card, PageHeader, Field, Input } from "@playaos/ui-kit";
+
+<Card title="Add a member">
+  <Field htmlFor="email" label="Email">
+    <Input id="email" name="email" type="email" />
+  </Field>
+</Card>
+```
+
+## Files Using This Pattern
+
+- `packages/ui/**`, `packages/ui-default/**`, `packages/ui-kit/**`
+- `apps/portal/src/**` — consumers
+
+## Related
+
+- [Decision: Tech Stack](../../decisions/001-tech-stack.md)
+- ADRs: [005](../../../docs/decisions/005-ui-kit-three-tier-architecture.md), [006](../../../docs/decisions/006-ui-kit-dogfooding-strategy.md)
+
+## Status
+- **Created**: 2026-07-29
+- **Status**: Active

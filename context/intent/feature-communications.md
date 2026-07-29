@@ -1,0 +1,36 @@
+# Feature: Communications
+
+## What
+
+How a camp reaches its members: transactional email tied to events like approval or payment,
+bulk announcements, in-app notifications, and important dates.
+
+Administrators can manage templates, see what was delivered, and retry failures. Camps maintain
+contact records and can synchronise them with outside address books.
+
+## Why
+
+Camp organisers spend an enormous amount of time repeating themselves — the same deadline
+reminder, the same payment nudge, to a slightly different subset of people each time.
+
+Delivery failures matter more than usual here. A member who never received the packing deadline
+finds out in the desert, so knowing what actually arrived is as important as sending it.
+
+## Acceptance Criteria
+
+- [ ] Members are notified automatically at key lifecycle moments
+- [ ] Administrators can send announcements to the camp or a subset
+- [ ] Administrators can see delivery outcomes and retry failures
+- [ ] Camps can maintain and customise message templates
+- [ ] Important dates are visible to members in the portal
+
+## Related
+
+- [Project Intent](project-intent.md)
+- [Decision: Email and Notification Providers](../decisions/008-email-and-notifications.md)
+- [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
+- [Pattern: Background Queue Work](../knowledge/patterns/background-queue-work.md)
+
+## Status
+- **Created**: 2026-07-29 (Phase: Intent)
+- **Status**: Active (already implemented)
