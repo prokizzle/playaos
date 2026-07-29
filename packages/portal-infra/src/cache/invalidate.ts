@@ -20,7 +20,13 @@ export const invalidate = {
   memberCommitments: () => revalidatePath("/member/commitments"),
   memberRideshare: () => revalidatePath("/member/rideshare"),
   memberMarketplace: () => revalidatePath("/member/marketplace"),
-  memberGroup: () => revalidatePath("/member/group"),
+  // Both surfaces read the same rows: the leader's own group view and the admin
+  // management page (PLA-974). An admin creating a group or moving leadership
+  // changes what the leader sees, so revalidate both or one goes stale.
+  memberGroup: () => {
+    revalidatePath("/member/group");
+    revalidatePath("/admin/member-groups");
+  },
 
   // Admin paths
   adminAccounts: () => revalidatePath("/admin/accounts"),

@@ -81,10 +81,13 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
 
-    it("memberGroup invalidates /member/group", () => {
+    it("memberGroup invalidates BOTH the leader view and the admin management page", () => {
+      // Admin group creation / leadership transfer changes what the leader sees,
+      // so revalidating only one surface leaves the other stale (PLA-974).
       invalidate.memberGroup();
       expect(revalidatePath).toHaveBeenCalledWith("/member/group");
-      expect(revalidatePath).toHaveBeenCalledTimes(1);
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/member-groups");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
     });
 
     it("memberRideshare invalidates /member/rideshare", () => {
