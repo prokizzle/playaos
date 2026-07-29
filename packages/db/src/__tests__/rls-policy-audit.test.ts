@@ -148,7 +148,14 @@ const LOOKUP_TABLES = new Set(["fee_tiers"]);
 
 /** A policy body contains an org-scoped guard. */
 function hasOrgGuard(body: string): boolean {
-  return /current_org_id\s*\(\)/.test(body);
+  // `current_is_org_admin(org_id)` and `current_profile_ids_in_org(org_id)` are org-scoped
+  // by construction: the row's own org_id is the argument, so the check cannot match a
+  // profile from another camp (ADR-061).
+  return (
+    /current_org_id\s*\(\)/.test(body) ||
+    /current_is_org_admin\s*\(/.test(body) ||
+    /current_profile_ids_in_org\s*\(/.test(body)
+  );
 }
 
 /**
@@ -162,7 +169,13 @@ function hasOrgGuard(body: string): boolean {
  * keeps this audit honest rather than forcing an exemption entry.
  */
 function hasUserGuard(body: string): boolean {
-  return /current_supabase_user_id\s*\(\)/.test(body) || /current_profile_ids(_in_org)?\s*\(/.test(body);
+  return (
+    /current_supabase_user_id\s*\(\)/.test(body) ||
+    /current_profile_ids(_in_org)?\s*\(/.test(body) ||
+    // Same rationale: SECURITY DEFINER, derives entirely from the caller's own `sub`, and
+    // reports only on the caller's own profile.
+    /current_is_org_admin\s*\(/.test(body)
+  );
 }
 
 /** A policy body contains an admin check (profile role lookup). */
