@@ -14,6 +14,7 @@ import { checkPlanLimit, PlanLimitError, type Tx } from "@playa-os/portal-data/g
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, sql } from "drizzle-orm";
 
+import type { ApplicationAuditAction } from "../contracts/application-audit-actions";
 import { sendEmail } from "../email/client";
 import { ApplicationStatusEmail } from "../email/templates/application-status";
 
@@ -255,10 +256,10 @@ export async function transitionApplicationForOrg(input: {
   return { ok: true, value: { applicationId, status: to } };
 }
 
-// Transition targets → an action allowed by the application_audit_logs CHECK
-// constraint (status_changed | approved | rejected | interview_invite_sent | …).
-// Targets without a dedicated action fall back to "status_changed".
-function auditActionForTransition(to: ApplicationStatus): string {
+// Transition targets → an audit action. Typed against the contract (PLA-980) so a target
+// mapped to an unknown value fails to compile rather than aborting the transaction this
+// insert shares with the status update.
+function auditActionForTransition(to: ApplicationStatus): ApplicationAuditAction {
   switch (to) {
     case "approved":
       return "approved";
