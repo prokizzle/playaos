@@ -1,9 +1,10 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { memberGroupMembers } from "@playa-os/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 
 import { createMemberForOrg, type MemberWriteResult } from "../members/admin";
 import { getLeadGroup } from "./member-groups";
+import { hasDeclinedGroup } from "./member-groups-lifecycle";
 import { getProfileByEmail } from "./profiles";
 
 /**
@@ -92,12 +93,32 @@ export async function addMemberToGroup(input: AddMemberToGroupInput): Promise<Ad
     return { ok: false, code: "conflict", error: "This member is already an active member of another group." };
   }
 
+  // A DECLINED membership is a decision, not a stale row (PLA-976). Re-adding must not
+  // silently reverse it.
+  //
+  // The fast-path read below is only for the message: it is a separate statement from the
+  // upsert, so it is TOCTOU — a member can decline in between and the upsert would flip
+  // them back to active. The `setWhere` on the conflict clause is the real guard, since
+  // Postgres evaluates it against the CURRENT row while holding it.
+  //
+  // Worded neutrally on purpose: `declined` is set both when the member leaves and when
+  // the leader removes them, and the schema does not record which. Saying "they left"
+  // would attribute intent the data cannot support.
+  const declinedMessage = "This member is no longer in your group. They'll need to rejoin themselves.";
+  if (await hasDeclinedGroup(profileId, group.id, orgId)) {
+    return { ok: false, code: "conflict", error: declinedMessage };
+  }
+
   // Insert, or ACTIVATE an existing non-active row for this same group. A (group, profile) row can
-  // already exist as `pending` (the column default — any prior invite) or `declined`; the active
-  // lookup above misses those, so `onConflictDoNothing` would silently leave the member non-active
-  // while we returned success. Upserting to `active` matches the leader's intent. `role` is left
-  // untouched so re-adding an existing group leader can't demote them.
-  await dbAdmin
+  // already exist as `pending` (the column default — any prior invite); the active lookup above
+  // misses those, so `onConflictDoNothing` would silently leave the member non-active while we
+  // returned success. Upserting to `active` matches the leader's intent. `role` is left untouched
+  // so re-adding an existing group leader can't demote them.
+  //
+  // `setWhere` makes the decline stick under concurrency: the DO UPDATE is skipped for a
+  // declined row, so nothing is RETURNED and we report the conflict rather than silently
+  // reactivating them.
+  const [written] = await dbAdmin
     .insert(memberGroupMembers)
     .values({
       orgId,
@@ -110,7 +131,13 @@ export async function addMemberToGroup(input: AddMemberToGroupInput): Promise<Ad
     .onConflictDoUpdate({
       target: [memberGroupMembers.groupId, memberGroupMembers.profileId],
       set: { status: "active", invitedBy: leaderProfileId, updatedAt: new Date().toISOString() },
-    });
+      setWhere: ne(memberGroupMembers.status, "declined"),
+    })
+    .returning({ id: memberGroupMembers.id });
+
+  if (!written) {
+    return { ok: false, code: "conflict", error: declinedMessage };
+  }
 
   return { ok: true, value: { profileId, groupId: group.id, created } };
 }

@@ -11,6 +11,7 @@ import {
   updateGroupMemberProfile,
 } from "@playa-os/portal-data/queries/member-groups-edit";
 import { addMemberToGroup } from "@playa-os/portal-data/queries/member-groups-ingest";
+import { leaveGroup, removeMemberFromGroup } from "@playa-os/portal-data/queries/member-groups-lifecycle";
 import { signUpMemberForShift } from "@playa-os/portal-data/shifts/signup-guards";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
@@ -289,5 +290,60 @@ export async function signUpGroupMemberForShiftAction(formData: FormData): Promi
 
   invalidate.memberGroup();
   invalidate.memberShifts();
+  return { success: true };
+}
+
+export interface GroupLifecycleResult {
+  success: boolean;
+  error?: string;
+}
+
+/**
+ * A member leaves the group they belong to (PLA-976).
+ *
+ * Opting out is immediate by construction: `assertLeadsGroupContaining` matches only
+ * `status='active'` rows, so the moment this lands the leader can no longer edit the
+ * member's details or sign them up for shifts. Their profile and camp membership are
+ * untouched — leaving a group is not leaving the camp.
+ */
+export async function leaveGroupAction(): Promise<GroupLifecycleResult> {
+  const { orgId, profileId } = await requireOrgContext();
+
+  try {
+    await leaveGroup(profileId, orgId);
+  } catch (err) {
+    // ForbiddenError carries actionable copy ("transfer leadership first"), so surface it.
+    if (err instanceof ForbiddenError) return { success: false, error: err.message };
+    // NotFoundError means the membership is already gone — a double-submit or a stale
+    // page. "Group membership not found" is internal phrasing; say what happened.
+    if (err instanceof NotFoundError) {
+      return { success: false, error: "You're not in a group any more." };
+    }
+    logError(err, { action: "leaveGroupAction", extra: { orgId, profileId } });
+    return { success: false, error: "Couldn't leave the group. Try again in a moment." };
+  }
+
+  invalidate.memberGroup();
+  return { success: true };
+}
+
+/** A leader removes a member from the group they lead (PLA-976). */
+export async function removeGroupMemberAction(formData: FormData): Promise<GroupLifecycleResult> {
+  const { orgId, profileId } = await requireOrgContext();
+
+  const targetProfileId = requiredField(formData, "target_profile_id");
+  if (!targetProfileId) return { success: false, error: "Missing member." };
+
+  try {
+    await removeMemberFromGroup(profileId, targetProfileId, orgId);
+  } catch (err) {
+    // Only a ForbiddenError means "not authorized" — a bare catch would report an
+    // outage as an authorization failure.
+    if (err instanceof ForbiddenError) return { success: false, error: err.message };
+    logError(err, { action: "removeGroupMemberAction", extra: { orgId, targetProfileId } });
+    return { success: false, error: "Couldn't remove that member. Try again in a moment." };
+  }
+
+  invalidate.memberGroup();
   return { success: true };
 }

@@ -2,21 +2,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockGetLeadGroup,
+  mockHasDeclined,
   mockGetProfileByEmail,
   mockCreateMember,
   mockActiveFindFirst,
   mockInsertValues,
   mockOnConflict,
+  mockUpsertReturning,
 } = vi.hoisted(() => ({
   mockGetLeadGroup: vi.fn(),
+  mockHasDeclined: vi.fn(),
   mockGetProfileByEmail: vi.fn(),
   mockCreateMember: vi.fn(),
   mockActiveFindFirst: vi.fn(),
   mockInsertValues: vi.fn(),
   mockOnConflict: vi.fn(),
+  mockUpsertReturning: vi.fn(),
 }));
 
 vi.mock("./member-groups", () => ({ getLeadGroup: mockGetLeadGroup }));
+vi.mock("./member-groups-lifecycle", () => ({ hasDeclinedGroup: (...a: unknown[]) => mockHasDeclined(...a) }));
 vi.mock("./profiles", () => ({ getProfileByEmail: mockGetProfileByEmail }));
 vi.mock("../members/admin", () => ({ createMemberForOrg: mockCreateMember }));
 vi.mock("@playa-os/db/client", () => ({
@@ -28,7 +33,10 @@ vi.mock("@playa-os/db/client", () => ({
         return {
           onConflictDoUpdate: (cfg: unknown) => {
             mockOnConflict(cfg);
-            return Promise.resolve(undefined);
+            // The real statement RETURNS nothing when setWhere excludes the row (a
+            // declined membership), so the mock has to be able to model both outcomes —
+            // otherwise the atomic guard is untestable.
+            return { returning: () => Promise.resolve(mockUpsertReturning()) };
           },
         };
       },
@@ -49,6 +57,8 @@ const NEW_INPUT = {
 describe("addMemberToGroup (leader ingest)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockHasDeclined.mockResolvedValue(false);
+    mockUpsertReturning.mockReturnValue([{ id: "membership-1" }]);
     mockGetLeadGroup.mockResolvedValue({ id: "group-1", orgId: "org-1" });
     mockGetProfileByEmail.mockResolvedValue(undefined);
     mockActiveFindFirst.mockResolvedValue(undefined);
@@ -143,5 +153,71 @@ describe("addMemberToGroup (leader ingest)", () => {
 
     expect(res).toEqual({ ok: false, code: "plan_limit", error: "Member limit reached" });
     expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  describe("addMemberToGroup — a decline is not silently reversed (PLA-976)", () => {
+    it("refuses to re-add a member who previously left the group", async () => {
+      // The upsert would otherwise flip `declined` straight back to `active`, reversing
+      // the member's decision with no signal to either party.
+      mockHasDeclined.mockResolvedValue(true);
+
+      const result = await addMemberToGroup({
+        orgId: "org-1",
+        leaderProfileId: "leader-1",
+        email: "left@example.com",
+        firstName: "Left",
+        lastName: "Member",
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(/no longer in your group/);
+      expect(mockInsertValues).not.toHaveBeenCalled();
+    });
+
+    it("refuses when the member declines BETWEEN the pre-check and the write", async () => {
+      // The pre-check is a separate statement, so it is TOCTOU. The setWhere on the
+      // conflict clause is the real guard: Postgres evaluates it against the current row,
+      // so a row that became declined is skipped and nothing is returned.
+      mockHasDeclined.mockResolvedValue(false);
+      mockUpsertReturning.mockReturnValue([]);
+
+      const result = await addMemberToGroup({
+        orgId: "org-1",
+        leaderProfileId: "leader-1",
+        email: "raced@example.com",
+        firstName: "Raced",
+        lastName: "Member",
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(/no longer in your group/);
+    });
+
+    it("scopes the conflict update so a declined row is never reactivated", async () => {
+      await addMemberToGroup({
+        orgId: "org-1",
+        leaderProfileId: "leader-1",
+        email: "new@example.com",
+        firstName: "New",
+        lastName: "Member",
+      });
+
+      // JSON.stringify drops the Drizzle SQL object, so assert on the key itself.
+      expect(Object.keys(mockOnConflict.mock.calls[0][0] as object)).toContain("setWhere");
+    });
+
+    it("still adds a member who has never declined", async () => {
+      mockHasDeclined.mockResolvedValue(false);
+
+      const result = await addMemberToGroup({
+        orgId: "org-1",
+        leaderProfileId: "leader-1",
+        email: "new@example.com",
+        firstName: "New",
+        lastName: "Member",
+      });
+
+      expect(result.ok).toBe(true);
+    });
   });
 });
