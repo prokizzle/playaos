@@ -51,9 +51,9 @@ describe("MemberNav", () => {
     expect(screen.queryByText("My Group")).toBeNull();
   });
 
-  it("shows My Group for a leader", async () => {
+  it("shows My Group for anyone in a group — leader or managed member", async () => {
     const MemberNav = await loadMemberNav();
-    render(<MemberNav leadsGroup />);
+    render(<MemberNav inGroup />);
     const link = screen.getByText("My Group").closest("a");
     expect(link?.getAttribute("href")).toBe("/member/group");
   });

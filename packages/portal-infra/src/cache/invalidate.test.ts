@@ -81,13 +81,15 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
 
-    it("memberGroup invalidates BOTH the leader view and the admin management page", () => {
-      // Admin group creation / leadership transfer changes what the leader sees,
-      // so revalidating only one surface leaves the other stale (PLA-974).
+    it("memberGroup invalidates both group views AND the member layout", () => {
+      // Admin group creation / leadership transfer changes what the leader sees (PLA-974),
+      // and joining or leaving changes whether the "My Group" nav item renders at all
+      // (PLA-976) — that lives in the layout, which page revalidation does not touch.
       invalidate.memberGroup();
       expect(revalidatePath).toHaveBeenCalledWith("/member/group");
       expect(revalidatePath).toHaveBeenCalledWith("/admin/member-groups");
-      expect(revalidatePath).toHaveBeenCalledTimes(2);
+      expect(revalidatePath).toHaveBeenCalledWith("/member", "layout");
+      expect(revalidatePath).toHaveBeenCalledTimes(3);
     });
 
     it("memberRideshare invalidates /member/rideshare", () => {

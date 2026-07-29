@@ -1,8 +1,17 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
+import {
+  memberCampYears,
+  memberGroupMembers,
+  memberGroups,
+  profiles,
+  shiftSignups,
+  shifts,
+  shiftTypes,
+} from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getLeadGroup, listGroupMembers } from "@playa-os/portal-data/queries/member-groups";
+import { getMemberGroupMembership } from "@playa-os/portal-data/queries/member-groups-lifecycle";
 import { SHIFT_TIMEZONE } from "@playa-os/portal-data/shifts/signup-guards";
 import { Card } from "@playaos/ui-kit";
 import { and, count, eq, gte, inArray, isNull } from "drizzle-orm";
@@ -10,12 +19,16 @@ import { and, count, eq, gte, inArray, isNull } from "drizzle-orm";
 import {
   addGroupMemberAction,
   inviteGroupMemberAction,
+  leaveGroupAction,
+  removeGroupMemberAction,
   signUpGroupMemberForShiftAction,
   updateGroupMemberAction,
 } from "./actions";
 import { AddGroupMemberForm } from "./add-group-member-form";
 import { EditGroupMemberForm } from "./edit-group-member-form";
 import { InviteGroupMemberButton } from "./invite-group-member-button";
+import { LeaveGroupButton } from "./leave-group-button";
+import { RemoveGroupMemberButton } from "./remove-group-member-button";
 import { type OpenShiftOption, SignUpMemberForShiftForm } from "./sign-up-member-for-shift-form";
 
 export const dynamic = "force-dynamic";
@@ -89,6 +102,61 @@ export default async function MemberGroupPage() {
 
   const group = await getLeadGroup(profileId, orgId);
   if (!group) {
+    // A MANAGED member — someone in a group they don't lead — used to see the same
+    // "you don't lead a group" dead end as a non-member, so they could not tell they
+    // were being managed, by whom, or how to stop (PLA-976).
+    const membership = await getMemberGroupMembership(profileId, orgId);
+    if (membership) {
+      const [memberGroup, leader] = await Promise.all([
+        dbAdmin.query.memberGroups.findFirst({
+          where: and(eq(memberGroups.id, membership.groupId), eq(memberGroups.orgId, orgId)),
+        }),
+        dbAdmin.query.memberGroupMembers
+          .findFirst({
+            columns: { profileId: true },
+            where: and(
+              eq(memberGroupMembers.groupId, membership.groupId),
+              eq(memberGroupMembers.orgId, orgId),
+              eq(memberGroupMembers.role, "leader"),
+              eq(memberGroupMembers.status, "active"),
+            ),
+          })
+          .then((row) =>
+            row
+              ? dbAdmin.query.profiles.findFirst({
+                  columns: { name: true, firstName: true, lastName: true },
+                  where: and(eq(profiles.id, row.profileId), eq(profiles.orgId, orgId)),
+                })
+              : null,
+          ),
+      ]);
+
+      // `""` is not nullish, so `??` would not fall through to the name parts.
+      const leaderName =
+        leader?.name?.trim() || `${leader?.firstName ?? ""} ${leader?.lastName ?? ""}`.trim() || "your group leader";
+
+      return (
+        <div className="space-y-6">
+          <div>
+            <h1 className="font-bold text-2xl">{memberGroup?.name ?? "My group"}</h1>
+            <p className="text-base-content/60">Households, RVs, and crews that join camp as a unit.</p>
+          </div>
+          <Card title="Your group">
+            <p className="text-base-content/70">
+              You're in this group, led by <span className="font-medium">{leaderName}</span>. They can update your
+              contact and logistics details and sign you up for shifts on your behalf.
+            </p>
+            <p className="mt-2 text-base-content/60 text-sm">
+              You can still manage everything yourself — nothing here replaces your own profile.
+            </p>
+            <div className="mt-4">
+              <LeaveGroupButton action={leaveGroupAction} />
+            </div>
+          </Card>
+        </div>
+      );
+    }
+
     return (
       <div className="space-y-6">
         <div>
@@ -247,6 +315,13 @@ export default async function MemberGroupPage() {
                                   memberLabel={displayName(m.profileId)}
                                   openShifts={openShifts}
                                   action={signUpGroupMemberForShiftAction}
+                                />
+                              ) : null}
+                              {m.status === "active" && m.role !== "leader" ? (
+                                <RemoveGroupMemberButton
+                                  targetProfileId={p.id}
+                                  memberLabel={displayName(m.profileId)}
+                                  action={removeGroupMemberAction}
                                 />
                               ) : null}
                               <EditGroupMemberForm
