@@ -348,7 +348,7 @@ export const shiftAvailabilityProcedures = {
 
     const result: Array<{
       user_id: string;
-      profile: { id: string; name: string; email: string; status: string } | null;
+      profile: { id: string; name: string; email: string | null; status: string } | null;
       shelter_name: string;
     }> = [];
 

@@ -14,7 +14,7 @@ import type { CheckinHistoryEntry, PresenceMember } from "./types";
 interface Member {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
 }
 
 interface CheckinWrapperProps {

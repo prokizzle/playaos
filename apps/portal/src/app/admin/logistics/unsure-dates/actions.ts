@@ -10,7 +10,7 @@ import { and, eq, inArray, isNull, or } from "drizzle-orm";
 
 interface UnsureMember {
   id: string;
-  email: string;
+  email: string | null;
   first_name: string | null;
   name: string | null;
   arrival_date: string | null;

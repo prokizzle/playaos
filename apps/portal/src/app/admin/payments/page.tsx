@@ -26,7 +26,7 @@ interface TransactionRow {
   year: number | null;
   user_id: string | null;
   paid_by_user_id: string | null;
-  profile: { name: string | null; email: string } | null;
+  profile: { name: string | null; email: string | null } | null;
   paid_by: { name: string | null } | null;
   payment: { payment_date: string | null; payment_method: string | null; payment_status: string | null } | null;
 }
@@ -73,8 +73,10 @@ export default async function AdminTransactionsPage() {
       year: duesPayments.year,
       userId: duesPayments.userId,
       paidByUserId: duesPayments.paidByUserId,
+      profileId: memberProfiles.id,
       profileName: memberProfiles.name,
       profileEmail: memberProfiles.email,
+      paidById: paidByProfiles.id,
       paidByName: paidByProfiles.name,
       paymentDate: payments.paymentDate,
       paymentMethod: payments.paymentMethod,
@@ -96,11 +98,13 @@ export default async function AdminTransactionsPage() {
     year: t.year ?? null,
     user_id: t.userId ?? null,
     paid_by_user_id: t.paidByUserId ?? null,
-    // leftJoin missing rows return `null` (not `undefined`) for projected
-    // columns. Use a single non-null sentinel per join (id-like field) so
-    // we don't materialize an object when the join didn't match.
-    profile: t.profileEmail != null ? { name: t.profileName ?? null, email: t.profileEmail } : null,
-    paid_by: t.paidByName != null ? { name: t.paidByName } : null,
+    // leftJoin missing rows return `null` (not `undefined`) for projected columns, so
+    // each join needs one sentinel that is non-null WHENEVER THE JOIN MATCHED. That has
+    // to be the id: `email` is nullable since ADR-060 and `name` always was, so either
+    // would report "no profile" for a member who joined fine but lacks that field —
+    // rendering a real member as "Unknown".
+    profile: t.profileId != null ? { name: t.profileName ?? null, email: t.profileEmail } : null,
+    paid_by: t.paidById != null ? { name: t.paidByName } : null,
     payment:
       t.paymentDate != null || t.paymentMethod != null || t.paymentStatus != null
         ? {
@@ -190,7 +194,7 @@ export default async function AdminTransactionsPage() {
   const refundablePayments = buildRefundablePaymentOptions(refundLedgerRows);
   const refundableMemberIds = new Set(refundablePayments.map((payment) => payment.memberId));
 
-  let refundEligibleMembers: Array<{ id: string; name: string; email: string; status: string }> = [];
+  let refundEligibleMembers: Array<{ id: string; name: string; email: string | null; status: string }> = [];
   if (refundablePayments.length > 0) {
     // Bound the profile query to the refundable id set in SQL — was loading
     // every profile in the org and filtering in JS, which scales poorly.

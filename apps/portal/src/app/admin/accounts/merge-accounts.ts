@@ -11,7 +11,7 @@ import { and, eq } from "drizzle-orm";
 export interface MergeResult {
   authTransferred: boolean;
   primaryProfileId: string;
-  mergedProfileEmail: string;
+  mergedProfileEmail: string | null;
 }
 
 /**

@@ -70,6 +70,12 @@ export async function syncMembersToGoogleContacts() {
       const newContactResourceNames: string[] = [];
 
       for (const member of members) {
+        // Google Contacts keys on email; a member with no address on file (ADR-060)
+        // cannot be matched or created, so skip rather than sync a blank.
+        if (!member.email) {
+          skipped++;
+          continue;
+        }
         const existing = await searchContactByEmail(accessToken, member.email);
 
         if (existing) {

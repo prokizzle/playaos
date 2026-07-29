@@ -7,7 +7,8 @@ import crypto from "node:crypto";
 
 export interface ProvisionMembershipInput {
   supabaseUserId: string;
-  email: string;
+  /** `null` for a roster member with no address on file (ADR-060). */
+  email: string | null;
   firstName: string;
   lastName: string;
   role: string;

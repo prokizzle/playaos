@@ -8,7 +8,7 @@ import { Calendar, ExternalLink, Users } from "lucide-react";
 interface ShiftGapMember {
   user_id: string;
   name: string;
-  email: string;
+  email: string | null;
   phone: string | null;
   arrival_date: string;
   departure_date: string;
@@ -67,8 +67,11 @@ export function ShiftGapMembers({ members }: ShiftGapMembersProps) {
               <tr key={member.user_id}>
                 <td className="font-medium">{member.name}</td>
                 <td>
-                  <a href={`mailto:${member.email}`} className="link link-primary text-sm">
-                    {member.email}
+                  <a
+                    href={member.email ? `mailto:${member.email}` : undefined}
+                    className={member.email ? "link link-primary text-sm" : "text-base-content/50 text-sm"}
+                  >
+                    {member.email ?? "No email on file"}
                   </a>
                 </td>
                 <td className="text-sm">
@@ -92,7 +95,7 @@ export function ShiftGapMembers({ members }: ShiftGapMembersProps) {
                 </td>
                 <td>
                   <Link
-                    href={`/admin/members?search=${encodeURIComponent(member.email)}`}
+                    href={`/admin/members?search=${encodeURIComponent(member.email ?? "")}`}
                     className="btn btn-xs btn-ghost"
                     aria-label="View member"
                   >

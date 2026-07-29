@@ -71,7 +71,7 @@ interface ShiftTableViewProps {
     members?: Array<{
       id: string;
       name: string;
-      email?: string;
+      email?: string | null;
       arrival_date: string | null;
       departure_date: string | null;
       dietary_restrictions?: string[] | null;
@@ -349,7 +349,7 @@ export function ShiftTableView({
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [expandedShiftId, setExpandedShiftId] = useState<string | null>(null);
   const [addingToShiftId, setAddingToShiftId] = useState<string | null>(null);
-  const [availableMembers, setAvailableMembers] = useState<{ id: string; name: string; email?: string }[]>([]);
+  const [availableMembers, setAvailableMembers] = useState<{ id: string; name: string; email?: string | null }[]>([]);
   const [isFetchingMembers, setIsFetchingMembers] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState<string>("");
   const [memberSearch, setMemberSearch] = useState("");

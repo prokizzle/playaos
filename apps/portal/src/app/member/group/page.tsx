@@ -93,7 +93,9 @@ export default async function MemberGroupPage() {
     if (!p) return "Unknown member";
     // `""` is not nullish, so `??` would never fall through to the email — check emptiness.
     const full = `${p.firstName ?? ""} ${p.lastName ?? ""}`.trim();
-    return p.name?.trim() || full || p.email;
+    // A roster member may have no address on file (ADR-060), so the email is no longer
+    // a guaranteed last resort.
+    return p.name?.trim() || full || p.email || "Unnamed member";
   };
 
   /**

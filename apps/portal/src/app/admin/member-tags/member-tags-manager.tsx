@@ -25,7 +25,7 @@ interface MemberTag {
 interface Member {
   id: string;
   name: string | null;
-  email: string;
+  email: string | null;
   status: string | null;
   tags: MemberTag[];
 }
@@ -53,7 +53,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
   const filteredMembers = members.filter(
     (m) =>
       (m.name ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.email.toLowerCase().includes(searchQuery.toLowerCase()),
+      (m.email ?? "").toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
   async function handleCreateTag(formData: FormData) {
@@ -290,7 +290,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                         <td>
                           <div>
                             <p className="font-medium">{member.name}</p>
-                            <p className="text-base-content/60 text-xs">{member.email}</p>
+                            <p className="text-base-content/60 text-xs">{member.email ?? "No email on file"}</p>
                           </div>
                         </td>
                         <td>

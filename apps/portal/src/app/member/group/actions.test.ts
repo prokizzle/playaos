@@ -153,8 +153,9 @@ describe("addGroupMemberAction", () => {
     expect(result.error).toContain("another group");
   });
 
+  // Email is no longer required (ADR-060) — only the name is. The address-less cases
+  // are covered in their own describe block below.
   it.each([
-    ["email", { first_name: "A", last_name: "B" }],
     ["first name", { last_name: "B", email: "a@b.io" }],
     ["last name", { first_name: "A", email: "a@b.io" }],
   ])("rejects a missing %s without touching the domain fn", async (_label, fields) => {
@@ -164,11 +165,18 @@ describe("addGroupMemberAction", () => {
     expect(mockAddMemberToGroup).not.toHaveBeenCalled();
   });
 
-  it("treats a whitespace-only field as missing", async () => {
-    const result = await addGroupMemberAction(form({ ...VALID, email: "   " }));
+  it("treats a whitespace-only NAME as missing", async () => {
+    const result = await addGroupMemberAction(form({ ...VALID, first_name: "   " }));
 
     expect(result.success).toBe(false);
     expect(mockAddMemberToGroup).not.toHaveBeenCalled();
+  });
+
+  it("treats a whitespace-only EMAIL as no address, not as an error", async () => {
+    const result = await addGroupMemberAction(form({ ...VALID, email: "   " }));
+
+    expect(result.success).toBe(true);
+    expect(mockAddMemberToGroup).toHaveBeenCalledWith(expect.objectContaining({ email: null }));
   });
 });
 
@@ -289,6 +297,36 @@ describe("addGroupMemberAction — invite is opt-in (PLA-975)", () => {
 
     expect(result.success).toBe(true);
     expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("addGroupMemberAction — members with no email (ADR-060)", () => {
+  it("adds a member with NO email address", async () => {
+    // A partner, a child, or an RV-mate may have no address at all and still needs to
+    // be on the roster for meals, shelter and headcounts.
+    mockAddMemberToGroup.mockResolvedValue({ ok: true, value: { profileId: "p-1", groupId: "g-1", created: true } });
+
+    const result = await addGroupMemberAction(form({ first_name: "Kid", last_name: "Nomad" }));
+
+    expect(result.success).toBe(true);
+    expect(mockAddMemberToGroup).toHaveBeenCalledWith(expect.objectContaining({ email: null }));
+  });
+
+  it("never tries to invite an address-less member, even with the box checked", async () => {
+    mockAddMemberToGroup.mockResolvedValue({ ok: true, value: { profileId: "p-1", groupId: "g-1", created: true } });
+
+    const result = await addGroupMemberAction(form({ first_name: "Kid", last_name: "Nomad", send_invite: "true" }));
+
+    expect(result.success).toBe(true);
+    expect(result.invited).toBe(false);
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("still requires a first and last name", async () => {
+    const result = await addGroupMemberAction(form({ last_name: "Nomad" }));
+
+    expect(result.success).toBe(false);
+    expect(mockAddMemberToGroup).not.toHaveBeenCalled();
   });
 });
 

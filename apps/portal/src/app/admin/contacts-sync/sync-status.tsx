@@ -9,7 +9,7 @@ import type { SyncResult } from "./actions";
 import { syncMembersToGoogleContacts } from "./actions";
 
 interface SyncStatusProps {
-  preview: Array<{ name: string; email: string; phone: string | null; playaName: string | null }>;
+  preview: Array<{ name: string; email: string | null; phone: string | null; playaName: string | null }>;
   totalCount: number;
 }
 
@@ -79,9 +79,9 @@ export function SyncStatus({ preview, totalCount }: SyncStatusProps) {
           </thead>
           <tbody>
             {preview.map((m) => (
-              <tr key={m.email}>
+              <tr key={m.email ?? m.name}>
                 <td>{m.name || "—"}</td>
-                <td className="text-base-content/60">{m.email}</td>
+                <td className="text-base-content/60">{m.email ?? "No email on file"}</td>
                 <td className="text-base-content/60">{m.phone || "—"}</td>
                 <td className="text-base-content/60">{m.playaName || "—"}</td>
               </tr>

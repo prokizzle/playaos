@@ -5,7 +5,8 @@ import { rateLimit429 } from "./shared/rate-limit-response";
 const AccountSchema = z
   .object({
     id: z.string().uuid(),
-    email: z.string().email(),
+    // Nullable since ADR-060: a roster member may have no address on file.
+    email: z.string().email().nullable(),
     name: z.string().nullable(),
     firstName: z.string(),
     lastName: z.string(),

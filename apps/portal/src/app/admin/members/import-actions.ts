@@ -29,7 +29,9 @@ export async function validateImportEmails(emails: string[]): Promise<{ duplicat
       columns: { email: true },
     });
 
-    const duplicates = existing.map((row) => row.email);
+    // Address-less members (ADR-060) can never collide with an imported email, so they
+    // are not duplicates.
+    const duplicates = existing.flatMap((row) => (row.email ? [row.email] : []));
     return { duplicates };
   } catch (error) {
     return { error: (error as Error).message };

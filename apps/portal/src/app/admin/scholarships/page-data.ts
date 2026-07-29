@@ -27,7 +27,7 @@ export interface ScholarshipRow {
 export interface AvailableMember {
   id: string;
   name: string | null;
-  email: string;
+  email: string | null;
 }
 
 export interface DiscountApplied {
