@@ -26,6 +26,10 @@ export const invalidate = {
   memberGroup: () => {
     revalidatePath("/member/group");
     revalidatePath("/admin/member-groups");
+    // The member layout decides whether the "My Group" nav item is shown (PLA-976), so
+    // joining or leaving a group changes the nav — not just these pages. Without this the
+    // link survives after leaving. Same reason as settingsMemberFeatures below.
+    revalidatePath("/member", "layout");
   },
 
   // Admin paths
