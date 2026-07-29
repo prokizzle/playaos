@@ -105,6 +105,16 @@ async function forwardVerifiedSupabaseToken(token: string | null, requestHeaders
   requestHeaders.set("x-playaos-supabase-user-id", verified.claims.sub);
   requestHeaders.set("x-playaos-supabase-token", token);
 
+  // Forward the OAuth `client_id` claim so `requirePortalAuth` can apply the ADR-058
+  // confused-deputy guard on THIS path too. Without it the forwarded-header branch
+  // short-circuits before the guarded bearer branch, and a DCR-client token would be
+  // accepted as a portal session (PLA-964). Forward whenever the claim is a string —
+  // including an empty one — so a malformed OAuth token still fails closed downstream
+  // rather than being mistaken for a bare session token.
+  if (typeof verified.claims.client_id === "string") {
+    requestHeaders.set("x-playaos-supabase-client-id", verified.claims.client_id.trim());
+  }
+
   const orgContext = supabaseClaimsToOrgContext(verified.claims);
   if (orgContext.ok) {
     requestHeaders.set("x-playaos-org-id", orgContext.context.orgId);
@@ -119,6 +129,7 @@ function clearInternalAuthHeaders(requestHeaders: Headers) {
   requestHeaders.delete("x-playaos-profile-id");
   requestHeaders.delete("x-playaos-supabase-user-id");
   requestHeaders.delete("x-playaos-supabase-token");
+  requestHeaders.delete("x-playaos-supabase-client-id");
 }
 
 async function authenticateSupabase(request: NextRequest, requestHeaders: Headers) {
