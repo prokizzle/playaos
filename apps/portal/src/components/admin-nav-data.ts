@@ -27,6 +27,7 @@ import {
   Truck,
   UserCog,
   Users,
+  UsersRound,
   UtensilsCrossed,
 } from "lucide-react";
 
@@ -52,6 +53,7 @@ export const adminNavSections: SidebarNavSection[] = [
       { href: "/admin/members", label: "Members", icon: Users, requiredRoles: ["membership"] },
       { href: "/admin/accounts", label: "Accounts", icon: UserCog, requiredRoles: ["membership"] },
       { href: "/admin/member-tags", label: "Member Tags", icon: Tag, requiredRoles: ["membership"] },
+      { href: "/admin/member-groups", label: "Member Groups", icon: UsersRound, requiredRoles: ["membership"] },
     ],
   },
   {
