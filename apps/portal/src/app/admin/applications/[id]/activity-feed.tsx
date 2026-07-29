@@ -1,29 +1,51 @@
 "use client";
 
+import {
+  APPLICATION_AUDIT_ACTION_LABELS,
+  type ApplicationAuditAction,
+} from "@playa-os/portal-data/contracts/application-audit-actions";
 import { formatDistanceToNow } from "date-fns";
-import { CheckCircle, Mail, MailOpen, MessageSquare, Send, UserCheck, UserX } from "lucide-react";
+import {
+  CalendarClock,
+  CheckCircle,
+  ClipboardCheck,
+  Clock,
+  Flag,
+  Mail,
+  MailOpen,
+  MessageSquare,
+  Send,
+  UserCheck,
+  UserPlus,
+  UserX,
+} from "lucide-react";
 
 import type { ActivityItem } from "../message-actions";
 
-const actionIcons: Record<string, React.ReactNode> = {
+// Exhaustive over the contract (PLA-980): a new action fails to typecheck here rather
+// than quietly falling back to the generic icon.
+const actionIcons: Record<ApplicationAuditAction, React.ReactNode> = {
   status_changed: <CheckCircle className="h-4 w-4" />,
   note_added: <MessageSquare className="h-4 w-4" />,
   message_sent: <Send className="h-4 w-4" />,
   message_received: <MailOpen className="h-4 w-4" />,
   approved: <UserCheck className="h-4 w-4 text-success" />,
   rejected: <UserX className="h-4 w-4 text-error" />,
+  waitlisted: <Clock className="h-4 w-4 text-warning" />,
   interview_invite_sent: <Mail className="h-4 w-4" />,
+  interview_scheduled_manually: <CalendarClock className="h-4 w-4" />,
+  interview_completed: <ClipboardCheck className="h-4 w-4 text-success" />,
+  interviewer_assigned: <UserPlus className="h-4 w-4" />,
+  red_flag_added: <Flag className="h-4 w-4 text-error" />,
 };
 
-const actionLabels: Record<string, string> = {
-  status_changed: "Status changed",
-  note_added: "Note added",
-  message_sent: "Message sent",
-  message_received: "Reply received",
-  approved: "Application approved",
-  rejected: "Application rejected",
-  interview_invite_sent: "Vibe check invite sent",
-};
+// Labels come from the contract so a new action cannot render as a raw key, and so the
+// feed cannot drift from the CHECK constraint the way it did before PLA-980.
+// Indexed with a raw string from the database, so the lookup is genuinely partial —
+// annotating it as total would promise a hit that Record<string, T> cannot deliver. The
+// call sites below already fall back.
+const actionLabels: Partial<Record<string, string>> = APPLICATION_AUDIT_ACTION_LABELS;
+const actionIconsByKey: Partial<Record<string, React.ReactNode>> = actionIcons;
 
 interface ActivityFeedProps {
   items: ActivityItem[];
@@ -94,7 +116,7 @@ function ActivityItemRow({ item }: { item: ActivityItem }) {
   }
 
   // Audit log item
-  const icon = actionIcons[item.action || ""] || <CheckCircle className="h-4 w-4" />;
+  const icon = actionIconsByKey[item.action || ""] || <CheckCircle className="h-4 w-4" />;
   const label = actionLabels[item.action || ""] || item.action;
 
   return (
