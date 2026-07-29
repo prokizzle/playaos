@@ -1,0 +1,42 @@
+# Pattern: Camp Year Derivation
+
+## Description
+
+The operating year comes from camp data, never from the server clock.
+
+## When to Use
+
+Any query, aggregate, or write scoped to a camp year — dues, shifts, arrival dates, headcounts,
+reports.
+
+## Pattern
+
+Resolve the year via `getActiveYear(orgId)`, or derive it from the data at hand (for example
+`Number(shiftDate.slice(0, 4))`). Never `new Date().getFullYear()`.
+
+When no active year exists and the operation needs one, fail explicitly rather than guessing.
+
+## Example
+
+```ts
+// packages/portal-data/src/queries/member-groups-edit.ts
+// Year from camp data, not the server clock (the camp's operating year can differ).
+campYear = input.year ?? (await getActiveYear(orgId))?.year;
+if (!campYear) throw new ValidationError("No active camp year — arrival/departure can't be set yet.");
+```
+
+## Files Using This Pattern
+
+- `packages/portal-data/src/queries/active-year.ts` — `getActiveYear`
+- `packages/portal-data/src/queries/camp-years.ts` — `upsertCampYear`, `getCampYear`
+- Admin reporting and dashboard aggregates
+
+## Related
+
+- [Feature: Reporting and Audit](../../intent/feature-reporting-and-audit.md)
+- [Anti-Pattern: Server Clock As Camp Year](../anti-patterns/server-clock-as-camp-year.md)
+- ADR: [050](../../../docs/decisions/050-camp-year-timezone-dashboard-aggregates.md)
+
+## Status
+- **Created**: 2026-07-29
+- **Status**: Active

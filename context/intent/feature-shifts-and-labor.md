@@ -1,0 +1,37 @@
+# Feature: Shifts and Labor
+
+## What
+
+The work of running a camp — kitchen, build, strike, greeters, and so on — is broken into shifts
+that members sign up for and commit to. Administrators schedule shifts, track coverage, run
+check-in during the event, and take headcounts.
+
+Camps also run meetings with RSVPs, and track tasks outside the shift structure.
+
+## Why
+
+A camp only functions if the labor is actually covered, and coverage gaps discovered on-site are
+expensive to fix — there is no one else to call in the desert.
+
+Distributing the work also matters socially. Visible, self-service sign-up makes contribution
+legible and reduces the resentment that builds when the same few people carry the camp.
+
+## Acceptance Criteria
+
+- [ ] Administrators can define shifts and the coverage each requires
+- [ ] Members can browse and sign up for available shifts
+- [ ] Members can see the commitments they have made
+- [ ] Administrators can see coverage gaps before the event
+- [ ] Attendance can be checked in during the event
+- [ ] Meetings can be scheduled with member RSVPs
+
+## Related
+
+- [Project Intent](project-intent.md)
+- [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
+- [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
+- [Pattern: Realtime Updates](../knowledge/patterns/realtime-updates.md)
+
+## Status
+- **Created**: 2026-07-29 (Phase: Intent)
+- **Status**: Active (already implemented)

@@ -1,0 +1,36 @@
+# Feature: Authentication and Access Control
+
+## What
+
+People sign in once and reach whichever camps they belong to, plus the platform console if they
+have that access. What each person can see and do is determined by their role within a given camp.
+
+Camps can configure which sign-in options they offer.
+
+## Why
+
+Camp data is sensitive — home addresses, emergency contacts, dietary and medical notes, payment
+records. Access has to be controlled per camp and per role.
+
+Members should not have to manage a separate account per camp, and camp leaders should be able to
+delegate administration without handing over everything.
+
+## Acceptance Criteria
+
+- [ ] A person signs in once and reaches every camp they belong to
+- [ ] Roles determine what a person can see and do within a camp
+- [ ] Administrative capabilities are unavailable to ordinary members
+- [ ] Signing out ends access everywhere
+- [ ] Camps can configure their available sign-in options
+
+## Related
+
+- [Project Intent](project-intent.md)
+- [Decision: Authentication Provider](../decisions/004-authentication.md)
+- [Decision: Multi-Tenancy Model](../decisions/003-multi-tenancy-model.md)
+- [Pattern: Server Action Authorization](../knowledge/patterns/server-action-authorization.md)
+- [Anti-Pattern: Trusting Client-Supplied Identity](../knowledge/anti-patterns/trusting-client-supplied-identity.md)
+
+## Status
+- **Created**: 2026-07-29 (Phase: Intent)
+- **Status**: Active (already implemented)
