@@ -56,9 +56,21 @@ export interface SignUpForShiftInput {
   orgId: string;
   /** Whose eligibility is checked and who the signup belongs to. */
   targetProfileId: string;
-  /** Who performed the signup — recorded in `signed_up_by_user_id`. Same as the target for self-signup. */
-  actorProfileId: string;
+  /**
+   * Who performed the signup — recorded in `signed_up_by_user_id`. Same as the target for
+   * self-signup; the leader's id for on-behalf signup.
+   *
+   * `null` when there is no member actor at all: an org-level API key (the MCP surface)
+   * carries an org and scopes but no profile, so attributing the signup to a person would
+   * be a fabrication. The column is nullable for exactly this case.
+   */
+  actorProfileId: string | null;
   shiftId: string;
+  /**
+   * Signup role, constrained by `shift_signups_role_check`. Omitted by the member and REST
+   * surfaces, which take the column default (`volunteer`); the MCP tool passes it through.
+   */
+  role?: string;
 }
 
 /**
@@ -73,12 +85,14 @@ export interface SignUpForShiftInput {
  *  6. the shift date falls inside the target's attendance window
  *  7. capacity, re-checked under `FOR UPDATE`
  *
+ * Returns the created signup id.
+ *
  * The pre-transaction checks exist to fail fast with a specific message; the ones that
  * can race (start time, duplicate, capacity) are re-run inside the transaction against
  * the locked row, which is what actually enforces them.
  */
-export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<void> {
-  const { orgId, targetProfileId, actorProfileId, shiftId } = input;
+export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<{ id: string }> {
+  const { orgId, targetProfileId, actorProfileId, shiftId, role } = input;
 
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) throw new ValidationError("No active camp year");
@@ -127,7 +141,7 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
     throw new ValidationError("This shift is outside the member's attendance dates");
   }
 
-  await dbAdmin.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     // Serialize capacity checks for this shift so concurrent requests cannot both claim
     // the last slot.
     const [lockedShift] = await tx.execute<{
@@ -184,12 +198,24 @@ export async function signUpMemberForShift(input: SignUpForShiftInput): Promise<
       if (Number(countRow?.cnt ?? 0) >= maxSlots) throw new ConflictError("This shift is full");
     }
 
-    await tx.insert(shiftSignups).values({
-      shiftId,
-      userId: targetProfileId,
-      signedUpByUserId: actorProfileId,
-      status: "signed_up",
-      orgId,
-    });
+    const [created] = await tx
+      .insert(shiftSignups)
+      .values({
+        shiftId,
+        userId: targetProfileId,
+        signedUpByUserId: actorProfileId,
+        // Matches the column default (`status text default 'signed_up'`). The legacy
+        // db-package helper wrote "confirmed" instead, diverging from both the schema
+        // default and every portal surface.
+        status: "signed_up",
+        ...(role ? { role } : {}),
+        orgId,
+      })
+      // Returned so callers that need the row (the MCP tool answers with it) do not have to
+      // re-query. Portal callers ignore it.
+      .returning({ id: shiftSignups.id });
+
+    if (!created) throw new ConflictError("Failed to sign up for this shift");
+    return created;
   });
 }

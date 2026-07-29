@@ -61,7 +61,13 @@ vi.mock("@playa-os/db/client", () => {
         callback({
           execute: mockExecute,
           select: vi.fn(() => makeSelectChain()),
-          insert: vi.fn(() => ({ values: (...args: unknown[]) => mockInsertValues(...args) })),
+          insert: vi.fn(() => ({
+            values: (...args: unknown[]) => {
+              mockInsertValues(...args);
+              // The guard RETURNS the new signup id (PLA-983), so the mock must too.
+              return { returning: () => Promise.resolve([{ id: "signup-1" }]) };
+            },
+          })),
           query: { shiftSignups: { findFirst: (...args: unknown[]) => mockSignupFindFirst(...args) } },
         }),
       query: {
