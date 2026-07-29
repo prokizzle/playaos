@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockRequireOrgContext,
+  mockAssertLeads,
+  mockProfileFindFirst,
   mockAddMemberToGroup,
   mockEnqueueInviteEmail,
   mockInvalidate,
@@ -10,6 +12,8 @@ const {
   mockInvalidateProfile,
 } = vi.hoisted(() => ({
   mockRequireOrgContext: vi.fn(),
+  mockAssertLeads: vi.fn(),
+  mockProfileFindFirst: vi.fn(),
   mockAddMemberToGroup: vi.fn(),
   mockEnqueueInviteEmail: vi.fn(),
   mockInvalidate: vi.fn(),
@@ -18,8 +22,15 @@ const {
   mockInvalidateProfile: vi.fn(),
 }));
 
-vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+vi.mock("@playa-os/db/schema", () => ({ profiles: { id: "p.id", orgId: "p.org_id" } }));
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { query: { profiles: { findFirst: mockProfileFindFirst } } },
+}));
 vi.mock("@playa-os/portal-auth/context", () => ({ requireOrgContext: mockRequireOrgContext }));
+vi.mock("@playa-os/portal-data/queries/member-groups", () => ({
+  assertLeadsGroupContaining: mockAssertLeads,
+}));
+
 vi.mock("@playa-os/portal-data/queries/member-groups-ingest", () => ({ addMemberToGroup: mockAddMemberToGroup }));
 vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { memberGroup: mockInvalidate, memberProfile: mockInvalidateProfile },
@@ -45,7 +56,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mockLogError 
 vi.mock("@playa-os/shared", () => ({ orgOrigin: (slug: string) => `https://${slug}.playaos.app` }));
 vi.mock("@/lib/members/invite-email", () => ({ enqueueInviteEmail: mockEnqueueInviteEmail }));
 
-import { addGroupMemberAction, updateGroupMemberAction } from "./actions";
+import { addGroupMemberAction, inviteGroupMemberAction, updateGroupMemberAction } from "./actions";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -53,7 +64,9 @@ function form(fields: Record<string, string>): FormData {
   return fd;
 }
 
-const VALID = { first_name: "Crew", last_name: "Member", email: "crew@example.com" };
+// The invite is opt-in since PLA-975, so the fixture for the invite-path tests asks
+// for it explicitly. Opt-out behaviour is covered in its own describe block below.
+const VALID = { first_name: "Crew", last_name: "Member", email: "crew@example.com", send_invite: "true" };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -237,5 +250,164 @@ describe("updateGroupMemberAction", () => {
 
     const { fields } = mockUpdateGroupMemberProfile.mock.calls[0][0];
     expect(fields.hasEpipen).toBe(true);
+  });
+});
+
+describe("addGroupMemberAction — invite is opt-in (PLA-975)", () => {
+  it("does NOT email a new member when the leader didn't ask to invite", async () => {
+    // Many group members never log in; mailing them anyway is noise. The leader is
+    // their point of contact.
+    mockAddMemberToGroup.mockResolvedValue({ ok: true, value: { profileId: "p-1", groupId: "g-1", created: true } });
+
+    const result = await addGroupMemberAction(
+      form({ email: "a@b.com", first_name: "A", last_name: "B" }), // send_invite absent
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.invited).toBe(false);
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("emails a new member when the leader checked the box", async () => {
+    mockAddMemberToGroup.mockResolvedValue({ ok: true, value: { profileId: "p-1", groupId: "g-1", created: true } });
+
+    const result = await addGroupMemberAction(
+      form({ email: "a@b.com", first_name: "A", last_name: "B", send_invite: "true" }),
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.invited).toBe(true);
+    expect(mockEnqueueInviteEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("still never emails an EXISTING profile, even with the box checked", async () => {
+    mockAddMemberToGroup.mockResolvedValue({ ok: true, value: { profileId: "p-1", groupId: "g-1", created: false } });
+
+    const result = await addGroupMemberAction(
+      form({ email: "a@b.com", first_name: "A", last_name: "B", send_invite: "true" }),
+    );
+
+    expect(result.success).toBe(true);
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("inviteGroupMemberAction", () => {
+  beforeEach(() => {
+    mockAssertLeads.mockResolvedValue("g-1");
+    mockProfileFindFirst.mockResolvedValue({
+      id: "p-1",
+      email: "a@b.com",
+      name: "A B",
+      firstName: "A",
+      lastName: "B",
+      invitedAt: null,
+      supabaseUserId: null,
+    });
+  });
+
+  it("invites a member of the group the caller leads", async () => {
+    const result = await inviteGroupMemberAction(form({ target_profile_id: "p-1" }));
+
+    expect(result.success).toBe(true);
+    expect(mockAssertLeads).toHaveBeenCalledWith("leader-1", "p-1", "org-1");
+    expect(mockInvalidate).toHaveBeenCalled();
+  });
+
+  it("STAMPS invited_at on a first invite (member added without one)", async () => {
+    // This is the primary PLA-975 flow: added roster-only, invited later. The roster
+    // reads invited_at to show "Invite sent", so failing to stamp it leaves the member
+    // reading "No account" no matter how many invites go out.
+    mockProfileFindFirst.mockResolvedValue({
+      id: "p-1",
+      email: "a@b.com",
+      name: "A B",
+      firstName: "A",
+      lastName: "B",
+      invitedAt: null,
+    });
+
+    await inviteGroupMemberAction(form({ target_profile_id: "p-1" }));
+
+    expect(mockEnqueueInviteEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ updateInvitedAt: true }),
+    );
+  });
+
+  it("PRESERVES the original invited_at on a re-send", async () => {
+    mockProfileFindFirst.mockResolvedValue({
+      id: "p-1",
+      email: "a@b.com",
+      name: "A B",
+      firstName: "A",
+      lastName: "B",
+      invitedAt: "2026-07-01T00:00:00Z",
+    });
+
+    await inviteGroupMemberAction(form({ target_profile_id: "p-1" }));
+
+    expect(mockEnqueueInviteEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ updateInvitedAt: false }),
+    );
+  });
+
+  it("refuses a target outside the caller's group", async () => {
+    mockAssertLeads.mockRejectedValue(new Error("forbidden"));
+
+    const result = await inviteGroupMemberAction(form({ target_profile_id: "outsider" }));
+
+    expect(result.success).toBe(false);
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses to re-invite a member who already has an account (server-side, not UI-only)", async () => {
+    // The roster hides the button in this case, but the action must enforce it too —
+    // otherwise a crafted request mails a sign-in link to an already-active member.
+    mockProfileFindFirst.mockResolvedValue({
+      id: "p-1",
+      email: "a@b.com",
+      name: "A B",
+      firstName: "A",
+      lastName: "B",
+      invitedAt: "2026-07-01T00:00:00Z",
+      supabaseUserId: "sb-user-1",
+    });
+
+    const result = await inviteGroupMemberAction(form({ target_profile_id: "p-1" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/already has an account/i);
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses a member with no email on file", async () => {
+    mockProfileFindFirst.mockResolvedValue({
+      id: "p-1",
+      email: null,
+      name: "A B",
+      firstName: "A",
+      lastName: "B",
+      invitedAt: null,
+      supabaseUserId: null,
+    });
+
+    const result = await inviteGroupMemberAction(form({ target_profile_id: "p-1" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/email address/i);
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("SURFACES a send failure instead of reporting success", async () => {
+    // Unlike the best-effort invite on the add path, the leader explicitly asked
+    // for this one — silently succeeding would be a lie.
+    mockEnqueueInviteEmail.mockRejectedValue(new Error("smtp down"));
+
+    const result = await inviteGroupMemberAction(form({ target_profile_id: "p-1" }));
+
+    expect(result.success).toBe(false);
+    expect(mockLogError).toHaveBeenCalled();
   });
 });
