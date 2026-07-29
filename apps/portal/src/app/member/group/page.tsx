@@ -1,12 +1,14 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { profiles } from "@playa-os/db/schema";
+import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getLeadGroup, listGroupMembers } from "@playa-os/portal-data/queries/member-groups";
 import { Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 
-import { addGroupMemberAction } from "./actions";
+import { addGroupMemberAction, updateGroupMemberAction } from "./actions";
 import { AddGroupMemberForm } from "./add-group-member-form";
+import { EditGroupMemberForm } from "./edit-group-member-form";
 
 export const dynamic = "force-dynamic";
 
@@ -43,10 +45,42 @@ export default async function MemberGroupPage() {
   const memberProfiles = memberProfileIds.length
     ? await dbAdmin.query.profiles.findMany({
         where: and(eq(profiles.orgId, orgId), inArray(profiles.id, memberProfileIds)),
-        columns: { id: true, name: true, firstName: true, lastName: true, email: true, status: true },
+        columns: {
+          id: true,
+          name: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          status: true,
+          // email/status above are DISPLAY-only (roster column + invite-pending state). The
+          // leader-edit boundary is enforced in updateGroupMemberProfile's allowlist, not by this
+          // select — reading a column here never implies it can be written.
+          phone: true,
+          dietaryRestrictions: true,
+          hasEpipen: true,
+          tshirtSize: true,
+          emergencyContactName: true,
+          emergencyContactRelationship: true,
+          emergencyContactPhone: true,
+        },
       })
     : [];
   const profileById = new Map(memberProfiles.map((p) => [p.id, p]));
+
+  // Year-scoped travel logistics live on member_camp_years, not profiles.
+  const activeYear = await getActiveYear(orgId);
+  const campYearRows =
+    activeYear && memberProfileIds.length
+      ? await dbAdmin.query.memberCampYears.findMany({
+          where: and(
+            eq(memberCampYears.orgId, orgId),
+            eq(memberCampYears.year, activeYear.year),
+            inArray(memberCampYears.userId, memberProfileIds),
+          ),
+          columns: { userId: true, arrivalDate: true, departureDate: true },
+        })
+      : [];
+  const campYearByUser = new Map(campYearRows.map((r) => [r.userId, r]));
 
   const displayName = (id: string): string => {
     const p = profileById.get(id);
@@ -92,17 +126,44 @@ export default async function MemberGroupPage() {
                   <th>Email</th>
                   <th>Role</th>
                   <th>Status</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
                 {memberships.map((m) => {
                   const p = profileById.get(m.profileId);
+                  const cy = campYearByUser.get(m.profileId);
                   return (
                     <tr key={m.id}>
                       <td className="font-medium">{displayName(m.profileId)}</td>
                       <td className="text-sm">{p?.email ?? "—"}</td>
                       <td className="text-sm">{m.role}</td>
                       <td className="text-sm">{rosterStatus(m.status, p?.status)}</td>
+                      <td>
+                        {p && (
+                          <details>
+                            <summary className="cursor-pointer text-primary text-sm">Edit info</summary>
+                            <div className="mt-3">
+                              <EditGroupMemberForm
+                                action={updateGroupMemberAction}
+                                member={{
+                                  profileId: p.id,
+                                  name: displayName(m.profileId),
+                                  phone: p.phone ?? null,
+                                  dietaryRestrictions: p.dietaryRestrictions ?? null,
+                                  hasEpipen: p.hasEpipen ?? null,
+                                  tshirtSize: p.tshirtSize ?? null,
+                                  emergencyContactName: p.emergencyContactName ?? null,
+                                  emergencyContactRelationship: p.emergencyContactRelationship ?? null,
+                                  emergencyContactPhone: p.emergencyContactPhone ?? null,
+                                  arrivalDate: cy?.arrivalDate ?? null,
+                                  departureDate: cy?.departureDate ?? null,
+                                }}
+                              />
+                            </div>
+                          </details>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
