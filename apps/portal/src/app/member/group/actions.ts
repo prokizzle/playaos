@@ -11,8 +11,9 @@ import {
   updateGroupMemberProfile,
 } from "@playa-os/portal-data/queries/member-groups-edit";
 import { addMemberToGroup } from "@playa-os/portal-data/queries/member-groups-ingest";
+import { signUpMemberForShift } from "@playa-os/portal-data/shifts/signup-guards";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
@@ -116,8 +117,13 @@ export async function inviteGroupMemberAction(formData: FormData): Promise<AddGr
 
   try {
     await assertLeadsGroupContaining(profileId, targetProfileId, orgId);
-  } catch {
-    return { success: false, error: "That member isn't in a group you lead." };
+  } catch (err) {
+    // Only a ForbiddenError means "not authorized". A bare catch would report a database
+    // outage as an authorization failure — misleading to the leader and invisible in logs.
+    if (err instanceof ForbiddenError) {
+      return { success: false, error: "That member isn't in a group you lead." };
+    }
+    throw err;
   }
 
   const target = await dbAdmin.query.profiles.findFirst({
@@ -223,5 +229,65 @@ export async function updateGroupMemberAction(formData: FormData): Promise<Updat
 
   invalidate.memberGroup();
   invalidate.memberProfile();
+  return { success: true };
+}
+
+export interface SignUpGroupMemberResult {
+  success: boolean;
+  error?: string;
+}
+
+/**
+ * Sign a group member up for a shift on their behalf (PLA-972 Slice 4) — the headline
+ * member-groups capability: one leader covers the crew's shifts instead of each person
+ * acting separately.
+ *
+ * Two independent gates, in this order:
+ *  1. RELATIONSHIP — `assertLeadsGroupContaining` confirms the caller actively leads a
+ *     group the target is an active member of, org-scoped. CASL cannot express this:
+ *     its subjects are bare strings, so a leader passing `signup`/`Shift` for themselves
+ *     would pass identically for anyone (ADR-059 rejected per-instance conditions).
+ *  2. ELIGIBILITY — the shared `signUpMemberForShift` (PLA-979) runs every guard against
+ *     the TARGET: their active status, their arrival/departure window, capacity, and
+ *     duplicates. A leader gets no exemption from any of them.
+ *
+ * The signup is written with `userId` = the member and `signedUpByUserId` = the leader,
+ * so the roster can show who acted.
+ */
+export async function signUpGroupMemberForShiftAction(formData: FormData): Promise<SignUpGroupMemberResult> {
+  const { orgId, profileId } = await requireOrgContext();
+
+  const targetProfileId = requiredField(formData, "target_profile_id");
+  const shiftId = requiredField(formData, "shift_id");
+  if (!targetProfileId) return { success: false, error: "Missing member." };
+  if (!shiftId) return { success: false, error: "Missing shift." };
+
+  try {
+    await assertLeadsGroupContaining(profileId, targetProfileId, orgId);
+  } catch (err) {
+    // Only a ForbiddenError means "not authorized" — see the note in
+    // inviteGroupMemberAction. Anything else is infrastructure and must propagate.
+    if (err instanceof ForbiddenError) {
+      return { success: false, error: "That member isn't in a group you lead." };
+    }
+    throw err;
+  }
+
+  try {
+    await signUpMemberForShift({ orgId, targetProfileId, actorProfileId: profileId, shiftId });
+  } catch (err) {
+    // The eligibility failures are all user-safe and actionable — "this shift is full",
+    // "outside the member's attendance dates". Surface them so the leader can pick a
+    // different shift rather than seeing a generic error.
+    if (err instanceof ConflictError || err instanceof ValidationError || err instanceof ForbiddenError) {
+      return { success: false, error: err.message };
+    }
+    if (err instanceof NotFoundError) return { success: false, error: "That shift isn't available." };
+    logError(err, { action: "signUpGroupMemberForShiftAction", extra: { orgId, targetProfileId, shiftId } });
+    return { success: false, error: "Couldn't sign them up. Try again in a moment." };
+  }
+
+  invalidate.memberGroup();
+  invalidate.memberShifts();
   return { success: true };
 }
