@@ -287,6 +287,78 @@ describe("requirePortalAuth", () => {
     expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
+  it("rejects forwarded headers from an OAuth client with no org claim (PLA-964 middleware bypass)", async () => {
+    // The middleware verifies the JWT and forwards headers, short-circuiting the bearer branch —
+    // so the ADR-058 guard must also run here or a DCR-client token acts as a portal session.
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        "x-playaos-auth-provider": "supabase",
+        "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-client-id": "rogue-dcr-client",
+        // no x-playaos-org-id: an org-less connector token
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+
+    await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+    expect(mockProfilesFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("rejects forwarded headers whose org claim does not match the host org (cross-org replay)", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        "x-playaos-auth-provider": "supabase",
+        "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-client-id": "camp-a-client",
+        "x-playaos-org-id": "org-2",
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+
+    await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+    expect(mockProfilesFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("rejects forwarded headers with a present-but-empty client id (fail closed)", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        "x-playaos-auth-provider": "supabase",
+        "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-client-id": "",
+        "x-playaos-org-id": "org-1",
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+
+    await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+  });
+
+  it("accepts forwarded headers from an OAuth client scoped to this host's org", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        "x-playaos-auth-provider": "supabase",
+        "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-client-id": "camp-client",
+        "x-playaos-org-id": "org-1",
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockProfilesFindFirst.mockResolvedValueOnce({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      supabaseUserId: "00000000-0000-4000-8000-000000000001",
+    });
+
+    const result = await requirePortalAuth();
+
+    expect(result.orgId).toBe("org-1");
+  });
+
   it("rejects incomplete Supabase middleware headers without falling back to another provider", async () => {
     mockHeaders.mockResolvedValue(
       new Headers({

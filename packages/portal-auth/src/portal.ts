@@ -17,6 +17,29 @@ import { withTransientDbRetry } from "./transient-db-retry";
 
 interface SupabaseHeaderContext {
   supabaseUserId: string;
+  /** The token's OAuth `client_id` claim, when it had one (`null` = bare session token). */
+  clientId: string | null;
+  /** The token's org claim, when present (middleware forwards it opportunistically). */
+  claimedOrgId: string | null;
+}
+
+/**
+ * Confused-deputy guard (ADR-058, PLA-964). A token minted for an OAuth *client* (it carries a
+ * `client_id` claim) must be org-scoped to THIS host's org. That rejects org-less clients — a
+ * DCR-registered or `mcp_personal` connector token has no org claims — and cross-org tokens
+ * (camp A's token replayed at camp B's host). A bare session token (no `client_id`, the user's own
+ * login) is unaffected: the org stays host-resolved (PLA-647).
+ *
+ * Fail closed: a present-but-empty `client_id` is a malformed OAuth token, not a session token.
+ *
+ * Shared by BOTH acceptance paths — the middleware-forwarded headers and the raw bearer token —
+ * so they cannot drift. Applying it on only one of them is exactly the hole PLA-964 left open.
+ */
+function assertOAuthClientTokenScopedToOrg(clientId: string | null, claimedOrgId: string | null, orgId: string): void {
+  if (clientId === null) return; // bare session token
+  if (clientId.length === 0 || claimedOrgId === null || claimedOrgId !== orgId) {
+    throw new AuthError("Supabase token is not authorized for this camp");
+  }
 }
 
 /**
@@ -33,6 +56,9 @@ export async function requirePortalAuth() {
 
   const forwardedSupabaseContext = readForwardedSupabaseContext(headersList);
   if (forwardedSupabaseContext) {
+    // The middleware already verified the JWT; re-apply the ADR-058 guard here because this
+    // branch short-circuits before the bearer branch below (PLA-964).
+    assertOAuthClientTokenScopedToOrg(forwardedSupabaseContext.clientId, forwardedSupabaseContext.claimedOrgId, org.id);
     return buildSupabasePortalContext(org, forwardedSupabaseContext);
   }
 
@@ -41,25 +67,22 @@ export async function requirePortalAuth() {
     const supabaseResult = await verifySupabaseJwt(token);
     if (!supabaseResult.ok) throw new AuthError("Invalid Supabase token");
 
-    // Confused-deputy guard (ADR-058): a token minted for an OAuth *client*
-    // (carries a `client_id` claim) must be org-scoped to THIS host's org. This
-    // rejects org-less clients — a DCR-registered or `mcp_personal` connector
-    // token has no org claims — and cross-org tokens (camp A's token replayed
-    // at camp B's host). A bare session token (no `client_id` claim, the user's
-    // own login) is unaffected: the org stays host-resolved (PLA-647).
-    //
-    // Fail closed: a present-but-empty `client_id` is a malformed OAuth token,
-    // not a session token — treat it as an OAuth token that fails the org gate.
     const clientId =
       typeof supabaseResult.claims.client_id === "string" ? supabaseResult.claims.client_id.trim() : null;
+    // Only resolve org claims for OAuth-client tokens — a bare session token carries none and
+    // takes the host-resolved org (PLA-647).
+    let claimedOrgId: string | null = null;
     if (clientId !== null) {
       const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
-      if (clientId.length === 0 || !orgContext.ok || orgContext.context.orgId !== org.id) {
-        throw new AuthError("Supabase token is not authorized for this camp");
-      }
+      claimedOrgId = orgContext.ok ? orgContext.context.orgId : null;
     }
+    assertOAuthClientTokenScopedToOrg(clientId, claimedOrgId, org.id);
 
-    return buildSupabasePortalContext(org, { supabaseUserId: supabaseResult.claims.sub });
+    return buildSupabasePortalContext(org, {
+      supabaseUserId: supabaseResult.claims.sub,
+      clientId,
+      claimedOrgId,
+    });
   }
 
   throw new AuthError();
@@ -74,7 +97,12 @@ function readForwardedSupabaseContext(headersList: Pick<Headers, "get">): Supaba
   const supabaseUserId = headersList.get("x-playaos-supabase-user-id");
   if (!supabaseUserId) throw new AuthError("Invalid Supabase auth context");
 
-  return { supabaseUserId };
+  // `x-playaos-supabase-client-id` is set by the middleware whenever the verified token carried a
+  // `client_id` claim (empty string included, so a malformed OAuth token still fails closed).
+  // Absent header = bare session token.
+  const clientId = headersList.get("x-playaos-supabase-client-id");
+
+  return { supabaseUserId, clientId, claimedOrgId: headersList.get("x-playaos-org-id") };
 }
 
 async function buildSupabasePortalContext(
