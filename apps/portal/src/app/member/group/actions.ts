@@ -1,7 +1,9 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { assertLeadsGroupContaining } from "@playa-os/portal-data/queries/member-groups";
 import {
   LEADER_EDITABLE_CAMP_YEAR_FIELDS,
   LEADER_EDITABLE_PROFILE_FIELDS,
@@ -13,6 +15,7 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
+import { and, eq } from "drizzle-orm";
 
 import { enqueueInviteEmail } from "@/lib/members/invite-email";
 
@@ -66,8 +69,15 @@ export async function addGroupMemberAction(formData: FormData): Promise<AddGroup
 
   if (!result.ok) return { success: false, error: result.error };
 
+  // Inviting is now an explicit choice, not a side effect of creating a profile
+  // (PLA-975). Many group members never log in — a partner, a kid, an RV-mate who
+  // doesn't want an account — but the camp still needs them on the roster for
+  // meals, shelter, vehicle passes and headcounts. Mailing them anyway is noise at
+  // best; the leader is their point of contact.
+  const sendInvite = formData.get("send_invite") === "true" || formData.get("send_invite") === "on";
+
   let invited = false;
-  if (result.value.created) {
+  if (result.value.created && sendInvite) {
     try {
       await enqueueInviteEmail(dbAdmin, {
         orgId,
@@ -84,6 +94,75 @@ export async function addGroupMemberAction(formData: FormData): Promise<AddGroup
 
   invalidate.memberGroup();
   return { success: true, invited };
+}
+
+/**
+ * Send (or re-send) the account invite to a member the leader already added (PLA-975).
+ *
+ * The counterpart to adding without an invite: a member who was only ever a roster
+ * entry can be invited later, when they decide they do want an account.
+ *
+ * Authorization is `assertLeadsGroupContaining`, the same relational gate every other
+ * on-behalf action uses — so a leader can only invite people in the group they lead.
+ * Unlike the add path this is NOT best-effort: the leader explicitly asked to send it,
+ * so a failure must surface rather than silently report success.
+ */
+export async function inviteGroupMemberAction(formData: FormData): Promise<AddGroupMemberResult> {
+  const { orgId, orgSlug, profileId } = await requireOrgContext();
+
+  const targetProfileId = requiredField(formData, "target_profile_id");
+  if (!targetProfileId) return { success: false, error: "Missing member." };
+
+  try {
+    await assertLeadsGroupContaining(profileId, targetProfileId, orgId);
+  } catch {
+    return { success: false, error: "That member isn't in a group you lead." };
+  }
+
+  const target = await dbAdmin.query.profiles.findFirst({
+    columns: {
+      id: true,
+      email: true,
+      name: true,
+      firstName: true,
+      lastName: true,
+      invitedAt: true,
+      supabaseUserId: true,
+    },
+    where: and(eq(profiles.id, targetProfileId), eq(profiles.orgId, orgId)),
+  });
+  if (!target) return { success: false, error: "That member isn't in this camp." };
+  if (!target.email) {
+    return { success: false, error: "Add an email address for this member before inviting them." };
+  }
+  // The roster hides the invite button once someone has claimed an account, but that is
+  // a UI affordance, not a guard — enforce it here too so a crafted request can't mail a
+  // sign-in link to a member who is already set up.
+  if (target.supabaseUserId) {
+    return { success: false, error: "That member already has an account." };
+  }
+
+  try {
+    await enqueueInviteEmail(dbAdmin, {
+      orgId,
+      profileId: target.id,
+      email: target.email,
+      // `""` is not nullish, so `??` would not fall through to the name parts.
+      name: target.name?.trim() || `${target.firstName ?? ""} ${target.lastName ?? ""}`.trim() || null,
+      origin: orgOrigin(orgSlug),
+      // Stamp `invited_at` on the FIRST invite, preserve it on a re-send. This path
+      // serves both: a member added without an invite has no timestamp yet, and the
+      // roster reads that column to show "Invite sent" — hardcoding `false` here
+      // would leave them reading "No account" no matter how often they were invited.
+      updateInvitedAt: target.invitedAt === null,
+    });
+  } catch (err) {
+    logError(err, { action: "inviteGroupMemberAction", extra: { orgId, profileId: target.id } });
+    return { success: false, error: "Couldn't send the invite. Try again in a moment." };
+  }
+
+  invalidate.memberGroup();
+  return { success: true, invited: true };
 }
 
 /**

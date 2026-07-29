@@ -35,7 +35,9 @@ export function AddGroupMemberForm({ action }: AddGroupMemberFormProps) {
       try {
         const result = await action(formData);
         if (result.success) {
-          setNotice(result.invited ? "Member added — invite email sent." : "Member added to your group.");
+          setNotice(
+            result.invited ? "Member added — invite email sent." : "Member added to your group. No invite sent.",
+          );
           form.reset();
           router.refresh();
         } else {
@@ -113,6 +115,23 @@ export function AddGroupMemberForm({ action }: AddGroupMemberFormProps) {
         </label>
         <input id="group-phone" name="phone" type="tel" disabled={isPending} className="input input-bordered w-full" />
       </fieldset>
+
+      <label className="label cursor-pointer justify-start gap-2">
+        <input
+          type="checkbox"
+          name="send_invite"
+          value="true"
+          defaultChecked
+          disabled={isPending}
+          className="checkbox checkbox-sm"
+        />
+        <span className="label-text">
+          Email them an invite to create an account
+          <span className="block text-base-content/60 text-xs">
+            Leave unchecked for someone who won't log in — they stay on the roster and you can invite them later.
+          </span>
+        </span>
+      </label>
 
       <div className="flex justify-end">
         <Button type="submit" variant="primary" loading={isPending} disabled={isPending}>
