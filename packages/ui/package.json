@@ -20,7 +20,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "simple-icons": "^16.27.0"
+    "simple-icons": "^16.27.1"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
