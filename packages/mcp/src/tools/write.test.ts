@@ -6,10 +6,13 @@ const mockSignupForShift = vi.fn();
 const mockGetProfileById = vi.fn();
 const mockGetDuesStatus = vi.fn();
 
+vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
+  signUpMemberForShift: (...args: unknown[]) => mockSignupForShift(...args),
+}));
+
 vi.mock("@playa-os/db", () => ({
   validateApiKey: (raw: string) => mockValidate(raw),
   updateApplicationStatus: (...args: unknown[]) => mockUpdateApplicationStatus(...args),
-  signupForShift: (...args: unknown[]) => mockSignupForShift(...args),
   getProfileById: (...args: unknown[]) => mockGetProfileById(...args),
   getDuesStatus: (...args: unknown[]) => mockGetDuesStatus(...args),
   InvalidApiKeyError: class extends Error {
@@ -135,10 +138,15 @@ describe("registerWriteTools", () => {
       expect(result.isError).toBeUndefined();
       const parsed = JSON.parse(result.content[0]!.text);
       expect(parsed.signup).toEqual({ id: "signup-1" });
+      // Routed through the shared guard (PLA-983): same guard the portal and REST use, so
+      // the MCP surface can no longer book unpublished/past/out-of-window shifts.
       expect(mockSignupForShift).toHaveBeenCalledWith({
         orgId: "org-1",
+        targetProfileId: "00000000-0000-0000-0000-000000000003",
+        // An org API key has no member identity, so there is no actor to attribute this to.
+        // null is honest; a fabricated id would poison signed_up_by_user_id.
+        actorProfileId: null,
         shiftId: "00000000-0000-0000-0000-000000000002",
-        userId: "00000000-0000-0000-0000-000000000003",
         role: "lead",
       });
     });

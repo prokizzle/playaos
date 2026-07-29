@@ -9,7 +9,7 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { getDuesStatus, getProfileById, signupForShift, updateApplicationStatus } from "@playa-os/db";
+import { getDuesStatus, getProfileById, updateApplicationStatus } from "@playa-os/db";
 import { z } from "zod";
 
 import { withScope } from "../auth.js";
@@ -80,10 +80,25 @@ export function registerWriteTools(server: McpServer): void {
     async (input) =>
       safeHandler(async () =>
         withScope("shifts:write", async (ctx) => {
-          const result = await signupForShift({
+          // Routes through the SAME guard as the portal and REST surfaces (PLA-983).
+          // The previous helper enforced only "shift exists" and "not a duplicate", so this
+          // tool could book unpublished shifts, prior-year shifts, inactive members, shifts
+          // that had already started, and dates outside the member's attendance window —
+          // none of which the UI it fronts allows. Its capacity check also counted canceled
+          // and waitlisted rows, reporting "full" while the shift still had room.
+          //
+          // Lazy import for the same reason as camp-write.ts: keeps `@playa-os/portal-data`
+          // off the module-load path (external in the bundle, provided by the host), so the
+          // base server still registers where portal-data is not resolvable.
+          const { signUpMemberForShift } = await import("@playa-os/portal-data/shifts/signup-guards");
+          const result = await signUpMemberForShift({
             orgId: ctx.orgId,
+            targetProfileId: input.memberId,
+            // An org API key has an org and scopes but NO profile, so there is no member
+            // actor to attribute this to. null is the honest value; inventing one would put
+            // a fabricated id in the audit column.
+            actorProfileId: null,
             shiftId: input.shiftId,
-            userId: input.memberId,
             role: input.role,
           });
           return { signup: result };
