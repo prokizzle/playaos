@@ -11,6 +11,7 @@ const {
   mockDeleteFn,
   mockDeleteWhere,
   mockGetActiveYear,
+  mockSignUpMemberForShift,
 } = vi.hoisted(() => ({
   mockProfilesFindFirst: vi.fn(),
   mockCampYearsFindFirst: vi.fn(),
@@ -22,6 +23,7 @@ const {
   mockDeleteFn: vi.fn(),
   mockDeleteWhere: vi.fn().mockResolvedValue([]),
   mockGetActiveYear: vi.fn().mockResolvedValue({ year: 2025, orgId: "org-1", status: "active" }),
+  mockSignUpMemberForShift: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -65,6 +67,10 @@ vi.mock("@playa-os/db/client", () => {
   };
 });
 
+vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
+  signUpMemberForShift: (...args: unknown[]) => mockSignUpMemberForShift(...args),
+}));
+
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args),
 }));
@@ -85,6 +91,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 }));
 
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 
 import { cancelShiftSignup, signUpForShift } from "./actions";
 
@@ -115,170 +122,42 @@ describe("signUpForShift", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setDefaults();
+    mockSignUpMemberForShift.mockResolvedValue(undefined);
   });
 
-  it("signs up an eligible active member for a published shift", async () => {
+  // The guard sequence itself (capacity, eligibility, LA-timezone edges, the
+  // duplicate-after-pre-check race) is tested at its home in
+  // packages/portal-data/src/shifts/signup-guards.test.ts. This action is a thin
+  // adapter, so what matters here is that it delegates with the right identities.
+  it("delegates to the shared guard with the caller as BOTH target and actor", async () => {
     const result = await signUpForShift("shift-1");
 
     expect(result.success).toBe(true);
-    expect(mockExecute).toHaveBeenCalledTimes(1);
-    expect(mockInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({
-        shiftId: "shift-1",
-        userId: "member-1",
-        signedUpByUserId: "member-1",
-        status: "signed_up",
-        orgId: "org-1",
-      }),
-    );
+    expect(mockSignUpMemberForShift).toHaveBeenCalledWith({
+      orgId: "org-1",
+      targetProfileId: "member-1",
+      actorProfileId: "member-1",
+      shiftId: "shift-1",
+    });
     expect(invalidate.memberShifts).toHaveBeenCalled();
   });
 
-  it("rejects a non-active member", async () => {
-    mockProfilesFindFirst.mockResolvedValue({ id: "member-1", status: "invited" });
+  it("surfaces a guard rejection as a failed Result and does not revalidate", async () => {
+    mockSignUpMemberForShift.mockRejectedValue(new ConflictError("This shift is full"));
 
     const result = await signUpForShift("shift-1");
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("active members");
-    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.memberShifts).not.toHaveBeenCalled();
   });
 
-  it("rejects an unpublished shift", async () => {
-    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2025-08-30", maxSlots: 5, isPublished: false });
+  it("never takes the org or the member id from its argument", async () => {
+    // Identity comes from requireOrgContext; the only input is the shift id.
+    await signUpForShift("shift-1");
 
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("rejects a shift outside the caller's org (not found)", async () => {
-    mockShiftFindFirst.mockResolvedValue(undefined);
-
-    const result = await signUpForShift("shift-x");
-
-    expect(result.success).toBe(false);
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("rejects when already signed up", async () => {
-    mockSignupFindFirst.mockResolvedValue({ id: "signup-1" });
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("already signed up");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("returns a conflict when a duplicate appears after the pre-check", async () => {
-    mockSignupFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ id: "signup-1" });
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("already signed up");
-  });
-
-  it("rechecks publication under the shift lock", async () => {
-    mockExecute.mockResolvedValueOnce([
-      { max_slots: 5, is_published: false, shift_date: "2026-08-30", start_time: null, year: 2025 },
-    ]);
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("rechecks the shift date under the lock", async () => {
-    mockExecute.mockResolvedValueOnce([
-      { max_slots: 5, is_published: true, shift_date: "2026-06-30", start_time: null, year: 2025 },
-    ]);
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("already started");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("rechecks attendance dates under the lock", async () => {
-    mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2026-08-01", departureDate: "2026-09-05" });
-    mockExecute.mockResolvedValueOnce([
-      { max_slots: 5, is_published: true, shift_date: "2026-07-31", start_time: null, year: 2025 },
-    ]);
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("attendance dates");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("rejects a shift outside the member's attendance dates", async () => {
-    mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: "2026-09-01", departureDate: "2026-09-05" });
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("attendance dates");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("rejects when the shift is full", async () => {
-    mockSelectWhere.mockResolvedValue([{ cnt: 5 }]);
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("full");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("allows signup when maxSlots is null (unlimited capacity)", async () => {
-    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-08-30", maxSlots: null, isPublished: true });
-    mockExecute.mockResolvedValueOnce([
-      { max_slots: null, is_published: true, shift_date: "2026-08-30", start_time: null, year: 2025 },
-    ]);
-    mockSelectWhere.mockResolvedValue([{ cnt: 100 }]);
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(true);
-    expect(mockInsertValues).toHaveBeenCalled();
-  });
-
-  it("rechecks the shift start time under the lock", async () => {
-    mockExecute.mockResolvedValueOnce([
-      { max_slots: 5, is_published: true, shift_date: "2026-07-01", start_time: "04:00", year: 2025 },
-    ]);
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("already started");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("rejects a shift that has already started", async () => {
-    mockShiftFindFirst.mockResolvedValue({ id: "shift-1", shiftDate: "2026-06-01", maxSlots: 5, isPublished: true });
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("already started");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("rejects when there is no active camp year", async () => {
-    mockGetActiveYear.mockResolvedValue(null);
-
-    const result = await signUpForShift("shift-1");
-
-    expect(result.success).toBe(false);
-    expect(mockInsertValues).not.toHaveBeenCalled();
+    const call = mockSignUpMemberForShift.mock.calls[0][0];
+    expect(call.orgId).toBe("org-1");
+    expect(call.targetProfileId).toBe("member-1");
   });
 });
 
