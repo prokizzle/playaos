@@ -6,9 +6,10 @@ import { getLeadGroup, listGroupMembers } from "@playa-os/portal-data/queries/me
 import { Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 
-import { addGroupMemberAction, updateGroupMemberAction } from "./actions";
+import { addGroupMemberAction, inviteGroupMemberAction, updateGroupMemberAction } from "./actions";
 import { AddGroupMemberForm } from "./add-group-member-form";
 import { EditGroupMemberForm } from "./edit-group-member-form";
+import { InviteGroupMemberButton } from "./invite-group-member-button";
 
 export const dynamic = "force-dynamic";
 
@@ -51,10 +52,14 @@ export default async function MemberGroupPage() {
           firstName: true,
           lastName: true,
           email: true,
-          status: true,
-          // email/status above are DISPLAY-only (roster column + invite-pending state). The
-          // leader-edit boundary is enforced in updateGroupMemberProfile's allowlist, not by this
-          // select — reading a column here never implies it can be written.
+          invitedAt: true,
+          supabaseUserId: true,
+          // The four above are DISPLAY-only — the roster's email column plus the account
+          // state (no account / invite sent / active). `profiles.status` is deliberately
+          // NOT selected: the roster now derives account state from supabaseUserId and
+          // invitedAt, and the membership status comes from the membership row. The
+          // leader-edit boundary is enforced in updateGroupMemberProfile's allowlist, not
+          // by this select — reading a column here never implies it can be written.
           phone: true,
           dietaryRestrictions: true,
           hasEpipen: true,
@@ -66,6 +71,7 @@ export default async function MemberGroupPage() {
       })
     : [];
   const profileById = new Map(memberProfiles.map((p) => [p.id, p]));
+  type MemberProfile = (typeof memberProfiles)[number];
 
   // Year-scoped travel logistics live on member_camp_years, not profiles.
   const activeYear = await getActiveYear(orgId);
@@ -91,14 +97,22 @@ export default async function MemberGroupPage() {
   };
 
   /**
-   * A freshly ingested member's MEMBERSHIP is `active` immediately, but their PROFILE is
-   * `registered` until they claim the account — so membership status alone would show
-   * "Active" for someone who has never signed in. Surface the invite state from the profile.
+   * A freshly ingested member's MEMBERSHIP is `active` immediately, but their PROFILE
+   * says nothing about whether they can actually sign in. Since an invite is now
+   * optional (PLA-975), `registered` covers two very different people: someone who
+   * was emailed and hasn't clicked yet, and someone who will never have an account
+   * at all. Distinguish them from the real signals rather than from profile status:
+   *
+   *   supabaseUserId set  → they have claimed an account
+   *   invitedAt set       → an invite went out, not yet accepted
+   *   neither             → roster-only; nothing was ever sent
    */
-  const rosterStatus = (membershipStatus: string, profileStatus: string | null | undefined): string => {
+  const rosterStatus = (membershipStatus: string, profile: MemberProfile | undefined): string => {
     if (membershipStatus !== "active") return statusLabel(membershipStatus);
-    if (profileStatus === "registered" || profileStatus === "invite_sent") return "Invite pending";
-    return "Active";
+    if (!profile) return "Unknown";
+    if (profile.supabaseUserId) return "Active";
+    if (profile.invitedAt) return "Invite sent";
+    return "No account";
   };
 
   return (
@@ -138,7 +152,21 @@ export default async function MemberGroupPage() {
                       <td className="font-medium">{displayName(m.profileId)}</td>
                       <td className="text-sm">{p?.email ?? "—"}</td>
                       <td className="text-sm">{m.role}</td>
-                      <td className="text-sm">{rosterStatus(m.status, p?.status)}</td>
+                      <td className="text-sm">
+                        <div className="flex flex-col gap-1">
+                          <span>{rosterStatus(m.status, p)}</span>
+                          {/* Only offer an invite to someone who has not claimed an account
+                              yet — re-inviting an active member would just be noise. */}
+                          {p && !p.supabaseUserId && m.status === "active" ? (
+                            <InviteGroupMemberButton
+                              targetProfileId={p.id}
+                              alreadyInvited={Boolean(p.invitedAt)}
+                              canInvite={Boolean(p.email)}
+                              action={inviteGroupMemberAction}
+                            />
+                          ) : null}
+                        </div>
+                      </td>
                       <td>
                         {p && (
                           <details>
