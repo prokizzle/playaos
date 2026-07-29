@@ -5,6 +5,8 @@ const {
   mockAssertLeads,
   mockProfileFindFirst,
   mockAddMemberToGroup,
+  mockSignUpMemberForShift,
+  mockInvalidateShifts,
   mockEnqueueInviteEmail,
   mockInvalidate,
   mockLogError,
@@ -15,6 +17,8 @@ const {
   mockAssertLeads: vi.fn(),
   mockProfileFindFirst: vi.fn(),
   mockAddMemberToGroup: vi.fn(),
+  mockSignUpMemberForShift: vi.fn(),
+  mockInvalidateShifts: vi.fn(),
   mockEnqueueInviteEmail: vi.fn(),
   mockInvalidate: vi.fn(),
   mockLogError: vi.fn(),
@@ -32,11 +36,16 @@ vi.mock("@playa-os/portal-data/queries/member-groups", () => ({
 }));
 
 vi.mock("@playa-os/portal-data/queries/member-groups-ingest", () => ({ addMemberToGroup: mockAddMemberToGroup }));
+vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
+  signUpMemberForShift: (...args: unknown[]) => mockSignUpMemberForShift(...args),
+}));
 vi.mock("@playa-os/portal-infra/cache", () => ({
-  invalidate: { memberGroup: mockInvalidate, memberProfile: mockInvalidateProfile },
+  invalidate: { memberGroup: mockInvalidate, memberProfile: mockInvalidateProfile, memberShifts: mockInvalidateShifts },
 }));
 vi.mock("@playa-os/portal-infra/errors", () => ({
+  ConflictError: class ConflictError extends Error {},
   ForbiddenError: class ForbiddenError extends Error {},
+  NotFoundError: class NotFoundError extends Error {},
   ValidationError: class ValidationError extends Error {},
 }));
 vi.mock("@playa-os/portal-data/queries/member-groups-edit", () => ({
@@ -56,7 +65,12 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mockLogError 
 vi.mock("@playa-os/shared", () => ({ orgOrigin: (slug: string) => `https://${slug}.playaos.app` }));
 vi.mock("@/lib/members/invite-email", () => ({ enqueueInviteEmail: mockEnqueueInviteEmail }));
 
-import { addGroupMemberAction, inviteGroupMemberAction, updateGroupMemberAction } from "./actions";
+import {
+  addGroupMemberAction,
+  inviteGroupMemberAction,
+  signUpGroupMemberForShiftAction,
+  updateGroupMemberAction,
+} from "./actions";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -392,7 +406,8 @@ describe("inviteGroupMemberAction", () => {
   });
 
   it("refuses a target outside the caller's group", async () => {
-    mockAssertLeads.mockRejectedValue(new Error("forbidden"));
+    const { ForbiddenError } = await import("@playa-os/portal-infra/errors");
+    mockAssertLeads.mockRejectedValue(new ForbiddenError("not a leader"));
 
     const result = await inviteGroupMemberAction(form({ target_profile_id: "outsider" }));
 
@@ -417,6 +432,13 @@ describe("inviteGroupMemberAction", () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toMatch(/already has an account/i);
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("does NOT report an infrastructure failure as an authorization failure", async () => {
+    mockAssertLeads.mockRejectedValue(new Error("connection reset"));
+
+    await expect(inviteGroupMemberAction(form({ target_profile_id: "p-1" }))).rejects.toThrow(/connection reset/);
     expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
   });
 
@@ -447,5 +469,89 @@ describe("inviteGroupMemberAction", () => {
 
     expect(result.success).toBe(false);
     expect(mockLogError).toHaveBeenCalled();
+  });
+});
+
+describe("signUpGroupMemberForShiftAction (PLA-972)", () => {
+  beforeEach(() => {
+    mockAssertLeads.mockResolvedValue("g-1");
+    mockSignUpMemberForShift.mockResolvedValue(undefined);
+  });
+
+  it("signs a group member up, recording the LEADER as the actor", async () => {
+    const result = await signUpGroupMemberForShiftAction(form({ target_profile_id: "member-2", shift_id: "shift-1" }));
+
+    expect(result.success).toBe(true);
+    expect(mockSignUpMemberForShift).toHaveBeenCalledWith({
+      orgId: "org-1",
+      targetProfileId: "member-2",
+      actorProfileId: "leader-1",
+      shiftId: "shift-1",
+    });
+    // Both surfaces change: the group roster and the member's own shift list.
+    expect(mockInvalidate).toHaveBeenCalled();
+    expect(mockInvalidateShifts).toHaveBeenCalled();
+  });
+
+  it("runs the leader-relationship gate BEFORE touching the signup guard", async () => {
+    const { ForbiddenError } = await import("@playa-os/portal-infra/errors");
+    mockAssertLeads.mockRejectedValue(new ForbiddenError("not a leader"));
+
+    const result = await signUpGroupMemberForShiftAction(form({ target_profile_id: "outsider", shift_id: "shift-1" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/isn't in a group you lead/);
+    // The write must not be attempted at all for an unauthorized target.
+    expect(mockSignUpMemberForShift).not.toHaveBeenCalled();
+  });
+
+  it("does NOT report an infrastructure failure as an authorization failure", async () => {
+    // A bare catch around the leader gate would turn a database outage into
+    // "that member isn't in a group you lead" — misleading, and it hides the real error.
+    mockAssertLeads.mockRejectedValue(new Error("connection reset"));
+
+    await expect(
+      signUpGroupMemberForShiftAction(form({ target_profile_id: "member-2", shift_id: "shift-1" })),
+    ).rejects.toThrow(/connection reset/);
+    expect(mockSignUpMemberForShift).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a capacity rejection so the leader can pick another shift", async () => {
+    const { ConflictError } = await import("@playa-os/portal-infra/errors");
+    mockSignUpMemberForShift.mockRejectedValue(new ConflictError("This shift is full"));
+
+    const result = await signUpGroupMemberForShiftAction(form({ target_profile_id: "member-2", shift_id: "shift-1" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("This shift is full");
+  });
+
+  it("surfaces an eligibility rejection verbatim", async () => {
+    const { ValidationError } = await import("@playa-os/portal-infra/errors");
+    mockSignUpMemberForShift.mockRejectedValue(
+      new ValidationError("This shift is outside the member's attendance dates"),
+    );
+
+    const result = await signUpGroupMemberForShiftAction(form({ target_profile_id: "member-2", shift_id: "shift-1" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/attendance dates/);
+  });
+
+  it("collapses an unexpected error rather than leaking it", async () => {
+    mockSignUpMemberForShift.mockRejectedValue(new Error("connection reset"));
+
+    const result = await signUpGroupMemberForShiftAction(form({ target_profile_id: "member-2", shift_id: "shift-1" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).not.toMatch(/connection reset/);
+    expect(mockLogError).toHaveBeenCalled();
+  });
+
+  it("rejects a missing shift id without calling the guard", async () => {
+    const result = await signUpGroupMemberForShiftAction(form({ target_profile_id: "member-2" }));
+
+    expect(result.success).toBe(false);
+    expect(mockSignUpMemberForShift).not.toHaveBeenCalled();
   });
 });
