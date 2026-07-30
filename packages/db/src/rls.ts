@@ -14,7 +14,14 @@ const fullSchema = { ...schema, ...relations };
  */
 export type RlsToken = {
   sub: string;
-  org_id: string;
+  /**
+   * Optional because a real browser session token does not carry it. The Supabase
+   * `custom_access_token_hook` only enriches tokens minted for an OAuth/MCP client
+   * (ADR-020/024); a direct session-mode login carries `sub` and nothing tenant-scoped.
+   * Policies keyed on `current_org_id()` therefore match nothing for those sessions —
+   * see {@link buildSessionRlsToken}.
+   */
+  org_id?: string;
   role: string;
 };
 
@@ -40,6 +47,25 @@ export function buildPublicRlsToken(ctx: { supabaseUserId: string }): RlsToken {
   return {
     sub: ctx.supabaseUserId,
     org_id: "",
+    role: "authenticated",
+  };
+}
+
+/**
+ * RLS token matching what a real **browser session** carries: `sub` only.
+ *
+ * `buildRlsToken` always sets `org_id`, and `buildPublicRlsToken` sets it to `""`. Both
+ * therefore describe token shapes that a session-mode login never produces, and a policy
+ * keyed on a claim nobody sends is indistinguishable from a working one when tested with
+ * either. Three deny-all policies shipped that way (PLA-977/978, ADR-061).
+ *
+ * Use this to assert that a policy actually grants what it appears to grant. Because
+ * `org_id` is absent, `current_org_id()` returns NULL and any predicate depending on it
+ * fails closed — which is the point.
+ */
+export function buildSessionRlsToken(ctx: { supabaseUserId: string }): RlsToken {
+  return {
+    sub: ctx.supabaseUserId,
     role: "authenticated",
   };
 }
