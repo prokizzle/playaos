@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { isNotAttending } from "@playa-os/portal-data/contracts/attendance";
 import { validateCustomFieldAnswers } from "@playa-os/portal-data/contracts/custom-fields";
+import { countUnreadNotificationsForNav } from "@playa-os/portal-data/notifications/inbox";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { getLeadGroup } from "@playa-os/portal-data/queries/member-groups";
@@ -71,9 +72,13 @@ export default async function MemberLayout({ children }: { children: React.React
   const featureAccess = await getMemberFeatureAccess(orgId);
   // Leader-only "My group" nav item (PLA-970). Indexed lookup on (profile, org, role, status).
   // True for leaders AND managed members — the group page serves both (PLA-976).
-  const [ledGroup, managedMembership] = await Promise.all([
+  const [ledGroup, managedMembership, unreadNotifications] = await Promise.all([
     getLeadGroup(profileId, orgId),
     getMemberGroupMembership(profileId, orgId),
+    // Nav badge for the notification inbox (PLA-984). Counts rows in notification_log
+    // addressed to this profile that postdate its notifications_last_seen_at high-water mark.
+    // Single query on purpose — this layout renders on every member page.
+    countUnreadNotificationsForNav({ orgId, profileId }),
   ]);
   const inGroup = ledGroup !== null || managedMembership !== null;
   const requestPathname = headerList.get("x-pathname") ?? "";
@@ -262,7 +267,7 @@ export default async function MemberLayout({ children }: { children: React.React
             sidebarLogo={sidebarLogo}
             profileName={profile?.name ?? undefined}
             userMenuSlot={userMenuSlot}
-            nav={<MemberNav access={featureAccess} inGroup={inGroup} />}
+            nav={<MemberNav access={featureAccess} inGroup={inGroup} unreadNotifications={unreadNotifications} />}
             sidebarFooter={
               isAdmin && (
                 <Button asChild variant="outline" className="w-full">

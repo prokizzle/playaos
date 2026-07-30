@@ -30,6 +30,10 @@ vi.mock("@playa-os/portal-data/queries/member-groups", () => ({ getLeadGroup: ()
 vi.mock("@playa-os/portal-data/queries/member-groups-lifecycle", () => ({
   getMemberGroupMembership: () => Promise.resolve(null),
 }));
+// The layout reads the notification unread count for the nav badge (PLA-984).
+vi.mock("@playa-os/portal-data/notifications/inbox", () => ({
+  countUnreadNotificationsForNav: () => Promise.resolve(0),
+}));
 vi.mock("@playa-os/portal-data/settings/member-features", () => ({ isPathAllowed: () => true }));
 vi.mock("@playa-os/portal-data/settings/member-features-store", () => ({
   getMemberFeatureAccess: mockGetFeatureAccess,
