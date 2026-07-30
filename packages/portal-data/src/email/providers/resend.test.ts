@@ -69,14 +69,15 @@ describe("ResendProvider", () => {
       replyTo: "reply@camp.com",
     });
 
-    expect(mockResendSend).toHaveBeenCalledWith(
-      expect.objectContaining({
-        reply_to: "reply@camp.com",
-      }),
-    );
+    // `replyTo`, NOT `reply_to`. The resend v6 SDK declares `replyTo` and builds the wire
+    // payload itself (`reply_to: payload.replyTo`); an unknown `reply_to` key is dropped, so
+    // asserting it here is what let a never-set Reply-To header ship green.
+    const sent = mockResendSend.mock.calls[mockResendSend.mock.calls.length - 1][0];
+    expect(sent.replyTo).toBe("reply@camp.com");
+    expect(sent).not.toHaveProperty("reply_to");
   });
 
-  it("does not include reply_to when replyTo is undefined", async () => {
+  it("omits the reply-to key entirely when replyTo is undefined", async () => {
     mockResendSend.mockResolvedValue({ data: { id: "resend-3" }, error: null });
 
     const provider = new ResendProvider("re_test_key");
@@ -88,6 +89,7 @@ describe("ResendProvider", () => {
     });
 
     const lastCall = mockResendSend.mock.calls[mockResendSend.mock.calls.length - 1][0];
+    expect(lastCall).not.toHaveProperty("replyTo");
     expect(lastCall).not.toHaveProperty("reply_to");
   });
 
@@ -194,14 +196,12 @@ describe("ResendProvider", () => {
         replyTo: "reply@camp.com",
       });
 
-      expect(mockResendSend).toHaveBeenCalledWith(
-        expect.objectContaining({
-          reply_to: "reply@camp.com",
-        }),
-      );
+      const sent = mockResendSend.mock.calls[mockResendSend.mock.calls.length - 1][0];
+      expect(sent.replyTo).toBe("reply@camp.com");
+      expect(sent).not.toHaveProperty("reply_to");
     });
 
-    it("does not include reply_to on template send when replyTo is undefined", async () => {
+    it("omits the reply-to key on template send when replyTo is undefined", async () => {
       mockResendSend.mockResolvedValue({ data: { id: "tmpl-4" }, error: null });
 
       const provider = new ResendProvider("re_test_key");
@@ -213,6 +213,7 @@ describe("ResendProvider", () => {
       });
 
       const lastCall = mockResendSend.mock.calls[mockResendSend.mock.calls.length - 1][0];
+      expect(lastCall).not.toHaveProperty("replyTo");
       expect(lastCall).not.toHaveProperty("reply_to");
     });
 
