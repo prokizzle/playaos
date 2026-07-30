@@ -159,6 +159,43 @@ const REALTIME_TABLES: RealtimeTable[] = [
   },
 ];
 
+/**
+ * Child tables to clear for a given org, in FK order.
+ *
+ * These org_id FKs are NOT ON DELETE CASCADE, so deleting an org first raises 23503.
+ * Used by BOTH the seed and the teardown: a run that dies before teardown leaves its orgs behind
+ * (they are recovered by stable slug on the next run), and without a purge on the way in, their
+ * child rows would accumulate indefinitely across failed runs.
+ */
+const ORG_CHILD_TABLES = [
+  "application_audit_logs",
+  "interview_bookings",
+  "notification_log",
+  "checkin_log",
+  "dues_payments",
+  "shift_signups",
+  "interviewers",
+  "booking_links",
+  "applications",
+  "payments",
+  "shifts",
+  "shift_types",
+  "profiles",
+] as const;
+
+async function purgeOrgData(orgIds: string[]): Promise<void> {
+  if (orgIds.length === 0) return;
+  for (const table of ORG_CHILD_TABLES) {
+    // `IN ${orgIds}` is correct: drizzle expands an interpolated array into a parenthesized
+    // parameter list, NOT a single array bind. Rendered via PgDialect it is
+    //   DELETE FROM "profiles" WHERE org_id IN ($1, $2)
+    // and it executes for a single-element array too. Two review bots have read this as invalid
+    // SQL, so the note stays. `inArray()` would be the idiomatic alternative but needs a column
+    // object, and the table here is dynamic (sql.identifier), so there is none to pass.
+    await dbAdmin.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE org_id IN ${orgIds}`);
+  }
+}
+
 describe.skipIf(!rlsUrl)("RLS — realtime tables under a bare browser session (integration)", () => {
   const rlsClient = createRlsClient(rlsUrl ?? "");
 
@@ -244,6 +281,13 @@ describe.skipIf(!rlsUrl)("RLS — realtime tables under a bare browser session (
     orgAId = await seedOrg(`rls-realtime-a-${SUFFIX}`, "RLS Realtime — Org A (PLA-982)");
     orgBId = await seedOrg(`rls-realtime-b-${SUFFIX}`, "RLS Realtime — Org B (PLA-982)");
 
+    // Clear anything a previous run left behind before seeding. The org slugs are stable, so a
+    // run that died before teardown hands its orgs to this one; its child rows would otherwise
+    // pile up run after run. Note the seed does NOT collide — every profile and supabase user id
+    // is a fresh randomUUID, verified by running twice with teardown disabled (33/33 both times).
+    // This is about hygiene, not about avoiding a constraint violation.
+    await purgeOrgData([orgAId, orgBId]);
+
     for (const u of [adminUser, memberUser, otherOrgUser]) await seedAuthUser(u);
 
     await seedProfile({ orgId: orgAId, supabaseUserId: adminUser, role: "admin" });
@@ -261,26 +305,7 @@ describe.skipIf(!rlsUrl)("RLS — realtime tables under a bare browser session (
   }, 60_000);
 
   afterAll(async () => {
-    // These org_id FKs are NOT ON DELETE CASCADE, so deleting the orgs first raises 23503.
-    // Delete leaf rows, then their parents, then the orgs and the auth users.
-    const byOrg = [
-      "application_audit_logs",
-      "interview_bookings",
-      "notification_log",
-      "checkin_log",
-      "dues_payments",
-      "shift_signups",
-      "interviewers",
-      "booking_links",
-      "applications",
-      "payments",
-      "shifts",
-      "shift_types",
-      "profiles",
-    ];
-    for (const table of byOrg) {
-      await dbAdmin.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE org_id IN (${orgAId}, ${orgBId})`);
-    }
+    await purgeOrgData([orgAId, orgBId]);
     await dbAdmin.execute(sql`DELETE FROM organizations WHERE id IN (${orgAId}, ${orgBId})`);
     await dbAdmin.execute(sql`DELETE FROM auth.users WHERE id IN (${adminUser}, ${memberUser}, ${otherOrgUser})`);
   }, 60_000);
