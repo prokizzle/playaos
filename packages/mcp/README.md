@@ -94,6 +94,26 @@ Resources are read-only contextual snapshots AI clients can fetch without a tool
 | `playaos://applications` | `applications:read` | Application counts by status and year |
 | `playaos://dues` | `dues:read` | Payment status counts and total balances |
 
+## MCP Registry
+
+Published to the [official MCP registry](https://registry.modelcontextprotocol.io) as
+`io.github.feeling-mindful/playaos-mcp`.
+
+`server.json` in this directory is the registry manifest. Two invariants the registry enforces,
+both checked in `src/server-json.test.ts`:
+
+- `mcpName` in `package.json` must equal `name` in `server.json` — that pairing is how the
+  registry proves this npm package belongs to this server entry.
+- `version` must match across `package.json`, `server.json`, and `server.json`'s package entry.
+
+Publishing a new version to the registry (requires GitHub auth for the `io.github.feeling-mindful`
+namespace):
+
+```bash
+mcp-publisher login github
+mcp-publisher publish   # run from packages/mcp
+```
+
 ## Local development
 
 ```bash

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.feeling-mindful/playaos-mcp",
+  "title": "PlayaOS",
+  "description": "Manage a Burning Man theme camp by chat: roster, dues, applications, shifts.",
+  "version": "0.2.0",
+  "websiteUrl": "https://playaos.app",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@playaos/mcp",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "PLAYAOS_API_KEY",
+          "description": "API key from Admin → Settings → Developer (super admins only). Scoped per key.",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "PLAYAOS_API_URL",
+          "description": "Your camp's PlayaOS URL, e.g. https://wafflecamp.playaos.app",
+          "isRequired": true,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}
