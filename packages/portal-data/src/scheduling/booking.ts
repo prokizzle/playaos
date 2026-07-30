@@ -240,6 +240,7 @@ export async function createInterviewBooking(
 
   sendPush({
     userIds: [application.userId],
+    orgId,
     title: "Vibe Check Confirmed",
     body: `Your ${getCampBranding().name} vibe check has been scheduled`,
     category: "interview_confirmation",
@@ -285,6 +286,7 @@ export async function createInterviewBooking(
   // email being resolvable.
   sendPush({
     userIds: [interviewer.userId],
+    orgId,
     title: "New Vibe Check Scheduled",
     body: `Vibe check with ${candidateName} has been booked`,
     category: "interview_notification",
