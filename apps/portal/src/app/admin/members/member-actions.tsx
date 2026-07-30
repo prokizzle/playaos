@@ -54,6 +54,9 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
   function openEditModal() {
     setEditName(member.name ?? "");
     setEditPhone(member.phone ?? "");
+    // Clear a failure from a previous attempt. Without this, a save that errored leaves its
+    // message rendered above the actions menu and it reappears the next time this is opened.
+    setActionError(null);
     editModalRef.current?.showModal();
   }
 
@@ -101,6 +104,9 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
 
   async function handleSaveProfile() {
     setLoading(true);
+    // Matches handleRoleChange / handleAdminRoleToggle / handleDelete, which all reset this
+    // first. Omitting it here meant a retry rendered the previous failure until it was replaced.
+    setActionError(null);
     const trimmedName = editName.trim() || member.name || "";
     const spaceIndex = trimmedName.indexOf(" ");
     const firstName = spaceIndex > 0 ? trimmedName.slice(0, spaceIndex) : trimmedName;
@@ -112,6 +118,10 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
     });
     setLoading(false);
     if (result.success) {
+      // Close on success, the way handleDelete already does. Leaving it open gave the admin no
+      // signal that the save landed, over data that was refreshing underneath them — and a
+      // second click fired a duplicate mutation.
+      editModalRef.current?.close();
       queryClient.invalidateQueries({ queryKey: ["admin", "members"] });
       router.refresh();
     } else {
