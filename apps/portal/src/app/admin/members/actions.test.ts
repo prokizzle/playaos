@@ -801,8 +801,29 @@ describe("updateProfileFull", () => {
 
     await updateProfileFull("profile-1", { first_name: "New", last_name: "Name" } as never);
 
-    // upsertCampYear(profileId, year, orgId, fields) — year must come from the active camp year
-    expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2025, expect.any(String), expect.any(Object));
+    // upsertCampYear(profileId, year, orgId, fields, tx) — year must come from the active camp
+    // year, and the 5th argument must be the transaction client (see the atomicity test below).
+    expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2025, expect.any(String), expect.any(Object), mockTx);
+  });
+
+  it("writes the profile row and the camp-year row in one transaction", async () => {
+    // These are one logical edit split across `profiles` and `member_camp_years`. Before this,
+    // they were two bare dbAdmin writes: a failure after the first left half the admin's edit
+    // persisted while the action reported an error. Same defect the leader path had (#1597).
+    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2025);
+    mockFindFirst.mockResolvedValue({ firstName: "Old", lastName: "Name" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    });
+    mockInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
+
+    await updateProfileFull("profile-1", { first_name: "New", last_name: "Name" } as never);
+
+    const { dbAdmin } = await import("@playa-os/db/client");
+    expect(vi.mocked(dbAdmin.transaction)).toHaveBeenCalledOnce();
+    // mockTx is deliberately distinct from the global client, so passing anything else here
+    // means the write escaped the transaction.
+    expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2025, expect.any(String), expect.any(Object), mockTx);
   });
 
   it("returns error when update fails", async () => {

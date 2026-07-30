@@ -453,13 +453,20 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
         cookOrCleanPreference: data.cook_or_clean_preference || null,
       };
 
-      await dbAdmin
-        .update(profiles)
-        .set(updates)
-        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      // Atomic across both tables. These are one logical edit split over `profiles` and
+      // `member_camp_years`; without the transaction a failure after the first write leaves half
+      // the admin's edit persisted while the action reports an error. Same fix as the leader
+      // path in updateGroupMemberProfile (PR #1597) — this path has the identical shape and was
+      // what that one was modelled on.
+      await dbAdmin.transaction(async (tx) => {
+        await tx
+          .update(profiles)
+          .set(updates)
+          .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
 
-      // Upsert year-scoped fields to member_camp_years
-      await upsertCampYear(profileId, currentYear, orgId, campYearFields);
+        // Upsert year-scoped fields to member_camp_years
+        await upsertCampYear(profileId, currentYear, orgId, campYearFields, tx);
+      });
 
       // Compute diff and insert audit log. Each descriptor pairs the audit-log
       // (snake_case) key with the drizzle (camelCase) field it reads from on both

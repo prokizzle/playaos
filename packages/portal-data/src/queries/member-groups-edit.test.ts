@@ -1,15 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockAssertLeads, mockGetActiveYear, mockUpdate, mockProfileSet, mockUpsertCampYear } = vi.hoisted(() => ({
-  mockAssertLeads: vi.fn(),
-  mockGetActiveYear: vi.fn(),
-  mockUpdate: vi.fn(),
-  mockProfileSet: vi.fn(),
-  mockUpsertCampYear: vi.fn(),
-}));
+const { mockAssertLeads, mockGetActiveYear, mockUpdate, mockProfileSet, mockUpsertCampYear, mockTransaction, mockTx } =
+  vi.hoisted(() => {
+    const mockUpdate = vi.fn();
+    const mockProfileSet = vi.fn();
+    const mockTx = {
+      update: (table: { __table?: string }) => {
+        mockUpdate(table.__table);
+        return {
+          set: (values: unknown) => {
+            mockProfileSet(values);
+            return { where: () => Promise.resolve(undefined) };
+          },
+        };
+      },
+    };
+
+    return {
+      mockAssertLeads: vi.fn(),
+      mockGetActiveYear: vi.fn(),
+      mockUpdate,
+      mockProfileSet,
+      mockUpsertCampYear: vi.fn(),
+      mockTransaction: vi.fn(),
+      mockTx,
+    };
+  });
 
 vi.mock("@playa-os/db/schema", () => ({
   profiles: { __table: "profiles", id: "profiles.id", orgId: "profiles.org_id" },
+  profileEditLogs: { __table: "profile_edit_logs" },
   memberCampYears: {
     __table: "member_camp_years",
     userId: "mcy.user_id",
@@ -19,15 +39,9 @@ vi.mock("@playa-os/db/schema", () => ({
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
-    update: (table: { __table?: string }) => {
-      mockUpdate(table.__table);
-      return {
-        set: (values: unknown) => {
-          mockProfileSet(values);
-          return { where: () => Promise.resolve(undefined) };
-        },
-      };
-    },
+    update: mockTx.update,
+    transaction: (callback: (tx: typeof mockTx) => Promise<unknown>) => mockTransaction(callback),
+    insert: () => ({ values: () => Promise.resolve(undefined) }),
   },
 }));
 vi.mock("@playa-os/portal-infra/errors", () => ({
@@ -51,6 +65,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockAssertLeads.mockResolvedValue("group-1");
   mockGetActiveYear.mockResolvedValue({ year: 2026 });
+  mockTransaction.mockImplementation((callback: (tx: typeof mockTx) => Promise<unknown>) => callback(mockTx));
 });
 
 describe("updateGroupMemberProfile — authorization", () => {
@@ -104,10 +119,16 @@ describe("updateGroupMemberProfile — field allowlist", () => {
       fields: { arrivalDate: "2026-08-25", departureDate: "2026-09-02" },
     });
 
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("member-1", 2026, "org-1", {
-      arrivalDate: "2026-08-25",
-      departureDate: "2026-09-02",
-    });
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(
+      "member-1",
+      2026,
+      "org-1",
+      {
+        arrivalDate: "2026-08-25",
+        departureDate: "2026-09-02",
+      },
+      mockTx,
+    );
     expect(mockGetActiveYear).toHaveBeenCalledWith("org-1");
     expect(result.updatedCampYearFields).toEqual(["arrivalDate", "departureDate"]);
     // profile row untouched when only camp-year fields change
@@ -164,7 +185,7 @@ describe("updateGroupMemberProfile — field allowlist", () => {
     // match zero rows and discard the edit while still reporting success.
     const result = await updateGroupMemberProfile({ ...BASE, fields: { arrivalDate: "2026-08-25" } });
 
-    expect(mockUpsertCampYear).toHaveBeenCalledWith("member-1", 2026, "org-1", { arrivalDate: "2026-08-25" });
+    expect(mockUpsertCampYear).toHaveBeenCalledWith("member-1", 2026, "org-1", { arrivalDate: "2026-08-25" }, mockTx);
     // never a bare UPDATE against member_camp_years
     expect(mockUpdate).not.toHaveBeenCalledWith("member_camp_years");
     expect(result.updatedCampYearFields).toEqual(["arrivalDate"]);
@@ -182,6 +203,17 @@ describe("updateGroupMemberProfile — field allowlist", () => {
 
     expect(mockProfileSet).not.toHaveBeenCalled();
     expect(mockUpsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("writes profile and camp-year fields through the same transaction", async () => {
+    await updateGroupMemberProfile({
+      ...BASE,
+      fields: { phone: "5551234567", arrivalDate: "2026-08-25" },
+    });
+
+    expect(mockTransaction).toHaveBeenCalledOnce();
+    expect(mockProfileSet).toHaveBeenCalledWith(expect.objectContaining({ phone: "5551234567" }));
+    expect(mockUpsertCampYear).toHaveBeenCalledWith("member-1", 2026, "org-1", { arrivalDate: "2026-08-25" }, mockTx);
   });
 
   it("keeps the allowlists disjoint and free of any forbidden field", () => {

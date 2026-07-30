@@ -134,20 +134,25 @@ export async function updateGroupMemberProfile(
   }
 
   // 4. Writes are org-scoped in the WHERE, so a target id from another org can't be reached even
-  // if the relationship gate were ever loosened.
-  if (updatedProfileFields.length > 0) {
-    await dbAdmin
-      .update(profiles)
-      .set({ ...profileUpdate, updatedAt: new Date().toISOString() })
-      .where(and(eq(profiles.id, targetProfileId), eq(profiles.orgId, orgId)));
-  }
+  // if the relationship gate were ever loosened. Keep the profile row and camp-year row atomic:
+  // callers should never see "save failed" after only half of the cross-table edit committed.
+  if (updatedProfileFields.length > 0 || campYear !== undefined) {
+    await dbAdmin.transaction(async (tx) => {
+      if (updatedProfileFields.length > 0) {
+        await tx
+          .update(profiles)
+          .set({ ...profileUpdate, updatedAt: new Date().toISOString() })
+          .where(and(eq(profiles.id, targetProfileId), eq(profiles.orgId, orgId)));
+      }
 
-  if (campYear !== undefined) {
-    // UPSERT, not UPDATE: a member ingested in Slice 2 has a profile + membership but NO
-    // camp-year row yet, so a bare UPDATE matches zero rows and silently discards the leader's
-    // edit while the UI reports success. upsertCampYear owns the (user_id, year, org_id) conflict
-    // target, so the row is created on first edit and merged thereafter.
-    await upsertCampYear(targetProfileId, campYear, orgId, campYearUpdate);
+      if (campYear !== undefined) {
+        // UPSERT, not UPDATE: a member ingested in Slice 2 has a profile + membership but NO
+        // camp-year row yet, so a bare UPDATE matches zero rows and silently discards the leader's
+        // edit while the UI reports success. upsertCampYear owns the (user_id, year, org_id)
+        // conflict target, so the row is created on first edit and merged thereafter.
+        await upsertCampYear(targetProfileId, campYear, orgId, campYearUpdate, tx);
+      }
+    });
   }
 
   // Audit trail (PLA-973). The ADMIN edit path has always logged to profile_edit_logs;
