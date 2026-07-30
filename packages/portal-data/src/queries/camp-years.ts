@@ -1,3 +1,4 @@
+import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -55,7 +56,9 @@ export async function upsertCampYear(
   year: number,
   orgId: string,
   fields: Record<string, unknown> = {},
+  tx?: Tx,
 ) {
+  const client = tx ?? dbAdmin;
   const values = {
     userId,
     year,
@@ -64,7 +67,7 @@ export async function upsertCampYear(
     updatedAt: new Date().toISOString(),
   };
 
-  return dbAdmin
+  return client
     .insert(memberCampYears)
     .values(values as typeof memberCampYears.$inferInsert)
     .onConflictDoUpdate({
