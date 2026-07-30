@@ -89,6 +89,7 @@ Workspace packages must be built before consumer typechecks resolve their types 
 | Lint | `npx biome check` (not `pnpm lint`); `npx biome check --write` to fix |
 | Unit tests | `pnpm test`, `pnpm test -- <pattern>`, `pnpm test:watch` |
 | E2E | `pnpm test:e2e`; `workers: 1` for auth flows |
+| Runtime RLS | `pnpm test:rls` — starts local Supabase, applies migrations, evaluates real policies. Needs Docker; **not in CI** (self-hosted runners have no Docker daemon). `--keep` leaves the stack up for faster reruns. |
 | DB schema | `pnpm db:pull` after migrations; apply post-pull fixes (see below) |
 | UI kit dist | `pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build` after editing kit source so tsc sees new types |
 | Workspace deps | After adding `@playaos/*` to root `package.json`: `pnpm install` + add to `transpilePackages` in `next.config.mjs` |
@@ -123,6 +124,9 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 
 - **No Co-Authored-By lines** in commit messages. Do not add Claude attribution to commits.
 - **Before pushing**, use `sequential-thinking` MCP to verify ALL of these pass: `npx biome check src/` (0 errors), `pnpm run build` (TypeScript + Next.js), `pnpm test -- --run --pool=forks` (all tests). Fix any failures before pushing. No whack-a-mole — fix all issues across the entire codebase at once, not one file at a time.
+- **Runtime RLS tests are enforced by a pre-push hook, not CI.** `.husky/pre-push` runs `pnpm test:rls` when the commits being pushed touch `supabase/migrations/`, `packages/db/`, or `supabase/config.toml`. They are the only tests that *evaluate* an RLS policy rather than reading its SQL — the static audit cannot distinguish a working policy from one keyed on a JWT claim browser sessions never send, which is how three deny-all policies shipped (PLA-977/978, ADR-061). They are absent from CI because they need a Docker daemon the self-hosted runners lack, and the GitHub-hosted alternative measured ~4,810 Actions minutes/month against a 3,000-minute allowance.
+  - Escape hatch when Docker is down or you're pushing a WIP branch: `SKIP_RLS_TESTS=1 git push`. Use it knowingly — nothing downstream re-checks these.
+  - The hook fails loudly rather than skipping when Docker is unavailable. A guard that quietly no-ops reads as coverage and is worse than none.
 
 ## Pull Requests
 

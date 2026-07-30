@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+#
+# Run the runtime RLS suites against a real local Postgres (PLA-982).
+#
+# These are the only tests that EVALUATE RLS policies rather than reading their SQL. The static
+# audit (packages/db/src/__tests__/rls-policy-audit.test.ts) runs in the normal unit-test job and
+# can verify a policy *mentions* an org/user guard, but it cannot tell a working policy from one
+# keyed on a JWT claim that browser sessions never send. Three such deny-all policies shipped
+# (PLA-977/978, ADR-061), which is why these exist.
+#
+# They are NOT in CI: they need a Docker daemon, the self-hosted runner fleet has none, and the
+# GitHub-hosted alternative measured ~4,810 Actions minutes/month against a 3,000-minute
+# allowance. The .husky/pre-push hook runs this automatically when a push touches
+# supabase/migrations/ or packages/db/.
+#
+# Usage:
+#   pnpm test:rls              # start/reset the stack, run both suites
+#   pnpm test:rls --keep       # leave the stack running afterwards (faster reruns)
+#   pnpm test:rls --no-reset   # skip `db reset` (stack already has current migrations)
+#
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+KEEP=0
+RESET=1
+for arg in "$@"; do
+  case "$arg" in
+    --keep) KEEP=1 ;;
+    --no-reset) RESET=0 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+red()  { printf '\033[31m%s\033[0m\n' "$1"; }
+green(){ printf '\033[32m%s\033[0m\n' "$1"; }
+info() { printf '\033[36m%s\033[0m\n' "$1"; }
+
+# The db port is project-specific (supabase/config.toml [db] port), NOT the CLI default 54322.
+# Read it rather than hardcoding, so changing config.toml cannot silently point these tests at
+# the wrong database — or at a real one.
+DB_PORT="$(awk '/^\[db\]/{f=1;next} /^\[/{f=0} f && /^port[[:space:]]*=/{gsub(/[^0-9]/,"",$0); print; exit}' supabase/config.toml)"
+if [ -z "${DB_PORT:-}" ]; then
+  red "Could not read [db] port from supabase/config.toml"
+  exit 1
+fi
+
+# rls_client's password is the local-dev literal created by
+# supabase/migrations/20260513220700_create_rls_client_role.sql. It exists only in the local
+# container and is not a secret.
+export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:${DB_PORT}/postgres"
+export DATABASE_URL_RLS="postgresql://rls_client:CHANGE_ME_LOCAL_DEV@127.0.0.1:${DB_PORT}/postgres"
+# Turns a missing database into a hard error inside the suites instead of a green skip. Without
+# it, `describe.skipIf` would report success having run nothing — the failure mode that let the
+# predecessor of these tests never run at all.
+export REQUIRE_RLS_TESTS=1
+
+if ! docker info >/dev/null 2>&1; then
+  red "Docker is not running — the local Supabase stack needs it."
+  echo "Start Docker, then re-run. To push without this check: SKIP_RLS_TESTS=1 git push"
+  exit 1
+fi
+
+STARTED_STACK=0
+if supabase status >/dev/null 2>&1; then
+  info "Supabase stack already running on port ${DB_PORT}."
+else
+  info "Starting Supabase (first run pulls images and can take a few minutes)…"
+  # Stale .branches makes `start` fail with "project ref not found".
+  rm -rf supabase/.branches
+  supabase start >/dev/null
+  STARTED_STACK=1
+fi
+
+if [ "$RESET" -eq 1 ]; then
+  info "Applying migrations (supabase db reset --local)…"
+  # WARNING: this DESTROYS local database contents. It is the documented way to get the real
+  # policies applied, and a local Supabase database is reproducible from migrations by design.
+  supabase db reset --local >/dev/null
+fi
+
+cleanup() {
+  status=$?
+  if [ "$KEEP" -eq 0 ] && [ "$STARTED_STACK" -eq 1 ]; then
+    info "Stopping Supabase (pass --keep to leave it up)…"
+    supabase stop --no-backup >/dev/null 2>&1 || true
+  fi
+  exit $status
+}
+trap cleanup EXIT
+
+info "Running runtime RLS suites…"
+pnpm --filter @playa-os/db exec vitest run \
+  src/__tests__/rls.integration.test.ts \
+  src/__tests__/rls-realtime-session.integration.test.ts \
+  --pool=forks
+
+green "Runtime RLS suites passed."

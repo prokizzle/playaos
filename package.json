@@ -27,6 +27,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:rls": "bash scripts/test-rls.sh",
     "test:e2e:seed": "tsx e2e/scripts/seed-supabase-users.ts",
     "test:e2e:login": "playwright test e2e/login.public.spec.ts e2e/login.owner.spec.ts e2e/login.admin.spec.ts e2e/login.member.spec.ts",
     "test:e2e:public": "playwright test --grep @public",

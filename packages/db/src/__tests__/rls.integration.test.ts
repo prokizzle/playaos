@@ -12,6 +12,20 @@
  *   - DATABASE_URL → privileged role (for seeding + teardown)
  *   - DATABASE_URL_RLS → restricted `rls_client` role (the SUT)
  *
+ * `pnpm test:rls` provisions both against a local Supabase stack, and the .husky/pre-push hook
+ * runs it when a push touches supabase/migrations/ or packages/db/ (PLA-982). These are
+ * deliberately NOT in CI — the runtime suites need Docker, which the self-hosted runners lack.
+ * This previously never ran anywhere, and had
+ * rotted: the ON CONFLICT below could not infer a partial index, `auth.users` rows were
+ * never seeded for the FK, and the profiles were left at the default 'applicant'/'registered'
+ * which `applications_select_admin` (PLA-977b) correctly denies.
+ *
+ * NOTE ON COVERAGE: every assertion here authenticates via `buildRlsToken`, which always
+ * sets `org_id`. That is the token shape a server-side request has — not what a browser
+ * session carries. Policies keyed on `current_org_id()` therefore look healthy here even
+ * when they are deny-all in production. `rls-realtime-session.integration.test.ts` covers
+ * that gap with `buildSessionRlsToken`; keep new bare-session cases there.
+ *
  * Run locally with `supabase start && supabase db reset --local`, then
  * `pnpm --filter @playa-os/db exec vitest run src/__tests__/rls.integration.test.ts`.
  */
@@ -77,8 +91,21 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     const requestedProfileAId = randomUUID();
     const requestedProfileBId = randomUUID();
 
+    // profiles.supabase_user_id is FK-constrained to auth.users.id, so the auth rows must
+    // exist first. Only `id` is required on auth.users.
+    for (const [userId, label] of [
+      [supabaseUserA, "a"],
+      [supabaseUserB, "b"],
+    ] as const) {
+      await dbAdmin.execute(sql`
+        INSERT INTO auth.users (id, email)
+        VALUES (${userId}, ${`${label}+auth+${SUFFIX}@example.com`})
+        ON CONFLICT (id) DO NOTHING
+      `);
+    }
+
     const profileARows = await dbAdmin.execute<{ id: string }>(sql`
-      INSERT INTO profiles (id, email, referral_code, org_id, supabase_user_id, first_name, last_name)
+      INSERT INTO profiles (id, email, referral_code, org_id, supabase_user_id, first_name, last_name, role, status)
       VALUES (
         ${requestedProfileAId},
         ${`a+${SUFFIX}@example.com`},
@@ -86,15 +113,33 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
         ${orgAId},
         ${supabaseUserA},
         'Alice',
-        'A'
+        'A',
+        -- applications_select_admin (PLA-977b) requires current_is_org_admin, which
+        -- checks role AND status IN ('active','approved'). The column defaults are
+        -- 'applicant'/'registered', so without these the admin-facing queries under
+        -- test are correctly denied and the same-org assertions fail.
+        'admin',
+        'active'
       )
-      ON CONFLICT (supabase_user_id, org_id) DO UPDATE SET first_name = EXCLUDED.first_name
+      -- profiles_supabase_user_id_org_id_key is a PARTIAL unique index
+      -- (WHERE supabase_user_id IS NOT NULL). Postgres cannot infer a partial index for
+      -- ON CONFLICT unless the statement repeats its predicate, so omitting this raises
+      -- 42P10 "no unique or exclusion constraint matching the ON CONFLICT specification".
+      -- role/status are in the update list, not just first_name: a profile left behind by a
+      -- run whose teardown was skipped would otherwise be recovered with its old values, and
+      -- a stale 'applicant'/'registered' pair is denied by the admin-only policies — exactly
+      -- the failure the explicit role/status above exists to prevent.
+      ON CONFLICT (supabase_user_id, org_id) WHERE supabase_user_id IS NOT NULL
+        DO UPDATE SET
+          first_name = EXCLUDED.first_name,
+          role = EXCLUDED.role,
+          status = EXCLUDED.status
       RETURNING id
     `);
     profileAId = profileARows[0].id;
 
     const profileBRows = await dbAdmin.execute<{ id: string }>(sql`
-      INSERT INTO profiles (id, email, referral_code, org_id, supabase_user_id, first_name, last_name)
+      INSERT INTO profiles (id, email, referral_code, org_id, supabase_user_id, first_name, last_name, role, status)
       VALUES (
         ${requestedProfileBId},
         ${`b+${SUFFIX}@example.com`},
@@ -102,9 +147,27 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
         ${orgBId},
         ${supabaseUserB},
         'Bob',
-        'B'
+        'B',
+        -- applications_select_admin (PLA-977b) requires current_is_org_admin, which
+        -- checks role AND status IN ('active','approved'). The column defaults are
+        -- 'applicant'/'registered', so without these the admin-facing queries under
+        -- test are correctly denied and the same-org assertions fail.
+        'admin',
+        'active'
       )
-      ON CONFLICT (supabase_user_id, org_id) DO UPDATE SET first_name = EXCLUDED.first_name
+      -- profiles_supabase_user_id_org_id_key is a PARTIAL unique index
+      -- (WHERE supabase_user_id IS NOT NULL). Postgres cannot infer a partial index for
+      -- ON CONFLICT unless the statement repeats its predicate, so omitting this raises
+      -- 42P10 "no unique or exclusion constraint matching the ON CONFLICT specification".
+      -- role/status are in the update list, not just first_name: a profile left behind by a
+      -- run whose teardown was skipped would otherwise be recovered with its old values, and
+      -- a stale 'applicant'/'registered' pair is denied by the admin-only policies — exactly
+      -- the failure the explicit role/status above exists to prevent.
+      ON CONFLICT (supabase_user_id, org_id) WHERE supabase_user_id IS NOT NULL
+        DO UPDATE SET
+          first_name = EXCLUDED.first_name,
+          role = EXCLUDED.role,
+          status = EXCLUDED.status
       RETURNING id
     `);
     profileBId = profileBRows[0].id;
@@ -190,6 +253,8 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     if (profileAId) await dbAdmin.execute(sql`DELETE FROM profiles WHERE id = ${profileAId}`);
     if (profileBId) await dbAdmin.execute(sql`DELETE FROM profiles WHERE id = ${profileBId}`);
     if (orgAId) await dbAdmin.execute(sql`DELETE FROM organizations WHERE id = ${orgAId}`);
+    // auth.users last — profiles reference it.
+    await dbAdmin.execute(sql`DELETE FROM auth.users WHERE id IN (${supabaseUserA}, ${supabaseUserB})`);
     if (orgBId) await dbAdmin.execute(sql`DELETE FROM organizations WHERE id = ${orgBId}`);
   });
 
