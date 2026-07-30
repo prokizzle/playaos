@@ -113,15 +113,35 @@ jobs:
           # POSIX character classes, not `\s`: `\s` is a GNU/PCRE extension rather than POSIX
           # ERE, and both git-grep's regex engine and the runner image's grep vary. A guard
           # whose whole job is to fail loudly must not depend on that.
+          #
+          # publish-*.yml are EXEMPT and must stay GitHub-hosted: npm trusted publishing (OIDC)
+          # does not support self-hosted runners — "Trusted publishing currently supports only
+          # cloud-hosted runners" (https://docs.npmjs.com/trusted-publishers). Moving them makes
+          # every publish fail with ENEEDAUTH. They are low volume and mostly exit early on an
+          # unchanged version. Everything else must be self-hosted.
           HOSTED=$(git grep -nE '^[[:space:]]*runs-on:' -- '.github/workflows/*.yml' \
+              ':!.github/workflows/publish-*.yml' \
               | grep -viE 'runs-on:[[:space:]]*self-hosted' \
               || true)
           if [ -n "$HOSTED" ]; then
-            echo "::error::GitHub-hosted runners found — every job must use 'runs-on: self-hosted':"
+            echo "::error::GitHub-hosted runners found — every job outside publish-*.yml must use 'runs-on: self-hosted':"
             echo "$HOSTED"
             exit 1
           fi
-          echo "All workflow jobs run on self-hosted runners."
+
+          # The inverse. Exempting publish-*.yml is not enough: without this, flipping one to
+          # self-hosted would pass CI and then fail at release time with ENEEDAUTH, which is
+          # exactly the regression that made this check necessary.
+          SELF_HOSTED_PUBLISH=$(git grep -nE '^[[:space:]]*runs-on:' -- '.github/workflows/publish-*.yml' \
+              | grep -iE 'runs-on:[[:space:]]*self-hosted' \
+              || true)
+          if [ -n "$SELF_HOSTED_PUBLISH" ]; then
+            echo "::error::publish-*.yml must stay GitHub-hosted — npm trusted publishing (OIDC) does not support self-hosted runners (https://docs.npmjs.com/trusted-publishers). These would fail with ENEEDAUTH:"
+            echo "$SELF_HOSTED_PUBLISH"
+            exit 1
+          fi
+
+          echo "Runners OK: publish-*.yml GitHub-hosted (OIDC), everything else self-hosted."
 
       - name: Guard _unsafe_skip_audience_check usage
         run: |
