@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   linear-release:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     # Skip on forks: the secret is unavailable there and the job would fail.
     if: github.repository == 'feeling-mindful/playa-os'
     steps:
