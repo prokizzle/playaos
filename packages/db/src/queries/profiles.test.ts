@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFindFirst = vi.fn();
@@ -42,7 +44,14 @@ import {
   getProfileIdBySupabaseUser,
   listDirectoryProfiles,
   listProfiles,
+  profileInOrgWhere,
 } from "./profiles";
+
+const dialect = new PgDialect();
+function rendered(where: SQL): { sql: string; params: unknown[] } {
+  const query = dialect.sqlToQuery(where);
+  return { sql: query.sql, params: query.params };
+}
 
 describe("profile queries", () => {
   beforeEach(() => {
@@ -94,6 +103,17 @@ describe("profile queries", () => {
     mockFindFirst.mockResolvedValue(undefined);
     const r = await getProfileIdBySupabaseUser("supabase-user-1", "org-1");
     expect(r).toBeNull();
+  });
+
+  it("profileInOrgWhere requires the profile id, org, and Supabase user to match", () => {
+    const where = profileInOrgWhere("profile-1", "org-1", "supabase-user-1");
+
+    const query = rendered(where);
+
+    expect(query.sql).toContain('"profiles"."id" = $1');
+    expect(query.sql).toContain('"profiles"."org_id" = $2');
+    expect(query.sql).toContain('"profiles"."supabase_user_id" = $3');
+    expect(query.params).toEqual(["profile-1", "org-1", "supabase-user-1"]);
   });
 
   it("listProfiles applies role filter", async () => {
