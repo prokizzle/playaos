@@ -42,10 +42,20 @@ export function SidebarNav({
     const linkProps = item.external
       ? { href: item.href, target: "_blank", rel: "noopener noreferrer", className }
       : { href: item.href, onClick: onNavigate, className };
+    // Falsy counts render nothing — a "0" badge is noise, and most items never set the field.
+    const badge = item.badgeCount ? (
+      <span data-testid={`nav-badge-${item.href}`} className="badge badge-primary badge-sm ml-auto">
+        {item.badgeCount > 99 ? "99+" : item.badgeCount}
+        {/* The bare number is ambiguous read aloud ("Notifications, 3"). Visually-hidden text
+            rather than aria-label: a <span> has role=generic, which does not support naming. */}
+        <span className="sr-only"> unread</span>
+      </span>
+    ) : null;
     return (
       <LinkEl key={item.href} {...linkProps}>
         {Icon ? <Icon className="h-4 w-4" /> : null}
         {item.label}
+        {badge}
       </LinkEl>
     );
   }

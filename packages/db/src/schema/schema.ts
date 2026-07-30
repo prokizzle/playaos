@@ -4831,6 +4831,7 @@ CASE
     ELSE ((first_name || ' '::text) || last_name)
 END`),
     invitedAt: timestamp("invited_at", { withTimezone: true, mode: "string" }),
+    notificationsLastSeenAt: timestamp("notifications_last_seen_at", { withTimezone: true, mode: "string" }),
     directoryNameDisplay: text("directory_name_display").default("name").notNull(),
     pushNotificationPrefs: jsonb("push_notification_prefs").default({
       event_updates: true,

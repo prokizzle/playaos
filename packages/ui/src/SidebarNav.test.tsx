@@ -16,6 +16,39 @@ const sections: SidebarNavSection[] = [
 ];
 
 describe("SidebarNav", () => {
+  it("renders a badge for a positive badgeCount and none for falsy values", () => {
+    render(
+      <SidebarNav
+        sections={[
+          {
+            items: [
+              { href: "/inbox", label: "Inbox", badgeCount: 3 },
+              { href: "/zero", label: "Zero", badgeCount: 0 },
+              { href: "/none", label: "None" },
+            ],
+          },
+        ]}
+        currentPath="/"
+      />,
+    );
+    expect(screen.getByTestId("nav-badge-/inbox").textContent).toContain("3");
+    // A badge reading "0" is noise, and most items never set the field at all.
+    expect(screen.queryByTestId("nav-badge-/zero")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("nav-badge-/none")).not.toBeInTheDocument();
+  });
+
+  it("caps the badge at 99+ and names it for screen readers", () => {
+    render(
+      <SidebarNav sections={[{ items: [{ href: "/inbox", label: "Inbox", badgeCount: 150 }] }]} currentPath="/" />,
+    );
+    const badge = screen.getByTestId("nav-badge-/inbox");
+    // Unbounded counts break the sidebar layout.
+    expect(badge.textContent).toContain("99+");
+    // The bare number is ambiguous read aloud ("Inbox, 150"), so the unit is announced.
+    // Visually-hidden text, not aria-label — a <span> is role=generic and cannot be named.
+    expect(badge.querySelector(".sr-only")?.textContent?.trim()).toBe("unread");
+  });
+
   it("renders all items when no access policy is given", () => {
     render(<SidebarNav sections={sections} currentPath="/" />);
     expect(screen.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
