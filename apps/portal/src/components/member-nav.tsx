@@ -10,6 +10,7 @@ import {
 } from "@playa-os/portal-data/settings/member-features";
 import { closeMobileDrawer, SidebarNav, type SidebarNavSection } from "@playaos/ui-kit";
 import {
+  Bell,
   Bike,
   Calendar,
   CalendarCheck,
@@ -40,7 +41,10 @@ const marketplaceUrl = process.env.NEXT_PUBLIC_MARKETPLACE_URL;
 const navSections: SidebarNavSection[] = [
   {
     // Top-level (no title) — flat group.
-    items: [{ href: "/member/dashboard", label: "Dashboard", icon: LayoutDashboard }],
+    items: [
+      { href: "/member/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/member/notifications", label: "Notifications", icon: Bell },
+    ],
   },
   {
     title: "Camp",
@@ -89,28 +93,44 @@ const navSections: SidebarNavSection[] = [
  * Items with no feature key (Dashboard, Profile, Settings) always render. Empty
  * sections are dropped so no orphan headings remain.
  */
-function visibleSections(access: MemberFeatureAccess, inGroup: boolean): SidebarNavSection[] {
+function visibleSections(
+  access: MemberFeatureAccess,
+  inGroup: boolean,
+  unreadNotifications: number,
+): SidebarNavSection[] {
   return navSections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => {
-        // "My group" is leader-only — every other member would land on an empty state (PLA-970).
-        // Shown to leaders AND to managed members: a managed member needs to see who
-        // leads them and how to leave (PLA-976).
-        if (item.href === "/member/group") return inGroup;
-        const key = item.external ? "marketplace" : featureKeyForPath(item.href);
-        return key ? isFeatureEnabled(access, key) : true;
-      }),
+      // Unread badge on the inbox link (PLA-984). Attached here rather than in the static
+      // navSections list because the count is per-request.
+      items: section.items
+        .map((item) => (item.href === "/member/notifications" ? { ...item, badgeCount: unreadNotifications } : item))
+        .filter((item) => {
+          // "My group" is leader-only — every other member would land on an empty state (PLA-970).
+          // Shown to leaders AND to managed members: a managed member needs to see who
+          // leads them and how to leave (PLA-976).
+          if (item.href === "/member/group") return inGroup;
+          const key = item.external ? "marketplace" : featureKeyForPath(item.href);
+          return key ? isFeatureEnabled(access, key) : true;
+        }),
     }))
     .filter((section) => section.items.length > 0);
 }
 
-export function MemberNav({ access = {}, inGroup = false }: { access?: MemberFeatureAccess; inGroup?: boolean }) {
+export function MemberNav({
+  access = {},
+  inGroup = false,
+  unreadNotifications = 0,
+}: {
+  access?: MemberFeatureAccess;
+  inGroup?: boolean;
+  unreadNotifications?: number;
+}) {
   const pathname = usePathname();
 
   return (
     <SidebarNav
-      sections={visibleSections(access, inGroup)}
+      sections={visibleSections(access, inGroup, unreadNotifications)}
       currentPath={pathname}
       linkComponent={Link}
       onNavigate={closeMobileDrawer}

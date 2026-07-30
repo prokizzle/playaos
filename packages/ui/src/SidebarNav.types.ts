@@ -7,6 +7,11 @@ export interface SidebarNavItem {
   requiredRoles?: string[];
   exact?: boolean;
   external?: boolean;
+  /**
+   * Unread/pending count rendered after the label. Omit — or pass 0 — to render nothing;
+   * a badge reading "0" is noise, so falsy values are dropped rather than displayed.
+   */
+  badgeCount?: number;
 }
 
 export interface SidebarNavSection {

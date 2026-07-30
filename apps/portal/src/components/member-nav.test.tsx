@@ -33,6 +33,33 @@ describe("MemberNav", () => {
     vi.unstubAllEnvs();
   });
 
+  it("always shows Notifications — it is core, not feature-gated", async () => {
+    const MemberNav = await loadMemberNav();
+    // Every member feature disabled: the inbox must survive, like Dashboard/Profile/Settings.
+    // /member/notifications maps to no MEMBER_FEATURES prefix, so featureKeyForPath is null.
+    render(<MemberNav access={{ shifts: false, payments: false, documents: false }} />);
+    expect(screen.getByRole("link", { name: /Notifications/ })).toBeTruthy();
+  });
+
+  it("badges the Notifications link with the unread count", async () => {
+    const MemberNav = await loadMemberNav();
+    render(<MemberNav unreadNotifications={4} />);
+    expect(screen.getByTestId("nav-badge-/member/notifications").textContent).toContain("4");
+  });
+
+  it("shows no badge when nothing is unread", async () => {
+    const MemberNav = await loadMemberNav();
+    render(<MemberNav unreadNotifications={0} />);
+    expect(screen.queryByTestId("nav-badge-/member/notifications")).toBeNull();
+  });
+
+  it("shows no badge when the count is not supplied", async () => {
+    const MemberNav = await loadMemberNav();
+    // Default is 0 — a caller that forgets to pass the count must not render a stray badge.
+    render(<MemberNav />);
+    expect(screen.queryByTestId("nav-badge-/member/notifications")).toBeNull();
+  });
+
   it("renders the flat section labels (no accordion)", async () => {
     const MemberNav = await loadMemberNav();
     render(<MemberNav />);
