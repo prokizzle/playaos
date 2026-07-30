@@ -103,6 +103,26 @@ jobs:
       # J4 mitigation (PLA-490 threat model): the `_unsafe_skip_audience_check`
       # opt-in must only appear in the verifier definition + the /userinfo route.
       # Anywhere else is a bug that defeats the per-org audience binding.
+      # Every job in this repo must run on the self-hosted fleet. GitHub-hosted minutes are a
+      # paid, near-exhausted resource here, and a single `runs-on: ubuntu-latest` slipped into a
+      # frequently-triggered workflow (linear-release fires on every push to main, ~100/month)
+      # burns them quietly — nothing fails, the bill just grows.
+      - name: Guard runs-on is self-hosted
+        run: |
+          set -euo pipefail
+          # POSIX character classes, not `\s`: `\s` is a GNU/PCRE extension rather than POSIX
+          # ERE, and both git-grep's regex engine and the runner image's grep vary. A guard
+          # whose whole job is to fail loudly must not depend on that.
+          HOSTED=$(git grep -nE '^[[:space:]]*runs-on:' -- '.github/workflows/*.yml' \
+              | grep -viE 'runs-on:[[:space:]]*self-hosted' \
+              || true)
+          if [ -n "$HOSTED" ]; then
+            echo "::error::GitHub-hosted runners found — every job must use 'runs-on: self-hosted':"
+            echo "$HOSTED"
+            exit 1
+          fi
+          echo "All workflow jobs run on self-hosted runners."
+
       - name: Guard _unsafe_skip_audience_check usage
         run: |
           set -euo pipefail
