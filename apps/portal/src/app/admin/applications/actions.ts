@@ -298,6 +298,7 @@ export async function sendInterviewInvite(applicationId: string) {
 
     sendPush({
       userIds: [txResult.userId],
+      orgId,
       title: "Vibe Check Invitation",
       body: `Schedule your ${getCampBranding().name} vibe check`,
       category: "interview_invite",
@@ -498,6 +499,7 @@ export async function approveApplication(applicationId: string) {
 
     sendPush({
       userIds: [txResult.userId],
+      orgId,
       title: "Application Approved!",
       body: `Welcome to ${getCampBranding().name}!`,
       category: "application_approved",
@@ -629,6 +631,7 @@ export async function rejectApplication(applicationId: string, reason: string) {
 
     sendPush({
       userIds: [txResult.userId],
+      orgId,
       title: "Application Update",
       body: "Your application status has been updated",
       category: "application_rejected",
@@ -737,6 +740,7 @@ export async function waitlistApplication(applicationId: string, reason?: string
 
     sendPush({
       userIds: [txResult.userId],
+      orgId,
       title: "Application Update",
       body: "You've been added to the waitlist",
       category: "application_waitlisted",
@@ -805,6 +809,7 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
 
         sendPush({
           userIds: [interviewer.userId],
+          orgId,
           title: "Interviewer Assignment",
           body: `You've been assigned to conduct a vibe check with ${applicantName}`,
           category: "interviewer_assigned",
