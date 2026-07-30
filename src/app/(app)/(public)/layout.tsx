@@ -26,6 +26,10 @@ export default async function PublicLayout({ children }: { children: React.React
           <Link href="/privacy" className="hover:text-base-content hover:underline">
             Privacy Policy
           </Link>
+          <span>·</span>
+          <Link href="/support" className="hover:text-base-content hover:underline">
+            Support
+          </Link>
         </footer>
       </main>
     </div>

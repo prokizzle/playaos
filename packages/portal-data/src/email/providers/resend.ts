@@ -18,7 +18,12 @@ export class ResendProvider implements EmailProvider {
         to: params.to,
         subject: params.subject,
         ...(params.react ? { react: params.react } : { html: params.html }),
-        ...(params.replyTo && { reply_to: params.replyTo }),
+        // `replyTo`, NOT `reply_to`. The resend v6 SDK declares `replyTo` on its send options
+        // and builds the wire payload itself (`reply_to: payload.replyTo`); a `reply_to` key is
+        // simply unknown to it and dropped, so the Reply-To header was never set. TypeScript
+        // does flag this as TS2561 when written as a plain property — the conditional spread is
+        // what hid it.
+        ...(params.replyTo && { replyTo: params.replyTo }),
         ...(params.attachments && { attachments: params.attachments }),
       }),
     );
@@ -44,7 +49,12 @@ export class ResendProvider implements EmailProvider {
           id: params.templateId,
           ...(params.variables && { variables: params.variables }),
         },
-        ...(params.replyTo && { reply_to: params.replyTo }),
+        // `replyTo`, NOT `reply_to`. The resend v6 SDK declares `replyTo` on its send options
+        // and builds the wire payload itself (`reply_to: payload.replyTo`); a `reply_to` key is
+        // simply unknown to it and dropped, so the Reply-To header was never set. TypeScript
+        // does flag this as TS2561 when written as a plain property — the conditional spread is
+        // what hid it.
+        ...(params.replyTo && { replyTo: params.replyTo }),
       }),
     );
 
