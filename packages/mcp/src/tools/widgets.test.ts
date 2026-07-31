@@ -11,6 +11,7 @@ import {
   widgetResourceMeta,
   widgetToolMeta,
 } from "./widgets";
+import vm from "node:vm";
 
 const base: WidgetDef = {
   toolName: "t",
@@ -203,12 +204,72 @@ describe("widgetBootstrap — portable MCP Apps (SEP-1865) path", () => {
   });
 });
 
+/**
+ * Runs a widget's inlined <script> the way a host browser would.
+ *
+ * `mangleName` reproduces production: every consumer re-bundles this package, and
+ * `services/api`'s Next build minifies `widgetBootstrap` to a short identifier.
+ * `.toString()` then emits that renamed declaration, so any call site written
+ * against the original name is a ReferenceError. Asserting on the HTML *text*
+ * cannot catch that — the text is identical either way — so this executes it.
+ */
+function runWidgetScript(
+  html: string,
+  { mangleName = false, toolOutput = { events: [{ title: "Sunrise Set" }], total: 1 } as unknown } = {},
+) {
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  if (!script) throw new Error("widget HTML has no <script> to run");
+  const source = mangleName ? script.replace(/function widgetBootstrap\b/, "function e") : script;
+  if (mangleName && source === script) {
+    // Without this the rename can silently match nothing — if a future TS/esbuild target emits the
+    // inlined function as an arrow or a differently-named binding, the "survives minification"
+    // tests would keep passing while exercising nothing. Fail loudly instead of quietly.
+    throw new Error(
+      "mangle simulation matched nothing: the inlined script no longer declares `function widgetBootstrap`, " +
+        "so these tests would prove nothing. Update the pattern to match how the function is now emitted.",
+    );
+  }
+
+  const root = { innerHTML: "" };
+  const sandbox = {
+    document: { getElementById: () => root },
+    window: {
+      // ChatGPT path: the host hands the result over synchronously.
+      openai: { toolOutput },
+      // The bootstrap subscribes to openai:set_globals; this run only asserts the initial render.
+      addEventListener: () => undefined,
+    },
+  };
+  vm.runInNewContext(source, sandbox);
+  return root;
+}
+
 describe("widgetHtml embeds the dual-mode bridge", () => {
-  it("inlines the bootstrap and the portable ui/initialize handshake in every widget", () => {
+  it("inlines the portable ui/initialize handshake in every widget", () => {
     for (const w of [eventsWidget, artWidget, directoryWidget, packingWidget, listingsWidget]) {
-      expect(w.html).toContain("widgetBootstrap(");
       expect(w.html).toContain("ui/initialize");
       expect(w.html).toContain("ui/notifications/tool-result");
     }
+  });
+
+  it("actually renders when executed, rather than merely containing the right strings", () => {
+    expect(runWidgetScript(eventsWidget.html).innerHTML).toContain("Sunrise Set");
+  });
+
+  it("executes in every widget, not just the one with a fixture", () => {
+    // The shell is shared but each widget injects its own renderFn, so a per-widget identifier
+    // collision with `bootstrap`/`update`/`esc` would break only that one. An empty payload is
+    // enough: the failure this guards against happens at the bootstrap call, before render, and
+    // `update` already swallows render errors to keep the last good frame.
+    for (const w of [eventsWidget, artWidget, directoryWidget, packingWidget, listingsWidget]) {
+      expect(() => runWidgetScript(w.html, { toolOutput: {}, mangleName: true }), w.toolName).not.toThrow();
+    }
+  });
+
+  it("still renders when the bundler renames the inlined function", () => {
+    // The production failure: the emitted script declared `function e(...)` and called
+    // `widgetBootstrap(...)`, so every widget threw "widgetBootstrap is not defined" —
+    // green locally, dead in prod. The call site must not depend on that name.
+    expect(runWidgetScript(eventsWidget.html, { mangleName: true }).innerHTML).toContain("Sunrise Set");
   });
 });

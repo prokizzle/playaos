@@ -224,6 +224,15 @@ export function widgetBootstrap(win: WidgetWindow | null, update: (data: unknown
 // re-renders on update, and provides an HTML-escape helper. The widget-specific
 // `render(data)` is injected as `renderFn`, and the `widgetBootstrap` above is
 // inlined via `.toString()` so the HTML needs no build step.
+//
+// The inlined function is BOUND TO A LOCAL `var`, never called by its own name.
+// `.toString()` reproduces whatever identifier the bundler left behind, and every
+// consumer re-bundles this package — `services/api` runs a Next production build,
+// which minifies `widgetBootstrap` down to something like `e`. The emitted HTML
+// then declared `function e(...)` while calling `widgetBootstrap(...)`, so every
+// widget died with "widgetBootstrap is not defined" in production while passing
+// locally, where nothing is minified. Binding the result keeps the call site
+// independent of a name we do not control.
 function widgetHtml(title: string, body: string, renderFn: string): string {
   return `<!doctype html>
 <html lang="en">
@@ -256,8 +265,8 @@ function widgetHtml(title: string, body: string, renderFn: string): string {
   function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
   ${renderFn}
   function update(data){ if (data == null) return; try { render(data); } catch (e) { /* keep last good render */ } }
-  ${widgetBootstrap.toString()}
-  widgetBootstrap(typeof window !== "undefined" ? window : null, update);
+  var bootstrap = ${widgetBootstrap.toString()};
+  bootstrap(typeof window !== "undefined" ? window : null, update);
 </script>
 </body>
 </html>`;
