@@ -1,21 +1,16 @@
-import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
+import { notImplementedOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure, router } from "../trpc";
 
 /**
- * Integrations router — Google OAuth and Documenso e-signature.
+ * Integrations router — Google OAuth and Documenso (frozen tRPC, ADR-054).
  *
  * Sources:
  *   - src/lib/google/actions.ts
  *   - src/lib/documenso/actions.ts
  */
 export const integrationsRouter = router({
-  // ---------------------------------------------------------------------------
-  // Google — src/lib/google/actions.ts
-  // ---------------------------------------------------------------------------
-
-  /** Generate a Google OAuth authorization URL with HMAC-signed state. */
   getSignedGoogleAuthUrl: protectedProcedure
     .input(
       z.object({
@@ -25,18 +20,9 @@ export const integrationsRouter = router({
       }),
     )
     .query(async () => {
-      // TODO: Requires Google OAuth integration
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "Requires Google OAuth integration",
-      });
+      notImplementedOnFrozenTrpc("Google OAuth getSignedGoogleAuthUrl");
     }),
 
-  // ---------------------------------------------------------------------------
-  // Documenso — src/lib/documenso/actions.ts
-  // ---------------------------------------------------------------------------
-
-  /** Create a Documenso signing request from a template. */
   createDocumensoSigningRequest: protectedProcedure
     .input(
       z.object({
@@ -47,14 +33,9 @@ export const integrationsRouter = router({
       }),
     )
     .mutation(async () => {
-      // TODO: Requires Documenso integration
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "Requires Documenso integration",
-      });
+      notImplementedOnFrozenTrpc("Documenso createSigningRequest");
     }),
 
-  /** Create a Documenso template from a PDF file. */
   createDocumensoTemplate: protectedProcedure
     .input(
       z.object({
@@ -64,37 +45,18 @@ export const integrationsRouter = router({
       }),
     )
     .mutation(async () => {
-      // TODO: Requires Documenso integration
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "Requires Documenso integration",
-      });
+      notImplementedOnFrozenTrpc("Documenso createTemplate");
     }),
 
-  /** Get a presign token for embedding Documenso components. */
   getDocumensoPresignToken: protectedProcedure.query(async () => {
-    // TODO: Requires Documenso integration
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Documenso integration",
-    });
+    notImplementedOnFrozenTrpc("Documenso getPresignToken");
   }),
 
-  /** Delete a Documenso template. */
   deleteDocumensoTemplate: protectedProcedure.input(z.object({ templateId: z.string() })).mutation(async () => {
-    // TODO: Requires Documenso integration
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Documenso integration",
-    });
+    notImplementedOnFrozenTrpc("Documenso deleteTemplate");
   }),
 
-  /** Get the first recipient template ID for a Documenso template. */
   getDocumensoTemplateRecipientId: protectedProcedure.input(z.object({ templateId: z.string() })).query(async () => {
-    // TODO: Requires Documenso integration
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Documenso integration",
-    });
+    notImplementedOnFrozenTrpc("Documenso getTemplateRecipientId");
   }),
 });

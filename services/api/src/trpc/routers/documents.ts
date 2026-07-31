@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { NotFoundError } from "../../lib/errors";
+import { notImplementedOnFrozenTrpc, skippedSideEffectOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure, router } from "../trpc";
 
 /**
@@ -34,12 +35,9 @@ export const documentsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const year = new Date().getFullYear();
 
-      // TODO: When e-signature is required and a file path is provided,
-      // auto-create a Documenso template. Requires Documenso + storage integration.
-      let documensoTemplateId: string | null = null;
+      const documensoTemplateId: string | null = null;
       if (input.requiresEsignature && input.filePath) {
-        // Documenso template creation deferred to integration phase
-        documensoTemplateId = null;
+        skippedSideEffectOnFrozenTrpc("documents-documenso-auto-template");
       }
 
       await ctx.dbAdmin.insert(documents).values({
@@ -69,11 +67,7 @@ export const documentsRouter = router({
 
   /** Get a presigned download URL for a document file. */
   getDocumentDownloadUrl: protectedProcedure.input(z.object({ filePath: z.string() })).query(async () => {
-    // TODO: Requires S3/R2 storage integration — getPresignedDownloadUrl()
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires storage integration for presigned download URLs",
-    });
+    notImplementedOnFrozenTrpc("storage getPresignedDownloadUrl");
   }),
 
   /** Delete a signature record. */
@@ -92,9 +86,8 @@ export const documentsRouter = router({
       .where(and(eq(documents.id, input.id), eq(documents.orgId, ctx.orgId)))
       .limit(1);
 
-    // TODO: Delete from S3/R2 storage if doc?.filePath exists
-    // TODO: Delete linked Documenso template if doc?.documensoTemplateId exists
-
+    skippedSideEffectOnFrozenTrpc("documents-s3-delete");
+    skippedSideEffectOnFrozenTrpc("documents-documenso-template-delete");
     // Delete signatures
     await ctx.dbAdmin
       .delete(documentSignatures)
@@ -146,11 +139,7 @@ export const documentsRouter = router({
 
   /** Create a Documenso signing request for a document. */
   createSigningRequestForDocument: protectedProcedure.input(z.object({ documentId: z.string() })).mutation(async () => {
-    // TODO: Requires Documenso integration — createSigningRequest()
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Documenso integration for signing requests",
-    });
+    notImplementedOnFrozenTrpc("Documenso createSigningRequest");
   }),
 
   /** Sign a document (record signature with IP audit). */
@@ -178,7 +167,7 @@ export const documentsRouter = router({
     }
 
     // Note: IP address is not available in the API context the same way as Next.js headers.
-    // TODO: Pass IP from gateway/proxy layer when available.
+    skippedSideEffectOnFrozenTrpc("documents-signer-ip");
     await ctx.dbAdmin.insert(documentSignatures).values({
       documentId: input.documentId,
       userId,
@@ -189,11 +178,7 @@ export const documentsRouter = router({
 
   /** Get download URL for a document file (member side). */
   getMemberDocumentDownloadUrl: protectedProcedure.input(z.object({ filePath: z.string() })).query(async () => {
-    // TODO: Requires S3/R2 storage integration — getPresignedDownloadUrl()
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires storage integration for presigned download URLs",
-    });
+    notImplementedOnFrozenTrpc("storage getPresignedDownloadUrl");
   }),
 
   // ---------------------------------------------------------------------------
@@ -209,28 +194,16 @@ export const documentsRouter = router({
       }),
     )
     .query(async () => {
-      // TODO: Requires Google Drive integration
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "Requires Google Drive integration",
-      });
+      notImplementedOnFrozenTrpc("Google Drive documents integration");
     }),
 
   /** Get a single Google Drive file by ID. */
   getDriveFile: protectedProcedure.input(z.object({ fileId: z.string() })).query(async () => {
-    // TODO: Requires Google Drive integration
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Google Drive integration",
-    });
+    notImplementedOnFrozenTrpc("Google Drive documents integration");
   }),
 
   /** Get breadcrumb path for a Google Drive folder. */
   getDriveBreadcrumbs: protectedProcedure.input(z.object({ folderId: z.string() })).query(async () => {
-    // TODO: Requires Google Drive integration
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Google Drive integration",
-    });
+    notImplementedOnFrozenTrpc("Google Drive documents integration");
   }),
 });

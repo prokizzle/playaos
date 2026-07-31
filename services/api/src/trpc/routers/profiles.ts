@@ -37,9 +37,9 @@ import { adminProcedure, router } from "../trpc";
 
 // Maps PlanLimitError → TRPCError FORBIDDEN. Logs billing-relevant rejections at
 // info level and gate-internal failures (DB errors, schema drift) at error level.
-// TODO(obs): thread the Hono request context through the tRPC ctx so we can
-// attach requestId + keyId here. Today these structured lines are correlated
-// to a request by (orgId, path, near-timestamp) via log search.
+// Observability note (frozen tRPC / ADR-054): requestId + keyId are not on
+// tRPC ctx. Correlate via (orgId, path, near-timestamp) in log search; prefer
+// REST middleware logging for new work.
 function mapPlanLimitError(orgId: string, err: unknown): never {
   if (err instanceof PlanLimitError) {
     // Billing funnel signal — structured info line.

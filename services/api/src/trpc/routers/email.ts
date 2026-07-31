@@ -1,8 +1,8 @@
 import { emailTemplates } from "@playa-os/db/schema";
-import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { getEmailTemplateVariables } from "../lib/email-template-variables";
+import { notImplementedOnFrozenTrpc } from "../not-implemented";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../trpc";
 
 /**
@@ -13,56 +13,22 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "../
  *   - src/app/(app)/(portal)/admin/content/emails/actions.ts
  */
 export const emailRouter = router({
-  // ---------------------------------------------------------------------------
-  // From: src/app/(app)/(portal)/admin/email/actions.ts
-  // ---------------------------------------------------------------------------
+  triggerContactSync: adminProcedure.mutation(async () => {
+    notImplementedOnFrozenTrpc("Resend syncAllContacts");
+  }),
 
-  /** Bulk sync all contacts to Resend. Requires super_admin. */
-  triggerContactSync: adminProcedure
-    // TODO: Requires Resend integration — syncAllContacts()
-    .mutation(async () => {
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "Requires Resend integration for contact sync",
-      });
-    }),
+  setupContactSync: adminProcedure.mutation(async () => {
+    notImplementedOnFrozenTrpc("Resend setupContactSync");
+  }),
 
-  /** One-time setup: create contact properties and segments in Resend. Requires super_admin. */
-  setupContactSync: adminProcedure
-    // TODO: Requires Resend integration — setupResendContactSync()
-    .mutation(async () => {
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "Requires Resend integration for contact sync setup",
-      });
-    }),
+  getEmailPreviewHtml: protectedProcedure.input(z.object({ templateId: z.string() })).query(async () => {
+    notImplementedOnFrozenTrpc("React Email template preview render");
+  }),
 
-  /** Renders an email template to HTML for preview. */
-  getEmailPreviewHtml: protectedProcedure
-    // TODO: Requires React Email rendering — render(template.getElement())
-    .input(z.object({ templateId: z.string() }))
-    .query(async () => {
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "Requires React Email rendering integration",
-      });
-    }),
+  syncEmailTemplates: adminProcedure.mutation(async () => {
+    notImplementedOnFrozenTrpc("Resend syncTemplatesToResend");
+  }),
 
-  /** Sync all email templates to Resend dashboard. Requires super_admin. */
-  syncEmailTemplates: adminProcedure
-    // TODO: Requires Resend integration — syncTemplatesToResend()
-    .mutation(async () => {
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "Requires Resend integration for template sync",
-      });
-    }),
-
-  // ---------------------------------------------------------------------------
-  // From: src/app/(app)/(portal)/admin/content/emails/actions.ts
-  // ---------------------------------------------------------------------------
-
-  /** Save (upsert) an email template with rich body content. */
   saveEmailTemplate: adminProcedure
     .input(
       z.object({
@@ -91,7 +57,6 @@ export const emailRouter = router({
         });
     }),
 
-  /** Get available template variables for a given template key. */
   getTemplateVariables: publicProcedure.input(z.object({ templateKey: z.string() })).query(async ({ input }) => {
     return getEmailTemplateVariables(input.templateKey);
   }),

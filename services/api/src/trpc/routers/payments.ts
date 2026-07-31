@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { toCsv } from "../../lib/csv";
 import { isDatabaseConflictError } from "../../lib/errors";
+import { skippedSideEffectOnFrozenTrpc } from "../not-implemented";
 import { adminProcedure, router } from "../trpc";
 
 export const paymentsRouter = router({
@@ -189,8 +190,7 @@ export const paymentsRouter = router({
         .optional(),
     )
     .query(async ({ ctx, input }) => {
-      // TODO: Role check — finance role enforcement should be handled at the gateway
-      // or via a dedicated RBAC middleware when roles are migrated to Supabase claims.
+      skippedSideEffectOnFrozenTrpc("payments-finance-role-gateway");
 
       const year = new Date().getFullYear();
 

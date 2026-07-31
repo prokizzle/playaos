@@ -18,6 +18,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { NotFoundError, ValidationError } from "../../lib/errors";
+import { notImplementedOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure, router } from "../trpc";
 import { schedulingRouter } from "./settings-scheduling";
 
@@ -281,37 +282,17 @@ const yearsRouter = router({
     }),
 });
 
-// ---------------------------------------------------------------------------
-// settings.googleData
-// Source: src/app/(app)/(portal)/admin/settings/google-data/actions.ts
-// Note: These procedures require Google Calendar API access. The actual
-// Google API calls are left as TODOs pending external service integration.
-// ---------------------------------------------------------------------------
 const googleDataRouter = router({
   getSummary: protectedProcedure.query(async () => {
-    // TODO: Requires Google OAuth tokens and scope checking.
-    // In the API service, Google integration will use a different auth flow.
-    // Return a placeholder indicating the service is not yet wired.
-    return {
-      services: [
-        { id: "calendar", name: "Google Calendar", connected: false, scopes: [], description: "Not connected" },
-        { id: "drive", name: "Google Drive", connected: false, scopes: [], description: "Not connected" },
-        { id: "contacts", name: "Google Contacts", connected: false, scopes: [], description: "Not connected" },
-      ],
-      tokenExpiresAt: null,
-    };
+    notImplementedOnFrozenTrpc("Google OAuth / Calendar data summary");
   }),
 
   deleteCalendarSyncedEvents: protectedProcedure.input(z.object({ calendarId: z.string() })).mutation(async () => {
-    // TODO: Requires Google Calendar API access to list and delete synced events.
-    // Will need: getValidGoogleAccessToken, listEvents, cancelCalendarEvent.
-    return { deleted: 0, total: 0 };
+    notImplementedOnFrozenTrpc("Google Calendar delete synced events");
   }),
 
   getCalendarIds: protectedProcedure.query(async () => {
-    // TODO: Requires Google Calendar API access to list calendars.
-    // Will need: getValidGoogleAccessToken, listCalendars.
-    return [];
+    notImplementedOnFrozenTrpc("Google Calendar list calendar IDs");
   }),
 });
 
