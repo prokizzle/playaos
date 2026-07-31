@@ -68,8 +68,9 @@ function setIn<T>(obj: T, path: Path, value: unknown): T {
     return Object.is(obj, value) ? obj : (value as T);
   }
   const [head, ...rest] = path;
-  // biome-ignore lint/suspicious/noExplicitAny: deep recursive set is structurally safe within a Block's props shape
-  const current = obj as any;
+  // May be null/undefined/primitive when walking a sparse path — optional
+  // index keeps the same safe behavior the prior `as any` + `?.` had.
+  const current = obj as Record<string | number, unknown> | null | undefined;
   if (typeof head === "number") {
     const child = current?.[head];
     const nextChild = setIn(child, rest, value);
@@ -81,7 +82,6 @@ function setIn<T>(obj: T, path: Path, value: unknown): T {
   const child = current?.[head];
   const nextChild = setIn(child, rest, value);
   if (nextChild === child) return obj;
-  // Spread current props if it's an object; build a fresh one if absent.
   return (current ? { ...current, [head]: nextChild } : { [head]: nextChild }) as T;
 }
 
