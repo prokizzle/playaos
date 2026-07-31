@@ -25,6 +25,10 @@
     "./embed": {
       "types": "./src/embed.ts",
       "default": "./dist/embed.js"
+    },
+    "./types": {
+      "types": "./src/types.ts",
+      "default": "./dist/types.js"
     }
   },
   "scripts": {
