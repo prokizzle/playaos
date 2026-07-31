@@ -1,7 +1,8 @@
 import { applicationAuditLogs, applications, interviewerWorkload, profiles } from "@playa-os/db/schema";
+import { getApplicationCapacityForOrg, getApprovedApplicationCount } from "@playa-os/portal-data/applications/capacity";
 import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
@@ -40,47 +41,18 @@ const applicationFiltersSchema = z.object({
   hasReferral: z.boolean().optional(),
 });
 
-// Camp capacity from env (0 = no limit)
-const CAMP_CAPACITY = parseInt(process.env.CAMP_CAPACITY || "0", 10);
-
 export const applicationsRouter = router({
   // ─── Admin procedures (from src/app/(app)/(portal)/admin/applications/actions.ts) ───
 
   getApprovedCount: protectedProcedure.query(async ({ ctx }) => {
     const { dbAdmin, orgId } = ctx;
-    const currentYear = new Date().getFullYear();
-
-    const result = await dbAdmin
-      .select({ count: sql<number>`count(*)::int` })
-      .from(applications)
-      .where(
-        and(eq(applications.orgId, orgId), eq(applications.year, currentYear), eq(applications.status, "approved")),
-      );
-
-    return result[0]?.count ?? 0;
+    return getApprovedApplicationCount(orgId, dbAdmin);
   }),
 
   checkCapacity: protectedProcedure.query(async ({ ctx }) => {
     const { dbAdmin, orgId } = ctx;
 
-    if (CAMP_CAPACITY <= 0) {
-      return { atCapacity: false, current: 0, limit: 0 };
-    }
-
-    const currentYear = new Date().getFullYear();
-    const result = await dbAdmin
-      .select({ count: sql<number>`count(*)::int` })
-      .from(applications)
-      .where(
-        and(eq(applications.orgId, orgId), eq(applications.year, currentYear), eq(applications.status, "approved")),
-      );
-
-    const current = result[0]?.count ?? 0;
-    return {
-      atCapacity: current >= CAMP_CAPACITY,
-      current,
-      limit: CAMP_CAPACITY,
-    };
+    return getApplicationCapacityForOrg(orgId, dbAdmin);
   }),
 
   list: protectedProcedure.input(applicationFiltersSchema.optional()).query(async ({ ctx, input }) => {
