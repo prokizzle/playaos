@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { ConflictError, NotFoundError } from "../../lib/errors";
+import { skippedSideEffectOnFrozenTrpc } from "../not-implemented";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
 
 /**
@@ -124,9 +125,9 @@ export const sheltersRouter = router({
         .delete(shelterAssignments)
         .where(and(eq(shelterAssignments.id, input.assignmentId), eq(shelterAssignments.orgId, ctx.orgId)));
 
-      // TODO: Sync contact properties via analytics/push service when migrated
+      skippedSideEffectOnFrozenTrpc("shelter-analytics-contact-sync");
       if (assignment?.userId) {
-        // TODO: identifyFromDb(assignment.userId) equivalent
+        skippedSideEffectOnFrozenTrpc("shelter-identifyFromDb");
       }
     }),
 
@@ -159,7 +160,7 @@ export const sheltersRouter = router({
         orgId: ctx.orgId,
       });
 
-      // TODO: Sync contact properties via analytics/push service when migrated
+      skippedSideEffectOnFrozenTrpc("shelter-analytics-contact-sync");
     }),
 
   /** Port from admin/shelters/actions.ts — updateShelterPlacement */
@@ -202,7 +203,7 @@ export const sheltersRouter = router({
         .set(updates)
         .where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
 
-      // TODO: Sync shelter owner's contact properties when analytics service migrated
+      skippedSideEffectOnFrozenTrpc("shelter-owner-analytics-sync");
     }),
 
   /** Port from admin/shelters/actions.ts — adminDeleteShelter */
@@ -314,14 +315,8 @@ export const sheltersRouter = router({
         orgId: ctx.orgId,
       });
 
-      // TODO: Recalculate fees if RV/trailer — fee calculation service not yet migrated
-      // if (isRvType(input.shelter_type) && input.rv_amperage) {
-      //   const fees = await calculateMemberFees(userId, input.shelter_type, input.rv_amperage, null);
-      //   await updateMemberFees(userId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon");
-      // }
-
-      // TODO: Notify admins via push notification service when migrated
-
+      skippedSideEffectOnFrozenTrpc("shelter-rv-fee-recalc");
+      skippedSideEffectOnFrozenTrpc("shelter-admin-push");
       return { shelterId: shelter.id };
     }),
 
@@ -477,7 +472,7 @@ export const sheltersRouter = router({
         orgId: ctx.orgId,
       });
 
-      // TODO: Send invitation email/push notification when notification service migrated
+      skippedSideEffectOnFrozenTrpc("shelter-invite-notify");
     }),
 
   /** Port from member/shelter/actions.ts — respondToInvite */
@@ -556,8 +551,8 @@ export const sheltersRouter = router({
         .set(updates)
         .where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
 
-      // TODO: Recalculate RV fees if amperage changed — fee calculation service not yet migrated
-      // TODO: Notify admins via push notification service when migrated
+      skippedSideEffectOnFrozenTrpc("shelter-amperage-fee-recalc");
+      skippedSideEffectOnFrozenTrpc("shelter-admin-push");
     }),
 
   /** Port from member/shelter/actions.ts — deleteShelter */
@@ -603,6 +598,6 @@ export const sheltersRouter = router({
     // Delete shelter (assignments cascade via FK)
     await ctx.dbAdmin.delete(shelters).where(and(eq(shelters.id, input.shelterId), eq(shelters.orgId, ctx.orgId)));
 
-    // TODO: Notify admins via push notification service when migrated
+    skippedSideEffectOnFrozenTrpc("shelter-admin-push");
   }),
 });

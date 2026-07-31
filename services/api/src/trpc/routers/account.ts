@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { skippedSideEffectOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
 
 /**
@@ -24,12 +25,7 @@ export const accountRouter = router({
       }),
     )
     .mutation(async () => {
-      // TODO: Requires email service integration (Resend/SES) to send deletion request
-      // to camp admin contact email. For now, log the request.
-      // The original implementation sends an email to the camp admin.
-      //
-      // In the API service, this will be wired to SES when the email layer is migrated.
-      // For now, return success to acknowledge the request was received.
+      skippedSideEffectOnFrozenTrpc("account-deletion-email");
       return {
         message: "Deletion request received. It will be processed within 30 days.",
       };
@@ -62,6 +58,6 @@ export const accountRouter = router({
     // Auth user deletion is handled by the auth service; the API removes profile-scoped data.
     await ctx.dbAdmin.delete(profiles).where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
 
-    // TODO: Remove from email service (Resend contacts) when integrated
+    skippedSideEffectOnFrozenTrpc("account-resend-contact-remove");
   }),
 });

@@ -9,10 +9,10 @@ import {
   tasks,
   vendors,
 } from "@playa-os/db/schema";
-import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { toCsv } from "../../lib/csv";
+import { notImplementedOnFrozenTrpc } from "../not-implemented";
 import { adminProcedure, router } from "../trpc";
 
 export interface ExportResult {
@@ -301,14 +301,6 @@ export const exportsRouter = router({
 
   /** Export all packets at once. */
   exportAllPackets: adminProcedure.mutation(async () => {
-    // Note: We can't easily call sibling procedures from within a procedure,
-    // so we inline the logic. For now, return a placeholder that the client
-    // can use to call individual export endpoints.
-    // TODO: Refactor to share export logic via helper functions.
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message:
-        "Use individual export endpoints (exportMasterPacket, exportKitchenPacket, exportInfrastructurePacket, exportBuildStrikePacket) instead",
-    });
+    notImplementedOnFrozenTrpc("exportAllPackets — use individual export endpoints");
   }),
 });

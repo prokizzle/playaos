@@ -1,8 +1,8 @@
 import { notificationLog } from "@playa-os/db/schema";
-import { TRPCError } from "@trpc/server";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { notImplementedOnFrozenTrpc } from "../not-implemented";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
 
 /**
@@ -21,8 +21,7 @@ export const notificationsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      // TODO: push delivery is not yet wired in the API (PLA-532 removed OneSignal).
-      // Log the attempt as failed since no push service is integrated here.
+      // PLA-532 removed OneSignal; frozen tRPC will not re-wire push (ADR-054).
       await ctx.dbAdmin.insert(notificationLog).values({
         userIds: [],
         category: "admin_broadcast",
@@ -33,11 +32,7 @@ export const notificationsRouter = router({
         error: "Push notification service not yet integrated in API",
         orgId: ctx.orgId,
       });
-
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "Push notification delivery is not yet implemented in the API",
-      });
+      notImplementedOnFrozenTrpc("push notification delivery");
     }),
 
   /** Get recent notification history (last 20 entries). */

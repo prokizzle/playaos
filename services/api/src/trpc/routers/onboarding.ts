@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import { skippedSideEffectOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure, router } from "../trpc";
 import { upsertCampYear } from "./shared/camp-year";
 
@@ -103,8 +104,7 @@ export const onboardingRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      // TODO: Wire up Supabase Auth password update.
-      // In the API service, this will call the auth provider admin API directly.
+      skippedSideEffectOnFrozenTrpc("onboarding-password-update");
 
       await ctx.dbAdmin
         .update(profiles)
@@ -279,9 +279,7 @@ export const onboardingRouter = router({
         });
       }
 
-      // TODO: Calculate and assign RV placement fees.
-      // The Next.js app uses `calculateMemberFees()` + `updateMemberFees()` from `@/lib/services/fee-calculator`.
-      // In the API service, this fee logic should be called here once migrated.
+      skippedSideEffectOnFrozenTrpc("onboarding-rv-fees");
 
       await upsertCampYear(ctx.dbAdmin, userId, currentYear, ctx.orgId, { shelterWizardDone: true });
     }),
