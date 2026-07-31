@@ -2,16 +2,28 @@
 
 import type { ComponentType } from "react";
 
+import type { MemberFeatureAccess } from "@playa-os/portal-data/settings/member-features";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockPathname = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ usePathname: () => mockPathname() }));
 
+type MemberNavProps = {
+  access?: MemberFeatureAccess;
+  inGroup?: boolean;
+  unreadNotifications?: number;
+};
+
 // MemberNav captures NEXT_PUBLIC_MARKETPLACE_URL at module-eval, so the env must
 // be set BEFORE the dynamic import or the Marketplace cases flake when CI has the
-// var set. Each test stubs the env then imports a fresh module copy.
-async function loadMemberNav(marketplaceUrl?: string): Promise<ComponentType> {
+// var set.
+//
+// vi.resetModules() tears down and re-imports the whole module graph, so calling
+// it per test made the first test in this file cost 6-7s against a 10s timeout
+// (PLA-503). Only the Marketplace-URL cases actually need a different env value;
+// every other test shares the single default-env instance loaded in beforeAll.
+async function loadMemberNav(marketplaceUrl?: string): Promise<ComponentType<MemberNavProps>> {
   vi.resetModules();
   if (marketplaceUrl === undefined) {
     vi.stubEnv("NEXT_PUBLIC_MARKETPLACE_URL", "");
@@ -25,6 +37,15 @@ async function loadMemberNav(marketplaceUrl?: string): Promise<ComponentType> {
 // matchers so the test passes under both root vitest (jest-dom loaded) and the
 // portal filter (node→jsdom override, no jest-dom setup).
 describe("MemberNav", () => {
+  // Loaded once with the default (unset) Marketplace URL and reused by every test
+  // that doesn't need a different one. Re-importing later for a Marketplace case
+  // doesn't invalidate this reference — it points at the already-evaluated module.
+  let MemberNav: ComponentType<MemberNavProps>;
+
+  beforeAll(async () => {
+    MemberNav = await loadMemberNav();
+  });
+
   beforeEach(() => {
     mockPathname.mockReturnValue("/member/dashboard");
   });
@@ -33,35 +54,30 @@ describe("MemberNav", () => {
     vi.unstubAllEnvs();
   });
 
-  it("always shows Notifications — it is core, not feature-gated", async () => {
-    const MemberNav = await loadMemberNav();
+  it("always shows Notifications — it is core, not feature-gated", () => {
     // Every member feature disabled: the inbox must survive, like Dashboard/Profile/Settings.
     // /member/notifications maps to no MEMBER_FEATURES prefix, so featureKeyForPath is null.
     render(<MemberNav access={{ shifts: false, payments: false, documents: false }} />);
     expect(screen.getByRole("link", { name: /Notifications/ })).toBeTruthy();
   });
 
-  it("badges the Notifications link with the unread count", async () => {
-    const MemberNav = await loadMemberNav();
+  it("badges the Notifications link with the unread count", () => {
     render(<MemberNav unreadNotifications={4} />);
     expect(screen.getByTestId("nav-badge-/member/notifications").textContent).toContain("4");
   });
 
-  it("shows no badge when nothing is unread", async () => {
-    const MemberNav = await loadMemberNav();
+  it("shows no badge when nothing is unread", () => {
     render(<MemberNav unreadNotifications={0} />);
     expect(screen.queryByTestId("nav-badge-/member/notifications")).toBeNull();
   });
 
-  it("shows no badge when the count is not supplied", async () => {
-    const MemberNav = await loadMemberNav();
+  it("shows no badge when the count is not supplied", () => {
     // Default is 0 — a caller that forgets to pass the count must not render a stray badge.
     render(<MemberNav />);
     expect(screen.queryByTestId("nav-badge-/member/notifications")).toBeNull();
   });
 
-  it("renders the flat section labels (no accordion)", async () => {
-    const MemberNav = await loadMemberNav();
+  it("renders the flat section labels (no accordion)", () => {
     render(<MemberNav />);
     // Section titles are plain text divs, not links. "Camp"/"Resources" are
     // title-only; "Payments" is both a section title and an item label, so the
@@ -72,21 +88,18 @@ describe("MemberNav", () => {
     expect(paymentsTitle).toBeDefined();
   });
 
-  it("hides My Group for a member who leads no group (no dead link)", async () => {
-    const MemberNav = await loadMemberNav();
+  it("hides My Group for a member who leads no group (no dead link)", () => {
     render(<MemberNav />);
     expect(screen.queryByText("My Group")).toBeNull();
   });
 
-  it("shows My Group for anyone in a group — leader or managed member", async () => {
-    const MemberNav = await loadMemberNav();
+  it("shows My Group for anyone in a group — leader or managed member", () => {
     render(<MemberNav inGroup />);
     const link = screen.getByText("My Group").closest("a");
     expect(link?.getAttribute("href")).toBe("/member/group");
   });
 
-  it("renders the expected item hrefs", async () => {
-    const MemberNav = await loadMemberNav();
+  it("renders the expected item hrefs", () => {
     render(<MemberNav />);
     expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/member/dashboard");
     expect(screen.getByRole("link", { name: "Profile" }).getAttribute("href")).toBe("/member/profile");
@@ -97,23 +110,20 @@ describe("MemberNav", () => {
     expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/member/settings");
   });
 
-  it("highlights the active item on its exact path", async () => {
+  it("highlights the active item on its exact path", () => {
     mockPathname.mockReturnValue("/member/payments");
-    const MemberNav = await loadMemberNav();
     render(<MemberNav />);
     expect(screen.getByRole("link", { name: "Payments" }).classList.contains("bg-primary")).toBe(true);
     expect(screen.getByRole("link", { name: "Dashboard" }).classList.contains("bg-primary")).toBe(false);
   });
 
-  it("highlights the active item on a sub-path (prefix match)", async () => {
+  it("highlights the active item on a sub-path (prefix match)", () => {
     mockPathname.mockReturnValue("/member/payments/abc-123");
-    const MemberNav = await loadMemberNav();
     render(<MemberNav />);
     expect(screen.getByRole("link", { name: "Payments" }).classList.contains("bg-primary")).toBe(true);
   });
 
-  it("does not render the Marketplace item when NEXT_PUBLIC_MARKETPLACE_URL is unset", async () => {
-    const MemberNav = await loadMemberNav();
+  it("does not render the Marketplace item when NEXT_PUBLIC_MARKETPLACE_URL is unset", () => {
     render(<MemberNav />);
     expect(screen.queryByRole("link", { name: "Marketplace" })).toBeNull();
   });
@@ -127,12 +137,7 @@ describe("MemberNav", () => {
   });
 
   describe("feature ACL filtering", () => {
-    let MemberNav: ComponentType<{ access?: Record<string, boolean> }>;
-
-    beforeAll(async () => {
-      MemberNav = await loadMemberNav();
-    });
-
+    // Reuses the outer default-env instance — these cases vary only by `access`.
     it("hides a disabled feature and preserves its section when other items remain", () => {
       render(<MemberNav access={{ shifts: false }} />);
       expect(screen.queryByRole("link", { name: "Shifts" })).toBeNull();
@@ -165,14 +170,13 @@ describe("MemberNav", () => {
       for (const el of document.querySelectorAll("input.drawer-toggle")) el.remove();
     });
 
-    it("unchecks the drawer-toggle when an internal nav link is clicked", async () => {
+    it("unchecks the drawer-toggle when an internal nav link is clicked", () => {
       const toggle = document.createElement("input");
       toggle.type = "checkbox";
       toggle.className = "drawer-toggle";
       toggle.checked = true;
       document.body.appendChild(toggle);
 
-      const MemberNav = await loadMemberNav();
       render(<MemberNav />);
       fireEvent.click(screen.getByRole("link", { name: "Profile" }));
 
