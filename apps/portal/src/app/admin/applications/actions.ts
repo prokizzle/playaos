@@ -17,6 +17,11 @@ import {
 import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { sendBrevoEvent } from "@playa-os/portal-data/analytics/destinations/brevo";
+import {
+  getApplicationCapacityForOrg,
+  getApprovedApplicationCount,
+  getCampCapacity,
+} from "@playa-os/portal-data/applications/capacity";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import {
   type ApplicationStatus,
@@ -44,8 +49,6 @@ import { alias } from "drizzle-orm/pg-core";
 import { sendApplicantStatusEmail } from "./notifications";
 
 const GIVEBUTTER_LINK = getCampBranding().givebutterUrl;
-const CAMP_CAPACITY = parseInt(process.env.CAMP_CAPACITY || "0", 10); // 0 = no limit
-
 interface ApplicationFilters {
   status?: string;
   search?: string;
@@ -55,27 +58,12 @@ interface ApplicationFilters {
 
 export async function getApprovedCount() {
   const { orgId } = await requireOrgContext();
-  const currentYear = new Date().getFullYear();
-
-  const result = await dbAdmin
-    .select({ count: sql<number>`count(*)::int` })
-    .from(applications)
-    .where(and(eq(applications.orgId, orgId), eq(applications.year, currentYear), eq(applications.status, "approved")));
-
-  return result[0]?.count ?? 0;
+  return getApprovedApplicationCount(orgId);
 }
 
 export async function checkCapacity(): Promise<{ atCapacity: boolean; current: number; limit: number }> {
-  if (CAMP_CAPACITY <= 0) {
-    return { atCapacity: false, current: 0, limit: 0 };
-  }
-
-  const current = await getApprovedCount();
-  return {
-    atCapacity: current >= CAMP_CAPACITY,
-    current,
-    limit: CAMP_CAPACITY,
-  };
+  const { orgId } = await requireOrgContext();
+  return getApplicationCapacityForOrg(orgId);
 }
 
 export async function getApplications(statusOrFilters?: string | ApplicationFilters) {
@@ -364,7 +352,8 @@ export async function approveApplication(applicationId: string) {
 
       // Lock-aware capacity check: FOR UPDATE locks approved rows so concurrent
       // approvals serialize — the second tx waits and sees the updated count
-      if (CAMP_CAPACITY > 0) {
+      const campCapacity = getCampCapacity();
+      if (campCapacity > 0) {
         // Lock approved rows to serialize concurrent approvals, then count
         const capacityResult = await tx.execute<{ count: number }>(sql`
           WITH locked AS (
@@ -375,8 +364,8 @@ export async function approveApplication(applicationId: string) {
           SELECT COUNT(*)::int AS count FROM locked
         `);
         const count = capacityResult[0]?.count ?? 0;
-        if (count >= CAMP_CAPACITY) {
-          throw new Error(`CAPACITY:Camp is at capacity (${count}/${CAMP_CAPACITY}). Consider waitlisting instead.`);
+        if (count >= campCapacity) {
+          throw new Error(`CAPACITY:Camp is at capacity (${count}/${campCapacity}). Consider waitlisting instead.`);
         }
       }
 
