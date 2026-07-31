@@ -5143,6 +5143,25 @@ export const organizations = pgTable(
   ],
 );
 
+// Legacy camp configuration table. The nullable org_id preserves compatibility
+// with older global rows while allowing newer writes to remain org-scoped.
+export const campServices = pgTable("camp_services", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  orgId: uuid("org_id"),
+  slug: text().notNull(),
+  name: text().notNull(),
+  description: text(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  hasShifts: boolean("has_shifts").default(false).notNull(),
+  hasInventory: boolean("has_inventory").default(false).notNull(),
+  hasPlanning: boolean("has_planning").default(false).notNull(),
+  hasTasks: boolean("has_tasks").default(false).notNull(),
+  navLabel: text("nav_label"),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+});
+
 export const webhookLogs = pgTable(
   "webhook_logs",
   {
