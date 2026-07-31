@@ -4,6 +4,12 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   transpilePackages: ["@playa-os/auth", "@playa-os/db", "@playaos/ui", "@playaos/ui-default", "@playaos/ui-kit"],
+  // supabase/config.toml sets site_url to http://127.0.0.1:3000, so the OAuth consent redirect
+  // lands on 127.0.0.1 rather than localhost. Next dev treats that as an unrecognised
+  // cross-origin dev host and refuses to serve HMR to it, which leaves the page unhydrated —
+  // the sign-in form then submits natively instead of running its client-side handler, and no
+  // session is ever established. Dev-only; ignored by `next build`.
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
 };
 
 const hasSentryAuthToken = Boolean(process.env.SENTRY_AUTH_TOKEN);
