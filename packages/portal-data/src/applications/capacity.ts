@@ -13,9 +13,15 @@ export function getCampCapacity(): number {
   return Number.isFinite(capacity) && capacity > 0 ? capacity : 0;
 }
 
+/**
+ * Minimal reader shape shared by `dbAdmin` and a transaction handle, so the
+ * capacity count can run inside the same transaction that holds the org lock.
+ */
+type CapacityReader = Pick<typeof dbAdmin, "select">;
+
 export async function getApprovedApplicationCount(
   orgId: string,
-  db: typeof dbAdmin = dbAdmin,
+  db: CapacityReader = dbAdmin,
   year = new Date().getFullYear(),
 ): Promise<number> {
   const result = await db
@@ -34,7 +40,7 @@ export function getApplicationCapacity(current: number, limit = getCampCapacity(
 
 export async function getApplicationCapacityForOrg(
   orgId: string,
-  db: typeof dbAdmin = dbAdmin,
+  db: CapacityReader = dbAdmin,
   year = new Date().getFullYear(),
 ): Promise<ApplicationCapacity> {
   const limit = getCampCapacity();
