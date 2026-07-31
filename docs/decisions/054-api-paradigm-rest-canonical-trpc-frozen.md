@@ -1,6 +1,6 @@
 # 54. API paradigm: REST v1 is canonical, tRPC is frozen
 
-Date: 2026-07-23
+**Date:** 2026-07-23 (amended 2026-07-31 — tRPC fully removed, PLA-1004/1005)
 
 ## Status
 
@@ -46,17 +46,18 @@ benefit and real migration churn. That is the opposite of consolidation.
 
 **REST `/api/v1`, consumed through `@playaos/api-client`, is the single canonical API paradigm for
 both first-party (portal, platform) and external consumers. The embed surface (`/api/embed/v1`)
-remains, and only, for cross-origin iframe widgets. tRPC is frozen.**
+remains, and only, for cross-origin iframe widgets. tRPC is frozen — and as of PLA-1004/1005,
+fully removed from `services/api`.**
 
 1. **New work goes to `/api/v1`.** Add first-party and external endpoints there (or to `/api/embed/v1`
-   when the caller is a cross-origin iframe). Do **not** add procedures to the tRPC routers.
-2. **tRPC is deprecated, not deleted.** The `/trpc/*` mount stays wired so nothing breaks during
-   wind-down, but the surface receives no new features.
-3. **Retire tRPC routers opportunistically.** Delete each router once it is proven to have no
-   consumer — continuing the PLA-683 / PLA-937 pattern — rather than a blind bulk removal.
-4. **Domain logic stays in `@playa-os/portal-data`.** Both REST surfaces are thin adapters over it;
-   that is where shared behavior belongs (see the PLA-928 dedup: `parseEmbedJsonBody`,
-   `profileInOrgWhere`, shared status constants).
+   when the caller is a cross-origin iframe). Do **not** reintroduce a tRPC tree or `/trpc` mount
+   (`services/api/src/__tests__/no-trpc.test.ts`).
+2. **tRPC was deprecated, then deleted.** PLA-1004 removed all domain routers after proving zero
+   in-repo clients; PLA-1005 removed the empty `/trpc` mount and `@trpc/server` / `@hono/trpc-server`
+   dependencies.
+3. **Domain logic stays in `@playa-os/portal-data`.** REST and embed are thin adapters over it;
+   portal Server Actions should call `portal-data` rather than re-embedding org-scoped Drizzle
+   (PLA-903 / PLA-1003).
 
 ## Consequences
 
@@ -66,10 +67,8 @@ remains, and only, for cross-origin iframe widgets. tRPC is frozen.**
   strictly more surface to maintain.
 - First-party keeps its end-to-end types from the OpenAPI-derived SDK types rather than tRPC
   inference — an acceptable trade, since the SDK is already the shipped external contract.
-- The ~21 tRPC routers remain as dormant code until each is confirmed consumerless and removed. To
-  audit for a runtime tRPC client, grep the consumer directories only —
-  `grep -rn "@trpc/client\|@trpc/react" apps packages` (scoped to `apps/` + `packages/`, so it does
-  not match prose like this ADR); an empty result means no app imports a tRPC client.
+- Guardrails: `services/api/src/__tests__/no-trpc.test.ts` fails if `src/trpc/`, `/trpc`, or tRPC
+  package deps reappear.
 - If a future first-party-only, same-origin, high-frequency surface ever emerges where tRPC's
   batching/inference genuinely win, this decision can be revisited with a superseding ADR — but not
   on the current cross-origin, external-SDK-anchored topology.

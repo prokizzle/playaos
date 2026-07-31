@@ -1,4 +1,3 @@
-import { trpcServer } from "@hono/trpc-server";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
@@ -29,8 +28,6 @@ import { publicRouter } from "./routes/public/index";
 import { status } from "./routes/status";
 import { v1Router } from "./routes/v1/index";
 import { webhookDb } from "./routes/webhooks/db";
-import { createContext } from "./trpc/context";
-import { appRouter } from "./trpc/router";
 
 /** Hono app — entry point for the API service */
 const app = new Hono();
@@ -76,15 +73,6 @@ app.route("/health", health);
 app.route("/status", status);
 app.route("/api/webhooks/db", webhookDb);
 
-// tRPC mount
-app.use(
-  "/trpc/*",
-  trpcServer({
-    router: appRouter,
-    createContext,
-  }),
-);
-
 // REST API v1
 app.route("/api/v1", v1Router);
 
@@ -110,5 +98,4 @@ app.route("/api/embed/v1/schedule", embedSchedule);
 // Anonymous public API surface (gift layer) — no auth, IP-rate-limited (PLA-843)
 app.route("/api/public", publicRouter);
 
-export type { AppRouter } from "./trpc/router";
 export { app };
