@@ -1,4 +1,4 @@
-import { profiles } from "@playa-os/db/schema";
+import { profiles } from "@playa-os/db/schema/profiles";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import superjson from "superjson";

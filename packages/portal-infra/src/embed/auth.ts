@@ -9,7 +9,7 @@ import {
 } from "@playa-os/auth";
 import { profileInOrgWhere } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { profiles } from "@playa-os/db/schema";
+import { profiles } from "@playa-os/db/schema/profiles";
 import { and, eq } from "drizzle-orm";
 
 import { resolveCampKey } from "./camp-key";

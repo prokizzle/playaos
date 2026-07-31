@@ -9,7 +9,7 @@ vi.mock("drizzle-orm", async (importOriginal) => {
   };
 });
 
-import { profiles } from "@playa-os/db/schema";
+import { profiles } from "@playa-os/db/schema/profiles";
 import { eq } from "drizzle-orm";
 
 import type { TRPCContext } from "../../context";
