@@ -1,5 +1,5 @@
-// @playa-os/shared — error classes, Result<T> type, Zod validators, constants
-// Code will be extracted from src/lib/ in a later phase.
+// @playa-os/shared — leaf platform primitives (ADR-065).
+// Camp domain logic lives in @playa-os/portal-data; do not grow this barrel into a second portal-data.
 
 export * from "./app-icons";
 export * from "./domain";

@@ -1,5 +1,7 @@
 /**
  * Role union type — all valid profile roles in the system.
+ * Prefer importing from `@playa-os/shared/types` (not the package barrel) so
+ * consumers do not load AppConfig feature-flag clients (ADR-065).
  */
 export type Role = "super_admin" | "admin" | "member" | "applicant";
 

@@ -1,5 +1,5 @@
 import { supabaseClaimsToOrgContext, verifySupabaseJwt } from "@playa-os/auth";
-import type { Role } from "@playa-os/shared";
+import type { Role } from "@playa-os/shared/types";
 import type { Context, MiddlewareHandler } from "hono";
 
 import { UnauthenticatedError } from "../lib/errors";
