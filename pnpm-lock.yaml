@@ -936,6 +936,9 @@ importers:
       '@playa-os/portal-infra':
         specifier: workspace:*
         version: link:../portal-infra
+      '@playa-os/shared':
+        specifier: workspace:*
+        version: link:../shared
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(@opentelemetry/api@1.9.1)(postgres@3.4.9)

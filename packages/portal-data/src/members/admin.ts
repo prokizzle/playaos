@@ -4,6 +4,11 @@ import {
   assertValidProfileStatus,
   assertValidProfileTransition,
   ContractError,
+  isAdminRole,
+  isValidProfileRole,
+  PROFILE_ROLE,
+  PROFILE_STATUS,
+  type ProfileRole,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
 import {
@@ -18,12 +23,7 @@ import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-const ASSIGNABLE_MEMBER_ROLES = ["member", "admin", "super_admin"] as const;
-type AssignableRole = (typeof ASSIGNABLE_MEMBER_ROLES)[number];
-
-function isAssignableMemberRole(role: unknown): role is AssignableRole {
-  return typeof role === "string" && (ASSIGNABLE_MEMBER_ROLES as readonly string[]).includes(role);
-}
+type AssignableRole = ProfileRole;
 
 export type MemberWriteErrorCode = "validation" | "not_found" | "conflict" | "plan_limit" | "internal";
 
@@ -91,14 +91,14 @@ class MemberConflict extends Error {}
  */
 export async function createMemberForOrg(input: CreateMemberInput): Promise<MemberWriteResult<{ profileId: string }>> {
   const { db, orgId } = input;
-  const role: AssignableRole = input.role ?? "member";
-  const status = input.status ?? "active";
+  const role: AssignableRole = input.role ?? PROFILE_ROLE.member;
+  const status = input.status ?? PROFILE_STATUS.active;
 
-  if (!isAssignableMemberRole(role)) {
+  if (!isValidProfileRole(role)) {
     return {
       ok: false,
       code: "validation",
-      error: `Invalid role. Must be one of: ${ASSIGNABLE_MEMBER_ROLES.join(", ")}`,
+      error: `Invalid role. Must be one of: ${Object.values(PROFILE_ROLE).join(", ")}`,
     };
   }
   try {
@@ -112,7 +112,7 @@ export async function createMemberForOrg(input: CreateMemberInput): Promise<Memb
     if (statusCountsAgainstMemberCap(status)) {
       await checkPlanLimit(orgId, "members");
     }
-    if ((role === "admin" || role === "super_admin") && statusCountsAgainstAdminCap(status)) {
+    if (isAdminRole(role) && statusCountsAgainstAdminCap(status)) {
       await checkPlanLimit(orgId, "admins");
     }
 

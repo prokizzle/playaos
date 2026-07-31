@@ -1,5 +1,6 @@
 import type { DbSchema } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import { isAdminRole } from "@playa-os/portal-data/contracts/profile-role";
 import { checkPlanLimit, PlanLimitError, statusCountsAgainstAdminCap } from "@playa-os/portal-data/gates/plan-limits";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
@@ -26,7 +27,7 @@ export async function updateMemberRole(input: {
   const { db, orgId, profileId, role } = input;
 
   try {
-    const isPromotion = role === "admin" || role === "super_admin";
+    const isPromotion = isAdminRole(role);
 
     if (isPromotion) {
       const [current] = await db
@@ -36,7 +37,7 @@ export async function updateMemberRole(input: {
         .limit(1);
       if (!current) return { ok: false, code: "not_found", error: "Profile not found" };
 
-      const wasAdmin = current.role === "admin" || current.role === "super_admin";
+      const wasAdmin = isAdminRole(current.role);
       if (!wasAdmin && statusCountsAgainstAdminCap(current.status ?? "")) {
         await checkPlanLimit(orgId, "admins");
       }
