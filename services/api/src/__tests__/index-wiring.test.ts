@@ -15,6 +15,13 @@ describe("API service app wiring", () => {
     expect(source).not.toContain("/webhooks/clerk");
   });
 
+  it("does not mount retired tRPC (PLA-1005)", () => {
+    const source = readFileSync(resolve(__dirname, "../index.ts"), "utf8");
+
+    expect(source).not.toContain("/trpc");
+    expect(source).not.toContain("trpcServer");
+  });
+
   it("rejects oversized request bodies before route handling", async () => {
     const body = "x".repeat(10 * 1024 * 1024);
 
