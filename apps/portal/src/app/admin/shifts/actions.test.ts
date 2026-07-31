@@ -1263,12 +1263,41 @@ describe("getUnassignedMembers", () => {
 });
 
 describe("getShelterMatesForShift", () => {
+  // Derived from the current year so it can never coincide with it — a hardcoded
+  // year would make the "not the current year" assertion vacuous in that year.
+  const CURRENT_YEAR = new Date().getFullYear();
+  const SHIFT_YEAR = CURRENT_YEAR - 5;
+
+  /** Queue the shift-year lookup that every call issues first (PLA-371). */
+  function queueShiftYear(year: number = SHIFT_YEAR) {
+    mockSelectWhere.mockResolvedValueOnce([{ year }]);
+  }
+
+  /** Collect every bound parameter value out of a Drizzle where-clause. */
+  function whereParams(clause: unknown): unknown[] {
+    const found: unknown[] = [];
+    const seen = new Set<unknown>();
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== "object" || seen.has(node)) return;
+      seen.add(node);
+      const record = node as Record<string, unknown>;
+      if ("value" in record) found.push(record.value);
+      for (const value of Object.values(record)) {
+        if (Array.isArray(value)) value.forEach(walk);
+        else walk(value);
+      }
+    };
+    walk(clause);
+    return found;
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDefaults();
   });
 
   it("returns empty when no existing signups", async () => {
+    queueShiftYear();
     // existingSignups query
     mockSelectWhere.mockResolvedValueOnce([]);
 
@@ -1279,6 +1308,7 @@ describe("getShelterMatesForShift", () => {
   });
 
   it("returns empty when signed-up users have no shelters", async () => {
+    queueShiftYear();
     // existingSignups
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1" }]);
     // signedUpShelters
@@ -1291,6 +1321,7 @@ describe("getShelterMatesForShift", () => {
   });
 
   it("returns shelter mates who are not already signed up", async () => {
+    queueShiftYear();
     // existingSignups
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1" }]);
     // signedUpShelters
@@ -1317,7 +1348,35 @@ describe("getShelterMatesForShift", () => {
     expect(result.signedUpUserIds).toEqual(["u-1"]);
   });
 
+  it("returns empty when the shift is not in this org", async () => {
+    // Shift-year lookup finds nothing — a shift id from another org.
+    mockSelectWhere.mockResolvedValueOnce([]);
+
+    const result = await getShelterMatesForShift("shift-other-org");
+
+    expect(result).toEqual({ shelterMates: [], signedUpUserIds: [] });
+    // Only the shift lookup ran; no shelter queries were issued.
+    expect(mockSelectWhere).toHaveBeenCalledTimes(1);
+  });
+
+  it("constrains both shelter queries to the shift's year, not the current one", async () => {
+    // A past-year shift: shelter assignments from any other camp year must not leak in.
+    queueShiftYear(SHIFT_YEAR);
+    mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1" }]);
+    mockSelectWhere.mockResolvedValueOnce([{ shelterId: "s-1" }]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+
+    await getShelterMatesForShift("shift-1");
+
+    // call 0 = shift-year lookup, 1 = existing signups,
+    // 2 = shelters of signed-up users, 3 = shelter mates.
+    expect(whereParams(mockSelectWhere.mock.calls[2][0])).toContain(SHIFT_YEAR);
+    expect(whereParams(mockSelectWhere.mock.calls[3][0])).toContain(SHIFT_YEAR);
+    expect(whereParams(mockSelectWhere.mock.calls[2][0])).not.toContain(CURRENT_YEAR);
+  });
+
   it("excludes inactive shelter mates", async () => {
+    queueShiftYear();
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1" }]);
     mockSelectWhere.mockResolvedValueOnce([{ shelterId: "s-1" }]);
     // SQL now filters by profiles.status = 'active', so inactive members
@@ -1330,6 +1389,7 @@ describe("getShelterMatesForShift", () => {
   });
 
   it("handles null profile name and shelter name", async () => {
+    queueShiftYear();
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1" }]);
     mockSelectWhere.mockResolvedValueOnce([{ shelterId: "s-1" }]);
     mockSelectWhere.mockResolvedValueOnce([
