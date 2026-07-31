@@ -72,9 +72,9 @@ function deepFreeze<T>(value: T): T {
   if (value === null || typeof value !== "object") return value;
   if (Object.isFrozen(value)) return value;
   Object.freeze(value);
-  for (const key of Object.keys(value)) {
-    // biome-ignore lint/suspicious/noExplicitAny: walking arbitrary nested structure
-    deepFreeze((value as any)[key]);
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    deepFreeze(record[key]);
   }
   return value;
 }

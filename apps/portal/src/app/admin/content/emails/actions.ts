@@ -6,15 +6,14 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 
+import { toTiptapJSON } from "@/lib/tiptap-content";
+
 export const TEMPLATE_VARIABLES: Record<string, string[]> = {
   member_approved: ["member_name", "camp_name", "portal_url"],
   payment_received: ["member_name", "camp_name", "amount", "payment_date"],
   shift_reminder: ["member_name", "shift_name", "shift_date", "shift_time"],
   document_ready: ["member_name", "document_name", "sign_url"],
 };
-
-/** Minimal empty Tiptap doc — safe fallback when client sends null/undefined. */
-const EMPTY_TIPTAP_DOC = { type: "doc", content: [] } as const;
 
 export async function saveEmailTemplate(templateKey: string, subject: string, bodyRich: unknown) {
   return withErrorHandling(
@@ -25,9 +24,8 @@ export async function saveEmailTemplate(templateKey: string, subject: string, bo
         throw new ValidationError(`Unknown email template: ${templateKey}`);
       }
 
-      // emailTemplates.bodyRich is jsonb NOT NULL; coerce null/undefined to
-      // an empty doc rather than letting the DB reject the insert.
-      const bodyJson = bodyRich ?? EMPTY_TIPTAP_DOC;
+      // jsonb NOT NULL — coerce null/undefined via the shared TipTap adapter.
+      const bodyJson = toTiptapJSON(bodyRich);
 
       await dbAdmin
         .insert(emailTemplates)
@@ -35,16 +33,14 @@ export async function saveEmailTemplate(templateKey: string, subject: string, bo
           orgId,
           templateKey,
           subject,
-          // biome-ignore lint/suspicious/noExplicitAny: Tiptap JSON is untyped
-          bodyRich: bodyJson as any,
+          bodyRich: bodyJson,
           updatedBy: profileId,
         })
         .onConflictDoUpdate({
           target: [emailTemplates.orgId, emailTemplates.templateKey],
           set: {
             subject,
-            // biome-ignore lint/suspicious/noExplicitAny: Tiptap JSON is untyped
-            bodyRich: bodyJson as any,
+            bodyRich: bodyJson,
             updatedBy: profileId,
           },
         });
