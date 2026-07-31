@@ -5,7 +5,10 @@ import {
   assertValidProfileStatus,
   assertValidProfileTransition,
   canActivate,
+  hasMemberAccessStatus,
   isValidProfileTransition,
+  MEMBER_ACCESS_STATUSES,
+  PROFILE_STATUS,
   PROFILE_STATUSES,
   PROFILE_TRANSITIONS,
   TERMINAL_PROFILE_STATUSES,
@@ -158,6 +161,40 @@ describe("Profile Status State Machine", () => {
           expect(PROFILE_STATUSES).toContain(target);
         }
       }
+    });
+  });
+
+  describe("PROFILE_STATUS", () => {
+    it("maps every status to its own literal", () => {
+      for (const status of PROFILE_STATUSES) {
+        expect(PROFILE_STATUS[status]).toBe(status);
+      }
+    });
+
+    it("has no keys beyond PROFILE_STATUSES", () => {
+      expect(Object.keys(PROFILE_STATUS).sort()).toEqual([...PROFILE_STATUSES].sort());
+    });
+  });
+
+  describe("hasMemberAccessStatus", () => {
+    it("is true for approved and active", () => {
+      expect(MEMBER_ACCESS_STATUSES).toEqual(["approved", "active"]);
+      for (const status of MEMBER_ACCESS_STATUSES) {
+        expect(hasMemberAccessStatus(status)).toBe(true);
+      }
+    });
+
+    it("is false for every other status", () => {
+      const accessStatuses = new Set<string>(MEMBER_ACCESS_STATUSES);
+      for (const status of PROFILE_STATUSES.filter((s) => !accessStatuses.has(s))) {
+        expect(hasMemberAccessStatus(status)).toBe(false);
+      }
+    });
+
+    it("is false for null, undefined, and unknown strings", () => {
+      expect(hasMemberAccessStatus(null)).toBe(false);
+      expect(hasMemberAccessStatus(undefined)).toBe(false);
+      expect(hasMemberAccessStatus("not_a_status")).toBe(false);
     });
   });
 });

@@ -1,6 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { sql } from "drizzle-orm";
 
+import { isAdminRole } from "../contracts/profile-role";
 import { getActiveYear } from "../queries/active-year";
 import { checkAllGates, type GateCheckInput } from "./index";
 
@@ -128,7 +129,7 @@ export async function fetchAllMemberReadiness(orgId: string): Promise<MemberRead
   `);
 
   return [...rows].map((row) => {
-    const isAdmin = row.role === "admin" || row.role === "super_admin";
+    const isAdmin = isAdminRole(row.role);
 
     // Determine interviewer setup status
     const schedulingType = row.scheduling_type || "google";

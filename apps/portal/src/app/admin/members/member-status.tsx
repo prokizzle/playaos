@@ -6,6 +6,8 @@
  * both render as "Active" with success styling.
  */
 
+import { PROFILE_STATUS } from "@playa-os/portal-data/contracts/profile-status";
+
 import { COMMON_STATUS_COLORS, createStatusColor, createStatusLabel } from "@/lib/status-badge";
 
 /**
@@ -13,7 +15,13 @@ import { COMMON_STATUS_COLORS, createStatusColor, createStatusLabel } from "@/li
  * Note: "approved" is excluded — it maps to the same display label as "active".
  * Legacy "approved" values are still handled by getStatusLabel/getStatusColor/StatusBadge.
  */
-export const ASSIGNABLE_STATUSES = ["active", "pending", "registered", "rejected", "inactive"] as const;
+export const ASSIGNABLE_STATUSES = [
+  PROFILE_STATUS.active,
+  PROFILE_STATUS.pending,
+  PROFILE_STATUS.registered,
+  PROFILE_STATUS.rejected,
+  PROFILE_STATUS.inactive,
+] as const;
 
 /** Human-readable labels for every profile status value in the DB. */
 const STATUS_LABELS: Record<string, string> = {

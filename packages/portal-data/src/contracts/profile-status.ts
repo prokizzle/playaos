@@ -36,24 +36,63 @@ export const PROFILE_STATUSES = [
 export type ProfileStatus = (typeof PROFILE_STATUSES)[number];
 const PROFILE_STATUS_SET = new Set<string>(PROFILE_STATUSES);
 
+/**
+ * Named accessors for each profile status — prefer these over bare string
+ * literals at call sites (`PROFILE_STATUS.active` vs `"active"`).
+ */
+export const PROFILE_STATUS = {
+  registered: "registered",
+  pending: "pending",
+  invite_sent: "invite_sent",
+  interview_scheduled: "interview_scheduled",
+  interviewed: "interviewed",
+  approved: "approved",
+  waitlisted: "waitlisted",
+  active: "active",
+  rejected: "rejected",
+  inactive: "inactive",
+} as const satisfies { [K in ProfileStatus]: K };
+
+/**
+ * Statuses that unlock member/admin portal access and count toward plan caps.
+ * Keep in lockstep with `@playa-os/db` MEMBER_CAP_STATUSES / ADMIN_CAP_STATUSES.
+ */
+export const MEMBER_ACCESS_STATUSES = [PROFILE_STATUS.approved, PROFILE_STATUS.active] as const;
+
 /** Terminal statuses - no further transitions allowed */
-export const TERMINAL_PROFILE_STATUSES: ProfileStatus[] = ["rejected"];
+export const TERMINAL_PROFILE_STATUSES: ProfileStatus[] = [PROFILE_STATUS.rejected];
+
+/** True when status grants portal access / counts toward member+admin caps. */
+export function hasMemberAccessStatus(status: string | null | undefined): boolean {
+  return status != null && (MEMBER_ACCESS_STATUSES as readonly string[]).includes(status);
+}
 
 /**
  * Valid status transitions.
  * Key = current status, Value = array of allowed next statuses.
  */
 export const PROFILE_TRANSITIONS: Record<ProfileStatus, ProfileStatus[]> = {
-  registered: ["pending"],
-  pending: ["invite_sent", "approved", "waitlisted", "rejected"],
-  invite_sent: ["interview_scheduled", "interviewed", "approved", "waitlisted", "rejected"],
-  interview_scheduled: ["interviewed", "approved", "waitlisted", "rejected"],
-  interviewed: ["approved", "waitlisted", "rejected"],
-  waitlisted: ["approved", "rejected"],
-  approved: ["active"],
-  active: ["approved", "inactive"],
+  registered: [PROFILE_STATUS.pending],
+  pending: [PROFILE_STATUS.invite_sent, PROFILE_STATUS.approved, PROFILE_STATUS.waitlisted, PROFILE_STATUS.rejected],
+  invite_sent: [
+    PROFILE_STATUS.interview_scheduled,
+    PROFILE_STATUS.interviewed,
+    PROFILE_STATUS.approved,
+    PROFILE_STATUS.waitlisted,
+    PROFILE_STATUS.rejected,
+  ],
+  interview_scheduled: [
+    PROFILE_STATUS.interviewed,
+    PROFILE_STATUS.approved,
+    PROFILE_STATUS.waitlisted,
+    PROFILE_STATUS.rejected,
+  ],
+  interviewed: [PROFILE_STATUS.approved, PROFILE_STATUS.waitlisted, PROFILE_STATUS.rejected],
+  waitlisted: [PROFILE_STATUS.approved, PROFILE_STATUS.rejected],
+  approved: [PROFILE_STATUS.active],
+  active: [PROFILE_STATUS.approved, PROFILE_STATUS.inactive],
   rejected: [],
-  inactive: ["active"],
+  inactive: [PROFILE_STATUS.active],
 };
 
 /**
@@ -92,7 +131,7 @@ export function assertValidProfileStatus(status: string): asserts status is Prof
  * Check if a profile can be activated (status must be "approved").
  */
 export function canActivate(status: ProfileStatus): { allowed: boolean; reason?: string } {
-  if (!isValidProfileTransition(status, "active")) {
+  if (!isValidProfileTransition(status, PROFILE_STATUS.active)) {
     return {
       allowed: false,
       reason: `Cannot activate from status: ${status}. Profile must be approved or inactive.`,

@@ -1,7 +1,9 @@
 import { normalizeAdminRoles } from "@playa-os/auth";
 import { dbAdmin } from "@playa-os/db/client";
+import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
 import { organizations, profiles } from "@playa-os/db/schema";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+import { isAdminRole } from "@playa-os/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 
 import { requirePortalAuth } from "./portal";
@@ -27,8 +29,10 @@ export async function requireAdminContext() {
     columns: { adminRoles: true, isDeveloper: true, status: true },
   });
 
-  if (!profile || (profile.status !== "active" && profile.status !== "approved")) throw new ForbiddenError();
-  if (ctx.role === "admin" || ctx.role === "super_admin") return ctx;
+  if (!profile || !statusCountsAgainstMemberCap(profile.status ?? "")) {
+    throw new ForbiddenError();
+  }
+  if (isAdminRole(ctx.role)) return ctx;
 
   const adminRoles = normalizeAdminRoles(profile.adminRoles);
   if (profile.isDeveloper === true || adminRoles.length > 0) return ctx;
