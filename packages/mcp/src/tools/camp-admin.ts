@@ -10,6 +10,7 @@ import { listUserCamps } from "@playa-os/db";
 
 import { safeHandler } from "../tool-helpers.js";
 import { withAccount } from "./account-auth.js";
+import { requiredAccountToolMeta } from "./security.js";
 
 export function registerCampAdminTools(server: McpServer): void {
   // ─── playaos_my_camps ─────────────────────────────────────────────
@@ -20,6 +21,7 @@ export function registerCampAdminTools(server: McpServer): void {
       description:
         "List the PlayaOS camps you have a profile in, with your role in each. Requires your account (a pk_user_* API key or an OAuth connector). Pass a camp's `slug` as the `orgSlug` argument to the camp-admin tools, which then authorize by your role in that camp.",
       inputSchema: {},
+      _meta: requiredAccountToolMeta(),
     },
     (_input, extra) =>
       withAccount(extra, (account) =>

@@ -12,6 +12,8 @@
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
+import { requiredAccountToolMeta } from "./security.js";
+
 /**
  * Origin of the Supabase project — where Storage serves `getPublicUrl` assets
  * (e.g. camp logos). Derived from env so preview/local/alternate projects work;
@@ -52,14 +54,14 @@ export interface WidgetDef {
  * `openai/*` keys today; other MCP Apps hosts read `_meta.ui`.
  */
 export function widgetToolMeta(widget: WidgetDef): Record<string, unknown> {
-  return {
+  return requiredAccountToolMeta({
     ui: { resourceUri: widget.templateUri },
     "openai/outputTemplate": widget.templateUri,
     "openai/toolInvocation/invoking": widget.invoking,
     "openai/toolInvocation/invoked": widget.invoked,
     "openai/widgetAccessible": false,
     "openai/resultCanProduceWidget": true,
-  };
+  });
 }
 
 /**

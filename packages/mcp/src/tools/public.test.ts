@@ -71,6 +71,18 @@ describe("public MCP tools", () => {
     ]);
   });
 
+  it("marks every tool as requiring the supported OAuth scopes", () => {
+    const tools = (
+      server as unknown as {
+        _registeredTools: Record<string, { _meta?: { securitySchemes?: unknown } }>;
+      }
+    )._registeredTools;
+
+    for (const tool of Object.values(tools)) {
+      expect(tool._meta?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
+    }
+  });
+
   it("search returns {results} as structuredContent + JSON text, without widget meta", async () => {
     mockFetchEvents.mockResolvedValue([
       { uid: "e1", title: "Yoga", url: "https://bm/e1", year: 2026, occurrence_set: [] },

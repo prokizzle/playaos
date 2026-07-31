@@ -4,6 +4,10 @@
 
 **Date:** 2026-06-27
 
+> **Auth posture superseded by [ADR-062](062-account-required-public-mcp.md).**
+> The transport and route decisions remain current, but `/mcp` now requires a
+> free PlayaOS account instead of allowing anonymous access.
+
 ## Context
 
 The gift layer (PLA-848 / M2) exposes public PlayaOS data (Burning Man events + art, the canonical packing list, the public camp directory) to MCP-native clients (ChatGPT Apps SDK, Claude connectors). The data and tools already exist:

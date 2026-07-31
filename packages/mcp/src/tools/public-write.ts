@@ -1,7 +1,7 @@
 /**
- * Authenticated public MCP tools (M6.8). Unlike the anonymous `public.ts` tools,
- * these act AS a gift-layer account and require a personal `pk_user_*` key. The
- * key is verified per-request by the transport host (`withMcpAuth` in
+ * Authenticated public MCP tools (M6.8). These act AS a gift-layer account.
+ * OAuth tokens and personal `pk_user_*` keys are verified by the transport host
+ * (`withMcpAuth` in
  * services/api/app/mcp/route.ts), which puts the resolved account on
  * `extra.authInfo.extra.supabaseUserId` and the granted scopes on
  * `extra.authInfo.scopes`.
@@ -10,8 +10,7 @@
  * (`account-auth.ts`), which fails closed on a missing account, asserts the
  * write scope (a read-only key is rejected by EVERY write tool), and applies a
  * per-account write rate limit — so the guard can't be forgotten on the next
- * write tool. A request without a valid key still reaches these tools (the
- * public server also serves anonymous read tools) but gets a clear error.
+ * write tool.
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -21,6 +20,7 @@ import { z } from "zod";
 import { safeHandler } from "../tool-helpers.js";
 import { toolError } from "../tool-results.js";
 import { withAccountWrite } from "./account-auth.js";
+import { requiredAccountToolMeta } from "./security.js";
 
 const LISTING_CATEGORIES = [
   "for_sale",
@@ -49,7 +49,7 @@ export function registerPublicWriteTools(server: McpServer): void {
     {
       title: "Post a marketplace listing",
       description:
-        "Create a public marketplace listing as your account. Requires a personal pk_user_* API key. Returns the new listing id.",
+        "Create a public marketplace listing as your account. Requires OAuth or a personal pk_user_* API key. Returns the new listing id.",
       inputSchema: {
         category: z.enum(LISTING_CATEGORIES),
         title: z.string().min(1).max(100),
@@ -59,6 +59,7 @@ export function registerPublicWriteTools(server: McpServer): void {
         location: z.string().max(200).optional(),
         subcategory: z.string().max(100).optional(),
       },
+      _meta: requiredAccountToolMeta(),
     },
     (input, extra) =>
       withAccountWrite(extra, async (account) => {
@@ -89,11 +90,12 @@ export function registerPublicWriteTools(server: McpServer): void {
     {
       title: "Vote on a packing catalog item",
       description:
-        "Up- or down-vote a crowdsourced packing catalog item (value 1 or -1). Your vote is changeable, not stackable. Requires a personal pk_user_* API key.",
+        "Up- or down-vote a crowdsourced packing catalog item (value 1 or -1). Your vote is changeable, not stackable. Requires OAuth or a personal pk_user_* API key.",
       inputSchema: {
         catalogItemId: z.string().uuid(),
         value: z.union([z.literal(1), z.literal(-1)]),
       },
+      _meta: requiredAccountToolMeta(),
     },
     (input, extra) =>
       withAccountWrite(extra, (account) =>
@@ -110,12 +112,13 @@ export function registerPublicWriteTools(server: McpServer): void {
     {
       title: "Add an item to your packing list",
       description:
-        "Add an item to your personal packing list. Requires a personal pk_user_* API key. Returns the new item id.",
+        "Add an item to your personal packing list. Requires OAuth or a personal pk_user_* API key. Returns the new item id.",
       inputSchema: {
         name: z.string().min(1).max(120),
         category: z.string().min(1).max(60),
         qty: z.number().int().min(1).optional(),
       },
+      _meta: requiredAccountToolMeta(),
     },
     (input, extra) =>
       withAccountWrite(extra, (account) =>

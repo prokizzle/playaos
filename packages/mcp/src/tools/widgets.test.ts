@@ -23,10 +23,15 @@ const base: WidgetDef = {
 };
 
 describe("widgetToolMeta", () => {
-  it("emits the portable ui.resourceUri and the OpenAI outputTemplate alias", () => {
-    const meta = widgetToolMeta(base) as { ui: { resourceUri: string }; "openai/outputTemplate": string };
+  it("emits the widget aliases and required OAuth security scheme", () => {
+    const meta = widgetToolMeta(base) as {
+      ui: { resourceUri: string };
+      "openai/outputTemplate": string;
+      securitySchemes: unknown;
+    };
     expect(meta.ui.resourceUri).toBe("ui://widget/t.html");
     expect(meta["openai/outputTemplate"]).toBe("ui://widget/t.html");
+    expect(meta.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
   });
 });
 

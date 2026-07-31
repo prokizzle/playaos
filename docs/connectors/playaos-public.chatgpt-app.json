@@ -1,13 +1,14 @@
 {
-  "name": "PlayaOS (public)",
+  "name": "PlayaOS",
   "slug": "playaos-public",
   "platform": "openai-apps-sdk",
-  "description": "Browse the Burning Man public gift layer — events, art installations, the canonical packing list, the public camp directory, and the public marketplace — with rich in-chat cards. No account required to browse. Sign in (OAuth) or use a personal PlayaOS key to see your own listings and packing list, post marketplace listings, and vote on packing-catalog items.",
+  "description": "Use a free PlayaOS account to browse Burning Man events, art installations, packing lists, the camp directory, and the marketplace with rich in-chat cards, then manage your own PlayaOS data and authorized camp operations.",
   "mcpEndpoint": "https://api.playaos.app/mcp",
   "transport": "streamable-http",
   "authentication": {
     "type": "oauth2",
-    "summary": "Anonymous for the public read tools. Account-scoped tools require the connected user via OAuth 2.1, or a personal pk_user_* bearer key.",
+    "summary": "Every tool requires a free PlayaOS account through OAuth 2.1, or a personal pk_user_* bearer key in compatible clients.",
+    "accountRequired": true,
     "oauth": {
       "protectedResourceMetadata": "https://api.playaos.app/.well-known/oauth-protected-resource/mcp",
       "authorizationServer": "https://exampleprojectrefaaa.supabase.co/auth/v1",
@@ -20,12 +21,23 @@
       "obtainFrom": "https://playaos.app/dashboard/developer",
       "note": "For the CLI and hosts that don't run the OAuth flow."
     },
-    "accountScopedTools": [
+    "authenticatedTools": [
+      "playaos_list_events",
+      "playaos_list_art",
+      "playaos_get_packing_template",
+      "playaos_list_camp_directory",
+      "playaos_search_listings",
+      "search",
+      "fetch",
       "playaos_my_listings",
       "playaos_my_packing_list",
       "playaos_create_listing",
       "playaos_vote_packing_item",
-      "playaos_add_packing_item"
+      "playaos_add_packing_item",
+      "playaos_my_camps",
+      "playaos_camp_members",
+      "playaos_camp_shifts",
+      "playaos_approve_member"
     ]
   },
   "rateLimit": "60 requests / 60 seconds per IP",
@@ -38,31 +50,31 @@
     {
       "name": "playaos_list_events",
       "title": "List Burning Man events",
-      "auth": "anonymous",
+      "auth": "oauth|pk_user_",
       "widget": "ui://widget/playa-events.html"
     },
     {
       "name": "playaos_list_art",
       "title": "List Burning Man art installations",
-      "auth": "anonymous",
+      "auth": "oauth|pk_user_",
       "widget": "ui://widget/playa-art.html"
     },
     {
       "name": "playaos_get_packing_template",
       "title": "Get the Burning Man packing list",
-      "auth": "anonymous",
+      "auth": "oauth|pk_user_",
       "widget": "ui://widget/playa-packing.html"
     },
     {
       "name": "playaos_list_camp_directory",
       "title": "List public camps",
-      "auth": "anonymous",
+      "auth": "oauth|pk_user_",
       "widget": "ui://widget/playa-directory.html"
     },
     {
       "name": "playaos_search_listings",
       "title": "Search the marketplace",
-      "auth": "anonymous",
+      "auth": "oauth|pk_user_",
       "widget": "ui://widget/playa-listings.html"
     },
     {
@@ -92,6 +104,42 @@
     {
       "name": "playaos_add_packing_item",
       "title": "Add an item to your packing list",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "search",
+      "title": "Search PlayaOS",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "fetch",
+      "title": "Fetch a PlayaOS resource",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_my_camps",
+      "title": "List your camps",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_camp_members",
+      "title": "List camp members",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_camp_shifts",
+      "title": "List camp shifts",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_approve_member",
+      "title": "Approve a pending member application",
       "auth": "oauth|pk_user_",
       "widget": null
     }
