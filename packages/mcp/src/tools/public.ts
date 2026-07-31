@@ -1,11 +1,11 @@
 /**
- * Anonymous public MCP tools for the gift layer (PLA-848 / M2).
+ * Public-data MCP tools for the gift layer (PLA-848 / M2).
  *
- * No API key, no org scope — these wrap the same public data as the
+ * These wrap the same public data as the
  * `/api/public/*` REST surface (Burning Man events + art, the canonical
- * packing list, the public camp directory). Registered ONLY by the public
- * server mode (`createServer({ publicOnly: true })`), kept isolated from the
- * per-org private tools so anonymous callers can never reach authed data.
+ * packing list, the public camp directory). The hosted `/mcp` transport
+ * requires a PlayaOS account, while registration stays isolated from the
+ * per-org private tools.
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -16,6 +16,7 @@ import { z } from "zod";
 import { safeWidgetHandler, sanitizeError } from "../tool-helpers.js";
 import { toolError } from "../tool-results.js";
 import { fetchResource, searchResources } from "./public-search.js";
+import { requiredAccountToolMeta } from "./security.js";
 import {
   artWidget,
   directoryWidget,
@@ -165,6 +166,7 @@ export function registerPublicTools(server: McpServer): void {
       inputSchema: {
         query: z.string(),
       },
+      _meta: requiredAccountToolMeta(),
     },
     async (input) => {
       try {
@@ -185,6 +187,7 @@ export function registerPublicTools(server: McpServer): void {
       inputSchema: {
         id: z.string(),
       },
+      _meta: requiredAccountToolMeta(),
     },
     async (input) => {
       try {

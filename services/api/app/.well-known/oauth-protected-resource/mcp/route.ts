@@ -1,3 +1,4 @@
+import { MCP_OAUTH_SCOPES } from "@playaos/mcp";
 import { generateProtectedResourceMetadata, getPublicOrigin, metadataCorsOptionsRequestHandler } from "mcp-handler";
 
 import { mcpAuthServerIssuer } from "../../../../src/lib/mcp-oauth-auth";
@@ -31,8 +32,9 @@ export function GET(req: Request): Response {
     authServerUrls: [issuer],
     resourceUrl: `${getPublicOrigin(req)}/mcp`,
     additionalMetadata: {
-      // Collapse scope model (Slice 1): a personal token is write-capable.
-      scopes_supported: ["public:write"],
+      // Advertise only scopes the Supabase OAuth Server can issue. The resource
+      // server maps a verified personal token to its internal write capability.
+      scopes_supported: [...MCP_OAUTH_SCOPES],
       bearer_methods_supported: ["header"],
     },
   });
