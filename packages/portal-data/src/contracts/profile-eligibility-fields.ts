@@ -17,10 +17,10 @@ export interface ProfileEligibilityField {
   enumValues?: ReadonlyArray<{ value: string; label: string }>;
 }
 
-// Canonical transportMode enum is defined in the onboarding tRPC router
-// (`services/api/src/trpc/routers/onboarding.ts`). The "unsure" sentinel is
-// stored as `null`, so it is intentionally excluded from the rule-builder
-// value list.
+// Canonical transportMode values come from the DB enum
+// (`pgEnum("transport_mode", …)` in `packages/db/src/schema/schema.ts`). The
+// "unsure" sentinel is stored as `null`, so it is intentionally excluded from
+// the rule-builder value list.
 export const PROFILE_ELIGIBILITY_FIELDS: ReadonlyArray<ProfileEligibilityField> = [
   {
     field: "transportMode",

@@ -1,12 +1,9 @@
 import { accountRouter } from "./routers/account";
 import { applicationsRouter } from "./routers/applications";
-import { calendarRouter } from "./routers/calendar";
 import { checkinRouter } from "./routers/checkin";
-import { contactsRouter } from "./routers/contacts";
 import { documentsRouter } from "./routers/documents";
 import { emailRouter } from "./routers/email";
 import { exportsRouter } from "./routers/exports";
-import { integrationsRouter } from "./routers/integrations";
 import { kitchenRouter } from "./routers/kitchen";
 import { logisticsRouter } from "./routers/logistics";
 import { meetingsRouter } from "./routers/meetings";
@@ -23,25 +20,22 @@ import { vendorsRouter } from "./routers/vendors";
 import { router } from "./trpc";
 
 /**
- * Root tRPC router.
+ * Root tRPC router (frozen — ADR-054). No new procedures.
  *
- * Merges the domain-specific routers. (The `dues` router was deleted in PLA-683
- * and the `scholarships` router in PLA-937 — both were divergent re-implementations
- * with no consumers anywhere in the repo. Dues management lives in
- * apps/portal/src/app/member/pay-dues/ and apps/portal/src/app/api/member/dues/;
- * scholarships live in apps/portal/src/app/admin/scholarships/ + the Givebutter-synced
- * scholarship-sync service in packages/portal-data.)
+ * Deleted as consumerless / stub-only:
+ * - `dues` (PLA-683), `scholarships` (PLA-937)
+ * - `contacts`, `calendar`, `integrations` (PLA-1004) — every procedure was
+ *   NOT_IMPLEMENTED Google/Documenso placeholders; no `@trpc/client` in apps/packages
+ *
+ * Remaining routers stay mounted until each is proven unused and removed the same way.
  */
 export const appRouter = router({
   account: accountRouter,
   applications: applicationsRouter,
-  calendar: calendarRouter,
   checkin: checkinRouter,
-  contacts: contactsRouter,
   documents: documentsRouter,
   email: emailRouter,
   exports: exportsRouter,
-  integrations: integrationsRouter,
   kitchen: kitchenRouter,
   logistics: logisticsRouter,
   meetings: meetingsRouter,
