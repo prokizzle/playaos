@@ -14,10 +14,14 @@ vi.mock("@playa-os/db/schema", () => ({
   availabilityOverrides: {},
 }));
 
-vi.mock("drizzle-orm", () => ({
-  eq: vi.fn(),
-  and: vi.fn(),
-}));
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...actual,
+    eq: vi.fn(),
+    and: vi.fn(),
+  };
+});
 
 import type { TRPCContext } from "../../context";
 import { schedulingRouter } from "../settings-scheduling";

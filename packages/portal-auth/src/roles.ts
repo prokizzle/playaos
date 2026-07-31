@@ -1,5 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { profiles } from "@playa-os/db/schema";
+import { profiles } from "@playa-os/db/schema/profiles";
 import { eq } from "drizzle-orm";
 
 import { requireOrgContext } from "./context";

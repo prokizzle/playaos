@@ -1,7 +1,7 @@
 import { normalizeAdminRoles } from "@playa-os/auth";
 import { dbAdmin } from "@playa-os/db/client";
 import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
-import { organizations, profiles } from "@playa-os/db/schema";
+import { organizations, profiles } from "@playa-os/db/schema/tenancy";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { isAdminRole } from "@playa-os/shared";
 import { and, asc, eq, sql } from "drizzle-orm";

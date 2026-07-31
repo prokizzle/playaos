@@ -7,7 +7,7 @@ import {
   verifySupabaseJwt,
 } from "@playa-os/auth";
 import { dbAdmin } from "@playa-os/db/client";
-import { profiles } from "@playa-os/db/schema";
+import { profiles } from "@playa-os/db/schema/profiles";
 import { and, eq } from "drizzle-orm";
 
 import { getRequestedOrgId } from "./auth-headers";
