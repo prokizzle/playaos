@@ -37,9 +37,19 @@ type ApplicationStatus =
 
 export type TransitionApplicationErrorCode = "not_found" | "invalid_transition" | "capacity" | "internal";
 
+export type TransitionApplicationSuccess = {
+  applicationId: string;
+  status: ApplicationStatus;
+  previousStatus: ApplicationStatus;
+  userId: string;
+  profileName: string | null;
+  profileEmail: string | null;
+  assignedInterviewerId: string | null;
+};
+
 // Name mirrors the real module's export surface (`@playa-os/portal-data/applications/transition`).
 export type TransitionApplicationResult =
-  | { ok: true; value: { applicationId: string; status: ApplicationStatus } }
+  | { ok: true; value: TransitionApplicationSuccess }
   | { ok: false; code: TransitionApplicationErrorCode; error: string };
 
 /** Minimal transaction-capable client — mirrors what the real fn accepts (a `Tx` or `{ transaction }`). */
@@ -54,6 +64,7 @@ interface TransitionApplicationInput {
   to: ApplicationStatus;
   actorProfileId: string;
   rejectionReason?: string;
+  reason?: string;
   notify?: boolean;
 }
 

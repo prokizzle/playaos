@@ -1,4 +1,13 @@
-import { applicationAuditLogs, applications, memberCampYears, organizations, profiles } from "@playa-os/db/schema";
+import {
+  applicationAuditLogs,
+  applications,
+  commitments,
+  memberCampYears,
+  memberCommitments,
+  organizations,
+  profiles,
+} from "@playa-os/db/schema";
+import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import {
   type ApplicationStatus,
   assertApplicationProfileSync,
@@ -12,19 +21,35 @@ import {
 } from "@playa-os/portal-data/contracts";
 import { checkPlanLimit, PlanLimitError, type Tx } from "@playa-os/portal-data/gates/plan-limits";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { ApplicationAuditAction } from "../contracts/application-audit-actions";
 import { sendEmail } from "../email/client";
 import { ApplicationStatusEmail } from "../email/templates/application-status";
+import { getApplicationCapacity, getApprovedApplicationCount, getCampCapacity } from "./capacity";
+
+/** Soft env-configured CAMP_CAPACITY was reached; distinct from the plan limit. */
+class CampCapacityError extends Error {}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Transition targets that trigger an applicant notification email (PLA-710). */
 const NOTIFIABLE_STATUSES = new Set<ApplicationStatus>(["invite_sent", "approved", "waitlisted", "rejected"]);
 
 export type TransitionApplicationErrorCode = "not_found" | "invalid_transition" | "capacity" | "internal";
 
+export type TransitionApplicationSuccess = {
+  applicationId: string;
+  status: ApplicationStatus;
+  previousStatus: ApplicationStatus;
+  userId: string;
+  profileName: string | null;
+  profileEmail: string | null;
+  assignedInterviewerId: string | null;
+};
+
 export type TransitionApplicationResult =
-  | { ok: true; value: { applicationId: string; status: ApplicationStatus } }
+  | { ok: true; value: TransitionApplicationSuccess }
   | { ok: false; code: TransitionApplicationErrorCode; error: string };
 
 interface PostTxNotify {
@@ -32,22 +57,19 @@ interface PostTxNotify {
   profileName: string | null;
   profileEmail: string | null;
   to: ApplicationStatus;
+  previousStatus: ApplicationStatus;
+  assignedInterviewerId: string | null;
 }
 
 /**
  * Generic, server-validated application status transition (PLA-489).
  *
- * Parameterized by `orgId` so it can be invoked from the admin embed API at
- * src/app/api/embed/v1/admin/applications/[id]/route.ts. Mirrors the
- * decision/interview side-effects of the internal admin server actions
- * (apps/portal/.../applications/actions.ts) — the full state machine is
- * callable, but only transitions allowed by `assertValidTransition` (plus the
- * `canApprove` principles guard and the interviewer-required guard for
- * `invite_sent`) succeed. Every query + mutation is scoped to `orgId`; an
- * application in another org is unreachable (returns `not_found`).
+ * Parameterized by `orgId` so it can be invoked from portal Server Actions, the
+ * admin embed API, and MCP write tools. Every query + mutation is scoped to
+ * `orgId`; an application in another org is unreachable (returns `not_found`).
  *
- * Email + push side-effects fire after the transaction commits, matching the
- * internal actions so external-camp dashboards keep parity with the portal.
+ * Optional `notify` sends a generic ApplicationStatusEmail after commit. Portal
+ * admin Actions pass `notify: false` and send branded templates themselves.
  */
 export async function transitionApplicationForOrg(input: {
   db: Tx | { transaction: Tx["transaction"] };
@@ -55,11 +77,13 @@ export async function transitionApplicationForOrg(input: {
   applicationId: string;
   to: ApplicationStatus;
   actorProfileId: string;
+  /** Rejection reason (persisted on the application) or waitlist note (audit only). */
   rejectionReason?: string;
+  reason?: string;
   notify?: boolean;
 }): Promise<TransitionApplicationResult> {
   const { db, orgId, applicationId, to, actorProfileId } = input;
-  const currentYear = new Date().getFullYear();
+  const decisionReason = input.reason ?? input.rejectionReason;
 
   let notify: PostTxNotify;
   try {
@@ -70,6 +94,8 @@ export async function transitionApplicationForOrg(input: {
           status: applications.status,
           agreesToPrinciples: applications.agreesToPrinciples,
           assignedInterviewerId: applications.assignedInterviewerId,
+          commitmentValues: applications.commitmentValues,
+          year: applications.year,
         })
         .from(applications)
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
@@ -93,11 +119,20 @@ export async function transitionApplicationForOrg(input: {
         if (!approval.allowed) {
           throw new ContractError(approval.reason ?? "Cannot approve application", "precondition");
         }
-        // Capacity gate (parity with the internal approveApplication): serialize on
-        // the org row, then enforce the members plan limit so external-admin
-        // approvals can't push the camp past capacity. Throws PlanLimitError when
-        // full → mapped to a 409 by the route.
+        // Capacity gate: serialize on the org row, then enforce both limits while
+        // holding it. The soft CAMP_CAPACITY count MUST run inside this lock —
+        // as a pre-check outside the transaction, concurrent approvals both read
+        // the same count and commit past the cap.
         await tx.execute(sql`SELECT id FROM ${organizations} WHERE id = ${orgId} FOR UPDATE`);
+        if (getCampCapacity() > 0) {
+          const approvedCount = await getApprovedApplicationCount(orgId, tx, application.year);
+          const capacity = getApplicationCapacity(approvedCount);
+          if (capacity.atCapacity) {
+            throw new CampCapacityError(
+              `Camp is at capacity (${capacity.current}/${capacity.limit}). Consider waitlisting instead.`,
+            );
+          }
+        }
         await checkPlanLimit(orgId, "members", tx as Parameters<typeof checkPlanLimit>[2]);
       }
       if (to === "invite_sent") {
@@ -105,9 +140,6 @@ export async function transitionApplicationForOrg(input: {
         if (!canInvite.allowed) {
           throw new ContractError(canInvite.reason ?? "Cannot send interview invite", "precondition");
         }
-        // Interviewer-required guard: an invite with no interviewer leaves the
-        // applicant with nowhere to book. Use the already-assigned interviewer,
-        // otherwise auto-assign; abort if none is available.
         if (!resolvedInterviewerId) {
           const assigned = await tx.execute<{ interviewer_id: string }>(
             sql`SELECT get_next_interviewer() AS interviewer_id`,
@@ -144,8 +176,8 @@ export async function transitionApplicationForOrg(input: {
       if (to === "approved") {
         profileUpdate.role = "member";
       }
-      if (to === "rejected" && input.rejectionReason) {
-        appUpdate.rejectionReason = input.rejectionReason;
+      if (to === "rejected" && decisionReason) {
+        appUpdate.rejectionReason = decisionReason;
       }
       if (to === "invite_sent") {
         appUpdate.reviewedAt = now;
@@ -156,13 +188,7 @@ export async function transitionApplicationForOrg(input: {
       }
 
       // Compare-and-swap on `status`: only update if the application is still in
-      // the status we validated against (`currentStatus`). The approve path locks
-      // the org row (FOR UPDATE) but not the application row, and the tx runs at
-      // READ COMMITTED — so a concurrent decision on the same application could
-      // otherwise slip past the pre-lock `assertValidTransition` snapshot and
-      // re-write an already-decided row, duplicating the audit entry + applicant
-      // email. If the CAS matches zero rows we lost that race; abort as an
-      // invalid transition instead.
+      // the status we validated against (`currentStatus`).
       const [updatedApplication] = await tx
         .update(applications)
         .set(appUpdate)
@@ -188,16 +214,21 @@ export async function transitionApplicationForOrg(input: {
       if (to === "approved") {
         await tx
           .insert(memberCampYears)
-          .values({ userId: application.userId, year: currentYear, orgId })
+          .values({ userId: application.userId, year: application.year, orgId })
           .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId] });
+
+        // Seed member_commitments from values collected at apply time (PLA-682).
+        await seedMemberCommitmentsFromApplication(tx, {
+          orgId,
+          memberId: application.userId,
+          year: application.year,
+          commitmentValues: (application.commitmentValues ?? {}) as Record<string, unknown>,
+        });
       }
 
       // Postcondition: application + profile statuses are in sync.
       assertApplicationProfileSync(to, to);
 
-      // Map the transition target to an action allowed by the
-      // application_audit_logs CHECK constraint; the generic "status_changed"
-      // case records the real target status in details so nothing is lost.
       const auditAction = auditActionForTransition(to);
       await tx.insert(applicationAuditLogs).values({
         applicationId,
@@ -205,7 +236,10 @@ export async function transitionApplicationForOrg(input: {
         action: auditAction,
         details: {
           ...(auditAction === "status_changed" ? { status: to } : {}),
-          ...(input.rejectionReason ? { reason: input.rejectionReason } : {}),
+          ...(decisionReason ? { reason: decisionReason } : {}),
+          // Preserved from the pre-PLA-1003 portal action: approvals record the
+          // dues link that was in effect at decision time.
+          ...(to === "approved" ? { payment_link: getCampBranding().givebutterUrl } : {}),
         },
         orgId,
       });
@@ -220,10 +254,12 @@ export async function transitionApplicationForOrg(input: {
         profileName: profile?.name ?? null,
         profileEmail: profile?.email ?? null,
         to,
+        previousStatus: currentStatus,
+        assignedInterviewerId: to === "invite_sent" ? resolvedInterviewerId : application.assignedInterviewerId,
       };
     });
   } catch (err) {
-    if (err instanceof PlanLimitError) {
+    if (err instanceof PlanLimitError || err instanceof CampCapacityError) {
       return { ok: false, code: "capacity", error: err.message };
     }
     if (err instanceof ContractError) {
@@ -253,7 +289,82 @@ export async function transitionApplicationForOrg(input: {
     }).catch((err: unknown) => logError(err, { action: "transitionNotify", extra: { applicationId, to: notify.to } }));
   }
 
-  return { ok: true, value: { applicationId, status: to } };
+  return {
+    ok: true,
+    value: {
+      applicationId,
+      status: to,
+      previousStatus: notify.previousStatus,
+      userId: notify.userId,
+      profileName: notify.profileName,
+      profileEmail: notify.profileEmail,
+      assignedInterviewerId: notify.assignedInterviewerId,
+    },
+  };
+}
+
+/** Seed validated commitment answers from the application onto the new member. */
+async function seedMemberCommitmentsFromApplication(
+  tx: Tx,
+  input: {
+    orgId: string;
+    memberId: string;
+    year: number;
+    commitmentValues: Record<string, unknown>;
+  },
+): Promise<void> {
+  // `commitmentValues` is a jsonb blob whose keys are not schema-constrained to
+  // UUIDs, so a legacy/malformed key would make `inArray` blow up the whole
+  // approval with "invalid input syntax for type uuid". Non-UUID keys have no
+  // matching commitment row anyway, so drop them before querying.
+  const commitmentIds = Object.keys(input.commitmentValues).filter((id) => UUID_PATTERN.test(id));
+  if (commitmentIds.length === 0) return;
+
+  const defs = await tx
+    .select({
+      id: commitments.id,
+      dataType: commitments.dataType,
+      minValue: commitments.minValue,
+      maxValue: commitments.maxValue,
+    })
+    .from(commitments)
+    .where(
+      and(
+        inArray(commitments.id, commitmentIds),
+        eq(commitments.orgId, input.orgId),
+        eq(commitments.year, input.year),
+        eq(commitments.isActive, true),
+      ),
+    );
+  const defById = new Map(defs.map((d) => [d.id, d]));
+
+  for (const [commitmentId, raw] of Object.entries(input.commitmentValues)) {
+    const def = defById.get(commitmentId);
+    if (!def) continue;
+    let value: number | boolean;
+    if (def.dataType === "integer") {
+      if (typeof raw !== "number" || !Number.isInteger(raw)) continue;
+      if (def.minValue !== null && raw < def.minValue) continue;
+      if (def.maxValue !== null && raw > def.maxValue) continue;
+      value = raw;
+    } else {
+      if (typeof raw !== "boolean") continue;
+      value = raw;
+    }
+    await tx
+      .insert(memberCommitments)
+      .values({
+        orgId: input.orgId,
+        memberId: input.memberId,
+        commitmentId,
+        value,
+        year: input.year,
+      })
+      .onConflictDoUpdate({
+        target: [memberCommitments.memberId, memberCommitments.commitmentId, memberCommitments.year],
+        set: { value, updatedAt: new Date().toISOString() },
+      });
+  }
 }
 
 // Transition targets → an audit action. Typed against the contract (PLA-980) so a target
@@ -265,8 +376,12 @@ function auditActionForTransition(to: ApplicationStatus): ApplicationAuditAction
       return "approved";
     case "rejected":
       return "rejected";
+    case "waitlisted":
+      return "waitlisted";
     case "invite_sent":
       return "interview_invite_sent";
+    case "interviewed":
+      return "interview_completed";
     default:
       return "status_changed";
   }
