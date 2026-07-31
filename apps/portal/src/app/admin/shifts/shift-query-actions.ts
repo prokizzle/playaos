@@ -204,6 +204,18 @@ export async function getUnassignedMembers() {
 export async function getShelterMatesForShift(shiftId: string) {
   const { orgId } = await requireAdminContext();
 
+  // Shelter assignments carry no year of their own, so both queries below join
+  // through `shelters` and constrain on the SHIFT's year. Without this, a member
+  // with a prior-year shelter assignment drags in that year's roster (PLA-371).
+  const [shift] = await dbAdmin
+    .select({ year: shifts.year })
+    .from(shifts)
+    .where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)));
+
+  if (!shift) {
+    return { shelterMates: [], signedUpUserIds: [] };
+  }
+
   const existingSignups = await dbAdmin
     .select({ userId: shiftSignups.userId })
     .from(shiftSignups)
@@ -224,7 +236,14 @@ export async function getShelterMatesForShift(shiftId: string) {
   const signedUpShelters = await dbAdmin
     .select({ shelterId: shelterAssignments.shelterId })
     .from(shelterAssignments)
-    .where(and(eq(shelterAssignments.orgId, orgId), inArray(shelterAssignments.userId, signedUpUserIds)));
+    .innerJoin(shelters, and(eq(shelters.id, shelterAssignments.shelterId), eq(shelters.orgId, orgId)))
+    .where(
+      and(
+        eq(shelterAssignments.orgId, orgId),
+        eq(shelters.year, shift.year),
+        inArray(shelterAssignments.userId, signedUpUserIds),
+      ),
+    );
 
   if (signedUpShelters.length === 0) {
     return { shelterMates: [], signedUpUserIds };
@@ -243,11 +262,12 @@ export async function getShelterMatesForShift(shiftId: string) {
       profileStatus: profiles.status,
     })
     .from(shelterAssignments)
-    .innerJoin(shelters, eq(shelters.id, shelterAssignments.shelterId))
-    .innerJoin(profiles, eq(profiles.id, shelterAssignments.userId))
+    .innerJoin(shelters, and(eq(shelters.id, shelterAssignments.shelterId), eq(shelters.orgId, orgId)))
+    .innerJoin(profiles, and(eq(profiles.id, shelterAssignments.userId), eq(profiles.orgId, orgId)))
     .where(
       and(
         eq(shelterAssignments.orgId, orgId),
+        eq(shelters.year, shift.year),
         inArray(shelterAssignments.shelterId, shelterIds),
         not(inArray(shelterAssignments.userId, signedUpUserIds)),
         eq(profiles.status, "active"),
@@ -316,7 +336,7 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
       shelterName: shelters.name,
     })
     .from(shelterAssignments)
-    .innerJoin(shelters, eq(shelters.id, shelterAssignments.shelterId))
+    .innerJoin(shelters, and(eq(shelters.id, shelterAssignments.shelterId), eq(shelters.orgId, orgId)))
     .where(
       and(eq(shelterAssignments.orgId, orgId), eq(shelters.year, year), inArray(shelterAssignments.userId, memberIds)),
     );
