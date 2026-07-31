@@ -18,15 +18,17 @@ export { registerPublicTools } from "./tools/public.js";
 export { registerPublicReadTools } from "./tools/public-read.js";
 // Authenticated public tools (M6.8) — require a per-request pk_user_* key.
 export { registerPublicWriteTools } from "./tools/public-write.js";
+// OAuth scopes advertised by the hosted account-required MCP.
+export { MCP_OAUTH_SCOPES } from "./tools/security.js";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json") as { version: string };
 
 export interface CreateServerOptions {
   /**
-   * Anonymous public mode: register ONLY the no-auth public gift-layer tools
+   * Public-data mode: register ONLY the gift-layer tools
    * (events, art, packing list, camp directory) and none of the per-org private
-   * tools/resources. Used by the hosted public MCP at /api/mcp (PLA-848 / M2).
+   * tools/resources. The hosted `/mcp` transport requires account auth.
    */
   publicOnly?: boolean;
 }

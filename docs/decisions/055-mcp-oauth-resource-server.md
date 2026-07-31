@@ -5,6 +5,10 @@
 **Date:** 2026-07-25
 
 > **⚠️ Superseded in part by [ADR-058](058-mcp-oauth-dcr-client-presence-binding.md).** Sections below describing **DCR disabled** (gate 1b) and the **fixed-client audience binding** (`claims.client_id === MCP_PERSONAL_CLIENT_ID`, blocker #3/#4, and the "Resolution (Slice 1 — as built)" items #4–#6 about the pinned `mcp_personal` client + `MCP_PERSONAL_CLIENT_ID`) are **historical**. As shipped: DCR is **enabled** and `/mcp` binds on **client-presence** (any OAuth token with a `client_id`; session tokens rejected; `sub`-scoped). For current binding + ops, follow ADR-058, not the pinned-client instructions here.
+>
+> **Anonymous access superseded by [ADR-062](062-account-required-public-mcp.md).**
+> `/mcp` now requires OAuth or a personal key before initialization; the
+> optional-auth boundary in Decision #7 is historical.
 
 ## Context
 

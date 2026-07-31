@@ -26,6 +26,7 @@ import { sanitizeError } from "../tool-helpers.js";
 import { type ToolResult, toolError, toolSuccess } from "../tool-results.js";
 import { consumeAccountWriteSlot } from "./account-auth.js";
 import { type OrgAccountWrite, withOrgAccountWrite } from "./org-account.js";
+import { requiredAccountToolMeta } from "./security.js";
 
 const ORG_SLUG_DESCRIPTION = "The camp's slug (from `playaos_my_camps`). Authorization uses your role in that camp.";
 const NOT_AUTHORIZED = "Your role in this camp isn't allowed to approve members.";
@@ -93,6 +94,7 @@ export function registerCampWriteTools(server: McpServer): void {
           .default(false)
           .describe("Set true to apply the approval. Omit or false to preview it without writing."),
       },
+      _meta: requiredAccountToolMeta(),
     },
     (args, extra) =>
       withOrgAccountWrite(extra, args.orgSlug, (account: OrgAccountWrite): Promise<ToolResult> => {
