@@ -1,8 +1,8 @@
 import { kitchenDailyNotes, menuIngredients, menuItems } from "@playa-os/db/schema";
-import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { notImplementedOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure, router } from "../trpc";
 
 /**
@@ -181,13 +181,7 @@ export const kitchenRouter = router({
       }),
     )
     .mutation(async () => {
-      // TODO: Wire up AI call (Bedrock/Anthropic) to generate kitchen briefing.
-      // The Next.js app uses `generateKitchenBriefing()` from `@/lib/ai`.
-      // In the API service, this will call AWS Bedrock or Anthropic API directly.
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "AI kitchen briefing generation pending Bedrock/Anthropic integration",
-      });
+      notImplementedOnFrozenTrpc("AI kitchen briefing (Bedrock/Anthropic)");
     }),
 
   // ---------------------------------------------------------------------------
@@ -212,12 +206,6 @@ export const kitchenRouter = router({
       }),
     )
     .mutation(async () => {
-      // TODO: Wire up AI call (Bedrock/Anthropic) to generate optimized shopping list.
-      // The Next.js app uses `generateShoppingList()` from `@/lib/ai`.
-      // In the API service, this will call AWS Bedrock or Anthropic API directly.
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "AI shopping list generation pending Bedrock/Anthropic integration",
-      });
+      notImplementedOnFrozenTrpc("AI shopping list (Bedrock/Anthropic)");
     }),
 });

@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import { skippedSideEffectOnFrozenTrpc } from "../not-implemented";
 import { adminProcedure, router } from "../trpc";
 import { shiftAvailabilityProcedures } from "./shift-availability";
 
@@ -282,7 +283,7 @@ export const shiftsRouter = router({
         orgId: ctx.orgId,
       });
 
-      // TODO: Send push notification for shift assignment (external service)
+      skippedSideEffectOnFrozenTrpc("shift-assignment-push");
     }),
 
   /** Port from src/app/(app)/(portal)/admin/shifts/actions.ts — assignShelterToShift */
@@ -402,7 +403,7 @@ export const shiftsRouter = router({
         });
 
         assignedCount++;
-        // TODO: Send push notification for shift assignment (external service)
+        skippedSideEffectOnFrozenTrpc("shift-assignment-push");
       }
 
       return { assignedCount, skippedCount };
@@ -543,9 +544,8 @@ export const shiftsRouter = router({
       .set({ isPublished: true })
       .where(and(eq(shifts.year, year), eq(shifts.orgId, ctx.orgId)));
 
-    // TODO: Send push notifications to members (external service)
-    // TODO: Email notifications are handled by a third-party service
-
+    skippedSideEffectOnFrozenTrpc("shift-broadcast-push");
+    skippedSideEffectOnFrozenTrpc("shift-email-notifications");
     return {
       notificationsSent: 0,
       notificationsFailed: 0,

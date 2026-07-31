@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { ConflictError } from "../../lib/errors";
+import { skippedSideEffectOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure, router } from "../trpc";
 
 /**
@@ -87,8 +88,7 @@ export const orgsRouter = router({
         })
         .returning();
 
-      // TODO: Seed default CASL role abilities (seedOrgAbilities) — needs migration of CASL layer
-
+      skippedSideEffectOnFrozenTrpc("org-seed-casl-abilities");
       // Create owner's super_admin profile in the new org
       const profileId = crypto.randomUUID();
       await ctx.dbAdmin
@@ -106,8 +106,7 @@ export const orgsRouter = router({
         })
         .onConflictDoNothing();
 
-      // TODO: Send org invitations via SES/workers service (best-effort)
-      // input.invites would be iterated and invitation emails sent
+      skippedSideEffectOnFrozenTrpc("org-invitation-email");
 
       return { success: true, slug, orgId: org.id };
     }),
@@ -122,16 +121,13 @@ export const orgsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      // TODO: Check plan limit for custom domain feature
-
-      // Save to DB
+      skippedSideEffectOnFrozenTrpc("org-custom-domain-plan-limit");
       await ctx.dbAdmin
         .update(organizations)
         .set({ customDomain: input.customDomain })
         .where(eq(organizations.id, ctx.orgId));
 
-      // TODO: Register domain with Route53/CloudFront (replaces Vercel addVercelDomain)
-
+      skippedSideEffectOnFrozenTrpc("org-domain-dns-register");
       return {
         success: true,
         instructions: {
@@ -199,9 +195,7 @@ export const orgsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      // TODO: Replace Resend domain creation with SES domain identity verification
-      // The SES API call would be: ses.verifyDomainIdentity({ Domain: input.domain })
-      // For now, create the integration record with pending status
+      skippedSideEffectOnFrozenTrpc("org-ses-domain-verify");
 
       const metadata = {
         verificationStatus: "pending",
@@ -236,7 +230,7 @@ export const orgsRouter = router({
         });
       }
 
-      // TODO: Return actual DNS records from SES domain verification response
+      skippedSideEffectOnFrozenTrpc("org-ses-dns-records");
       return { success: true, dnsRecords: [] };
     }),
 
@@ -267,14 +261,7 @@ export const orgsRouter = router({
       });
     }
 
-    // TODO: Replace with SES domain verification check
-    // const ses = new SESClient({});
-    // const identityResult = await ses.send(new GetIdentityVerificationAttributesCommand({
-    //   Identities: [domainName],
-    // }));
-    // const verified = identityResult.VerificationAttributes?.[domainName]?.VerificationStatus === "Success";
-
-    // For now, return pending — actual verification requires SES integration
+    skippedSideEffectOnFrozenTrpc("org-ses-domain-check");
     const verified = false;
 
     await ctx.dbAdmin

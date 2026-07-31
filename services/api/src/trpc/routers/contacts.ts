@@ -1,62 +1,31 @@
-import { TRPCError } from "@trpc/server";
-
+import { notImplementedOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure, router } from "../trpc";
 
 /**
- * Contacts router — Google Contacts sync management.
+ * Contacts router — Google Contacts sync (frozen tRPC, ADR-054).
  *
  * Sources:
  *   - src/app/(app)/(portal)/admin/contacts/actions.ts
  *   - src/app/(app)/(portal)/admin/contacts-sync/actions.ts
  */
-
 export const contactsRouter = router({
-  // ── contacts-sync (src/app/(app)/(portal)/admin/contacts-sync/actions.ts) ──
-
-  /** Port from admin/contacts-sync/actions.ts — getSyncPreview */
   getSyncPreview: protectedProcedure.query(async () => {
-    // TODO: Requires Google Contacts integration
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Google Contacts integration",
-    });
+    notImplementedOnFrozenTrpc("Google Contacts sync preview");
   }),
 
-  /** Port from admin/contacts-sync/actions.ts — syncMembersToContacts */
   syncMembersToContacts: protectedProcedure.mutation(async () => {
-    // TODO: Requires Google Contacts integration
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Google Contacts integration",
-    });
+    notImplementedOnFrozenTrpc("Google Contacts syncMembersToContacts");
   }),
 
-  /** Port from admin/contacts-sync/actions.ts — deleteContactGroup */
   deleteContactGroup: protectedProcedure.mutation(async () => {
-    // TODO: Requires Google Contacts integration
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Google Contacts integration",
-    });
+    notImplementedOnFrozenTrpc("Google Contacts deleteContactGroup");
   }),
 
-  // ── contacts (src/app/(app)/(portal)/admin/contacts/actions.ts) ──
-
-  /** Port from admin/contacts/actions.ts — syncMembersToGoogleContacts */
   syncMembersToGoogleContacts: protectedProcedure.mutation(async () => {
-    // TODO: Requires Google Contacts integration
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Google Contacts integration",
-    });
+    notImplementedOnFrozenTrpc("Google Contacts syncMembersToGoogleContacts");
   }),
 
-  /** Port from admin/contacts/actions.ts — getContactsSyncPreview */
   getContactsSyncPreview: protectedProcedure.query(async () => {
-    // TODO: Requires Google Contacts integration
-    throw new TRPCError({
-      code: "NOT_IMPLEMENTED",
-      message: "Requires Google Contacts integration",
-    });
+    notImplementedOnFrozenTrpc("Google Contacts getContactsSyncPreview");
   }),
 });

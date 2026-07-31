@@ -3,6 +3,7 @@ import { and, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 
 import { NotFoundError } from "../../lib/errors";
+import { skippedSideEffectOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure, router } from "../trpc";
 
 /**
@@ -78,8 +79,7 @@ export const logisticsRouter = router({
       throw new NotFoundError("Member", input.userId);
     }
 
-    // TODO: Email sending handled by third-party service (Resend/SES).
-    // This is a no-op in the API layer — nudge emails will be wired via SES integration.
+    skippedSideEffectOnFrozenTrpc("logistics-email");
   }),
 
   /** Port from admin/logistics/unsure-dates/actions.ts — sendBulkDateNudges */
@@ -88,8 +88,7 @@ export const logisticsRouter = router({
     .mutation(async ({ input }) => {
       if (input.userIds.length === 0) return { sent: 0, failed: 0 };
 
-      // TODO: Email sending handled by third-party service (Resend/SES).
-      // This is a no-op in the API layer — nudge emails will be wired via SES integration.
+      skippedSideEffectOnFrozenTrpc("logistics-email");
       return { sent: 0, failed: 0 };
     }),
 });

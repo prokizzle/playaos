@@ -4,6 +4,7 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import { ForbiddenError } from "../../lib/errors";
+import { skippedSideEffectOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure } from "../trpc";
 import { getActiveCampYear, upsertCampYear } from "./shared/camp-year";
 import { profileFormDataSchema } from "./shared/profile-schemas";
@@ -218,8 +219,7 @@ export const profileSelfProcedures = {
       const fileExt = ALLOWED_MIME_TYPES[input.fileType];
       const key = `${userId}.${fileExt}`;
 
-      // TODO: Wire up S3 presigned URL generation when storage layer is migrated
-      // For now, return the expected key so the client can coordinate with the storage API
+      skippedSideEffectOnFrozenTrpc("profiles-self-presigned-url");
       return {
         key,
         userId,

@@ -7,6 +7,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import { throwCoreFailure } from "../lib/core-errors";
+import { skippedSideEffectOnFrozenTrpc } from "../not-implemented";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
 
 // Zod schema matching ApplicationFormData from src/app/(app)/(public)/apply/schemas.ts
@@ -204,8 +205,7 @@ export const applicationsRouter = router({
         orgId,
       });
 
-      // TODO: Replace with SNS/workers push notification for interviewer assignment
-
+      skippedSideEffectOnFrozenTrpc("application-interviewer-push");
       return { success: true };
     }),
 
@@ -372,7 +372,7 @@ export const applicationsRouter = router({
       }
     }
 
-    // TODO: Create or link Supabase Auth users through the auth service.
+    skippedSideEffectOnFrozenTrpc("application-supabase-auth-link");
     // For now, require existing profile (user must be pre-created via auth service)
     if (!existingProfile) {
       throw new TRPCError({
@@ -442,9 +442,8 @@ export const applicationsRouter = router({
         },
       });
 
-    // TODO: Replace with SES via workers service — send application received email
-    // TODO: Replace with SNS/workers push notification service
-
+    skippedSideEffectOnFrozenTrpc("application-received-email");
+    skippedSideEffectOnFrozenTrpc("application-push");
     return { success: true };
   }),
 
@@ -493,7 +492,7 @@ export const applicationsRouter = router({
         .from(profiles)
         .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)));
 
-      // TODO: Create or link Supabase Auth users through the auth service.
+      skippedSideEffectOnFrozenTrpc("application-supabase-auth-link");
       if (!existingProfile) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -732,9 +731,7 @@ export const applicationsRouter = router({
         }
       }
 
-      // TODO: Wire passwordless auth delivery through the auth service.
-      // This procedure only handles the marketing opt-in side-effect.
-
+      skippedSideEffectOnFrozenTrpc("application-passwordless-auth");
       return { success: true };
     }),
 });
