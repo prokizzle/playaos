@@ -13,7 +13,6 @@
     "@aws-sdk/client-dynamodb": "^3.1095.0",
     "@aws-sdk/lib-dynamodb": "^3.1095.0",
     "@hono/swagger-ui": "^0.6.1",
-    "@hono/trpc-server": "^0.4.2",
     "@hono/zod-openapi": "^1.5.1",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@playa-os/auth": "workspace:*",
@@ -25,7 +24,6 @@
     "@playaos/api-client": "workspace:*",
     "@playaos/mcp": "workspace:*",
     "@sentry/node": "^10.68.0",
-    "@trpc/server": "^11.18.0",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.32",
     "jose": "^6.2.4",
@@ -34,7 +32,6 @@
     "postgres": "^3.4.9",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "superjson": "^2.2.2",
     "svix": "^1.99.1",
     "zod": "^4.4.3"
   },
