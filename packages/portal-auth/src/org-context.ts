@@ -1,5 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { organizations } from "@playa-os/db/schema";
+import { organizations } from "@playa-os/db/schema/organizations";
 import { eq, type SQL } from "drizzle-orm";
 
 import { withTransientDbRetry } from "./transient-db-retry";

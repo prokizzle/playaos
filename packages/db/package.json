@@ -12,6 +12,26 @@
       "types": "./src/schema/schema.ts",
       "default": "./dist/schema/schema.js"
     },
+    "./schema/auth": {
+      "types": "./src/schema/auth.ts",
+      "default": "./dist/schema/auth.js"
+    },
+    "./schema/communities": {
+      "types": "./src/schema/communities.ts",
+      "default": "./dist/schema/communities.js"
+    },
+    "./schema/organizations": {
+      "types": "./src/schema/organizations.ts",
+      "default": "./dist/schema/organizations.js"
+    },
+    "./schema/profiles": {
+      "types": "./src/schema/profiles.ts",
+      "default": "./dist/schema/profiles.js"
+    },
+    "./schema/tenancy": {
+      "types": "./src/schema/tenancy.ts",
+      "default": "./dist/schema/tenancy.js"
+    },
     "./relations": {
       "types": "./src/schema/relations.ts",
       "default": "./dist/schema/relations.js"
