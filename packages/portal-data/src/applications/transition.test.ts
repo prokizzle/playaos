@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { applicationAuditLogs, memberCampYears, memberCommitments } from "@playa-os/db/schema";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
@@ -56,6 +57,7 @@ function makeTx(opts: {
     insert: () => ({
       values: () => ({
         onConflictDoNothing: () => Promise.resolve(),
+        onConflictDoUpdate: () => Promise.resolve(),
       }),
     }),
     execute: () => Promise.resolve([{ interviewer_id: "int-1" }]),
@@ -76,7 +78,18 @@ describe("transitionApplicationForOrg", () => {
       profileStatus: "interviewed",
     });
     const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
-    expect(res).toEqual({ ok: true, value: { applicationId: "app-1", status: "approved" } });
+    expect(res).toEqual({
+      ok: true,
+      value: {
+        applicationId: "app-1",
+        status: "approved",
+        previousStatus: "interviewed",
+        userId: "u1",
+        profileName: "X",
+        profileEmail: "x@e.com",
+        assignedInterviewerId: "int-1",
+      },
+    });
   });
 
   it("returns not_found when the application is missing in the org", async () => {
@@ -130,5 +143,171 @@ describe("transitionApplicationForOrg", () => {
     const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("invalid_transition");
+  });
+});
+
+// Records every insert and the order of select/execute calls, so the tests below
+// can assert WHAT was written and — for the capacity gate — that the org row lock
+// was taken before the approved-application count ran.
+function makeRecordingTx(opts: {
+  application: Record<string, unknown>;
+  /** Rows for the CAMP_CAPACITY count select; omit when CAMP_CAPACITY is unset. */
+  approvedCount?: number;
+}) {
+  const inserts: Array<{ table: unknown; values: Record<string, unknown> }> = [];
+  const order: string[] = [];
+  let selectCall = 0;
+  const countsCapacity = opts.approvedCount !== undefined;
+  const tx = {
+    select: () => ({
+      from: (table: unknown) => ({
+        where: () => {
+          selectCall += 1;
+          order.push(`select:${selectCall}`);
+          if (selectCall === 1) return Promise.resolve([opts.application]);
+          if (countsCapacity && selectCall === 2) return Promise.resolve([{ count: opts.approvedCount }]);
+          const profileStatusCall = countsCapacity ? 3 : 2;
+          if (selectCall === profileStatusCall) return Promise.resolve([{ status: opts.application.status }]);
+          void table;
+          return Promise.resolve([{ name: "X", email: "x@e.com" }]);
+        },
+      }),
+    }),
+    update: () => ({
+      set: () => ({
+        where: () => {
+          const result = Promise.resolve() as Promise<void> & {
+            returning: () => Promise<Array<{ id: string }>>;
+          };
+          result.returning = () => Promise.resolve([{ id: "app-1" }]);
+          return result;
+        },
+      }),
+    }),
+    insert: (table: unknown) => ({
+      // The audit-log insert awaits `.values()` directly while the camp-year and
+      // commitment inserts chain `.onConflict*()`. Return a promise carrying both
+      // so either shape works.
+      values: (values: Record<string, unknown>) => {
+        inserts.push({ table, values });
+        const result = Promise.resolve() as Promise<void> & {
+          onConflictDoNothing: () => Promise<void>;
+          onConflictDoUpdate: () => Promise<void>;
+        };
+        result.onConflictDoNothing = () => Promise.resolve();
+        result.onConflictDoUpdate = () => Promise.resolve();
+        return result;
+      },
+    }),
+    execute: () => {
+      order.push("execute");
+      return Promise.resolve([{ interviewer_id: "int-1" }]);
+    },
+  };
+  return { tx, inserts, order, selectCount: () => selectCall };
+}
+
+describe("transitionApplicationForOrg — approval side effects (PLA-1003 review)", () => {
+  const approvedApp = {
+    userId: "u1",
+    status: "interviewed",
+    agreesToPrinciples: true,
+    assignedInterviewerId: "int-1",
+    commitmentValues: {},
+    year: 2019,
+  };
+
+  it("derives the camp year from the application row, not the server clock", async () => {
+    planLimit.check.mockResolvedValue(undefined);
+    const { tx, inserts } = makeRecordingTx({ application: approvedApp });
+
+    const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
+
+    expect(res.ok).toBe(true);
+    const campYearInsert = inserts.find((i) => i.table === memberCampYears);
+    expect(campYearInsert?.values).toMatchObject({ userId: "u1", year: 2019, orgId: "org-1" });
+    expect(campYearInsert?.values.year).not.toBe(new Date().getFullYear());
+  });
+
+  it("records payment_link in the approval audit log", async () => {
+    planLimit.check.mockResolvedValue(undefined);
+    const { tx, inserts } = makeRecordingTx({ application: approvedApp });
+
+    await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
+
+    const audit = inserts.find((i) => i.table === applicationAuditLogs);
+    expect(audit?.values).toMatchObject({ action: "approved" });
+    expect(audit?.values.details).toHaveProperty("payment_link");
+  });
+
+  it("skips non-UUID commitment keys instead of passing them to inArray", async () => {
+    planLimit.check.mockResolvedValue(undefined);
+    const { tx, inserts, selectCount } = makeRecordingTx({
+      application: { ...approvedApp, commitmentValues: { "not-a-uuid": 3, legacy_key: true } },
+    });
+
+    const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
+
+    expect(res.ok).toBe(true);
+    // 1 = application, 2 = profile status, 3 = profile name/email. A 4th select
+    // would mean the commitment-definition lookup ran with non-UUID ids, which is
+    // what throws `invalid input syntax for type uuid` in Postgres.
+    expect(selectCount()).toBe(3);
+    expect(inserts.find((i) => i.table === memberCommitments)).toBeUndefined();
+  });
+});
+
+describe("transitionApplicationForOrg — CAMP_CAPACITY gate (PLA-1003 review)", () => {
+  const originalCapacity = process.env.CAMP_CAPACITY;
+  afterEach(() => {
+    if (originalCapacity === undefined) delete process.env.CAMP_CAPACITY;
+    else process.env.CAMP_CAPACITY = originalCapacity;
+  });
+
+  const app = {
+    userId: "u1",
+    status: "interviewed",
+    agreesToPrinciples: true,
+    assignedInterviewerId: "int-1",
+    commitmentValues: {},
+    year: 2019,
+  };
+
+  it("returns capacity when the approved count has reached CAMP_CAPACITY", async () => {
+    process.env.CAMP_CAPACITY = "10";
+    planLimit.check.mockResolvedValue(undefined);
+    const { tx } = makeRecordingTx({ application: app, approvedCount: 10 });
+
+    const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("capacity");
+      expect(res.error).toContain("10/10");
+    }
+  });
+
+  it("counts approved applications only after taking the org row lock", async () => {
+    process.env.CAMP_CAPACITY = "10";
+    planLimit.check.mockResolvedValue(undefined);
+    const { tx, order } = makeRecordingTx({ application: app, approvedCount: 3 });
+
+    const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
+
+    expect(res.ok).toBe(true);
+    // The SELECT ... FOR UPDATE must precede the count; counting outside the lock
+    // is what let concurrent approvals both read the same total and exceed the cap.
+    expect(order.indexOf("execute")).toBeLessThan(order.indexOf("select:2"));
+  });
+
+  it("skips the count entirely when CAMP_CAPACITY is unset", async () => {
+    delete process.env.CAMP_CAPACITY;
+    planLimit.check.mockResolvedValue(undefined);
+    const { tx, selectCount } = makeRecordingTx({ application: app });
+
+    const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
+
+    expect(res.ok).toBe(true);
+    expect(selectCount()).toBe(3);
   });
 });

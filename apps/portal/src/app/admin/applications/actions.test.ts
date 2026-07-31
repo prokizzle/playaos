@@ -89,10 +89,22 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logWarning: vi.fn(),
 }));
 
-// Mock plan limits
+// Mock plan limits (still used by other paths / capacity helpers)
 vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   runWithCapGate: vi.fn(),
 }));
+
+const mockTransition = vi.hoisted(() => vi.fn());
+vi.mock("@playa-os/portal-data/applications/transition", () => ({
+  transitionApplicationForOrg: (...args: unknown[]) => mockTransition(...args),
+}));
+
+const mockCapacity = vi.hoisted(() => ({
+  getApprovedApplicationCount: vi.fn().mockResolvedValue(0),
+  getApplicationCapacityForOrg: vi.fn().mockResolvedValue({ atCapacity: false, current: 0, limit: 0 }),
+  getCampCapacity: vi.fn().mockReturnValue(0),
+}));
+vi.mock("@playa-os/portal-data/applications/capacity", () => mockCapacity);
 
 // Mock contracts
 vi.mock("@playa-os/portal-data/contracts", () => ({
@@ -440,118 +452,101 @@ describe("sendInterviewInvite", () => {
   });
 });
 
+const okTransition = (overrides: Record<string, unknown> = {}) => ({
+  ok: true as const,
+  value: {
+    applicationId: "app-1",
+    status: "approved",
+    previousStatus: "interviewed",
+    userId: "user-1",
+    profileName: "Test User",
+    profileEmail: "test@example.com",
+    assignedInterviewerId: null,
+    ...overrides,
+  },
+});
+
 describe("approveApplication", () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     vi.clearAllMocks();
     resetDrizzleMock();
-    // approveApplication uses runWithCapGate (not dbAdmin.transaction directly).
-    // Call through so the tx callback runs against the mocked dbAdmin.
-    const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(runWithCapGate).mockImplementation((_orgId, _limitNames, action) => action(dbAdmin));
+    mockCapacity.getApplicationCapacityForOrg.mockResolvedValue({ atCapacity: false, current: 0, limit: 0 });
+    mockTransition.mockResolvedValue(okTransition({ status: "approved" }));
   });
 
-  it("approves application and updates profile", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", agreesToPrinciples: true, status: "invite_sent" }],
-      [{ status: "invite_sent" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
+  it("delegates to transitionApplicationForOrg and returns success", async () => {
     const result = await approveApplication("app-1");
-
     expect(result).toEqual({ success: true });
-  });
-
-  it("returns error if applicant has not agreed to principles", async () => {
-    drizzleSelectQueue.push([{ userId: "user-1", agreesToPrinciples: false, status: "invite_sent" }]);
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ error: "Cannot approve: Applicant has not agreed to camp principles" });
-  });
-
-  it("returns error if application already has final status", async () => {
-    drizzleSelectQueue.push([{ userId: "user-1", agreesToPrinciples: true, status: "approved" }]);
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ error: "Cannot approve: Application already has terminal status: approved" });
-  });
-
-  it("returns error if application not found", async () => {
-    drizzleSelectQueue.push([]);
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ error: "Application not found" });
-  });
-
-  it("returns error on update failure", async () => {
-    const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(runWithCapGate).mockRejectedValueOnce(new Error("DB error"));
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ error: "DB error" });
-  });
-
-  it("sends approval email when profile has email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
-      [{ status: "interviewed" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalledWith(
+    expect(mockTransition).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: "test@example.com",
-        emailType: "application_approved",
+        orgId: "org-1",
+        applicationId: "app-1",
+        to: "approved",
+        actorProfileId: "admin-user",
+        notify: false,
       }),
     );
   });
 
-  it("rejects when org exceeds plan member limit", async () => {
-    const { PlanLimitError } = await import("@playa-os/portal-infra/errors/errors");
-    const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(runWithCapGate).mockRejectedValueOnce(
-      new PlanLimitError({ limitName: "members", currentCount: 25, maxAllowed: 25, planName: "Free" }),
-    );
-
+  it("surfaces capacity failures with capacityReached", async () => {
+    mockTransition.mockResolvedValueOnce({ ok: false, code: "capacity", error: "Camp is full" });
     const result = await approveApplication("app-1");
-    expect(result).toHaveProperty("error");
-    expect((result as { error: string }).error).toContain("Free plan allows 25 members");
+    expect(result).toEqual({ error: "Camp is full", capacityReached: true });
   });
 
-  it("seeds member_commitments from the application's commitment values, skipping unknown/out-of-bounds", async () => {
-    const { memberCommitments } = await import("@playa-os/db/schema");
-    drizzleSelectQueue.push(
-      [
-        {
-          userId: "user-1",
-          agreesToPrinciples: true,
-          status: "invite_sent",
-          commitmentValues: { "c-1": 3, "c-2": true, "c-unknown": 9, "c-oob": 99 },
-        },
-      ],
-      [{ status: "invite_sent" }], // profile status
-      [
-        // live defs: c-unknown absent (skipped); c-oob present but 99 > max 10 (skipped).
-        { id: "c-1", dataType: "integer", minValue: 1, maxValue: 5 },
-        { id: "c-2", dataType: "boolean", minValue: null, maxValue: null },
-        { id: "c-oob", dataType: "integer", minValue: 0, maxValue: 10 },
-      ],
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
+  it("surfaces other transition failures", async () => {
+    mockTransition.mockResolvedValueOnce({ ok: false, code: "not_found", error: "Application not found" });
     const result = await approveApplication("app-1");
+    expect(result).toEqual({ error: "Application not found" });
+  });
 
+  it("sends approval email and push when profile has email", async () => {
+    const result = await approveApplication("app-1");
     expect(result).toEqual({ success: true });
-    const commitmentInserts = vi.mocked(dbAdmin.insert).mock.calls.filter((call) => call[0] === memberCommitments);
-    // c-1 (3 ∈ [1,5]) and c-2 (true) are seeded; c-unknown (no def) and c-oob (99 > 10) are skipped.
-    expect(commitmentInserts).toHaveLength(2);
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "test@example.com", emailType: "application_approved" }),
+    );
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({ userIds: ["user-1"], category: "application_approved" }),
+    );
+  });
+
+  it("skips email and brevo when profile has no email", async () => {
+    mockTransition.mockResolvedValueOnce(okTransition({ profileName: null, profileEmail: null }));
+    const result = await approveApplication("app-1");
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
+    expect(sendBrevoEvent).not.toHaveBeenCalled();
+  });
+
+  it("sends brevo event when campaigns integration is active", async () => {
+    vi.mocked(hasCampaignsIntegration).mockResolvedValueOnce(true);
+    await approveApplication("app-1");
+    expect(sendBrevoEvent).toHaveBeenCalledWith("test@example.com", "member_approved");
+  });
+
+  it("calls invalidate and track on success", async () => {
+    await approveApplication("app-1");
+    expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
+    expect(track).toHaveBeenCalled();
+  });
+
+  it("returns capacityReached when the transition reports a capacity failure", async () => {
+    // Both capacity gates (soft CAMP_CAPACITY and the members plan limit) now run
+    // inside transitionApplicationForOrg under the org row lock, so the action
+    // sees them as code === "capacity" rather than pre-checking them itself.
+    mockTransition.mockResolvedValueOnce({
+      ok: false,
+      code: "capacity",
+      error: "Camp is at capacity (10/10). Consider waitlisting instead.",
+    });
+    const result = await approveApplication("app-1");
+    expect(result).toMatchObject({
+      capacityReached: true,
+      error: "Camp is at capacity (10/10). Consider waitlisting instead.",
+    });
   });
 });
 
@@ -559,70 +554,25 @@ describe("rejectApplication", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
+    mockTransition.mockResolvedValue(okTransition({ status: "rejected", previousStatus: "interviewed" }));
   });
 
-  it("rejects application with reason", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await rejectApplication("app-1", "Not a good fit");
-
+  it("delegates rejection with reason", async () => {
+    const result = await rejectApplication("app-1", "not a fit");
     expect(result).toEqual({ success: true });
+    expect(mockTransition).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "rejected", reason: "not a fit", notify: false }),
+    );
   });
 
-  it("returns error if application not found", async () => {
-    drizzleSelectQueue.push([]);
-
-    const result = await rejectApplication("app-1", "reason");
-
-    expect(result).toEqual({ error: "Application not found" });
-  });
-
-  it("returns error on update failure", async () => {
-    mockTransaction().mockRejectedValueOnce(new Error("DB error"));
-
-    const result = await rejectApplication("app-1", "reason");
-
-    expect(result).toEqual({ error: "DB error" });
-  });
-
-  it("returns error if status transition is invalid", async () => {
-    const { assertValidTransition } = await import("@playa-os/portal-data/contracts");
-    vi.mocked(assertValidTransition).mockImplementationOnce(() => {
-      throw new Error(
-        "Contract violation (precondition): Invalid application status transition: rejected → rejected. Allowed: [none]",
-      );
-    });
-    drizzleSelectQueue.push([{ userId: "user-1", status: "rejected" }]);
-
-    const result = await rejectApplication("app-1", "reason");
-
-    expect(result).toEqual({
-      error:
-        "Contract violation (precondition): Invalid application status transition: rejected → rejected. Allowed: [none]",
-    });
+  it("returns transition errors", async () => {
+    mockTransition.mockResolvedValueOnce({ ok: false, code: "invalid_transition", error: "nope" });
+    expect(await rejectApplication("app-1", "x")).toEqual({ error: "nope" });
   });
 
   it("sends rejection email when profile has email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await rejectApplication("app-1", "Not a good fit");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "test@example.com",
-        emailType: "application_rejected",
-      }),
-    );
+    await rejectApplication("app-1", "x");
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ emailType: "application_rejected" }));
   });
 });
 
@@ -630,53 +580,20 @@ describe("waitlistApplication", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
+    mockTransition.mockResolvedValue(okTransition({ status: "waitlisted" }));
   });
 
-  it("waitlists application and updates profile", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await waitlistApplication("app-1");
-
+  it("delegates waitlist with optional reason", async () => {
+    const result = await waitlistApplication("app-1", "full");
     expect(result).toEqual({ success: true });
-  });
-
-  it("returns error if application not found", async () => {
-    drizzleSelectQueue.push([]);
-
-    const result = await waitlistApplication("app-1");
-
-    expect(result).toEqual({ error: "Application not found" });
-  });
-
-  it("returns error on update failure", async () => {
-    mockTransaction().mockRejectedValueOnce(new Error("Update failed"));
-
-    const result = await waitlistApplication("app-1");
-
-    expect(result).toEqual({ error: "Update failed" });
-  });
-
-  it("sends waitlist notification email when profile has email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    expect(mockTransition).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "waitlisted", reason: "full", notify: false }),
     );
+  });
 
-    const result = await waitlistApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "test@example.com",
-        emailType: "application_waitlisted",
-      }),
-    );
+  it("sends waitlist email when profile has email", async () => {
+    await waitlistApplication("app-1");
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ emailType: "application_waitlisted" }));
   });
 });
 
@@ -684,55 +601,19 @@ describe("markInterviewComplete", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
+    mockTransition.mockResolvedValue(okTransition({ status: "interviewed" }));
   });
 
-  it("returns error if application not found", async () => {
-    drizzleSelectQueue.push([]);
-
+  it("delegates to transition and invalidates", async () => {
     const result = await markInterviewComplete("app-1");
-
-    expect(result).toEqual({ error: "Application not found" });
-  });
-
-  it("marks interview as complete for invite_sent status", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "invite_sent" }],
-      [{ status: "invite_sent" }], // profile status
-    );
-
-    const result = await markInterviewComplete("app-1");
-
     expect(result).toEqual({ success: true });
+    expect(mockTransition).toHaveBeenCalledWith(expect.objectContaining({ to: "interviewed", notify: false }));
+    expect(invalidate.adminApplications).toHaveBeenCalled();
   });
 
-  it("marks interview as complete for interview_scheduled status", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "interview_scheduled" }],
-      [{ status: "interview_scheduled" }], // profile status
-    );
-
-    const result = await markInterviewComplete("app-1");
-
-    expect(result).toEqual({ success: true });
-  });
-
-  it("returns error if status does not allow interview completion", async () => {
-    drizzleSelectQueue.push([{ userId: "user-1", status: "pending" }]);
-
-    const result = await markInterviewComplete("app-1");
-
-    expect(result).toEqual({
-      error: "Cannot mark vibe check complete from status: pending. Must have invite sent or be scheduled.",
-    });
-  });
-
-  it("returns error on update failure", async () => {
-    mockTransaction().mockRejectedValueOnce(new Error("DB error"));
-
-    const result = await markInterviewComplete("app-1");
-
-    expect(result).toEqual({ error: "DB error" });
+  it("returns transition errors", async () => {
+    mockTransition.mockResolvedValueOnce({ ok: false, code: "invalid_transition", error: "bad" });
+    expect(await markInterviewComplete("app-1")).toEqual({ error: "bad" });
   });
 });
 
@@ -859,17 +740,18 @@ describe("getApprovedCount", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetDrizzleMock();
+    mockCapacity.getApprovedApplicationCount.mockResolvedValue(0);
   });
 
   it("returns count of approved applications for current year", async () => {
-    drizzleSelectQueue.push([{ count: 5 }]);
+    mockCapacity.getApprovedApplicationCount.mockResolvedValueOnce(5);
 
     const result = await getApprovedCount();
     expect(result).toBe(5);
   });
 
   it("returns 0 when count is null/empty", async () => {
-    drizzleSelectQueue.push([]);
+    mockCapacity.getApprovedApplicationCount.mockResolvedValueOnce(0);
 
     const result = await getApprovedCount();
     expect(result).toBe(0);
@@ -1183,314 +1065,6 @@ describe("sendInterviewInvite - additional branches", () => {
     expect(invalidate.adminApplications).toHaveBeenCalled();
     expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
     expect(track).toHaveBeenCalled();
-  });
-});
-
-describe("approveApplication - additional branches", () => {
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    resetDrizzleMock();
-    const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(runWithCapGate).mockImplementation((_orgId, _limitNames, action) => action(dbAdmin));
-  });
-
-  it("skips email and brevo when profile has no email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
-      [{ status: "interviewed" }], // profile status
-      [{ name: null, email: null }], // no email
-    );
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).not.toHaveBeenCalled();
-    expect(sendPush).not.toHaveBeenCalled();
-    expect(sendBrevoEvent).not.toHaveBeenCalled();
-  });
-
-  it("sends brevo event when profile has email", async () => {
-    vi.mocked(hasCampaignsIntegration).mockResolvedValueOnce(true);
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
-      [{ status: "interviewed" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendBrevoEvent).toHaveBeenCalledWith("test@example.com", "member_approved");
-  });
-
-  it("uses 'Camper' as firstName when profileName is null", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
-      [{ status: "interviewed" }], // profile status
-      [{ name: null, email: "test@example.com" }], // no name
-    );
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalled();
-  });
-
-  it("returns 'Unknown error' when non-Error is thrown", async () => {
-    const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(runWithCapGate).mockRejectedValueOnce(42);
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ error: "Unknown error" });
-  });
-
-  it("sends push notification on approval", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
-      [{ status: "interviewed" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendPush).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userIds: ["user-1"],
-        category: "application_approved",
-      }),
-    );
-  });
-
-  it("calls invalidate and track on success", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
-      [{ status: "interviewed" }], // profile status
-      [{ name: null, email: null }], // no email
-    );
-
-    await approveApplication("app-1");
-
-    expect(invalidate.adminApplications).toHaveBeenCalled();
-    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
-    expect(track).toHaveBeenCalled();
-  });
-});
-
-describe("rejectApplication - additional branches", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
-  });
-
-  it("skips email when profile has no email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: null, email: null }], // no email
-    );
-
-    const result = await rejectApplication("app-1", "Not a good fit");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).not.toHaveBeenCalled();
-    expect(sendPush).not.toHaveBeenCalled();
-  });
-
-  it("uses 'Applicant' as firstName when profileName is null", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: null, email: "test@example.com" }], // no name
-    );
-
-    const result = await rejectApplication("app-1", "reason");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalled();
-  });
-
-  it("returns 'Unknown error' when non-Error is thrown", async () => {
-    mockTransaction().mockRejectedValueOnce(null);
-
-    const result = await rejectApplication("app-1", "reason");
-
-    expect(result).toEqual({ error: "Unknown error" });
-  });
-
-  it("sends push notification on rejection", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await rejectApplication("app-1", "reason");
-
-    expect(result).toEqual({ success: true });
-    expect(sendPush).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userIds: ["user-1"],
-        category: "application_rejected",
-      }),
-    );
-  });
-
-  it("calls invalidate and track on success", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: null, email: null }],
-    );
-
-    await rejectApplication("app-1", "reason");
-
-    expect(invalidate.adminApplications).toHaveBeenCalled();
-    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
-    expect(track).toHaveBeenCalled();
-  });
-});
-
-describe("waitlistApplication - additional branches", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
-  });
-
-  it("waitlists with a reason", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await waitlistApplication("app-1", "At capacity");
-
-    expect(result).toEqual({ success: true });
-  });
-
-  it("waitlists without a reason (empty details)", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await waitlistApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-  });
-
-  it("skips email when profile has no email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: null, email: null }], // no email
-    );
-
-    const result = await waitlistApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).not.toHaveBeenCalled();
-    expect(sendPush).not.toHaveBeenCalled();
-  });
-
-  it("uses 'Applicant' as firstName when profileName is null", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: null, email: "test@example.com" }], // no name
-    );
-
-    const result = await waitlistApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalled();
-  });
-
-  it("returns 'Unknown error' when non-Error is thrown", async () => {
-    mockTransaction().mockRejectedValueOnce(undefined);
-
-    const result = await waitlistApplication("app-1");
-
-    expect(result).toEqual({ error: "Unknown error" });
-  });
-
-  it("sends push notification on waitlist", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await waitlistApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendPush).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userIds: ["user-1"],
-        category: "application_waitlisted",
-      }),
-    );
-  });
-
-  it("calls invalidate and track on success", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: null, email: null }],
-    );
-
-    await waitlistApplication("app-1");
-
-    expect(invalidate.adminApplications).toHaveBeenCalled();
-    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
-    expect(track).toHaveBeenCalled();
-  });
-});
-
-describe("markInterviewComplete - additional branches", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
-  });
-
-  it("returns 'Unknown error' when non-Error is thrown", async () => {
-    mockTransaction().mockRejectedValueOnce(123);
-
-    const result = await markInterviewComplete("app-1");
-
-    expect(result).toEqual({ error: "Unknown error" });
-  });
-
-  it("calls invalidate and track on success", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "invite_sent" }],
-      [{ status: "invite_sent" }], // profile status
-    );
-
-    await markInterviewComplete("app-1");
-
-    expect(invalidate.adminApplications).toHaveBeenCalled();
-    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
-    expect(track).toHaveBeenCalled();
-  });
-
-  it("returns error when canMarkInterviewComplete reason is undefined", async () => {
-    const { canMarkInterviewComplete } = await import("@playa-os/portal-data/contracts");
-    vi.mocked(canMarkInterviewComplete).mockReturnValueOnce({
-      allowed: false,
-      reason: undefined,
-    } as ReturnType<typeof canMarkInterviewComplete>);
-    drizzleSelectQueue.push([{ userId: "user-1", status: "approved" }]);
-
-    const result = await markInterviewComplete("app-1");
-
-    expect(result).toEqual({ error: "Cannot mark vibe check complete" });
   });
 });
 
