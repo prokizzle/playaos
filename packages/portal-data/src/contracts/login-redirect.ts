@@ -11,6 +11,8 @@
 
 import { getCampBranding } from "../config/camp";
 import { requires } from "./index";
+import { isAdminRole, PROFILE_ROLE } from "./profile-role";
+import { PROFILE_STATUS } from "./profile-status";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -62,9 +64,6 @@ export const REDIRECT_PATH_DEFAULT: InternalRedirectPath = "/apply/status";
 // Role types (for redirect decision)
 // ---------------------------------------------------------------------------
 
-const ADMIN_ROLES = ["admin", "super_admin"] as const;
-const ACTIVE_STATUS = "active";
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -89,10 +88,10 @@ export function getRedirectPathForProfile(profile: {
   if (!profile.role) {
     return REDIRECT_PATH_NO_PROFILE;
   }
-  if (ADMIN_ROLES.includes(profile.role as (typeof ADMIN_ROLES)[number])) {
+  if (isAdminRole(profile.role)) {
     return REDIRECT_PATH_ADMIN;
   }
-  if (profile.role === "member" && profile.status === ACTIVE_STATUS) {
+  if (profile.role === PROFILE_ROLE.member && profile.status === PROFILE_STATUS.active) {
     return REDIRECT_PATH_MEMBER_ACTIVE;
   }
   return REDIRECT_PATH_DEFAULT;

@@ -1,11 +1,12 @@
+import { PROFILE_ROLES } from "@playa-os/portal-data/contracts/profile-role";
+import { PROFILE_STATUS } from "@playa-os/portal-data/contracts/profile-status";
 import { PageHeader } from "@playaos/ui-kit";
 
 import { AddMemberModal } from "./add-member-modal";
 import { ImportMembersModal } from "./import-modal";
 import { MembersTable } from "./members-table";
 
-const ROLES = ["super_admin", "admin", "member"] as const;
-const MEMBER_STATUSES = ["active", "inactive"] as const;
+const MEMBER_STATUSES = [PROFILE_STATUS.active, PROFILE_STATUS.inactive] as const;
 
 export default async function AdminMembersPage() {
   return (
@@ -20,7 +21,7 @@ export default async function AdminMembersPage() {
           </div>
         }
       />
-      <MembersTable roles={[...ROLES]} statuses={[...MEMBER_STATUSES]} />
+      <MembersTable roles={[...PROFILE_ROLES]} statuses={[...MEMBER_STATUSES]} />
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
 } from "@playa-os/db/schema";
 import { and, eq, ilike, inArray, or } from "drizzle-orm";
 
+import { isAdminRole } from "../contracts/profile-role";
 import { RV_SHELTER_TYPES } from "../contracts/shelters";
 import { getActiveYear } from "../queries/active-year";
 import { checkActiveGate, checkAllGates, checkShelterGate, checkShiftGate, type GateCheckInput } from "./index";
@@ -98,7 +99,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
     .limit(1);
 
   // Check if user is admin and has interviewer setup
-  const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
+  const isAdmin = isAdminRole(profile?.role);
   let hasInterviewerSetup = false;
 
   if (isAdmin) {

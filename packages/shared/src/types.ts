@@ -6,4 +6,9 @@ export type Role = "super_admin" | "admin" | "member" | "applicant";
 /**
  * Roles that grant admin-level access.
  */
-export const ADMIN_ROLES: readonly Role[] = ["super_admin", "admin"] as const;
+export const ADMIN_ROLES = ["super_admin", "admin"] as const satisfies readonly Role[];
+
+/** True when `role` is admin or super_admin. Canonical check — prefer over inline string compares. */
+export function isAdminRole(role: string | null | undefined): role is (typeof ADMIN_ROLES)[number] {
+  return role != null && (ADMIN_ROLES as readonly string[]).includes(role);
+}

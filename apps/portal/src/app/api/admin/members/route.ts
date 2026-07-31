@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { PROFILE_ROLES } from "@playa-os/portal-data/contracts/profile-role";
+import { MEMBER_ACCESS_STATUSES, PROFILE_STATUS } from "@playa-os/portal-data/contracts/profile-status";
 import { checkPlanLimit, statusCountsAgainstMemberCap } from "@playa-os/portal-data/gates/plan-limits";
 import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
 import { PlanLimitError } from "@playa-os/portal-infra/errors";
@@ -10,9 +12,9 @@ import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors"
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
 
-const VALID_ROLES = ["member", "admin", "super_admin"] as const;
+const VALID_ROLES = PROFILE_ROLES;
 const DEFAULT_MEMBER_ROLES = VALID_ROLES;
-const DEFAULT_MEMBER_STATUSES = ["active", "approved", "inactive"] as const;
+const DEFAULT_MEMBER_STATUSES = [...MEMBER_ACCESS_STATUSES, PROFILE_STATUS.inactive] as const;
 const VALID_QUERY_ROLES = new Set<string>(["all", ...VALID_ROLES]);
 const VALID_QUERY_STATUSES = new Set<string>(["all", ...DEFAULT_MEMBER_STATUSES]);
 const SORTABLE_COLUMNS = ["name", "email", "role", "status", "created_at"] as const;
@@ -81,8 +83,8 @@ export async function GET(request: NextRequest) {
       conditions.push(inArray(profiles.status, [...DEFAULT_MEMBER_STATUSES]));
     } else {
       // "active" and "approved" are consolidated — filtering by either should include both
-      if (status === "active" || status === "approved") {
-        conditions.push(inArray(profiles.status, ["active", "approved"]));
+      if ((MEMBER_ACCESS_STATUSES as readonly string[]).includes(status)) {
+        conditions.push(inArray(profiles.status, [...MEMBER_ACCESS_STATUSES]));
       } else {
         conditions.push(eq(profiles.status, status));
       }
