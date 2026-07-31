@@ -133,6 +133,11 @@ const DENY_ALL_TABLES = new Set([
   // Sync history exposes our failure modes and whether the BM API key is configured at all.
   // Operational data, not public reference data — service role only (PLA-989 / ADR-063).
   "bm_sync_runs",
+  // PLA-998. Both reached exclusively through dbAdmin, so no policy is the correct policy
+  // set: circuit-breaker state is infra, and booking tokens are bearer credentials that no
+  // browser role should ever read or mint.
+  "circuit_breaker_state",
+  "interview_booking_tokens",
 ]);
 
 /** Tables whose policies CAN be public-access (listings, communities, etc.). */
@@ -214,8 +219,6 @@ const KNOWN_MISSING_RLS = new Set([
   "exchange_codes", // auth-app internal, contains secrets
   "refresh_tokens", // auth-app internal, contains secrets
   "security_events", // audit log, system-managed
-  "circuit_breaker_state", // infra, system-managed
-  "interview_booking_tokens", // TODO: PLA-341 follow-up
   "member_camp_years", // TODO: PLA-341 follow-up — core tenant table without RLS
   "shelters", // TODO: PLA-341 follow-up — core tenant table without RLS
   "shelter_assignments", // TODO: PLA-341 follow-up — core tenant table without RLS
