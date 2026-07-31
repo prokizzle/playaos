@@ -1,6 +1,6 @@
 import { AbilityBuilder, createMongoAbility } from "@casl/ability";
 
-import type { AppAbility } from "./abilities";
+import type { AppAbility, OrgAction, OrgFeature, OrgSubject } from "./abilities";
 
 type AbilityRule = {
   action: string;
@@ -9,9 +9,17 @@ type AbilityRule = {
   inverted?: boolean;
 };
 
+type AbilitySubject = OrgFeature | OrgSubject;
+
+/** Narrow CASL `can`/`cannot` so DB string rules cast once at this boundary. */
+type AbilityRuleFn = (action: OrgAction, subject: AbilitySubject, conditions?: object) => unknown;
+
 /**
  * Build a CASL ability from a flat list of rules (from org_abilities table).
  * Used server-side in requireOrgContext() and passed to client via serialized rules.
+ *
+ * Rules arrive as strings from the DB; CASL's typed `can`/`cannot` expect the
+ * AppAbility unions. Cast at this boundary so callers don't scatter `as any`.
  */
 export function buildOrgAbility(_role: string, rules: AbilityRule[]): AppAbility {
   const { can, cannot, build } = new AbilityBuilder<AppAbility>(createMongoAbility);
@@ -21,13 +29,13 @@ export function buildOrgAbility(_role: string, rules: AbilityRule[]): AppAbility
   const sorted = [...rules].sort((a, b) => (a.inverted ? -1 : 1) - (b.inverted ? -1 : 1));
 
   for (const rule of sorted) {
-    const fn = rule.inverted ? cannot : can;
+    const fn = (rule.inverted ? cannot : can) as AbilityRuleFn;
+    const action = rule.action as OrgAction;
+    const subject = rule.subject as AbilitySubject;
     if (rule.conditions) {
-      // biome-ignore lint/suspicious/noExplicitAny: CASL accepts string subjects at runtime
-      fn(rule.action as any, rule.subject as any, rule.conditions);
+      fn(action, subject, rule.conditions);
     } else {
-      // biome-ignore lint/suspicious/noExplicitAny: CASL accepts string subjects at runtime
-      fn(rule.action as any, rule.subject as any);
+      fn(action, subject);
     }
   }
 

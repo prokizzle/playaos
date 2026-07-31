@@ -2,12 +2,18 @@
 
 import { useEffect } from "react";
 
+import type { Content } from "@tiptap/core";
 import CharacterCount from "@tiptap/extension-character-count";
 import Placeholder from "@tiptap/extension-placeholder";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 
-const EMPTY_TIPTAP_DOC = { type: "doc", content: [] } as const;
+import { toTiptapJSON } from "@/lib/tiptap-content";
+
+/** TipTap `Content` ↔ our local `TiptapJSON` at the editor boundary. */
+function toEditorContent(value: unknown): Content {
+  return toTiptapJSON(value) as Content;
+}
 
 export function RichTextEditor({
   value,
@@ -15,15 +21,14 @@ export function RichTextEditor({
   placeholder = "Start writing…",
   className = "",
 }: {
-  value?: unknown; // Tiptap JSON document
+  value?: unknown; // TipTap JSON document
   onChange?: (json: unknown) => void;
   placeholder?: string;
   className?: string;
 }) {
   const editor = useEditor({
     extensions: [StarterKit, Placeholder.configure({ placeholder }), CharacterCount],
-    // biome-ignore lint/suspicious/noExplicitAny: Tiptap content accepts any JSON
-    content: (value ?? EMPTY_TIPTAP_DOC) as any,
+    content: toEditorContent(value),
     onUpdate: ({ editor: e }) => {
       onChange?.(e.getJSON());
     },
@@ -35,10 +40,9 @@ export function RichTextEditor({
   // stale content in place after a switch.
   useEffect(() => {
     if (!editor) return;
-    const next = value ?? EMPTY_TIPTAP_DOC;
+    const next = toEditorContent(value);
     if (JSON.stringify(editor.getJSON()) !== JSON.stringify(next)) {
-      // biome-ignore lint/suspicious/noExplicitAny: Tiptap content accepts any JSON
-      editor.commands.setContent(next as any);
+      editor.commands.setContent(next);
     }
   }, [editor, value]);
 
