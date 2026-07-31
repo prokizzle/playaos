@@ -2,6 +2,7 @@ import { deleteVaultSecret, saveIntegrationCredentialsToVault } from "@playa-os/
 import {
   adminTeamMembers,
   adminTeams,
+  campServices,
   campSettings,
   campYears,
   discountCodes,
@@ -55,8 +56,6 @@ function slugFromName(name: string): string {
 // ---------------------------------------------------------------------------
 // settings.services
 // Source: src/app/(app)/(portal)/admin/settings/services/actions.ts
-// Note: camp_services table does not have a Drizzle schema definition,
-// so we use raw SQL via sql template literals.
 // ---------------------------------------------------------------------------
 const servicesRouter = router({
   create: protectedProcedure
@@ -78,10 +77,19 @@ const servicesRouter = router({
       const description = input.description || null;
       const navLabel = input.navLabel || null;
 
-      await ctx.dbAdmin.execute(sql`
-        INSERT INTO camp_services (slug, name, description, sort_order, nav_label, has_shifts, has_inventory, has_planning, has_tasks, is_active, org_id)
-        VALUES (${slug}, ${input.name}, ${description}, ${input.sortOrder}, ${navLabel}, ${input.hasShifts}, ${input.hasInventory}, ${input.hasPlanning}, ${input.hasTasks}, true, ${ctx.orgId})
-      `);
+      await ctx.dbAdmin.insert(campServices).values({
+        slug,
+        name: input.name,
+        description,
+        sortOrder: input.sortOrder,
+        navLabel,
+        hasShifts: input.hasShifts,
+        hasInventory: input.hasInventory,
+        hasPlanning: input.hasPlanning,
+        hasTasks: input.hasTasks,
+        isActive: true,
+        orgId: ctx.orgId,
+      });
     }),
 
   update: protectedProcedure
@@ -100,29 +108,29 @@ const servicesRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      const parts: ReturnType<typeof sql>[] = [];
+      const updates: Partial<typeof campServices.$inferInsert> = {};
 
-      if (input.name !== undefined) parts.push(sql`name = ${input.name}`);
-      if (input.description !== undefined) parts.push(sql`description = ${input.description}`);
-      if (input.sortOrder !== undefined) parts.push(sql`sort_order = ${input.sortOrder}`);
-      if (input.isActive !== undefined) parts.push(sql`is_active = ${input.isActive}`);
-      if (input.hasShifts !== undefined) parts.push(sql`has_shifts = ${input.hasShifts}`);
-      if (input.hasInventory !== undefined) parts.push(sql`has_inventory = ${input.hasInventory}`);
-      if (input.hasPlanning !== undefined) parts.push(sql`has_planning = ${input.hasPlanning}`);
-      if (input.hasTasks !== undefined) parts.push(sql`has_tasks = ${input.hasTasks}`);
-      if (input.navLabel !== undefined) parts.push(sql`nav_label = ${input.navLabel}`);
+      if (input.name !== undefined) updates.name = input.name;
+      if (input.description !== undefined) updates.description = input.description;
+      if (input.sortOrder !== undefined) updates.sortOrder = input.sortOrder;
+      if (input.isActive !== undefined) updates.isActive = input.isActive;
+      if (input.hasShifts !== undefined) updates.hasShifts = input.hasShifts;
+      if (input.hasInventory !== undefined) updates.hasInventory = input.hasInventory;
+      if (input.hasPlanning !== undefined) updates.hasPlanning = input.hasPlanning;
+      if (input.hasTasks !== undefined) updates.hasTasks = input.hasTasks;
+      if (input.navLabel !== undefined) updates.navLabel = input.navLabel;
 
-      if (parts.length === 0) return;
+      if (Object.keys(updates).length === 0) return;
+      updates.updatedAt = new Date().toISOString();
 
-      const setClause = sql.join(parts, sql`, `);
-
-      await ctx.dbAdmin.execute(
-        sql`UPDATE camp_services SET ${setClause}, updated_at = NOW() WHERE id = ${input.id} AND org_id = ${ctx.orgId}`,
-      );
+      await ctx.dbAdmin
+        .update(campServices)
+        .set(updates)
+        .where(and(eq(campServices.id, input.id), eq(campServices.orgId, ctx.orgId)));
     }),
 
   delete: protectedProcedure.input(z.object({ id: z.string() })).mutation(async ({ input, ctx }) => {
-    await ctx.dbAdmin.execute(sql`DELETE FROM camp_services WHERE id = ${input.id} AND org_id = ${ctx.orgId}`);
+    await ctx.dbAdmin.delete(campServices).where(and(eq(campServices.id, input.id), eq(campServices.orgId, ctx.orgId)));
   }),
 });
 
