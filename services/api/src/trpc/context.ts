@@ -1,5 +1,5 @@
 import { profileInOrgWhere } from "@playa-os/db";
-import type { Role } from "@playa-os/shared";
+import type { Role } from "@playa-os/shared/types";
 import type { FetchCreateContextFnOptions } from "@trpc/server/adapters/fetch";
 import type { Context } from "hono";
 

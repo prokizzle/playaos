@@ -150,8 +150,12 @@ not be assumed to be available.
 - `@playaos/ui-kit`: PlayaOS-branded component layer with design tokens,
   application/member shells, forms, cards, data tables, directory cards,
   plan-limit alerts, and block-canvas primitives.
-- `@playa-os/portal-data`: shared camp-domain contracts, queries, settings,
-  email, payments, applications, members, and onboarding behavior.
+- `@playa-os/shared`: leaf platform primitives (hosts, flags, BM API client,
+  storage/embed helpers, client-safe ForbiddenError, role constants). No DB.
+  See ADR-065 — do not merge with portal-data.
+- `@playa-os/portal-data`: camp-domain contracts, queries, settings,
+  email, payments, applications, members, and onboarding behavior. May import
+  shared; must not be imported by shared.
 - `@playa-os/portal-auth`: organization and member access context.
 - `@playa-os/portal-infra`: shared cache, errors, storage, logging, and service
   infrastructure.
