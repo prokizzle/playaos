@@ -128,7 +128,12 @@ const ADMIN_ONLY_TABLES = new Set([
 ]);
 
 /** Tables intentionally exposed only to bypass-RLS service roles; no policies means deny-all for browser roles. */
-const DENY_ALL_TABLES = new Set(["migration_sessions"]);
+const DENY_ALL_TABLES = new Set([
+  "migration_sessions",
+  // Sync history exposes our failure modes and whether the BM API key is configured at all.
+  // Operational data, not public reference data — service role only (PLA-989 / ADR-063).
+  "bm_sync_runs",
+]);
 
 /** Tables whose policies CAN be public-access (listings, communities, etc.). */
 const PUBLIC_OK_TABLES = new Set([
@@ -139,6 +144,13 @@ const PUBLIC_OK_TABLES = new Set([
   "communities",
   "page_blocks",
   "public_api_keys",
+  // Burning Man reference data (PLA-989 / ADR-063). Already public on burningman.org, and
+  // ADR-062 keeps the REST surface serving it unauthenticated. Read-only for browser roles:
+  // there are no write policies, and contact PII is withheld by column grant rather than by
+  // policy — see bm-reference-rls.integration.test.ts, which proves both at runtime.
+  "bm_camps",
+  "bm_art",
+  "bm_events",
 ]);
 
 /** Tables with NO org-scoping because they're global/shared. */
