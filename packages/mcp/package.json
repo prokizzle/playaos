@@ -4,10 +4,10 @@
   "description": "MCP server for PlayaOS \u2014 AI agents can manage camp data via natural language",
   "type": "module",
   "main": "./dist/index.js",
-  "types": "./src/index.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
+      "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
   },
@@ -16,8 +16,8 @@
   },
   "files": ["dist", "README.md"],
   "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
+    "build": "rm -rf dist && tsup",
+    "dev": "rm -rf dist && tsup --watch",
     "test": "vitest run"
   },
   "keywords": [
@@ -35,6 +35,14 @@
   ],
   "license": "MIT",
   "dependencies": {},
+  "peerDependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0"
+  },
+  "peerDependenciesMeta": {
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@playa-os/casl": "workspace:*",
