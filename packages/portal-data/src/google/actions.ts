@@ -2,12 +2,14 @@
 
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 
-import { getGoogleAuthUrl, signState } from "./config";
-import type { GoogleOAuthState } from "./constants";
+import { buildSignedGoogleAuthUrl } from "./oauth-state";
 
 /**
  * Generate a Google OAuth authorization URL with HMAC-signed state.
  * Must be called server-side so GOOGLE_CLIENT_SECRET isn't exposed to the client.
+ *
+ * URL/state construction lives in `./oauth-state` so it can be tested without
+ * this function's authentication side-effect (PLA-502).
  */
 export async function getSignedGoogleAuthUrl(opts: {
   scopes: string[];
@@ -16,15 +18,5 @@ export async function getSignedGoogleAuthUrl(opts: {
 }): Promise<string> {
   const user = await requireAuth();
 
-  const state: GoogleOAuthState = {
-    userId: user.id,
-    returnUrl: opts.returnUrl,
-    requestedScopes: opts.scopes,
-  };
-
-  const signedState = signState(state);
-
-  return getGoogleAuthUrl(signedState, opts.scopes, {
-    includeGrantedScopes: opts.includeGrantedScopes,
-  });
+  return buildSignedGoogleAuthUrl(user.id, opts);
 }
