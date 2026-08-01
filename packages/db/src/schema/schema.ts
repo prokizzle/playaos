@@ -2166,6 +2166,11 @@ export const payments = pgTable(
       foreignColumns: [profiles.id],
       name: "payments_user_id_fkey",
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.duesCollectionId],
+      foreignColumns: [duesCollections.id],
+      name: "payments_dues_collection_id_fkey",
+    }),
     unique("payments_givebutter_transaction_id_key").on(table.givebutterTransactionId),
     pgPolicy("payments_delete", {
       as: "permissive",
