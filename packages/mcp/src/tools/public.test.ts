@@ -1,21 +1,30 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockFetchEvents = vi.fn();
-const mockFetchArt = vi.fn();
+const mockListBmEvents = vi.fn();
+const mockListBmArt = vi.fn();
+const mockListBmCamps = vi.fn();
+const mockGetBmEventByUid = vi.fn();
+const mockGetBmArtByUid = vi.fn();
 const mockListCamps = vi.fn();
 const mockListListings = vi.fn();
-
-vi.mock("@playa-os/shared/playa", () => ({
-  fetchPlayaEvents: () => mockFetchEvents(),
-  fetchPlayaArt: () => mockFetchArt(),
-}));
-
 const mockGetListingById = vi.fn();
 const mockGetCampBySlug = vi.fn();
 
+/** Shape a `listBm*` result; `availability: ok` keeps the empty-state note out of the way. */
+function page(items: unknown[]) {
+  return { items, total: items.length, availability: { state: "ok" } };
+}
+
 vi.mock("@playa-os/db", () => ({
   DEFAULT_PACKING_LIST: [{ name: "Shelter", items: [{ name: "Tent", notes: null }] }],
+  currentBmYear: () => 2026,
+  describeAvailability: (a: { state: string }) => (a.state === "ok" ? null : "nothing published yet"),
+  listBmEvents: (...args: unknown[]) => mockListBmEvents(...args),
+  listBmArt: (...args: unknown[]) => mockListBmArt(...args),
+  listBmCamps: (...args: unknown[]) => mockListBmCamps(...args),
+  getBmEventByUid: (...args: unknown[]) => mockGetBmEventByUid(...args),
+  getBmArtByUid: (...args: unknown[]) => mockGetBmArtByUid(...args),
   listPublicCamps: (...args: unknown[]) => mockListCamps(...args),
   listPublicListings: (...args: unknown[]) => mockListListings(...args),
   getPublicListingById: (...args: unknown[]) => mockGetListingById(...args),
@@ -64,6 +73,7 @@ describe("public MCP tools", () => {
       "fetch",
       "playaos_get_packing_template",
       "playaos_list_art",
+      "playaos_list_bm_camps",
       "playaos_list_camp_directory",
       "playaos_list_events",
       "playaos_search_listings",
@@ -84,10 +94,8 @@ describe("public MCP tools", () => {
   });
 
   it("search returns {results} as structuredContent + JSON text, without widget meta", async () => {
-    mockFetchEvents.mockResolvedValue([
-      { uid: "e1", title: "Yoga", url: "https://bm/e1", year: 2026, occurrence_set: [] },
-    ]);
-    mockFetchArt.mockResolvedValue([]);
+    mockListBmEvents.mockResolvedValue(page([{ uid: "e1", title: "Yoga", url: "https://bm/e1", year: 2026 }]));
+    mockListBmArt.mockResolvedValue(page([]));
     mockListCamps.mockResolvedValue([]);
     mockListListings.mockResolvedValue([]);
     const result = await callTool(server, "search", { query: "yoga" });
@@ -117,38 +125,58 @@ describe("public MCP tools", () => {
   });
 
   it("fetch surfaces a sanitized not-found error for an unknown id", async () => {
-    mockFetchEvents.mockResolvedValue([]);
+    mockGetBmEventByUid.mockResolvedValue(null);
     const result = await callTool(server, "fetch", { id: "event:nope" });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toMatch(/not found/i);
   });
 
-  it("playaos_list_events returns events + total and filters by query", async () => {
-    mockFetchEvents.mockResolvedValue([
-      { uid: "e1", title: "Sunrise Yoga", description: null, hosted_by_camp: "Zen", year: 2026, occurrence_set: [] },
-      { uid: "e2", title: "Bass Drop", description: null, hosted_by_camp: "Sound", year: 2026, occurrence_set: [] },
-    ]);
+  it("playaos_list_events returns events + total and pushes the query into SQL", async () => {
+    mockListBmEvents.mockResolvedValue(
+      page([
+        { uid: "e1", title: "Sunrise Yoga", hostedByCampName: "Zen", year: 2026 },
+        { uid: "e2", title: "Bass Drop", hostedByCampName: "Sound", year: 2026 },
+      ]),
+    );
 
     const all = parse(await callTool(server, "playaos_list_events"));
     expect((all.events as unknown[]).length).toBe(2);
     expect(all.total).toBe(2);
 
-    const yoga = parse(await callTool(server, "playaos_list_events", { query: "yoga" }));
-    expect((yoga.events as Array<{ uid: string }>).map((e) => e.uid)).toEqual(["e1"]);
+    // Filtering moved into Postgres FTS, so the contract worth asserting is that
+    // the term reaches the query layer — not that the tool filters in memory.
+    await callTool(server, "playaos_list_events", { query: "yoga" });
+    expect(mockListBmEvents).toHaveBeenLastCalledWith(expect.objectContaining({ query: "yoga", year: 2026 }));
   });
 
-  it("caps event results at 50 but reports the true total", async () => {
-    mockFetchEvents.mockResolvedValue(
-      Array.from({ length: 120 }, (_, i) => ({ uid: `e${i}`, title: `Event ${i}`, year: 2026, occurrence_set: [] })),
-    );
+  it("asks the query layer for at most 50 rows while reporting the true total", async () => {
+    mockListBmEvents.mockResolvedValue({
+      items: Array.from({ length: 50 }, (_, i) => ({ uid: `e${i}`, title: `Event ${i}`, year: 2026 })),
+      total: 120,
+      availability: { state: "ok" },
+    });
     const r = parse(await callTool(server, "playaos_list_events"));
     expect((r.events as unknown[]).length).toBe(50);
+    // total is the full match count from the window function, not the page size.
     expect(r.total).toBe(120);
+    expect(mockListBmEvents).toHaveBeenCalledWith(expect.objectContaining({ limit: 50 }));
+  });
+
+  it("surfaces a note instead of a bare empty list when a year is unpublished", async () => {
+    mockListBmEvents.mockResolvedValue({
+      items: [],
+      total: 0,
+      availability: { state: "not_published", lastCheckedAt: null, fallback: null },
+    });
+    const r = parse(await callTool(server, "playaos_list_events"));
+    expect(r.events).toEqual([]);
+    expect(r.note).toBe("nothing published yet");
   });
 
   it("every public tool drives a ChatGPT widget (resource + outputTemplate meta + structuredContent)", async () => {
-    mockFetchEvents.mockResolvedValue([]);
-    mockFetchArt.mockResolvedValue([]);
+    mockListBmEvents.mockResolvedValue(page([]));
+    mockListBmArt.mockResolvedValue(page([]));
+    mockListBmCamps.mockResolvedValue(page([]));
     mockListCamps.mockResolvedValue([]);
     mockListListings.mockResolvedValue([]);
 
@@ -159,6 +187,7 @@ describe("public MCP tools", () => {
       ["playaos_get_packing_template", "ui://widget/playa-packing.html"],
       ["playaos_list_camp_directory", "ui://widget/playa-directory.html"],
       ["playaos_search_listings", "ui://widget/playa-listings.html"],
+      ["playaos_list_bm_camps", "ui://widget/bm-camps.html"],
     ];
 
     for (const [tool, uri] of widgets) {
@@ -169,13 +198,18 @@ describe("public MCP tools", () => {
     }
   });
 
-  it("playaos_list_art filters by query", async () => {
-    mockFetchArt.mockResolvedValue([
-      { uid: "a1", name: "Temple", artist: "X", description: null, year: 2026 },
-      { uid: "a2", name: "Lotus", artist: "Y", description: null, year: 2026 },
-    ]);
+  it("playaos_list_art passes the query through to full-text search", async () => {
+    mockListBmArt.mockResolvedValue(page([{ uid: "a2", name: "Lotus", artist: "Y", year: 2026 }]));
     const r = parse(await callTool(server, "playaos_list_art", { query: "lotus" }));
     expect((r.art as Array<{ uid: string }>).map((a) => a.uid)).toEqual(["a2"]);
+    expect(mockListBmArt).toHaveBeenCalledWith(expect.objectContaining({ query: "lotus" }));
+  });
+
+  it("playaos_list_bm_camps narrows to camps accepting new members when asked", async () => {
+    mockListBmCamps.mockResolvedValue(page([{ uid: "c1", name: "Camp Contact", acceptingCampers: true }]));
+    const r = parse(await callTool(server, "playaos_list_bm_camps", { accepting_campers: true }));
+    expect((r.camps as Array<{ uid: string }>).map((c) => c.uid)).toEqual(["c1"]);
+    expect(mockListBmCamps).toHaveBeenCalledWith(expect.objectContaining({ acceptingCampersOnly: true }));
   });
 
   it("playaos_get_packing_template returns the canonical categories", async () => {

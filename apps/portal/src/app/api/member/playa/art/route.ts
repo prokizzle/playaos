@@ -1,15 +1,15 @@
 import type { NextRequest } from "next/server";
 
+import { currentBmYear, describeAvailability, listBmArt } from "@playa-os/db";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { fetchPlayaArt } from "@playa-os/shared/playa";
 
 const PAGE_SIZE = 60;
 
 /**
  * GET /api/member/playa/art
  * Search Burning Man playa art installations. Data comes from the shared,
- * schema-validated BM module (@playa-os/shared/playa, PLA-848).
+ * schema-validated BM module (the ingested bm_art table, PLA-992).
  *
  * Query params:
  *   q    - search term (matches name, artist, description)
@@ -21,52 +21,34 @@ export async function GET(request: NextRequest) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const query = searchParams.get("q")?.toLowerCase() || "";
+    const query = searchParams.get("q") || "";
     const page = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10));
+    const year = currentBmYear();
 
-    const allArt = await fetchPlayaArt();
-
-    if (allArt.length === 0 && !process.env.BURNING_MAN_API_KEY) {
-      return apiError("Burning Man API key not configured", 503);
-    }
-
-    // Apply search filter
-    let filtered = allArt;
-
-    if (query) {
-      filtered = filtered.filter(
-        (a) =>
-          a.name.toLowerCase().includes(query) ||
-          a.artist?.toLowerCase().includes(query) ||
-          a.description?.toLowerCase().includes(query),
-      );
-    }
-
-    // Sort alphabetically (copy first — the shared cache array is frozen)
-    filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
-
-    // Paginate
-    const totalCount = filtered.length;
-    const totalPages = Math.ceil(totalCount / PAGE_SIZE);
-    const start = (page - 1) * PAGE_SIZE;
-    const pageArt = filtered.slice(start, start + PAGE_SIZE);
+    const { items, total, availability } = await listBmArt({
+      year,
+      query,
+      limit: PAGE_SIZE,
+      offset: (page - 1) * PAGE_SIZE,
+    });
 
     return apiSuccess({
-      art: pageArt.map((a) => ({
+      art: items.map((a) => ({
         id: a.uid,
         name: a.name,
-        artist: a.artist ?? null,
-        description: a.description ?? null,
-        location: a.location ?? null,
-        locationString: a.location_string ?? null,
-        thumbnailUrl: a.images?.[0]?.thumbnail_url ?? null,
-        url: a.url ?? null,
+        artist: a.artist,
+        description: a.description,
+        location: a.location,
+        locationString: a.locationString,
+        thumbnailUrl: a.images[0]?.thumbnail_url ?? null,
+        url: a.url,
       })),
+      note: describeAvailability(availability, "art", year),
       pagination: {
         page,
         pageSize: PAGE_SIZE,
-        totalCount,
-        totalPages,
+        totalCount: total,
+        totalPages: Math.ceil(total / PAGE_SIZE),
       },
     });
   } catch (err) {
