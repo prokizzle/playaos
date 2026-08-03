@@ -516,10 +516,15 @@ export async function requestShelterJoin(shelterId: string) {
         throw new ValidationError("This shelter is at capacity");
       }
 
+      // A shelter can outlive its owner (the FK is ON DELETE SET NULL), so there
+      // may be nobody to ask for approval.
+      if (!shelter.ownerUserId) throw new NotFoundError("Shelter owner");
+
       // Fetch owner + requester profiles for email (requester name is in the profile, not on auth context)
+      const ownerUserId = shelter.ownerUserId;
       const [owner, requesterProfile] = await Promise.all([
         dbAdmin.query.profiles.findFirst({
-          where: and(eq(profiles.id, shelter.ownerUserId), eq(profiles.orgId, orgId)),
+          where: and(eq(profiles.id, ownerUserId), eq(profiles.orgId, orgId)),
           columns: { email: true, firstName: true },
         }),
         dbAdmin.query.profiles.findFirst({

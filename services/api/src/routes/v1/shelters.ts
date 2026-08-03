@@ -24,7 +24,9 @@ const ShelterSchema = z
     id: z.string().uuid(),
     name: z.string().nullable(),
     shelterType: z.string(),
-    ownerUserId: z.string().uuid(),
+    // Nullable since the shelters FK is ON DELETE SET NULL: a shelter survives
+    // the removal of the member who owned it, with no owner until reassigned.
+    ownerUserId: z.string().uuid().nullable(),
     year: z.number().int(),
     maxOccupants: z.number().int().nullable(),
     rvLengthFt: z.number().int().nullable(),
@@ -60,7 +62,7 @@ function mapShelter(s: {
   id: string;
   name: string | null;
   shelterType: string;
-  ownerUserId: string;
+  ownerUserId: string | null;
   year: number;
   maxOccupants: number | null;
   rvLengthFt: number | null;
