@@ -18,10 +18,16 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { sql } from "drizzle-orm";
 
+import type { BmResource } from "../bm-sync-health";
+
 /** Matches the widget/tool result cap the old in-memory path used. */
 export const BM_RESULT_LIMIT = 50;
 
-export type BmResource = "camp" | "art" | "event";
+// `BmResource` is declared once, in the pure `../bm-sync-health` module (PLA-993),
+// and re-exported here so existing `@playa-os/db` consumers keep resolving it.
+// Declaring it in both places made `export *` from the package index ambiguous
+// (TS2308). The pure module owns it because it carries no dbAdmin dependency.
+export type { BmResource };
 
 /**
  * Default year for "what's on the playa" questions.
