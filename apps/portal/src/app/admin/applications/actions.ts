@@ -679,12 +679,19 @@ export async function getActiveInterviewerCount(): Promise<number> {
 }
 
 export async function getInterviewerWorkload() {
-  // Ensure caller is authenticated (admin)
-  await requireOrgContext();
+  // requireAdminContext, not requireOrgContext: this is exported from the admin
+  // action surface, so any authenticated member could otherwise invoke it and
+  // read who is interviewing whom.
+  const { orgId } = await requireAdminContext();
 
-  // Note: the interviewer_workload view does not include org_id in its SQL projection,
-  // so we cannot filter by orgId here. The view already scopes to current year.
-  const workload = await dbAdmin.select().from(interviewerWorkload).orderBy(interviewerWorkload.pendingInterviews);
+  // The view now projects org_id, so this filters instead of returning every
+  // org's interviewers. It previously could not: dbAdmin bypasses RLS and the
+  // view exposed no org column, so any admin saw the whole platform's workload.
+  const workload = await dbAdmin
+    .select()
+    .from(interviewerWorkload)
+    .where(eq(interviewerWorkload.orgId, orgId))
+    .orderBy(interviewerWorkload.pendingInterviews);
 
   return workload;
 }
