@@ -44,6 +44,10 @@
       "types": "./src/schema/shifts.ts",
       "default": "./dist/schema/shifts.js"
     },
+    "./schema/documents": {
+      "types": "./src/schema/documents.ts",
+      "default": "./dist/schema/documents.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
