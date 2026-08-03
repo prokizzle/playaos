@@ -1,7 +1,7 @@
 # 064. Domain subpath exports for `@playa-os/db/schema`
 
 **Status:** Accepted
-**Date:** 2026-07-31 (updated 2026-08-03 — PLA-913 views/enums, PLA-901 shelters/shifts/documents)
+**Date:** 2026-07-31 (updated 2026-08-03 — PLA-913 views/enums, PLA-901 shelters/shifts/documents/applications)
 **Context:** `packages/db` exposed the entire Drizzle schema from a single
 `@playa-os/db/schema` entry. In Node (API / workers), importing one table still
 evaluates the full ~6k-line module. Quiet barrel re-exports of selected symbols
@@ -24,11 +24,14 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/shelters` | `shelters`, `shelterAssignments` |
 | `@playa-os/db/schema/shifts` | `shiftTypes`, `shifts`, `shiftSignups` |
 | `@playa-os/db/schema/documents` | `documents`, `documentReminders`, `waiverTemplates` |
+| `@playa-os/db/schema/applications` | `applications`, `applicationAuditLogs`, `applicationNotes`, `applicationScores`, `applicationMessages` |
 | `@playa-os/db/schema/views` | all `pgView` SQL views (PLA-913) |
 
 New code that only needs org/profile identity should import a tenancy subpath,
 not the monolith. Remaining tables stay in `schema.ts` until extracted the same
-way (payments, applications / `documentSignatures`, …). Views live in `views.ts` so raw SQL does not
+way (payments, interview satellites, …). With applications extracted,
+`documentSignatures` can move into the documents domain (or a signatures slice)
+in a follow-up. Views live in `views.ts` so raw SQL does not
 dominate the table file; enums live in `enums.ts` so views can import them
 without a `schema.ts` cycle.
 
@@ -56,10 +59,13 @@ without a `schema.ts` cycle.
 - `pnpm db:pull` may rewrite a monolithic `schema.ts`. After pull, re-home new
   or moved tables into the domain files (or extend the split) before merging —
   do not silently collapse domains back into one file.
-- Cross-domain FKs create a small module graph (`documents` / `shifts` /
-  `shelters` → `profiles` → `organizations` → `communities` / `auth`); that is
-  intentional and preferable to one megafile. `documentSignatures` remains in
-  `schema.ts` until applications is extracted (FK to `applications`).
+- Cross-domain FKs create a small module graph (`applications` / `documents` /
+  `shifts` / `shelters` → `profiles` → `organizations` → `communities` / `auth`);
+  that is intentional and preferable to one megafile. `documentSignatures`
+  remains in `schema.ts` for one more hop (now unblocked — FK to
+  `@playa-os/db/schema/applications`). Interview booking tables stay in
+  `schema.ts` until a dedicated interview slice (they also need `bookingLinks` /
+  `interviewers`).
 - Most call sites still import `@playa-os/db/schema`; migrate them opportunistically.
 
 ## Alternatives considered
