@@ -8,7 +8,7 @@
  * per-org private tools.
  */
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import {
   currentBmYear,
   DEFAULT_PACKING_LIST,

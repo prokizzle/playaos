@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockListUserCamps = vi.fn();
@@ -22,7 +22,7 @@ vi.mock("@playa-os/portal-data/applications/transition", () => ({
   transitionApplicationForOrg: (...a: unknown[]) => mockTransition(...a),
 }));
 
-import { __resetAccountWriteLimit } from "./account-auth";
+import { __resetAccountWriteLimit, type ToolExtra } from "./account-auth";
 import { registerCampWriteTools } from "./camp-write";
 
 type ToolResult = { content: Array<{ text: string }>; isError?: boolean };
@@ -33,7 +33,12 @@ function makeServer(): McpServer {
   return server;
 }
 
-function callTool(server: McpServer, name: string, args: Record<string, unknown>, extra: unknown): Promise<ToolResult> {
+function callTool(
+  server: McpServer,
+  name: string,
+  args: Record<string, unknown>,
+  extra: ToolExtra,
+): Promise<ToolResult> {
   const handlers = (
     server as unknown as {
       _registeredTools: Record<string, { handler: (args: unknown, extra: unknown) => Promise<ToolResult> }>;
@@ -44,8 +49,8 @@ function callTool(server: McpServer, name: string, args: Record<string, unknown>
 
 const USER = "11111111-1111-4111-8111-111111111111";
 const APP_ID = "22222222-2222-4222-8222-222222222222";
-const AUTHED = { authInfo: { scopes: ["public:write"], extra: { supabaseUserId: USER } } };
-const READ_ONLY = { authInfo: { scopes: ["public:read"], extra: { supabaseUserId: USER } } };
+const AUTHED = { http: { authInfo: { scopes: ["public:write"], extra: { supabaseUserId: USER } } } };
+const READ_ONLY = { http: { authInfo: { scopes: ["public:read"], extra: { supabaseUserId: USER } } } };
 
 const ADMIN_RULES = [{ action: "manage", subject: "Member" }];
 

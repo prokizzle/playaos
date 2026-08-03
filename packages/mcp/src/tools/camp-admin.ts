@@ -5,7 +5,7 @@
  * tool that tells the agent which slugs it can pass.
  */
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { listUserCamps } from "@playa-os/db";
 
 import { safeHandler } from "../tool-helpers.js";

@@ -21,8 +21,17 @@ describe("PLA-985 published types contract", () => {
     expect(pkg.files).not.toContain("src");
   });
 
-  it("declares the MCP SDK as an optional peer for .d.ts resolution", () => {
-    expect(pkg.peerDependencies?.["@modelcontextprotocol/sdk"]).toMatch(/^\^1\./);
-    expect(pkg.peerDependenciesMeta?.["@modelcontextprotocol/sdk"]?.optional).toBe(true);
+  it("declares the MCP server SDK as an optional peer for .d.ts resolution", () => {
+    expect(pkg.peerDependencies?.["@modelcontextprotocol/server"]).toMatch(/^\^2\./);
+    expect(pkg.peerDependenciesMeta?.["@modelcontextprotocol/server"]?.optional).toBe(true);
+  });
+
+  // The v1 monolith is a different package, not an older range of this one, so a
+  // consumer left on it resolves our .d.ts against types that no longer exist.
+  // Keeping it out of the manifest entirely is what makes that a clean install
+  // failure rather than a confusing type error (ADR-068).
+  it("no longer declares the v1 monolith package", () => {
+    expect(pkg.peerDependencies?.["@modelcontextprotocol/sdk"]).toBeUndefined();
+    expect(pkg.peerDependenciesMeta?.["@modelcontextprotocol/sdk"]).toBeUndefined();
   });
 });

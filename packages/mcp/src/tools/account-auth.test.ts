@@ -5,12 +5,12 @@ import { __resetAccountWriteLimit, ACCOUNT_WRITE_LIMIT, withAccount, withAccount
 
 const USER = "11111111-1111-4111-8111-111111111111";
 
-/** A properly-authed request: account on `authInfo.extra` + the write scope on `authInfo.scopes`. */
+/** A properly-authed request: account on `http.authInfo.extra` + the write scope on `http.authInfo.scopes`. */
 function authed(overrides: { scopes?: string[]; supabaseUserId?: string | null; email?: string | null } = {}) {
   const extra: Record<string, unknown> = {};
   if (overrides.supabaseUserId !== null) extra.supabaseUserId = overrides.supabaseUserId ?? USER;
   if (overrides.email !== undefined && overrides.email !== null) extra.email = overrides.email;
-  return { authInfo: { scopes: overrides.scopes ?? ["public:write"], extra } };
+  return { http: { authInfo: { scopes: overrides.scopes ?? ["public:write"], extra } } };
 }
 
 const ok = async (): Promise<ToolResult> => ({ content: [{ type: "text", text: "ok" }] });

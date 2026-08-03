@@ -20,7 +20,7 @@ import { __resetAccountWriteLimit } from "./account-auth";
 import { type OrgAccount, type OrgAccountWrite, withOrgAccount, withOrgAccountWrite } from "./org-account";
 
 const USER = "11111111-1111-4111-8111-111111111111";
-const authed = { authInfo: { scopes: ["public:write"], extra: { supabaseUserId: USER } } };
+const authed = { http: { authInfo: { scopes: ["public:write"], extra: { supabaseUserId: USER } } } };
 const ok = async (): Promise<ToolResult> => ({ content: [{ type: "text", text: "ok" }] });
 
 describe("withOrgAccount", () => {
@@ -150,7 +150,7 @@ describe("withOrgAccountWrite", () => {
 
   it("rejects a read-only token (no write scope) before any org lookup", async () => {
     let ran = false;
-    const readOnly = { authInfo: { scopes: ["public:read"], extra: { supabaseUserId: USER } } };
+    const readOnly = { http: { authInfo: { scopes: ["public:read"], extra: { supabaseUserId: USER } } } };
     const r = await withOrgAccountWrite(readOnly, "waffles", async () => {
       ran = true;
       return ok();
