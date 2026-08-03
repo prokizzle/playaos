@@ -263,7 +263,7 @@ jobs:
     needs: optimize_ci
     if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: self-hosted
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -285,8 +285,10 @@ jobs:
       - name: Build workspace packages
         run: pnpm build:packages
 
-      - name: Run unit tests
-        run: pnpm test -- --run --pool=forks
+      # PLA-210: same suite as before, plus v8 coverage with the 80% floor from
+      # vitest.config.ts. Thresholds fail the job when gated packages regress.
+      - name: Run unit tests with coverage
+        run: pnpm test:coverage -- --pool=forks
 
   build:
     name: Build
