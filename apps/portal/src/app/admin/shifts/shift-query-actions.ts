@@ -11,6 +11,7 @@ import {
   shiftTypes,
 } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { QUOTA_COUNTING_STATUSES } from "@playa-os/portal-data/contracts/shift-signup";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { buildCampYearMap, getCampYearsForUsers } from "@playa-os/portal-data/queries/camp-years";
 import type { RosterMember, RosterShelter, ShelterForShift } from "@playa-os/portal-data/shifts/roster-types";
@@ -353,12 +354,18 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
       shiftTypeName: shiftTypes.name,
     })
     .from(shiftSignups)
-    .innerJoin(shifts, eq(shifts.id, shiftSignups.shiftId))
-    .innerJoin(shiftTypes, eq(shiftTypes.id, shifts.shiftTypeId))
+    // Scope the joins to orgId too, not just the WHERE. This runs on dbAdmin, so
+    // RLS is bypassed and a shift_signups row pointing at another org's shift
+    // would otherwise join that org's data straight into the roster.
+    .innerJoin(shifts, and(eq(shifts.id, shiftSignups.shiftId), eq(shifts.orgId, orgId)))
+    .innerJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
     .where(
       and(
         eq(shiftSignups.orgId, orgId),
-        eq(shiftSignups.status, "confirmed"),
+        // Confirmed-only dropped `completed` signups — the fulfilled end state —
+        // so members who had actually worked their shifts were counted short of
+        // the quota (PLA-372). The status set lives in the signup contract.
+        inArray(shiftSignups.status, [...QUOTA_COUNTING_STATUSES]),
         eq(shifts.year, year),
         inArray(shiftSignups.userId, memberIds),
       ),
@@ -369,7 +376,11 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
     const existing = memberSignupsMap.get(row.userId) || [];
     existing.push({
       shift_type_name: row.shiftTypeName || "",
-      status: row.status || "confirmed",
+      // Carry the real status through. The old `|| "confirmed"` fallback was
+      // harmless when the query was confirmed-only, but now that `completed`
+      // rows are selected too it would relabel them — and the quota helper
+      // filters on this value.
+      status: row.status ?? "",
     });
     memberSignupsMap.set(row.userId, existing);
   }
@@ -383,10 +394,11 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
     const shelterId = shelterInfo?.shelterId ?? null;
     const shelterName = shelterInfo?.shelterName ?? null;
 
-    const yearSignups = (memberSignupsMap.get(member.id) || []).map((s) => ({
-      shift_type_name: s.shift_type_name,
-      status: "confirmed",
-    }));
+    // Pass the real status through rather than relabelling every row "confirmed".
+    // Same counts today, since the query already restricts to
+    // QUOTA_COUNTING_STATUSES — but the hardcoded value would silently keep
+    // counting everything if that set were ever widened.
+    const yearSignups = memberSignupsMap.get(member.id) || [];
 
     const quota = getMemberShiftQuotaStatus(yearSignups, minMemberShifts);
     const dates = campYearMap.get(member.id);
