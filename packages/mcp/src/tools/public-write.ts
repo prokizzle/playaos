@@ -3,8 +3,8 @@
  * OAuth tokens and personal `pk_user_*` keys are verified by the transport host
  * (`withMcpAuth` in
  * services/api/app/mcp/route.ts), which puts the resolved account on
- * `extra.authInfo.extra.supabaseUserId` and the granted scopes on
- * `extra.authInfo.scopes`.
+ * `ctx.http.authInfo.extra.supabaseUserId` and the granted scopes on
+ * `ctx.http.authInfo.scopes` (SDK v2 context shape).
  *
  * Every write funnels through the shared `withAccountWrite` guard
  * (`account-auth.ts`), which fails closed on a missing account, asserts the
@@ -13,7 +13,7 @@
  * write tool.
  */
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { createListing, createPersonalItem, voteOnCatalogItem } from "@playa-os/db";
 import { z } from "zod";
 

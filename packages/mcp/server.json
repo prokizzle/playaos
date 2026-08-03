@@ -3,14 +3,14 @@
   "name": "io.github.feeling-mindful/playaos-mcp",
   "title": "PlayaOS",
   "description": "Manage a Burning Man theme camp by chat: roster, dues, applications, shifts.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "websiteUrl": "https://playaos.app",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@playaos/mcp",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       },

@@ -10,7 +10,7 @@
  * untrusted). Contract reference: openai/openai-apps-sdk-examples.
  */
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 
 import { requiredAccountToolMeta } from "./security.js";
 

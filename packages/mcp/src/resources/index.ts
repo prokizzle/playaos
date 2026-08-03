@@ -19,7 +19,7 @@
  * instance serves exactly one org (resolved from PLAYAOS_API_KEY).
  */
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import {
   aggregateDuesByStatus,
   countApplicationsByStatusAndYear,

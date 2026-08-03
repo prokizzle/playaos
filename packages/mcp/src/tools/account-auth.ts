@@ -46,21 +46,30 @@ interface AuthInfoLike {
   extra?: { supabaseUserId?: unknown; email?: unknown };
 }
 
-/** The `extra` argument the MCP SDK passes to a tool handler. */
+/**
+ * The context argument the MCP SDK passes to a tool handler as its second
+ * parameter (`ServerContext`). SDK v2 moved the verified token from the top
+ * level (`extra.authInfo`) down under the HTTP leg (`ctx.http.authInfo`), since
+ * a stdio-served request has no bearer token to carry — see ADR-068.
+ *
+ * Structural rather than an SDK import on purpose: it keeps this guard testable
+ * with a plain object literal, and it is the only place in the package that
+ * knows where the token lives.
+ */
 export interface ToolExtra {
-  authInfo?: AuthInfoLike;
+  http?: { authInfo?: AuthInfoLike };
 }
 
 /** The signed-in account, if the request carried a valid `pk_user_*` key. */
 export function resolveAccount(extra: ToolExtra): ResolvedAccount | null {
-  const id = extra.authInfo?.extra?.supabaseUserId;
+  const id = extra.http?.authInfo?.extra?.supabaseUserId;
   if (typeof id !== "string") return null;
-  const email = extra.authInfo?.extra?.email;
+  const email = extra.http?.authInfo?.extra?.email;
   return { supabaseUserId: id, email: typeof email === "string" ? email : null };
 }
 
 function hasWriteScope(extra: ToolExtra): boolean {
-  const scopes = extra.authInfo?.scopes;
+  const scopes = extra.http?.authInfo?.scopes;
   if (!Array.isArray(scopes)) return false;
   return scopes.some((s) => WRITE_SCOPES.includes(s));
 }

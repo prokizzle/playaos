@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockCreateListing = vi.fn();
@@ -11,7 +11,7 @@ vi.mock("@playa-os/db", () => ({
   createPersonalItem: (...a: unknown[]) => mockCreatePersonalItem(...a),
 }));
 
-import { __resetAccountWriteLimit } from "./account-auth";
+import { __resetAccountWriteLimit, type ToolExtra } from "./account-auth";
 import { registerPublicWriteTools } from "./public-write";
 
 type ToolResult = { content: Array<{ text: string }>; isError?: boolean; structuredContent?: Record<string, unknown> };
@@ -22,7 +22,12 @@ function makeServer(): McpServer {
   return server;
 }
 
-function callTool(server: McpServer, name: string, args: Record<string, unknown>, extra: unknown): Promise<ToolResult> {
+function callTool(
+  server: McpServer,
+  name: string,
+  args: Record<string, unknown>,
+  extra: ToolExtra,
+): Promise<ToolResult> {
   const handlers = (
     server as unknown as {
       _registeredTools: Record<string, { handler: (args: unknown, extra: unknown) => Promise<ToolResult> }>;
@@ -32,30 +37,36 @@ function callTool(server: McpServer, name: string, args: Record<string, unknown>
 }
 
 const AUTHED = {
-  authInfo: {
-    scopes: ["public:write"],
-    extra: {
-      supabaseUserId: "11111111-1111-4111-8111-111111111111",
-      email: "owner@example.com",
+  http: {
+    authInfo: {
+      scopes: ["public:write"],
+      extra: {
+        supabaseUserId: "11111111-1111-4111-8111-111111111111",
+        email: "owner@example.com",
+      },
     },
   },
 };
 const ANON = {};
 const AUTHED_WITHOUT_EMAIL = {
-  authInfo: {
-    scopes: ["public:write"],
-    extra: {
-      supabaseUserId: "11111111-1111-4111-8111-111111111111",
+  http: {
+    authInfo: {
+      scopes: ["public:write"],
+      extra: {
+        supabaseUserId: "11111111-1111-4111-8111-111111111111",
+      },
     },
   },
 };
 /** A verified key that carries NO write scope (read-only). */
 const READ_ONLY = {
-  authInfo: {
-    scopes: ["public:read"],
-    extra: {
-      supabaseUserId: "11111111-1111-4111-8111-111111111111",
-      email: "owner@example.com",
+  http: {
+    authInfo: {
+      scopes: ["public:read"],
+      extra: {
+        supabaseUserId: "11111111-1111-4111-8111-111111111111",
+        email: "owner@example.com",
+      },
     },
   },
 };
