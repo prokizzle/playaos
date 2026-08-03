@@ -25,9 +25,17 @@ async function sqsCall(aws: AwsClient, region: string, target: string, payload: 
 
 Deno.serve(async (req) => {
   try {
+    // Same auth gate as process-queue (ADR-069): pg_cron sends the shared
+    // QUEUE_WORKER_KEY from Vault. Comparing against the reserved
+    // SUPABASE_SERVICE_ROLE_KEY is what 401'd every cron call — its
+    // platform-managed value on a new-API-keys project is not the legacy JWT.
+    // `||` so an empty-string secret falls through to the local-serve fallback.
     const authHeader = req.headers.get("Authorization");
-    const expectedKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!authHeader || !expectedKey || authHeader !== `Bearer ${expectedKey}`) {
+    const apiKey = req.headers.get("apikey");
+    const expectedKey = Deno.env.get("QUEUE_WORKER_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const authorized =
+      Boolean(expectedKey) && (apiKey === expectedKey || authHeader === `Bearer ${expectedKey}`);
+    if (!authorized) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
     }
 
@@ -49,7 +57,12 @@ Deno.serve(async (req) => {
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     if (!supabaseUrl) return new Response(JSON.stringify({ error: "Missing SUPABASE_URL" }), { status: 500 });
-    const supabase = createClient(supabaseUrl, expectedKey);
+    // DB access uses the platform-injected key, NOT the inbound-auth shared
+    // secret: once QUEUE_WORKER_KEY rotates to an opaque value, PostgREST
+    // would reject it and every RPC here would fail.
+    const dbKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!dbKey) return new Response(JSON.stringify({ error: "Missing SUPABASE_SERVICE_ROLE_KEY" }), { status: 500 });
+    const supabase = createClient(supabaseUrl, dbKey);
 
     const aws = new AwsClient({ accessKeyId, secretAccessKey, region, service: "sqs" });
 

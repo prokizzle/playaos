@@ -148,10 +148,26 @@ Deno.serve(async (req) => {
   try {
     const { queue } = await req.json();
 
-    // Verify caller is authorized (pg_cron sends service_role key)
+    // Verify caller is authorized. pg_cron sends the shared QUEUE_WORKER_KEY
+    // from Vault (see _invoke_queue_worker) in the `apikey` header — the shape
+    // Supabase documents for non-JWT credentials, which is what allows the
+    // key to be an opaque secret with no legacy-JWT dependency (those retire
+    // end of 2026). verify_jwt is off for this function (config.toml), so
+    // this comparison is the entire auth gate: it must remain fail-closed.
+    // We compare against a custom-named secret because the platform-injected
+    // SUPABASE_SERVICE_ROLE_KEY is reserved (cannot be set or read back on
+    // new-API-key projects), which is how a silent value drift 401'd every
+    // cron call for four months (ADR-069). The Bearer form and the
+    // SUPABASE_SERVICE_ROLE_KEY fallback keep one-deploy-cycle compatibility
+    // and local `supabase functions serve` working.
+    // `||` not `??`: an empty-string QUEUE_WORKER_KEY (misconfigured secret)
+    // must fall through to the fallback, not disable it.
+    const expectedKey = Deno.env.get("QUEUE_WORKER_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const apiKey = req.headers.get("apikey");
     const authHeader = req.headers.get("Authorization");
-    const expectedKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!authHeader || !expectedKey || authHeader !== `Bearer ${expectedKey}`) {
+    const authorized =
+      Boolean(expectedKey) && (apiKey === expectedKey || authHeader === `Bearer ${expectedKey}`);
+    if (!authorized) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
     }
 
