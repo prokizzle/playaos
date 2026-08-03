@@ -1,6 +1,5 @@
 import type { NextRequest } from "next/server";
 
-import type { PlayaEvent } from "@playa-os/shared/playa";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
@@ -13,10 +12,19 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn(), logWarning: vi.fn() }));
 
-vi.mock("@playa-os/shared/playa", () => ({ fetchPlayaEvents: vi.fn() }));
+const { mockListBmEvents, mockListBmEventTypes } = vi.hoisted(() => ({
+  mockListBmEvents: vi.fn(),
+  mockListBmEventTypes: vi.fn(),
+}));
+
+vi.mock("@playa-os/db", () => ({
+  currentBmYear: () => 2026,
+  listBmEvents: (...args: unknown[]) => mockListBmEvents(...args),
+  listBmEventTypes: (...args: unknown[]) => mockListBmEventTypes(...args),
+  describeAvailability: (a: { state: string }) => (a.state === "ok" ? null : "No 2026 events yet."),
+}));
 
 import { getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
-import { fetchPlayaEvents } from "@playa-os/shared/playa";
 
 import { GET } from "./route";
 
@@ -29,55 +37,61 @@ function makeRequest(params: Record<string, string> = {}): NextRequest {
   }) as unknown as NextRequest;
 }
 
-const sampleEvents: PlayaEvent[] = [
+const sampleEvents = [
   {
     uid: "evt-1",
     title: "Sunrise Ceremony",
     description: "Morning ceremony at the temple",
-    event_type: { label: "Ceremony", abbr: "cere" },
+    eventType: { label: "Ceremony", abbr: "cere" },
     year: 2026,
-    occurrence_set: [{ start_time: "2026-08-25T06:00:00Z", end_time: "2026-08-25T07:00:00Z" }],
-    hosted_by_camp: "Temple Crew",
-    located_at_art: null,
+    occurrenceSet: [{ start_time: "2026-08-25T06:00:00Z", end_time: "2026-08-25T07:00:00Z" }],
+    hostedByCampName: "Temple Crew",
+    locatedAtArtName: null,
     url: "https://example.com/sunrise",
-    contact: null,
+    otherLocation: null,
   },
   {
     uid: "evt-2",
     title: "DJ Night",
     description: "Electronic music all night",
-    event_type: { label: "Music", abbr: "musi" },
+    eventType: { label: "Music", abbr: "musi" },
     year: 2026,
-    occurrence_set: [{ start_time: "2026-08-26T22:00:00Z", end_time: "2026-08-27T06:00:00Z" }],
-    hosted_by_camp: "Bass Camp",
-    located_at_art: null,
+    occurrenceSet: [{ start_time: "2026-08-26T22:00:00Z", end_time: "2026-08-27T06:00:00Z" }],
+    hostedByCampName: "Bass Camp",
+    locatedAtArtName: null,
     url: null,
-    contact: null,
+    otherLocation: null,
   },
   {
     uid: "evt-3",
     title: "Yoga Flow",
     description: "Gentle morning yoga",
-    event_type: { label: "Workshop", abbr: "work" },
+    eventType: { label: "Workshop", abbr: "work" },
     year: 2026,
-    occurrence_set: [{ start_time: "2026-08-25T08:00:00Z", end_time: "2026-08-25T09:00:00Z" }],
-    hosted_by_camp: "Zen Camp",
-    located_at_art: null,
+    occurrenceSet: [{ start_time: "2026-08-25T08:00:00Z", end_time: "2026-08-25T09:00:00Z" }],
+    hostedByCampName: "Zen Camp",
+    locatedAtArtName: null,
     url: null,
-    contact: null,
+    otherLocation: null,
   },
 ];
 
 describe("GET /api/member/playa/events", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.BURNING_MAN_API_KEY = "test-api-key";
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       // biome-ignore lint/suspicious/noExplicitAny: test mock
       user: { id: "user-1" } as any,
       error: null,
     });
-    vi.mocked(fetchPlayaEvents).mockResolvedValue(sampleEvents);
+    // SQL returns them already ordered by first occurrence.
+    const chronological = [sampleEvents[0], sampleEvents[2], sampleEvents[1]];
+    mockListBmEvents.mockResolvedValue({
+      items: chronological,
+      total: chronological.length,
+      availability: { state: "ok" },
+    });
+    mockListBmEventTypes.mockResolvedValue(["Ceremony", "Music", "Workshop"]);
   });
 
   it("returns 401 if not authenticated", async () => {
@@ -95,49 +109,86 @@ describe("GET /api/member/playa/events", () => {
     expect(body.eventTypes).toEqual(expect.arrayContaining(["Ceremony", "Music", "Workshop"]));
   });
 
-  it("filters events by search query", async () => {
+  it("pushes the search query into full-text search rather than filtering in memory", async () => {
+    mockListBmEvents.mockResolvedValue({ items: [sampleEvents[2]], total: 1, availability: { state: "ok" } });
     const res = await GET(makeRequest({ q: "yoga" }));
     const body = await res.json();
     expect(body.events).toHaveLength(1);
     expect(body.events[0].title).toBe("Yoga Flow");
+    expect(mockListBmEvents).toHaveBeenCalledWith(expect.objectContaining({ query: "yoga" }));
   });
 
-  it("filters events by type label", async () => {
+  it("filters events by type label in SQL", async () => {
+    mockListBmEvents.mockResolvedValue({ items: [sampleEvents[1]], total: 1, availability: { state: "ok" } });
     const res = await GET(makeRequest({ type: "Music" }));
     const body = await res.json();
     expect(body.events).toHaveLength(1);
     expect(body.events[0].title).toBe("DJ Night");
+    expect(mockListBmEvents).toHaveBeenCalledWith(expect.objectContaining({ eventType: "Music" }));
   });
 
-  it("combines search and type filters", async () => {
+  it("combines search and type filters, both in SQL", async () => {
+    mockListBmEvents.mockResolvedValue({ items: [sampleEvents[0]], total: 1, availability: { state: "ok" } });
     const res = await GET(makeRequest({ q: "temple", type: "Ceremony" }));
     const body = await res.json();
     expect(body.events).toHaveLength(1);
     expect(body.events[0].title).toBe("Sunrise Ceremony");
+    expect(mockListBmEvents).toHaveBeenCalledWith(expect.objectContaining({ query: "temple", eventType: "Ceremony" }));
   });
 
-  it("searches by hosted_by_camp", async () => {
+  it("searches by hosting camp name", async () => {
+    // Camp name lives in bm_camps, so this only works because listBmEvents ORs
+    // the joined camp's vector into the match — the old in-memory version
+    // compared against the raw camp uid and never matched a name at all.
+    mockListBmEvents.mockResolvedValue({ items: [sampleEvents[1]], total: 1, availability: { state: "ok" } });
     const res = await GET(makeRequest({ q: "bass camp" }));
     const body = await res.json();
     expect(body.events).toHaveLength(1);
-    expect(body.events[0].title).toBe("DJ Night");
+    expect(body.events[0].hostedByCamp).toBe("Bass Camp");
+    expect(mockListBmEvents).toHaveBeenCalledWith(expect.objectContaining({ query: "bass camp" }));
   });
 
-  it("sorts events by occurrence start time", async () => {
+  it("asks Postgres for chronological order, not alphabetical", async () => {
+    // The pre-PLA-992 route sorted by the first occurrence start time in JS.
+    // Ordering moved into SQL, so the contract is that this route requests
+    // start_time ordering — the default is title, which would silently turn a
+    // schedule into an alphabetical list.
     const res = await GET(makeRequest());
     const body = await res.json();
     expect(body.events.map((e: { title: string }) => e.title)).toEqual(["Sunrise Ceremony", "Yoga Flow", "DJ Night"]);
+    expect(mockListBmEvents).toHaveBeenCalledWith(expect.objectContaining({ orderBy: "start_time" }));
   });
 
-  it("returns 503 when no data and the API key is not configured", async () => {
-    delete process.env.BURNING_MAN_API_KEY;
-    vi.mocked(fetchPlayaEvents).mockResolvedValue([]);
+  it("pushes the type filter into SQL so totalCount stays the filtered count", async () => {
+    // The first version fetched 5000 rows and filtered here, then reported the
+    // post-filter page length as totalCount — pagination past page 1 was wrong.
+    mockListBmEvents.mockResolvedValue({ items: [sampleEvents[0]], total: 137, availability: { state: "ok" } });
+    const res = await GET(makeRequest({ type: "Ceremony", page: "2" }));
+    const body = await res.json();
+
+    expect(mockListBmEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: "Ceremony", limit: 50, offset: 50 }),
+    );
+    expect(body.pagination.totalCount).toBe(137);
+    expect(body.pagination.totalPages).toBe(3);
+  });
+
+  it("explains an empty year with a note instead of a 503", async () => {
+    mockListBmEvents.mockResolvedValue({
+      items: [],
+      total: 0,
+      availability: { state: "not_published", lastCheckedAt: null, fallback: null },
+    });
+    mockListBmEventTypes.mockResolvedValue([]);
     const res = await GET(makeRequest());
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.events).toEqual([]);
+    expect(body.note).toBe("No 2026 events yet.");
   });
 
   it("maps the BM shape to camelCase response fields", async () => {
-    vi.mocked(fetchPlayaEvents).mockResolvedValue([sampleEvents[0]]);
+    mockListBmEvents.mockResolvedValue({ items: [sampleEvents[0]], total: 1, availability: { state: "ok" } });
     const res = await GET(makeRequest());
     const body = await res.json();
     const event = body.events[0];

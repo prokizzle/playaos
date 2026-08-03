@@ -5,10 +5,10 @@ import { useState } from "react";
 import { Button } from "@playaos/ui-kit";
 import { Calendar, Clock, ExternalLink, MapPin, Search, Users } from "lucide-react";
 
-import type { PlayaEvent } from "./actions";
+import type { BmEvent } from "./actions";
 
 interface EventListProps {
-  events: PlayaEvent[];
+  events: BmEvent[];
 }
 
 export function EventList({ events }: EventListProps) {
@@ -17,7 +17,7 @@ export function EventList({ events }: EventListProps) {
 
   // Get unique event types
   const eventTypes = Array.from(
-    new Set(events.map((e) => e.event_type?.label).filter((label): label is string => !!label)),
+    new Set(events.map((e) => e.eventType?.label).filter((label): label is string => !!label)),
   );
 
   // Filter events
@@ -26,17 +26,17 @@ export function EventList({ events }: EventListProps) {
       !search ||
       event.title.toLowerCase().includes(search.toLowerCase()) ||
       event.description?.toLowerCase().includes(search.toLowerCase()) ||
-      event.hosted_by_camp?.toLowerCase().includes(search.toLowerCase());
+      event.hostedByCampName?.toLowerCase().includes(search.toLowerCase());
 
-    const matchesType = selectedType === "all" || event.event_type?.label === selectedType;
+    const matchesType = selectedType === "all" || event.eventType?.label === selectedType;
 
     return matchesSearch && matchesType;
   });
 
   // Sort by next occurrence
   const sortedEvents = [...filteredEvents].sort((a, b) => {
-    const aTime = a.occurrence_set[0]?.start_time || "";
-    const bTime = b.occurrence_set[0]?.start_time || "";
+    const aTime = a.occurrenceSet[0]?.start_time || "";
+    const bTime = b.occurrenceSet[0]?.start_time || "";
     return aTime.localeCompare(bTime);
   });
 
@@ -91,8 +91,8 @@ export function EventList({ events }: EventListProps) {
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1">
                   <h3 className="font-semibold text-lg">{event.title}</h3>
-                  {event.event_type?.label && (
-                    <span className="badge badge-sm badge-outline">{event.event_type.label}</span>
+                  {event.eventType?.label && (
+                    <span className="badge badge-sm badge-outline">{event.eventType.label}</span>
                   )}
                 </div>
                 {event.url && (
@@ -107,30 +107,30 @@ export function EventList({ events }: EventListProps) {
               {event.description && <p className="line-clamp-2 text-base-content/60 text-sm">{event.description}</p>}
 
               <div className="mt-2 flex flex-wrap gap-4 text-base-content/60 text-sm">
-                {event.hosted_by_camp && (
+                {event.hostedByCampName && (
                   <span className="flex items-center gap-1">
                     <Users className="h-4 w-4" />
-                    {event.hosted_by_camp}
+                    {event.hostedByCampName}
                   </span>
                 )}
-                {event.located_at_art && (
+                {event.locatedAtArtName && (
                   <span className="flex items-center gap-1">
                     <MapPin className="h-4 w-4" />
-                    {event.located_at_art}
+                    {event.locatedAtArtName}
                   </span>
                 )}
               </div>
 
-              {event.occurrence_set.length > 0 && (
+              {event.occurrenceSet.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {event.occurrence_set.slice(0, 3).map((occurrence) => (
+                  {event.occurrenceSet.slice(0, 3).map((occurrence) => (
                     <span key={occurrence.start_time} className="badge badge-ghost text-xs">
                       <Clock className="mr-1 h-3 w-3" />
                       {formatEventTime(occurrence.start_time)}
                     </span>
                   ))}
-                  {event.occurrence_set.length > 3 && (
-                    <span className="badge badge-ghost text-xs">+{event.occurrence_set.length - 3} more</span>
+                  {event.occurrenceSet.length > 3 && (
+                    <span className="badge badge-ghost text-xs">+{event.occurrenceSet.length - 3} more</span>
                   )}
                 </div>
               )}

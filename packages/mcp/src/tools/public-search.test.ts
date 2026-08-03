@@ -1,18 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockFetchEvents = vi.fn();
-const mockFetchArt = vi.fn();
+const mockListBmEvents = vi.fn();
+const mockListBmArt = vi.fn();
+const mockGetBmEventByUid = vi.fn();
+const mockGetBmArtByUid = vi.fn();
 const mockListCamps = vi.fn();
 const mockListListings = vi.fn();
 const mockGetListingById = vi.fn();
 const mockGetCampBySlug = vi.fn();
 
-vi.mock("@playa-os/shared/playa", () => ({
-  fetchPlayaEvents: () => mockFetchEvents(),
-  fetchPlayaArt: () => mockFetchArt(),
-}));
+/** Shape a `listBm*` page result. */
+function page(items: unknown[]) {
+  return { items, total: items.length, availability: { state: "ok" } };
+}
 
 vi.mock("@playa-os/db", () => ({
+  currentBmYear: () => 2026,
+  listBmEvents: (...args: unknown[]) => mockListBmEvents(...args),
+  listBmArt: (...args: unknown[]) => mockListBmArt(...args),
+  getBmEventByUid: (...args: unknown[]) => mockGetBmEventByUid(...args),
+  getBmArtByUid: (...args: unknown[]) => mockGetBmArtByUid(...args),
   listPublicCamps: (...args: unknown[]) => mockListCamps(...args),
   listPublicListings: (...args: unknown[]) => mockListListings(...args),
   getPublicListingById: (...args: unknown[]) => mockGetListingById(...args),
@@ -24,17 +31,15 @@ import { fetchResource, searchResources } from "./public-search";
 describe("searchResources", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockFetchEvents.mockResolvedValue([]);
-    mockFetchArt.mockResolvedValue([]);
+    mockListBmEvents.mockResolvedValue(page([]));
+    mockListBmArt.mockResolvedValue(page([]));
     mockListCamps.mockResolvedValue([]);
     mockListListings.mockResolvedValue([]);
   });
 
   it("merges + maps results from all four sources into {id,title,url}", async () => {
-    mockFetchEvents.mockResolvedValue([
-      { uid: "e1", title: "Sunrise Yoga", url: "https://bm/events/e1", year: 2026, occurrence_set: [] },
-    ]);
-    mockFetchArt.mockResolvedValue([{ uid: "a1", name: "Temple", url: "https://bm/art/a1", year: 2026 }]);
+    mockListBmEvents.mockResolvedValue(page([{ uid: "e1", title: "Sunrise Yoga", url: "https://bm/events/e1" }]));
+    mockListBmArt.mockResolvedValue(page([{ uid: "a1", name: "Temple", url: "https://bm/art/a1" }]));
     mockListCamps.mockResolvedValue([
       {
         id: "o1",
@@ -74,27 +79,24 @@ describe("searchResources", () => {
   });
 
   it("falls back to an empty url when an event/art record has no url", async () => {
-    mockFetchEvents.mockResolvedValue([
-      { uid: "e1", title: "No URL Event", url: null, year: 2026, occurrence_set: [] },
-    ]);
+    mockListBmEvents.mockResolvedValue(page([{ uid: "e1", title: "No URL Event", url: null }]));
 
     const { results } = await searchResources("");
     expect(results).toContainEqual({ id: "event:e1", title: "No URL Event", url: "" });
   });
 
-  it("filters events + art by query (case-insensitive over title/name/description/artist)", async () => {
-    mockFetchEvents.mockResolvedValue([
-      { uid: "e1", title: "Sunrise Yoga", url: "", year: 2026, occurrence_set: [] },
-      { uid: "e2", title: "Bass Drop", url: "", year: 2026, occurrence_set: [] },
-    ]);
-    mockFetchArt.mockResolvedValue([
-      { uid: "a1", name: "Yoga Sculpture", artist: "X", url: "", year: 2026 },
-      { uid: "a2", name: "Lotus", artist: "Y", url: "", year: 2026 },
-    ]);
+  it("pushes the query into events + art full-text search instead of filtering in memory", async () => {
+    // Pre-PLA-992 this fetched every event and every art piece from the Burning
+    // Man API and substring-matched them here. Postgres does the matching now, so
+    // the contract is that the term reaches both queries.
+    mockListBmEvents.mockResolvedValue(page([{ uid: "e1", title: "Sunrise Yoga", url: "" }]));
+    mockListBmArt.mockResolvedValue(page([{ uid: "a1", name: "Yoga Sculpture", url: "" }]));
 
     const { results } = await searchResources("YOGA");
-    const ids = results.map((r) => r.id).sort();
-    expect(ids).toEqual(["art:a1", "event:e1"]);
+
+    expect(results.map((r) => r.id).sort()).toEqual(["art:a1", "event:e1"]);
+    expect(mockListBmEvents).toHaveBeenCalledWith(expect.objectContaining({ query: "yoga" }));
+    expect(mockListBmArt).toHaveBeenCalledWith(expect.objectContaining({ query: "yoga" }));
   });
 
   it("passes the query + a per-source limit through to camps + listings", async () => {
@@ -110,11 +112,9 @@ describe("searchResources", () => {
         title: `T${i}`,
         name: `T${i}`,
         url: "",
-        year: 2026,
-        occurrence_set: [],
       }));
-    mockFetchEvents.mockResolvedValue(many("e"));
-    mockFetchArt.mockResolvedValue(many("a"));
+    mockListBmEvents.mockResolvedValue(page(many("e")));
+    mockListBmArt.mockResolvedValue(page(many("a")));
     mockListCamps.mockResolvedValue(
       Array.from({ length: 40 }, (_, i) => ({
         id: `o${i}`,
@@ -148,8 +148,8 @@ describe("searchResources", () => {
 describe("fetchResource", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockFetchEvents.mockResolvedValue([]);
-    mockFetchArt.mockResolvedValue([]);
+    mockListBmEvents.mockResolvedValue(page([]));
+    mockListBmArt.mockResolvedValue(page([]));
     mockListCamps.mockResolvedValue([]);
     mockListListings.mockResolvedValue([]);
     mockGetListingById.mockResolvedValue(null);
@@ -157,17 +157,18 @@ describe("fetchResource", () => {
   });
 
   it("routes event:<uid> and resolves the record", async () => {
-    mockFetchEvents.mockResolvedValue([
-      {
-        uid: "e1",
-        title: "Sunrise Yoga",
-        description: "Stretch at dawn",
-        url: "https://bm/e1",
-        hosted_by_camp: "Zen",
-        year: 2026,
-        occurrence_set: [],
-      },
-    ]);
+    mockGetBmEventByUid.mockResolvedValue({
+      uid: "e1",
+      title: "Sunrise Yoga",
+      description: "Stretch at dawn",
+      url: "https://bm/e1",
+      hostedByCampName: "Zen",
+      locatedAtArtName: null,
+      otherLocation: null,
+      eventType: null,
+      year: 2026,
+      occurrenceSet: [],
+    });
 
     const doc = await fetchResource("event:e1");
     expect(doc.id).toBe("event:e1");
@@ -179,9 +180,17 @@ describe("fetchResource", () => {
   });
 
   it("routes art:<uid> and resolves the record", async () => {
-    mockFetchArt.mockResolvedValue([
-      { uid: "a1", name: "Temple", artist: "Ada", description: "A big one", url: "https://bm/a1", year: 2026 },
-    ]);
+    mockGetBmArtByUid.mockResolvedValue({
+      uid: "a1",
+      name: "Temple",
+      artist: "Ada",
+      hometown: null,
+      description: "A big one",
+      locationString: null,
+      images: [],
+      url: "https://bm/a1",
+      year: 2026,
+    });
 
     const doc = await fetchResource("art:a1");
     expect(doc.id).toBe("art:a1");
@@ -245,7 +254,7 @@ describe("fetchResource", () => {
   });
 
   it("throws when the record is not found", async () => {
-    mockFetchEvents.mockResolvedValue([]);
+    mockGetBmEventByUid.mockResolvedValue(null);
     await expect(fetchResource("event:missing")).rejects.toThrow(/not found/i);
   });
 });

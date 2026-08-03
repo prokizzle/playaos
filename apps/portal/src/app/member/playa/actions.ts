@@ -1,10 +1,10 @@
 "use server";
 
+import { type BmArt, type BmEvent, currentBmYear, listBmArt, listBmEvents } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { playaResources } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { fetchPlayaArt, fetchPlayaEvents, type PlayaArt, type PlayaEvent } from "@playa-os/shared/playa";
 import { and, asc, eq } from "drizzle-orm";
 
 export interface PlayaResource {
@@ -53,35 +53,55 @@ export async function getPlayaResources(isFirstTimer: boolean): Promise<PlayaRes
 }
 
 /**
- * Burning Man events + art come from the shared canonical module
- * (@playa-os/shared/playa, PLA-848) — one validated fetch + 1h cache across the
- * platform. Re-exported so existing member-portal consumers keep their imports.
+ * Burning Man events + art now come from the ingested `bm_*` tables (PLA-992)
+ * rather than a request-time call to api.burningman.org.
+ *
+ * The limit is deliberately high, not the 50 the MCP tools use. This page ships
+ * the whole set to a client component that does its own search and type filter,
+ * so capping at 50 here would silently turn a filter over every event into a
+ * filter over an arbitrary first 50.
+ *
+ * 20000 is headroom, not a guess: Burning Man published 2327 events, 1195 camps
+ * and 328 art for 2026. An earlier 2000 would already have truncated the event
+ * list — silently, because the client filters whatever it is handed. If a future
+ * year ever exceeds this, `assertNotTruncated` logs rather than letting the page
+ * quietly show a subset.
  */
-export type { PlayaArt, PlayaEvent } from "@playa-os/shared/playa";
+const PORTAL_LIST_LIMIT = 20000;
 
-export async function getPlayaEvents(): Promise<PlayaEvent[]> {
-  return fetchPlayaEvents();
+/** A truncated list here is invisible in the UI, so say so in the logs. */
+function assertNotTruncated(resource: string, received: number, total: number): void {
+  if (total > received) {
+    logError(new Error(`Playa ${resource} list truncated: showing ${received} of ${total}`), {
+      action: `getPlaya${resource}`,
+    });
+  }
 }
 
-export async function getPlayaArt(): Promise<PlayaArt[]> {
-  return fetchPlayaArt();
+export type { BmArt, BmEvent } from "@playa-os/db";
+
+export async function getPlayaEvents(): Promise<BmEvent[]> {
+  const { items, total } = await listBmEvents({ year: currentBmYear(), limit: PORTAL_LIST_LIMIT });
+  assertNotTruncated("Events", items.length, total);
+  return items;
 }
 
-// Search events by keyword (title, description, hosting camp).
-export async function searchPlayaEvents(query: string): Promise<PlayaEvent[]> {
+export async function getPlayaArt(): Promise<BmArt[]> {
+  const { items, total } = await listBmArt({ year: currentBmYear(), limit: PORTAL_LIST_LIMIT });
+  assertNotTruncated("Art", items.length, total);
+  return items;
+}
+
+// Search events by keyword. Delegates to Postgres full-text search, which also
+// covers the hosting camp's name — the old in-memory version matched the raw
+// camp uid, so searching for a camp by name never worked.
+export async function searchPlayaEvents(query: string): Promise<BmEvent[]> {
+  const { items } = await listBmEvents({ year: currentBmYear(), query, limit: PORTAL_LIST_LIMIT });
+  return items;
+}
+
+// Filter events by type label (eventType is an object: { label, abbr }).
+export async function filterPlayaEventsByType(eventType: string): Promise<BmEvent[]> {
   const events = await getPlayaEvents();
-  const searchLower = query.toLowerCase();
-
-  return events.filter(
-    (event) =>
-      event.title.toLowerCase().includes(searchLower) ||
-      event.description?.toLowerCase().includes(searchLower) ||
-      event.hosted_by_camp?.toLowerCase().includes(searchLower),
-  );
-}
-
-// Filter events by type label (event_type is an object: { label, abbr }).
-export async function filterPlayaEventsByType(eventType: string): Promise<PlayaEvent[]> {
-  const events = await getPlayaEvents();
-  return events.filter((event) => event.event_type?.label === eventType);
+  return events.filter((event) => event.eventType?.label === eventType);
 }

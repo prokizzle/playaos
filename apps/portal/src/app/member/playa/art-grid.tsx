@@ -7,10 +7,10 @@ import Image from "next/image";
 import { Button } from "@playaos/ui-kit";
 import { ExternalLink, MapPin, Palette, Search, User } from "lucide-react";
 
-import type { PlayaArt } from "./actions";
+import type { BmArt } from "./actions";
 
 interface ArtGridProps {
-  art: PlayaArt[];
+  art: BmArt[];
 }
 
 export function ArtGrid({ art }: ArtGridProps) {
@@ -97,10 +97,10 @@ export function ArtGrid({ art }: ArtGridProps) {
                   </div>
                 )}
 
-                {piece.location_string && (
+                {piece.locationString && (
                   <div className="flex items-center gap-1 text-base-content/60 text-sm">
                     <MapPin className="h-3 w-3" />
-                    {piece.location_string}
+                    {piece.locationString}
                   </div>
                 )}
 

@@ -16,8 +16,17 @@
  * tools over it.
  */
 
-import { getPublicCampBySlug, getPublicListingById, listPublicCamps, listPublicListings } from "@playa-os/db";
-import { fetchPlayaArt, fetchPlayaEvents } from "@playa-os/shared/playa";
+import {
+  currentBmYear,
+  getBmArtByUid,
+  getBmEventByUid,
+  getPublicCampBySlug,
+  getPublicListingById,
+  listBmArt,
+  listBmEvents,
+  listPublicCamps,
+  listPublicListings,
+} from "@playa-os/db";
 
 /** A single Deep Research search hit. */
 export interface SearchResult {
@@ -51,42 +60,35 @@ function listingUrl(id: string): string {
 }
 
 /**
- * Search all four public sources and merge into `{ results }`. Events + art are
- * fetched in full and filtered client-side (case-insensitive over
- * title/name/description/artist), matching the gift-layer tools; camps +
- * listings push the query into their own queries. An empty query returns a
- * reasonable default set (still capped). Results are capped at 50 total.
+ * Search all four public sources and merge into `{ results }`. Every source now
+ * pushes the query into its own SQL — events and art used to be fetched in full
+ * from the Burning Man API and filtered in memory, which meant a Deep Research
+ * search paid a ~2k-row upstream fetch per call and matched only on substrings.
+ * An empty query returns a reasonable default set (still capped). Results are
+ * capped at 50 total.
  */
 export async function searchResources(query: string): Promise<{ results: SearchResult[] }> {
   const q = query.trim().toLowerCase();
 
-  const [events, art, camps, listings] = await Promise.all([
-    fetchPlayaEvents(),
-    fetchPlayaArt(),
+  const year = currentBmYear();
+  const [eventPage, artPage, camps, listings] = await Promise.all([
+    listBmEvents({ year, query: q || undefined, limit: PER_SOURCE }),
+    listBmArt({ year, query: q || undefined, limit: PER_SOURCE }),
     listPublicCamps(q ? { query: q, limit: PER_SOURCE } : { limit: PER_SOURCE }),
     listPublicListings(q ? { query: q, limit: PER_SOURCE } : { limit: PER_SOURCE }),
   ]);
 
-  const eventHits = (
-    q
-      ? events.filter((e) => e.title.toLowerCase().includes(q) || (e.description ?? "").toLowerCase().includes(q))
-      : events
-  )
-    .slice(0, PER_SOURCE)
-    .map<SearchResult>((e) => ({ id: `event:${e.uid}`, title: e.title, url: e.url ?? "" }));
+  const eventHits = eventPage.items.map<SearchResult>((e) => ({
+    id: `event:${e.uid}`,
+    title: e.title,
+    url: e.url ?? "",
+  }));
 
-  const artHits = (
-    q
-      ? art.filter(
-          (a) =>
-            a.name.toLowerCase().includes(q) ||
-            (a.artist ?? "").toLowerCase().includes(q) ||
-            (a.description ?? "").toLowerCase().includes(q),
-        )
-      : art
-  )
-    .slice(0, PER_SOURCE)
-    .map<SearchResult>((a) => ({ id: `art:${a.uid}`, title: a.name, url: a.url ?? "" }));
+  const artHits = artPage.items.map<SearchResult>((a) => ({
+    id: `art:${a.uid}`,
+    title: a.name,
+    url: a.url ?? "",
+  }));
 
   const campHits = camps
     .slice(0, PER_SOURCE)
@@ -124,14 +126,14 @@ export async function fetchResource(id: string): Promise<FetchDocument> {
 
   switch (type) {
     case "event": {
-      const events = await fetchPlayaEvents();
-      const event = events.find((e) => e.uid === key);
+      const event = await getBmEventByUid(key);
       if (!event) throw new Error(`Resource not found: ${id}`);
       const text = joinLines([
         event.title,
         event.description,
-        event.hosted_by_camp ? `Hosted by ${event.hosted_by_camp}` : null,
-        event.other_location ?? null,
+        // The joined camp name, not the uid the old version pasted in here.
+        event.hostedByCampName ? `Hosted by ${event.hostedByCampName}` : null,
+        event.locatedAtArtName ? `At ${event.locatedAtArtName}` : event.otherLocation,
       ]);
       return {
         id,
@@ -142,21 +144,20 @@ export async function fetchResource(id: string): Promise<FetchDocument> {
           type: "event",
           uid: event.uid,
           year: event.year,
-          hosted_by_camp: event.hosted_by_camp ?? null,
-          event_type: event.event_type ?? null,
+          hosted_by_camp: event.hostedByCampName,
+          event_type: event.eventType,
         },
       };
     }
 
     case "art": {
-      const art = await fetchPlayaArt();
-      const piece = art.find((a) => a.uid === key);
+      const piece = await getBmArtByUid(key);
       if (!piece) throw new Error(`Resource not found: ${id}`);
       const text = joinLines([
         piece.name,
         piece.artist ? `By ${piece.artist}` : null,
         piece.description,
-        piece.location_string ?? null,
+        piece.locationString,
       ]);
       return {
         id,
@@ -167,8 +168,8 @@ export async function fetchResource(id: string): Promise<FetchDocument> {
           type: "art",
           uid: piece.uid,
           year: piece.year,
-          artist: piece.artist ?? null,
-          category: piece.category ?? null,
+          artist: piece.artist,
+          hometown: piece.hometown,
         },
       };
     }
