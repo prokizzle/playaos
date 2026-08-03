@@ -277,13 +277,23 @@ function render(data){
   var events = (data && data.events) || [];
   var total = data && typeof data.total === "number" ? data.total : events.length;
   var root = document.getElementById("root");
-  if (!events.length){ root.innerHTML = '<div class="empty">No events found.</div>'; return; }
+  // An empty list means either "not published yet" or "our sync broke"; the tool
+  // sends a note that says which. Rendering a bare "No events found." here would
+  // throw that distinction away, which is the bug this widget existed to show.
+  if (!events.length){
+    root.innerHTML = '<div class="empty">' + esc((data && data.note) || "No events found.") + '</div>';
+    return;
+  }
   var head = '<div class="count">Showing ' + events.length + ' of ' + total + ' events</div>';
   root.innerHTML = head + events.map(function(e){
-    var type = e.event_type && e.event_type.label ? '<span class="badge">' + esc(e.event_type.label) + '</span>' : '';
-    var camp = e.hosted_by_camp ? '<div class="meta">Hosted by ' + esc(e.hosted_by_camp) + '</div>' : '';
+    var type = e.eventType && e.eventType.label ? '<span class="badge">' + esc(e.eventType.label) + '</span>' : '';
+    // hostedByCampName is the joined bm_camps.name. The old field was the raw
+    // hosted_by_camp uid, which rendered as an opaque identifier (PLA-992).
+    var camp = e.hostedByCampName ? '<div class="meta">Hosted by ' + esc(e.hostedByCampName) + '</div>' : '';
+    var at = e.locatedAtArtName ? '<div class="meta">At: ' + esc(e.locatedAtArtName) + '</div>'
+           : (e.otherLocation ? '<div class="meta">At: ' + esc(e.otherLocation) + '</div>' : '');
     var desc = e.description ? '<div class="desc">' + esc(e.description) + '</div>' : '';
-    return '<div class="item"><div class="title">' + esc(e.title) + type + '</div>' + camp + desc + '</div>';
+    return '<div class="item"><div class="title">' + esc(e.title) + type + '</div>' + camp + at + desc + '</div>';
   }).join("");
 }`;
 
@@ -302,13 +312,16 @@ function render(data){
   var art = (data && data.art) || [];
   var total = data && typeof data.total === "number" ? data.total : art.length;
   var root = document.getElementById("root");
-  if (!art.length){ root.innerHTML = '<div class="empty">No art found.</div>'; return; }
+  if (!art.length){
+    root.innerHTML = '<div class="empty">' + esc((data && data.note) || "No art found.") + '</div>';
+    return;
+  }
   var head = '<div class="count">Showing ' + art.length + ' of ' + total + ' installations</div>';
   root.innerHTML = head + '<div class="grid">' + art.map(function(a){
     var thumb = a.images && a.images[0] && a.images[0].thumbnail_url
       ? '<img class="thumb" loading="lazy" decoding="async" src="' + esc(a.images[0].thumbnail_url) + '" alt="' + esc(a.name) + '" />' : '';
     var by = a.artist ? '<div class="meta">' + esc(a.artist) + (a.hometown ? ' · ' + esc(a.hometown) : '') + '</div>' : '';
-    var loc = a.location_string ? '<div class="meta">' + esc(a.location_string) + '</div>' : '';
+    var loc = a.locationString ? '<div class="meta">' + esc(a.locationString) + '</div>' : '';
     return '<div class="card">' + thumb + '<div class="title">' + esc(a.name) + '</div>' + by + loc + '</div>';
   }).join("") + '</div>';
 }`;
@@ -342,6 +355,35 @@ function render(data){
     return '<div class="item"><div class="title">' + logo + esc(c.name) + comm + '</div>' + tag + desc + '</div>';
   }).join("");
 }`;
+
+const bmCampsRender = `
+function render(data){
+  var camps = (data && data.camps) || [];
+  var total = data && typeof data.total === "number" ? data.total : camps.length;
+  var root = document.getElementById("root");
+  if (!camps.length){
+    root.innerHTML = '<div class="empty">' + esc((data && data.note) || "No camps found.") + '</div>';
+    return;
+  }
+  var head = '<div class="count">Showing ' + camps.length + ' of ' + total + ' registered camps</div>';
+  root.innerHTML = head + camps.map(function(c){
+    var where = c.locationString ? '<div class="meta">' + esc(c.locationString) + '</div>' : '';
+    var from = c.hometown ? '<div class="meta">From ' + esc(c.hometown) + '</div>' : '';
+    var open = c.acceptingCampers ? '<span class="badge">accepting campers</span>' : '';
+    var desc = c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '';
+    return '<div class="item"><div class="title">' + esc(c.name) + open + '</div>' + where + from + desc + '</div>';
+  }).join("");
+}`;
+
+export const bmCampsWidget: WidgetDef = {
+  toolName: "playaos_list_bm_camps",
+  templateUri: "ui://widget/bm-camps.html",
+  title: "Registered Burning Man camps",
+  description: "Theme camps registered with Black Rock City — not the PlayaOS camp directory.",
+  invoking: "Searching the BRC registry…",
+  invoked: "Camps loaded",
+  html: widgetHtml("Registered Burning Man camps", '<div class="empty">Loading camps…</div>', bmCampsRender),
+};
 
 export const directoryWidget: WidgetDef = {
   toolName: "playaos_list_camp_directory",

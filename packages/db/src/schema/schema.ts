@@ -6063,11 +6063,16 @@ export const bmCamps = pgTable(
     syncedAt: timestamp("synced_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    searchVector: tsvector("search_vector").generatedAlwaysAs(
+      (): SQL =>
+        sql`setweight(to_tsvector('english', coalesce(name, '')), 'A') || setweight(to_tsvector('english', coalesce(description, '')), 'B') || setweight(to_tsvector('english', coalesce(hometown, '')), 'C')`,
+    ),
   },
   (table) => [
     index("idx_bm_camps_accepting")
       .using("btree", table.year.asc().nullsLast().op("int4_ops"))
       .where(sql`accepting_campers`),
+    index("idx_bm_camps_search").using("gin", table.year, table.searchVector),
     index("idx_bm_camps_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
     foreignKey({
       columns: [table.claimedByOrgId],
@@ -6102,8 +6107,13 @@ export const bmArt = pgTable(
     syncedAt: timestamp("synced_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    searchVector: tsvector("search_vector").generatedAlwaysAs(
+      (): SQL =>
+        sql`setweight(to_tsvector('english', coalesce(name, '')), 'A') || setweight(to_tsvector('english', coalesce(artist, '')), 'B') || setweight(to_tsvector('english', coalesce(description, '')), 'C')`,
+    ),
   },
   (table) => [
+    index("idx_bm_art_search").using("gin", table.year, table.searchVector),
     index("idx_bm_art_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
     primaryKey({ columns: [table.uid, table.year], name: "bm_art_pkey" }),
     pgPolicy("bm_art_select", { as: "permissive", for: "select", to: ["public"], using: sql`true` }),
@@ -6132,6 +6142,10 @@ export const bmEvents = pgTable(
     syncedAt: timestamp("synced_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    searchVector: tsvector("search_vector").generatedAlwaysAs(
+      (): SQL =>
+        sql`setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(description, '')), 'B') || setweight(to_tsvector('english', coalesce(print_description, '')), 'C')`,
+    ),
   },
   (table) => [
     index("idx_bm_events_art").using(
@@ -6144,6 +6158,7 @@ export const bmEvents = pgTable(
       table.hostedByCampUid.asc().nullsLast().op("text_ops"),
       table.year.asc().nullsLast().op("int4_ops"),
     ),
+    index("idx_bm_events_search").using("gin", table.year, table.searchVector),
     index("idx_bm_events_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
     primaryKey({ columns: [table.uid, table.year], name: "bm_events_pkey" }),
     pgPolicy("bm_events_select", { as: "permissive", for: "select", to: ["public"], using: sql`true` }),

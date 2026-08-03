@@ -27,7 +27,9 @@ describe("hosted MCP security metadata", () => {
       }
     )._registeredTools;
 
-    expect(Object.keys(tools)).toHaveLength(16);
+    // Bumped to 17 by playaos_list_bm_camps (PLA-992). This count is a guard: a
+    // new tool must be a deliberate addition, and must carry the scopes below.
+    expect(Object.keys(tools)).toHaveLength(17);
     for (const tool of Object.values(tools)) {
       expect(tool._meta?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
     }

@@ -1,0 +1,554 @@
+/**
+ * Burning Man reference data, served from Postgres (PLA-992).
+ *
+ * These are the ingested `bm_camps` / `bm_art` / `bm_events` tables (PLA-989),
+ * filled by the pgmq edge consumer (PLA-990). Nothing here calls the Burning Man
+ * API — that path is ingest-only now, so a slow or down upstream can no longer
+ * stall a request.
+ *
+ * The tables are public reference data keyed by `(uid, year)`, not tenant data:
+ * there is no `org_id` to scope by, and the RLS policies are `USING (true)`.
+ *
+ * Deliberately free of `next/cache`: the MCP server imports these and does not
+ * run inside a Next.js request context. Lives here rather than in portal-data
+ * for the same reason `public-directory.ts` does — this is public gift-layer
+ * data read by `packages/mcp`, which carries no portal-data dependency.
+ */
+
+import { dbAdmin } from "@playa-os/db/client";
+import { sql } from "drizzle-orm";
+
+/** Matches the widget/tool result cap the old in-memory path used. */
+export const BM_RESULT_LIMIT = 50;
+
+export type BmResource = "camp" | "art" | "event";
+
+/**
+ * Default year for "what's on the playa" questions.
+ *
+ * The house rule is to derive a year from the data rather than the server clock,
+ * because a server clock is not the year a record belongs to. This is the
+ * exception that proves it: a Burning Man event year *is* a calendar year, and
+ * the question being asked is literally "what about this year". Deriving it from
+ * the rows instead would answer a different question — it would silently show
+ * last year's data and never surface that the current year is unpublished, which
+ * is the exact failure this work exists to fix.
+ */
+export function currentBmYear(now: Date = new Date()): number {
+  return now.getUTCFullYear();
+}
+
+/** One scheduled occurrence of an event; the BM API returns ISO-8601 strings. */
+export interface BmOccurrence {
+  start_time: string;
+  end_time: string;
+}
+
+export interface BmEvent {
+  uid: string;
+  year: number;
+  title: string;
+  description: string | null;
+  eventType: { label?: string } | null;
+  occurrenceSet: BmOccurrence[];
+  allDay: boolean;
+  otherLocation: string | null;
+  url: string | null;
+  /** Joined `bm_camps.name`. Null when the event has no camp, or the uid is unknown for that year. */
+  hostedByCampName: string | null;
+  /** Joined `bm_art.name`. */
+  locatedAtArtName: string | null;
+}
+
+/** Gallery image as returned by the BM API; `thumbnail_url` is what the UI renders. */
+export interface BmImage {
+  thumbnail_url?: string | null;
+  gallery_ref?: string | null;
+}
+
+export interface BmArt {
+  uid: string;
+  year: number;
+  name: string;
+  artist: string | null;
+  hometown: string | null;
+  description: string | null;
+  /** Raw BM location object (hour/minute/distance/gps); `locationString` is the rendered form. */
+  location: Record<string, unknown> | null;
+  locationString: string | null;
+  images: BmImage[];
+  url: string | null;
+}
+
+export interface BmCamp {
+  uid: string;
+  year: number;
+  name: string;
+  description: string | null;
+  hometown: string | null;
+  locationString: string | null;
+  acceptingCampers: boolean;
+  url: string | null;
+}
+
+/**
+ * Why a bare empty list is not an acceptable answer.
+ *
+ * "No 2026 events" and "the sync has been broken for a week" look identical from
+ * the rows alone, and they call for opposite reactions from whoever is reading.
+ * `bm_sync_runs` is what tells them apart, so every list result carries one of
+ * these rather than leaving the caller to guess.
+ */
+export type BmAvailability =
+  /** Rows were returned. */
+  | { state: "ok" }
+  /** Upstream ran fine and genuinely has nothing for this year yet. */
+  | { state: "not_published"; lastCheckedAt: string | null; fallback: BmFallback | null }
+  /** The most recent sync attempt failed — the emptiness is ours, not theirs. */
+  | { state: "sync_failing"; lastCheckedAt: string | null; error: string | null; fallback: BmFallback | null }
+  /** No sync has ever run for this resource-year. */
+  | { state: "never_synced"; fallback: BmFallback | null };
+
+/** The most recent year that does have data, so an empty current year can still offer something. */
+export interface BmFallback {
+  year: number;
+  count: number;
+}
+
+export interface BmListResult<T> {
+  items: T[];
+  total: number;
+  availability: BmAvailability;
+}
+
+const TABLE: Record<BmResource, string> = {
+  camp: "bm_camps",
+  art: "bm_art",
+  event: "bm_events",
+};
+
+/**
+ * `websearch_to_tsquery` rather than `plainto_tsquery`: it accepts what a person
+ * (or an agent relaying one) actually types — quoted phrases, `or`, leading `-`
+ * to exclude — and never throws on malformed input the way `to_tsquery` does.
+ */
+function tsQuery(query: string) {
+  return sql`websearch_to_tsquery('english', ${query})`;
+}
+
+/**
+ * Most recent year with rows, for the "we don't have this year, but here's what
+ * we do have" fallback. Derived from the data, never from the server clock.
+ */
+async function findFallbackYear(resource: BmResource, excludeYear: number): Promise<BmFallback | null> {
+  const rows = await dbAdmin.execute<{ year: number; count: number }>(sql`
+    SELECT year, count(*)::int AS count
+    FROM ${sql.raw(`public.${TABLE[resource]}`)}
+    WHERE year <> ${excludeYear}
+    GROUP BY year
+    ORDER BY year DESC
+    LIMIT 1
+  `);
+  const row = rows[0];
+  return row ? { year: Number(row.year), count: Number(row.count) } : null;
+}
+
+/**
+ * Classify an empty result using the sync log. Only called when a query returned
+ * nothing, so the happy path costs no extra queries.
+ */
+async function explainEmpty(resource: BmResource, year: number): Promise<BmAvailability> {
+  const runs = await dbAdmin.execute<{
+    status: string;
+    error: string | null;
+    finished_at: string | null;
+    started_at: string;
+  }>(sql`
+    SELECT status, error, finished_at, started_at
+    FROM public.bm_sync_runs
+    WHERE resource = ${resource} AND year = ${year}
+    ORDER BY started_at DESC
+    LIMIT 1
+  `);
+
+  const fallback = await findFallbackYear(resource, year);
+  const latest = runs[0];
+  if (!latest) return { state: "never_synced", fallback };
+
+  // A `running` row is an attempt in flight (or one that died mid-flight); treat
+  // it as "not published" rather than a failure until it actually reports one.
+  if (latest.status === "failed") {
+    return {
+      state: "sync_failing",
+      lastCheckedAt: latest.finished_at ?? latest.started_at,
+      error: latest.error,
+      fallback,
+    };
+  }
+  return { state: "not_published", lastCheckedAt: latest.finished_at ?? latest.started_at, fallback };
+}
+
+async function availabilityFor(resource: BmResource, year: number, total: number): Promise<BmAvailability> {
+  return total > 0 ? { state: "ok" } : explainEmpty(resource, year);
+}
+
+/**
+ * Resolve `total` for a page that came back empty.
+ *
+ * `count(*) OVER ()` only produces a value when there is at least one row, so an
+ * offset past the end of the result set yields `total = 0` — which is
+ * indistinguishable from "this year has no data" and would make page 99 of a
+ * populated year report `not_published`. Only reached on an empty page, so the
+ * common case still costs one query.
+ */
+async function totalForEmptyPage(table: string, where: ReturnType<typeof sql>): Promise<number> {
+  const rows = await dbAdmin.execute<{ total: number }>(sql`
+    SELECT count(*)::int AS total FROM ${sql.raw(`public.${table}`)} ${where}
+  `);
+  return rows[0] ? Number(rows[0].total) : 0;
+}
+
+export interface BmListOptions {
+  year: number;
+  query?: string;
+  limit?: number;
+  /** Row offset for paginated callers. `total` is the full match count, not the page size. */
+  offset?: number;
+}
+
+/**
+ * `start_time` orders by the first entry in `occurrence_set`, which is what a
+ * member browsing "what's on" expects. `title` is alphabetical, which suits a
+ * search-result list where the caller supplied a query. Defaulting to `title`
+ * and letting the portal opt into `start_time` keeps the pre-PLA-992 ordering of
+ * the member events page intact.
+ */
+export type BmEventOrder = "title" | "start_time";
+
+export interface BmEventListOptions extends BmListOptions {
+  /** Exact `event_type->>'label'` match, applied in SQL so `total` stays the filtered count. */
+  eventType?: string;
+  orderBy?: BmEventOrder;
+}
+
+/**
+ * Distinct event-type labels for a year, for a filter dropdown.
+ *
+ * Derived from the rows rather than a hardcoded list: the BM API adds types
+ * between years, and a stale constant would silently hide events.
+ */
+export async function listBmEventTypes(year: number): Promise<string[]> {
+  const rows = await dbAdmin.execute<{ label: string }>(sql`
+    SELECT DISTINCT event_type->>'label' AS label
+    FROM public.bm_events
+    WHERE year = ${year} AND event_type->>'label' IS NOT NULL
+    ORDER BY label
+  `);
+  return rows.map((r) => r.label);
+}
+
+/**
+ * Events for a year, with camp and art names resolved.
+ *
+ * The join is `LEFT` and scoped to the same `year` on both sides: `hosted_by_camp_uid`
+ * is a soft reference with no FK, so an event can name a camp that was dropped from
+ * that year's data. A `LEFT` join keeps the event and leaves the name null rather
+ * than silently dropping it from the list.
+ *
+ * Search matches the event's own vector OR the joined camp's, which is how "camp
+ * name" participates without denormalising it into `bm_events`.
+ */
+export async function listBmEvents({
+  year,
+  query,
+  limit = BM_RESULT_LIMIT,
+  offset = 0,
+  orderBy = "title",
+  eventType,
+}: BmEventListOptions): Promise<BmListResult<BmEvent>> {
+  const match = query?.trim()
+    ? sql`AND (e.search_vector @@ ${tsQuery(query)} OR c.search_vector @@ ${tsQuery(query)})`
+    : sql``;
+  const typeMatch = eventType ? sql`AND e.event_type->>'label' = ${eventType}` : sql``;
+
+  const rows = await dbAdmin.execute<{
+    uid: string;
+    year: number;
+    title: string;
+    description: string | null;
+    event_type: { label?: string } | null;
+    occurrence_set: BmOccurrence[] | null;
+    all_day: boolean;
+    other_location: string | null;
+    url: string | null;
+    hosted_by_camp_name: string | null;
+    located_at_art_name: string | null;
+    total: number;
+  }>(sql`
+    SELECT e.uid, e.year, e.title, e.description, e.event_type, e.occurrence_set,
+           e.all_day, e.other_location, e.url,
+           c.name AS hosted_by_camp_name,
+           a.name AS located_at_art_name,
+           count(*) OVER ()::int AS total
+    FROM public.bm_events e
+    LEFT JOIN public.bm_camps c ON c.uid = e.hosted_by_camp_uid AND c.year = e.year
+    LEFT JOIN public.bm_art   a ON a.uid = e.located_at_art_uid AND a.year = e.year
+    WHERE e.year = ${year}
+    ${match}
+    ${typeMatch}
+    ORDER BY ${sql.raw(orderBy === "start_time" ? "e.occurrence_set->0->>'start_time' NULLS LAST, e.title" : "e.title")}
+    LIMIT ${limit} OFFSET ${offset}
+  `);
+
+  const total =
+    rows[0] !== undefined
+      ? Number(rows[0].total)
+      : offset > 0
+        ? await totalForEmptyPage(
+            "bm_events e LEFT JOIN public.bm_camps c ON c.uid = e.hosted_by_camp_uid AND c.year = e.year",
+            sql`WHERE e.year = ${year} ${match} ${typeMatch}`,
+          )
+        : 0;
+  return {
+    items: rows.map((r) => ({
+      uid: r.uid,
+      year: Number(r.year),
+      title: r.title,
+      description: r.description,
+      eventType: r.event_type,
+      occurrenceSet: r.occurrence_set ?? [],
+      allDay: r.all_day,
+      otherLocation: r.other_location,
+      url: r.url,
+      hostedByCampName: r.hosted_by_camp_name,
+      locatedAtArtName: r.located_at_art_name,
+    })),
+    total,
+    availability: await availabilityFor("event", year, total),
+  };
+}
+
+export async function listBmArt({
+  year,
+  query,
+  limit = BM_RESULT_LIMIT,
+  offset = 0,
+}: BmListOptions): Promise<BmListResult<BmArt>> {
+  const match = query?.trim() ? sql`AND search_vector @@ ${tsQuery(query)}` : sql``;
+
+  const rows = await dbAdmin.execute<{
+    uid: string;
+    year: number;
+    name: string;
+    artist: string | null;
+    description: string | null;
+    hometown: string | null;
+    location: Record<string, unknown> | null;
+    location_string: string | null;
+    images: BmImage[] | null;
+    url: string | null;
+    total: number;
+  }>(sql`
+    SELECT uid, year, name, artist, hometown, description, location, location_string, images, url,
+           count(*) OVER ()::int AS total
+    FROM public.bm_art
+    WHERE year = ${year}
+    ${match}
+    ORDER BY name
+    LIMIT ${limit} OFFSET ${offset}
+  `);
+
+  const total =
+    rows[0] !== undefined
+      ? Number(rows[0].total)
+      : offset > 0
+        ? await totalForEmptyPage("bm_art", sql`WHERE year = ${year} ${match}`)
+        : 0;
+  return {
+    items: rows.map((r) => ({
+      uid: r.uid,
+      year: Number(r.year),
+      name: r.name,
+      artist: r.artist,
+      hometown: r.hometown,
+      description: r.description,
+      location: r.location,
+      locationString: r.location_string,
+      images: r.images ?? [],
+      url: r.url,
+    })),
+    total,
+    availability: await availabilityFor("art", year, total),
+  };
+}
+
+export interface BmCampListOptions extends BmListOptions {
+  /** Narrow to camps that flagged themselves as taking new campers. */
+  acceptingCampersOnly?: boolean;
+}
+
+export async function listBmCamps({
+  year,
+  query,
+  limit = BM_RESULT_LIMIT,
+  offset = 0,
+  acceptingCampersOnly,
+}: BmCampListOptions): Promise<BmListResult<BmCamp>> {
+  const match = query?.trim() ? sql`AND search_vector @@ ${tsQuery(query)}` : sql``;
+  const accepting = acceptingCampersOnly ? sql`AND accepting_campers` : sql``;
+
+  const rows = await dbAdmin.execute<{
+    uid: string;
+    year: number;
+    name: string;
+    description: string | null;
+    hometown: string | null;
+    location_string: string | null;
+    accepting_campers: boolean;
+    url: string | null;
+    total: number;
+  }>(sql`
+    SELECT uid, year, name, description, hometown, location_string, accepting_campers, url,
+           count(*) OVER ()::int AS total
+    FROM public.bm_camps
+    WHERE year = ${year}
+    ${match}
+    ${accepting}
+    ORDER BY name
+    LIMIT ${limit} OFFSET ${offset}
+  `);
+
+  const total =
+    rows[0] !== undefined
+      ? Number(rows[0].total)
+      : offset > 0
+        ? await totalForEmptyPage("bm_camps", sql`WHERE year = ${year} ${match} ${accepting}`)
+        : 0;
+  return {
+    items: rows.map((r) => ({
+      uid: r.uid,
+      year: Number(r.year),
+      name: r.name,
+      description: r.description,
+      hometown: r.hometown,
+      locationString: r.location_string,
+      acceptingCampers: r.accepting_campers,
+      url: r.url,
+    })),
+    total,
+    availability: await availabilityFor("camp", year, total),
+  };
+}
+
+/**
+ * Human-readable copy for an empty result. Kept next to the classification so the
+ * two never drift: every state the type allows has wording here.
+ */
+export function describeAvailability(availability: BmAvailability, resource: BmResource, year: number): string | null {
+  if (availability.state === "ok") return null;
+  const noun = resource === "camp" ? "camps" : resource === "art" ? "art installations" : "events";
+  const offer = availability.fallback
+    ? ` In ${availability.fallback.year} there were ${availability.fallback.count.toLocaleString("en-US")}.`
+    : "";
+
+  switch (availability.state) {
+    case "not_published":
+      return `No ${year} ${noun} have been published yet — Burning Man typically publishes these closer to the event.${offer}`;
+    case "sync_failing":
+      return `We could not refresh ${year} ${noun} from Burning Man on the last attempt, so this list may be incomplete.${offer}`;
+    case "never_synced":
+      return `We have not fetched ${year} ${noun} from Burning Man yet.${offer}`;
+  }
+}
+
+/**
+ * Look up one event by uid, newest year first.
+ *
+ * The Deep Research id scheme is `event:<uid>` with no year, but the primary key
+ * is `(uid, year)` — the same installation or event can recur across years. The
+ * newest row is the right answer for a bare uid, and keeping the id scheme
+ * unchanged avoids invalidating references already handed out to connectors.
+ */
+export async function getBmEventByUid(uid: string): Promise<BmEvent | null> {
+  const { items } = await listBmEventsByUid(uid);
+  return items[0] ?? null;
+}
+
+async function listBmEventsByUid(uid: string): Promise<{ items: BmEvent[] }> {
+  const rows = await dbAdmin.execute<{
+    uid: string;
+    year: number;
+    title: string;
+    description: string | null;
+    event_type: { label?: string } | null;
+    occurrence_set: BmOccurrence[] | null;
+    all_day: boolean;
+    other_location: string | null;
+    url: string | null;
+    hosted_by_camp_name: string | null;
+    located_at_art_name: string | null;
+  }>(sql`
+    SELECT e.uid, e.year, e.title, e.description, e.event_type, e.occurrence_set,
+           e.all_day, e.other_location, e.url,
+           c.name AS hosted_by_camp_name,
+           a.name AS located_at_art_name
+    FROM public.bm_events e
+    LEFT JOIN public.bm_camps c ON c.uid = e.hosted_by_camp_uid AND c.year = e.year
+    LEFT JOIN public.bm_art   a ON a.uid = e.located_at_art_uid AND a.year = e.year
+    WHERE e.uid = ${uid}
+    ORDER BY e.year DESC
+    LIMIT 1
+  `);
+  return {
+    items: rows.map((r) => ({
+      uid: r.uid,
+      year: Number(r.year),
+      title: r.title,
+      description: r.description,
+      eventType: r.event_type,
+      occurrenceSet: r.occurrence_set ?? [],
+      allDay: r.all_day,
+      otherLocation: r.other_location,
+      url: r.url,
+      hostedByCampName: r.hosted_by_camp_name,
+      locatedAtArtName: r.located_at_art_name,
+    })),
+  };
+}
+
+/** Look up one art installation by uid, newest year first. See {@link getBmEventByUid}. */
+export async function getBmArtByUid(uid: string): Promise<BmArt | null> {
+  const rows = await dbAdmin.execute<{
+    uid: string;
+    year: number;
+    name: string;
+    artist: string | null;
+    hometown: string | null;
+    description: string | null;
+    location: Record<string, unknown> | null;
+    location_string: string | null;
+    images: BmImage[] | null;
+    url: string | null;
+  }>(sql`
+    SELECT uid, year, name, artist, hometown, description, location, location_string, images, url
+    FROM public.bm_art
+    WHERE uid = ${uid}
+    ORDER BY year DESC
+    LIMIT 1
+  `);
+  const r = rows[0];
+  return r
+    ? {
+        uid: r.uid,
+        year: Number(r.year),
+        name: r.name,
+        artist: r.artist,
+        hometown: r.hometown,
+        description: r.description,
+        location: r.location,
+        locationString: r.location_string,
+        images: r.images ?? [],
+        url: r.url,
+      }
+    : null;
+}
