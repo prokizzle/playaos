@@ -4,6 +4,7 @@ export * from "./accounts";
 export * from "./applications";
 export * from "./bikes";
 export * from "./bm";
+export * from "./bm-sync-health";
 export * from "./camp-marketplace";
 export * from "./camp-years";
 export * from "./contacts";

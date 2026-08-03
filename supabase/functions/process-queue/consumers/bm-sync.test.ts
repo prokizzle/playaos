@@ -88,6 +88,7 @@ describe("processBmSyncMessage", () => {
 
   it("records a failed sync run and throws when the API key is missing", async () => {
     ENV.BURNING_MAN_API_KEY = undefined;
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { calls } = stubFetch((call) => {
       if (call.url.includes("/bm_sync_runs") && call.init?.method === "POST") {
         return jsonResponse([{ id: RUN_ID }]);
@@ -107,6 +108,12 @@ describe("processBmSyncMessage", () => {
       status: "failed",
       error: "BURNING_MAN_API_KEY is not set",
     });
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"area":"bm-ingest"'),
+    );
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"state":"never_configured"'),
+    );
   });
 
   it("defers event sync until camp and art have succeeded", async () => {
