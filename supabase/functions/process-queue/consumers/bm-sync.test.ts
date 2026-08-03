@@ -86,6 +86,43 @@ describe("processBmSyncMessage", () => {
     });
   });
 
+  it("dedupes rows sharing a uid before upserting (last occurrence wins)", async () => {
+    // Seen in production 2026-08-03: the BM API returned the same uid twice in
+    // one /event response. PostgREST posts a chunk as a single INSERT, so the
+    // duplicate failed the whole sync with 21000 "ON CONFLICT DO UPDATE
+    // command cannot affect row a second time".
+    const { calls } = stubFetch((call) => {
+      if (call.url.includes("/bm_sync_runs") && call.init?.method === "POST") {
+        return jsonResponse([{ id: RUN_ID }]);
+      }
+      if (call.url.includes("api.burningman.org/api/camp")) {
+        return jsonResponse([
+          { uid: "c1", name: "First Occurrence", year: 2026 },
+          { uid: "c2", name: "Other Camp", year: 2026 },
+          { uid: "c1", name: "Last Occurrence", year: 2026 },
+        ]);
+      }
+      if (call.url.includes("/bm_camps") && call.init?.method === "POST") {
+        return new Response(null, { status: 201 });
+      }
+      if (call.url.includes(`/bm_sync_runs?id=eq.${RUN_ID}`) && call.init?.method === "PATCH") {
+        return new Response(null, { status: 204 });
+      }
+      return jsonResponse({ error: `unexpected ${call.url}` }, 500);
+    });
+
+    await processBmSyncMessage({ type: "bm_sync", resource: "camp", year: 2026, retryCount: 0 });
+
+    const upsert = calls.find((c) => c.url.includes("/bm_camps"));
+    const body = JSON.parse(String(upsert?.init?.body)) as Array<{ uid: string; name: string }>;
+    expect(body).toHaveLength(2);
+    expect(body.filter((r) => r.uid === "c1")).toEqual([expect.objectContaining({ name: "Last Occurrence" })]);
+
+    // rows_upserted reports what was actually sent, not the pre-dedupe count.
+    const finish = calls.find((c) => c.url.includes(`id=eq.${RUN_ID}`) && c.init?.method === "PATCH");
+    expect(JSON.parse(String(finish?.init?.body))).toMatchObject({ status: "success", rows_upserted: 2 });
+  });
+
   it("records a failed sync run and throws when the API key is missing", async () => {
     ENV.BURNING_MAN_API_KEY = undefined;
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
