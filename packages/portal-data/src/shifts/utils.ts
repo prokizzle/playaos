@@ -5,6 +5,8 @@
 
 import { validateShiftAssignment } from "@playa-os/shared/shifts";
 
+import { countsTowardShiftQuota } from "../contracts/shift-signup";
+
 export { validateShiftAssignment };
 
 interface ShiftTime {
@@ -58,10 +60,12 @@ export interface ShiftQuotaStatus {
  * @param minRequired - org.minMemberShifts (0 = no minimum enforced)
  */
 export function getMemberShiftQuotaStatus(signups: ShiftSignupForQuota[], minRequired: number): ShiftQuotaStatus {
-  const confirmed = signups.filter((s) => s.status !== "cancelled");
+  // Was `status !== "cancelled"` — dead code, since "cancelled" is not one of the
+  // four statuses the shift_signups CHECK constraint allows (PLA-372).
+  const counted = signups.filter((s) => countsTowardShiftQuota(s.status));
 
   const countByType = new Map<string, number>();
-  for (const s of confirmed) {
+  for (const s of counted) {
     countByType.set(s.shift_type_name, (countByType.get(s.shift_type_name) ?? 0) + 1);
   }
 
@@ -69,7 +73,7 @@ export function getMemberShiftQuotaStatus(signups: ShiftSignupForQuota[], minReq
     .map(([typeName, count]) => ({ typeName, count }))
     .sort((a, b) => a.typeName.localeCompare(b.typeName));
 
-  const totalCompleted = confirmed.length;
+  const totalCompleted = counted.length;
   const isComplete = minRequired === 0 || totalCompleted >= minRequired;
   const status: ShiftQuotaStatus["status"] = totalCompleted === 0 ? "none" : isComplete ? "complete" : "incomplete";
 
