@@ -65,6 +65,15 @@ describe("queue payload schemas", () => {
         retryCount: 0,
       }).success,
     ).toBe(true);
+
+    expect(
+      QUEUE_PAYLOAD_SCHEMAS.bm_sync.safeParse({
+        type: "bm_sync",
+        resource: "camp",
+        year: 2026,
+        retryCount: 0,
+      }).success,
+    ).toBe(true);
   });
 
   it("rejects an unknown discriminant on the top-level union", () => {

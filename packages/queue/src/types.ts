@@ -10,6 +10,7 @@ export const QUEUE_NAMES = [
   "givebutter_refund",
   "givebutter_replay",
   "givebutter_orphan_cleanup",
+  "bm_sync",
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];
@@ -126,6 +127,14 @@ export const givebutterOrphanCleanupPayloadSchema = z.object({
   retryCount: z.number(),
 });
 
+/** One BM resource-year sync job (PLA-990). Producer enqueues camp → art → event. */
+export const bmSyncPayloadSchema = z.object({
+  type: z.literal("bm_sync"),
+  resource: z.enum(["camp", "art", "event"]),
+  year: z.number().int().min(2000).max(2100),
+  retryCount: z.number(),
+});
+
 // ---------------------------------------------------------------------------
 // Payload types — inferred from the schemas above (no drift possible).
 // ---------------------------------------------------------------------------
@@ -139,6 +148,7 @@ export type OutboundWebhookQueuePayload = z.infer<typeof outboundWebhookQueuePay
 export type GivebutterRefundPayload = z.infer<typeof givebutterRefundPayloadSchema>;
 export type GivebutterReplayPayload = z.infer<typeof givebutterReplayPayloadSchema>;
 export type GivebutterOrphanCleanupPayload = z.infer<typeof givebutterOrphanCleanupPayloadSchema>;
+export type BmSyncPayload = z.infer<typeof bmSyncPayloadSchema>;
 
 /** Discriminated union over `type` — validates any known queue payload. */
 export const queuePayloadSchema = z.discriminatedUnion("type", [
@@ -151,6 +161,7 @@ export const queuePayloadSchema = z.discriminatedUnion("type", [
   givebutterRefundPayloadSchema,
   givebutterReplayPayloadSchema,
   givebutterOrphanCleanupPayloadSchema,
+  bmSyncPayloadSchema,
 ]);
 
 export type QueuePayload = z.infer<typeof queuePayloadSchema>;
@@ -170,4 +181,5 @@ export const QUEUE_PAYLOAD_SCHEMAS: Record<QueueName, z.ZodType<QueuePayload>> =
   givebutter_refund: givebutterRefundPayloadSchema,
   givebutter_replay: givebutterReplayPayloadSchema,
   givebutter_orphan_cleanup: givebutterOrphanCleanupPayloadSchema,
+  bm_sync: bmSyncPayloadSchema,
 };
