@@ -255,9 +255,9 @@
   "devDependencies": {
     "@types/node": "^24.13.3",
     "@types/nodemailer": "^8.0.1",
-    "@types/react": "^19.2.17",
+    "@types/react": "^19.2.18",
     "@types/sanitize-html": "^2.16.1",
-    "@vitejs/plugin-react": "^6.0.4",
+    "@vitejs/plugin-react": "^6.0.5",
     "fast-check": "^4.9.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.10"
