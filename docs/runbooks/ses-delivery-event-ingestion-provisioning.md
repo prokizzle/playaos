@@ -1,5 +1,16 @@
 # Runbook — Provision SES delivery-event ingestion (PLA-798)
 
+> **Provisioned in prod 2026-08-03** (account `<aws-account-id>`, `us-east-1`) with one
+> deviation: the SES side pre-existed under different names — configuration set
+> **`playaos-production`** (not `playaos-email`) already had an event destination
+> publishing to SNS topic `playaos-ses-events`. Only the SQS half was missing and
+> was created per steps 3–5 (queue + DLQ, redrive 5, visibility 60s, topic-scoped
+> queue policy, raw-delivery subscription). Consumer creds are IAM user
+> `ses-sender` (inline policy `playaos-ses-events-consume`); provisioning identity
+> is `playaos-ses-admin` (local AWS profile `ses`). Env values are live in Edge
+> secrets: `SES_EVENTS_SQS_URL`, `AWS_SES_ACCOUNT_ID`, and
+> `SES_CONFIGURATION_SET=playaos-production`.
+
 Real-AWS provisioning for the SES → SNS → SQS event pipeline consumed by the
 `process-ses-events` edge function. Produces the three env-var values the feature reads.
 Ship-dark until these are set. See ADR-049 + `docs/superpowers/specs/2026-07-02-ses-delivery-event-ingestion-design.md`.

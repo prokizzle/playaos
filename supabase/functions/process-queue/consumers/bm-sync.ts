@@ -289,9 +289,17 @@ async function upsertRows(
   serviceKey: string,
   table: string,
   rows: Record<string, unknown>[],
-): Promise<void> {
-  for (let i = 0; i < rows.length; i += UPSERT_CHUNK) {
-    const chunk = rows.slice(i, i + UPSERT_CHUNK);
+): Promise<number> {
+  // The BM API can return the same uid twice in one response (seen in
+  // production 2026-08-03). PostgREST posts each chunk as a single INSERT,
+  // so an in-chunk duplicate fails the whole sync with 21000 "ON CONFLICT
+  // DO UPDATE command cannot affect row a second time". Last occurrence wins.
+  const byKey = new Map<string, Record<string, unknown>>();
+  for (const row of rows) byKey.set(`${row.uid}::${row.year}`, row);
+  const deduped = [...byKey.values()];
+
+  for (let i = 0; i < deduped.length; i += UPSERT_CHUNK) {
+    const chunk = deduped.slice(i, i + UPSERT_CHUNK);
     const res = await fetch(`${supabaseUrl}/rest/v1/${table}?on_conflict=uid,year`, {
       method: "POST",
       headers: restHeaders(serviceKey, "resolution=merge-duplicates,return=minimal"),
@@ -301,6 +309,7 @@ async function upsertRows(
       throw new Error(`Upsert into ${table} failed: ${res.status} ${await readErrorBody(res)}`);
     }
   }
+  return deduped.length;
 }
 
 export async function processBmSyncMessage(message: Record<string, unknown>): Promise<void> {
@@ -354,10 +363,10 @@ export async function processBmSyncMessage(message: Record<string, unknown>): Pr
     const { items, httpStatus } = await fetchBmResource(apiKey, resource, year);
     const syncedAt = new Date().toISOString();
     const rows = mapRows(resource, items, syncedAt);
-    await upsertRows(supabaseUrl, serviceKey, TABLES[resource], rows);
+    const upserted = await upsertRows(supabaseUrl, serviceKey, TABLES[resource], rows);
     await finishSyncRun(supabaseUrl, serviceKey, runId, {
       status: "success",
-      rows_upserted: rows.length,
+      rows_upserted: upserted,
       http_status: httpStatus,
       error: null,
     });
