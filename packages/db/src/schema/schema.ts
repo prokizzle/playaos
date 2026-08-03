@@ -55,7 +55,7 @@ export {
 } from "./applications";
 export { authSchema, authUsers } from "./auth";
 export { communities } from "./communities";
-export { documentReminders, documents, waiverTemplates } from "./documents";
+export { documentReminders, documentSignatures, documents, waiverTemplates } from "./documents";
 export * from "./enums";
 export { organizations } from "./organizations";
 export { profiles } from "./profiles";
@@ -2049,73 +2049,6 @@ export const feeTiers = pgTable(
       to: ["authenticated"],
       using: sql`(org_id = current_org_id())`,
     }),
-  ],
-);
-
-export const documentSignatures = pgTable(
-  "document_signatures",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    documentId: uuid("document_id").notNull(),
-    signedAt: timestamp("signed_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    ipAddress: text("ip_address"),
-    userId: uuid("user_id"),
-    signedPdfPath: text("signed_pdf_path"),
-    documensoDocumentId: text("documenso_document_id"),
-    orgId: uuid("org_id").notNull(),
-    signatureImagePath: text("signature_image_path"),
-    signatureType: text("signature_type").default("checkbox").notNull(),
-    signerName: text("signer_name"),
-    applicationId: uuid("application_id"),
-  },
-  (table) => [
-    uniqueIndex("document_signatures_doc_application_uq")
-      .using(
-        "btree",
-        table.documentId.asc().nullsLast().op("uuid_ops"),
-        table.applicationId.asc().nullsLast().op("uuid_ops"),
-      )
-      .where(sql`(application_id IS NOT NULL)`),
-    uniqueIndex("document_signatures_doc_user_uq")
-      .using("btree", table.documentId.asc().nullsLast().op("uuid_ops"), table.userId.asc().nullsLast().op("uuid_ops"))
-      .where(sql`(user_id IS NOT NULL)`),
-    index("idx_document_signatures_application")
-      .using("btree", table.applicationId.asc().nullsLast().op("uuid_ops"))
-      .where(sql`(application_id IS NOT NULL)`),
-    index("idx_document_signatures_document").using("btree", table.documentId.asc().nullsLast().op("uuid_ops")),
-    index("idx_document_signatures_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_document_signatures_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.applicationId],
-      foreignColumns: [applications.id],
-      name: "document_signatures_application_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.documentId],
-      foreignColumns: [documents.id],
-      name: "document_signatures_document_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "document_signatures_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "document_signatures_user_id_fkey",
-    }).onDelete("cascade"),
-    pgPolicy("document_signatures_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-    check("document_signatures_anchor_chk", sql`(user_id IS NOT NULL) OR (application_id IS NOT NULL)`),
-    check(
-      "document_signatures_signature_type_check",
-      sql`signature_type = ANY (ARRAY['checkbox'::text, 'drawn'::text, 'typed'::text])`,
-    ),
   ],
 );
 
