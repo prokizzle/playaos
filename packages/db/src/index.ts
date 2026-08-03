@@ -1,5 +1,6 @@
 export * from "./admin-invites";
 export * from "./api-keys";
+export * from "./bm-sync-health";
 export type { DbSchema } from "./client";
 export { dbAdmin, dbRls } from "./client";
 export * from "./plan-limit-error";

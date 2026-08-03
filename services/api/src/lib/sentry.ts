@@ -63,10 +63,35 @@ if (process.env.SENTRY_DSN) {
  * method, path, etc.). No-ops when SENTRY_DSN is unset so unit tests and
  * local dev don't need a real DSN.
  */
-export function captureException(err: unknown, extra?: Record<string, unknown>): void {
+export function captureException(err: unknown, extra?: Record<string, unknown>, tags?: Record<string, string>): void {
   if (!initialized) return;
   try {
-    Sentry.captureException(err, extra ? { extra } : undefined);
+    Sentry.captureException(err, {
+      ...(extra ? { extra } : {}),
+      ...(tags ? { tags } : {}),
+    });
+  } catch {
+    // Swallow — observability must never break the request path.
+  }
+}
+
+/**
+ * Add a Sentry breadcrumb (PLA-993 bm-ingest). No-ops when SENTRY_DSN is unset.
+ */
+export function addBreadcrumb(breadcrumb: {
+  category?: string;
+  message: string;
+  level?: "info" | "warning" | "error";
+  data?: Record<string, unknown>;
+}): void {
+  if (!initialized) return;
+  try {
+    Sentry.addBreadcrumb({
+      category: breadcrumb.category,
+      message: breadcrumb.message,
+      level: breadcrumb.level,
+      data: breadcrumb.data,
+    });
   } catch {
     // Swallow — observability must never break the request path.
   }

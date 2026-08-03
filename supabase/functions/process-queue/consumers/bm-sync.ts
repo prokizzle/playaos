@@ -336,6 +336,17 @@ export async function processBmSyncMessage(message: Record<string, unknown>): Pr
       error: "BURNING_MAN_API_KEY is not set",
       rows_upserted: null,
     });
+    console.error(
+      JSON.stringify({
+        level: "error",
+        event: "bm_sync_failed",
+        area: "bm-ingest",
+        resource,
+        year,
+        state: "never_configured",
+        error: "BURNING_MAN_API_KEY is not set",
+      }),
+    );
     throw new Error("BURNING_MAN_API_KEY is not set");
   }
 
@@ -359,6 +370,20 @@ export async function processBmSyncMessage(message: Record<string, unknown>): Pr
       error,
       rows_upserted: null,
     });
+    // Structured line for Supabase function logs / log drains (PLA-993). Edge
+    // has no Sentry client; the API /status/bm-sync path adds the matching
+    // breadcrumb tagged area: "bm-ingest".
+    console.error(
+      JSON.stringify({
+        level: "error",
+        event: "bm_sync_failed",
+        area: "bm-ingest",
+        resource,
+        year,
+        httpStatus,
+        error,
+      }),
+    );
     throw err;
   }
 }
