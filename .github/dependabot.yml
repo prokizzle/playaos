@@ -48,13 +48,6 @@ updates:
     open-pull-requests-limit: 5
 
   - package-ecosystem: docker
-    directory: /services/api
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-
-  - package-ecosystem: docker
     directory: /services/workers
     schedule:
       interval: weekly
