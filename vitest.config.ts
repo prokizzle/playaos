@@ -64,6 +64,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      // Edge Function consumers import zod via esm.sh; redirect for vitest (Node).
+      "https://esm.sh/zod@3.23.8": path.resolve(__dirname, "./node_modules/zod"),
       "@/lib/auth-admin-client": path.resolve(__dirname, "./apps/platform/src/lib/auth-admin-client.ts"),
       "@/lib/auth-app-client": path.resolve(__dirname, "./apps/platform/src/lib/auth-app-client.ts"),
       "@/lib/platform-auth": path.resolve(__dirname, "./apps/platform/src/lib/platform-auth.ts"),

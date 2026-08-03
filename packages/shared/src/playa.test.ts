@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { __resetPlayaCaches, fetchPlayaArt, fetchPlayaEvents } from "./playa";
+import { __resetPlayaCaches, fetchPlayaArt, fetchPlayaEvents, playaCampSchema } from "./playa";
 
 const fetchMock = vi.fn();
 
@@ -108,5 +108,18 @@ describe("shared playa BM data", () => {
 
     const b = await fetchPlayaEvents(); // served from cache
     expect(b[0].title).toBe("Sunrise yoga"); // cache uncorrupted
+  });
+
+  it("playaCampSchema accepts CampModel-shaped payloads", () => {
+    expect(
+      playaCampSchema.safeParse({
+        uid: "camp-1",
+        name: "Census Lab",
+        year: 2026,
+        accepting_campers: true,
+        contact_email: "census@burningman.org",
+      }).success,
+    ).toBe(true);
+    expect(playaCampSchema.safeParse({ uid: "x", year: 2026 }).success).toBe(false);
   });
 });

@@ -5,12 +5,13 @@
  * BURNING_MAN_API_KEY. Canonical home for BM reads — the anonymous gift-layer
  * endpoints, the member portal, and the tRPC API all consume it (PLA-848).
  *
- * API contract (verified live 2026-06-27):
+ * API contract (verified live 2026-06-27; OpenAPI 3.1.0 CampModel added PLA-990):
  *  - Base `https://api.burningman.org/api` (no /v1), endpoints `/event`
- *    (singular) and `/art`, both requiring `?year=`.
+ *    (singular), `/art`, and `/camp`, all requiring `?year=`.
  *  - Auth via the `X-API-Key` header (NOT `Authorization: apikey`).
- *  - Responses are validated with Zod (`playaEventSchema` / `playaArtSchema`)
- *    so shape drift surfaces in logs instead of silently corrupting callers.
+ *  - Responses are validated with Zod (`playaEventSchema` / `playaArtSchema` /
+ *    `playaCampSchema`) so shape drift surfaces in logs instead of silently
+ *    corrupting callers. The ingest consumer (PLA-990) mirrors these schemas.
  *
  * Resilience contract:
  *  - Never throws — a missing key, non-OK response, network/parse error, or a
@@ -103,8 +104,37 @@ export const playaArtSchema = z
   })
   .passthrough();
 
+const campLocationSchema = z
+  .object({
+    frontage: z.string().nullish(),
+    intersection: z.string().nullish(),
+    intersection_type: z.string().nullish(),
+    dimensions: z.string().nullish(),
+    exact_location: z.string().nullish(),
+  })
+  .passthrough();
+
+/** CampModel from https://api.burningman.org/openapi.json — used by live reads and PLA-990 ingest. */
+export const playaCampSchema = z
+  .object({
+    uid: z.string(),
+    name: z.string(),
+    year: z.number(),
+    url: z.string().nullish(),
+    contact_email: z.string().nullish(),
+    hometown: z.string().nullish(),
+    description: z.string().nullish(),
+    landmark: z.string().nullish(),
+    accepting_campers: z.boolean().nullish(),
+    location: campLocationSchema.nullish(),
+    location_string: z.string().nullish(),
+    images: z.array(artImageSchema).nullish(),
+  })
+  .passthrough();
+
 export type PlayaEvent = z.infer<typeof playaEventSchema>;
 export type PlayaArt = z.infer<typeof playaArtSchema>;
+export type PlayaCamp = z.infer<typeof playaCampSchema>;
 
 type ResourceKey = "events" | "art";
 

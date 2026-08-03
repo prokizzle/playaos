@@ -21,6 +21,8 @@ export const QUEUE_CONFIG: Record<QueueName, QueueConfig> = {
   givebutter_refund: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
   givebutter_replay: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
   givebutter_orphan_cleanup: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
+  // One resource-year per tick: fetch + upsert of ~2k events can exceed 30s.
+  bm_sync: { maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 300 },
 };
 
 export function isQueueEnabled(queue: QueueName): boolean {
