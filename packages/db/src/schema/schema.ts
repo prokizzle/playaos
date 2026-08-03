@@ -24,6 +24,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { citext } from "./citext";
+import { documents } from "./documents";
 import {
   bikeOwnership,
   budgetCategory,
@@ -48,6 +49,7 @@ import { tsvector } from "./tsvector";
 
 export { authSchema, authUsers } from "./auth";
 export { communities } from "./communities";
+export { documentReminders, documents, waiverTemplates } from "./documents";
 export * from "./enums";
 export { organizations } from "./organizations";
 export { profiles } from "./profiles";
@@ -2199,93 +2201,6 @@ export const duesPayments = pgTable(
   ],
 );
 
-export const documentReminders = pgTable(
-  "document_reminders",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    documentId: uuid("document_id").notNull(),
-    reminderType: text("reminder_type").notNull(),
-    sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    openedAt: timestamp("opened_at", { withTimezone: true, mode: "string" }),
-    userId: uuid("user_id").notNull(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_document_reminders_document").using("btree", table.documentId.asc().nullsLast().op("uuid_ops")),
-    index("idx_document_reminders_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_document_reminders_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.documentId],
-      foreignColumns: [documents.id],
-      name: "document_reminders_document_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "document_reminders_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "document_reminders_user_id_fkey",
-    }).onDelete("cascade"),
-    pgPolicy("document_reminders_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-    check(
-      "document_reminders_reminder_type_check",
-      sql`reminder_type = ANY (ARRAY['initial'::text, '7day'::text, '3day'::text, '1day'::text, 'overdue'::text])`,
-    ),
-  ],
-);
-
-export const documents = pgTable(
-  "documents",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    name: text().notNull(),
-    description: text(),
-    filePath: text("file_path"),
-    documentType: text("document_type").notNull(),
-    deadline: date(),
-    year: integer().notNull(),
-    isActive: boolean("is_active").default(true),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    documensoTemplateId: text("documenso_template_id"),
-    requiresEsignature: boolean("requires_esignature").default(false),
-    orgId: uuid("org_id").notNull(),
-    content: jsonb(),
-    source: text().default("uploaded").notNull(),
-    version: integer().default(1).notNull(),
-    publishedAt: timestamp("published_at", { withTimezone: true, mode: "string" }),
-  },
-  (table) => [
-    index("idx_documents_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_documents_type").using("btree", table.documentType.asc().nullsLast().op("text_ops")),
-    index("idx_documents_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "documents_org_id_organizations_id_fk",
-    }),
-    pgPolicy("documents_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-    check(
-      "documents_document_type_check",
-      sql`document_type = ANY (ARRAY['required'::text, 'resource'::text, 'waiver'::text, 'culture_contract'::text, 'policy'::text, 'guide'::text, 'announcement'::text])`,
-    ),
-    check("documents_source_check", sql`source = ANY (ARRAY['uploaded'::text, 'generated'::text])`),
-  ],
-);
-
 export const emailBroadcastRecipients = pgTable(
   "email_broadcast_recipients",
   {
@@ -4417,36 +4332,6 @@ export const importantDates = pgTable(
       sql`category = ANY (ARRAY['dues'::text, 'documents'::text, 'tickets'::text, 'event'::text, 'other'::text, 'system'::text])`,
     ),
     check("important_dates_end_date_check", sql`(end_date IS NULL) OR (end_date >= date)`),
-  ],
-);
-
-export const waiverTemplates = pgTable(
-  "waiver_templates",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    slug: text().notNull(),
-    name: text().notNull(),
-    description: text(),
-    category: text().notNull(),
-    content: jsonb().notNull(),
-    isSystem: boolean("is_system").default(true).notNull(),
-    orgId: uuid("org_id"),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-  },
-  (table) => [
-    index("idx_waiver_templates_category").using("btree", table.category.asc().nullsLast().op("text_ops")),
-    index("idx_waiver_templates_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "waiver_templates_org_id_fkey",
-    }),
-    unique("waiver_templates_slug_key").on(table.slug),
-    check(
-      "waiver_templates_category_check",
-      sql`category = ANY (ARRAY['liability'::text, 'photo_release'::text, 'code_of_conduct'::text, 'medical_consent'::text, 'vehicle_responsibility'::text, 'culture_contract'::text])`,
-    ),
   ],
 );
 
