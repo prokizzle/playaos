@@ -39,26 +39,33 @@ export default defineConfig({
     exclude: ["**/node_modules/**", "**/dist/**", ".next/**", "**/e2e/**", ".worktrees/**", ".claude/worktrees/**"],
     coverage: {
       provider: "v8",
-      reporter: ["text", "json", "html", "lcov"],
+      reporter: ["text", "lcov", "json-summary"],
+      // Enforce an 80% floor on packages that already clear it. Expand the include
+      // list via PLA-211/212/213/918 once those surfaces can meet the same bar —
+      // monorepo-wide coverage is ~45% today and would keep CI permanently red.
+      include: ["packages/portal-infra/src/**", "packages/queue/src/**"],
       exclude: [
         "node_modules/**",
         "src/test/**",
         "**/*.d.ts",
         "**/*.config.*",
         "**/types/**",
-        "src/lib/drizzle/schema/schema.ts",
-        "src/lib/drizzle/schema/relations.ts",
-        "src/lib/drizzle/index.ts",
-        // Declarative Drizzle schema (no runtime logic to unit-test); keeps global thresholds meaningful.
-        "packages/db/src/schema/**",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/__tests__/**",
+        "**/__test-shims__/**",
+        // Client realtime hooks + supabase admin helper are exercised in app
+        // integration, not unit tests — including them tanks the gated floor.
+        "packages/portal-infra/src/realtime/**",
+        "packages/portal-infra/src/supabase/**",
       ],
+      // Flat keys — Vitest treats a nested `global: {…}` as a glob named "global",
+      // so the previous 90% nested block never enforced anything (PLA-210).
       thresholds: {
-        global: {
-          statements: 90,
-          branches: 90,
-          functions: 92,
-          lines: 90,
-        },
+        statements: 80,
+        branches: 80,
+        functions: 80,
+        lines: 80,
       },
     },
   },
