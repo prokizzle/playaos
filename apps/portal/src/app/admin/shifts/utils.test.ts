@@ -124,9 +124,31 @@ describe("getMemberShiftQuotaStatus", () => {
     });
   });
 
-  it("ignores cancelled signups", () => {
+  // The old test here filtered a "cancelled" status, which the shift_signups CHECK
+  // constraint does not allow — it could never occur. These cover the four real
+  // statuses instead (PLA-372).
+
+  it("counts completed shifts — the member actually worked them", () => {
     const signups = [
-      { shift_type_name: "Kitchen", status: "cancelled" },
+      { shift_type_name: "Kitchen", status: "completed" },
+      { shift_type_name: "Gate", status: "confirmed" },
+    ];
+    const result = getMemberShiftQuotaStatus(signups, 2);
+    expect(result).toEqual({
+      totalCompleted: 2,
+      required: 2,
+      isComplete: true,
+      status: "complete",
+      completedShiftTypes: [
+        { typeName: "Gate", count: 1 },
+        { typeName: "Kitchen", count: 1 },
+      ],
+    });
+  });
+
+  it("does not count no_show — the member did not work the shift", () => {
+    const signups = [
+      { shift_type_name: "Kitchen", status: "no_show" },
       { shift_type_name: "Gate", status: "confirmed" },
     ];
     const result = getMemberShiftQuotaStatus(signups, 2);
@@ -137,6 +159,30 @@ describe("getMemberShiftQuotaStatus", () => {
       status: "incomplete",
       completedShiftTypes: [{ typeName: "Gate", count: 1 }],
     });
+  });
+
+  it("does not count signed_up — self-signup awaiting admin confirmation", () => {
+    const signups = [
+      { shift_type_name: "Kitchen", status: "signed_up" },
+      { shift_type_name: "Gate", status: "confirmed" },
+    ];
+    const result = getMemberShiftQuotaStatus(signups, 2);
+    expect(result).toEqual({
+      totalCompleted: 1,
+      required: 2,
+      isComplete: false,
+      status: "incomplete",
+      completedShiftTypes: [{ typeName: "Gate", count: 1 }],
+    });
+  });
+
+  it("a member whose shifts are all completed reaches the quota", () => {
+    const signups = [
+      { shift_type_name: "Kitchen", status: "completed" },
+      { shift_type_name: "Kitchen", status: "completed" },
+    ];
+    const result = getMemberShiftQuotaStatus(signups, 2);
+    expect(result).toMatchObject({ totalCompleted: 2, isComplete: true, status: "complete" });
   });
 });
 

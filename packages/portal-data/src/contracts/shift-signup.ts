@@ -23,6 +23,26 @@ export type ShiftSignupStatus = (typeof SHIFT_SIGNUP_STATUSES)[number];
 export const TERMINAL_SIGNUP_STATUSES: ShiftSignupStatus[] = ["completed", "no_show"];
 
 /**
+ * Statuses that count toward a member's shift quota (PLA-372).
+ *
+ * `completed` is the fulfilled end state ("shift ended, member fulfilled
+ * obligation") and must count. `confirmed` is work the admin has committed the
+ * member to and counts as on-track.
+ *
+ * Excluded: `no_show` — the member did not work the shift, so it cannot satisfy
+ * an obligation; and `signed_up` — self-signup awaiting admin confirmation, which
+ * is intent rather than committed work.
+ */
+export const QUOTA_COUNTING_STATUSES = ["confirmed", "completed"] as const satisfies readonly ShiftSignupStatus[];
+
+export type QuotaCountingStatus = (typeof QUOTA_COUNTING_STATUSES)[number];
+
+/** True when a signup status counts toward the member's shift quota. */
+export function countsTowardShiftQuota(status: string | null | undefined): status is QuotaCountingStatus {
+  return QUOTA_COUNTING_STATUSES.some((s) => s === status);
+}
+
+/**
  * Valid signup status transitions.
  * Key = current status, Value = array of allowed next statuses.
  */

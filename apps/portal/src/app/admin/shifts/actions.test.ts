@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Hoisted mock helpers (available to vi.mock factories) ---
@@ -7,6 +8,7 @@ const {
   mockUpdateSet,
   mockUpdateWhere,
   mockSelectWhere,
+  mockInnerJoin,
   mockFindFirst,
   mockDeleteFn,
   mockGetActiveYear,
@@ -17,6 +19,7 @@ const {
   const mockUpdateSet = vi.fn();
   const mockUpdateWhere = vi.fn().mockResolvedValue([]);
   const mockSelectWhere = vi.fn().mockResolvedValue([]);
+  const mockInnerJoin = vi.fn();
   const mockFindFirst = vi.fn();
   const mockDeleteFn = vi.fn();
   const mockGetActiveYear = vi.fn().mockResolvedValue({ year: 2025, orgId: "org-1", status: "active" });
@@ -28,6 +31,7 @@ const {
     mockUpdateSet,
     mockUpdateWhere,
     mockSelectWhere,
+    mockInnerJoin,
     mockFindFirst,
     mockDeleteFn,
     mockGetActiveYear,
@@ -48,7 +52,10 @@ vi.mock("@playa-os/db/client", () => {
     let pendingResult: Promise<unknown> = Promise.resolve([]);
     const chain: Record<string, unknown> = {};
     chain.from = vi.fn(() => chain);
-    chain.innerJoin = vi.fn(() => chain);
+    chain.innerJoin = (...args: unknown[]) => {
+      mockInnerJoin(...args);
+      return chain;
+    };
     chain.leftJoin = vi.fn(() => chain);
     chain.orderBy = vi.fn(() => chain);
     chain.limit = vi.fn(() => chain);
@@ -167,6 +174,7 @@ function resetMockDefaults() {
   mockDeleteWhere.mockReset().mockResolvedValue([]);
   mockUpdateWhere.mockReset().mockResolvedValue([]);
   mockSelectWhere.mockReset().mockResolvedValue([]);
+  mockInnerJoin.mockReset();
   mockFindFirst.mockReset();
   mockDeleteFn.mockReset();
   mockUpdateSet.mockReset();
@@ -1262,6 +1270,24 @@ describe("getUnassignedMembers", () => {
   });
 });
 
+/** Collect every bound parameter value out of a Drizzle where-clause. */
+function whereParams(clause: unknown): unknown[] {
+  const found: unknown[] = [];
+  const seen = new Set<unknown>();
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== "object" || seen.has(node)) return;
+    seen.add(node);
+    const record = node as Record<string, unknown>;
+    if ("value" in record) found.push(record.value);
+    for (const value of Object.values(record)) {
+      if (Array.isArray(value)) value.forEach(walk);
+      else walk(value);
+    }
+  };
+  walk(clause);
+  return found;
+}
+
 describe("getShelterMatesForShift", () => {
   // Derived from the current year so it can never coincide with it — a hardcoded
   // year would make the "not the current year" assertion vacuous in that year.
@@ -1271,24 +1297,6 @@ describe("getShelterMatesForShift", () => {
   /** Queue the shift-year lookup that every call issues first (PLA-371). */
   function queueShiftYear(year: number = SHIFT_YEAR) {
     mockSelectWhere.mockResolvedValueOnce([{ year }]);
-  }
-
-  /** Collect every bound parameter value out of a Drizzle where-clause. */
-  function whereParams(clause: unknown): unknown[] {
-    const found: unknown[] = [];
-    const seen = new Set<unknown>();
-    const walk = (node: unknown) => {
-      if (!node || typeof node !== "object" || seen.has(node)) return;
-      seen.add(node);
-      const record = node as Record<string, unknown>;
-      if ("value" in record) found.push(record.value);
-      for (const value of Object.values(record)) {
-        if (Array.isArray(value)) value.forEach(walk);
-        else walk(value);
-      }
-    };
-    walk(clause);
-    return found;
   }
 
   beforeEach(() => {
@@ -1570,6 +1578,28 @@ describe("fetchRosterWithQuotas", () => {
     mockSelectWhere.mockResolvedValueOnce([{ minMemberShifts: 0 }]);
   });
 
+  it("scopes every roster join to orgId, not just the WHERE clause", async () => {
+    // fetchRosterWithQuotas runs on dbAdmin, which bypasses RLS. Filtering only in
+    // the WHERE lets a shift_signups row that points at another org's shift join
+    // that org's shift/shift_type straight into the roster. Asserting on rendered
+    // SQL rather than the chain-mock's call count, because the mock returns the
+    // same chain regardless of what predicate it was handed.
+    mockSelectWhere.mockResolvedValueOnce([{ id: "u-1", name: "Alice" }]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+
+    await fetchRosterWithQuotas();
+
+    const dialect = new PgDialect();
+    const joinConditions = mockInnerJoin.mock.calls.map(([, condition]) => dialect.sqlToQuery(condition).sql);
+
+    expect(joinConditions.length).toBeGreaterThan(0);
+    for (const sql of joinConditions) {
+      expect(sql).toContain("org_id");
+    }
+  });
+
   it("returns roster grouped by shelter", async () => {
     // members query
     mockSelectWhere.mockResolvedValueOnce([
@@ -1607,6 +1637,45 @@ describe("fetchRosterWithQuotas", () => {
     const result = await fetchRosterWithQuotas();
 
     expect(result.roster).toEqual([]);
+  });
+
+  it("queries confirmed AND completed signups, not confirmed alone (PLA-372)", async () => {
+    mockSelectWhere.mockResolvedValueOnce([{ id: "u-1", name: "Alice" }]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+
+    await fetchRosterWithQuotas();
+
+    // call 0 = org, 1 = members, 2 = shelter assignments, 3 = signups.
+    // A confirmed-only filter dropped `completed` — the fulfilled end state — so
+    // members who had worked their shifts were counted short of the quota.
+    const params = whereParams(mockSelectWhere.mock.calls[3][0]);
+    expect(params).toContain("confirmed");
+    expect(params).toContain("completed");
+    expect(params).not.toContain("no_show");
+    expect(params).not.toContain("signed_up");
+  });
+
+  it("counts a member whose shifts are all completed as meeting the quota", async () => {
+    mockSelectWhere.mockResolvedValueOnce([{ id: "u-1", name: "Alice" }]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectWhere.mockResolvedValueOnce([
+      { userId: "u-1", status: "completed", shiftYear: 2026, shiftTypeName: "Service Shift" },
+      { userId: "u-1", status: "completed", shiftYear: 2026, shiftTypeName: "Gate" },
+    ]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+
+    const result = await fetchRosterWithQuotas();
+
+    // minMemberShifts is 0 in this suite, so isComplete is trivially true —
+    // totalCompleted is the assertion that catches the undercount.
+    const alice = result.roster?.flatMap((r) => r.members).find((m) => m.name === "Alice");
+    expect(alice?.quota.totalCompleted).toBe(2);
+    expect(alice?.quota.completedShiftTypes).toEqual([
+      { typeName: "Gate", count: 1 },
+      { typeName: "Service Shift", count: 1 },
+    ]);
   });
 
   it("sorts named shelters before null shelter", async () => {
@@ -1774,10 +1843,12 @@ describe("getMemberShiftQuotaStatus (via utils barrel)", () => {
     expect(result.totalCompleted).toBe(1);
   });
 
-  it("ignores cancelled signups", async () => {
+  it("ignores no_show signups", async () => {
+    // Was "cancelled" — a status the shift_signups CHECK constraint rejects, so
+    // it could never occur. no_show is the real non-counting case (PLA-372).
     const { getMemberShiftQuotaStatus } = await import("./utils");
     const signups = [
-      { shift_type_name: "Kitchen", status: "cancelled" },
+      { shift_type_name: "Kitchen", status: "no_show" },
       { shift_type_name: "Gate", status: "confirmed" },
     ];
     const result = getMemberShiftQuotaStatus(signups, 2);
