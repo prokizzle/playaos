@@ -32,6 +32,14 @@
       "types": "./src/schema/tenancy.ts",
       "default": "./dist/schema/tenancy.js"
     },
+    "./schema/enums": {
+      "types": "./src/schema/enums.ts",
+      "default": "./dist/schema/enums.js"
+    },
+    "./schema/views": {
+      "types": "./src/schema/views.ts",
+      "default": "./dist/schema/views.js"
+    },
     "./relations": {
       "types": "./src/schema/relations.ts",
       "default": "./dist/schema/relations.js"
