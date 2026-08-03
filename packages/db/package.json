@@ -48,6 +48,10 @@
       "types": "./src/schema/documents.ts",
       "default": "./dist/schema/documents.js"
     },
+    "./schema/applications": {
+      "types": "./src/schema/applications.ts",
+      "default": "./dist/schema/applications.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
