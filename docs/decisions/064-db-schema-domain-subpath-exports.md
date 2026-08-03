@@ -1,7 +1,7 @@
 # 064. Domain subpath exports for `@playa-os/db/schema`
 
 **Status:** Accepted
-**Date:** 2026-07-31
+**Date:** 2026-07-31 (updated 2026-08-03 — PLA-913 views/enums)
 **Context:** `packages/db` exposed the entire Drizzle schema from a single
 `@playa-os/db/schema` entry. In Node (API / workers), importing one table still
 evaluates the full ~6k-line module. Quiet barrel re-exports of selected symbols
@@ -20,10 +20,14 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/organizations` | `organizations` |
 | `@playa-os/db/schema/profiles` | `profiles` |
 | `@playa-os/db/schema/tenancy` | all of the above |
+| `@playa-os/db/schema/enums` | shared `pgEnum` definitions used by tables + views |
+| `@playa-os/db/schema/views` | all `pgView` SQL views (PLA-913) |
 
 New code that only needs org/profile identity should import a tenancy subpath,
 not the monolith. Remaining tables stay in `schema.ts` until extracted the same
-way (shifts, shelters, documents, …).
+way (shifts, shelters, documents, …). Views live in `views.ts` so raw SQL does
+not dominate the table file; enums live in `enums.ts` so views can import them
+without a `schema.ts` cycle.
 
 ## Rationale
 
