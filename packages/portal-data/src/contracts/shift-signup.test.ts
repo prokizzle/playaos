@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { ContractError } from "./index";
 import {
   assertValidSignupTransition,
+  countsTowardShiftQuota,
   isValidSignupTransition,
+  QUOTA_COUNTING_STATUSES,
   SHIFT_SIGNUP_STATUSES,
   TERMINAL_SIGNUP_STATUSES,
 } from "./shift-signup";
@@ -72,6 +74,28 @@ describe("Shift Signup Status State Machine", () => {
     it("does not include signed_up or confirmed", () => {
       expect(TERMINAL_SIGNUP_STATUSES).not.toContain("signed_up");
       expect(TERMINAL_SIGNUP_STATUSES).not.toContain("confirmed");
+    });
+  });
+
+  describe("QUOTA_COUNTING_STATUSES (PLA-372)", () => {
+    it("counts fulfilled and committed work only", () => {
+      expect(QUOTA_COUNTING_STATUSES).toEqual(["confirmed", "completed"]);
+    });
+
+    it("countsTowardShiftQuota matches the constant", () => {
+      // Derived from the constant on purpose: the literal value is pinned by
+      // the toEqual test above, so this one only has to prove the function and
+      // the constant cannot drift apart.
+      for (const status of SHIFT_SIGNUP_STATUSES) {
+        const expected = (QUOTA_COUNTING_STATUSES as readonly string[]).includes(status);
+        expect(countsTowardShiftQuota(status)).toBe(expected);
+      }
+    });
+
+    it("rejects nullish and unknown status strings", () => {
+      expect(countsTowardShiftQuota(null)).toBe(false);
+      expect(countsTowardShiftQuota(undefined)).toBe(false);
+      expect(countsTowardShiftQuota("cancelled")).toBe(false);
     });
   });
 });
