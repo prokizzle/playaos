@@ -62,6 +62,12 @@ describe("createDuesCollection", () => {
     const result = await createDuesCollection({ title: "2026 Camp Dues", campYear: 2026 });
 
     expect(result.collectionId).toBe("coll-local-1");
+    expect(mockInsertValues).toHaveBeenCalledWith({
+      orgId: "org-1",
+      title: "2026 Camp Dues",
+      campYear: 2026,
+      status: "draft",
+    });
     expect(mockCreateCollection).toHaveBeenCalledWith("ch-1", expect.objectContaining({ title: "2026 Camp Dues" }));
   });
 
