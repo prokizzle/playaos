@@ -1,5 +1,7 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ToolExtra } from "./account-auth";
 
 const mockListUserCamps = vi.fn();
 const mockAbilityFindMany = vi.fn();
@@ -23,7 +25,12 @@ function makeServer(): McpServer {
   return server;
 }
 
-function callTool(server: McpServer, name: string, args: Record<string, unknown>, extra: unknown): Promise<ToolResult> {
+function callTool(
+  server: McpServer,
+  name: string,
+  args: Record<string, unknown>,
+  extra: ToolExtra,
+): Promise<ToolResult> {
   const handlers = (
     server as unknown as {
       _registeredTools: Record<string, { handler: (args: unknown, extra: unknown) => Promise<ToolResult> }>;
@@ -33,7 +40,7 @@ function callTool(server: McpServer, name: string, args: Record<string, unknown>
 }
 
 const USER = "11111111-1111-4111-8111-111111111111";
-const AUTHED = { authInfo: { scopes: ["public:write"], extra: { supabaseUserId: USER } } };
+const AUTHED = { http: { authInfo: { scopes: ["public:write"], extra: { supabaseUserId: USER } } } };
 
 // Admin's seeded rows: `manage` on Member + Shift covers every action (incl. read).
 const ADMIN_RULES = [

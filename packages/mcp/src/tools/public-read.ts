@@ -6,10 +6,10 @@
  *
  * The transport host (`withMcpAuth` in services/api/app/mcp/route.ts) resolves
  * the account — a personal `pk_user_*` key OR an audience-bound Supabase OAuth
- * token — onto `extra.authInfo.extra.supabaseUserId`.
+ * token — onto `ctx.http.authInfo.extra.supabaseUserId` (SDK v2 context shape).
  */
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { listListingsByOwner, listPersonalItems } from "@playa-os/db";
 
 import { safeHandler } from "../tool-helpers.js";

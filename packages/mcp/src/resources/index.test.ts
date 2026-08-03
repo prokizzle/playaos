@@ -26,7 +26,7 @@ vi.mock("@playa-os/db", () => ({
   },
 }));
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 
 import { registerResources } from "./index";
 

@@ -1,5 +1,7 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ToolExtra } from "./account-auth";
 
 const mockListListingsByOwner = vi.fn();
 const mockListPersonalItems = vi.fn();
@@ -19,7 +21,12 @@ function makeServer(): McpServer {
   return server;
 }
 
-function callTool(server: McpServer, name: string, args: Record<string, unknown>, extra: unknown): Promise<ToolResult> {
+function callTool(
+  server: McpServer,
+  name: string,
+  args: Record<string, unknown>,
+  extra: ToolExtra,
+): Promise<ToolResult> {
   const handlers = (
     server as unknown as {
       _registeredTools: Record<string, { handler: (args: unknown, extra: unknown) => Promise<ToolResult> }>;
@@ -33,9 +40,11 @@ function payload(r: ToolResult): unknown {
 }
 
 const USER = "11111111-1111-4111-8111-111111111111";
-const AUTHED = { authInfo: { scopes: ["public:write"], extra: { supabaseUserId: USER, email: "owner@example.com" } } };
+const AUTHED = {
+  http: { authInfo: { scopes: ["public:write"], extra: { supabaseUserId: USER, email: "owner@example.com" } } },
+};
 /** A read-only token — reading your own data must still work. */
-const READ_ONLY = { authInfo: { scopes: ["public:read"], extra: { supabaseUserId: USER } } };
+const READ_ONLY = { http: { authInfo: { scopes: ["public:read"], extra: { supabaseUserId: USER } } } };
 const ANON = {};
 
 const READ_TOOLS: Array<[string, Record<string, unknown>]> = [
