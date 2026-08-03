@@ -36,6 +36,10 @@
       "types": "./src/schema/enums.ts",
       "default": "./dist/schema/enums.js"
     },
+    "./schema/shelters": {
+      "types": "./src/schema/shelters.ts",
+      "default": "./dist/schema/shelters.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
