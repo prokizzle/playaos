@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { processAdminNotifMessage } from "./consumers/admin-notif.ts";
+import { processBmSyncMessage } from "./consumers/bm-sync.ts";
 import { processDocumentSigningMessage } from "./consumers/document-signing.ts";
 import { processEmailMessage } from "./consumers/email.ts";
 import { processGivebutterOrphanCleanupMessage } from "./consumers/givebutter-orphan-cleanup.ts";
@@ -8,6 +9,13 @@ import { processGivebutterRefundMessage } from "./consumers/givebutter-refund.ts
 import { processGivebutterReplayMessage } from "./consumers/givebutter-replay.ts";
 import { processOutboundWebhookMessage } from "./consumers/outbound-webhook.ts";
 import { processWebhookFxMessage } from "./consumers/webhook-fx.ts";
+import {
+  DeferredError,
+  MAX_DEFERRALS,
+  deferralsExhausted,
+  nextDeferralPayload,
+  readDeferralCount,
+} from "./deferral.ts";
 
 const QUEUE_MAP: Record<string, string> = {
   email: "playaos_email_queue",
@@ -19,6 +27,7 @@ const QUEUE_MAP: Record<string, string> = {
   givebutter_refund: "playaos_givebutter_refund_queue",
   givebutter_replay: "playaos_givebutter_replay_queue",
   givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_queue",
+  bm_sync: "playaos_bm_sync_queue",
 };
 
 const DLQ_MAP: Record<string, string> = {
@@ -31,6 +40,7 @@ const DLQ_MAP: Record<string, string> = {
   givebutter_refund: "playaos_givebutter_refund_dlq",
   givebutter_replay: "playaos_givebutter_replay_dlq",
   givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_dlq",
+  bm_sync: "playaos_bm_sync_dlq",
 };
 
 const MAX_RETRIES: Record<string, number> = {
@@ -43,6 +53,21 @@ const MAX_RETRIES: Record<string, number> = {
   givebutter_refund: 5,
   givebutter_replay: 5,
   givebutter_orphan_cleanup: 5,
+  bm_sync: 3,
+};
+
+/** Overrides only — default qty=10, vt=30. Keep in sync with packages/queue/src/config.ts. */
+const BATCH_SIZE: Partial<Record<string, number>> = {
+  // One resource-year per invoke: fetch + upsert of ~2k events can exceed 30s.
+  // This does NOT order camp before art/event — `_invoke_queue_worker()` is
+  // fire-and-forget and pg_cron can overlap invocations, so art/event may be
+  // read while camp is still running. Ordering is enforced by the event
+  // consumer's own camp+art precondition (DeferredError), not by batch size.
+  bm_sync: 1,
+};
+
+const VT_SECONDS: Partial<Record<string, number>> = {
+  bm_sync: 300,
 };
 
 interface PgmqMessage {
@@ -51,6 +76,72 @@ interface PgmqMessage {
   enqueued_at: string;
   vt: string;
   message: Record<string, unknown>;
+}
+
+// deno-lint-ignore no-explicit-any
+type SupabaseLike = { rpc: (fn: string, args: Record<string, unknown>) => Promise<any> };
+
+/**
+ * Move a message to its DLQ and drop it from the source queue. Leaves the
+ * message in place when the DLQ send fails, so it retries rather than vanishes.
+ */
+async function moveToDlq(
+  supabase: SupabaseLike,
+  queue: string,
+  msg: PgmqMessage,
+  reason: string,
+  retryCount: number,
+): Promise<void> {
+  const { error: dlqError } = await supabase.rpc("pgmq_send", {
+    queue_name: DLQ_MAP[queue],
+    message: { ...msg.message, retryCount, error: reason, failedAt: new Date().toISOString() },
+  });
+  if (dlqError) {
+    console.error(`Failed to send msg ${msg.msg_id} to DLQ:`, dlqError);
+    // Leave message in source queue for retry
+    return;
+  }
+  const { error: deleteError } = await supabase.rpc("pgmq_delete", {
+    queue_name: QUEUE_MAP[queue],
+    msg_id: msg.msg_id,
+  });
+  if (deleteError) {
+    console.error(`Failed to delete msg ${msg.msg_id} after DLQ send:`, deleteError);
+  }
+  console.warn(`Moved msg ${msg.msg_id} to DLQ: ${reason}`);
+}
+
+/**
+ * Re-enqueue a deferred message with its deferral counter advanced.
+ *
+ * Send BEFORE delete: a crash between the two duplicates the job (harmless — the
+ * precondition re-runs and upserts are idempotent) rather than dropping it.
+ * Returns false when the re-send failed, so the caller can fall back to the
+ * ordinary retry path instead of silently losing the job.
+ */
+async function reEnqueueDeferred(
+  supabase: SupabaseLike,
+  queue: string,
+  msg: PgmqMessage,
+): Promise<boolean> {
+  const { error: sendError } = await supabase.rpc("pgmq_send", {
+    queue_name: QUEUE_MAP[queue],
+    message: nextDeferralPayload(msg.message),
+  });
+  if (sendError) {
+    console.error(`Failed to re-enqueue deferred msg ${msg.msg_id}:`, sendError);
+    return false;
+  }
+  const { error: deleteError } = await supabase.rpc("pgmq_delete", {
+    queue_name: QUEUE_MAP[queue],
+    msg_id: msg.msg_id,
+  });
+  if (deleteError) {
+    // The replacement is already queued; the original will redeliver and defer
+    // again, which is a duplicate rather than a loss.
+    console.error(`Failed to delete deferred msg ${msg.msg_id} after re-enqueue:`, deleteError);
+  }
+  return true;
 }
 
 Deno.serve(async (req) => {
@@ -78,11 +169,10 @@ Deno.serve(async (req) => {
     }
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
-    // Read batch of 10 messages with 30s visibility timeout
     const { data: messages, error: readError } = await supabase.rpc("pgmq_read", {
       queue_name: QUEUE_MAP[queue],
-      vt: 30,
-      qty: 10,
+      vt: VT_SECONDS[queue] ?? 30,
+      qty: BATCH_SIZE[queue] ?? 10,
     });
 
     if (readError) {
@@ -91,11 +181,12 @@ Deno.serve(async (req) => {
     }
 
     if (!messages || messages.length === 0) {
-      return new Response(JSON.stringify({ processed: 0, failed: 0 }));
+      return new Response(JSON.stringify({ processed: 0, failed: 0, deferred: 0 }));
     }
 
     let processed = 0;
     let failed = 0;
+    let deferred = 0;
 
     for (const msg of messages as PgmqMessage[]) {
       try {
@@ -128,6 +219,9 @@ Deno.serve(async (req) => {
           case "givebutter_orphan_cleanup":
             await processGivebutterOrphanCleanupMessage(msg.message);
             break;
+          case "bm_sync":
+            await processBmSyncMessage(msg.message);
+            break;
           default:
             throw new Error(`No consumer implemented for queue: ${queue}`);
         }
@@ -145,6 +239,35 @@ Deno.serve(async (req) => {
         }
         processed++;
       } catch (err) {
+        const reason = err instanceof Error ? err.message : "Unknown error";
+
+        // A deferral is a wait, not a failure: the consumer's prerequisites
+        // aren't met yet. Re-enqueue instead of letting the visibility timeout
+        // spend a retry, which would dead-letter a job that is merely waiting.
+        if (err instanceof DeferredError) {
+          if (deferralsExhausted(msg.message)) {
+            console.warn(`Msg ${msg.msg_id} exhausted ${MAX_DEFERRALS} deferrals`);
+            await moveToDlq(
+              supabase,
+              queue,
+              msg,
+              `Deferred ${MAX_DEFERRALS} times without prerequisites being met: ${reason}`,
+              msg.read_ct ?? 0,
+            );
+            failed++;
+            continue;
+          }
+          if (await reEnqueueDeferred(supabase, queue, msg)) {
+            console.log(
+              `Deferred msg ${msg.msg_id} (${readDeferralCount(msg.message) + 1}/${MAX_DEFERRALS}): ${reason}`,
+            );
+            deferred++;
+            continue;
+          }
+          // Re-enqueue failed — fall through to the ordinary retry path so the
+          // message still redelivers via its visibility timeout.
+        }
+
         console.error(`Failed to process msg ${msg.msg_id}:`, err);
         failed++;
 
@@ -153,35 +276,13 @@ Deno.serve(async (req) => {
         const maxRetries = MAX_RETRIES[queue];
 
         if (readCount >= maxRetries) {
-          const dlqPayload = {
-            ...msg.message,
-            retryCount: readCount,
-            error: err instanceof Error ? err.message : "Unknown error",
-            failedAt: new Date().toISOString(),
-          };
-          const { error: dlqError } = await supabase.rpc("pgmq_send", {
-            queue_name: DLQ_MAP[queue],
-            message: dlqPayload,
-          });
-          if (dlqError) {
-            console.error(`Failed to send msg ${msg.msg_id} to DLQ:`, dlqError);
-            // Leave message in source queue for retry
-          } else {
-            const { error: deleteError } = await supabase.rpc("pgmq_delete", {
-              queue_name: QUEUE_MAP[queue],
-              msg_id: msg.msg_id,
-            });
-            if (deleteError) {
-              console.error(`Failed to delete msg ${msg.msg_id} after DLQ send:`, deleteError);
-            }
-            console.warn(`Moved msg ${msg.msg_id} to DLQ after ${readCount} reads`);
-          }
+          await moveToDlq(supabase, queue, msg, reason, readCount);
         }
         // Otherwise: visibility timeout expires, message retries naturally
       }
     }
 
-    return new Response(JSON.stringify({ processed, failed }));
+    return new Response(JSON.stringify({ processed, failed, deferred }));
   } catch (err) {
     console.error("Consumer error:", err);
     return new Response(JSON.stringify({ error: "Internal error" }), { status: 500 });
