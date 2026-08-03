@@ -3469,7 +3469,10 @@ export const shelters = pgTable(
     year: integer().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    ownerUserId: uuid("owner_user_id").notNull(),
+    // Nullable on purpose: the FK is ON DELETE SET NULL, so a shelter outlives the
+    // member who owned it. Declaring it NOT NULL made that action impossible and
+    // member deletion failed outright.
+    ownerUserId: uuid("owner_user_id"),
     shelterDescription: text("shelter_description"),
     shelterLengthFt: numeric("shelter_length_ft"),
     shelterWidthFt: numeric("shelter_width_ft"),
