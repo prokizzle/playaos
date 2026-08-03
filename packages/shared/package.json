@@ -37,8 +37,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-appconfigdata": "^3.1095.0",
-    "@supabase/supabase-js": "^2.110.8",
+    "@aws-sdk/client-appconfigdata": "^3.1100.0",
+    "@supabase/supabase-js": "^2.111.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
