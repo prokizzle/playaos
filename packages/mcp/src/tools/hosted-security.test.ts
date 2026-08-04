@@ -27,9 +27,9 @@ describe("hosted MCP security metadata", () => {
       }
     )._registeredTools;
 
-    // Bumped to 17 by playaos_list_bm_camps (PLA-992). This count is a guard: a
+    // Bumped to 18 by playaos_playa_stats (PLA-1016). This count is a guard: a
     // new tool must be a deliberate addition, and must carry the scopes below.
-    expect(Object.keys(tools)).toHaveLength(17);
+    expect(Object.keys(tools)).toHaveLength(18);
     for (const tool of Object.values(tools)) {
       expect(tool._meta?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
     }

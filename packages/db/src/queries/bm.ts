@@ -199,6 +199,34 @@ async function availabilityFor(resource: BmResource, year: number, total: number
 }
 
 /**
+ * Availability for a result the caller narrowed with a search or filter.
+ *
+ * "Zero matches for your filter" and "we hold nothing for this year" are
+ * different answers, and `explainEmpty` only knows how to say the second one.
+ * Reporting `not_published` for a filtered miss tells an agent the year is
+ * unpublished — which is wrong, and it would then stop asking. So when a filter
+ * is active and matched nothing, confirm whether the year has ANY rows first;
+ * only a genuinely empty year gets the sync-state explanation.
+ *
+ * Costs one extra count, and only on the filtered-and-empty path.
+ */
+async function filteredAvailabilityFor(
+  resource: BmResource,
+  year: number,
+  total: number,
+  filtered: boolean,
+): Promise<BmAvailability> {
+  if (total > 0) return { state: "ok" };
+  if (!filtered) return explainEmpty(resource, year);
+
+  const rows = await dbAdmin.execute<{ count: number }>(sql`
+    SELECT count(*)::int AS count FROM ${sql.raw(`public.${TABLE[resource]}`)} WHERE year = ${year}
+  `);
+  // The year has data; the filter simply excluded all of it.
+  return Number(rows[0]?.count ?? 0) > 0 ? { state: "ok" } : explainEmpty(resource, year);
+}
+
+/**
  * Resolve `total` for a page that came back empty.
  *
  * `count(*) OVER ()` only produces a value when there is at least one row, so an
@@ -235,6 +263,60 @@ export interface BmEventListOptions extends BmListOptions {
   /** Exact `event_type->>'label'` match, applied in SQL so `total` stays the filtered count. */
   eventType?: string;
   orderBy?: BmEventOrder;
+  /** Playa-local calendar day (YYYY-MM-DD): keep events with an occurrence starting that day. */
+  day?: string;
+  /**
+   * Playa-local start-hour window `[from, to)`, 0–23. `from > to` wraps midnight
+   * (22→2 means "starting 10pm–2am"), which is how anyone asks about parties.
+   * Both bounds required together; the tool layer validates that.
+   */
+  startHourFrom?: number;
+  startHourTo?: number;
+}
+
+/**
+ * Occurrence timestamps are UTC ISO strings; questions about "Tuesday" or
+ * "tonight" are playa-local. Black Rock City runs on Pacific time.
+ */
+const PLAYA_TZ = "America/Los_Angeles";
+
+/**
+ * EXISTS filter over `occurrence_set` for day / start-hour-window options.
+ * Returns an empty fragment when no time filter is requested so the common
+ * path stays a plain year scan.
+ */
+function occurrenceMatch(day?: string, from?: number, to?: number) {
+  const hasWindow = from !== undefined && to !== undefined;
+  if (day === undefined && !hasWindow) return sql``;
+  if (hasWindow && from === to) {
+    // [x, x) is the empty window; generating `hour >= x AND hour < x` would
+    // silently return zero rows and read as "nothing on".
+    throw new Error("startHourFrom and startHourTo must differ (equal bounds are an empty window)");
+  }
+  const local = sql`((occ->>'start_time')::timestamptz AT TIME ZONE ${PLAYA_TZ})`;
+  const hour = sql`extract(hour FROM ${local})`;
+
+  // day + wrapping window means "that day's night": the day's evening leg plus
+  // the small hours of the FOLLOWING date. Without this, "Tuesday, 22→2" would
+  // match Tuesday 00:30 (Monday night) and miss Wednesday 01:00 (Tuesday night).
+  if (day !== undefined && hasWindow && from !== undefined && to !== undefined && from > to) {
+    return sql`AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(e.occurrence_set) occ
+    WHERE (${local}::date = ${day}::date AND ${hour} >= ${from})
+       OR (${local}::date = ${day}::date + 1 AND ${hour} < ${to})
+  )`;
+  }
+
+  const dayMatch = day === undefined ? sql`` : sql`AND ${local}::date = ${day}::date`;
+  let hourMatch = sql``;
+  if (hasWindow && from !== undefined && to !== undefined) {
+    hourMatch =
+      from <= to ? sql`AND ${hour} >= ${from} AND ${hour} < ${to}` : sql`AND (${hour} >= ${from} OR ${hour} < ${to})`; // window wraps midnight
+  }
+  return sql`AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(e.occurrence_set) occ
+    WHERE true ${dayMatch} ${hourMatch}
+  )`;
 }
 
 /**
@@ -251,6 +333,66 @@ export async function listBmEventTypes(year: number): Promise<string[]> {
     ORDER BY label
   `);
   return rows.map((r) => r.label);
+}
+
+export interface BmPlayaStats {
+  year: number;
+  totals: { events: number; camps: number; art: number };
+  /** Event count per `event_type` label, descending. */
+  eventTypes: Array<{ label: string; count: number }>;
+  /** Occurrence count per playa-local start hour (0–23); hours with none are omitted. */
+  startHours: Array<{ hour: number; count: number }>;
+  /** Camps hosting the most events, descending. */
+  topHostCamps: Array<{ name: string; events: number }>;
+  availability: BmAvailability;
+}
+
+/**
+ * One-call orientation stats for a year (PLA-1016). Exists so "what's the
+ * shape of the week" questions cost ~200 tokens instead of a 50-row list call:
+ * the type histogram, the daily rhythm, and who the hub camps are.
+ */
+export async function bmPlayaStats(year: number): Promise<BmPlayaStats> {
+  const [totalsRows, typeRows, hourRows, hubRows] = await Promise.all([
+    dbAdmin.execute<{ events: number; camps: number; art: number }>(sql`
+      SELECT (SELECT count(*) FROM public.bm_events WHERE year = ${year})::int AS events,
+             (SELECT count(*) FROM public.bm_camps  WHERE year = ${year})::int AS camps,
+             (SELECT count(*) FROM public.bm_art    WHERE year = ${year})::int AS art
+    `),
+    dbAdmin.execute<{ label: string; count: number }>(sql`
+      SELECT event_type->>'label' AS label, count(*)::int AS count
+      FROM public.bm_events
+      WHERE year = ${year} AND event_type->>'label' IS NOT NULL
+      GROUP BY 1 ORDER BY count DESC
+    `),
+    dbAdmin.execute<{ hour: number; count: number }>(sql`
+      SELECT extract(hour FROM ((occ->>'start_time')::timestamptz AT TIME ZONE ${PLAYA_TZ}))::int AS hour,
+             count(*)::int AS count
+      FROM public.bm_events, jsonb_array_elements(occurrence_set) occ
+      WHERE year = ${year}
+      GROUP BY 1 ORDER BY 1
+    `),
+    dbAdmin.execute<{ name: string; events: number }>(sql`
+      SELECT c.name, count(*)::int AS events
+      FROM public.bm_events e
+      JOIN public.bm_camps c ON c.uid = e.hosted_by_camp_uid AND c.year = e.year
+      WHERE e.year = ${year}
+      -- Group by uid, not name: two camps can share a display name, and a
+      -- leaderboard that merges them reports one camp hosting both their events.
+      GROUP BY c.uid, c.name ORDER BY events DESC, c.name
+      LIMIT 10
+    `),
+  ]);
+
+  const totals = totalsRows[0] ?? { events: 0, camps: 0, art: 0 };
+  return {
+    year,
+    totals: { events: Number(totals.events), camps: Number(totals.camps), art: Number(totals.art) },
+    eventTypes: typeRows.map((r) => ({ label: r.label, count: Number(r.count) })),
+    startHours: hourRows.map((r) => ({ hour: Number(r.hour), count: Number(r.count) })),
+    topHostCamps: hubRows.map((r) => ({ name: r.name, events: Number(r.events) })),
+    availability: await availabilityFor("event", year, Number(totals.events)),
+  };
 }
 
 /**
@@ -271,11 +413,15 @@ export async function listBmEvents({
   offset = 0,
   orderBy = "title",
   eventType,
+  day,
+  startHourFrom,
+  startHourTo,
 }: BmEventListOptions): Promise<BmListResult<BmEvent>> {
   const match = query?.trim()
     ? sql`AND (e.search_vector @@ ${tsQuery(query)} OR c.search_vector @@ ${tsQuery(query)})`
     : sql``;
   const typeMatch = eventType ? sql`AND e.event_type->>'label' = ${eventType}` : sql``;
+  const occMatch = occurrenceMatch(day, startHourFrom, startHourTo);
 
   const rows = await dbAdmin.execute<{
     uid: string;
@@ -302,6 +448,7 @@ export async function listBmEvents({
     WHERE e.year = ${year}
     ${match}
     ${typeMatch}
+    ${occMatch}
     ORDER BY ${sql.raw(orderBy === "start_time" ? "e.occurrence_set->0->>'start_time' NULLS LAST, e.title" : "e.title")}
     LIMIT ${limit} OFFSET ${offset}
   `);
@@ -312,7 +459,7 @@ export async function listBmEvents({
       : offset > 0
         ? await totalForEmptyPage(
             "bm_events e LEFT JOIN public.bm_camps c ON c.uid = e.hosted_by_camp_uid AND c.year = e.year",
-            sql`WHERE e.year = ${year} ${match} ${typeMatch}`,
+            sql`WHERE e.year = ${year} ${match} ${typeMatch} ${occMatch}`,
           )
         : 0;
   return {
@@ -330,7 +477,12 @@ export async function listBmEvents({
       locatedAtArtName: r.located_at_art_name,
     })),
     total,
-    availability: await availabilityFor("event", year, total),
+    availability: await filteredAvailabilityFor(
+      "event",
+      year,
+      total,
+      Boolean(query?.trim() || eventType || day || startHourFrom !== undefined),
+    ),
   };
 }
 
@@ -384,7 +536,7 @@ export async function listBmArt({
       url: r.url,
     })),
     total,
-    availability: await availabilityFor("art", year, total),
+    availability: await filteredAvailabilityFor("art", year, total, Boolean(query?.trim())),
   };
 }
 
@@ -442,7 +594,7 @@ export async function listBmCamps({
       url: r.url,
     })),
     total,
-    availability: await availabilityFor("camp", year, total),
+    availability: await filteredAvailabilityFor("camp", year, total, Boolean(query?.trim() || acceptingCampersOnly)),
   };
 }
 
