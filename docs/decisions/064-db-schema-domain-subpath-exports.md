@@ -33,6 +33,7 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/listings` | `globalAccounts`, `platformStaff`, `listings`, `listingImages`, `listingFlags`, `listingReplies` |
 | `@playa-os/db/schema/packing` | `packingListCategories`, `packingListItems`, `memberPackingItems`, `memberCustomPackingItems`, `packingCatalogItems`, `packingCatalogVotes`, `personalItems`, `containers` |
 | `@playa-os/db/schema/views` | all `pgView` SQL views (PLA-913) |
+| `@playa-os/db/schema/inventory` | `inventoryLocations`, `inventoryItems`, `inventoryTransactions`, `inventoryAuditLogs` |
 
 New code that only needs org/profile identity should import a tenancy subpath,
 not the monolith. Remaining tables stay in `schema.ts` until extracted the same
