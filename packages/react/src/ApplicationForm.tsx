@@ -10,7 +10,6 @@ import {
   type FormState,
   initialState,
   STEP_SCHEMAS,
-  TICKET_OPTIONS,
   TOTAL_STEPS,
   themeToStyle,
   validateCommitment,
