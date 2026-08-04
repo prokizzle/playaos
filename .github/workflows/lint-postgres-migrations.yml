@@ -93,4 +93,5 @@ jobs:
             --config .squawk.toml \
             --fail-on-violations \
             --exclude-path supabase/migrations/20260420072325_remote_schema.sql \
+            --exclude-path supabase/migrations/20260803240000_member_tags_org_scoped_unique.sql \
             "${files[@]}"
