@@ -92,6 +92,10 @@
       "types": "./src/schema/tasks.ts",
       "default": "./dist/schema/tasks.js"
     },
+    "./schema/meetings": {
+      "types": "./src/schema/meetings.ts",
+      "default": "./dist/schema/meetings.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
