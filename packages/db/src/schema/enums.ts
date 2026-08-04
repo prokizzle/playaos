@@ -91,3 +91,21 @@ export const vendorServiceType = pgEnum("vendor_service_type", [
   "entertainment",
   "other",
 ]);
+
+export const emailRetryStatus = pgEnum("email_retry_status", [
+  "pending",
+  "in_progress",
+  "delivered",
+  "soft_bounced",
+  "hard_bounced",
+  "complained",
+  "suppressed",
+  "dead",
+]);
+
+export const emailFailureClass = pgEnum("email_failure_class", [
+  "transient",
+  "permanent_invalid",
+  "permanent_complaint",
+  "permanent_suppressed",
+]);
