@@ -80,6 +80,10 @@
       "types": "./src/schema/packing.ts",
       "default": "./dist/schema/packing.js"
     },
+    "./schema/inventory": {
+      "types": "./src/schema/inventory.ts",
+      "default": "./dist/schema/inventory.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
