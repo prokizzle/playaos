@@ -1,268 +1,29 @@
 "use client";
 
-import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import type { ApplicationCreatePayload, ApplicationCreateResponse, Commitment } from "@playaos/api-client";
+import type { ApplicationCreatePayload } from "@playaos/api-client";
+import { applicationSchema } from "@playaos/api-client/schemas";
+
+import { RadioGroup, TextAreaField, TextField } from "./application-form/fields.js";
 import {
-  type ApplicationFormData,
-  applicationSchema,
-  step0Schema,
-  step1Schema,
-  step2Schema,
-  step3Schema,
-  step4Schema,
-  step5Schema,
-} from "@playaos/api-client/schemas";
-
+  defaultCommitmentValue,
+  type FormState,
+  initialState,
+  SHELTER_TYPES,
+  STEP_SCHEMAS,
+  TICKET_OPTIONS,
+  TOTAL_STEPS,
+  themeToStyle,
+  validateCommitment,
+} from "./application-form/form-state.js";
+import type { ApplicationFormProps } from "./application-form/types.js";
 import { useApplicationSubmit } from "./hooks/use-application-submit.js";
 import { useCommitments } from "./hooks/use-commitments.js";
 
 import "./application-form.css";
 
-/** Token overrides — each maps to a `--paf-*` CSS custom property on the root. */
-export interface ApplicationFormTheme {
-  primary?: string;
-  primaryContrast?: string;
-  fg?: string;
-  muted?: string;
-  bg?: string;
-  surface?: string;
-  border?: string;
-  error?: string;
-  radius?: string;
-  fontFamily?: string;
-}
-
-export interface ApplicationFormProps {
-  /**
-   * The org the application belongs to. Routing to the org's API is handled by the
-   * configured `PlayaOSClient` (per-org base URL); `orgId` is forwarded for
-   * analytics/telemetry and rendered as `data-org-id` on the root element.
-   */
-  orgId: string;
-  /** Called with the API response after a successful submission. */
-  onSubmitted?: (result: ApplicationCreateResponse) => void;
-  /** Token-based theming via CSS custom properties — no Tailwind config required. */
-  theme?: ApplicationFormTheme;
-  /** Referral code to prefill on the application. */
-  referralCode?: string;
-  /**
-   * Override the step-0 acknowledgment body with your camp's expectations copy.
-   * The acknowledgment checkbox is always rendered (required by the schema).
-   */
-  acknowledgmentContent?: ReactNode;
-  /** PlayaOS IdP JWT to submit on behalf of a known profile (otherwise anonymous). */
-  accessToken?: string;
-  className?: string;
-}
-
-const THEME_VARS: Record<keyof ApplicationFormTheme, string> = {
-  primary: "--paf-primary",
-  primaryContrast: "--paf-primary-contrast",
-  fg: "--paf-fg",
-  muted: "--paf-muted",
-  bg: "--paf-bg",
-  surface: "--paf-surface",
-  border: "--paf-border",
-  error: "--paf-error",
-  radius: "--paf-radius",
-  fontFamily: "--paf-font",
-};
-
-function themeToStyle(theme: ApplicationFormTheme | undefined): CSSProperties {
-  if (!theme) return {};
-  const style: Record<string, string> = {};
-  for (const key of Object.keys(theme) as (keyof ApplicationFormTheme)[]) {
-    const value = theme[key];
-    if (value != null) style[THEME_VARS[key]] = value;
-  }
-  return style as CSSProperties;
-}
-
-interface FormState {
-  acknowledged_expectations: boolean;
-  first_name: string;
-  last_name: string;
-  email: string;
-  phone: string;
-  referral_code: string;
-  socials: string;
-  birthday: string;
-  hometown: string;
-  how_heard: string;
-  burning_man_before: "yes" | "no" | "";
-  burning_man_years: string;
-  shelter_type: ApplicationFormData["shelter_type"] | "";
-  shelter_mates: string;
-  ticket_status: ApplicationFormData["ticket_status"] | "";
-  build_available: boolean;
-  build_skills: string;
-  strike_available: boolean;
-  strike_help: string;
-  about_yourself: string;
-  agrees_to_principles: boolean;
-  /** commitmentId → value (integer or boolean per the commitment dataType). */
-  commitments: Record<string, number | boolean>;
-}
-
-function initialState(referralCode: string): FormState {
-  return {
-    acknowledged_expectations: false,
-    first_name: "",
-    last_name: "",
-    email: "",
-    phone: "",
-    referral_code: referralCode,
-    socials: "",
-    birthday: "",
-    hometown: "",
-    how_heard: "",
-    burning_man_before: "",
-    burning_man_years: "",
-    shelter_type: "",
-    shelter_mates: "",
-    ticket_status: "",
-    build_available: false,
-    build_skills: "",
-    strike_available: false,
-    strike_help: "",
-    about_yourself: "",
-    agrees_to_principles: false,
-    commitments: {},
-  };
-}
-
-function defaultCommitmentValue(def: Commitment): number | boolean {
-  return def.dataType === "boolean" ? false : (def.minValue ?? 0);
-}
-
-/** Bounds/type check for a single commitment value against its live definition. */
-function validateCommitment(def: Commitment, value: number | boolean | undefined): string | null {
-  if (def.dataType === "integer") {
-    if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value)) {
-      return `${def.displayName} must be a whole number.`;
-    }
-    if (def.minValue !== null && value < def.minValue) return `${def.displayName} must be ${def.minValue} or more.`;
-    if (def.maxValue !== null && value > def.maxValue) return `${def.displayName} must be ${def.maxValue} or less.`;
-    return null;
-  }
-  if (typeof value !== "boolean") return `${def.displayName} must be selected.`;
-  return null;
-}
-
-const STEP_SCHEMAS = [step0Schema, step1Schema, step2Schema, step3Schema, step4Schema, step5Schema];
-const TOTAL_STEPS = STEP_SCHEMAS.length;
-
-const SHELTER_TYPES: { value: string; label: string }[] = [
-  { value: "joining_rv", label: "I'm joining an existing RV/Trailer" },
-  { value: "bringing_rv", label: "I'm bringing an RV/Trailer" },
-  { value: "shiftpod_tent", label: "Shiftpod / Tent" },
-  { value: "car", label: "Car" },
-  { value: "truck", label: "Truck" },
-  { value: "van", label: "Van" },
-  { value: "unsure", label: "Unsure / Don't know yet" },
-];
-
-const TICKET_OPTIONS: { value: string; label: string }[] = [
-  { value: "looking", label: "I'm looking for a ticket" },
-  { value: "have_ticket", label: "I have a ticket and I'm ready!" },
-  { value: "unsure", label: "Unsure / Working on it" },
-];
-
-// ── Field primitives (scoped, dependency-free) ──────────────────────────────
-
-function TextField(props: {
-  id: string;
-  label: ReactNode;
-  type?: string;
-  value: string;
-  onChange: (v: string) => void;
-  error?: string;
-  placeholder?: string;
-  helper?: string;
-}) {
-  const fieldId = `${useId()}-${props.id}`;
-  return (
-    <div className="playaos-af__field">
-      <label className="playaos-af__label" htmlFor={fieldId}>
-        {props.label}
-      </label>
-      <input
-        id={fieldId}
-        type={props.type ?? "text"}
-        className={`playaos-af__input${props.error ? " playaos-af__input--error" : ""}`}
-        value={props.value}
-        placeholder={props.placeholder}
-        onChange={(e) => props.onChange(e.target.value)}
-      />
-      {props.helper && <p className="playaos-af__helper">{props.helper}</p>}
-      {props.error && <p className="playaos-af__error">{props.error}</p>}
-    </div>
-  );
-}
-
-function TextAreaField(props: {
-  id: string;
-  label: ReactNode;
-  value: string;
-  onChange: (v: string) => void;
-  error?: string;
-  placeholder?: string;
-  helper?: string;
-  rows?: number;
-}) {
-  const fieldId = `${useId()}-${props.id}`;
-  return (
-    <div className="playaos-af__field">
-      <label className="playaos-af__label" htmlFor={fieldId}>
-        {props.label}
-      </label>
-      <textarea
-        id={fieldId}
-        rows={props.rows ?? 3}
-        className={`playaos-af__textarea${props.error ? " playaos-af__textarea--error" : ""}`}
-        value={props.value}
-        placeholder={props.placeholder}
-        onChange={(e) => props.onChange(e.target.value)}
-      />
-      {props.helper && <p className="playaos-af__helper">{props.helper}</p>}
-      {props.error && <p className="playaos-af__error">{props.error}</p>}
-    </div>
-  );
-}
-
-function RadioGroup<T extends string>(props: {
-  name: string;
-  label: ReactNode;
-  options: { value: T; label: string }[];
-  value: T | "";
-  onChange: (v: T) => void;
-  error?: string;
-  inline?: boolean;
-}) {
-  const groupName = `${useId()}-${props.name}`;
-  return (
-    <fieldset className="playaos-af__field">
-      <legend className="playaos-af__label">{props.label}</legend>
-      <div className={`playaos-af__radio-group${props.inline ? " playaos-af__radio-group--inline" : ""}`}>
-        {props.options.map((opt) => (
-          <label className="playaos-af__radio" key={opt.value}>
-            <input
-              type="radio"
-              name={groupName}
-              checked={props.value === opt.value}
-              onChange={() => props.onChange(opt.value)}
-            />
-            <span>{opt.label}</span>
-          </label>
-        ))}
-      </div>
-      {props.error && <p className="playaos-af__error">{props.error}</p>}
-    </fieldset>
-  );
-}
-
-// ── Component ───────────────────────────────────────────────────────────────
+export type { ApplicationFormProps, ApplicationFormTheme } from "./application-form/types.js";
 
 export function ApplicationForm({
   orgId,
