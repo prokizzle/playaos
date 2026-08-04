@@ -3,41 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import type { ShelterForShift } from "@playa-os/portal-data/shifts/roster-types";
-import { getCapabilityBadges, getDietaryBadges, validateShiftAssignment } from "@playa-os/portal-data/shifts/utils";
+import { validateShiftAssignment } from "@playa-os/portal-data/shifts/utils";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
-import { Calendar, Home, Search, UserPlus, Users } from "lucide-react";
+import { Home, Users } from "lucide-react";
 
-interface Member {
-  id: string;
-  name: string | null;
-  arrival_date: string | null;
-  departure_date: string | null;
-  dietary_restrictions?: string[] | null;
-  shift_capabilities?: string[] | null;
-}
-
-interface AssignMemberModalProps {
-  shiftId: string | null;
-  shiftDate: string;
-  shiftTypeName: string;
-  onClose: () => void;
-  onAssign: (
-    shiftId: string,
-    userId: string,
-    options?: { forceAssign?: boolean },
-  ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
-  fetchAvailableMembers: (shiftDate: string) => Promise<{ members?: Member[]; error?: string }>;
-  fetchAvailableShelters?: (shiftDate: string) => Promise<{ shelters?: ShelterForShift[]; error?: string }>;
-  onAssignShelter?: (
-    shiftId: string,
-    shelterId: string,
-    options?: { forceAssign?: boolean },
-  ) => Promise<
-    Result<{ conflictType?: "shelter_availability"; unavailableCount?: number; totalCount?: number } | undefined>
-  >;
-}
+import { AssignMemberTab } from "./assign-member-modal/member-tab";
+import { AssignShelterTab } from "./assign-member-modal/shelter-tab";
+import type { AssignMemberModalProps, Member } from "./assign-member-modal/types";
 
 export function AssignMemberModal({
   shiftId,
@@ -388,211 +361,40 @@ export function AssignMemberModal({
           </div>
         )}
 
-        {/* === SHELTER TAB === */}
         {activeTab === "shelters" && hasShelterSupport && (
-          <div className="max-h-80 overflow-y-auto">
-            {isLoading ? (
-              <div className="flex justify-center py-8">
-                <span className="loading loading-spinner loading-md" />
-              </div>
-            ) : shelters.length === 0 ? (
-              <p className="py-8 text-center text-base-content/60">No shelters with active members found</p>
-            ) : (
-              <ul className="space-y-2">
-                {shelters.map((shelter) => (
-                  <li key={shelter.id} className="rounded-lg bg-base-200 p-3">
-                    <div className="flex items-center justify-between">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <Home className="h-4 w-4 text-base-content/60" />
-                          <p className="font-medium">{shelter.name}</p>
-                        </div>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {shelter.members.map((m) => (
-                            <span
-                              key={m.id}
-                              className={`badge badge-sm ${m.available ? "badge-success" : "badge-warning"}`}
-                              title={m.available ? "Available" : m.reason || "Unavailable"}
-                            >
-                              {m.name}
-                            </span>
-                          ))}
-                        </div>
-                        <p className="mt-1 text-base-content/50 text-xs">
-                          {shelter.availableCount}/{shelter.members.length} available
-                        </p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant={shelter.allAvailable ? "primary" : "warning"}
-                        size="sm"
-                        className="gap-1"
-                        onClick={() => handleAssignShelter(shelter.id)}
-                        disabled={isPending}
-                      >
-                        {isPending && assigningShelterId === shelter.id ? (
-                          <span className="loading loading-spinner loading-sm" />
-                        ) : (
-                          <UserPlus className="h-4 w-4" />
-                        )}
-                        Assign All
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <AssignShelterTab
+            isLoading={isLoading}
+            shelters={shelters}
+            isPending={isPending}
+            assigningShelterId={assigningShelterId}
+            onAssignShelter={(id) => {
+              void handleAssignShelter(id);
+            }}
+          />
         )}
 
-        {/* === MEMBER TAB === */}
         {activeTab === "members" && (
-          <>
-            {/* Search and Filter */}
-            <div className="mb-4 space-y-3">
-              <div className="relative">
-                <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-base-content/40" />
-                <input
-                  type="text"
-                  placeholder="Search members..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="input input-bordered w-full pl-10"
-                />
-              </div>
-
-              <div className="flex items-center gap-4">
-                <label className="flex flex-1 cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={showOnlyAvailable}
-                    onChange={(e) => setShowOnlyAvailable(e.target.checked)}
-                    className="checkbox checkbox-sm checkbox-primary"
-                  />
-                  <Calendar className="h-4 w-4" />
-                  <span className="text-sm">Who is Here?</span>
-                </label>
-
-                {/* Dietary Filter per NotebookLM */}
-                <select
-                  className="select select-bordered select-sm"
-                  value={dietaryFilter}
-                  onChange={(e) => setDietaryFilter(e.target.value as typeof dietaryFilter)}
-                >
-                  <option value="all">All Diets</option>
-                  <option value="vegan">Vegan</option>
-                  <option value="vegetarian">Vegetarian</option>
-                  <option value="gluten-free">Gluten-Free</option>
-                </select>
-
-                {/* Role Capability Filter per NotebookLM */}
-                <select
-                  className="select select-bordered select-sm"
-                  value={capabilityFilter}
-                  onChange={(e) => setCapabilityFilter(e.target.value as typeof capabilityFilter)}
-                >
-                  <option value="all">All Roles</option>
-                  <option value="lead">Lead</option>
-                  <option value="grill_master">Grill Master</option>
-                  <option value="batter_maker">Batter Maker</option>
-                  <option value="dj">DJ</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Member List — grouped by shelter */}
-            <div className="max-h-64 overflow-y-auto">
-              {isLoading ? (
-                <div className="flex justify-center py-8">
-                  <span className="loading loading-spinner loading-md" />
-                </div>
-              ) : filteredMembers.length === 0 ? (
-                <p className="py-8 text-center text-base-content/60">
-                  {searchQuery ? "No members match your search" : "No available members for this date"}
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {groupedMembers.map((group) => (
-                    <div key={group.shelterName ?? "__none__"}>
-                      {/* Shelter group header — only show when we have shelter data */}
-                      {shelters.length > 0 && (
-                        <div className="sticky top-0 z-10 flex items-center gap-2 bg-base-100 px-1 py-1.5">
-                          <Home className="h-3.5 w-3.5 text-base-content/40" />
-                          <span className="font-medium text-base-content/70 text-xs">
-                            {group.shelterName ?? "No Shelter"}
-                          </span>
-                          <span className="text-base-content/40 text-xs">({group.members.length})</span>
-                        </div>
-                      )}
-                      <ul className="space-y-1">
-                        {group.members.map((member) => {
-                          const status = getMemberAvailabilityStatus(member);
-                          return (
-                            <li
-                              key={member.id}
-                              className={`flex items-center justify-between rounded-lg p-3 ${
-                                status.available ? "bg-base-200 hover:bg-base-300" : "bg-base-200/50"
-                              }`}
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2">
-                                  <p className={`font-medium ${!status.available ? "text-base-content/50" : ""}`}>
-                                    {member.name}
-                                  </p>
-                                  {/* Dietary badges */}
-                                  {getDietaryBadges(member.dietary_restrictions ?? null).map((badge) => (
-                                    <span key={badge.label} className="badge badge-info badge-xs">
-                                      {badge.label}
-                                    </span>
-                                  ))}
-                                  {/* Capability badges */}
-                                  {getCapabilityBadges(member.shift_capabilities ?? null).map((badge) => (
-                                    <span key={badge.capability} className="badge badge-secondary badge-xs">
-                                      {badge.label}
-                                    </span>
-                                  ))}
-                                </div>
-                                {!status.available && status.reason && (
-                                  <p className="text-warning text-xs">{status.reason}</p>
-                                )}
-                                {member.arrival_date && member.departure_date && status.available && (
-                                  <p className="text-base-content/50 text-xs">
-                                    {member.arrival_date} → {member.departure_date}
-                                  </p>
-                                )}
-                              </div>
-                              <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                className="gap-1"
-                                onClick={() => handleAssign(member.id)}
-                                disabled={!status.available || isPending}
-                              >
-                                {isPending && assigningId === member.id ? (
-                                  <span className="loading loading-spinner loading-sm" />
-                                ) : (
-                                  <UserPlus className="h-4 w-4" />
-                                )}
-                                Assign
-                              </Button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Stats */}
-            {!isLoading && members.length > 0 && (
-              <p className="mt-3 text-base-content/50 text-xs">
-                Showing {filteredMembers.length} of {members.length} members
-              </p>
-            )}
-          </>
+          <AssignMemberTab
+            isLoading={isLoading}
+            members={members}
+            sheltersCount={shelters.length}
+            filteredMembers={filteredMembers}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            showOnlyAvailable={showOnlyAvailable}
+            setShowOnlyAvailable={setShowOnlyAvailable}
+            dietaryFilter={dietaryFilter}
+            setDietaryFilter={setDietaryFilter}
+            capabilityFilter={capabilityFilter}
+            setCapabilityFilter={setCapabilityFilter}
+            groupedMembers={groupedMembers}
+            getMemberAvailabilityStatus={getMemberAvailabilityStatus}
+            isPending={isPending}
+            assigningId={assigningId}
+            onAssign={(id) => {
+              void handleAssign(id);
+            }}
+          />
         )}
 
         {/* Actions */}
