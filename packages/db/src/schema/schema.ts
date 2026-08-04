@@ -40,6 +40,7 @@ import { feeTiers } from "./payments";
 import { profiles } from "./profiles";
 import { tsvector } from "./tsvector";
 
+export { adminTeamMembers, adminTeams } from "./admin-teams";
 export {
   applicationAuditLogs,
   applicationMessages,
@@ -547,46 +548,6 @@ export const orgGoogleConnections = pgTable(
   ],
 );
 
-export const adminTeamMembers = pgTable(
-  "admin_team_members",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    teamId: uuid("team_id").notNull(),
-    userId: uuid("user_id").notNull(),
-    role: text().default("member"),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_admin_team_members_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_admin_team_members_team_id").using("btree", table.teamId.asc().nullsLast().op("uuid_ops")),
-    index("idx_admin_team_members_user_id").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "admin_team_members_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.teamId],
-      foreignColumns: [adminTeams.id],
-      name: "admin_team_members_team_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "admin_team_members_user_id_fkey",
-    }),
-    unique("admin_team_members_team_id_user_id_key").on(table.teamId, table.userId),
-    pgPolicy("admin_team_members_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-    check("admin_team_members_role_check", sql`role = ANY (ARRAY['lead'::text, 'member'::text])`),
-  ],
-);
-
 export const accountMergeLogs = pgTable(
   "account_merge_logs",
   {
@@ -629,34 +590,6 @@ export const accountMergeLogs = pgTable(
   WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
     }),
     pgPolicy("Admins can read merge logs", { as: "permissive", for: "select", to: ["public"] }),
-  ],
-);
-
-export const adminTeams = pgTable(
-  "admin_teams",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    name: text().notNull(),
-    year: integer().notNull(),
-    description: text(),
-    responsibilities: text(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_admin_teams_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_admin_teams_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "admin_teams_org_id_organizations_id_fk",
-    }),
-    pgPolicy("admin_teams_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
   ],
 );
 
