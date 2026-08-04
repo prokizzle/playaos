@@ -10,6 +10,7 @@
 
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
+  bmPlayaStats,
   currentBmYear,
   DEFAULT_PACKING_LIST,
   describeAvailability,
@@ -61,20 +62,40 @@ export function registerPublicTools(server: McpServer): void {
     {
       title: "List Burning Man events",
       description:
-        "List official Burning Man playa events. Optional `query` is a full-text search over event title, description, and the name of the hosting camp. Optional `year` defaults to the current year. Returns up to 50 matches plus the total count; when a year has no published events yet, `note` explains why and points at the most recent year that does.",
+        "List official Burning Man playa events. Optional `query` is a full-text search over event title, description, and the name of the hosting camp. Optional `year` defaults to the current year. Filter server-side instead of asking for everything: `eventType` (exact label — `playaos_playa_stats` lists the valid labels), `day` (YYYY-MM-DD, playa-local), and `startHourFrom`/`startHourTo` (playa-local hour window [from, to); from > to wraps midnight, so 22→2 means late-night). `limit` trims the response (default 50 — ask for 10 when 10 will do). Returns matches plus the total count; when a year has no published events yet, `note` explains why and points at the most recent year that does.",
       inputSchema: {
         query: z.string().optional(),
         year: z.number().int().optional(),
+        eventType: z.string().optional(),
+        day: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD")
+          .optional(),
+        startHourFrom: z.number().int().min(0).max(23).optional(),
+        startHourTo: z.number().int().min(0).max(23).optional(),
+        limit: z.number().int().min(1).max(RESULT_LIMIT).optional(),
       },
       _meta: eventsMeta,
     },
-    async (input) =>
-      safeWidgetHandler(eventsMeta, async () => {
+    async (input) => {
+      // Validate outside safeWidgetHandler: its catch sanitizes to a generic
+      // "Internal error", which would hide the correction the agent needs.
+      if ((input.startHourFrom === undefined) !== (input.startHourTo === undefined)) {
+        return toolError("startHourFrom and startHourTo must be provided together");
+      }
+      if (input.startHourFrom !== undefined && input.startHourFrom === input.startHourTo) {
+        return toolError("startHourFrom and startHourTo must differ — [x, x) is an empty window");
+      }
+      return safeWidgetHandler(eventsMeta, async () => {
         const year = input.year ?? currentBmYear();
         const { items, total, availability } = await listBmEvents({
           year,
           query: input.query,
-          limit: RESULT_LIMIT,
+          eventType: input.eventType,
+          day: input.day,
+          startHourFrom: input.startHourFrom,
+          startHourTo: input.startHourTo,
+          limit: input.limit ?? RESULT_LIMIT,
         });
         return {
           events: items,
@@ -82,7 +103,8 @@ export function registerPublicTools(server: McpServer): void {
           year,
           note: describeAvailability(availability, "event", year),
         };
-      }),
+      });
+    },
   );
 
   // ─── playaos_list_art ─────────────────────────────────────────────
@@ -185,6 +207,41 @@ export function registerPublicTools(server: McpServer): void {
       safeWidgetHandler(listingsMeta, async () => ({
         listings: await listPublicListings({ query: input.query, category: input.category, limit: RESULT_LIMIT }),
       })),
+  );
+
+  // ─── playaos_playa_stats ──────────────────────────────────────────
+  // Orientation in one small call (PLA-1016): "what's the shape of the week"
+  // costs ~200 tokens here vs ~6.5k for an unfiltered list call. Plain
+  // structured data, no widget — this is for the model, not a UI.
+  server.registerTool(
+    "playaos_playa_stats",
+    {
+      title: "Burning Man event statistics",
+      description:
+        "Aggregate statistics for a Burning Man year: totals (events/camps/art), event count per type (the valid `eventType` filter labels for `playaos_list_events`), occurrence count per playa-local start hour, and the camps hosting the most events. Call this before listing when the question is about the overall shape of the week rather than specific events.",
+      inputSchema: {
+        year: z.number().int().optional(),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    async (input) => {
+      try {
+        const year = input.year ?? currentBmYear();
+        const stats = await bmPlayaStats(year);
+        const value = {
+          year: stats.year,
+          totals: stats.totals,
+          eventTypes: stats.eventTypes,
+          startHours: stats.startHours,
+          topHostCamps: stats.topHostCamps,
+          note: describeAvailability(stats.availability, "event", year),
+        };
+        // Compact JSON on purpose — this tool exists to save tokens.
+        return { content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value };
+      } catch (err) {
+        return toolError(sanitizeError(err));
+      }
+    },
   );
 
   // ─── search / fetch (ChatGPT Deep Research) ───────────────────────
