@@ -10,7 +10,9 @@ import { type FormState, SHELTER_TYPES, TICKET_OPTIONS } from "./form-state.js";
 export interface ApplicationFormStepsProps {
   step: number;
   values: FormState;
-  errors: Record<string, string>;
+  // Partial: the component reads missing keys as "no error", which a plain
+  // Record<string, string> claims cannot happen.
+  errors: Partial<Record<string, string>>;
   set: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
   setCommitment: (id: string, value: number | boolean) => void;
   acknowledgmentContent?: ReactNode;
@@ -174,20 +176,19 @@ export function ApplicationFormSteps({
             onChange={(v) => set("shelter_type", v as FormState["shelter_type"])}
             error={errors.shelter_type}
           />
-          {values.shelter_type !== "" &&
-            values.shelter_type !== "car" &&
-            values.shelter_type !== "truck" &&
-            values.shelter_type !== "van" && (
-              <TextAreaField
-                id="shelter_mates"
-                label="Who's sharing your shelter?"
-                rows={2}
-                placeholder="List the names of people sharing your shelter..."
-                value={values.shelter_mates}
-                onChange={(v) => set("shelter_mates", v)}
-                error={errors.shelter_mates}
-              />
-            )}
+          {/* Coalesce like the RadioGroup value above: a null shelter_type passes
+              every !== check, which showed this block before anything was picked. */}
+          {!["", "car", "truck", "van"].includes(values.shelter_type ?? "") && (
+            <TextAreaField
+              id="shelter_mates"
+              label="Who's sharing your shelter?"
+              rows={2}
+              placeholder="List the names of people sharing your shelter..."
+              value={values.shelter_mates}
+              onChange={(v) => set("shelter_mates", v)}
+              error={errors.shelter_mates}
+            />
+          )}
           <RadioGroup
             name="ticket_status"
             label="Ticket Status"
