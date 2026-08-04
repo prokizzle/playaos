@@ -11,18 +11,26 @@ export function snapToGrid(ft: number): number {
 
 const SCALE_MARKER_SPACING_FT = 50;
 
-// Pre-computed grid line indices for stable keys. Math.ceil so a camp dimension
-// that is not an exact multiple still gets a line past the far edge rather than
-// a fractional `length`, which Array.from would silently truncate.
-export const VERTICAL_GRID_LINES = Array.from({ length: Math.ceil(CAMP_WIDTH_FT / GRID_SIZE_FT) + 1 }, (_, i) => i);
-export const HORIZONTAL_GRID_LINES = Array.from({ length: Math.ceil(CAMP_HEIGHT_FT / GRID_SIZE_FT) + 1 }, (_, i) => i);
-export const SCALE_MARKERS_X = Array.from(
-  { length: Math.ceil(CAMP_WIDTH_FT / SCALE_MARKER_SPACING_FT) + 1 },
-  (_, i) => i * SCALE_MARKER_SPACING_FT,
+/**
+ * Indices of the grid lines spanning `extentFt` at `stepFt` intervals, inclusive
+ * of both edges.
+ *
+ * Math.ceil so an extent that is not an exact multiple of the step still gets a
+ * line past the far edge, rather than a fractional `length` that Array.from
+ * silently truncates. Exported so that branch is reachable from a test — the
+ * module-level constants below all divide evenly, so they cannot exercise it.
+ */
+export function gridLineIndices(extentFt: number, stepFt: number): number[] {
+  return Array.from({ length: Math.ceil(extentFt / stepFt) + 1 }, (_, i) => i);
+}
+
+export const VERTICAL_GRID_LINES = gridLineIndices(CAMP_WIDTH_FT, GRID_SIZE_FT);
+export const HORIZONTAL_GRID_LINES = gridLineIndices(CAMP_HEIGHT_FT, GRID_SIZE_FT);
+export const SCALE_MARKERS_X = gridLineIndices(CAMP_WIDTH_FT, SCALE_MARKER_SPACING_FT).map(
+  (i) => i * SCALE_MARKER_SPACING_FT,
 );
-export const SCALE_MARKERS_Y = Array.from(
-  { length: Math.ceil(CAMP_HEIGHT_FT / SCALE_MARKER_SPACING_FT) + 1 },
-  (_, i) => i * SCALE_MARKER_SPACING_FT,
+export const SCALE_MARKERS_Y = gridLineIndices(CAMP_HEIGHT_FT, SCALE_MARKER_SPACING_FT).map(
+  (i) => i * SCALE_MARKER_SPACING_FT,
 );
 
 // Shelter type dimensions (approximate footprint in feet).
