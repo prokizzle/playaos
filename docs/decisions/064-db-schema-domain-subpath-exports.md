@@ -23,8 +23,8 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/enums` | shared `pgEnum` definitions used by tables + views |
 | `@playa-os/db/schema/shelters` | `shelters`, `shelterAssignments` |
 | `@playa-os/db/schema/shifts` | `shiftTypes`, `shifts`, `shiftSignups` |
-| `@playa-os/db/schema/documents` | `documents`, `documentReminders`, `waiverTemplates`, `documentSignatures` |
 | `@playa-os/db/schema/applications` | `applications`, `applicationAuditLogs`, `applicationNotes`, `applicationScores`, `applicationMessages` |
+| `@playa-os/db/schema/documents` | `documents`, `documentReminders`, `waiverTemplates`, `documentSignatures` |
 | `@playa-os/db/schema/interviews` | `bookingLinks`, `interviewers`, `interviewerAvailability`, `availabilityOverrides`, `interviewBookingTokens`, `interviewBookings` |
 | `@playa-os/db/schema/payments` | `feeTiers`, `duesCollections`, `payments`, `duesPayments`, `feeAssignments`, `discountCodes`, `discountsApplied`, `scholarships`, `pricingWindows` |
 | `@playa-os/db/schema/member-tags-groups` | `memberTags`, `memberTagAssignments`, `memberGroups`, `memberGroupMembers` |
@@ -32,7 +32,6 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/checklists` | `checklistCategories`, `checklistItems`, `memberChecklistProgress`, `memberCustomChecklistItems` |
 | `@playa-os/db/schema/listings` | `globalAccounts`, `platformStaff`, `listings`, `listingImages`, `listingFlags`, `listingReplies` |
 | `@playa-os/db/schema/packing` | `packingListCategories`, `packingListItems`, `memberPackingItems`, `memberCustomPackingItems`, `packingCatalogItems`, `packingCatalogVotes`, `personalItems`, `containers` |
-| `@playa-os/db/schema/views` | all `pgView` SQL views (PLA-913) |
 | `@playa-os/db/schema/inventory` | `inventoryLocations`, `inventoryItems`, `inventoryTransactions`, `inventoryAuditLogs` |
 | `@playa-os/db/schema/bikes` | `bikeTypes`, `bikeInventory`, `bikeRentals` |
 | `@playa-os/db/schema/tasks` | `tasks`, `taskComments` |
@@ -47,12 +46,14 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/webhooks-integrations` | `outboundWebhookEndpoints`, `outboundWebhookDeliveries`, `webhookLogs`, `orgIntegrations`, `givebutterIntegrations`, `givebutterWidgets`, `givebutterTierMappings` |
 | `@playa-os/db/schema/bm-sync` | `bmCamps`, `bmArt`, `bmEvents`, `bmSyncRuns`, `migrationIdMap` |
 | `@playa-os/db/schema/sap` | `sapAllocations`, `sapAssignments`, `sapDayAllocations` |
+| `@playa-os/db/schema/org-content` | `orgAbilities`, `orgContent`, `orgConfigs`, `campKeys`, `campServices`, `pageBlocks`, `appConfig`, `playaResources`, `checkinLog`, `referrals`, `accountMergeLogs`, `dismissedDuplicates`, `phoneVerifications`, `profileEditLogs`, `adminGoogleTokens`, `orgGoogleConnections` |
+| `@playa-os/db/schema/views` | all `pgView` SQL views (PLA-913) |
 
 New code that only needs org/profile identity should import a tenancy subpath,
-not the monolith. Remaining tables stay in `schema.ts` until extracted the same
-way (payments, interview satellites, …). Views live in `views.ts` so raw SQL does not
-dominate the table file; enums live in `enums.ts` so views can import them
-without a `schema.ts` cycle.
+not the monolith. Domain table modules are extracted; `schema.ts` remains the
+compatibility barrel. Views live in `views.ts` so raw SQL does not dominate the
+table files; enums live in `enums.ts` so views can import them without a
+`schema.ts` cycle.
 
 ## Rationale
 
@@ -79,10 +80,10 @@ without a `schema.ts` cycle.
   or moved tables into the domain files (or extend the split) before merging —
   do not silently collapse domains back into one file.
 - Cross-domain FKs create a small module graph (`applications` / `documents` /
-  `shifts` / `shelters` → `profiles` → `organizations` → `communities` / `auth`);
-  that is intentional and preferable to one megafile. `documentSignatures` is
-  exported from `@playa-os/db/schema/documents`. Interview booking tables stay
-  in `schema.ts` until a dedicated interview slice.
+  `shifts` / `shelters` / `listings` → `profiles` → `organizations` → `communities` / `auth`);
+  that is intentional and preferable to one megafile. Prefer domain subpaths for
+  new imports; keep the barrel for transitional call sites. `listings` sits before
+  `packing` / `oauth-security` so `globalAccounts` FKs resolve without cycles.
 - Most call sites still import `@playa-os/db/schema`; migrate them opportunistically.
 
 ## Alternatives considered
