@@ -41,6 +41,7 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/vendors` | `vendors`, `vendorQuotes`, `vendorPayments`, `budgetItems` |
 | `@playa-os/db/schema/commitments` | `commitments`, `memberCommitments`, `addOns`, `memberAddOns` |
 | `@playa-os/db/schema/email` | `emailBroadcasts`, `emailBroadcastRecipients`, `emailLogs`, `emailTemplates`, `emailRetries`, `suppressedAddresses`, `circuitBreakerState` |
+| `@playa-os/db/schema/push` | `deviceTokens`, `pushSettings`, `pushLogs`, `pushQueue`, `notificationLog` |
 
 New code that only needs org/profile identity should import a tenancy subpath,
 not the monolith. Remaining tables stay in `schema.ts` until extracted the same
