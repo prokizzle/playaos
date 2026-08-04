@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import { containers, personalItems } from "../schema/schema";
+import { containers, personalItems } from "../schema/packing";
 
 // ─── Items ──────────────────────────────────────────────────────────────
 
