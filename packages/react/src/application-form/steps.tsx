@@ -5,8 +5,7 @@ import type { JSX, ReactNode } from "react";
 import type { Commitment } from "@playaos/api-client";
 
 import { RadioGroup, TextAreaField, TextField } from "./fields.js";
-import type { FormState } from "./form-state.js";
-import { SHELTER_TYPES, TICKET_OPTIONS } from "./form-state.js";
+import { type FormState, SHELTER_TYPES, TICKET_OPTIONS } from "./form-state.js";
 
 export interface ApplicationFormStepsProps {
   step: number;
