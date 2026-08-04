@@ -183,6 +183,34 @@ describe("ApplicationForm", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("truncates a typed decimal on an integer commitment instead of rejecting it", async () => {
+    // Pins the intent of Math.trunc in the integer branch: a typed decimal is coerced
+    // to a whole number, so the field never holds a value validateCommitment would
+    // refuse with a "must be a whole number" error the user cannot act on (the spinner
+    // only steps by 1, so only typed decimals reach this path).
+    const defs: Commitment[] = [
+      {
+        id: "c-shifts",
+        name: "shifts",
+        displayName: "Shifts",
+        description: null,
+        dataType: "integer",
+        minValue: 2,
+        maxValue: 6,
+      },
+    ];
+    renderForm({}, defs);
+    fillToStep4();
+
+    const shifts = (await screen.findByLabelText("Shifts")) as HTMLInputElement;
+    fireEvent.change(shifts, { target: { value: "4.7" } });
+    expect(shifts.value).toBe("4");
+
+    // and the truncated value is accepted by validation rather than flagged
+    next();
+    expect(screen.queryByText(/whole number/i)).toBeNull();
+  });
+
   it("applies theme tokens as CSS custom properties on the root", () => {
     const { container } = render(
       <PlayaOSProvider client={makeClient().client}>
