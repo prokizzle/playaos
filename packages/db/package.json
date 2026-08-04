@@ -108,6 +108,10 @@
       "types": "./src/schema/commitments.ts",
       "default": "./dist/schema/commitments.js"
     },
+    "./schema/email": {
+      "types": "./src/schema/email.ts",
+      "default": "./dist/schema/email.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
