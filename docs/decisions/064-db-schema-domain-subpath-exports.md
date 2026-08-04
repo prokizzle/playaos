@@ -39,6 +39,7 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/meetings` | `meetings`, `meetingDateOptions`, `meetingRsvps` |
 | `@playa-os/db/schema/kitchen` | `menuItems`, `menuIngredients`, `kitchenDailyNotes` |
 | `@playa-os/db/schema/vendors` | `vendors`, `vendorQuotes`, `vendorPayments`, `budgetItems` |
+| `@playa-os/db/schema/commitments` | `commitments`, `memberCommitments`, `addOns`, `memberAddOns` |
 
 New code that only needs org/profile identity should import a tenancy subpath,
 not the monolith. Remaining tables stay in `schema.ts` until extracted the same
