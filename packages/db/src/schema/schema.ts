@@ -116,134 +116,35 @@ export { shiftSignups, shifts, shiftTypes } from "./shifts";
 export { taskComments, tasks } from "./tasks";
 export { budgetItems, vendorPayments, vendorQuotes, vendors } from "./vendors";
 export * from "./views";
+export {
+  givebutterIntegrations,
+  givebutterTierMappings,
+  givebutterWidgets,
+  orgIntegrations,
+  outboundWebhookDeliveries,
+  outboundWebhookEndpoints,
+  webhookLogs,
+} from "./webhooks-integrations";
 
-// globalAccounts, listings, listingImages, listingFlags, listingReplies and
-// platformStaff moved to ./listings.ts (re-exported above). Their explanatory
-// comments moved with them rather than being left here pointing at nothing.
+// PLA-841: platform identity, mirroring auth.users 1:1 (id = auth.users.id).
+// The DB enforces `id references auth.users(id) on delete cascade` (see the
+// migration); that cross-schema FK is intentionally not modeled here, matching
+// how the codebase keeps auth.users out of the Drizzle relation graph. Distinct
+// from `profiles` (per-org membership/roles); a gift-layer user has a
+// global_accounts row and zero profiles.
+
+// M4 public marketplace (ported from camp-list). Owner = a global_accounts row
+// (gift-layer identity). FTS via a generated tsvector column. See ADR-044.
+
+// PlayaOS internal staff who moderate the cross-camp public marketplace (PLA-869). Membership (by
+// Supabase auth user id) is the platform-staff gate. Server-only: RLS on, no policies — only the
+// privileged server client reads it.
 
 // M6.5 personal API keys — pk_user_* Bearer tokens for CLI/agent access.
 // The hashed token is stored; the raw key is shown once on creation.
 
 // M6.6 packing catalog (crowdsourced) + per-user votes (Product Hunt style).
 // M6.7 personal packing: items + containers, both RLS-scoped to supabase_user_id.
-
-export const outboundWebhookEndpoints = pgTable(
-  "outbound_webhook_endpoints",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id").notNull(),
-    url: text().notNull(),
-    secret: text().notNull(),
-    eventFilters: text("event_filters").array().notNull().default([]),
-    isActive: boolean("is_active").default(true).notNull(),
-    consecutiveFailures: integer("consecutive_failures").default(0).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    lastDeliveryAt: timestamp("last_delivery_at", { withTimezone: true, mode: "string" }),
-    lastFailureAt: timestamp("last_failure_at", { withTimezone: true, mode: "string" }),
-  },
-  (table) => [
-    index("outbound_webhook_endpoints_org_id_idx").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "outbound_webhook_endpoints_org_id_fkey",
-    }).onDelete("cascade"),
-    pgPolicy("outbound_webhook_endpoints_write_admin", {
-      as: "permissive",
-      for: "all",
-      to: ["authenticated"],
-      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
-   FROM profiles p
-  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = outbound_webhook_endpoints.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
-      withCheck: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
-   FROM profiles p
-  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = outbound_webhook_endpoints.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
-    }),
-    check("outbound_webhook_endpoints_url_https_check", sql`url ~~ 'https://%'::text`),
-    check("outbound_webhook_endpoints_failures_nonneg_check", sql`consecutive_failures >= 0`),
-  ],
-);
-
-export const outboundWebhookDeliveries = pgTable(
-  "outbound_webhook_deliveries",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id").notNull(),
-    endpointId: uuid("endpoint_id").notNull(),
-    eventId: text("event_id").notNull(),
-    eventType: text("event_type").notNull(),
-    status: text().default("pending").notNull(),
-    attempts: integer().default(0).notNull(),
-    lastError: text("last_error"),
-    payloadHash: text("payload_hash").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    deliveredAt: timestamp("delivered_at", { withTimezone: true, mode: "string" }),
-  },
-  (table) => [
-    index("outbound_webhook_deliveries_org_id_idx").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.endpointId],
-      foreignColumns: [outboundWebhookEndpoints.id],
-      name: "outbound_webhook_deliveries_endpoint_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "outbound_webhook_deliveries_org_id_fkey",
-    }).onDelete("cascade"),
-    pgPolicy("outbound_webhook_deliveries_read_admin", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
-   FROM profiles p
-  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = outbound_webhook_deliveries.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
-    }),
-    check(
-      "outbound_webhook_deliveries_status_check",
-      sql`status = ANY (ARRAY['pending'::text, 'delivered'::text, 'failed'::text, 'circuit_broken'::text])`,
-    ),
-    check("outbound_webhook_deliveries_attempts_nonneg_check", sql`attempts >= 0`),
-    unique("outbound_webhook_deliveries_endpoint_event_key").on(table.endpointId, table.eventId),
-  ],
-);
-
-export const givebutterIntegrations = pgTable(
-  "givebutter_integrations",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id").notNull(),
-    apiKey: text("api_key").notNull(),
-    widgetAccountId: text("widget_account_id"),
-    webhookSecret: text("webhook_secret").notNull(),
-    webhookId: text("webhook_id"),
-    credentialsVaultId: uuid("credentials_vault_id"),
-    isActive: boolean("is_active").default(true).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "givebutter_integrations_org_id_fkey",
-    }).onDelete("cascade"),
-    pgPolicy("givebutter_integrations_write_admin", {
-      as: "permissive",
-      for: "all",
-      to: ["authenticated"],
-      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
-   FROM profiles p
-  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = givebutter_integrations.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
-      withCheck: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
-   FROM profiles p
-  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = givebutter_integrations.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
-    }),
-    unique("givebutter_integrations_org_id_key").on(table.orgId),
-  ],
-);
 
 export const referrals = pgTable(
   "referrals",
@@ -474,94 +375,6 @@ export const dismissedDuplicates = pgTable(
     }),
     pgPolicy("Admins can insert dismissed duplicates", { as: "permissive", for: "insert", to: ["public"] }),
     pgPolicy("Admins can delete dismissed duplicates", { as: "permissive", for: "delete", to: ["public"] }),
-  ],
-);
-
-export const givebutterWidgets = pgTable(
-  "givebutter_widgets",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    category: text().notNull(),
-    tierKey: text("tier_key").default("default").notNull(),
-    widgetId: text("widget_id").notNull(),
-    label: text(),
-    isActive: boolean("is_active").default(true).notNull(),
-    year: integer().default(sql`EXTRACT(year FROM CURRENT_DATE)`).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_givebutter_widgets_lookup")
-      .using(
-        // No opclasses: the pull put int4_ops on category and tier_key, which are
-        // text columns — Postgres would reject the index outright. Prod is
-        // btree (category, tier_key, year) with the type defaults.
-        "btree",
-        table.category.asc().nullsLast(),
-        table.tierKey.asc().nullsLast(),
-        table.year.asc().nullsLast(),
-      )
-      .where(sql`(is_active = true)`),
-    index("idx_givebutter_widgets_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "givebutter_widgets_org_id_organizations_id_fk",
-    }),
-    unique("givebutter_widgets_org_category_tier_year_unique").on(
-      table.orgId,
-      table.category,
-      table.tierKey,
-      table.year,
-    ),
-    pgPolicy("givebutter_widgets_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-    check(
-      "givebutter_widgets_category_check",
-      sql`category = ANY (ARRAY['dues'::text, 'rv_addon'::text, 'donation'::text])`,
-    ),
-    check("givebutter_widgets_widget_id_check", sql`widget_id ~ '^[a-zA-Z0-9]+$'::text`),
-  ],
-);
-
-export const givebutterTierMappings = pgTable(
-  "givebutter_tier_mappings",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id").notNull(),
-    feeTierId: uuid("fee_tier_id").notNull(),
-    campaignId: text("campaign_id").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-  },
-  (table) => [
-    index("idx_givebutter_tier_mappings_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    uniqueIndex("uq_givebutter_tier_mappings_org_tier").using(
-      "btree",
-      table.orgId.asc().nullsLast().op("uuid_ops"),
-      table.feeTierId.asc().nullsLast().op("uuid_ops"),
-    ),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "givebutter_tier_mappings_org_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.feeTierId],
-      foreignColumns: [feeTiers.id],
-      name: "givebutter_tier_mappings_fee_tier_id_fkey",
-    }).onDelete("cascade"),
-    pgPolicy("givebutter_tier_mappings_read_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
   ],
 );
 
@@ -895,54 +708,6 @@ export const campServices = pgTable("camp_services", {
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
 });
 
-export const webhookLogs = pgTable(
-  "webhook_logs",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    provider: text().notNull(),
-    eventType: text("event_type").notNull(),
-    payload: jsonb().notNull(),
-    processedAt: timestamp("processed_at", { withTimezone: true, mode: "string" }),
-    processingStatus: text("processing_status").default("pending"),
-    errorMessage: text("error_message"),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    orgId: uuid("org_id").notNull(),
-    providerEventId: text("provider_event_id"),
-  },
-  (table) => [
-    index("idx_webhook_logs_created").using("btree", table.createdAt.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_webhook_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_webhook_logs_provider").using("btree", table.provider.asc().nullsLast().op("text_ops")),
-    uniqueIndex("idx_webhook_logs_provider_event_id_unique")
-      .using(
-        "btree",
-        table.provider.asc().nullsLast().op("text_ops"),
-        table.providerEventId.asc().nullsLast().op("text_ops"),
-      )
-      .where(sql`(provider_event_id IS NOT NULL)`),
-    index("idx_webhook_logs_status").using("btree", table.processingStatus.asc().nullsLast().op("text_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "webhook_logs_org_id_organizations_id_fk",
-    }),
-    pgPolicy("webhook_logs_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-    check(
-      "webhook_logs_processing_status_check",
-      sql`processing_status = ANY (ARRAY['pending'::text, 'processed'::text, 'failed'::text])`,
-    ),
-    check(
-      "webhook_logs_provider_check",
-      sql`provider = ANY (ARRAY['givebutter'::text, 'calcom'::text, 'resend'::text, 'documenso'::text, 'stripe'::text])`,
-    ),
-  ],
-);
-
 export const orgConfigs = pgTable(
   "org_configs",
   {
@@ -1033,44 +798,6 @@ export const pageBlocks = pgTable(
     check(
       "page_blocks_global_or_scoped",
       sql`((org_id IS NULL) AND (page_id !~ '/'::text) AND (length(page_id) > 0)) OR ((org_id IS NOT NULL) AND (page_id ~~ ((org_id)::text || '/%'::text)) AND (length(page_id) > (length((org_id)::text) + 1)))`,
-    ),
-  ],
-);
-
-export const orgIntegrations = pgTable(
-  "org_integrations",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id"),
-    scope: text().default("org").notNull(),
-    provider: text().notNull(),
-    category: text().default("transactional").notNull(),
-    credentials: jsonb().default({}).notNull(),
-    // ADR-053: credentials are stored in Supabase Vault; this holds the secret UUID.
-    // The `credentials` jsonb column is legacy (plaintext/env-key blob) and is
-    // dropped after the backfill removes the transitional read fallback.
-    credentialsVaultId: uuid("credentials_vault_id"),
-    metadata: jsonb().default({}).notNull(),
-    isActive: boolean("is_active").default(false).notNull(),
-    verifiedAt: timestamp("verified_at", { withTimezone: true, mode: "string" }),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-  },
-  (table) => [
-    index("idx_org_integrations_org_id").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    uniqueIndex("org_integrations_org_provider_key").using(
-      "btree",
-      sql`COALESCE(org_id, '00000000-0000-0000-0000-000000000000'::uuid)`,
-      sql`provider`,
-    ),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "org_integrations_org_id_fkey",
-    }).onDelete("cascade"),
-    check(
-      "org_integrations_metadata_schema",
-      sql`jsonschema_validation_errors('{"type":"object"}'::json, (metadata)::json) = '{}'::text[]`,
     ),
   ],
 );
