@@ -45,6 +45,7 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/admin-teams` | `adminTeams`, `adminTeamMembers` |
 | `@playa-os/db/schema/oauth-security` | `oauthClients`, `exchangeCodes`, `securityEvents`, `refreshTokens`, `apiKeys`, `publicApiKeys`, `rateLimits` |
 | `@playa-os/db/schema/webhooks-integrations` | `outboundWebhookEndpoints`, `outboundWebhookDeliveries`, `webhookLogs`, `orgIntegrations`, `givebutterIntegrations`, `givebutterWidgets`, `givebutterTierMappings` |
+| `@playa-os/db/schema/bm-sync` | `bmCamps`, `bmArt`, `bmEvents`, `bmSyncRuns`, `migrationIdMap` |
 
 New code that only needs org/profile identity should import a tenancy subpath,
 not the monolith. Remaining tables stay in `schema.ts` until extracted the same
