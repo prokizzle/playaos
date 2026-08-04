@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockListBmEvents = vi.fn();
+const mockBmPlayaStats = vi.fn();
 const mockListBmArt = vi.fn();
 const mockListBmCamps = vi.fn();
 const mockGetBmEventByUid = vi.fn();
@@ -21,6 +22,7 @@ vi.mock("@playa-os/db", () => ({
   currentBmYear: () => 2026,
   describeAvailability: (a: { state: string }) => (a.state === "ok" ? null : "nothing published yet"),
   listBmEvents: (...args: unknown[]) => mockListBmEvents(...args),
+  bmPlayaStats: (...args: unknown[]) => mockBmPlayaStats(...args),
   listBmArt: (...args: unknown[]) => mockListBmArt(...args),
   listBmCamps: (...args: unknown[]) => mockListBmCamps(...args),
   getBmEventByUid: (...args: unknown[]) => mockGetBmEventByUid(...args),
@@ -58,6 +60,55 @@ function parse(result: ToolResult): Record<string, unknown> {
 }
 
 describe("public MCP tools", () => {
+  it("passes eventType/day/hour-window/limit filters through to listBmEvents (PLA-1016)", async () => {
+    mockListBmEvents.mockResolvedValue({ items: [], total: 0, availability: { state: "ok" } });
+    await callTool(makeServer(), "playaos_list_events", {
+      eventType: "Music/Party",
+      day: "2026-09-01",
+      startHourFrom: 22,
+      startHourTo: 2,
+      limit: 10,
+    });
+    expect(mockListBmEvents).toHaveBeenCalledWith(
+      expect.objectContaining({
+        year: 2026,
+        eventType: "Music/Party",
+        day: "2026-09-01",
+        startHourFrom: 22,
+        startHourTo: 2,
+        limit: 10,
+      }),
+    );
+  });
+
+  it("rejects half an hour-window (from without to)", async () => {
+    mockListBmEvents.mockResolvedValue({ items: [], total: 0, availability: { state: "ok" } });
+    const r = await callTool(makeServer(), "playaos_list_events", { startHourFrom: 22 });
+    expect(r.isError).toBe(true);
+    expect(mockListBmEvents).not.toHaveBeenCalled();
+  });
+
+  it("playaos_playa_stats returns aggregates + note, no widget meta", async () => {
+    mockBmPlayaStats.mockResolvedValue({
+      year: 2026,
+      totals: { events: 2326, camps: 1195, art: 328 },
+      eventTypes: [{ label: "Music/Party", count: 604 }],
+      startHours: [{ hour: 17, count: 556 }],
+      topHostCamps: [{ name: "Center Camp", events: 28 }],
+      availability: { state: "ok" },
+    });
+    const r = await callTool(makeServer(), "playaos_playa_stats", {});
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent).toMatchObject({
+      year: 2026,
+      totals: { events: 2326, camps: 1195, art: 328 },
+      eventTypes: [{ label: "Music/Party", count: 604 }],
+      note: null,
+    });
+    // Plain structured data for the model — no ChatGPT widget metadata.
+    expect(r._meta?.["openai/outputTemplate"]).toBeUndefined();
+  });
+
   let server: McpServer;
 
   beforeEach(() => {
@@ -76,6 +127,7 @@ describe("public MCP tools", () => {
       "playaos_list_bm_camps",
       "playaos_list_camp_directory",
       "playaos_list_events",
+      "playaos_playa_stats",
       "playaos_search_listings",
       "search",
     ]);
