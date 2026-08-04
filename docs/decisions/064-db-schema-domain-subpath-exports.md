@@ -28,6 +28,7 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/interviews` | `bookingLinks`, `interviewers`, `interviewerAvailability`, `availabilityOverrides`, `interviewBookingTokens`, `interviewBookings` |
 | `@playa-os/db/schema/payments` | `feeTiers`, `duesCollections`, `payments`, `duesPayments`, `feeAssignments`, `discountCodes`, `discountsApplied`, `scholarships`, `pricingWindows` |
 | `@playa-os/db/schema/member-tags-groups` | `memberTags`, `memberTagAssignments`, `memberGroups`, `memberGroupMembers` |
+| `@playa-os/db/schema/camp-years` | `campSettings`, `campYears`, `memberCampYears`, `importantDates` |
 | `@playa-os/db/schema/views` | all `pgView` SQL views (PLA-913) |
 
 New code that only needs org/profile identity should import a tenancy subpath,
