@@ -84,6 +84,10 @@
       "types": "./src/schema/inventory.ts",
       "default": "./dist/schema/inventory.js"
     },
+    "./schema/bikes": {
+      "types": "./src/schema/bikes.ts",
+      "default": "./dist/schema/bikes.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
