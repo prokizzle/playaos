@@ -8,133 +8,22 @@ import { Button } from "@playaos/ui-kit";
 import { Move, Printer, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 
 import { clearShelterPlacement, updateShelterPlacement } from "../actions";
+import {
+  CAMP_HEIGHT_FT,
+  CAMP_WIDTH_FT,
+  type DragState,
+  GRID_SIZE_FT,
+  HORIZONTAL_GRID_LINES,
+  type Rect,
+  rectsOverlap,
+  SCALE_MARKERS_X,
+  SCALE_MARKERS_Y,
+  SHELTER_SIZES,
+  type Shelter,
+  snapToGrid,
+  VERTICAL_GRID_LINES,
+} from "./shelter-map-constants";
 import { useMapInteraction } from "./use-map-interaction";
-
-// Camp dimensions: 200' x 250'
-const CAMP_WIDTH_FT = 200;
-const CAMP_HEIGHT_FT = 250;
-const GRID_SIZE_FT = 10; // 10-foot grid cells
-
-/** Snap a position in feet to the grid (nearest multiple of GRID_SIZE_FT) */
-function snapToGrid(ft: number): number {
-  return Math.round(ft / GRID_SIZE_FT) * GRID_SIZE_FT;
-}
-
-// Pre-computed grid line indices for stable keys
-const VERTICAL_GRID_LINES = Array.from({ length: CAMP_WIDTH_FT / GRID_SIZE_FT + 1 }, (_, i) => i);
-const HORIZONTAL_GRID_LINES = Array.from({ length: CAMP_HEIGHT_FT / GRID_SIZE_FT + 1 }, (_, i) => i);
-const SCALE_MARKERS_X = Array.from({ length: CAMP_WIDTH_FT / 50 + 1 }, (_, i) => i * 50);
-const SCALE_MARKERS_Y = Array.from({ length: CAMP_HEIGHT_FT / 50 + 1 }, (_, i) => i * 50);
-
-// Shelter type dimensions (approximate footprint in feet).
-// `colorFaint` + `borderFaint` use Tailwind v4 slash opacity literals
-// (v4 removed `bg-opacity-*` / `border-opacity-*` utilities).
-const SHELTER_SIZES: Record<
-  string,
-  { width: number; height: number; color: string; colorFaint: string; borderFaint: string; textColor: string }
-> = {
-  rv: {
-    width: 30,
-    height: 10,
-    color: "bg-primary",
-    colorFaint: "bg-primary/20",
-    borderFaint: "border-primary/50",
-    textColor: "text-primary-content",
-  },
-  shiftpod: {
-    width: 12,
-    height: 12,
-    color: "bg-success",
-    colorFaint: "bg-success/20",
-    borderFaint: "border-success/50",
-    textColor: "text-success-content",
-  },
-  tent: {
-    width: 10,
-    height: 10,
-    color: "bg-warning",
-    colorFaint: "bg-warning/20",
-    borderFaint: "border-warning/50",
-    textColor: "text-warning-content",
-  },
-  hexayurt: {
-    width: 12,
-    height: 12,
-    color: "bg-secondary",
-    colorFaint: "bg-secondary/20",
-    borderFaint: "border-secondary/50",
-    textColor: "text-secondary-content",
-  },
-  car: {
-    width: 15,
-    height: 6,
-    color: "bg-accent",
-    colorFaint: "bg-accent/20",
-    borderFaint: "border-accent/50",
-    textColor: "text-accent-content",
-  },
-  truck: {
-    width: 20,
-    height: 7,
-    color: "bg-error",
-    colorFaint: "bg-error/20",
-    borderFaint: "border-error/50",
-    textColor: "text-error-content",
-  },
-  van: {
-    width: 18,
-    height: 7,
-    color: "bg-warning",
-    colorFaint: "bg-warning/20",
-    borderFaint: "border-warning/50",
-    textColor: "text-warning-content",
-  },
-  trailer: {
-    width: 30,
-    height: 10,
-    color: "bg-info",
-    colorFaint: "bg-info/20",
-    borderFaint: "border-info/50",
-    textColor: "text-info-content",
-  },
-  other: {
-    width: 10,
-    height: 10,
-    color: "bg-neutral",
-    colorFaint: "bg-neutral/20",
-    borderFaint: "border-neutral/50",
-    textColor: "text-neutral-content",
-  },
-};
-
-interface Shelter {
-  id: string;
-  name: string | null;
-  shelter_type: string;
-  rv_length_ft: number | null;
-  owner_name: string;
-  map_x: number | null;
-  map_y: number | null;
-}
-
-interface DragState {
-  shelter: Shelter;
-  grabOffsetFt: { x: number; y: number };
-  currentPosFt: { x: number; y: number } | null;
-  hasCollision: boolean;
-  source: "sidebar" | "grid";
-}
-
-interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-function rectsOverlap(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-}
 
 interface ShelterMapProps {
   shelters: Shelter[];
