@@ -25,6 +25,7 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/shifts` | `shiftTypes`, `shifts`, `shiftSignups` |
 | `@playa-os/db/schema/documents` | `documents`, `documentReminders`, `waiverTemplates`, `documentSignatures` |
 | `@playa-os/db/schema/applications` | `applications`, `applicationAuditLogs`, `applicationNotes`, `applicationScores`, `applicationMessages` |
+| `@playa-os/db/schema/interviews` | `bookingLinks`, `interviewers`, `interviewerAvailability`, `availabilityOverrides`, `interviewBookingTokens`, `interviewBookings` |
 | `@playa-os/db/schema/views` | all `pgView` SQL views (PLA-913) |
 
 New code that only needs org/profile identity should import a tenancy subpath,
