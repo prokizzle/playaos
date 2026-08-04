@@ -25,12 +25,10 @@ import { documents } from "./documents";
 import {
   bikeOwnership,
   budgetCategory,
-  duesType,
   inventoryCategory,
   inventoryCondition,
   inventoryUsageCategory,
   paymentStatus,
-  scholarshipStatus,
   taskPhase,
   taskPriority,
   taskStatus,
@@ -41,6 +39,7 @@ import {
   vendorServiceType,
 } from "./enums";
 import { organizations } from "./organizations";
+import { feeTiers } from "./payments";
 import { profiles } from "./profiles";
 import { tsvector } from "./tsvector";
 
@@ -64,6 +63,17 @@ export {
   interviewers,
 } from "./interviews";
 export { organizations } from "./organizations";
+export {
+  discountCodes,
+  discountsApplied,
+  duesCollections,
+  duesPayments,
+  feeAssignments,
+  feeTiers,
+  payments,
+  pricingWindows,
+  scholarships,
+} from "./payments";
 export { profiles } from "./profiles";
 export { shelterAssignments, shelters } from "./shelters";
 export { shiftSignups, shifts, shiftTypes } from "./shifts";
@@ -1553,103 +1563,6 @@ export const deviceTokens = pgTable(
   ],
 );
 
-export const discountCodes = pgTable(
-  "discount_codes",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    code: text().notNull(),
-    description: text(),
-    discountType: text("discount_type").notNull(),
-    discountValue: numeric("discount_value", { precision: 10, scale: 2 }).notNull(),
-    appliesTo: text("applies_to").array(),
-    maxUses: integer("max_uses"),
-    currentUses: integer("current_uses").default(0),
-    validFrom: timestamp("valid_from", { withTimezone: true, mode: "string" }),
-    validUntil: timestamp("valid_until", { withTimezone: true, mode: "string" }),
-    year: integer().notNull(),
-    isActive: boolean("is_active").default(true),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    orgId: uuid("org_id").notNull(),
-    // PLA-939: Givebutter-side linkage for this code (set by Slice 2 when the code is pushed to
-    // Givebutter). Nullable — local-only codes carry no linkage until synced.
-    givebutterDiscountCodeId: text("givebutter_discount_code_id"),
-    givebutterCampaignId: text("givebutter_campaign_id"),
-  },
-  (table) => [
-    index("idx_discount_codes_code")
-      .using("btree", table.code.asc().nullsLast().op("text_ops"))
-      .where(sql`(is_active = true)`),
-    index("idx_discount_codes_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "discount_codes_org_id_organizations_id_fk",
-    }),
-    unique("discount_codes_code_key").on(table.code),
-    pgPolicy("discount_codes_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-    check(
-      "discount_codes_discount_type_check",
-      sql`discount_type = ANY (ARRAY['fixed'::text, 'percent'::text, 'set_price'::text])`,
-    ),
-  ],
-);
-
-export const discountsApplied = pgTable(
-  "discounts_applied",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    userId: uuid("user_id").notNull(),
-    year: integer().notNull(),
-    discountCodeId: uuid("discount_code_id").notNull(),
-    appliedAt: timestamp("applied_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    appliedBy: uuid("applied_by"),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_discounts_applied_by").using("btree", table.appliedBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_discounts_applied_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_discounts_applied_user_year").using(
-      "btree",
-      table.userId.asc().nullsLast().op("int4_ops"),
-      table.year.asc().nullsLast().op("int4_ops"),
-    ),
-    index("idx_discounts_applied_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-    foreignKey({
-      columns: [table.appliedBy],
-      foreignColumns: [profiles.id],
-      name: "discounts_applied_applied_by_fkey",
-    }).onDelete("set null"),
-    foreignKey({
-      columns: [table.discountCodeId],
-      foreignColumns: [discountCodes.id],
-      name: "discounts_applied_discount_code_id_fkey",
-    }),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "discounts_applied_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "discounts_applied_user_id_fkey",
-    }).onDelete("cascade"),
-    unique("discounts_applied_user_id_year_discount_code_id_key").on(table.userId, table.year, table.discountCodeId),
-    pgPolicy("discounts_applied_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-  ],
-);
-
 export const dismissedDuplicates = pgTable(
   "dismissed_duplicates",
   {
@@ -1686,142 +1599,6 @@ export const dismissedDuplicates = pgTable(
     }),
     pgPolicy("Admins can insert dismissed duplicates", { as: "permissive", for: "insert", to: ["public"] }),
     pgPolicy("Admins can delete dismissed duplicates", { as: "permissive", for: "delete", to: ["public"] }),
-  ],
-);
-
-export const payments = pgTable(
-  "payments",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    givebutterTransactionId: text("givebutter_transaction_id"),
-    amount: numeric({ precision: 10, scale: 2 }).notNull(),
-    paymentMethod: text("payment_method"),
-    paymentStatus: text("payment_status").default("pending"),
-    paymentDate: timestamp("payment_date", { withTimezone: true, mode: "string" }),
-    rawWebhookData: jsonb("raw_webhook_data"),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    userId: uuid("user_id"),
-    refundedAt: timestamp("refunded_at", { withTimezone: true, mode: "string" }),
-    orgId: uuid("org_id").notNull(),
-    crowdedIntentId: text("crowded_intent_id"),
-    crowdedPaymentId: text("crowded_payment_id"),
-    duesCollectionId: uuid("dues_collection_id"),
-    paymentUrl: text("payment_url"),
-  },
-  (table) => [
-    index("idx_payments_date").using("btree", table.paymentDate.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_payments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_payments_refunded_at")
-      .using("btree", table.refundedAt.asc().nullsLast().op("timestamptz_ops"))
-      .where(sql`(refunded_at IS NOT NULL)`),
-    index("idx_payments_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "payments_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "payments_user_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.duesCollectionId],
-      foreignColumns: [duesCollections.id],
-      name: "payments_dues_collection_id_fkey",
-    }),
-    unique("payments_givebutter_transaction_id_key").on(table.givebutterTransactionId),
-    pgPolicy("payments_delete", {
-      as: "permissive",
-      for: "delete",
-      to: ["authenticated"],
-      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
-   FROM profiles p
-  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = payments.org_id)))))`,
-    }),
-    pgPolicy("payments_update", { as: "permissive", for: "update", to: ["authenticated"] }),
-    pgPolicy("payments_insert", { as: "permissive", for: "insert", to: ["authenticated"] }),
-    pgPolicy("payments_select", { as: "permissive", for: "select", to: ["authenticated"] }),
-    check(
-      "payments_payment_status_check",
-      sql`payment_status = ANY (ARRAY['pending'::text, 'succeeded'::text, 'failed'::text, 'refunded'::text])`,
-    ),
-  ],
-);
-
-export const duesPayments = pgTable(
-  "dues_payments",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    paymentId: uuid("payment_id").notNull(),
-    userId: uuid("user_id"),
-    description: text().notNull(),
-    itemType: text("item_type"),
-    price: numeric({ precision: 10, scale: 2 }).notNull(),
-    discount: numeric({ precision: 10, scale: 2 }).default("0"),
-    total: numeric({ precision: 10, scale: 2 }).notNull(),
-    quantity: integer().default(1),
-    category: text(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    givebutterTicketId: text("givebutter_ticket_id"),
-    duesType: duesType("dues_type"),
-    feeTierId: uuid("fee_tier_id"),
-    year: integer().default(sql`EXTRACT(year FROM CURRENT_DATE)`),
-    paidByUserId: uuid("paid_by_user_id"),
-    refunded: boolean().default(false),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_dues_payments_category").using("btree", table.category.asc().nullsLast().op("text_ops")),
-    index("idx_dues_payments_fee_tier").using("btree", table.feeTierId.asc().nullsLast().op("uuid_ops")),
-    index("idx_dues_payments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_dues_payments_paid_by").using("btree", table.paidByUserId.asc().nullsLast().op("uuid_ops")),
-    index("idx_dues_payments_payment").using("btree", table.paymentId.asc().nullsLast().op("uuid_ops")),
-    index("idx_dues_payments_refunded")
-      .using("btree", table.refunded.asc().nullsLast().op("bool_ops"))
-      .where(sql`(refunded = true)`),
-    index("idx_dues_payments_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.feeTierId],
-      foreignColumns: [feeTiers.id],
-      name: "dues_payments_fee_tier_id_fkey",
-    }).onDelete("set null"),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "dues_payments_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.paidByUserId],
-      foreignColumns: [profiles.id],
-      name: "dues_payments_paid_by_user_id_fkey",
-    }),
-    foreignKey({
-      columns: [table.paymentId],
-      foreignColumns: [payments.id],
-      name: "payment_line_items_payment_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "payment_line_items_user_id_fkey",
-    }).onDelete("set null"),
-    unique("dues_payments_givebutter_ticket_id_key").on(table.givebutterTicketId),
-    pgPolicy("dues_payments_delete", {
-      as: "permissive",
-      for: "delete",
-      to: ["authenticated"],
-      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
-   FROM profiles p
-  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = dues_payments.org_id)))))`,
-    }),
-    pgPolicy("dues_payments_update", { as: "permissive", for: "update", to: ["authenticated"] }),
-    pgPolicy("dues_payments_insert", { as: "permissive", for: "insert", to: ["authenticated"] }),
-    pgPolicy("dues_payments_select", { as: "permissive", for: "select", to: ["authenticated"] }),
-    check(
-      "payment_line_items_category_check",
-      sql`category = ANY (ARRAY['base_dues'::text, 'rv_dues'::text, 'donation'::text, 'other'::text])`,
-    ),
   ],
 );
 
@@ -1903,39 +1680,6 @@ export const emailBroadcasts = pgTable(
       name: "email_broadcasts_sent_by_fkey",
     }).onDelete("set null"),
     pgPolicy("email_broadcasts_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-  ],
-);
-
-export const feeTiers = pgTable(
-  "fee_tiers",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    name: text().notNull(),
-    displayName: text("display_name").notNull(),
-    amount: numeric({ precision: 10, scale: 2 }).notNull(),
-    year: integer().notNull(),
-    isActive: boolean("is_active").default(true),
-    guideline: text(),
-    description: text(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    orgId: uuid("org_id").notNull(),
-    eligibilityRules: jsonb("eligibility_rules").default([]).notNull(),
-  },
-  (table) => [
-    index("idx_fee_tiers_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "fee_tiers_org_id_organizations_id_fk",
-    }),
-    unique("fee_tiers_org_name_year_key").on(table.name, table.year, table.orgId),
-    pgPolicy("fee_tiers_select_org", {
       as: "permissive",
       for: "select",
       to: ["authenticated"],
@@ -2142,60 +1886,6 @@ export const circuitBreakerState = pgTable("circuit_breaker_state", {
   halfOpenAt: timestamp("half_open_at", { withTimezone: true, mode: "string" }),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
 });
-
-export const feeAssignments = pgTable(
-  "fee_assignments",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    userId: uuid("user_id").notNull(),
-    year: integer().notNull(),
-    feeTierId: uuid("fee_tier_id").notNull(),
-    assignedAt: timestamp("assigned_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    assignedBy: uuid("assigned_by"),
-    notes: text(),
-    feeType: text("fee_type").default("base"),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_fee_assignments_assigned_by").using("btree", table.assignedBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_fee_assignments_fee_tier").using("btree", table.feeTierId.asc().nullsLast().op("uuid_ops")),
-    index("idx_fee_assignments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_fee_assignments_user_year").using(
-      "btree",
-      table.userId.asc().nullsLast().op("int4_ops"),
-      table.year.asc().nullsLast().op("int4_ops"),
-    ),
-    index("idx_fee_assignments_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-    foreignKey({
-      columns: [table.assignedBy],
-      foreignColumns: [profiles.id],
-      name: "fee_assignments_assigned_by_fkey",
-    }).onDelete("set null"),
-    foreignKey({
-      columns: [table.feeTierId],
-      foreignColumns: [feeTiers.id],
-      name: "fee_assignments_fee_tier_id_fkey",
-    }),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "fee_assignments_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "fee_assignments_user_id_fkey",
-    }).onDelete("cascade"),
-    unique("fee_assignments_user_type_year_unique").on(table.userId, table.year, table.feeType),
-    pgPolicy("fee_assignments_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-    check("fee_assignments_fee_type_check", sql`fee_type = ANY (ARRAY['base'::text, 'addon'::text])`),
-  ],
-);
 
 export const givebutterWidgets = pgTable(
   "givebutter_widgets",
@@ -3120,50 +2810,6 @@ export const playaResources = pgTable(
   ],
 );
 
-export const pricingWindows = pgTable(
-  "pricing_windows",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    feeTierId: uuid("fee_tier_id").notNull(),
-    name: text().notNull(),
-    startsAt: timestamp("starts_at", { withTimezone: true, mode: "string" }).notNull(),
-    endsAt: timestamp("ends_at", { withTimezone: true, mode: "string" }).notNull(),
-    baseAmount: numeric("base_amount", { precision: 10, scale: 2 }).notNull(),
-    minAmount: numeric("min_amount", { precision: 10, scale: 2 }),
-    maxAmount: numeric("max_amount", { precision: 10, scale: 2 }),
-    year: integer().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_pricing_windows_dates").using(
-      "btree",
-      table.year.asc().nullsLast().op("timestamptz_ops"),
-      table.startsAt.asc().nullsLast().op("int4_ops"),
-      table.endsAt.asc().nullsLast().op("timestamptz_ops"),
-    ),
-    index("idx_pricing_windows_fee_tier").using("btree", table.feeTierId.asc().nullsLast().op("uuid_ops")),
-    index("idx_pricing_windows_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.feeTierId],
-      foreignColumns: [feeTiers.id],
-      name: "pricing_windows_fee_tier_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "pricing_windows_org_id_organizations_id_fk",
-    }),
-    pgPolicy("pricing_windows_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-  ],
-);
-
 export const profileEditLogs = pgTable(
   "profile_edit_logs",
   {
@@ -3405,54 +3051,6 @@ export const sapDayAllocations = pgTable(
     }),
     unique("sap_day_allocations_year_access_date_key").on(table.year, table.accessDate),
     pgPolicy("sap_day_allocations_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
-  ],
-);
-
-export const scholarships = pgTable(
-  "scholarships",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    userId: uuid("user_id").notNull(),
-    promoCode: text("promo_code").notNull(),
-    discountAmount: numeric("discount_amount", { precision: 10, scale: 2 }).notNull(),
-    reason: text(),
-    status: scholarshipStatus().default("assigned").notNull(),
-    year: integer().notNull(),
-    usedAt: timestamp("used_at", { withTimezone: true, mode: "string" }),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    discountCodeId: uuid("discount_code_id"),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_scholarships_discount_code").using("btree", table.discountCodeId.asc().nullsLast().op("uuid_ops")),
-    index("idx_scholarships_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_scholarships_promo_code").using("btree", table.promoCode.asc().nullsLast().op("text_ops")),
-    index("idx_scholarships_status").using("btree", table.status.asc().nullsLast().op("enum_ops")),
-    index("idx_scholarships_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    index("idx_scholarships_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-    foreignKey({
-      columns: [table.discountCodeId],
-      foreignColumns: [discountCodes.id],
-      name: "scholarships_discount_code_id_fkey",
-    }).onDelete("set null"),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "scholarships_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "scholarships_user_id_fkey",
-    }).onDelete("cascade"),
-    unique("unique_scholarship_per_member_year").on(table.userId, table.year),
-    pgPolicy("scholarships_select_org", {
       as: "permissive",
       for: "select",
       to: ["authenticated"],
@@ -3769,29 +3367,6 @@ export const appConfig = pgTable(
     }),
     pgPolicy("app_config_update", { as: "permissive", for: "update", to: ["authenticated"] }),
     pgPolicy("app_config_select", { as: "permissive", for: "select", to: ["authenticated"] }),
-  ],
-);
-
-export const duesCollections = pgTable(
-  "dues_collections",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id").notNull(),
-    title: text().notNull(),
-    campYear: integer("camp_year").notNull(),
-    crowdedCollectionId: text("crowded_collection_id"),
-    status: text().notNull().default("draft"),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-  },
-  (table) => [
-    index("idx_dues_collections_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "dues_collections_org_id_organizations_id_fk",
-    }),
-    unique("dues_collections_crowded_collection_id_key").on(table.crowdedCollectionId),
-    check("dues_collections_status_check", sql`status = ANY (ARRAY['draft'::text, 'active'::text, 'closed'::text])`),
   ],
 );
 
