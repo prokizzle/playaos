@@ -96,6 +96,10 @@
       "types": "./src/schema/meetings.ts",
       "default": "./dist/schema/meetings.js"
     },
+    "./schema/kitchen": {
+      "types": "./src/schema/kitchen.ts",
+      "default": "./dist/schema/kitchen.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
