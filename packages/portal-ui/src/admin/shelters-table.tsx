@@ -3,75 +3,13 @@
 import { Fragment, useMemo, useState } from "react";
 
 import { DIMENSIONED_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
-import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { Pencil, Trash2, X } from "lucide-react";
 
-export interface SheltersTableActions {
-  updateShelter: (
-    shelterId: string,
-    data: {
-      name?: string | null;
-      max_occupants?: number;
-      rv_length_ft?: number | null;
-      rv_amperage?: number | null;
-      shelter_length_ft?: number | null;
-      shelter_width_ft?: number | null;
-      shelter_height_ft?: number | null;
-      needs_power?: boolean;
-      needs_pumping?: boolean;
-      shelter_description?: string | null;
-    },
-  ) => Promise<Result<unknown>>;
-  approveShelterAssignment: (assignmentId: string) => Promise<Result<unknown>>;
-  removeShelterAssignment: (assignmentId: string) => Promise<Result<unknown>>;
-  adminDeleteShelter: (shelterId: string) => Promise<Result<unknown>>;
-}
+import { ShelterEditFields } from "./shelters-table/shelter-edit-fields";
+import { SHELTER_TYPE_LABELS, type Shelter, type SheltersTableProps, TYPE_DISPLAY_ORDER } from "./shelters-table/types";
 
-interface ShelterMember {
-  assignment_id: string;
-  id: string;
-  name: string;
-  is_owner: boolean;
-  status: string;
-}
-
-interface Shelter {
-  id: string;
-  name: string | null;
-  shelter_type: string;
-  rv_length_ft: number | null;
-  rv_amperage: number | null;
-  shelter_length_ft: number | null;
-  shelter_width_ft: number | null;
-  shelter_height_ft: number | null;
-  needs_power: boolean;
-  needs_pumping: boolean;
-  shelter_description: string | null;
-  max_occupants: number;
-  rv_dues_paid: boolean | null;
-  owner_name: string;
-  members: ShelterMember[];
-}
-
-interface SheltersTableProps {
-  shelters: Shelter[];
-  actions: SheltersTableActions;
-}
-
-const SHELTER_TYPE_LABELS: Record<string, string> = {
-  rv: "RV (Motorhome)",
-  trailer: "Trailer",
-  tent: "Tent",
-  shiftpod: "Shiftpod",
-  hexayurt: "Hexayurt",
-  car: "Car",
-  truck: "Truck",
-  van: "Van",
-  other: "Other",
-};
-
-const TYPE_DISPLAY_ORDER = ["rv", "trailer", "shiftpod", "tent", "hexayurt", "car", "truck", "van", "other"];
+export type { SheltersTableActions } from "./shelters-table/types";
 
 export function SheltersTable({ shelters, actions }: SheltersTableProps) {
   const [loading, setLoading] = useState<string | null>(null);
@@ -235,127 +173,7 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
                   <tr key={shelter.id}>
                     <td>
                       {editingId === shelter.id ? (
-                        <div className="space-y-2">
-                          <input
-                            type="text"
-                            className="input input-bordered input-sm w-full"
-                            placeholder="e.g., Shiftpod 1"
-                            value={editForm.name}
-                            onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-                          />
-                          {(shelter.shelter_type === "rv" || shelter.shelter_type === "trailer") && (
-                            <div className="flex gap-2">
-                              <input
-                                type="number"
-                                className="input input-bordered input-sm w-20"
-                                placeholder="Length"
-                                value={editForm.rv_length_ft ?? ""}
-                                onChange={(e) =>
-                                  setEditForm((f) => ({
-                                    ...f,
-                                    rv_length_ft: e.target.value ? parseInt(e.target.value, 10) : null,
-                                  }))
-                                }
-                              />
-                              <span className="self-center text-sm">ft</span>
-                              <input
-                                type="number"
-                                className="input input-bordered input-sm w-16"
-                                placeholder="Amps"
-                                value={editForm.rv_amperage ?? ""}
-                                onChange={(e) =>
-                                  setEditForm((f) => ({
-                                    ...f,
-                                    rv_amperage: e.target.value ? parseInt(e.target.value, 10) : null,
-                                  }))
-                                }
-                              />
-                              <span className="self-center text-sm">A</span>
-                            </div>
-                          )}
-                          {DIMENSIONED_SHELTER_TYPES.includes(
-                            shelter.shelter_type as (typeof DIMENSIONED_SHELTER_TYPES)[number],
-                          ) && (
-                            <div className="flex gap-2">
-                              <input
-                                type="number"
-                                className="input input-bordered input-sm w-16"
-                                placeholder="L"
-                                min="1"
-                                max="100"
-                                value={editForm.shelter_length_ft ?? ""}
-                                onChange={(e) =>
-                                  setEditForm((f) => ({
-                                    ...f,
-                                    shelter_length_ft: e.target.value ? parseFloat(e.target.value) : null,
-                                  }))
-                                }
-                              />
-                              <span className="self-center text-xs">×</span>
-                              <input
-                                type="number"
-                                className="input input-bordered input-sm w-16"
-                                placeholder="W"
-                                min="1"
-                                max="100"
-                                value={editForm.shelter_width_ft ?? ""}
-                                onChange={(e) =>
-                                  setEditForm((f) => ({
-                                    ...f,
-                                    shelter_width_ft: e.target.value ? parseFloat(e.target.value) : null,
-                                  }))
-                                }
-                              />
-                              <span className="self-center text-xs">×</span>
-                              <input
-                                type="number"
-                                className="input input-bordered input-sm w-16"
-                                placeholder="H"
-                                min="1"
-                                max="100"
-                                value={editForm.shelter_height_ft ?? ""}
-                                onChange={(e) =>
-                                  setEditForm((f) => ({
-                                    ...f,
-                                    shelter_height_ft: e.target.value ? parseFloat(e.target.value) : null,
-                                  }))
-                                }
-                              />
-                              <span className="self-center text-sm">ft</span>
-                            </div>
-                          )}
-                          {["car", "truck", "van"].includes(shelter.shelter_type) && (
-                            <div className="flex gap-3">
-                              <label className="label cursor-pointer gap-1">
-                                <input
-                                  type="checkbox"
-                                  className="checkbox checkbox-primary checkbox-xs"
-                                  checked={editForm.needs_power}
-                                  onChange={(e) => setEditForm((f) => ({ ...f, needs_power: e.target.checked }))}
-                                />
-                                <span className="text-xs">Power</span>
-                              </label>
-                              <label className="label cursor-pointer gap-1">
-                                <input
-                                  type="checkbox"
-                                  className="checkbox checkbox-primary checkbox-xs"
-                                  checked={editForm.needs_pumping}
-                                  onChange={(e) => setEditForm((f) => ({ ...f, needs_pumping: e.target.checked }))}
-                                />
-                                <span className="text-xs">Pumping</span>
-                              </label>
-                            </div>
-                          )}
-                          {shelter.shelter_type === "other" && (
-                            <input
-                              type="text"
-                              className="input input-bordered input-sm w-full"
-                              placeholder="Describe shelter..."
-                              value={editForm.shelter_description}
-                              onChange={(e) => setEditForm((f) => ({ ...f, shelter_description: e.target.value }))}
-                            />
-                          )}
-                        </div>
+                        <ShelterEditFields shelter={shelter} editForm={editForm} setEditForm={setEditForm} />
                       ) : (
                         <div>
                           <p className="font-medium">{shelter.name || "Unnamed"}</p>
