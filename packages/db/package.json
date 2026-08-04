@@ -100,6 +100,10 @@
       "types": "./src/schema/kitchen.ts",
       "default": "./dist/schema/kitchen.js"
     },
+    "./schema/vendors": {
+      "types": "./src/schema/vendors.ts",
+      "default": "./dist/schema/vendors.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
