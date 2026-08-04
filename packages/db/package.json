@@ -124,6 +124,10 @@
       "types": "./src/schema/oauth-security.ts",
       "default": "./dist/schema/oauth-security.js"
     },
+    "./schema/webhooks-integrations": {
+      "types": "./src/schema/webhooks-integrations.ts",
+      "default": "./dist/schema/webhooks-integrations.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
