@@ -120,6 +120,10 @@
       "types": "./src/schema/admin-teams.ts",
       "default": "./dist/schema/admin-teams.js"
     },
+    "./schema/oauth-security": {
+      "types": "./src/schema/oauth-security.ts",
+      "default": "./dist/schema/oauth-security.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
