@@ -52,6 +52,10 @@
       "types": "./src/schema/applications.ts",
       "default": "./dist/schema/applications.js"
     },
+    "./schema/member-tags-groups": {
+      "types": "./src/schema/member-tags-groups.ts",
+      "default": "./dist/schema/member-tags-groups.js"
+    },
     "./schema/payments": {
       "types": "./src/schema/payments.ts",
       "default": "./dist/schema/payments.js"
