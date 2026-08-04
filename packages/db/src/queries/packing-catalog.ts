@@ -1,7 +1,7 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import { packingCatalogItems, packingCatalogVotes } from "../schema/schema";
+import { packingCatalogItems, packingCatalogVotes } from "../schema/packing";
 
 export interface PackingCatalogItem {
   id: string;
