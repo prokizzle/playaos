@@ -116,6 +116,10 @@
       "types": "./src/schema/push.ts",
       "default": "./dist/schema/push.js"
     },
+    "./schema/admin-teams": {
+      "types": "./src/schema/admin-teams.ts",
+      "default": "./dist/schema/admin-teams.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
