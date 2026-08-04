@@ -104,6 +104,10 @@
       "types": "./src/schema/vendors.ts",
       "default": "./dist/schema/vendors.js"
     },
+    "./schema/commitments": {
+      "types": "./src/schema/commitments.ts",
+      "default": "./dist/schema/commitments.js"
+    },
     "./schema/views": {
       "types": "./src/schema/views.ts",
       "default": "./dist/schema/views.js"
