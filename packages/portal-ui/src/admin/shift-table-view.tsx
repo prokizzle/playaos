@@ -3,7 +3,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { getDietaryBadges, getShiftCoverageStatus } from "@playa-os/portal-data/shifts/utils";
-import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { format, parseISO } from "date-fns";
 import {
@@ -19,182 +18,16 @@ import {
   X,
 } from "lucide-react";
 
-import { getShiftRoleGroups } from "./shift-role-groups";
-
-interface Signup {
-  id: string;
-  user_id?: string;
-  member_name: string;
-  status: string;
-  role?: string;
-  force_assigned?: boolean;
-  dietary_restrictions?: string[] | null;
-}
-
-interface MemberTag {
-  name: string;
-  color: string;
-}
-
-interface Shift {
-  id: string;
-  shift_date: string;
-  start_time: string;
-  end_time: string;
-  max_slots: number;
-  shift_type_name: string;
-  signups: Signup[];
-  notes?: string;
-  is_published?: boolean;
-}
-
-type SortField = "date" | "time" | "type" | "filled" | "status";
-type SortDirection = "asc" | "desc";
-
-interface ShiftTableViewProps {
-  shifts: Shift[];
-  onRemoveSignup?: (signupId: string) => Promise<{ error?: string; success?: boolean }>;
-  onDeleteShift?: (shiftId: string) => Promise<{ error?: string; success?: boolean }>;
-  onUpdateShift?: (
-    shiftId: string,
-    updates: { max_slots?: number; notes?: string; start_time?: string; end_time?: string },
-  ) => Promise<{ error?: string; success?: boolean }>;
-  onOptimisticRemoveSignup?: (signupId: string) => void;
-  onOptimisticRemoveShift?: (shiftId: string) => void;
-  onAssignMember?: (
-    shiftId: string,
-    userId: string,
-    options?: { forceAssign?: boolean },
-  ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
-  onUpdateRole?: (signupId: string, role: string) => Promise<{ error?: string; success?: boolean }>;
-  fetchAvailableMembers?: (shiftDate: string) => Promise<{
-    members?: Array<{
-      id: string;
-      name: string;
-      email?: string | null;
-      arrival_date: string | null;
-      departure_date: string | null;
-      dietary_restrictions?: string[] | null;
-    }>;
-    error?: string;
-  }>;
-  memberTags?: Record<string, MemberTag[]>;
-  currentUserId?: string;
-  /** Configurable roles from shift_roles table; when provided, used for dropdown and labels. */
-  shiftRoles?: { value: string; label: string; group: string; isLead?: boolean }[];
-}
-
-function StatusBadge({ count, max }: { count: number; max: number }) {
-  const { status } = getShiftCoverageStatus(count, max);
-  const styles = {
-    understaffed: count === 0 ? "badge-error" : "badge-warning",
-    full: "badge-success",
-    overstaffed: "badge-info",
-  };
-  const labels = {
-    understaffed: count === 0 ? "Empty" : "Partial",
-    full: "Full",
-    overstaffed: "Over",
-  };
-  return <span className={`badge badge-sm ${styles[status]}`}>{labels[status]}</span>;
-}
-
-const SHIFT_ROLES = [
-  { value: "volunteer", label: "Volunteer", group: "Service" },
-  { value: "lead", label: "Lead", group: "Service" },
-  { value: "grill_master", label: "Grill Master", group: "Service" },
-  { value: "batter_maker", label: "Batter Maker", group: "Service" },
-  { value: "fluffer", label: "Fluffer", group: "Service" },
-  { value: "water", label: "Water", group: "Camp" },
-  { value: "pump_trucks", label: "Pump Trucks", group: "Camp" },
-  { value: "placement", label: "Placement", group: "Camp" },
-  { value: "power_hookup", label: "Power Hookup", group: "Camp" },
-  { value: "burn_barrel", label: "Burn Barrel", group: "Camp" },
-  { value: "compost_recycling", label: "Compost/Recycling", group: "Camp" },
-];
-
-function ShiftRoleSelect({
-  currentRole,
-  onChange,
-  roles = SHIFT_ROLES,
-}: {
-  currentRole?: string;
-  onChange: (role: string) => void;
-  roles?: { value: string; label: string; group: string }[];
-}) {
-  const { serviceRoles, campRoles } = getShiftRoleGroups(roles);
-  return (
-    <select
-      className="select select-ghost select-xs w-full max-w-[140px]"
-      value={currentRole || "volunteer"}
-      onChange={(e) => onChange(e.target.value)}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <optgroup label="Service Shifts">
-        {serviceRoles.map((r) => (
-          <option key={r.value} value={r.value}>
-            {r.label}
-          </option>
-        ))}
-      </optgroup>
-      <optgroup label="Camp Shifts">
-        {campRoles.map((r) => (
-          <option key={r.value} value={r.value}>
-            {r.label}
-          </option>
-        ))}
-      </optgroup>
-    </select>
-  );
-}
-
-function AssignedSummary({
-  signups,
-  roleLabels = SHIFT_ROLES,
-}: {
-  signups: Signup[];
-  roleLabels?: { value: string; label: string; group: string; isLead?: boolean }[];
-}) {
-  const roleList = roleLabels as { value: string; isLead?: boolean }[];
-  const leadSlugs = roleList.some((r) => r.isLead) ? roleList.filter((r) => r.isLead).map((r) => r.value) : ["lead"];
-  const lead = signups.find((s) => leadSlugs.includes(s.role || ""));
-  const roleCounts = new Map<string, number>();
-  for (const s of signups) {
-    const role = s.role || "volunteer";
-    roleCounts.set(role, (roleCounts.get(role) || 0) + 1);
-  }
-  // Show lead name (if any) + total count + top 2 non-volunteer roles
-  const nonVolunteerRoles = [...roleCounts.entries()]
-    .filter(([r]) => r !== "volunteer")
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 2);
-
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-xs">
-        <span className="font-medium">{signups.length} assigned</span>
-        {lead && <span className="text-base-content/60"> — Lead: {lead.member_name.split(" ")[0]}</span>}
-      </span>
-      {nonVolunteerRoles.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {nonVolunteerRoles.map(([role, count]) => {
-            const label = roleLabels.find((r) => r.value === role)?.label || role;
-            return (
-              <span key={role} className="badge badge-outline badge-xs">
-                {count} {label}
-              </span>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
+import { AssignedSummary } from "./shift-table-view/assigned-summary";
+import { ShiftRoleSelect } from "./shift-table-view/shift-role-select";
+import { DEFAULT_ROLE_LABELS } from "./shift-table-view/shift-roles";
+import { StatusBadge } from "./shift-table-view/status-badge";
+import type { Shift, ShiftTableViewProps, Signup, SortDirection, SortField } from "./shift-table-view/types";
 
 function DayGroupedView({
   shifts,
   onDeleteShift,
-  roleLabels = SHIFT_ROLES,
+  roleLabels = DEFAULT_ROLE_LABELS,
 }: {
   shifts: Shift[];
   onDeleteShift?: (shiftId: string) => void;
@@ -323,8 +156,6 @@ function DayGroupedView({
     </div>
   );
 }
-
-const DEFAULT_ROLE_LABELS = SHIFT_ROLES as { value: string; label: string; group: string; isLead?: boolean }[];
 
 export function ShiftTableView({
   shifts,
