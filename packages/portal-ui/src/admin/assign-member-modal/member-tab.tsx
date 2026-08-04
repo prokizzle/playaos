@@ -74,7 +74,6 @@ export function AssignMemberTab({
             <span className="text-sm">Who is Here?</span>
           </label>
 
-          {/* Dietary Filter per NotebookLM */}
           <select
             className="select select-bordered select-sm"
             value={dietaryFilter}
@@ -86,7 +85,6 @@ export function AssignMemberTab({
             <option value="gluten-free">Gluten-Free</option>
           </select>
 
-          {/* Role Capability Filter per NotebookLM */}
           <select
             className="select select-bordered select-sm"
             value={capabilityFilter}
@@ -138,7 +136,7 @@ export function AssignMemberTab({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <p className={`font-medium ${!status.available ? "text-base-content/50" : ""}`}>
-                              {member.name}
+                              {member.name ?? "Unnamed member"}
                             </p>
                             {/* Dietary badges */}
                             {getDietaryBadges(member.dietary_restrictions ?? null).map((badge) => (
