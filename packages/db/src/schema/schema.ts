@@ -1,4 +1,4 @@
-import { type SQL, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
@@ -7,38 +7,17 @@ import {
   index,
   integer,
   jsonb,
-  numeric,
   pgPolicy,
   pgTable,
-  primaryKey,
   text,
-  time,
   timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { citext } from "./citext";
-import { documents } from "./documents";
-import {
-  bikeOwnership,
-  budgetCategory,
-  inventoryCategory,
-  inventoryCondition,
-  inventoryUsageCategory,
-  paymentStatus,
-  taskPhase,
-  taskPriority,
-  taskStatus,
-  taskTeam,
-  vendorServiceType,
-} from "./enums";
-import { globalAccounts } from "./listings";
 import { organizations } from "./organizations";
-import { feeTiers } from "./payments";
 import { profiles } from "./profiles";
-import { tsvector } from "./tsvector";
 
 export { adminTeamMembers, adminTeams } from "./admin-teams";
 export {
@@ -50,6 +29,7 @@ export {
 } from "./applications";
 export { authSchema, authUsers } from "./auth";
 export { bikeInventory, bikeRentals, bikeTypes } from "./bikes";
+export { bmArt, bmCamps, bmEvents, bmSyncRuns, migrationIdMap } from "./bm-sync";
 export { campSettings, campYears, importantDates, memberCampYears } from "./camp-years";
 export { checklistCategories, checklistItems, memberChecklistProgress, memberCustomChecklistItems } from "./checklists";
 export { addOns, commitments, memberAddOns, memberCommitments } from "./commitments";
@@ -808,177 +788,7 @@ export const pageBlocks = pgTable(
 
 // PLA-836 (migration 207a): source→target id map for the migration execute engine — re-run
 // idempotency + cross-run FK resolution. Hand-added; a future `db:pull` will regenerate it.
-export const migrationIdMap = pgTable(
-  "migration_id_map",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id").notNull(),
-    sourceTable: text("source_table").notNull(),
-    sourceUuid: text("source_uuid").notNull(),
-    targetId: uuid("target_id").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-  },
-  (table) => [
-    index("migration_id_map_org_source_table_idx").using(
-      "btree",
-      table.orgId.asc().nullsLast().op("uuid_ops"),
-      table.sourceTable.asc().nullsLast().op("text_ops"),
-    ),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "migration_id_map_org_id_fkey",
-    }).onDelete("cascade"),
-    unique("migration_id_map_org_source_unique").on(table.orgId, table.sourceTable, table.sourceUuid),
-  ],
-);
 
 // ─── Burning Man public reference data (PLA-989 / ADR-063) ───────────────────
 // Global, NOT tenant-scoped: no org_id. Mirrors the Burning Man Public API so MCP and
 // the portal can serve from Postgres instead of a per-request live fetch.
-
-export const bmCamps = pgTable(
-  "bm_camps",
-  {
-    uid: text().notNull(),
-    year: integer().notNull(),
-    name: text().notNull(),
-    description: text(),
-    hometown: text(),
-    landmark: text(),
-    url: text(),
-    contactEmail: text("contact_email"),
-    acceptingCampers: boolean("accepting_campers").default(false).notNull(),
-    location: jsonb(),
-    locationString: text("location_string"),
-    images: jsonb(),
-    claimedByOrgId: uuid("claimed_by_org_id"),
-    syncedAt: timestamp("synced_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    searchVector: tsvector("search_vector").generatedAlwaysAs(
-      (): SQL =>
-        sql`setweight(to_tsvector('english', coalesce(name, '')), 'A') || setweight(to_tsvector('english', coalesce(description, '')), 'B') || setweight(to_tsvector('english', coalesce(hometown, '')), 'C')`,
-    ),
-  },
-  (table) => [
-    index("idx_bm_camps_accepting")
-      .using("btree", table.year.asc().nullsLast().op("int4_ops"))
-      .where(sql`accepting_campers`),
-    index("idx_bm_camps_search").using("gin", table.year, table.searchVector),
-    index("idx_bm_camps_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-    foreignKey({
-      columns: [table.claimedByOrgId],
-      foreignColumns: [organizations.id],
-      name: "bm_camps_claimed_by_org_id_fkey",
-    }).onDelete("set null"),
-    primaryKey({ columns: [table.uid, table.year], name: "bm_camps_pkey" }),
-    pgPolicy("bm_camps_select", { as: "permissive", for: "select", to: ["public"], using: sql`true` }),
-  ],
-);
-
-export const bmArt = pgTable(
-  "bm_art",
-  {
-    uid: text().notNull(),
-    year: integer().notNull(),
-    name: text().notNull(),
-    artist: text(),
-    description: text(),
-    hometown: text(),
-    category: text(),
-    program: text(),
-    url: text(),
-    contactEmail: text("contact_email"),
-    donationLink: text("donation_link"),
-    location: jsonb(),
-    locationString: text("location_string"),
-    images: jsonb(),
-    guidedTours: boolean("guided_tours").default(false).notNull(),
-    selfGuidedTourMap: boolean("self_guided_tour_map").default(false).notNull(),
-    needsVolunteers: boolean("needs_volunteers").default(false).notNull(),
-    syncedAt: timestamp("synced_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    searchVector: tsvector("search_vector").generatedAlwaysAs(
-      (): SQL =>
-        sql`setweight(to_tsvector('english', coalesce(name, '')), 'A') || setweight(to_tsvector('english', coalesce(artist, '')), 'B') || setweight(to_tsvector('english', coalesce(description, '')), 'C')`,
-    ),
-  },
-  (table) => [
-    index("idx_bm_art_search").using("gin", table.year, table.searchVector),
-    index("idx_bm_art_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-    primaryKey({ columns: [table.uid, table.year], name: "bm_art_pkey" }),
-    pgPolicy("bm_art_select", { as: "permissive", for: "select", to: ["public"], using: sql`true` }),
-  ],
-);
-
-export const bmEvents = pgTable(
-  "bm_events",
-  {
-    uid: text().notNull(),
-    year: integer().notNull(),
-    eventId: integer("event_id"),
-    title: text().notNull(),
-    slug: text(),
-    description: text(),
-    printDescription: text("print_description"),
-    eventType: jsonb("event_type"),
-    occurrenceSet: jsonb("occurrence_set").default([]).notNull(),
-    allDay: boolean("all_day").default(false).notNull(),
-    checkLocation: boolean("check_location").default(false).notNull(),
-    otherLocation: text("other_location"),
-    url: text(),
-    contact: text(),
-    hostedByCampUid: text("hosted_by_camp_uid"),
-    locatedAtArtUid: text("located_at_art_uid"),
-    syncedAt: timestamp("synced_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    searchVector: tsvector("search_vector").generatedAlwaysAs(
-      (): SQL =>
-        sql`setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(description, '')), 'B') || setweight(to_tsvector('english', coalesce(print_description, '')), 'C')`,
-    ),
-  },
-  (table) => [
-    index("idx_bm_events_art").using(
-      "btree",
-      table.locatedAtArtUid.asc().nullsLast().op("text_ops"),
-      table.year.asc().nullsLast().op("int4_ops"),
-    ),
-    index("idx_bm_events_camp").using(
-      "btree",
-      table.hostedByCampUid.asc().nullsLast().op("text_ops"),
-      table.year.asc().nullsLast().op("int4_ops"),
-    ),
-    index("idx_bm_events_search").using("gin", table.year, table.searchVector),
-    index("idx_bm_events_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-    primaryKey({ columns: [table.uid, table.year], name: "bm_events_pkey" }),
-    pgPolicy("bm_events_select", { as: "permissive", for: "select", to: ["public"], using: sql`true` }),
-  ],
-);
-
-export const bmSyncRuns = pgTable(
-  "bm_sync_runs",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    resource: text().notNull(),
-    year: integer().notNull(),
-    status: text().default("running").notNull(),
-    rowsUpserted: integer("rows_upserted"),
-    httpStatus: integer("http_status"),
-    error: text(),
-    startedAt: timestamp("started_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    finishedAt: timestamp("finished_at", { withTimezone: true, mode: "string" }),
-  },
-  (table) => [
-    index("idx_bm_sync_runs_latest").using(
-      "btree",
-      table.resource.asc().nullsLast().op("text_ops"),
-      table.year.asc().nullsLast().op("int4_ops"),
-      table.startedAt.desc().nullsFirst().op("timestamptz_ops"),
-    ),
-    check("bm_sync_runs_resource_check", sql`resource = ANY (ARRAY['camp'::text, 'art'::text, 'event'::text])`),
-    check("bm_sync_runs_status_check", sql`status = ANY (ARRAY['running'::text, 'success'::text, 'failed'::text])`),
-  ],
-);
