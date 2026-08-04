@@ -52,6 +52,10 @@
       "types": "./src/schema/applications.ts",
       "default": "./dist/schema/applications.js"
     },
+    "./schema/sap": {
+      "types": "./src/schema/sap.ts",
+      "default": "./dist/schema/sap.js"
+    },
     "./schema/bm-sync": {
       "types": "./src/schema/bm-sync.ts",
       "default": "./dist/schema/bm-sync.js"
