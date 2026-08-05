@@ -137,7 +137,7 @@ export const kitchenDailyNotes = pgTable(
       foreignColumns: [organizations.id],
       name: "kitchen_daily_notes_org_id_organizations_id_fk",
     }),
-    unique("kitchen_daily_notes_year_date_key").on(table.year, table.date),
+    unique("kitchen_daily_notes_org_id_year_date_key").on(table.orgId, table.year, table.date),
     pgPolicy("kitchen_daily_notes_select_org", {
       as: "permissive",
       for: "select",

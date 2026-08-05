@@ -5,9 +5,23 @@ import { kitchenDailyNotes, menuIngredients, menuItems } from "@playa-os/db/sche
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ConflictError } from "@playa-os/portal-infra/errors/errors";
+import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * CLAUDE.md: derive `year` from the data, not `new Date().getFullYear()` — the server clock is not
+ * the data year, so a record dated in the next year gets filed under the current one. Validating
+ * the shape first keeps a malformed `date` from reaching an integer column as NaN.
+ */
+function yearFromDate(date: string): number {
+  if (!ISO_DATE.test(date)) {
+    throw new ValidationError("A valid date (YYYY-MM-DD) is required");
+  }
+  return Number(date.slice(0, 4));
+}
 
 export async function createMenuItem(formData: FormData) {
   return withErrorHandling(
@@ -24,9 +38,10 @@ export async function createMenuItem(formData: FormData) {
       const isVegan = formData.get("is_vegan") === "true";
       const isVegetarian = formData.get("is_vegetarian") === "true";
       const isGlutenFree = formData.get("is_gluten_free") === "true";
+      const year = yearFromDate(date);
 
       await dbAdmin.insert(menuItems).values({
-        year: new Date().getFullYear(),
+        year,
         date,
         mealType,
         name,
@@ -150,15 +165,16 @@ export async function updateDailyNotes(date: string, formData: FormData) {
       const vegetarianCount = parseInt(formData.get("vegetarian_count") as string, 10);
       const glutenFreeCount = parseInt(formData.get("gluten_free_count") as string, 10);
 
-      const year = new Date().getFullYear();
+      const year = yearFromDate(date);
 
       const existing = await dbAdmin.query.kitchenDailyNotes.findFirst({
-        where: and(eq(kitchenDailyNotes.year, year), eq(kitchenDailyNotes.date, date)),
-        columns: { orgId: true },
+        where: and(
+          eq(kitchenDailyNotes.orgId, orgId),
+          eq(kitchenDailyNotes.year, year),
+          eq(kitchenDailyNotes.date, date),
+        ),
+        columns: { id: true },
       });
-      if (existing && existing.orgId !== orgId) {
-        throw new ConflictError("Kitchen notes for this date are held by another org");
-      }
 
       const values = {
         notes: notes || null,
