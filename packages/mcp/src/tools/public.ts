@@ -27,6 +27,7 @@ import { toolError } from "../tool-results.js";
 import { fetchResource, searchResources } from "./public-search.js";
 import { requiredAccountToolMeta } from "./security.js";
 import {
+  ALL_WIDGETS,
   artWidget,
   bmCampsWidget,
   directoryWidget,
@@ -42,13 +43,10 @@ import {
 const RESULT_LIMIT = 50;
 
 export function registerPublicTools(server: McpServer): void {
-  // Widget HTML resources consumed by the tools below (ChatGPT Apps SDK).
-  registerWidgetResource(server, eventsWidget);
-  registerWidgetResource(server, artWidget);
-  registerWidgetResource(server, packingWidget);
-  registerWidgetResource(server, directoryWidget);
-  registerWidgetResource(server, listingsWidget);
-  registerWidgetResource(server, bmCampsWidget);
+  // Widget HTML resources consumed by the tools below. Driven off ALL_WIDGETS so
+  // a new widget cannot be registered here yet missed by the per-widget tests —
+  // which is how bmCampsWidget ended up untested.
+  for (const widget of ALL_WIDGETS) registerWidgetResource(server, widget);
   const eventsMeta = widgetToolMeta(eventsWidget);
   const artMeta = widgetToolMeta(artWidget);
   const packingMeta = widgetToolMeta(packingWidget);
