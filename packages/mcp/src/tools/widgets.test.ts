@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  ALL_WIDGETS,
   artWidget,
   directoryWidget,
   eventsWidget,
   listingsWidget,
+  mcpAppTemplateUri,
   packingWidget,
+  registerWidgetResource,
   type WidgetDef,
   widgetBootstrap,
   widgetResourceMeta,
@@ -24,15 +27,102 @@ const base: WidgetDef = {
 };
 
 describe("widgetToolMeta", () => {
-  it("emits the widget aliases and required OAuth security scheme", () => {
+  // The two surfaces deliberately point at DIFFERENT resources: each host family
+  // only accepts one mimeType, so each is sent to the twin carrying its own.
+  it("points each host surface at the resource carrying its mimeType", () => {
     const meta = widgetToolMeta(base) as {
       ui: { resourceUri: string };
       "openai/outputTemplate": string;
       securitySchemes: unknown;
     };
-    expect(meta.ui.resourceUri).toBe("ui://widget/t.html");
+    expect(meta.ui.resourceUri).toBe("ui://widget/t.mcp-app.html");
     expect(meta["openai/outputTemplate"]).toBe("ui://widget/t.html");
     expect(meta.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
+  });
+});
+
+describe("mcpAppTemplateUri", () => {
+  it("derives the portable twin from the ChatGPT template URI", () => {
+    expect(mcpAppTemplateUri(base)).toBe("ui://widget/t.mcp-app.html");
+    expect(mcpAppTemplateUri(eventsWidget)).toBe("ui://widget/playa-events.mcp-app.html");
+  });
+
+  it("never collides with the ChatGPT URI", () => {
+    for (const w of ALL_WIDGETS) expect(mcpAppTemplateUri(w)).not.toBe(w.templateUri);
+  });
+
+  // Returning the URI unchanged would point both registrations at the same URI,
+  // so the second would overwrite the first and the widget would be served under
+  // a single mimeType again — silently.
+  it("throws rather than returning a colliding URI when templateUri is not .html", () => {
+    expect(() => mcpAppTemplateUri({ ...base, templateUri: "ui://widget/t" })).toThrow(/must end in \.html/);
+    expect(() => mcpAppTemplateUri({ ...base, templateUri: "ui://widget/t.htm" })).toThrow(/must end in \.html/);
+    expect(() => mcpAppTemplateUri({ ...base, templateUri: "ui://widget/t.html?v=1" })).toThrow(/must end in \.html/);
+  });
+});
+
+describe("registerWidgetResource", () => {
+  type Registration = {
+    name: string;
+    uri: string;
+    declaredMime: string;
+    read: (u: URL) => Promise<{ contents: { uri: string; mimeType: string; text: string }[] }>;
+  };
+
+  function captureRegistrations(widget: WidgetDef): Registration[] {
+    const calls: Registration[] = [];
+    const server = {
+      registerResource: (name: string, uri: string, config: { mimeType: string }, read: Registration["read"]) => {
+        calls.push({ name, uri, declaredMime: config.mimeType, read });
+      },
+    };
+    registerWidgetResource(server as unknown as Parameters<typeof registerWidgetResource>[0], widget);
+    return calls;
+  }
+
+  /** The declared mimeType and the SERVED one are separate fields; hosts read the served one. */
+  async function served(reg: Registration) {
+    const { contents } = await reg.read(new URL(reg.uri));
+    return contents[0];
+  }
+
+  it("registers the same HTML twice, once per host family", async () => {
+    const calls = captureRegistrations(eventsWidget);
+    expect(calls).toHaveLength(2);
+
+    const [skybridgeReg, mcpAppReg] = calls;
+    const skybridge = { ...skybridgeReg, ...(await served(skybridgeReg)) };
+    const mcpApp = { ...mcpAppReg, ...(await served(mcpAppReg)) };
+
+    expect(skybridge.uri).toBe(eventsWidget.templateUri);
+    expect(skybridge.declaredMime).toBe("text/html+skybridge");
+    expect(skybridge.mimeType).toBe("text/html+skybridge");
+
+    expect(mcpApp.uri).toBe("ui://widget/playa-events.mcp-app.html");
+    expect(mcpApp.declaredMime).toBe("text/html;profile=mcp-app");
+    expect(mcpApp.mimeType).toBe("text/html;profile=mcp-app");
+
+    // Identical HTML is the whole point — one widget, two wrappers.
+    expect(mcpApp.text).toBe(skybridge.text);
+    expect(skybridge.text).toBe(eventsWidget.html);
+  });
+
+  it("gives the two resources distinct names so neither overwrites the other", () => {
+    const calls = captureRegistrations(eventsWidget);
+    expect(new Set(calls.map((c) => c.name)).size).toBe(2);
+  });
+
+  it("registers both resources for every widget the server exposes", async () => {
+    for (const w of ALL_WIDGETS) {
+      const calls = captureRegistrations(w);
+      expect(
+        calls.map((c) => c.declaredMime),
+        w.toolName,
+      ).toEqual(["text/html+skybridge", "text/html;profile=mcp-app"]);
+      // The served mimeType must match the declared one on both, or a host that
+      // discovered the resource still rejects it at read time.
+      for (const reg of calls) expect((await served(reg)).mimeType, `${w.toolName} ${reg.uri}`).toBe(reg.declaredMime);
+    }
   });
 });
 
@@ -46,10 +136,18 @@ describe("widgetResourceMeta", () => {
     expect(meta["openai/widgetCSP"].resource_domains).toEqual(["https://cdn.example.com"]);
   });
 
-  it("omits CSP keys when the widget loads no external assets", () => {
-    const meta = widgetResourceMeta(base);
-    expect(meta.ui).toBeUndefined();
-    expect(meta["openai/widgetCSP"]).toBeUndefined();
+  it("omits CSP keys when the widget loads no external assets, but still emits portable hints", () => {
+    const meta = widgetResourceMeta(base) as { ui: { prefersBorder: boolean; csp?: unknown } };
+    expect(meta.ui).toEqual({ prefersBorder: true });
+    expect(meta.ui.csp).toBeUndefined();
+    expect(meta["openai/widgetCSP" as keyof typeof meta]).toBeUndefined();
+  });
+
+  it("emits prefersBorder on the portable surface for every widget", () => {
+    for (const w of ALL_WIDGETS) {
+      const meta = widgetResourceMeta(w) as { ui: { prefersBorder: boolean } };
+      expect(meta.ui.prefersBorder, w.toolName).toBe(true);
+    }
   });
 
   it("declares the (env-derived) Supabase storage origin for camp logos on the directory widget", () => {

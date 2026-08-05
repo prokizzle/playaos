@@ -1,9 +1,11 @@
 /**
  * ChatGPT Apps SDK widgets for the public gift-layer tools (PLA-848 / M3).
  *
- * A widget = an HTML resource (mimeType `text/html+skybridge`) registered at a
- * `ui://widget/*.html` URI, plus tool `_meta` that points the tool's output at
- * that template. ChatGPT renders the HTML in an iframe and exposes the tool's
+ * A widget = an HTML resource registered at a `ui://widget/*.html` URI, plus tool
+ * `_meta` that points the tool's output at that template. The same HTML is
+ * registered twice, once per host family — `text/html+skybridge` for ChatGPT and
+ * `text/html;profile=mcp-app` for portable MCP Apps hosts (see
+ * `registerWidgetResource`). ChatGPT renders the HTML in an iframe and exposes the tool's
  * `structuredContent` to it as `window.openai.toolOutput`. The widget HTML here
  * is self-contained vanilla JS — no build step — and re-renders on the
  * `openai:set_globals` event. All external strings are HTML-escaped (BM data is
@@ -27,6 +29,50 @@ function supabaseAssetOrigin(): string {
   } catch {
     return "https://exampleprojectrefaaa.supabase.co";
   }
+}
+
+/**
+ * ChatGPT (and skybridge-detecting aggregators) key widget rendering off this
+ * exact type. It is what `openai/outputTemplate` points at.
+ */
+export const SKYBRIDGE_MIME = "text/html+skybridge";
+
+/**
+ * The MCP Apps mime type (spec 2026-01-26, `apps.mdx:268` — normative MUST), and
+ * what `_meta.ui.resourceUri` points at. Hosts do not sniff this leniently: the
+ * reference host throws outright on anything else, so a resource served only as
+ * `SKYBRIDGE_MIME` is invisible to every conforming host —
+ *
+ *   // ext-apps examples/basic-host/src/implementation.ts:131
+ *   if (content.mimeType !== RESOURCE_MIME_TYPE) {
+ *     throw new Error(`Unsupported MIME type: ${content.mimeType}`);
+ *   }
+ *
+ * which is why each widget is registered twice rather than switching types.
+ */
+export const MCP_APP_MIME = "text/html;profile=mcp-app";
+
+/**
+ * Portable twin of a widget's `templateUri`, serving byte-identical HTML under
+ * {@link MCP_APP_MIME}. A resource carries exactly one mimeType, so covering both
+ * host families means two URIs: `ui://widget/x.html` stays the ChatGPT one and
+ * `ui://widget/x.mcp-app.html` is the portable one.
+ *
+ * Throws rather than returning the URI unchanged: a `templateUri` that does not
+ * end in `.html` would otherwise make both registrations target the same URI, so
+ * the second would silently overwrite the first and the widget would be served
+ * under one mimeType again — the exact bug this function exists to prevent, but
+ * now invisible. Every widget is registered at import time, so this surfaces at
+ * boot, not on a request.
+ */
+export function mcpAppTemplateUri(widget: WidgetDef): string {
+  const uri = widget.templateUri.replace(/\.html$/, ".mcp-app.html");
+  if (uri === widget.templateUri) {
+    throw new Error(
+      `Widget "${widget.toolName}" templateUri must end in .html to derive its MCP Apps twin: ${widget.templateUri}`,
+    );
+  }
+  return uri;
 }
 
 export interface WidgetDef {
@@ -55,7 +101,8 @@ export interface WidgetDef {
  */
 export function widgetToolMeta(widget: WidgetDef): Record<string, unknown> {
   return requiredAccountToolMeta({
-    ui: { resourceUri: widget.templateUri },
+    // Each surface points at the resource carrying the mimeType it accepts.
+    ui: { resourceUri: mcpAppTemplateUri(widget) },
     "openai/outputTemplate": widget.templateUri,
     "openai/toolInvocation/invoking": widget.invoking,
     "openai/toolInvocation/invoked": widget.invoked,
@@ -71,36 +118,52 @@ export function widgetToolMeta(widget: WidgetDef): Record<string, unknown> {
  * (`_meta["openai/widgetCSP"].resource_domains`, snake_case).
  */
 export function widgetResourceMeta(widget: WidgetDef): Record<string, unknown> {
+  // `prefersBorder` is the portable twin of `openai/widgetPrefersBorder`, so
+  // `ui` is always present — it used to appear only alongside CSP, which left
+  // the four widgets with no external assets emitting no portable hints at all.
+  const ui: Record<string, unknown> = { prefersBorder: true };
   const meta: Record<string, unknown> = {
+    ui,
     "openai/widgetDescription": widget.description,
     "openai/widgetPrefersBorder": true,
   };
   if (widget.resourceDomains && widget.resourceDomains.length > 0) {
-    meta.ui = { csp: { resourceDomains: widget.resourceDomains } };
+    ui.csp = { resourceDomains: widget.resourceDomains };
     meta["openai/widgetCSP"] = { resource_domains: widget.resourceDomains };
   }
   return meta;
 }
 
 /**
- * Register the widget's HTML as an MCP resource at its template URI.
+ * Register the widget's HTML twice — once per host family — because a resource
+ * carries exactly one mimeType and the two families disagree on which one means
+ * "this is a widget".
  *
- * mimeType stays `text/html+skybridge`: ChatGPT (and skybridge-detecting
- * aggregators) key widget rendering off that exact type. The portable MCP Apps
- * `text/html;profile=mcp-app` is intentionally NOT the primary type here — a
- * resource carries a single mimeType, and switching it would break the live
- * ChatGPT render for no current benefit (no MCP Apps host consumes us yet).
+ *   - `widget.templateUri` @ {@link SKYBRIDGE_MIME} — what ChatGPT reads, via
+ *     `openai/outputTemplate`. Byte-for-byte what shipped before; nothing ChatGPT
+ *     consumes changes.
+ *   - {@link mcpAppTemplateUri} @ {@link MCP_APP_MIME} — what conforming MCP Apps
+ *     hosts read, via `_meta.ui.resourceUri`.
+ *
+ * Registering the second one is purely additive, which is the point: it is safe
+ * whether or not ChatGPT ever starts reading `_meta.ui.resourceUri`, since the
+ * resource it uses today is untouched (PLA-1028).
  */
 export function registerWidgetResource(server: McpServer, widget: WidgetDef): void {
   const meta = widgetResourceMeta(widget);
-  server.registerResource(
-    `${widget.toolName}-widget`,
-    widget.templateUri,
-    { title: widget.title, description: widget.description, mimeType: "text/html+skybridge", _meta: meta },
-    async (uri) => ({
-      contents: [{ uri: uri.href, mimeType: "text/html+skybridge", text: widget.html, _meta: meta }],
-    }),
-  );
+  const register = (name: string, uri: string, mimeType: string) => {
+    server.registerResource(
+      name,
+      uri,
+      { title: widget.title, description: widget.description, mimeType, _meta: meta },
+      // `uri.href` rather than the captured `uri` so each resource reports itself.
+      async (readUri) => ({
+        contents: [{ uri: readUri.href, mimeType, text: widget.html, _meta: meta }],
+      }),
+    );
+  };
+  register(`${widget.toolName}-widget`, widget.templateUri, SKYBRIDGE_MIME);
+  register(`${widget.toolName}-widget-mcp-app`, mcpAppTemplateUri(widget), MCP_APP_MIME);
 }
 
 /** ChatGPT `openai:set_globals` CustomEvent — `detail.globals` is a partial diff. */
@@ -447,3 +510,20 @@ export const listingsWidget: WidgetDef = {
   invoked: "Listings loaded",
   html: widgetHtml("Marketplace listings", '<div class="empty">Loading listings…</div>', listingsRender),
 };
+
+/**
+ * Every widget the public server registers, in registration order.
+ *
+ * Single source of truth so a new widget cannot be added without picking up the
+ * per-widget test loops: `bmCampsWidget` shipped in `e19a427c` and was silently
+ * absent from both of them, which mattered because one of those loops exists to
+ * catch the minification bug that killed every widget in production (`d33eafe4`).
+ */
+export const ALL_WIDGETS: readonly WidgetDef[] = [
+  eventsWidget,
+  artWidget,
+  packingWidget,
+  directoryWidget,
+  listingsWidget,
+  bmCampsWidget,
+];
