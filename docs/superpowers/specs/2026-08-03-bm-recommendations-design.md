@@ -56,17 +56,40 @@ camp description`. Store `embedding_model` + content hash per row; re-embed only
 content change. Vector column dimension is fixed per model — pick once, record in the
 Phase 3 ADR.
 
-### D4. Graph analytics in plain SQL, materialized views
+### D4. ~~Graph analytics in plain SQL, materialized views~~ — WITHDRAWN
 
-No graph database at this scale. Two one-mode projections of the bipartite graph,
-refreshed after each hourly sync:
+**This design does not work on the source data.** Withdrawn 2026-08-05 (PLA-1017, canceled);
+similarity is served from embeddings instead — see PLA-1035.
 
-- `bm_camp_neighbors` (camp→event→camp): Jaccard + PPMI, **minimum shared events ≥ 2**
-  (one shared oddball event must not create a neighbor), indexed `(camp_a, jaccard desc)`.
-- `bm_event_neighbors` (event→camp→event): same shape, reversed.
+The original plan was two one-mode projections of the bipartite graph, refreshed after each
+hourly sync: `bm_camp_neighbors` (camp→event→camp) and `bm_event_neighbors` (event→camp→event),
+both Jaccard + PPMI with **minimum shared events ≥ 2**.
 
-PPMI (`greatest(ln(shared·N / (deg_a·deg_b)), 0)`) is the hub-camp corrective from the
-data-shape table.
+A one-mode projection requires the projecting side to be multi-valued. It is not:
+
+```sql
+SELECT max(camps_per_event) FROM (
+  SELECT uid, count(DISTINCT hosted_by_camp_uid) AS camps_per_event
+  FROM bm_events WHERE year = 2026 GROUP BY uid) t;
+-- 1
+```
+
+`bm_events.hosted_by_camp_uid` is single-valued, so **no event links two camps** and
+`bm_camp_neighbors` is empty — not sparse, empty. The reverse projection degenerates rather
+than fails: event→camp→event means "same host camp", so Jaccard is 1.0 for every same-camp
+pair and 0 otherwise, leaving PPMI and the min-shared threshold nothing to act on.
+
+No other camp-camp edge exists in the mirror either: art pieces hosting events from 2+ camps
+= 0, shared `other_location` strings across 2+ camps = 0.
+
+The obvious substitute, camp→event\_type→camp, is well-formed but too thin to be worth
+building: 8 distinct event types, 1.95 average types per camp, **243 of 559 camps (43%) host
+exactly one type** and so are excluded outright by min-shared ≥ 2, and the top type
+(`Music/Party`) already spans 45% of camps. PPMI corrects hub types but cannot manufacture
+information from an 8-item universe.
+
+A co-occurrence graph becomes viable only if a genuinely multi-valued edge appears — camp
+co-placement once BM publishes placement (D6/Phase 4) is the plausible candidate.
 
 ### D5. Cold-start scoring is a weighted feature sum, not embedding-only
 
@@ -79,7 +102,13 @@ score = 0.55·semantic + 0.15·type_match + 0.15·camp_affinity
 ```
 
 All features normalized to [0,1]; hard filters (year, availability) applied before
-scoring; per-camp diversity cap after. `camp_affinity` comes from D4's matviews.
+scoring; per-camp diversity cap after.
+
+`camp_affinity` was to come from D4's matviews. **D4 is withdrawn**, so its source is now
+embedding cosine similarity over `bm_embeddings` (PLA-1035). Note the consequence for the
+weights: `semantic` (0.55) and `camp_affinity` (0.15) would then derive from the same
+embedding space and are no longer independent features. Revisit the split before tuning —
+carrying both over unchanged double-counts one signal.
 
 ### D6. Spatial: polar BRC model, season-calibrated, auto-activating
 
@@ -118,10 +147,10 @@ holds both datasets.
 | Phase | Content | Deps |
 |---|---|---|
 | 1 | MCP filters (`eventType`, `day`, `openBetween`) + compact cards + `playaos_playa_stats` | none — zero-ML |
-| 2 | `bm_camp_neighbors` / `bm_event_neighbors` matviews + refresh hook in bm-sync + `playaos_similar_events` / `playaos_similar_camps` | 1 (card shape) |
-| 3 | Embeddings + RRF hybrid function behind the same tool signatures; model decision ADR | 2 |
+| 2 | ~~neighbor matviews~~ **WITHDRAWN** (D4 — impossible on this data). Replaced by `playaos_similar_events` / `playaos_similar_camps` from embedding cosine (PLA-1035) | 1 (card shape); 3 (vectors) |
+| 3 | Embeddings + RRF hybrid function behind the same tool signatures; model decision ADR | 1 |
 | 4 | Spatial: ring calibration table + polar parsing + proximity feature | placement data published |
-| 5 | Shift-aware recs (member free-slot events; admin conflict surfacing) | 2; portal-data adapters |
+| 5 | Shift-aware recs (member free-slot events; admin conflict surfacing) | 3; portal-data adapters |
 
 Cross-year analytics (camp survival, event-mix drift) unlocked any time by backfilling
 prior years — `enqueue_bm_sync_jobs(p_year)` already accepts a year.
