@@ -54,8 +54,9 @@ Before starting any work:
 
 Also authoritative, and **not** superseded by `context/`:
 
-- `CLAUDE.md` — canonical operating instructions
-- `docs/decisions/` — the real ADR log (59 records)
+- `CLAUDE.md` — canonical operating instructions (includes a Context Mesh section)
+- `docs/decisions/` — the real ADR log (70 records)
+- `.cursor/rules/context-mesh.mdc` — always-apply load/update obligations for this tree
 - `.cursor/rules/*.mdc` — per-topic implementation rules
 - `llms.txt` — product and capability guide
 
@@ -68,16 +69,16 @@ root/
 ├── apps/                  portal, platform, auth, docs, status
 ├── packages/              db, portal-{auth,data,infra,ui}, casl, queue, shared, ui kit, SDKs
 ├── services/              api, workers, ai
-├── docs/decisions/        59 ADRs — the decision log
+├── docs/decisions/        70 ADRs — the decision log
 ├── supabase/migrations/   schema migrations
 └── context/
     ├── .context-mesh-framework.md
     ├── AGENTS.md          this file
-    ├── intent/            project intent + 12 feature files
-    ├── decisions/         index over docs/decisions
+    ├── intent/            project intent + 13 feature files
+    ├── decisions/         index over docs/decisions (015 files)
     ├── knowledge/
-    │   ├── patterns/      12 patterns, with real code from this repo
-    │   └── anti-patterns/ 6 anti-patterns, each from a real defect
+    │   ├── patterns/      13 patterns, with real code from this repo
+    │   └── anti-patterns/ 7 anti-patterns, each from a real defect
     ├── agents/
     └── evolution/changelog.md
 ```
@@ -90,6 +91,8 @@ root/
 - Follow decisions in `@context/decisions/` and `docs/decisions/`
 - Use patterns from `@context/knowledge/patterns/`
 - Scope every tenant query to `orgId` — including JOIN conditions and helpers
+  (exception: global public reference tables such as `bm_*` — see decision 014)
+- Prefer `@playa-os/db/schema/<domain>` imports over the mega-barrel
 - Resolve identity from the session, never from form input or an unverified header
 - Derive the camp year from data, never from the server clock
 - Revalidate through `invalidate.*`, never `revalidatePath()` directly
@@ -105,6 +108,7 @@ root/
 - Reintroduce a third-party CMS (Storyblok / Payload / Sanity / Contentful)
 - Add `Co-Authored-By` lines to commits
 - Merge a PR by hand — arm auto-merge instead: `gh pr merge <num> --auto --squash`. Graphite and the `merge-queue` label are gone (2026-08-04)
+- Key browser-reachable RLS only on `current_org_id()` — session tokens omit that claim
 
 ### Testing
 
@@ -151,5 +155,6 @@ The safer alternative — and the current arrangement — is to leave the symlin
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-08-04 (currency sweep)
 - **Status**: Active
 - **Note**: Supplement to `CLAUDE.md`, which remains authoritative.

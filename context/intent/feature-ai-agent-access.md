@@ -29,7 +29,9 @@ for a member must not become a way to read the whole camp.
 - [Project Intent](project-intent.md)
 - [Decision: MCP and Agent Access](../decisions/011-mcp-agent-access.md)
 - [Decision: Authentication Provider](../decisions/004-authentication.md)
+- [Decision: Burning Man Search and Embeddings](../decisions/014-bm-search-and-embeddings.md)
 - [Feature: Authentication and Access Control](feature-authentication.md)
+- [Feature: Playa Reference Data](feature-playa-reference-data.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)

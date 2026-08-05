@@ -28,8 +28,10 @@ delegate administration without handing over everything.
 - [Project Intent](project-intent.md)
 - [Decision: Authentication Provider](../decisions/004-authentication.md)
 - [Decision: Multi-Tenancy Model](../decisions/003-multi-tenancy-model.md)
+- [Decision: Browser-Reachable RLS Keys on sub](../decisions/015-browser-session-rls.md)
 - [Pattern: Server Action Authorization](../knowledge/patterns/server-action-authorization.md)
 - [Anti-Pattern: Trusting Client-Supplied Identity](../knowledge/anti-patterns/trusting-client-supplied-identity.md)
+- [Anti-Pattern: RLS Keyed on Missing Claim](../knowledge/anti-patterns/rls-keyed-on-missing-claim.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
