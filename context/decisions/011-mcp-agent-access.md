@@ -31,12 +31,17 @@ could not.
 A live bypass was found and closed (PLA-964): a forwarded-header path reached the org context
 without the confused-deputy guard that the bearer-token path applied.
 
+Public MCP requires an account (ADR-062). The published MCP package was split for SDK v2
+(ADR-068) with optional peer types (ADR-066).
+
 ## Related
 
 - [Project Intent](../intent/project-intent.md)
 - [Feature: AI Agent Access](../intent/feature-ai-agent-access.md)
+- [Feature: Playa Reference Data](../intent/feature-playa-reference-data.md)
 - [Decision: Authentication Provider](004-authentication.md)
-- ADRs: [043](../../docs/decisions/043-public-mcp-transport.md), [055](../../docs/decisions/055-mcp-oauth-resource-server.md), [057](../../docs/decisions/057-mcp-oauth-slice2-camp-admin.md), [058](../../docs/decisions/058-mcp-oauth-dcr-client-presence-binding.md)
+- [Decision: Burning Man Search and Embeddings](014-bm-search-and-embeddings.md)
+- ADRs: [043](../../docs/decisions/043-public-mcp-transport.md), [055](../../docs/decisions/055-mcp-oauth-resource-server.md), [057](../../docs/decisions/057-mcp-oauth-slice2-camp-admin.md), [058](../../docs/decisions/058-mcp-oauth-dcr-client-presence-binding.md), [062](../../docs/decisions/062-account-required-public-mcp.md), [066](../../docs/decisions/066-mcp-optional-sdk-peer-for-published-types.md), [068](../../docs/decisions/068-mcp-sdk-v2-package-split.md)
 
 - [Anti-Pattern: Trusting Client-Supplied Identity](../knowledge/anti-patterns/trusting-client-supplied-identity.md)
 

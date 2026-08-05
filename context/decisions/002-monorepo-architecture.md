@@ -45,7 +45,10 @@ Workspace packages must be built before consumer typechecks resolve their types
 - [Project Intent](../intent/project-intent.md)
 - [Decision: Tech Stack](001-tech-stack.md)
 - [Decision: API Paradigm](010-api-paradigm.md)
+- [Decision: Schema Domain Exports](012-schema-domain-exports.md)
+- [Decision: Package Boundaries](013-package-boundaries.md)
 - [Pattern: Domain Logic in portal-data](../knowledge/patterns/domain-logic-in-portal-data.md)
+- [Pattern: Schema Domain Imports](../knowledge/patterns/schema-domain-imports.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)

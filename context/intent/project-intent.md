@@ -33,11 +33,12 @@ Actively developed and in production. Multi-tenant, with per-camp subdomains, an
 app, a platform console, a REST API with a published SDK, and an MCP server.
 
 The codebase is a pnpm monorepo: 5 apps, 17 shared packages, 3 services, ~128 database tables,
-and 59 accepted architecture decision records.
+and 70 accepted architecture decision records.
 
 Established and stable: multi-tenancy, authentication, the portal and platform surfaces, the
-REST API, background queues, and the UI kit. Under active development: member groups, the
-marketplace/gift layer, MCP OAuth, and marketing/block-canvas.
+REST API, background queues, the UI kit, and Burning Man reference-data ingest with hybrid
+search. Under active development: member groups, marketplace/gift layer, MCP SDK v2, playa
+recommendations/claiming, and schema domain extraction.
 
 ## Current Features
 
@@ -50,6 +51,7 @@ marketplace/gift layer, MCP OAuth, and marketing/block-canvas.
 - [Member Groups](feature-member-groups.md) — households and crews joining as a unit
 - [Communications](feature-communications.md) — email, notifications, announcements
 - [Marketplace and Directory](feature-marketplace-and-directory.md) — member-to-member exchange
+- [Playa Reference Data](feature-playa-reference-data.md) — camps, art, and events on playa
 - [Reporting and Audit](feature-reporting-and-audit.md) — operational visibility and history
 - [Public API and Embeds](feature-public-api-and-embeds.md) — external and on-site integration
 - [AI Agent Access](feature-ai-agent-access.md) — MCP tools over camp data
@@ -59,11 +61,13 @@ marketplace/gift layer, MCP OAuth, and marketing/block-canvas.
 - [Framework](../.context-mesh-framework.md)
 - [Decision: Tech Stack](../decisions/001-tech-stack.md)
 - [Decision: Monorepo Architecture](../decisions/002-monorepo-architecture.md)
+- [Decision: Burning Man Search and Embeddings](../decisions/014-bm-search-and-embeddings.md)
 - [Changelog](../evolution/changelog.md)
 - Existing product guide: [`llms.txt`](../../llms.txt)
 - Existing decision log: [`docs/decisions/`](../../docs/decisions/)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-08-04 (currency sweep — ADR count, playa feature)
 - **Status**: Active
 - **Note**: Generated from existing codebase analysis.
