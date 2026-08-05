@@ -14,11 +14,14 @@ import {
   currentBmYear,
   DEFAULT_PACKING_LIST,
   describeAvailability,
+  describeSimilarAvailability,
   listBmArt,
   listBmCamps,
   listBmEvents,
   listPublicCamps,
   listPublicListings,
+  listSimilarBmCamps,
+  listSimilarBmEvents,
 } from "@playa-os/db";
 import { z } from "zod";
 
@@ -153,6 +156,76 @@ export function registerPublicTools(server: McpServer): void {
           acceptingCampersOnly: input.accepting_campers,
         });
         return { camps: items, total, year, note: describeAvailability(availability, "camp", year) };
+      }),
+  );
+
+  // ─── playaos_similar_camps ────────────────────────────────────────
+  // Compact cards only (D7): {uid, name, score, why} is ~40 tokens versus ~130
+  // for a full row, and these are browse surfaces where the agent will fan out.
+  server.registerTool(
+    "playaos_similar_camps",
+    {
+      title: "Find Burning Man camps similar to a given camp",
+      description:
+        "Given a Burning Man theme camp's `uid` (from playaos_list_bm_camps), find other camps for that year whose descriptions are semantically closest. Ranked by embedding similarity, not by shared events — camps that sound alike, not camps that co-host. Returns compact cards with a `score` (cosine similarity — higher is closer; typically 0-1 for these descriptions, though the metric permits negatives) and `why` explaining the match. `year` defaults to the current year; `limit` defaults to 10.",
+      inputSchema: {
+        uid: z.string(),
+        year: z.number().int().optional(),
+        limit: z.number().int().min(1).max(25).optional(),
+      },
+      _meta: bmCampsMeta,
+    },
+    async (input) =>
+      safeWidgetHandler(bmCampsMeta, async () => {
+        const year = input.year ?? currentBmYear();
+        const { items, availability } = await listSimilarBmCamps({
+          year,
+          seedUid: input.uid,
+          limit: input.limit ?? 10,
+        });
+        return {
+          camps: items.map((c) => ({ uid: c.uid, name: c.name, score: c.score, why: c.why })),
+          total: items.length,
+          year,
+          note: describeSimilarAvailability(availability, "camp", input.uid, year),
+        };
+      }),
+  );
+
+  // ─── playaos_similar_events ───────────────────────────────────────
+  server.registerTool(
+    "playaos_similar_events",
+    {
+      title: "Find Burning Man events similar to a given event",
+      description:
+        "Given a Burning Man event's `uid` (from playaos_list_events), find other events that year whose descriptions are semantically closest. Ranked by embedding similarity. Returns compact cards with a `score` (cosine similarity — higher is closer; typically 0-1 for these descriptions, though the metric permits negatives) and `why`, which notes when a match also shares the seed's event type or host camp. `year` defaults to the current year; `limit` defaults to 10.",
+      inputSchema: {
+        uid: z.string(),
+        year: z.number().int().optional(),
+        limit: z.number().int().min(1).max(25).optional(),
+      },
+      _meta: eventsMeta,
+    },
+    async (input) =>
+      safeWidgetHandler(eventsMeta, async () => {
+        const year = input.year ?? currentBmYear();
+        const { items, availability } = await listSimilarBmEvents({
+          year,
+          seedUid: input.uid,
+          limit: input.limit ?? 10,
+        });
+        return {
+          events: items.map((e) => ({
+            uid: e.uid,
+            title: e.title,
+            camp: e.hostedByCampName,
+            score: e.score,
+            why: e.why,
+          })),
+          total: items.length,
+          year,
+          note: describeSimilarAvailability(availability, "event", input.uid, year),
+        };
       }),
   );
 
