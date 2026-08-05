@@ -17,6 +17,7 @@ import {
 
 import { organizations } from "./organizations";
 import { tsvector } from "./tsvector";
+import { vector512 } from "./vector";
 
 /**
  * BM sync domain tables — prefer `@playa-os/db/schema/bm-sync`.
@@ -168,6 +169,55 @@ export const bmSyncRuns = pgTable(
     check("bm_sync_runs_status_check", sql`status = ANY (ARRAY['running'::text, 'success'::text, 'failed'::text])`),
   ],
 );
+
+export const bmEmbeddings = pgTable(
+  "bm_embeddings",
+  {
+    resource: text().notNull(),
+    uid: text().notNull(),
+    year: integer().notNull(),
+    contentHash: text("content_hash").notNull(),
+    embeddingModel: text("embedding_model").notNull(),
+    embedding: vector512().notNull(),
+    embeddedAt: timestamp("embedded_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_bm_embeddings_resource_year").using(
+      "btree",
+      table.resource.asc().nullsLast().op("text_ops"),
+      table.year.asc().nullsLast().op("int4_ops"),
+    ),
+    primaryKey({ columns: [table.resource, table.uid, table.year], name: "bm_embeddings_pkey" }),
+    check("bm_embeddings_resource_check", sql`resource = ANY (ARRAY['camp'::text, 'art'::text, 'event'::text])`),
+  ],
+).enableRLS();
+
+export const bmEmbeddingRuns = pgTable(
+  "bm_embedding_runs",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    resource: text().notNull(),
+    year: integer().notNull(),
+    status: text().default("running").notNull(),
+    rowsEmbedded: integer("rows_embedded"),
+    error: text(),
+    startedAt: timestamp("started_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true, mode: "string" }),
+  },
+  (table) => [
+    index("idx_bm_embedding_runs_latest").using(
+      "btree",
+      table.resource.asc().nullsLast().op("text_ops"),
+      table.year.asc().nullsLast().op("int4_ops"),
+      table.startedAt.desc().nullsFirst().op("timestamptz_ops"),
+    ),
+    check("bm_embedding_runs_resource_check", sql`resource = ANY (ARRAY['camp'::text, 'art'::text, 'event'::text])`),
+    check(
+      "bm_embedding_runs_status_check",
+      sql`status = ANY (ARRAY['running'::text, 'success'::text, 'failed'::text])`,
+    ),
+  ],
+).enableRLS();
 
 export const migrationIdMap = pgTable(
   "migration_id_map",

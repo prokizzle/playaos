@@ -312,6 +312,22 @@ async function upsertRows(
   return deduped.length;
 }
 
+async function enqueueEmbeddingRefresh(
+  supabaseUrl: string,
+  serviceKey: string,
+  resource: BmResource,
+  year: number,
+): Promise<void> {
+  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/enqueue_bm_embedding_job`, {
+    method: "POST",
+    headers: restHeaders(serviceKey),
+    body: JSON.stringify({ p_resource: resource, p_year: year }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to enqueue BM embedding refresh: ${res.status} ${await readErrorBody(res)}`);
+  }
+}
+
 export async function processBmSyncMessage(message: Record<string, unknown>): Promise<void> {
   const { resource, year } = parseBmSyncMessage(message);
 
@@ -369,6 +385,21 @@ export async function processBmSyncMessage(message: Record<string, unknown>): Pr
       rows_upserted: upserted,
       http_status: httpStatus,
       error: null,
+    });
+    // Embeddings have their own queue and failure domain. A broken gateway (or
+    // embedding queue) must not turn a successful source mirror refresh into a
+    // failed ingest; search will continue with ranked FTS until the next enqueue.
+    await enqueueEmbeddingRefresh(supabaseUrl, serviceKey, resource, year).catch((error) => {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "bm_embedding_enqueue_failed",
+          area: "bm-search",
+          resource,
+          year,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
     });
   } catch (err) {
     const httpStatus = err instanceof BmApiError ? err.httpStatus : null;

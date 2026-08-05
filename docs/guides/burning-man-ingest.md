@@ -15,6 +15,7 @@ the `/status/bm-sync` operational check.
 | Queue + cron pipeline | `supabase/migrations/20260801120000_pla990_bm_sync_pipeline.sql` |
 | Edge queue consumer | `supabase/functions/process-queue/consumers/bm-sync.ts`, `supabase/functions/process-queue/consumers/bm-sync-map.ts` |
 | Full-text search indexes | `supabase/migrations/20260803000000_pla992_bm_fts.sql`, ADR-067 |
+| Hybrid embedding search | `supabase/migrations/20260805004022_pla1018_bm_hybrid_search.sql`, ADR-070 |
 | Shared list/query helpers | `packages/db/src/queries/bm.ts` |
 | Sync-health classifier | `packages/db/src/bm-sync-health.ts`, `packages/db/src/queries/bm-sync-health.ts` |
 | Status endpoint | `services/api/src/routes/status.ts` |
@@ -53,6 +54,9 @@ pg_cron enqueue-bm-sync (hourly)
   -> Burning Man Public API
   -> upsert bm_camps / bm_art / bm_events
   -> update bm_sync_runs
+  -> pgmq playaos_bm_embed_queue
+  -> bm-embed consumer (64 changed rows per job)
+  -> AI Gateway -> bm_embeddings
 ```
 
 `enqueue_bm_sync_jobs()` sends three jobs for the selected year in this order:
@@ -68,6 +72,7 @@ Required Edge Function environment:
 | `SUPABASE_URL` | `process-queue` REST calls |
 | `SUPABASE_SERVICE_ROLE_KEY` | service-role inserts, upserts, and run updates |
 | `BURNING_MAN_API_KEY` | Burning Man Public API requests |
+| `AI_GATEWAY_API_KEY` | asynchronous `text-embedding-3-small` batches |
 
 Every consumer attempt inserts a `bm_sync_runs` row with `status = "running"`
 before fetching upstream data. Completion patches the same row to `success` or
@@ -103,17 +108,32 @@ non-OK availability into a human-readable `note`.
 
 ### Search behavior
 
-- Search uses `websearch_to_tsquery("english", query)`, so ordinary user input,
-  quoted phrases, `or`, and leading `-` exclusions are accepted.
+- Search uses one shared `search_bm_hybrid()` SQL function. Its lexical leg uses
+  `websearch_to_tsquery("english", query)` plus `ts_rank_cd`; its semantic leg
+  exact-scans available 512-dimensional vectors. Reciprocal rank fusion combines
+  them with `k = 50`.
 - Events match their own search vector or the joined camp's vector. This is why
   searching for a camp by name can return hosted events even though
   `bm_events.search_vector` does not contain camp names.
+- Event embeddings use title, event type, description, host camp name, and host
+  camp description. `bm_embeddings.content_hash` prevents unchanged rows from
+  being regenerated after every hourly mirror sync.
+- Query embedding or Gateway failure emits a structured warning and passes a
+  null vector to SQL. Because embeddings are `LEFT JOIN`ed, results then degrade
+  to lexical ranking rather than failing or returning an empty list.
 - All BM search queries are year-scoped. The composite GIN indexes are
   `gin (year, search_vector)` and rely on the `btree_gin` extension.
 - Art search covers name, artist, and description. Camp search covers name,
   description, and hometown.
 
-See ADR-067 before changing BM search indexes or generated vectors.
+See ADR-067 and ADR-070 before changing BM search indexes, generated vectors,
+embedding inputs, model, or dimensions.
+
+To enqueue a manual embedding refresh after configuring the Gateway secret:
+
+```sql
+select public.enqueue_bm_embedding_job('event', 2026);
+```
 
 ## Empty-list semantics
 

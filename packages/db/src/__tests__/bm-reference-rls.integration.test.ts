@@ -165,4 +165,10 @@ describe.skipIf(!hasDb)("BM reference tables — public read, no public write (i
 
     expect(message).toMatch(/permission denied/i);
   });
+
+  it.each(["bm_embeddings", "bm_embedding_runs"])("keeps %s private", async (table) => {
+    const message = await expectDenied("anon", `SELECT * FROM public.${table}`);
+
+    expect(message).toMatch(/permission denied/i);
+  });
 });
