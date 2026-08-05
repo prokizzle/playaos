@@ -714,3 +714,192 @@ export async function getBmArtByUid(uid: string): Promise<BmArt | null> {
       }
     : null;
 }
+
+/**
+ * Why "no neighbours" needs the same treatment as `BmAvailability`.
+ *
+ * `bm_similar_items` returns zero rows both when the seed has no vector yet and
+ * when it genuinely has no neighbours. Those call for opposite reactions — wait
+ * for the backfill, versus accept the answer — and PLA-1034 is what happens when
+ * a pipeline's silence is indistinguishable from its success. So the seed's
+ * embedding state is checked explicitly rather than inferred from an empty list.
+ */
+export type BmSimilarAvailability =
+  /** Neighbours were returned. */
+  | { state: "ok" }
+  /** No such uid in the mirror for that resource-year. */
+  | { state: "seed_not_found" }
+  /** The seed exists but has not been embedded yet — ask again after the backfill. */
+  | { state: "seed_not_embedded" }
+  /** The seed is embedded and nothing else in this resource-year is. */
+  | { state: "no_neighbours" };
+
+export interface BmSimilarResult<T> {
+  items: (T & { score: number; why: string[] })[];
+  availability: BmSimilarAvailability;
+}
+
+/**
+ * Human-readable reasons a neighbour surfaced.
+ *
+ * Deliberately modest: the ranking is pure embedding cosine, so the only honest
+ * primary reason is semantic similarity. Structural agreement is added only when
+ * it is actually true, never invented. The withdrawn D4 graph (PLA-1017) would
+ * have supplied co-occurrence reasons; it does not exist, so we do not claim it.
+ */
+export function similarReason(matched: boolean, bare: string, label: string | null | undefined): string | null {
+  if (!matched) return null;
+  // Naming the shared thing is the point of the reason. hosted_by_camp_uid is a
+  // soft reference and event_type is jsonb, so a match can be real while the
+  // joined name or label is null — "same camp (null)" is worse than no
+  // parenthetical, so degrade to the bare reason.
+  return label ? `${bare} (${label})` : bare;
+}
+
+function similarWhy(score: number, extras: (string | null)[]): string[] {
+  const strength = score >= 0.75 ? "very similar" : score >= 0.6 ? "similar" : "loosely similar";
+  return [`${strength} description`, ...extras.filter((e): e is string => Boolean(e))];
+}
+
+async function seedAvailability(
+  resource: BmResource,
+  year: number,
+  seedUid: string,
+): Promise<Exclude<BmSimilarAvailability, { state: "ok" }> | null> {
+  const [row] = await dbAdmin.execute<{ exists_in_mirror: boolean; embedded: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM public.${sql.raw(TABLE[resource])} t WHERE t.uid = ${seedUid} AND t.year = ${year})
+             AS exists_in_mirror,
+           public.bm_has_embedding(${resource}, ${year}, ${seedUid}) AS embedded
+  `);
+  if (!row?.exists_in_mirror) return { state: "seed_not_found" };
+  if (!row.embedded) return { state: "seed_not_embedded" };
+  return null;
+}
+
+/** Camps whose description embeds closest to the seed camp's. */
+export async function listSimilarBmCamps({
+  year,
+  seedUid,
+  limit = 10,
+}: {
+  year: number;
+  seedUid: string;
+  limit?: number;
+}): Promise<BmSimilarResult<BmCamp>> {
+  const blocked = await seedAvailability("camp", year, seedUid);
+  if (blocked) return { items: [], availability: blocked };
+
+  const rows = await dbAdmin.execute<{
+    uid: string;
+    year: number;
+    name: string;
+    description: string | null;
+    hometown: string | null;
+    location_string: string | null;
+    accepting_campers: boolean;
+    url: string | null;
+    score: number;
+    same_hometown: boolean;
+  }>(sql`
+    SELECT c.uid, c.year, c.name, c.description, c.hometown, c.location_string,
+           c.accepting_campers, c.url, s.score,
+           (c.hometown IS NOT NULL AND c.hometown = seed.hometown) AS same_hometown
+    FROM public.bm_similar_items(${"camp"}, ${year}, ${seedUid}, ${limit}) s
+    JOIN public.bm_camps c ON c.uid = s.uid AND c.year = ${year}
+    CROSS JOIN (SELECT hometown FROM public.bm_camps WHERE uid = ${seedUid} AND year = ${year}) seed
+    ORDER BY s.score DESC, c.uid
+  `);
+
+  return {
+    items: rows.map((r) => ({
+      uid: r.uid,
+      year: Number(r.year),
+      name: r.name,
+      description: r.description,
+      hometown: r.hometown,
+      locationString: r.location_string,
+      acceptingCampers: r.accepting_campers,
+      url: r.url,
+      score: Number(r.score),
+      why: similarWhy(Number(r.score), [r.same_hometown ? `also from ${r.hometown}` : null]),
+    })),
+    availability: rows.length > 0 ? { state: "ok" } : { state: "no_neighbours" },
+  };
+}
+
+/** Events whose description embeds closest to the seed event's. */
+export async function listSimilarBmEvents({
+  year,
+  seedUid,
+  limit = 10,
+}: {
+  year: number;
+  seedUid: string;
+  limit?: number;
+}): Promise<BmSimilarResult<Pick<BmEvent, "uid" | "year" | "title" | "eventType" | "hostedByCampName">>> {
+  const blocked = await seedAvailability("event", year, seedUid);
+  if (blocked) return { items: [], availability: blocked };
+
+  const rows = await dbAdmin.execute<{
+    uid: string;
+    year: number;
+    title: string;
+    event_type: { label?: string } | null;
+    hosted_by_camp_name: string | null;
+    score: number;
+    same_type: boolean;
+    same_camp: boolean;
+  }>(sql`
+    SELECT e.uid, e.year, e.title, e.event_type, hc.name AS hosted_by_camp_name, s.score,
+           (e.event_type->>'label' IS NOT NULL AND e.event_type->>'label' = seed.type_label) AS same_type,
+           (e.hosted_by_camp_uid IS NOT NULL AND e.hosted_by_camp_uid = seed.camp_uid) AS same_camp
+    FROM public.bm_similar_items(${"event"}, ${year}, ${seedUid}, ${limit}) s
+    JOIN public.bm_events e ON e.uid = s.uid AND e.year = ${year}
+    LEFT JOIN public.bm_camps hc ON hc.uid = e.hosted_by_camp_uid AND hc.year = ${year}
+    CROSS JOIN (
+      SELECT event_type->>'label' AS type_label, hosted_by_camp_uid AS camp_uid
+      FROM public.bm_events WHERE uid = ${seedUid} AND year = ${year}
+    ) seed
+    ORDER BY s.score DESC, e.uid
+  `);
+
+  return {
+    items: rows.map((r) => ({
+      uid: r.uid,
+      year: Number(r.year),
+      title: r.title,
+      eventType: r.event_type,
+      hostedByCampName: r.hosted_by_camp_name,
+      score: Number(r.score),
+      why: similarWhy(Number(r.score), [
+        similarReason(r.same_type, "same type", r.event_type?.label),
+        similarReason(r.same_camp, "same camp", r.hosted_by_camp_name),
+      ]),
+    })),
+    availability: rows.length > 0 ? { state: "ok" } : { state: "no_neighbours" },
+  };
+}
+
+/**
+ * Sibling of {@link describeAvailability} for similar-item lookups. Exhaustive
+ * on the union for the same reason: an unexplained empty list is the failure
+ * mode this whole result type exists to prevent.
+ */
+export function describeSimilarAvailability(
+  availability: BmSimilarAvailability,
+  resource: Extract<BmResource, "camp" | "event">,
+  seedUid: string,
+  year: number,
+): string | null {
+  if (availability.state === "ok") return null;
+  const noun = resource === "camp" ? "camp" : "event";
+
+  switch (availability.state) {
+    case "seed_not_found":
+      return `No ${year} ${noun} matches uid ${seedUid}. Check the uid, or try a different year — the same ${noun} can recur across years under a different row.`;
+    case "seed_not_embedded":
+      return `That ${noun} has not been indexed for similarity yet, so we cannot compare it. Indexing runs hourly; try again shortly.`;
+    case "no_neighbours":
+      return `Nothing else in ${year} has been indexed for similarity yet, so there is nothing to compare against.`;
+  }
+}
