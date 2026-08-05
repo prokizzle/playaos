@@ -14,15 +14,24 @@ pnpm workspace with three package groups:
 
 | Directory | Packages | Purpose |
 |-----------|----------|---------|
-| `apps/` | `docs`, `platform`, `portal`, `auth` | Deployable Next.js apps — `apps/portal` is the live camp portal |
-| `packages/` | `api-client`, `auth`, `db`, `mcp`, `react`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
+| `apps/` | `auth`, `docs`, `platform`, `portal`, `status` | Deployable Next.js apps — `apps/portal` is the live camp portal |
+| `packages/` | `api-client`, `auth`, `casl`, `db`, `embed-sdk`, `mcp`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `react`, `sdk`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
 | `services/` | `ai`, `api`, `workers` | Backend services |
 
-The root `src/` hosts the **marketing/public** site (`playaos.app`), the **platform** console routes, and `(auth)`/`(embed)`/`(external)` route groups plus shared libs. The **portal was extracted to `apps/portal`** — the root `(portal)` route tree was deleted (T66/T67, PR #491). **Portal admin/member work happens in `apps/portal`, NOT root `src/components`** — much of `src/components/{admin,dashboard,member,shelters,…}` is now dead/removed; verify a root component is still imported by a live route before touching it. `apps/auth` (pnpm package `@playa-os/auth-app`) is the Supabase-Auth sign-in app.
+If you see `apps/marketing/` or `packages/auth-ui/` in your working tree, they are **untracked build leftovers** from earlier work — zero files in git, absent from a clean checkout. Ignore them; don't add to them.
 
-**Namespace gotcha:** UI kit packages use `@playaos/*` (no hyphen) — `@playaos/ui`, `@playaos/ui-default`, `@playaos/ui-kit`. Database / shared packages use `@playa-os/*` (hyphen) — `@playa-os/db`, `@playa-os/api-client`. Easy to mix up at import time.
+The root `src/` hosts the **marketing/public** site (`playaos.app`) plus shared libs. `src/app/` contains only `(marketing)/*`, `(dashboard)/dashboard/*`, `(app)/(public)/{privacy,terms,support,unsubscribed}`, and `api/draft-mode` — everything else moved out. The **portal was extracted to `apps/portal`** (T66/T67, PR #491) and the **platform console to `apps/platform`**. **Portal admin/member work happens in `apps/portal`, NOT root `src/components`** — much of `src/components/{admin,dashboard,member,shelters,…}` is now dead/removed; verify a root component is still imported by a live route before touching it. `apps/auth` (pnpm package `@playa-os/auth-app`) is the Supabase-Auth sign-in app.
+
+**Namespace gotcha:** the hyphen split is **not** "UI vs database" — check the package's own `name` field before importing.
+
+- `@playaos/*` (no hyphen): `api-client`, `embed-sdk`, `mcp`, `react`, `sdk`, `ui`, `ui-default`, `ui-kit`, and `apps/docs`
+- `@playa-os/*` (hyphen): `auth`, `casl`, `db`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `shared`, plus every app and service (`@playa-os/portal`, `@playa-os/auth-app`, `@playa-os/api`, …)
+
+Note `@playaos/api-client` is the **no-hyphen** form — it is a common mis-import.
 
 Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typecheck:all`.
+
+**`pnpm typecheck:all` is not exhaustive** — it runs `pnpm -r typecheck`, which silently skips packages that declare no `typecheck` script: `services/api`, `packages/db`, `packages/mcp`, `apps/docs`. CI type-checks `services/api` explicitly. Don't read a green `typecheck:all` as full coverage.
 
 ## Behavioral Guidelines
 
@@ -56,7 +65,7 @@ Full agent instructions: **[.cursor/rules/socraticode.mdc](./.cursor/rules/socra
 
 **Fix everything, not just what changed.** When lint, type checks, or tests fail — even in files unrelated to the current PR — fix them. No "not my problem" attitude. The codebase should always be in a fully passing state.
 
-**Build affected Next.js apps locally before opening a PR.** `pnpm test` + `tsc` + `biome` aren't enough — they don't catch RSC boundary errors, missing `"use client"` directives, or client-bundle bloat. Vercel uses Turbopack which is stricter than the dev-server compiler, and `playa-os-portal`/`-platform`/`-api` Vercel previews are disabled (cost). CI Build *does* now run portal/platform/playa-os/api builds on every PR (via `.github/workflows/ci.yml`, fixed in #186), so the PR-check safety net works again — but it costs ~3 minutes of CI time per push. Catch failures locally first to spare the round trip:
+**Build affected Next.js apps locally before opening a PR.** `pnpm test` + `tsc` + `biome` aren't enough — they don't catch RSC boundary errors, missing `"use client"` directives, or client-bundle bloat. Vercel uses Turbopack which is stricter than the dev-server compiler, and `playa-os-portal`/`-platform`/`-api` Vercel previews are disabled (cost). CI Build *does* now run platform, portal, auth-app, playa-os apex, api, workers and ai builds on every PR (via `.github/workflows/ci.yml`, fixed in #186), so the PR-check safety net works again — but it costs ~3 minutes of CI time per push. Catch failures locally first to spare the round trip:
 
 | Touched | Run |
 |---|---|
@@ -76,7 +85,7 @@ Full agent instructions: **[.cursor/rules/socraticode.mdc](./.cursor/rules/socra
 | `apps/auth/` | `playa-os-auth` |
 | `services/api/` | `playa-os-api` |
 
-**App-URL env (gotcha):** `getAppUrl()` / `getMarketingAppUrl()` silently fall back to `VERCEL_URL` (the internal `*.vercel.app`) when `NEXT_PUBLIC_APP_URL` is unset — leaking internal URLs into links/redirects. Each prod project needs `NEXT_PUBLIC_BASE_DOMAIN=playaos.app`; the marketing project (`playa-os`) also needs `NEXT_PUBLIC_APP_URL=https://app.playaos.app` + `NEXT_PUBLIC_SITE_URL=https://playaos.app`. `NEXT_PUBLIC_*` are inlined at **build time** → redeploy after changing them.
+**App-URL env (gotcha):** `getAppUrl()` / `getMarketingAppUrl()` silently fall back to `VERCEL_URL` (the internal `*.vercel.app`) when `NEXT_PUBLIC_APP_URL` is unset — leaking internal URLs into links/redirects. **There are two independent copies of this fallback** — `src/lib/app-url.ts` and `packages/portal-data/src/config/app-url.ts` — so fixing one does not fix the other. Each prod project needs `NEXT_PUBLIC_BASE_DOMAIN=playaos.app`; the marketing project (`playa-os`) also needs `NEXT_PUBLIC_APP_URL=https://app.playaos.app` + `NEXT_PUBLIC_SITE_URL=https://playaos.app`. `NEXT_PUBLIC_*` are inlined at **build time** → redeploy after changing them.
 
 Workspace packages must be built before consumer typechecks resolve their types — run `pnpm build:packages` once per fresh checkout, then iterate.
 
@@ -84,7 +93,8 @@ Workspace packages must be built before consumer typechecks resolve their types 
 
 | Purpose | Command |
 |--------|--------|
-| Dev | `pnpm dev` (localhost:3000); `pnpm dev:local` for SSL on `*.playaos.local` (Caddy wildcard via hostctl + dnsmasq; setup with `pnpm dev:setup`) |
+| Dev | `pnpm dev` — **root marketing/public site** on :3000. Per-app: `pnpm --filter @playa-os/portal dev` (:3001), `@playa-os/platform` (:3100), `@playa-os/auth-app` (:3002) |
+| Dev (SSL) | `pnpm dev:local` for `*.playaos.local` (Caddy wildcard via hostctl + dnsmasq; setup with `pnpm dev:setup`). **Caveat:** `.local-dev/Caddyfile` predates the portal/platform extraction and proxies everything to :3000, so `app.`/`{slug}.playaos.local` serve the root app, not the extracted ones — despite what `start.sh` prints |
 | Build | `pnpm run build` |
 | Lint | `npx biome check` (not `pnpm lint`); `npx biome check --write` to fix |
 | Unit tests | `pnpm test`, `pnpm test -- <pattern>`, `pnpm test:watch` |
@@ -97,7 +107,9 @@ Workspace packages must be built before consumer typechecks resolve their types 
 
 ## Worktrees
 
-Parallel branch work goes in `.worktrees/<short-slug>/`. `git worktree list` shows the active ones. Each worktree gets its own checkout of CLAUDE.md (tracked in git, so they stay in sync via merges). Switching branches in the main checkout is rare — prefer a worktree per active PR so simultaneous CI debugging doesn't clobber the working tree.
+Parallel branch work goes in `.worktrees/<short-slug>/`. `git worktree list` shows the active ones. Each worktree gets its own checkout of CLAUDE.md (tracked in git, so they stay in sync via merges). Prefer a worktree per active PR so simultaneous CI debugging doesn't clobber the working tree.
+
+**Nothing prunes these.** The list currently sits around 55 worktrees, and roughly 30 `pr-*` entries are in **detached HEAD** — commits there don't advance any branch, so a later `git push` ships a stale ref. Check `git branch --show-current` (empty means detached) before pushing from one, and clean up with `git worktree remove <path>` / `git worktree prune`.
 
 ## Linear CLI
 
@@ -130,13 +142,17 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 
 ## Pull Requests
 
-Use `git push` + `gh pr create` for all PRs. After opening, add the merge-queue label — GitHub merge queue is the only path to main:
+Use `git push` + `gh pr create` for all PRs. Once CI is green and review threads are resolved, arm GitHub auto-merge:
 
 ```bash
-gh pr edit <num> --add-label merge-queue
+gh pr merge <num> --auto --squash
 ```
 
-Don't `gh pr merge` manually.
+Repo settings: `allow_auto_merge: true`; squash and rebase allowed, merge commits disabled. If every required check has already passed, `--auto` merges immediately.
+
+**Graphite is no longer used** (as of 2026-08-04). The old `merge-queue` label does nothing — don't add it, and ignore any `gt submit` / stacked-PR instructions left in older plan docs under `docs/superpowers/plans/`. The `withgraphite/graphite-ci-action` step still runs in `.github/workflows/{ci,lint-postgres-migrations}.yml` and is dead weight worth removing.
+
+Auto-merge only waits on branch-protection **required** checks. Copilot's review is not one, and it can post findings minutes after CI greens — on a substantive PR, give it a chance to comment before arming.
 
 ## Code Style
 
@@ -163,7 +179,7 @@ Use **Zustand** when:
 
 **Don't move to Zustand:** URL-synced filters (use search params instead), trivially local state (loading/error/submitting flags), modal open/close.
 
-**Canonical example:** `src/app/(app)/(portal)/admin/members/use-members-filters.ts` — feature-scoped store with default-aware reset (`useHasActiveFilters()` helper). Mirror this shape: state + setters + DEFAULTS constant + `resetFilters`.
+**Canonical example:** `apps/portal/src/app/admin/members/use-members-filters.ts` — feature-scoped store with default-aware reset (`useHasActiveFilters()` helper). Mirror this shape: state + setters + DEFAULTS constant + `resetFilters`.
 
 ## Middleware
 
@@ -198,25 +214,33 @@ Use **Zustand** when:
   - **`"use server"` in split files:** When splitting a server action file, each new file needs its own `"use server"` directive — it's not inherited from the barrel.
   - **Fire-and-forget calls:** `async` functions called without `await` need `.catch(pushNoop)` to prevent unhandled promise rejections: `void notifyMember(...).catch(pushNoop);`
 - **API routes:** Validate all JSON bodies with Zod; no manual `if (!field)`. Use `schema.safeParse` → `apiError()` on failure. `z.discriminatedUnion("action", [...])` for multi-action routes. Webhooks use signature validation, not Zod.
-- **Client:** `logError()` from `@/lib/errors/logger` (not Sentry directly).
+- **Client:** `logError()` from `@playa-os/portal-infra/errors/logger` (not Sentry directly). `withErrorHandling`, `Result<T>` and the error classes all live in `@playa-os/portal-infra/errors` (`packages/portal-infra/src/errors/`) — there is no `src/lib/errors/`.
 - **apps/auth specifically:** uses `@sentry/nextjs` (ADR-034) — client (`src/instrumentation-client.ts`) + server (`sentry.server.config.ts` via `src/instrumentation.ts`), `withSentryConfig` in `next.config.ts`, Sentry project `playa-os-auth`. **No session replay** (login screens carry credentials) and `sendDefaultPii: false`. Auth failures call `Sentry.captureException(err, { tags: { area: "auth", flow } })` with `addBreadcrumb` at each flow start. Still also emits tagged `console.error` (e.g., `[auth-app][loop-detected]`) to `playa-os-auth` Vercel runtime logs. Events need `NEXT_PUBLIC_SENTRY_DSN` set in the Vercel project (build-time-inlined → redeploy after change).
 
 ## Database
 
-- **Drizzle** (`db` from `@/lib/drizzle`): All queries use Drizzle ORM against Supabase Postgres. All fields are **camelCase** (Drizzle convention). Always filter by `orgId` for tenant-scoped tables.
+- **Drizzle** (`dbAdmin` / `dbRls` from `@playa-os/db/client`): All queries use Drizzle ORM against Supabase Postgres. All fields are **camelCase** (Drizzle convention). Always filter by `orgId` for tenant-scoped tables. There is no `@/lib/drizzle`.
 - **Supabase project**: `playa-os`. Migrations in `supabase/migrations/`.
-- **Query helpers:** `getProfileById()`, `getProfileByEmail()`, `listProfiles()` from `@/lib/queries` — use Drizzle, accept `orgId`.
+- **Query helpers:** `getProfileById()`, `getProfileByEmail()`, `listProfiles()` from `@playa-os/db` (`packages/db/src/queries/profiles.ts`, re-exported via `export * from "./queries"`) — use Drizzle, accept `orgId`. **Same-named helpers also exist in `packages/portal-data/src/queries/profiles.ts`** — portal/server-action code goes through `@playa-os/portal-data`, while `services/api` and `packages/mcp` use the `@playa-os/db` set. Check which one you want.
 - **Migrations:** Use Supabase CLI — `supabase migration new <name>` to create, `supabase db push` to apply. After applying, run `pnpm db:pull` to regenerate Drizzle schema. Apply post-pull fixes: (1) `.default(')` → `.default('')`; (2) Remove `pgStatStatements`/`pgStatStatementsInfo` system views if pulled; (3) Add `orgId: uuid("org_id")` back to any views that lost it; (4) Replace `unknown("email")` (with the "failed to parse database type 'citext'" TODO comment) using `citext("email")` from `./citext` — drizzle-kit doesn't recognize the citext type; (5) **Drop operator classes on composite indexes.** The pull emits `.op("…_ops")` per column and regularly gets them wrong — `int4_ops` on a `uuid` column, or the classes transposed between two columns (see `idx_audit_logs_item_audited`, fixed in PR #1687). Prod uses the type defaults, so the correct declaration is no `.op()` at all. Canonical examples with rationale: `packages/db/src/schema/payments.ts`. Review bots will suggest *adding* explicit opclasses for consistency — don't; asserting a non-default class that prod doesn't have is the drift this rule exists to prevent. Full steps: `.claude/skills/db-regen/SKILL.md`.
 - **Multi-tenancy:** Every tenant-scoped table has `orgId`. Always include `eq(table.orgId, orgId)` in queries. Common pitfalls:
   - Scope **JOIN conditions** to `orgId`, not just the `WHERE` clause — e.g., `leftJoin(shelterAssignments, and(eq(...shelterId), eq(...orgId)))`.
   - Internal helpers (notifications, lookups) must also scope to `orgId` — don't assume the caller's `orgId` is implicit.
   - Derive `year` from data (e.g., `Number(shiftDate.slice(0, 4))`) not `new Date().getFullYear()` — server clock ≠ data year.
-- **`profiles.org_id` FK quirk:** the FK is `.onDelete("set null")` while the column is `.notNull()` — deleting an org that has profile rows raises a NOT NULL constraint violation and aborts the delete. Use `db.transaction(async (tx) => …)` for any provisioning flow that writes both rows (canonical example: `apps/platform/src/app/orgs/new/actions.ts`). Pass `tx` into helpers like `seedOrgAbilities(orgId, tx)` — the `Tx` type is exported from `@playa-os/db`.
+- **`profiles.org_id` FK quirk:** `profiles_org_id_organizations_id_fk` declares **no ON DELETE action** (verified in prod), so it defaults to `NO ACTION` — deleting an org that still has profile rows raises a *foreign-key violation* and aborts the delete. (The `ON DELETE SET NULL` on this table is on `referred_by_user_id`, not `org_id` — don't confuse the two.) Use `dbAdmin.transaction(async (tx) => …)` for any provisioning flow that writes both rows (canonical example: `apps/platform/src/app/orgs/new/actions.ts`). Pass `tx` into helpers like `seedOrgAbilities(orgId, tx)` — the `Tx` type is exported from `@playa-os/db`.
 - **RLS-enforced queries (ADR-013, PLA-326/475/476):** Two clients exist. `dbAdmin` connects as the privileged role and bypasses RLS — use it for webhooks, cron, system jobs, migrations, and privileged helpers like `getProfileById(id, orgId)`. `dbRls` connects as the restricted `rls_client` role; call `dbRls.rls(buildRlsToken({ supabaseUserId, orgId }), async (tx) => …)` to run an authenticated query inside a transaction with Supabase JWT claims injected (`sub` = `supabaseUserId`, `org_id`) so Postgres RLS policies fire. The legacy `db` export was removed in PLA-476 — import `dbAdmin` explicitly for every privileged path (`grep "dbAdmin"` audits bypass usage).
 
 ## Cache
 
-- Use **`invalidate.*`** from `@/lib/cache` only — never `revalidatePath()` directly. No `revalidatePath` outside `src/lib/cache/invalidate.ts` (except test mocks).
+Never call `revalidatePath()` directly — use the `invalidate.*` helper for your app:
+
+| App | Import |
+|---|---|
+| Portal / shared (**canonical**) | `@playa-os/portal-infra/cache` — `packages/portal-infra/src/cache/invalidate.ts` |
+| Platform | `apps/platform/src/lib/cache/invalidate.ts` |
+| Root marketing / dashboard | `@/lib/cache` — `src/lib/cache/invalidate.ts` (only knows `/dashboard*` paths) |
+
+**Known violations, don't copy:** seven `apps/platform/src/app/orgs/[orgId]/**/actions.ts` files still import `revalidatePath` from `next/cache` directly. The hookify guard's allowlist still names only the old root path.
 
 ## Component-Action Pattern
 
@@ -236,20 +260,20 @@ Use **Zustand** when:
 - **Fake timers:** Components with auto-dismiss timers (e.g., `ToastProvider`) leak pending timers across tests. Use `vi.useFakeTimers({ shouldAdvanceTime: true })` at file level + `vi.clearAllTimers()` in `afterEach`.
 - **API route auth mock:** `vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: "user-1", role: "admin", orgId: "org-1", email: "test@example.com" } as any, error: null })`
 - **Drizzle mock:** mock `@playa-os/db/client` with a `dbAdmin` object exposing `query.*`, `select`, `insert`, `update`, `delete`. Use `vi.hoisted()` for variables referenced inside `vi.mock()` factories.
-- **`tx.execute(sql\`...\`)` mock shape:** `drizzle-orm/postgres-js` returns rows as a **plain array** indexed via `result[0]?.col` — not `{ rows: [...] }`. Push to mock queues as `[{ col: "val" }]`, default to `[]` (not `{ rows: [] }`). Three files have historically gotten this wrong, masking auto-assignment + auto-fallback bugs that only surface when production code paths actually use the returned value.
+- **`tx.execute(sql\`...\`)` mock shape:** `drizzle-orm/postgres-js` returns rows as a **plain array** indexed via `result[0]?.col` — not `{ rows: [...] }`. Push to mock queues as `[{ col: "val" }]`, default to `[]` (not `{ rows: [] }`). Three files historically got this wrong, masking auto-assignment + auto-fallback bugs; all are fixed now and two carry inline warning comments. Keep the shape right in new tests.
 - **Playwright:** Scoped selectors (`page.locator("nav")`, `getByRole("main")`); `{ exact: true }` when needed.
-- **Playwright project discovery:** files MUST end in `.public.spec.ts` / `.owner.spec.ts` / `.admin.spec.ts` / `.member.spec.ts` to be picked up by the matching project in `playwright.config.ts`. Files without one of these suffixes are silently ignored — no error, just zero discovered tests.
+- **Playwright project discovery:** files MUST end in `.public.spec.ts` / `.owner.spec.ts` / `.admin.spec.ts` / `.member.spec.ts` to be picked up by the matching project in `playwright.config.ts` (plus the `supabase-setup` project, which matches only `supabase-auth.setup.ts`). Files without one of these suffixes are silently ignored — no error, just zero discovered tests.
 - **`vi.resetModules()` cost:** calling it per-test (e.g. to re-import a module with a different env stub) is expensive and causes a 10 s timeout on the first test in the file. Load the module once in `beforeAll` and only call `vi.resetModules()` again when the env var genuinely differs between tests.
 
 ## Storage
 
-- **Supabase Storage** for files. Use `src/lib/storage/client.ts` — `uploadFile`, `deleteFile`, `getSignedDownloadUrl`, `getPublicUrl`. (Migrated from Cloudflare R2 on 2026-03-28.)
-- Client-side uploads use presigned PUT URLs from `POST /api/storage/upload-url`.
+- **Supabase Storage** for files. Use `@playa-os/portal-infra/storage` (`packages/portal-infra/src/storage/client.ts`) — `uploadFile`, `deleteFile`, `getSignedDownloadUrl`, `getPublicUrl`, `createSignedUploadUrl`, `getTransformedUrl`. (Migrated from Cloudflare R2 on 2026-03-28; there is no `src/lib/storage/`.)
+- Client-side uploads use presigned PUT URLs from `POST /api/storage/upload-url` (`apps/portal/src/app/api/storage/upload-url/route.ts`).
 
 ## Real-time
 
-- **Supabase Realtime** for live updates. Hooks in `src/hooks/use-realtime-*.ts` subscribe to Supabase channels and trigger `router.refresh()` on changes.
-- Available hooks: `use-realtime-shifts`, `use-realtime-checkin`, `use-realtime-payments`, `use-realtime-notifications`, `use-realtime-table` (generic).
+- **Supabase Realtime** for live updates. Hooks live in `packages/portal-infra/src/realtime/` (barrel: `@playa-os/portal-infra/realtime`) and subscribe to Supabase channels. There are no realtime hooks in root `src/hooks/`.
+- Available hooks: `use-realtime-shifts`, `use-realtime-checkin`, `use-realtime-payments`, `use-realtime-notifications`, `use-realtime-table` (generic), and `use-realtime-refresh` — the last is the `router.refresh()` wrapper the others build on, so it's the only one that calls `router.refresh()` itself.
 
 ## services/api architecture
 
@@ -257,29 +281,34 @@ Use **Zustand** when:
 
 - **Vercel project**: `playa-os-api`. **Next.js App Router shell** — `services/api` is a Next.js app, not a standalone bundle. Vercel auto-detects Next.js from `next` in `dependencies` and `next.config.mjs`; there is no `vercel.json`. Dashboard Framework Preset must be `Next.js`.
 - **Function entry**: `services/api/app/[[...route]]/route.ts` is a root-level optional catch-all Route Handler that passes every request to `handle(app)` from `hono/vercel`. Named HTTP exports (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`OPTIONS`) are required for App Router. The Hono `app` exported from `src/index.ts` registers routes at root (`/health`, `/status`, `/api/v1/*`, `/api/embed/v1/*`, `/api/public/*`) — **do not add a `basePath`**.
-- **Sentry boot**: `services/api/instrumentation.ts` `register()` hook side-effect imports `./src/lib/sentry.js` on cold start (gated on `NEXT_RUNTIME === "nodejs"`). Replaces the previous top-of-file import in `handler-entry.ts`.
-- **Native deps**: `next.config.mjs` `serverExternalPackages: ["@sentry/node", "postgres"]` keeps native modules out of the webpack/turbopack bundle. Workspace packages (`@playa-os/db`, `@playa-os/shared`, `@playa-os/auth`) are in `transpilePackages` so Next compiles their TypeScript source directly — no `pnpm build:packages` prerequisite for `services/api`.
+- **Sentry boot**: `services/api/instrumentation.ts` `register()` hook side-effect imports `./src/lib/sentry` on cold start (gated on `NEXT_RUNTIME === "nodejs"`). Replaces the previous top-of-file import in `handler-entry.ts`.
+- **Native deps**: `next.config.mjs` `serverExternalPackages: ["@sentry/node", "postgres"]` keeps native modules out of the webpack/turbopack bundle. Eight workspace packages (`@playa-os/{db,shared,auth,portal-data,portal-infra,queue}`, `@playaos/{api-client,mcp}`) are in `transpilePackages` so Next compiles their TypeScript source directly — no `pnpm build:packages` prerequisite for `services/api`.
 - **Build**: `pnpm --filter @playa-os/api run build` runs `next build`. There is no `dist/`, no `tsup`, no standalone server entry, and no Docker/Railway path — Vercel is the only deploy target.
 - **OpenAPI export**: `scripts/export-openapi.ts` (root `pnpm export-openapi`) imports `src/routes/v1/index.ts` directly via `tsx`. No build prerequisite.
 
 ### API observability
 
 - **Request ID middleware** (`src/middleware/request-id.ts`) is registered first. `c.set("requestId", id)` is typed via `src/types/hono-env.ts` augmentation; every log line includes it. Uses `c.header()` not `c.res.headers.set()` so streaming responses don't throw.
-- **Structured logging** (`src/middleware/logging.ts`) replaces `hono/logger`: one JSON line per request with `method/path/status/duration_ms/requestId/orgId/keyId`. Wraps `next()` in try/finally so 5xx + thrown errors still get a log line. Slow requests (>1000ms) get an extra `event: "slow_request"` warn line.
-- **Sentry init** lives in `src/lib/sentry.ts`, triggered by `instrumentation.ts`. `environment` resolves `VERCEL_ENV → NODE_ENV`; `release` resolves `VERCEL_GIT_COMMIT_SHA → GIT_COMMIT_SHA → APP_VERSION`. Call `captureException(err, extra)` for unknown errors; expected `ApiError` 4xx are skipped to avoid noise.
-- **Production detection** in error-handler: `VERCEL_ENV === "production" || (!VERCEL_ENV && NODE_ENV === "production")`. Vercel sets `NODE_ENV=production` on preview deploys too, so `NODE_ENV` alone redacts preview logs.
+- **Structured logging** (`src/middleware/logging.ts`) replaces `hono/logger`: one JSON line per request with `method/path/status/durationMs/requestId/orgId/keyId` — the emitted key is **`durationMs`** (camelCase), which is what to grep for in production logs. Wraps `next()` in try/finally so 5xx + thrown errors still get a log line. Slow requests (>1000ms) get an extra `event: "slow_request"` warn line.
+- **Sentry init** lives in `src/lib/sentry.ts`, triggered by `instrumentation.ts`. `environment` resolves `VERCEL_ENV → NODE_ENV`; `release` resolves `VERCEL_GIT_COMMIT_SHA → RAILWAY_GIT_COMMIT_SHA → GIT_COMMIT_SHA → APP_VERSION` (the Railway step is a leftover — Vercel is the only deploy target). Call `captureException(err, extra)` for unknown errors; expected `ApiError` 4xx are skipped to avoid noise.
+- **Production detection** in `src/middleware/error-log-lines.ts` (not `error-handler.ts`): `VERCEL_ENV === "production" || (!VERCEL_ENV && NODE_ENV === "production")`. Vercel sets `NODE_ENV=production` on preview deploys too, so `NODE_ENV` alone redacts preview logs.
 - **Rate-limit hits** (`TooManyRequestsError`) emit a structured `event: "rate_limit_hit"` warn line in the error handler before returning 429.
 
 ## File Conventions
 
-All routes are nested under `src/app/(app)/` (the root layout group):
+Routes are split **per app** — the old single `src/app/(app)/` tree with `(auth)`/`(platform)`/`(portal)` groups no longer exists.
 
-- `src/app/(app)/(auth)/*` — authentication (login, SSO callback)
-- `src/app/(app)/(platform)/*` — platform console (org management, requires Supabase session)
-- `src/app/(app)/(portal)/admin/*` — camp admin portal (role required, requires profile in org)
-- `src/app/(app)/(portal)/member/*` — camp member portal (auth required, requires profile in org)
-- `src/app/(app)/(public)/*` — public (no auth)
-- `migrations/` — SQL migration files (sequential 001-, 002-, …)
+| Route surface | Where it lives |
+|---|---|
+| Camp admin portal (role required, profile in org) | `apps/portal/src/app/admin/*` |
+| Camp member portal (auth required, profile in org) | `apps/portal/src/app/member/*` |
+| Platform console (org management, Supabase session) | `apps/platform/src/app/*` |
+| Authentication (sign-in, callbacks) | `apps/auth/src/app/*` |
+| Marketing site | `src/app/(marketing)/*` |
+| Public dashboard | `src/app/(dashboard)/dashboard/*` |
+| Public, no auth | `src/app/(app)/(public)/*` — only `privacy`, `terms`, `support`, `unsubscribed` |
+
+SQL migrations live in `supabase/migrations/`. The legacy root `migrations/` directory is gone.
 
 ## Admin Settings Layout
 
@@ -305,7 +334,7 @@ All routes are nested under `src/app/(app)/` (the root layout group):
 
 Three-tier kit: `@playaos/ui` (headless) → `@playaos/ui-default` (DaisyUI base) → `@playaos/ui-kit` (PlayaOS branded). **Portal code imports from `@playaos/ui-kit`.**
 
-Primitives so far: `Button`, `Field`, `Input`, `Select`, `Checkbox`, `PageHeader`, `Card`, `DataTable`, `DirectoryProfileCard`, `PlanLimitAlert`. Critical contracts: `Field`'s `htmlFor` is required at the type level; `PageHeader` wraps `title` in `<h1>` (don't pass an `<h1>` yourself); `Card` has per-slot className props (`titleClassName`, `subtitleClassName`, `actionsClassName`) that match `PageHeader`'s shape.
+Primitives so far: `Button`, `Field`, `Input`, `Select`, `Checkbox`, `Textarea`, `Badge`, `PlanBadge`, `AlertTile`, `StatCard`, `StepIndicator`, `PageHeader`, `Card`, `DataTable`, `DirectoryProfileCard`, `PlanLimitAlert`, `AuditTimeline`, `InterviewScheduler`. Also re-exported: `AdminShellLayout`, `MemberShellLayout`, `SidebarNav`, `DraggableRow`, `EditableRow`, `cn`, and the block-canvas surface (`Canvas`, `Editable`, `EditModeProvider`, `defineBlock`, `defineRegistry`, `marketingRegistry`, `heroBlock`/`ctaBlock`/`featureGridBlock`). **Check `packages/ui-kit/src/index.ts` before hand-rolling a component** — this list has run behind the kit before. Critical contracts: `Field`'s `htmlFor` is required at the type level; `PageHeader` wraps `title` in `<h1>` (don't pass an `<h1>` yourself); `Card` has per-slot className props (`titleClassName`, `subtitleClassName`, `actionsClassName`) that match `PageHeader`'s shape.
 
 Full reference + anti-patterns: **[llms.txt](./llms.txt)** and **[.cursor/rules/ui-kit.mdc](./.cursor/rules/ui-kit.mdc)**. Adding a new primitive or migrating a page: **[ADR-005](./docs/decisions/005-ui-kit-three-tier-architecture.md)** + **[ADR-006](./docs/decisions/006-ui-kit-dogfooding-strategy.md)**.
 
@@ -318,13 +347,23 @@ Full reference + anti-patterns: **[llms.txt](./llms.txt)** and **[.cursor/rules/
 
 ## Automated Guardrails (Hookify)
 
-Local hookify rules in `.claude/*.local.md` warn on common mistakes:
-- **`revalidatePath()`** outside `invalidate.ts` → use `invalidate.*` from `@/lib/cache`
-- **`@clerk/nextjs/server`** import in portal code → use `requireOrgContext()`
-- **`console.log`** in `.ts/.tsx` files → use `logError()` or remove
-- **Missing `orgId`** in portal action DB queries → always scope to org
-- **`/simplify`** runs automatically before completing tasks
-- **GateGuard fact-forcing** — every Edit / Write / Bash on a "risky" file blocks with a 4-question prompt (importers, public functions affected, data files, user instruction verbatim). Answer with concrete facts; the same tool call then succeeds. Set `ECC_GATEGUARD=off` or add `pre:edit-write:gateguard-fact-force` to `ECC_DISABLED_HOOKS` for one-off bypass during setup/repair work only.
+Local hookify rules live in `.claude/hookify.<name>.local.md` (frontmatter: `event: file|bash`, `action: warn`, a regex `pattern`). All are **warn-only** — none blocks a tool call. The eleven that exist:
+
+| Rule | Fires on |
+|---|---|
+| `dogfood-portal-ui` | portal `.tsx` edits → consider `@playaos/ui-kit` (ADR-006) |
+| `reuse-email-templates` | email work → reuse existing templates |
+| `verify-pnpm-add` / `verify-new-dep-mention` | adding a dependency → check for an existing equivalent |
+| `warn-npm-package-version-bump` / `warn-unstaged-package-changes` | package.json version + staging hygiene |
+| `warn-lucide-deprecated-icons` | deprecated lucide icon names |
+| `subprocess-env-clobber` | subprocess calls that clobber env |
+| `gh-pr-checks-no-conclusion` | `gh pr checks` output with no conclusion field |
+| `deferred-needs-linear-issue` | deferring work without filing an issue |
+| `stale-ck-skill-path` | stale `ck` skill paths |
+
+`dogfood-portal-ui` currently matches `src/app/\(app\)/\(portal\)/` — a path deleted in the portal extraction — so it never fires. Repoint it at `apps/portal/` when convenient.
+
+**The only wired hooks** (`.claude/settings.json`) are a PostToolUse `biome check --write` on Edit/Write, and a PreToolUse block on editing `.env*` / `pnpm-lock.yaml`. There is **no** automatic `/simplify` and **no** GateGuard fact-forcing gate — ignore any instruction referencing `ECC_GATEGUARD` or `ECC_DISABLED_HOOKS` for this repo.
 
 ## Code review — which agents to trust
 
@@ -332,7 +371,7 @@ Reviewer-prioritization guidance based on direct evidence from PRs #154–#163: 
 
 ## ADRs — when to write one
 
-When you change `package.json` deps, `next.config.*`, `tailwind.config.*`, `drizzle.config.*`, per-app middleware (`apps/{portal,platform}/src/middleware.ts`), `@playa-os/portal-auth` / `apps/platform/src/lib/platform-auth.ts`, `src/lib/errors/**` top-level patterns, schema-shape decisions (jsonb/array columns, new RLS policy patterns, `DROP TABLE/COLUMN`), or add a new `packages/*` or `services/*` directory — **stop and check whether an ADR is warranted**. The full trigger list and ADR format live in **[.cursor/rules/auto-adr.mdc](./.cursor/rules/auto-adr.mdc)**. ADRs go in `docs/decisions/NNN-slug.md` (no `ADR-` prefix on the filename); match the existing 001–006 format. Ship the ADR in the same PR as the change. If a change looks ADR-shaped but isn't, add `[no-adr]` to the commit message body with a one-line reason.
+When you change `package.json` deps, `next.config.*`, `tailwind.config.*`, `drizzle.config.*`, per-app middleware (`apps/{portal,platform}/src/middleware.ts`), `@playa-os/portal-auth` / `apps/platform/src/lib/platform-auth.ts`, `packages/portal-infra/src/errors/**` top-level patterns, schema-shape decisions (jsonb/array columns, new RLS policy patterns, `DROP TABLE/COLUMN`), or add a new `packages/*` or `services/*` directory — **stop and check whether an ADR is warranted**. The full trigger list and ADR format live in **[.cursor/rules/auto-adr.mdc](./.cursor/rules/auto-adr.mdc)**. ADRs go in `docs/decisions/NNN-slug.md` (no `ADR-` prefix on the filename); match the existing 001–006 format. Ship the ADR in the same PR as the change. If a change looks ADR-shaped but isn't, add `[no-adr]` to the commit message body with a one-line reason.
 
 ---
 
@@ -346,7 +385,7 @@ The update script runs `pnpm install --frozen-lockfile` and `pnpm build:packages
 
 ### Running the dev server
 
-- `pnpm dev` starts the root portal app on `localhost:3000`.
+- `pnpm dev` starts the root **marketing/public** app on `localhost:3000` — not the camp portal (that's `pnpm --filter @playa-os/portal dev`, :3001).
 - Auth has migrated from Clerk to Supabase Auth. The per-app middleware (`apps/{portal,platform}/src/middleware.ts`), `/login`, and other server-side Supabase usage require `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (legacy fallback: `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Without these, affected routes throw at runtime.
 - Copy `.env.example` to `.env.local` to provide missing local-dev vars. In Cursor Cloud, set or adjust injected values such as `DATABASE_URL` through Cursor Cloud secrets; `.env.local` is for local development and does not override already-injected process env vars.
 
@@ -361,9 +400,9 @@ The update script runs `pnpm install --frozen-lockfile` and `pnpm build:packages
 
 ### Known pre-existing test failures
 
-- `packages/db/src/rate-limits.integration.test.ts` — needs a live Postgres database
-- `src/lib/drizzle/__tests__/dues-views.integration.test.ts` — needs a live Postgres database
-- `src/lib/email/client.test.ts` and `packages/portal-data/src/email/client.test.ts` — sensitive to `EMAIL_FROM` / `EMAIL_FROM_NAME` env vars leaking from `.env.local`
+**None.** `pnpm test` is expected to be fully green — treat any failure as real and fix it.
+
+(This section previously listed three; all were verified stale on 2026-08-04. `src/lib/drizzle/__tests__/dues-views.integration.test.ts` and `src/lib/email/client.test.ts` no longer exist; `packages/db/src/rate-limits.integration.test.ts` is `describe.skipIf(!process.env.DATABASE_URL)` so it skips cleanly rather than failing; `packages/portal-data/src/email/client.test.ts` passes with `.env.local` present and contains no `EMAIL_FROM` references.)
 
 ### Gotchas
 

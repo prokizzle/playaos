@@ -104,7 +104,7 @@ root/
 - Add tRPC procedures (frozen — REST `/api/v1` is canonical)
 - Reintroduce a third-party CMS (Storyblok / Payload / Sanity / Contentful)
 - Add `Co-Authored-By` lines to commits
-- Run `gh pr merge` manually (the merge queue is the only path to main)
+- Merge a PR by hand — arm auto-merge instead: `gh pr merge <num> --auto --squash`. Graphite and the `merge-queue` label are gone (2026-08-04)
 
 ### Testing
 
