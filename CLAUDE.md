@@ -3,6 +3,7 @@
 Scoped guides: **[.cursor/rules/](./.cursor/rules/)**.
 Top-level orientation for AI assistants: **[llms.txt](./llms.txt)** (architecture, anti-patterns, common code patterns).
 Architecture decisions: **[docs/decisions/](./docs/decisions/)** (ADRs — read before changing established conventions).
+**Context Mesh:** **[context/](./context/)** — load before implementing; update after changes. Rules: **[.cursor/rules/context-mesh.mdc](./.cursor/rules/context-mesh.mdc)**. Supplement: **[context/AGENTS.md](./context/AGENTS.md)**.
 
 ## Glossary
 
@@ -370,6 +371,16 @@ Local hookify rules live in `.claude/hookify.<name>.local.md` (frontmatter: `eve
 ## Code review — which agents to trust
 
 Reviewer-prioritization guidance based on direct evidence from PRs #154–#163: **[.claude/rules/code-review-toolkit-priority.md](./.claude/rules/code-review-toolkit-priority.md)** (mirror at `.cursor/rules/code-review-toolkit-priority.mdc`). TL;DR — Cursor Bugbot ~zero false positives; Copilot best on API design and latent bugs; Greptile best on architectural asymmetry; CodeRabbit's "Major" tier is solid but skip "Low value". Run the `simplify` skill BEFORE opening the PR (cheaper than discovering the same finding via CI bot).
+
+## Context Mesh — keep it current
+
+`context/` documents what the product *is* (intent), *how we chose to build it* (decisions), and *how to implement it* (patterns). It indexes — it does not replace — this file, `docs/decisions/`, `llms.txt`, and `.cursor/rules/`.
+
+**Before implementing:** load `@context/.context-mesh-framework.md`, `@context/intent/project-intent.md`, and the feature/decision/pattern files for the area you are touching.
+
+**After any behaviour or architecture change:** update the matching feature intent, add outcomes or a new `context/decisions/` index entry when the approach differs, record patterns/anti-patterns when a shape is load-bearing or a mistake recurs, and append `context/evolution/changelog.md`. Full obligations: **[.cursor/rules/context-mesh.mdc](./.cursor/rules/context-mesh.mdc)**.
+
+New architectural decisions still go in `docs/decisions/NNN-slug.md` first; `context/decisions/` only indexes them.
 
 ## ADRs — when to write one
 

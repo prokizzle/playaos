@@ -1,0 +1,56 @@
+---
+description: Load and update Context Mesh (context/) so intent, decisions, and patterns stay current with the codebase. Always apply.
+alwaysApply: true
+---
+
+# Context Mesh — load before work, update after changes
+
+Context Mesh lives in `context/`. It documents **what exists** in PlayaOS with strict file-type separation. Full framework: `context/.context-mesh-framework.md`. Agent supplement: `context/AGENTS.md`.
+
+`CLAUDE.md` remains authoritative where the two disagree. New ADRs still go in `docs/decisions/` — `context/decisions/` only indexes them.
+
+## Before implementing
+
+Load:
+
+1. `context/.context-mesh-framework.md` (separation rules)
+2. `context/intent/project-intent.md`
+3. Relevant `context/intent/feature-*.md`, `context/decisions/*.md`, `context/knowledge/patterns/*.md`
+4. `context/knowledge/anti-patterns/*.md` for the area you touch
+
+## File type separation (do not mix)
+
+| File | Answers | Must NOT contain |
+|---|---|---|
+| `intent/feature-*.md` | What / Why / acceptance criteria | Libraries, code, file paths, architecture |
+| `decisions/*.md` | Technical choice, rationale, alternatives | Business justification as the primary content |
+| `knowledge/patterns/*.md` | How to implement (real code examples) | Decision debate |
+| `knowledge/anti-patterns/*.md` | What not to do + fix | — |
+
+## After any change (required)
+
+When behaviour, architecture, or a load-bearing convention changes in the same PR/session:
+
+- [ ] Update the matching `intent/feature-*.md` if user-facing behaviour changed
+- [ ] If a technical approach changed: update or add a `context/decisions/` index that points at the real ADR in `docs/decisions/`
+- [ ] If a reusable implementation shape appeared (or was corrected): update/add a pattern
+- [ ] If a recurring mistake was found: add an anti-pattern
+- [ ] Append `context/evolution/changelog.md`
+- [ ] Keep bidirectional links (feature ↔ decision ↔ pattern)
+
+Trivial mechanical edits (typo, formatting, one-line fix with no behaviour change) may skip mesh updates.
+
+## When to create a new Context Mesh file
+
+| Trigger | Create |
+|---|---|
+| New user-facing capability | `intent/feature-*.md` |
+| New technical choice a future reader would reverse-engineer | ADR in `docs/decisions/` **plus** a `context/decisions/` index entry |
+| Same implementation shape in 3+ places, or load-bearing for correctness | `knowledge/patterns/*.md` |
+| Mistake likely to recur | `knowledge/anti-patterns/*.md` |
+
+Do **not** duplicate ADRs, `llms.txt`, or `.cursor/rules/` into Context Mesh — link instead.
+
+## Plan → Approve → Execute
+
+Non-trivial work (schema, auth, money, tenancy, public contracts): state the plan and which mesh files apply, get human sign-off, then implement and update context. Trivial mechanical edits may skip approve.

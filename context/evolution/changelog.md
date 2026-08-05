@@ -1,9 +1,38 @@
 # Changelog
 
+## [Currency Sweep] - 2026-08-04
+
+Context Mesh already existed (adopted 2026-07-29, #1558). This entry records a currency pass
+against main after ADRs 060–070 and the Burning Man reference-data work landed.
+
+### Added to the mesh
+
+- **Feature: Playa Reference Data** — member search/browse of BM camps, art, and events
+- **Decision: Schema Domain Exports** (012) — indexes ADR-064
+- **Decision: Package Boundaries** (013) — indexes ADR-065
+- **Decision: Burning Man Search and Embeddings** (014) — indexes ADR-063/067/070
+- **Decision: Browser-Reachable RLS Keys on `sub`** (015) — indexes ADR-061
+- **Pattern: Schema Domain Imports**
+- **Anti-Pattern: RLS Keyed on Missing Claim** (PLA-977/978)
+
+### Updated
+
+- Project intent — ADR count 59 → 70; playa feature listed; active-work notes refreshed
+- Multi-tenancy + MCP decision outcomes linked to newer ADRs
+- AGENTS.md counts and Graphite retirement note
+- `CLAUDE.md` pointer + always-apply `.cursor/rules/context-mesh.mdc` so agents load/update the mesh
+
+### Still true
+
+- `context/decisions/` indexes `docs/decisions/`; it does not replace the ADR log
+- Root `AGENTS.md` remains a symlink to `CLAUDE.md`; Context Mesh guide stays at `context/AGENTS.md`
+
+---
+
 ## [Current State] - Context Mesh Added — 2026-07-29
 
 Context Mesh was added to an existing, actively developed production codebase. This entry
-documents the state at adoption; changes after this point are tracked below it.
+documents the state at adoption; changes after this point are tracked above it.
 
 ### Existing Features (documented)
 
@@ -36,7 +65,7 @@ documents the state at adoption; changes after this point are tracked below it.
 
 - 5 apps (`portal`, `platform`, `auth`, `docs`, `status`), 17 packages, 3 services
 - ~128 database tables
-- 59 accepted ADRs in `docs/decisions/`
+- 59 accepted ADRs in `docs/decisions/` at adoption (70 as of 2026-08-04)
 
 ### Patterns Identified
 
@@ -74,12 +103,13 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 
 ### Adoption Notes
 
-- `context/decisions/` **indexes** the 59 ADRs in `docs/decisions/`; it does not replace them.
+- `context/decisions/` **indexes** the ADRs in `docs/decisions/`; it does not replace them.
   New architectural decisions continue to go in `docs/decisions/NNN-slug.md`.
 - Root `AGENTS.md` is a tracked symlink to `CLAUDE.md`. It was **not** overwritten; the Context
   Mesh agent guide lives at `context/AGENTS.md`. See that file for the rationale.
 
 ---
 *Context Mesh added: 2026-07-29*
-*This changelog documents the state when Context Mesh was added.*
-*Future changes will be tracked below.*
+*Currency sweep: 2026-08-04*
+*This changelog documents the state when Context Mesh was added and subsequent mesh updates.*
+*Add new entries at the top (newest first), above the currency sweep.*
