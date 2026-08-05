@@ -397,10 +397,11 @@ export const artWidget: WidgetDef = {
   invoking: "Finding art…",
   invoked: "Art loaded",
   html: widgetHtml("Burning Man art", '<div class="empty">Loading art…</div>', artRender),
-  // TODO(PLA-965): art thumbnails come straight from the Burning Man API
-  // (`api.burningman.org`); their image host can only be confirmed from an
-  // authenticated, in-season response. Declare the real `resourceDomains` once
-  // sampled — until then art thumbnails may be CSP-blocked in the widget.
+  // Burning Man serves art imagery from its Widen DAM. Sampled from the ingested
+  // `bm_art` rows rather than a live API call: all 323 art images for 2026 carry
+  // an `https://burningman.widen.net/...` thumbnail, with no second host.
+  // Single literal, no wildcard — a new host must be added deliberately.
+  resourceDomains: ["https://burningman.widen.net"],
 };
 
 const directoryRender = `
