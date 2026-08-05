@@ -33,8 +33,8 @@ describe("isQueueEnabled", () => {
 });
 
 describe("QUEUE_CONFIG", () => {
-  it("has config for all 10 queues", () => {
-    expect(Object.keys(QUEUE_CONFIG)).toHaveLength(10);
+  it("has config for all 11 queues", () => {
+    expect(Object.keys(QUEUE_CONFIG)).toHaveLength(11);
     expect(QUEUE_CONFIG.email.maxRetries).toBe(3);
     expect(QUEUE_CONFIG.webhook_side_effects.maxRetries).toBe(5);
     expect(QUEUE_CONFIG.outbound_webhook.maxRetries).toBe(5);
@@ -44,5 +44,6 @@ describe("QUEUE_CONFIG", () => {
     expect(QUEUE_CONFIG.bm_sync.maxRetries).toBe(3);
     expect(QUEUE_CONFIG.bm_sync.batchSize).toBe(1);
     expect(QUEUE_CONFIG.bm_sync.visibilityTimeoutSeconds).toBe(300);
+    expect(QUEUE_CONFIG.bm_embed).toEqual({ maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 120 });
   });
 });

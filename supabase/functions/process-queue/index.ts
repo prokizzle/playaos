@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { processAdminNotifMessage } from "./consumers/admin-notif.ts";
+import { processBmEmbedMessage } from "./consumers/bm-embed.ts";
 import { processBmSyncMessage } from "./consumers/bm-sync.ts";
 import { processDocumentSigningMessage } from "./consumers/document-signing.ts";
 import { processEmailMessage } from "./consumers/email.ts";
@@ -28,6 +29,7 @@ const QUEUE_MAP: Record<string, string> = {
   givebutter_replay: "playaos_givebutter_replay_queue",
   givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_queue",
   bm_sync: "playaos_bm_sync_queue",
+  bm_embed: "playaos_bm_embed_queue",
 };
 
 const DLQ_MAP: Record<string, string> = {
@@ -41,6 +43,7 @@ const DLQ_MAP: Record<string, string> = {
   givebutter_replay: "playaos_givebutter_replay_dlq",
   givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_dlq",
   bm_sync: "playaos_bm_sync_dlq",
+  bm_embed: "playaos_bm_embed_dlq",
 };
 
 const MAX_RETRIES: Record<string, number> = {
@@ -54,6 +57,7 @@ const MAX_RETRIES: Record<string, number> = {
   givebutter_replay: 5,
   givebutter_orphan_cleanup: 5,
   bm_sync: 3,
+  bm_embed: 3,
 };
 
 /** Overrides only — default qty=10, vt=30. Keep in sync with packages/queue/src/config.ts. */
@@ -64,10 +68,13 @@ const BATCH_SIZE: Partial<Record<string, number>> = {
   // read while camp is still running. Ordering is enforced by the event
   // consumer's own camp+art precondition (DeferredError), not by batch size.
   bm_sync: 1,
+  // One 64-row gateway request per invoke; continuations drain the remainder.
+  bm_embed: 1,
 };
 
 const VT_SECONDS: Partial<Record<string, number>> = {
   bm_sync: 300,
+  bm_embed: 120,
 };
 
 interface PgmqMessage {
@@ -237,6 +244,9 @@ Deno.serve(async (req) => {
             break;
           case "bm_sync":
             await processBmSyncMessage(msg.message);
+            break;
+          case "bm_embed":
+            await processBmEmbedMessage(msg.message);
             break;
           default:
             throw new Error(`No consumer implemented for queue: ${queue}`);

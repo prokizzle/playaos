@@ -133,6 +133,9 @@ const DENY_ALL_TABLES = new Set([
   // Sync history exposes our failure modes and whether the BM API key is configured at all.
   // Operational data, not public reference data — service role only (PLA-989 / ADR-063).
   "bm_sync_runs",
+  // Semantic vectors and provider health are private operational search data.
+  "bm_embeddings",
+  "bm_embedding_runs",
   // PLA-998. Both reached exclusively through dbAdmin, so no policy is the correct policy
   // set: circuit-breaker state is infra, and booking tokens are bearer credentials that no
   // browser role should ever read or mint.
