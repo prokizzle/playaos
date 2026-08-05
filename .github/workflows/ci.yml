@@ -232,31 +232,29 @@ jobs:
       - name: Build workspace packages
         run: pnpm build:packages
 
-      # Namespace gotcha: db/auth/shared use @playa-os/* (hyphen);
-      # api-client/ui use @playaos/* (no hyphen). Mismatched filters
-      # silently match nothing — every step here ran as a no-op for
-      # months until PR #186 caught it. See CLAUDE.md "Namespace gotcha".
-      - name: Type check packages
-        run: |
-          pnpm --filter @playa-os/shared exec tsc --noEmit
-          pnpm --filter @playa-os/db exec tsc --noEmit
-          pnpm --filter @playa-os/auth exec tsc --noEmit
-          pnpm --filter @playaos/api-client exec tsc --noEmit
-          pnpm --filter @playaos/ui exec tsc --noEmit
+      # `-r` over every workspace package, NOT a hand-maintained filter list.
+      # The old list named 11 packages while 12 more declared a `typecheck`
+      # script that never ran (PLA-1022) — including portal-ui and portal-data,
+      # which hold the component tree and the domain logic. A stack of PRs each
+      # importing a module the next one created got through because nothing
+      # type-checked portal-ui.
+      #
+      # Two failure modes this shape avoids:
+      #   - A new package is silently uncovered. `-r` picks it up automatically,
+      #     and `no-untypechecked-packages.test.ts` fails if it ships without a
+      #     `typecheck` script, which is the one way `-r` can still skip it.
+      #   - Mismatched filters match nothing. db/auth/shared are `@playa-os/*`
+      #     (hyphen), api-client/ui/mcp are `@playaos/*` (no hyphen); every step
+      #     here was a silent no-op for months until PR #186 caught it. `-r`
+      #     takes no names, so it cannot be misspelled. See CLAUDE.md
+      #     "Namespace gotcha".
+      - name: Type check workspace packages
+        run: pnpm -r typecheck
 
-      - name: Type check services
-        run: |
-          pnpm --filter @playa-os/api exec tsc --noEmit
-          pnpm --filter @playa-os/workers exec tsc --noEmit
-          pnpm --filter @playa-os/ai exec tsc --noEmit
-
-      - name: Type check apps
-        run: |
-          pnpm --filter @playa-os/platform exec tsc --noEmit
-          pnpm --filter @playa-os/portal exec tsc --noEmit
-          pnpm --filter @playa-os/auth-app exec tsc --noEmit
-          # Root src/ is playa-os (playaos.app apex) — marketing + camp-admin
-          pnpm exec tsc --noEmit
+      # Root src/ is playa-os (playaos.app apex) — marketing + camp-admin. It is
+      # not a workspace package, so `-r` does not reach it.
+      - name: Type check root app
+        run: pnpm exec tsc --noEmit
 
   test:
     name: Unit Tests

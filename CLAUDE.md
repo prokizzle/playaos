@@ -31,7 +31,9 @@ Note `@playaos/api-client` is the **no-hyphen** form — it is a common mis-impo
 
 Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typecheck:all`.
 
-**`pnpm typecheck:all` is not exhaustive** — it runs `pnpm -r typecheck`, which silently skips packages that declare no `typecheck` script: `services/api`, `packages/db`, `packages/mcp`, `apps/docs`. CI type-checks `services/api` explicitly. Don't read a green `typecheck:all` as full coverage.
+**`pnpm typecheck:all`** runs `pnpm -r typecheck`, which is also what CI's Type Check job runs (plus `pnpm exec tsc --noEmit` for root `src/`, which is not a workspace package). It covers every package — `apps/docs` is the only exemption, and it is Mintlify MDX with no tsconfig.
+
+The catch: `pnpm -r` **silently skips** any package that declares no `typecheck` script, exiting 0 either way. That blind spot is what PLA-1022 was. `src/__tests__/no-untypechecked-packages.test.ts` fails if a package with a `tsconfig.json` ships without the script, so a new package cannot quietly rejoin it — add `"typecheck": "tsc --noEmit"` when you create one.
 
 ## Behavioral Guidelines
 
