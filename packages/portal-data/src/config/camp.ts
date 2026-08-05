@@ -71,6 +71,39 @@ export function getCampBranding(): CampBranding {
 }
 
 /**
+ * The publisher's name, or null when it is unconfigured.
+ *
+ * `getCampBranding().name` falls back to the literal "Camp". That is fine as UI
+ * chrome in a nav bar, but on a legal page it renders as a claim: `Camp ("we,"
+ * "our," or "us") is committed to protecting your privacy` names a publisher that
+ * does not exist, on a document whose whole purpose is to be accurate about who is
+ * processing your data. Callers substitute neutral wording instead.
+ *
+ * Reads the env var rather than comparing `getCampBranding().name` against the
+ * placeholder string, for two reasons: a camp legitimately named "Camp" would
+ * otherwise be treated as unconfigured, and a copy of the placeholder here would
+ * silently drift if `getCampBranding()`'s fallback ever changed.
+ *
+ * Twin of `getSupportContactEmail()` in `../email/support-request.ts`, which does the
+ * same for the `info@example.com` contact fallback and carries the longer rationale.
+ */
+export function getPublisherName(): string | null {
+  return env("NEXT_PUBLIC_CAMP_NAME", "") || null;
+}
+
+/**
+ * The legal entity name, or null when neither it nor the camp name is configured.
+ *
+ * Mirrors `getCampBranding()`'s own defaulting — `orgName` falls back to `name` —
+ * so a deploy that sets only NEXT_PUBLIC_ORG_NAME still gets its configured entity
+ * name on the legal pages, rather than being dropped for generic wording because
+ * NEXT_PUBLIC_CAMP_NAME happens to be unset.
+ */
+export function getCompanyName(): string | null {
+  return env("NEXT_PUBLIC_ORG_NAME", "") || getPublisherName();
+}
+
+/**
  * Camp feature flags. Used to show/hide kitchen and meal-related UI and copy
  * for camps that don't offer meals.
  * Set NEXT_PUBLIC_CAMP_OFFERS_MEALS=false to disable kitchen/meals.
