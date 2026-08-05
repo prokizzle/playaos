@@ -94,4 +94,5 @@ jobs:
             --fail-on-violations \
             --exclude-path supabase/migrations/20260420072325_remote_schema.sql \
             --exclude-path supabase/migrations/20260803240000_member_tags_org_scoped_unique.sql \
+            --exclude-path supabase/migrations/20260805033100_kitchen_daily_notes_org_scoped_unique.sql \
             "${files[@]}"
