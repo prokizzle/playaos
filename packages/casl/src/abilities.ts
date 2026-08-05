@@ -1,4 +1,4 @@
-import { createMongoAbility, type MongoAbility, type RawRuleOf } from "@casl/ability";
+import { createMongoAbility, type ForcedSubject, type MongoAbility, type RawRuleOf } from "@casl/ability";
 
 // ─── Layer 1: Org features (platform-level) ─────────────────────────────────
 // These represent what features an org has access to (gated by preset/plan).
@@ -90,7 +90,7 @@ export type OrgSubject =
 export type OrgAction = "read" | "create" | "update" | "delete" | "manage" | "access" | "signup";
 
 // Combined ability type used throughout the app
-export type AppAbility = MongoAbility<[OrgAction, OrgFeature | OrgSubject]>;
+export type AppAbility = MongoAbility<[OrgAction, OrgFeature | OrgSubject | ForcedSubject<OrgSubject>]>;
 
 /** Construct an AppAbility from raw rules (CASL v7 factory; replaces the removed PureAbility class). */
 export function createAppAbility(rules: RawRuleOf<AppAbility>[] = []): AppAbility {

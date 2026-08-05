@@ -19,6 +19,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { sql } from "drizzle-orm";
 
 import type { BmResource } from "../bm-sync-health";
+import { BM_EMBEDDING_MODEL, embedBmSearchQuery } from "./bm-embeddings";
 
 /** Matches the widget/tool result cap the old in-memory path used. */
 export const BM_RESULT_LIMIT = 50;
@@ -133,13 +134,14 @@ const TABLE: Record<BmResource, string> = {
   event: "bm_events",
 };
 
-/**
- * `websearch_to_tsquery` rather than `plainto_tsquery`: it accepts what a person
- * (or an agent relaying one) actually types — quoted phrases, `or`, leading `-`
- * to exclude — and never throws on malformed input the way `to_tsquery` does.
- */
-function tsQuery(query: string) {
-  return sql`websearch_to_tsquery('english', ${query})`;
+async function hybridRankJoin(resource: BmResource, year: number, query: string, alias: "a" | "c" | "e") {
+  const embedding = await embedBmSearchQuery(query);
+  const vector = embedding
+    ? sql`${JSON.stringify(embedding)}::extensions.vector(512)`
+    : sql`NULL::extensions.vector(512)`;
+  return sql`JOIN public.search_bm_hybrid(
+    ${resource}, ${year}, ${query}, ${vector}, ${BM_EMBEDDING_MODEL}
+  ) rank ON rank.uid = ${sql.raw(`${alias}.uid`)} AND rank.year = ${sql.raw(`${alias}.year`)}`;
 }
 
 /**
@@ -235,9 +237,9 @@ async function filteredAvailabilityFor(
  * populated year report `not_published`. Only reached on an empty page, so the
  * common case still costs one query.
  */
-async function totalForEmptyPage(table: string, where: ReturnType<typeof sql>): Promise<number> {
+async function totalForEmptyPage(from: ReturnType<typeof sql>, where: ReturnType<typeof sql>): Promise<number> {
   const rows = await dbAdmin.execute<{ total: number }>(sql`
-    SELECT count(*)::int AS total FROM ${sql.raw(`public.${table}`)} ${where}
+    SELECT count(*)::int AS total FROM ${from} ${where}
   `);
   return rows[0] ? Number(rows[0].total) : 0;
 }
@@ -417,11 +419,17 @@ export async function listBmEvents({
   startHourFrom,
   startHourTo,
 }: BmEventListOptions): Promise<BmListResult<BmEvent>> {
-  const match = query?.trim()
-    ? sql`AND (e.search_vector @@ ${tsQuery(query)} OR c.search_vector @@ ${tsQuery(query)})`
-    : sql``;
+  const normalizedQuery = query?.trim();
+  const rankJoin = normalizedQuery ? await hybridRankJoin("event", year, normalizedQuery, "e") : sql``;
   const typeMatch = eventType ? sql`AND e.event_type->>'label' = ${eventType}` : sql``;
   const occMatch = occurrenceMatch(day, startHourFrom, startHourTo);
+  const from = sql`public.bm_events e
+    LEFT JOIN public.bm_camps c ON c.uid = e.hosted_by_camp_uid AND c.year = e.year
+    LEFT JOIN public.bm_art a ON a.uid = e.located_at_art_uid AND a.year = e.year
+    ${rankJoin}`;
+  const order = normalizedQuery
+    ? sql`rank.score DESC, e.title`
+    : sql.raw(orderBy === "start_time" ? "e.occurrence_set->0->>'start_time' NULLS LAST, e.title" : "e.title");
 
   const rows = await dbAdmin.execute<{
     uid: string;
@@ -442,14 +450,11 @@ export async function listBmEvents({
            c.name AS hosted_by_camp_name,
            a.name AS located_at_art_name,
            count(*) OVER ()::int AS total
-    FROM public.bm_events e
-    LEFT JOIN public.bm_camps c ON c.uid = e.hosted_by_camp_uid AND c.year = e.year
-    LEFT JOIN public.bm_art   a ON a.uid = e.located_at_art_uid AND a.year = e.year
+    FROM ${from}
     WHERE e.year = ${year}
-    ${match}
     ${typeMatch}
     ${occMatch}
-    ORDER BY ${sql.raw(orderBy === "start_time" ? "e.occurrence_set->0->>'start_time' NULLS LAST, e.title" : "e.title")}
+    ORDER BY ${order}
     LIMIT ${limit} OFFSET ${offset}
   `);
 
@@ -457,10 +462,7 @@ export async function listBmEvents({
     rows[0] !== undefined
       ? Number(rows[0].total)
       : offset > 0
-        ? await totalForEmptyPage(
-            "bm_events e LEFT JOIN public.bm_camps c ON c.uid = e.hosted_by_camp_uid AND c.year = e.year",
-            sql`WHERE e.year = ${year} ${match} ${typeMatch} ${occMatch}`,
-          )
+        ? await totalForEmptyPage(from, sql`WHERE e.year = ${year} ${typeMatch} ${occMatch}`)
         : 0;
   return {
     items: rows.map((r) => ({
@@ -492,7 +494,9 @@ export async function listBmArt({
   limit = BM_RESULT_LIMIT,
   offset = 0,
 }: BmListOptions): Promise<BmListResult<BmArt>> {
-  const match = query?.trim() ? sql`AND search_vector @@ ${tsQuery(query)}` : sql``;
+  const normalizedQuery = query?.trim();
+  const rankJoin = normalizedQuery ? await hybridRankJoin("art", year, normalizedQuery, "a") : sql``;
+  const from = sql`public.bm_art a ${rankJoin}`;
 
   const rows = await dbAdmin.execute<{
     uid: string;
@@ -507,12 +511,11 @@ export async function listBmArt({
     url: string | null;
     total: number;
   }>(sql`
-    SELECT uid, year, name, artist, hometown, description, location, location_string, images, url,
+    SELECT a.uid, a.year, a.name, a.artist, a.hometown, a.description, a.location, a.location_string, a.images, a.url,
            count(*) OVER ()::int AS total
-    FROM public.bm_art
-    WHERE year = ${year}
-    ${match}
-    ORDER BY name
+    FROM ${from}
+    WHERE a.year = ${year}
+    ORDER BY ${normalizedQuery ? sql`rank.score DESC, a.name` : sql`a.name`}
     LIMIT ${limit} OFFSET ${offset}
   `);
 
@@ -520,7 +523,7 @@ export async function listBmArt({
     rows[0] !== undefined
       ? Number(rows[0].total)
       : offset > 0
-        ? await totalForEmptyPage("bm_art", sql`WHERE year = ${year} ${match}`)
+        ? await totalForEmptyPage(from, sql`WHERE a.year = ${year}`)
         : 0;
   return {
     items: rows.map((r) => ({
@@ -552,8 +555,10 @@ export async function listBmCamps({
   offset = 0,
   acceptingCampersOnly,
 }: BmCampListOptions): Promise<BmListResult<BmCamp>> {
-  const match = query?.trim() ? sql`AND search_vector @@ ${tsQuery(query)}` : sql``;
-  const accepting = acceptingCampersOnly ? sql`AND accepting_campers` : sql``;
+  const normalizedQuery = query?.trim();
+  const rankJoin = normalizedQuery ? await hybridRankJoin("camp", year, normalizedQuery, "c") : sql``;
+  const from = sql`public.bm_camps c ${rankJoin}`;
+  const accepting = acceptingCampersOnly ? sql`AND c.accepting_campers` : sql``;
 
   const rows = await dbAdmin.execute<{
     uid: string;
@@ -566,13 +571,12 @@ export async function listBmCamps({
     url: string | null;
     total: number;
   }>(sql`
-    SELECT uid, year, name, description, hometown, location_string, accepting_campers, url,
+    SELECT c.uid, c.year, c.name, c.description, c.hometown, c.location_string, c.accepting_campers, c.url,
            count(*) OVER ()::int AS total
-    FROM public.bm_camps
-    WHERE year = ${year}
-    ${match}
+    FROM ${from}
+    WHERE c.year = ${year}
     ${accepting}
-    ORDER BY name
+    ORDER BY ${normalizedQuery ? sql`rank.score DESC, c.name` : sql`c.name`}
     LIMIT ${limit} OFFSET ${offset}
   `);
 
@@ -580,7 +584,7 @@ export async function listBmCamps({
     rows[0] !== undefined
       ? Number(rows[0].total)
       : offset > 0
-        ? await totalForEmptyPage("bm_camps", sql`WHERE year = ${year} ${match} ${accepting}`)
+        ? await totalForEmptyPage(from, sql`WHERE c.year = ${year} ${accepting}`)
         : 0;
   return {
     items: rows.map((r) => ({

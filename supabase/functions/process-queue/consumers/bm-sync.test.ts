@@ -57,6 +57,9 @@ describe("processBmSyncMessage", () => {
       if (call.url.includes(`/bm_sync_runs?id=eq.${RUN_ID}`) && call.init?.method === "PATCH") {
         return new Response(null, { status: 204 });
       }
+      if (call.url.includes("/rpc/enqueue_bm_embedding_job")) {
+        return new Response(null, { status: 204 });
+      }
       return jsonResponse({ error: `unexpected ${call.url}` }, 500);
     });
 
@@ -106,6 +109,9 @@ describe("processBmSyncMessage", () => {
         return new Response(null, { status: 201 });
       }
       if (call.url.includes(`/bm_sync_runs?id=eq.${RUN_ID}`) && call.init?.method === "PATCH") {
+        return new Response(null, { status: 204 });
+      }
+      if (call.url.includes("/rpc/enqueue_bm_embedding_job")) {
         return new Response(null, { status: 204 });
       }
       return jsonResponse({ error: `unexpected ${call.url}` }, 500);
@@ -225,5 +231,32 @@ describe("processBmSyncMessage", () => {
       status: "failed",
       http_status: 401,
     });
+  });
+
+  it("does not fail a successful mirror sync when embedding enqueue fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    stubFetch((call) => {
+      if (call.url.includes("/bm_sync_runs") && call.init?.method === "POST") {
+        return jsonResponse([{ id: RUN_ID }]);
+      }
+      if (call.url.includes("api.burningman.org/api/camp")) {
+        return jsonResponse([{ uid: "c1", name: "Census", year: 2026 }]);
+      }
+      if (call.url.includes("/bm_camps") && call.init?.method === "POST") {
+        return new Response(null, { status: 201 });
+      }
+      if (call.url.includes(`/bm_sync_runs?id=eq.${RUN_ID}`) && call.init?.method === "PATCH") {
+        return new Response(null, { status: 204 });
+      }
+      if (call.url.includes("/rpc/enqueue_bm_embedding_job")) {
+        return new Response("queue unavailable", { status: 503 });
+      }
+      return jsonResponse({ error: `unexpected ${call.url}` }, 500);
+    });
+
+    await expect(
+      processBmSyncMessage({ type: "bm_sync", resource: "camp", year: 2026, retryCount: 0 }),
+    ).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"event":"bm_embedding_enqueue_failed"'));
   });
 });
