@@ -107,11 +107,13 @@ describe("getGroupDashboard", () => {
     // leader-ingested members are created `registered` — so adding any profile-status
     // predicate here would make every member a leader added invisible in the leader's own
     // dashboard. Membership status is the correct filter; profile status is not.
-    // vitest does not give a file: URL for import.meta.url, so resolve from cwd.
-    const src = readFileSync(
-      resolve(process.cwd(), "packages/portal-data/src/queries/member-groups-dashboard.ts"),
-      "utf8",
-    );
+    //
+    // Resolved against this file's own directory, not `process.cwd()`. The cwd form
+    // hardcoded a repo-root-relative path, so it only worked when vitest happened to run
+    // from the repo root — `pnpm --filter @playa-os/portal-data test` sets cwd to the
+    // package, which doubled the path into `packages/portal-data/packages/portal-data/…`
+    // and failed with ENOENT. The module under test is a sibling of this file in every cwd.
+    const src = readFileSync(resolve(import.meta.dirname, "member-groups-dashboard.ts"), "utf8");
     const queryBody = src.slice(src.indexOf("export async function getGroupDashboard"));
 
     expect(queryBody).not.toMatch(/profiles\.status/);
