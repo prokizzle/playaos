@@ -159,8 +159,32 @@ describe("widgetResourceMeta", () => {
     expect(domains).toContain("https://*.public.blob.vercel-storage.com");
   });
 
-  it("leaves the art widget's CSP undeclared pending a confirmed host (PLA-965)", () => {
-    expect(artWidget.resourceDomains).toBeUndefined();
+  it("declares the Burning Man asset host for art thumbnails on both CSP surfaces (PLA-1012)", () => {
+    const meta = widgetResourceMeta(artWidget) as {
+      ui: { csp: { resourceDomains: string[] } };
+      "openai/widgetCSP": { resource_domains: string[] };
+    };
+    // Both surfaces read the same `resourceDomains` field, so asserting each
+    // separately is what proves a regression in `widgetResourceMeta` can't
+    // silently drop one host family's CSP.
+    expect(meta.ui.csp.resourceDomains).toEqual(["https://burningman.widen.net"]);
+    expect(meta["openai/widgetCSP"].resource_domains).toEqual(["https://burningman.widen.net"]);
+  });
+
+  it("keeps unapproved art thumbnail hosts out of the allowlist", () => {
+    const domains = artWidget.resourceDomains ?? [];
+    // A wildcard would re-open the hole this issue closed: any host under the
+    // pattern would load without anyone deciding to trust it.
+    for (const d of domains) expect(d).not.toContain("*");
+    // Every entry is a bare https origin, so a host that is not listed —
+    // including a future CDN the ingest silently switches to — is not permitted.
+    // `new URL(d).origin === d` rather than a regex: it also rejects a trailing
+    // path, query or fragment, which a character-class pattern lets through.
+    for (const d of domains) {
+      expect(new URL(d).origin, d).toBe(d);
+      expect(new URL(d).protocol, d).toBe("https:");
+    }
+    expect(domains).not.toContain("https://evil.example.com");
   });
 });
 
