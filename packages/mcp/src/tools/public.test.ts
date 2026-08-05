@@ -129,6 +129,8 @@ describe("public MCP tools", () => {
       "playaos_list_events",
       "playaos_playa_stats",
       "playaos_search_listings",
+      "playaos_similar_camps",
+      "playaos_similar_events",
       "search",
     ]);
   });
