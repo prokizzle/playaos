@@ -36,6 +36,29 @@ interface PackageEntry {
   environmentVariables?: EnvVar[];
 }
 
+interface RemoteEntry {
+  type?: string;
+  url?: string;
+}
+
+/**
+ * Literal constraints from `RemoteTransport` / `StreamableHttpTransport` in
+ * https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json — the exact
+ * version `server.json`'s `$schema` points at. Transcribed rather than validated with ajv,
+ * which is not a dependency of this package (it resolves only transitively behind a pnpm
+ * override) and would not add much here: the schema does not set `additionalProperties: false`,
+ * so a validator would not catch a stray property either. What it WOULD catch is the enum
+ * value, the required fields and the URL pattern — which is exactly what these assert.
+ *
+ * From the schema, verbatim:
+ *   StreamableHttpTransport.required = ["type", "url"]
+ *   StreamableHttpTransport.properties.type.enum = ["streamable-http"]
+ *   StreamableHttpTransport.properties.url.pattern = "^https?://[^\\s]+$"
+ */
+const SCHEMA_URL = "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json";
+const STREAMABLE_HTTP_TYPE = "streamable-http";
+const REMOTE_URL_PATTERN = /^https?:\/\/[^\s]+$/;
+
 /**
  * The npm entry from `server.json`, or a clear failure.
  *
@@ -90,5 +113,56 @@ describe("server.json ↔ package.json", () => {
     const apiKey = envVars.find((v) => v.name === "PLAYAOS_API_KEY");
     // Registry clients use isSecret to decide whether to mask the value in their UI.
     expect(apiKey?.isSecret, "PLAYAOS_API_KEY must be marked secret").toBe(true);
+  });
+});
+
+/**
+ * The hosted server is a second, independent way to reach PlayaOS: `packages[]` describes the
+ * stdio npm CLI a user runs locally with their own API key, `remotes[]` describes the
+ * OAuth-protected endpoint at api.playaos.app. Declaring only the former made the hosted server
+ * invisible to any directory that lists remote servers (PLA-1041).
+ *
+ * These assertions exist because a shape error here is silent: nothing in a build, typecheck or
+ * normal test run reads `server.json`, so a wrong enum value or a malformed URL would surface
+ * only when someone next runs the interactive `mcp-publisher publish` — potentially weeks later.
+ */
+describe(`server.json remotes[] against ${SCHEMA_URL}`, () => {
+  const server = readJson("server.json") as { remotes?: RemoteEntry[] };
+
+  const remote = (): RemoteEntry => {
+    const entry = server.remotes?.[0];
+    if (!entry) throw new Error("server.json declares no `remotes` entry for the hosted server");
+    return entry;
+  };
+
+  it("declares exactly one streamable-http remote", () => {
+    expect(server.remotes).toHaveLength(1);
+    // The enum permits only this literal; "streamable_http" or "http" fail registry validation.
+    expect(remote().type).toBe(STREAMABLE_HTTP_TYPE);
+  });
+
+  it("points at the endpoint the deployed server actually serves", () => {
+    // Matches the `resource` value advertised by the live protected-resource metadata at
+    // https://api.playaos.app/.well-known/oauth-protected-resource/mcp — a client that follows
+    // the 401 discovery chain must land on the same URL it was told to connect to.
+    expect(remote().url).toBe("https://api.playaos.app/mcp");
+  });
+
+  it("uses a URL the schema pattern accepts", () => {
+    const url = remote().url ?? "";
+    expect(url, "must satisfy the schema's url pattern").toMatch(REMOTE_URL_PATTERN);
+    // The schema pattern allows http; the real endpoint is TLS-only and a plaintext URL here
+    // would hand a bearer token to an unencrypted hop.
+    expect(new URL(url).protocol).toBe("https:");
+    // No unresolved {curly_brace} template variables — we declare no `variables` to fill them.
+    expect(url).not.toMatch(/[{}]/);
+  });
+
+  it("carries no fabricated auth fields", () => {
+    // RemoteTransport defines only `type`, `url`, `headers` and `variables`. There is no
+    // authentication/oauth property, so clients discover the OAuth requirement at runtime from
+    // the 401 + WWW-Authenticate + protected-resource metadata. Inventing a field here would be
+    // dropped silently by the registry and mislead anyone reading the manifest.
+    expect(Object.keys(remote()).sort()).toEqual(["type", "url"]);
   });
 });

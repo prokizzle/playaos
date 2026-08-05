@@ -96,15 +96,27 @@ Resources are read-only contextual snapshots AI clients can fetch without a tool
 
 ## MCP Registry
 
-Published to the [official MCP registry](https://registry.modelcontextprotocol.io) as
-`io.github.feeling-mindful/playaos-mcp`.
+`server.json` in this directory is the manifest for the [official MCP
+registry](https://registry.modelcontextprotocol.io), reserving the name
+`io.github.feeling-mindful/playaos-mcp`. **The submission has not been made yet** — publishing
+requires an interactive `mcp-publisher login github` against the `feeling-mindful` org, so the
+server does not appear in registry search today.
 
-`server.json` in this directory is the registry manifest. Two invariants the registry enforces,
-both checked in `src/server-json.test.ts`:
+It declares both ways to reach PlayaOS:
+
+- `packages[]` — the stdio npm CLI you run locally with your own API key.
+- `remotes[]` — the hosted server at `https://api.playaos.app/mcp`, which speaks streamable HTTP
+  and is OAuth-protected. There is no auth field in the registry's `RemoteTransport` schema;
+  clients discover the requirement from the `401` + `WWW-Authenticate` response and the
+  [protected-resource metadata](https://api.playaos.app/.well-known/oauth-protected-resource/mcp).
+
+Invariants the registry enforces, all checked in `src/server-json.test.ts`:
 
 - `mcpName` in `package.json` must equal `name` in `server.json` — that pairing is how the
   registry proves this npm package belongs to this server entry.
 - `version` must match across `package.json`, `server.json`, and `server.json`'s package entry.
+- the remote's `type` must be exactly `streamable-http` and its `url` must match the schema's
+  URL pattern.
 
 Publishing a new version to the registry (requires GitHub auth for the `io.github.feeling-mindful`
 namespace):
@@ -124,12 +136,13 @@ PLAYAOS_API_KEY=pk_live_... PLAYAOS_API_URL=https://your-camp.playaos.app node p
 
 ## Publishing
 
-This package is published to npm automatically when a tag matching `mcp-v*` is pushed:
+This package is published to npm by `.github/workflows/publish-mcp.yml`, which runs on any push
+to `main` touching `packages/mcp/**`. **There is no tag trigger** — pushing an `mcp-v*` tag does
+nothing.
 
-```bash
-# Bump version in packages/mcp/package.json, then:
-git tag mcp-v0.2.0 && git push origin mcp-v0.2.0
-```
+The workflow compares `package.json`'s version against the version already on npm and skips the
+publish (green, no-op) when they match. So bump the version in `packages/mcp/package.json` in the
+same PR as the change you want released, or nothing ships.
 
 ## License
 
