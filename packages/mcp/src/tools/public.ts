@@ -27,6 +27,7 @@ import { z } from "zod";
 
 import { safeWidgetHandler, sanitizeError } from "../tool-helpers.js";
 import { toolError } from "../tool-results.js";
+import { READS } from "./annotations.js";
 import { fetchResource, searchResources } from "./public-search.js";
 import { requiredAccountToolMeta } from "./security.js";
 import {
@@ -62,6 +63,7 @@ export function registerPublicTools(server: McpServer): void {
     "playaos_list_events",
     {
       title: "List Burning Man events",
+      annotations: READS,
       description:
         "List official Burning Man playa events. Optional `query` is a full-text search over event title, description, and the name of the hosting camp. Optional `year` defaults to the current year. Filter server-side instead of asking for everything: `eventType` (exact label — `playaos_playa_stats` lists the valid labels), `day` (YYYY-MM-DD, playa-local), and `startHourFrom`/`startHourTo` (playa-local hour window [from, to); from > to wraps midnight, so 22→2 means late-night). `limit` trims the response (default 50 — ask for 10 when 10 will do). Returns matches plus the total count; when a year has no published events yet, `note` explains why and points at the most recent year that does.",
       inputSchema: {
@@ -113,6 +115,7 @@ export function registerPublicTools(server: McpServer): void {
     "playaos_list_art",
     {
       title: "List Burning Man art installations",
+      annotations: READS,
       description:
         "List official Burning Man art installations. Optional `query` is a full-text search over name, artist, and description. Optional `year` defaults to the current year. Returns up to 50 matches plus the total count; when a year has no published art yet, `note` explains why and points at the most recent year that does.",
       inputSchema: {
@@ -134,6 +137,7 @@ export function registerPublicTools(server: McpServer): void {
     "playaos_list_bm_camps",
     {
       title: "List registered Burning Man theme camps",
+      annotations: READS,
       // Worded to keep an agent from conflating this with playaos_list_camp_directory:
       // this is the official BRC registry of every theme camp, most of which have no
       // relationship to PlayaOS. The directory tool lists camps that run on PlayaOS.
@@ -166,6 +170,7 @@ export function registerPublicTools(server: McpServer): void {
     "playaos_similar_camps",
     {
       title: "Find Burning Man camps similar to a given camp",
+      annotations: READS,
       description:
         "Given a Burning Man theme camp's `uid` (from playaos_list_bm_camps), find other camps for that year whose descriptions are semantically closest. Ranked by embedding similarity, not by shared events — camps that sound alike, not camps that co-host. Returns compact cards with a `score` (cosine similarity — higher is closer; typically 0-1 for these descriptions, though the metric permits negatives) and `why` explaining the match. `year` defaults to the current year; `limit` defaults to 10.",
       inputSchema: {
@@ -197,6 +202,7 @@ export function registerPublicTools(server: McpServer): void {
     "playaos_similar_events",
     {
       title: "Find Burning Man events similar to a given event",
+      annotations: READS,
       description:
         "Given a Burning Man event's `uid` (from playaos_list_events), find other events that year whose descriptions are semantically closest. Ranked by embedding similarity. Returns compact cards with a `score` (cosine similarity — higher is closer; typically 0-1 for these descriptions, though the metric permits negatives) and `why`, which notes when a match also shares the seed's event type or host camp. `year` defaults to the current year; `limit` defaults to 10.",
       inputSchema: {
@@ -234,6 +240,7 @@ export function registerPublicTools(server: McpServer): void {
     "playaos_get_packing_template",
     {
       title: "Get the Burning Man packing list",
+      annotations: READS,
       description: "Get the canonical PlayaOS Burning Man packing list, grouped by category.",
       inputSchema: {},
       _meta: packingMeta,
@@ -246,6 +253,7 @@ export function registerPublicTools(server: McpServer): void {
     "playaos_list_camp_directory",
     {
       title: "List public camps",
+      annotations: READS,
       description:
         "Browse the public PlayaOS camp directory (camps that opted into a public profile). Optional `community` (slug) and `query` (fuzzy name) filters.",
       inputSchema: {
@@ -266,6 +274,7 @@ export function registerPublicTools(server: McpServer): void {
     "playaos_search_listings",
     {
       title: "Search the marketplace",
+      annotations: READS,
       description:
         "Search the public PlayaOS marketplace (Burning Man classifieds). Optional `query` (full-text over title + body) and `category` filters. Returns up to 50 active listings.",
       inputSchema: {
@@ -288,6 +297,7 @@ export function registerPublicTools(server: McpServer): void {
     "playaos_playa_stats",
     {
       title: "Burning Man event statistics",
+      annotations: READS,
       description:
         "Aggregate statistics for a Burning Man year: totals (events/camps/art), event count per type (the valid `eventType` filter labels for `playaos_list_events`), occurrence count per playa-local start hour, and the camps hosting the most events. Call this before listing when the question is about the overall shape of the week rather than specific events.",
       inputSchema: {
@@ -325,6 +335,7 @@ export function registerPublicTools(server: McpServer): void {
     "search",
     {
       title: "Search PlayaOS",
+      annotations: READS,
       description:
         "Search PlayaOS public data (Burning Man events + art, the public camp directory, and the marketplace). Returns matching results with an opaque id, title, and url; pass an id to `fetch` for the full record.",
       inputSchema: {
@@ -346,6 +357,7 @@ export function registerPublicTools(server: McpServer): void {
     "fetch",
     {
       title: "Fetch a PlayaOS resource",
+      annotations: READS,
       description:
         "Fetch the full record for a single PlayaOS resource by the opaque `id` returned from `search` (e.g. `event:<uid>`, `art:<uid>`, `camp:<slug>`, `listing:<id>`).",
       inputSchema: {

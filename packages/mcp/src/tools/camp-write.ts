@@ -25,6 +25,7 @@ import { z } from "zod";
 import { sanitizeError } from "../tool-helpers.js";
 import { type ToolResult, toolError, toolSuccess } from "../tool-results.js";
 import { consumeAccountWriteSlot } from "./account-auth.js";
+import { SENDS_EXTERNAL } from "./annotations.js";
 import { type OrgAccountWrite, withOrgAccountWrite } from "./org-account.js";
 import { requiredAccountToolMeta } from "./security.js";
 
@@ -84,6 +85,7 @@ export function registerCampWriteTools(server: McpServer): void {
     "playaos_approve_member",
     {
       title: "Approve a pending member application",
+      annotations: SENDS_EXTERNAL,
       description:
         "Approve a pending application in a camp you administer, promoting the applicant to a member. Requires your account (a pk_user_* API key or an OAuth connector) with write access and an admin-level role in that camp. Two-step: call once to preview the pending approval, then re-call with `confirm: true` to apply it.",
       inputSchema: {

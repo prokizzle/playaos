@@ -19,6 +19,7 @@ import { z } from "zod";
 
 import { safeHandler } from "../tool-helpers.js";
 import { type ToolResult, toolError } from "../tool-results.js";
+import { READS } from "./annotations.js";
 import { type OrgAccount, withOrgAccount } from "./org-account.js";
 import { requiredAccountToolMeta } from "./security.js";
 
@@ -69,6 +70,7 @@ export function registerCampReadTools(server: McpServer): void {
     "playaos_camp_members",
     {
       title: "List camp members",
+      annotations: READS,
       description:
         "List the members (roster) of a camp you belong to. Requires your account (a pk_user_* API key or an OAuth connector) and a role permitted to read the member roster in that camp. Returns up to 100 members.",
       inputSchema: { orgSlug: z.string().trim().min(1).describe(ORG_SLUG_DESCRIPTION) },
@@ -89,6 +91,7 @@ export function registerCampReadTools(server: McpServer): void {
     "playaos_camp_shifts",
     {
       title: "List camp shifts",
+      annotations: READS,
       description:
         "List the shift schedule of a camp you belong to, with each shift's type and how many people have signed up. Requires your account (a pk_user_* API key or an OAuth connector) and membership in that camp. Returns up to 100 shifts.",
       inputSchema: { orgSlug: z.string().trim().min(1).describe(ORG_SLUG_DESCRIPTION) },

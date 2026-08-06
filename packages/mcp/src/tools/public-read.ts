@@ -14,6 +14,7 @@ import { listListingsByOwner, listPersonalItems } from "@playa-os/db";
 
 import { safeHandler } from "../tool-helpers.js";
 import { withAccount } from "./account-auth.js";
+import { READS } from "./annotations.js";
 import { requiredAccountToolMeta } from "./security.js";
 
 export function registerPublicReadTools(server: McpServer): void {
@@ -22,6 +23,7 @@ export function registerPublicReadTools(server: McpServer): void {
     "playaos_my_listings",
     {
       title: "List your marketplace listings",
+      annotations: READS,
       description:
         "List the marketplace listings you posted (any status). Requires your personal account (a pk_user_* API key or an OAuth connector).",
       inputSchema: {},
@@ -41,6 +43,7 @@ export function registerPublicReadTools(server: McpServer): void {
     "playaos_my_packing_list",
     {
       title: "List your packing items",
+      annotations: READS,
       description:
         "List the items on your personal packing list. Requires your personal account (a pk_user_* API key or an OAuth connector).",
       inputSchema: {},
