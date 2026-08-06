@@ -77,22 +77,29 @@ describe.each(PAGES)("/$name with branding env unset", ({ Page }) => {
   });
 });
 
-describe.each(PAGES)("/$name with branding env configured", ({ Page }) => {
-  it('uses a camp legitimately named "Camp" instead of mistaking it for the placeholder', () => {
-    // `getPublisherName()` reads the env var rather than comparing the resolved name
-    // against the "Camp" fallback string, so this is a real name, not an unset one.
-    process.env.NEXT_PUBLIC_CAMP_NAME = "Camp";
+describe.each(PAGES)("/$name names the operating company", ({ Page }) => {
+  it("names the legal entity as the counterparty", () => {
+    // These pages are served from the apex playaos.app, which has no tenant context — it is
+    // not {slug}.playaos.app. So the data controller is the operating company, not a camp.
     const { container } = render(<Page />);
-    expect(container.textContent).toMatch(/\bCamp\b/);
-    expect(container.textContent).not.toContain("operator of this Service");
+    expect(container.textContent).toContain("Feeling Mindful Labs LLC");
   });
 
-  it("keeps a configured entity name even when the camp name is unset", () => {
-    // `orgName` is looked up independently: NEXT_PUBLIC_ORG_NAME set on its own used
-    // to be discarded, because the code gated it on the camp name being present.
-    process.env.NEXT_PUBLIC_ORG_NAME = "Playa Operations LLC";
+  it("ignores camp branding env entirely", () => {
+    // The regression this replaces: the pages used to read NEXT_PUBLIC_CAMP_NAME, so a camp
+    // name could appear as the publisher of the company's own privacy policy. Setting both
+    // vars must now change nothing (PLA-1049).
+    process.env.NEXT_PUBLIC_CAMP_NAME = "Some Other Camp";
+    process.env.NEXT_PUBLIC_ORG_NAME = "Some Other Entity";
     const { container } = render(<Page />);
-    expect(container.textContent).toContain("Playa Operations LLC");
+    expect(container.textContent).toContain("Feeling Mindful Labs LLC");
+    expect(container.textContent).not.toContain("Some Other Camp");
+    expect(container.textContent).not.toContain("Some Other Entity");
+  });
+
+  it("distinguishes the product from the company that operates it", () => {
+    const { container } = render(<Page />);
+    expect(container.textContent).toMatch(/PlayaOS, operated by Feeling Mindful Labs LLC/);
   });
 });
 
