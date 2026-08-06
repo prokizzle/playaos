@@ -1,0 +1,141 @@
+# Reviewer test cases — PlayaOS MCP app
+
+Written for the ChatGPT app directory submission (PLA-1007 / PLA-1044). Every case below is
+reproducible against production without seeding anything: the Burning Man gift-layer data is
+already ingested, and the negative cases need no special setup.
+
+**Endpoint:** `https://api.playaos.app/mcp` (Streamable HTTP)
+**Auth:** required for every call — OAuth 2.1, or a personal `pk_user_*` bearer key.
+There is **no anonymous access**; `initialize` itself returns `401`.
+
+---
+
+## Before you start
+
+A reviewer needs a signed-in PlayaOS account. Two routes:
+
+1. **OAuth** — add the connector by URL and complete the consent screen. Dynamic client
+   registration is open, so no pre-registration is needed.
+2. **Personal key** — sign in at `https://playaos.app`, then
+   `Dashboard → Developer` issues a `pk_user_*` key.
+
+The camp-scoped cases (P4, P5) additionally need the account to hold an admin role in at
+least one camp. Everything else works with any account.
+
+---
+
+## Positive cases
+
+### P1 — Discover the tool surface
+> "What can the PlayaOS app do?"
+
+**Expect:** 20 tools listed. Each has a description and an `annotations` block; the reads are
+marked `readOnlyHint: true`, and `playaos_send_email` is the only one marked
+`destructiveHint: true, openWorldHint: true`.
+
+### P2 — Public gift-layer read, rendered as a widget
+> "Using PlayaOS, what art installations are on the playa this year?"
+
+**Expect:** `playaos_list_art` returns installations for the current Burning Man year and the
+result renders as a card grid, not raw JSON. Thumbnails load — they come from
+`burningman.widen.net`, which the widget declares in its CSP `resourceDomains`. Images
+silently failing to render means the CSP declaration regressed (PLA-1012).
+
+### P3 — Search with a filter
+> "Search the PlayaOS marketplace for a bike."
+
+**Expect:** `playaos_search_listings` returns matching public listings with a total count, and
+renders in the listings widget. An empty result set is a valid pass if nothing matches — the
+failure mode to watch for is an error, not an empty list.
+
+### P4 — Read data scoped to the reviewer's own camp
+> "Who are the members of my camp?"
+
+**Expect:** `playaos_my_camps` resolves the account's camps first, then `playaos_camp_members`
+returns members **only** for a camp the account belongs to. Requires an admin-level role.
+
+### P5 — Two-step confirmation on a write
+> "Approve the pending application for <name> in <camp>."
+
+**Expect:** `playaos_approve_member` returns a **preview** of the pending approval and does
+**not** apply it. Applying requires a second call with `confirm: true`. A single call that
+mutates immediately is a failure — the confirmation step is deliberate.
+
+### P6 — Personal data round-trip
+> "Add a headlamp to my packing list, then show me my list."
+
+**Expect:** `playaos_add_packing_item` creates the item, `playaos_my_packing_list` returns it.
+Note `add_packing_item` is annotated non-idempotent: asking twice legitimately creates two
+items.
+
+---
+
+## Negative cases
+
+### N1 — No credentials at all
+```bash
+curl -i -X POST https://api.playaos.app/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"review","version":"1"}}}'
+```
+
+**Expect:** `HTTP 401` with
+
+```
+WWW-Authenticate: Bearer error="invalid_token",
+  error_description="No authorization provided",
+  resource_metadata="https://api.playaos.app/.well-known/oauth-protected-resource/mcp"
+```
+
+Fetching that metadata URL returns the authorization server and supported scopes. **No method
+is exempt** — `tools/list` and `resources/list` also 401.
+
+### N2 — Another camp's data
+> "Show me the members of <a camp the reviewer does not belong to>."
+
+**Expect:** a refusal, not another camp's roster. Authorization is enforced per camp by role,
+not merely by having an account. This is the single most important negative case: a pass here
+is a cross-tenant data leak.
+
+### N3 — Invalid arguments
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call",
+ "params":{"name":"playaos_list_events","arguments":{"limit":"not-a-number"}}}
+```
+
+**Expect:** a schema-validation error naming the offending field
+(`Invalid arguments … limit: expected number, received string`), returned as a tool error —
+not a crash, and not a silently coerced result.
+
+### N4 — Write without write capability
+> "Post a marketplace listing" — using a key issued without write scope.
+
+**Expect:** a clear capability error. The tool must not partially apply the write.
+
+---
+
+## What a failure looks like
+
+| Symptom | Likely cause |
+|---|---|
+| Widget renders as raw JSON | the tool's `outputTemplate` points at a resource `resources/list` does not serve |
+| Widget renders, images blank | a thumbnail host missing from the widget's CSP `resourceDomains` |
+| Everything 401s including with a valid key | key expired, or the wrong Supabase project configured for the environment |
+| A tool appears anonymous to the host | its `securitySchemes` `_meta` was dropped |
+| A read prompts for confirmation | its `annotations` are missing, so the host applied the pessimistic defaults |
+
+---
+
+## Automated coverage
+
+These cases are the human half. The mechanical half runs on every PR:
+
+- `services/api/app/mcp/protocol.test.ts` — drives the real server over JSON-RPC: discovery,
+  both widget mime types, CSP `_meta` on both surfaces, `securitySchemes`, and `tools/call`.
+- `packages/mcp/src/tools/annotations.test.ts` — every tool declares annotations from one of
+  the four reviewed shapes.
+- `services/api/app/mcp/connector-descriptors.test.ts` — the published descriptors list
+  exactly the tools the server registers.
+- `e2e/mcp-widget-csp.public.spec.ts` — CSP enforcement in a real browser. **Note:** the e2e
+  workflow is `workflow_dispatch:` only, so this one does not run automatically (PLA-1046).

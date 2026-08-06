@@ -20,6 +20,7 @@ import { z } from "zod";
 import { safeHandler } from "../tool-helpers.js";
 import { toolError } from "../tool-results.js";
 import { withAccountWrite } from "./account-auth.js";
+import { CREATES, UPDATES } from "./annotations.js";
 import { requiredAccountToolMeta } from "./security.js";
 
 const LISTING_CATEGORIES = [
@@ -48,6 +49,7 @@ export function registerPublicWriteTools(server: McpServer): void {
     "playaos_create_listing",
     {
       title: "Post a marketplace listing",
+      annotations: CREATES,
       description:
         "Create a public marketplace listing as your account. Requires OAuth or a personal pk_user_* API key. Returns the new listing id.",
       inputSchema: {
@@ -89,6 +91,7 @@ export function registerPublicWriteTools(server: McpServer): void {
     "playaos_vote_packing_item",
     {
       title: "Vote on a packing catalog item",
+      annotations: UPDATES,
       description:
         "Up- or down-vote a crowdsourced packing catalog item (value 1 or -1). Your vote is changeable, not stackable. Requires OAuth or a personal pk_user_* API key.",
       inputSchema: {
@@ -111,6 +114,7 @@ export function registerPublicWriteTools(server: McpServer): void {
     "playaos_add_packing_item",
     {
       title: "Add an item to your packing list",
+      annotations: CREATES,
       description:
         "Add an item to your personal packing list. Requires OAuth or a personal pk_user_* API key. Returns the new item id.",
       inputSchema: {

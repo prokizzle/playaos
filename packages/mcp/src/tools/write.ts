@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { withScope } from "../auth.js";
 import { safeHandler } from "../tool-helpers.js";
+import { CREATES, READS, SENDS_EXTERNAL, UPDATES } from "./annotations.js";
 
 /** Application statuses settable via the MCP write tool. */
 const APPLICATION_STATUSES = [
@@ -49,6 +50,7 @@ export function registerWriteTools(server: McpServer): void {
     "playaos_update_application",
     {
       title: "Update application status",
+      annotations: UPDATES,
       description: "Approve, reject, waitlist, or otherwise update the status of a camp application.",
       inputSchema: {
         applicationId: z.string().uuid().describe("The application ID (uuid)"),
@@ -69,6 +71,7 @@ export function registerWriteTools(server: McpServer): void {
     "playaos_signup_shift",
     {
       title: "Sign a member up for a shift",
+      annotations: CREATES,
       description:
         "Atomically sign a member up for a shift. Throws if the shift is full, the member is already signed up, or the shift doesn't exist in this org.",
       inputSchema: {
@@ -111,6 +114,7 @@ export function registerWriteTools(server: McpServer): void {
     "playaos_collect_dues",
     {
       title: "Initiate dues collection",
+      annotations: READS,
       description:
         "Look up a member's dues status and return a payment link they can use to pay. Dues email reminders are handled by a third-party service; this tool provides the payment URL for the member to self-serve.",
       inputSchema: {
@@ -146,6 +150,7 @@ export function registerWriteTools(server: McpServer): void {
     "playaos_send_email",
     {
       title: "Send a templated email to members",
+      annotations: SENDS_EXTERNAL,
       description:
         "Send a Brevo-triggered templated email to one or more members by profile ID. templateKey must match a configured Brevo automation event name.",
       inputSchema: {
