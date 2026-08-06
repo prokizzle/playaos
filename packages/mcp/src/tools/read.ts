@@ -21,6 +21,7 @@ import { z } from "zod";
 
 import { withScope } from "../auth.js";
 import { safeHandler } from "../tool-helpers.js";
+import { READS } from "./annotations.js";
 
 export function registerReadTools(server: McpServer): void {
   // ─── playaos_list_members ─────────────────────────────────────────
@@ -28,6 +29,7 @@ export function registerReadTools(server: McpServer): void {
     "playaos_list_members",
     {
       title: "List camp members",
+      annotations: READS,
       description:
         "List members (profiles) for the camp. Filter by role (applicant/member/admin) or status (active/inactive/etc).",
       inputSchema: {
@@ -52,6 +54,7 @@ export function registerReadTools(server: McpServer): void {
     "playaos_get_member",
     {
       title: "Get member profile",
+      annotations: READS,
       description: "Get a single member profile by profile ID.",
       inputSchema: {
         memberId: z.string().uuid().describe("The member's profile ID (uuid)"),
@@ -72,6 +75,7 @@ export function registerReadTools(server: McpServer): void {
     "playaos_list_dues",
     {
       title: "List dues payments and status",
+      annotations: READS,
       description:
         "Returns dues_payments rows (with linked payment status) and the per-user dues status overview from the user_payment_status view.",
       inputSchema: {
@@ -96,6 +100,7 @@ export function registerReadTools(server: McpServer): void {
     "playaos_list_applications",
     {
       title: "List applications",
+      annotations: READS,
       description: "List camp applications with optional filters (status, year, virgin burner, has referral).",
       inputSchema: {
         status: z
@@ -129,6 +134,7 @@ export function registerReadTools(server: McpServer): void {
     "playaos_list_shifts",
     {
       title: "List shifts and signups",
+      annotations: READS,
       description:
         "List shifts with their type and current signups. Filter by date range, year, shift type, or published-only.",
       inputSchema: {
@@ -161,6 +167,7 @@ export function registerReadTools(server: McpServer): void {
     "playaos_get_org",
     {
       title: "Get camp configuration",
+      annotations: READS,
       description:
         "Returns the camp's configuration: name, slug, plan, terminology overrides (settings), feature flags (features), and branding (logo URL, custom domain).",
       inputSchema: {},
