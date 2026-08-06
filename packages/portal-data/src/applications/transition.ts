@@ -23,9 +23,11 @@ import { checkPlanLimit, PlanLimitError, type Tx } from "@playa-os/portal-data/g
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
+import { getOrgName } from "../config/org-branding";
 import type { ApplicationAuditAction } from "../contracts/application-audit-actions";
 import { sendEmail } from "../email/client";
-import { ApplicationStatusEmail } from "../email/templates/application-status";
+import { getEmailBaseDefaults } from "../email/email-content";
+import { ApplicationStatusEmail, applicationStatusSubject } from "../email/templates/application-status";
 import { getApplicationCapacity, getApprovedApplicationCount, getCampCapacity } from "./capacity";
 
 /** Soft env-configured CAMP_CAPACITY was reached; distinct from the plan limit. */
@@ -276,12 +278,25 @@ export async function transitionApplicationForOrg(input: {
 
   // Dispatch transition notification email when the admin opts in (PLA-710).
   if (input.notify && notify.profileEmail && NOTIFIABLE_STATUSES.has(notify.to)) {
+    // Resolve the org's own name — the template otherwise falls back to a process-wide env
+    // var, which is one value for every tenant and the literal "Camp" in production
+    // (PLA-1048). Only the MCP approve tool and the embed API reach this path; the portal
+    // Actions pass notify:false and send their own branded mail.
+    const status = notify.to as "invite_sent" | "approved" | "waitlisted" | "rejected";
+    const campName = await getOrgName(orgId);
     sendEmail({
       to: notify.profileEmail,
-      subject: "", // template fills subject from brand config
+      // Previously `""` with a comment claiming the template filled it in. Nothing did —
+      // `sendEmail` passes `subject` through verbatim, so this path sent mail with an empty
+      // subject line.
+      subject: applicationStatusSubject(status, campName),
       react: ApplicationStatusEmail({
         firstName: notify.profileName ?? "",
-        status: notify.to as "invite_sent" | "approved" | "waitlisted" | "rejected",
+        status,
+        campName,
+        // Without this BaseTemplate calls getEmailBaseDefaults() with no name, so the header
+        // and footer revert to the env value even though the subject and body are branded.
+        baseContent: getEmailBaseDefaults(campName),
       }),
       memberId: notify.userId,
       emailType: "application_status_notification",
