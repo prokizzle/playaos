@@ -1,32 +1,52 @@
 {
   "name": "PlayaOS (public)",
   "slug": "playaos-public",
-  "description": "Browse the Burning Man public gift layer — events, art installations, the canonical packing list, the public camp directory, and the public marketplace. No account required. With a personal PlayaOS key you can also post marketplace listings, vote on packing-catalog items, and manage your packing list.",
+  "description": "Browse the Burning Man public gift layer — events, art installations, the canonical packing list, the public camp directory, and the public marketplace — then manage your own PlayaOS data and authorized camp operations. A free PlayaOS account is required: the data is public, the access is not.",
   "endpoint": "https://api.playaos.app/mcp",
   "transport": "streamable-http",
   "authentication": {
-    "type": "none",
-    "optionalWrite": {
+    "type": "oauth2",
+    "summary": "Every tool requires a free PlayaOS account through OAuth 2.1, or a personal pk_user_* bearer key in clients that do not run the OAuth flow.",
+    "accountRequired": true,
+    "oauth": {
+      "protectedResourceMetadata": "https://api.playaos.app/.well-known/oauth-protected-resource/mcp",
+      "authorizationServer": "https://exampleprojectrefaaa.supabase.co/auth/v1",
+      "dynamicClientRegistration": true,
+      "pkce": "S256"
+    },
+    "alternativeBearer": {
       "type": "bearer",
       "keyPrefix": "pk_user_",
       "obtainFrom": "https://playaos.app/dashboard/developer",
-      "unlocks": ["playaos_create_listing", "playaos_vote_packing_item", "playaos_add_packing_item"]
+      "note": "For the CLI and hosts that don't run the OAuth flow."
     }
   },
   "rateLimit": "60 requests / 60 seconds per IP",
   "categories": ["productivity", "events", "community"],
   "homepage": "https://playaos.app",
   "documentation": "https://github.com/feeling-mindful/playa-os/blob/main/docs/connectors/claude.md",
-  "iconUrl": null,
-  "privacyPolicyUrl": null,
+  "iconUrl": "https://playaos.app/icon-512.png",
+  "privacyPolicyUrl": "https://playaos.app/privacy",
   "tools": [
-    { "name": "playaos_list_events", "title": "List Burning Man events", "auth": "anonymous" },
-    { "name": "playaos_list_art", "title": "List Burning Man art installations", "auth": "anonymous" },
-    { "name": "playaos_get_packing_template", "title": "Get the Burning Man packing list", "auth": "anonymous" },
-    { "name": "playaos_list_camp_directory", "title": "List public camps", "auth": "anonymous" },
-    { "name": "playaos_search_listings", "title": "Search the marketplace", "auth": "anonymous" },
-    { "name": "playaos_create_listing", "title": "Post a marketplace listing", "auth": "pk_user_" },
-    { "name": "playaos_vote_packing_item", "title": "Vote on a packing catalog item", "auth": "pk_user_" },
-    { "name": "playaos_add_packing_item", "title": "Add an item to your packing list", "auth": "pk_user_" }
+    { "name": "playaos_list_events", "title": "List Burning Man events", "auth": "oauth|pk_user_" },
+    { "name": "playaos_list_art", "title": "List Burning Man art installations", "auth": "oauth|pk_user_" },
+    { "name": "playaos_get_packing_template", "title": "Get the Burning Man packing list", "auth": "oauth|pk_user_" },
+    { "name": "playaos_list_camp_directory", "title": "List public camps", "auth": "oauth|pk_user_" },
+    { "name": "playaos_search_listings", "title": "Search the marketplace", "auth": "oauth|pk_user_" },
+    { "name": "playaos_playa_stats", "title": "Get Burning Man playa statistics", "auth": "oauth|pk_user_" },
+    { "name": "playaos_list_bm_camps", "title": "List registered Burning Man camps", "auth": "oauth|pk_user_" },
+    { "name": "playaos_similar_camps", "title": "Find camps similar to a camp", "auth": "oauth|pk_user_" },
+    { "name": "playaos_similar_events", "title": "Find events similar to an event", "auth": "oauth|pk_user_" },
+    { "name": "playaos_my_listings", "title": "List your marketplace listings", "auth": "oauth|pk_user_" },
+    { "name": "playaos_my_packing_list", "title": "List your packing items", "auth": "oauth|pk_user_" },
+    { "name": "playaos_create_listing", "title": "Post a marketplace listing", "auth": "oauth|pk_user_" },
+    { "name": "playaos_vote_packing_item", "title": "Vote on a packing catalog item", "auth": "oauth|pk_user_" },
+    { "name": "playaos_add_packing_item", "title": "Add an item to your packing list", "auth": "oauth|pk_user_" },
+    { "name": "search", "title": "Search PlayaOS", "auth": "oauth|pk_user_" },
+    { "name": "fetch", "title": "Fetch a PlayaOS resource", "auth": "oauth|pk_user_" },
+    { "name": "playaos_my_camps", "title": "List your camps", "auth": "oauth|pk_user_" },
+    { "name": "playaos_camp_members", "title": "List camp members", "auth": "oauth|pk_user_" },
+    { "name": "playaos_camp_shifts", "title": "List camp shifts", "auth": "oauth|pk_user_" },
+    { "name": "playaos_approve_member", "title": "Approve a pending member application", "auth": "oauth|pk_user_" }
   ]
 }

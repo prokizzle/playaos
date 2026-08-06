@@ -1,11 +1,15 @@
 # AI-platform connectors
 
 Thin fan-out layers that expose the PlayaOS **public gift layer** to MCP-native AI
-clients. They all point at the same anonymous, stateless public MCP server:
+clients. They all point at the same stateless MCP server:
 
 - **Endpoint:** `https://api.playaos.app/mcp` (Streamable HTTP)
 - **Server:** `services/api/app/mcp/route.ts` → `@playaos/mcp` public tools ([ADR-043](../decisions/043-public-mcp-transport.md))
-- **Auth:** none for reads; an optional `pk_user_*` key unlocks the write tools.
+- **Auth:** a free PlayaOS account is required for **every** call, via OAuth 2.1 or a
+  personal `pk_user_*` bearer key. The gift-layer *data* is public; access to it is not.
+  Unauthenticated requests get `401` — including `initialize` — with an RFC 9728
+  `WWW-Authenticate` challenge pointing at the
+  [protected-resource metadata](https://api.playaos.app/.well-known/oauth-protected-resource/mcp).
 
 | Connector | Status | Docs |
 |-----------|--------|------|
