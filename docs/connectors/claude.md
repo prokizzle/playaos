@@ -3,11 +3,14 @@
 Connect Claude to the PlayaOS **public gift layer** — Burning Man events, art, the
 canonical packing list, the public camp directory, and the public marketplace — over the
 [Model Context Protocol](https://modelcontextprotocol.io). It's a remote MCP server, so
-there's nothing to install and **no account is required** to read.
+there's nothing to install — but **a free PlayaOS account is required**. The gift-layer
+data is public; access to it is not.
 
 - **Endpoint:** `https://api.playaos.app/mcp`
 - **Transport:** Streamable HTTP
-- **Auth:** none for reads. A personal `pk_user_*` key (optional) unlocks the write tools.
+- **Auth:** required for every tool. Claude runs the OAuth 2.1 flow for you; a personal
+  `pk_user_*` key is the alternative for clients that don't. Unauthenticated requests get
+  `401` — including `initialize`.
 - **Rate limit:** 60 requests / 60 seconds per IP.
 
 The machine-readable descriptor lives next to this file: [`playaos-public.connector.json`](./playaos-public.connector.json).
@@ -35,7 +38,10 @@ claude mcp add --transport http playaos-public https://api.playaos.app/mcp \
 
 ## Tools
 
-**Read (anonymous):**
+Every tool below requires an authenticated session. They differ in what they touch, not in
+whether they need an account.
+
+**Public gift-layer reads:**
 
 | Tool | Purpose |
 |------|---------|
@@ -44,16 +50,30 @@ claude mcp add --transport http playaos-public https://api.playaos.app/mcp \
 | `playaos_get_packing_template` | Get the canonical Burning Man packing list |
 | `playaos_list_camp_directory` | List public camps |
 | `playaos_search_listings` | Search the public marketplace |
+| `playaos_playa_stats` | Get Burning Man playa statistics |
+| `playaos_list_bm_camps` | List registered Burning Man camps |
+| `playaos_similar_camps` | Find camps similar to a camp |
+| `playaos_similar_events` | Find events similar to an event |
+| `search` / `fetch` | Generic search and resource fetch |
 
-**Write (require a `pk_user_*` key):**
+**Your own data:**
 
 | Tool | Purpose |
 |------|---------|
+| `playaos_my_listings` | List your marketplace listings |
+| `playaos_my_packing_list` | List your packing items |
 | `playaos_create_listing` | Post a marketplace listing |
 | `playaos_vote_packing_item` | Vote on a packing-catalog item |
 | `playaos_add_packing_item` | Add an item to your personal packing list |
 
-Without a key, the write tools respond that a key is required — reads keep working.
+**Camps you belong to** (additionally gated by your role in that camp):
+
+| Tool | Purpose |
+|------|---------|
+| `playaos_my_camps` | List your camps |
+| `playaos_camp_members` | List camp members |
+| `playaos_camp_shifts` | List camp shifts |
+| `playaos_approve_member` | Approve a pending member application |
 
 ## Try it
 
@@ -66,6 +86,6 @@ Without a key, the write tools respond that a key is required — reads keep wor
 Adding the connector by URL works today. To list it in Anthropic's connector directory at
 launch, finalize in [`playaos-public.connector.json`](./playaos-public.connector.json):
 
-- [ ] `iconUrl` — a hosted square icon.
-- [ ] `privacyPolicyUrl` — a public privacy policy (no privacy route exists yet).
+- [x] `iconUrl` — `https://playaos.app/icon-512.png` (live).
+- [x] `privacyPolicyUrl` — `https://playaos.app/privacy` (live).
 - [ ] Confirm the production endpoint (`https://api.playaos.app/mcp`) is reachable and CORS-enabled if a browser client needs it (ADR-043 notes CORS isn't set on the route yet).
