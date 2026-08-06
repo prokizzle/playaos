@@ -66,9 +66,9 @@ export default function AboutPage() {
             <h2 className="playa-display font-semibold text-2xl text-[var(--playa-night)] sm:text-3xl">Our mission</h2>
             <div className="mt-4 space-y-4 text-[var(--playa-night)]/75 leading-relaxed">
               <p>
-                Every camp deserves good tools, whether it is ten people or three hundred. PlayaOS is free for small
-                camps and fairly priced as you grow. Dues split the real cost of shared infrastructure, and our pricing
-                works the same way: it keeps the tool running, nothing more.
+                Every camp deserves good tools, whether it is ten people or three hundred. PlayaOS is free — every
+                feature, at every size, with no member cap and no per-person charge. Dues split the real cost of shared
+                infrastructure between campmates; the tool itself should not be one of those costs.
               </p>
               <p>
                 Black Rock City is a decommodified zone, and we respect that. PlayaOS is a default-world tool for the
