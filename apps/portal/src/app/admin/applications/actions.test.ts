@@ -248,6 +248,12 @@ vi.mock("@playa-os/db/client", () => {
       interviewerWorkload: {
         findMany: vi.fn(async () => drizzleFindManyQueue.shift() ?? []),
       },
+      organizations: {
+        // Resolves independently of `drizzleFindFirstQueue`. `getOrgName()` looks branding up
+        // incidentally on every notify path (PLA-1048); draining the shared queue here would
+        // steal the row a test lined up for applications/profiles and break its sequencing.
+        findFirst: vi.fn(async () => ({ name: "Test Camp", contactEmail: null })),
+      },
     },
   };
 

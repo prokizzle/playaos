@@ -24,14 +24,20 @@ interface ApplicationStatusProps {
   content?: EmailTemplateContent | null;
   /** CMS base content for header/footer */
   baseContent?: EmailBaseContent | null;
+  /**
+   * The org's own name, from `organizations.name` (PLA-1048). Without it the copy falls back
+   * to `getCampBranding()`, which reads a process-wide env var — one value for every tenant,
+   * and the literal "Camp" in production.
+   */
+  campName?: string;
 }
 
 // ---------------------------------------------------------------------------
 // Per-variant defaults (match seed script content)
 // ---------------------------------------------------------------------------
 
-function getInviteDefaults(): EmailTemplateContent {
-  const camp = getCampBranding();
+function getInviteDefaults(campName?: string): EmailTemplateContent {
+  const camp = { name: campName ?? getCampBranding().name };
   return {
     subject: `Schedule your ${camp.name} vibe check`,
     previewText: "We'd love to chat!",
@@ -48,8 +54,8 @@ We want to invite you to a short video call. This isn't a stiff corporate screen
   };
 }
 
-function getApprovedDefaults(): EmailTemplateContent {
-  const camp = getCampBranding();
+function getApprovedDefaults(campName?: string): EmailTemplateContent {
+  const camp = { name: campName ?? getCampBranding().name };
   return {
     subject: `Welcome to ${camp.name}! 🎉`,
     previewText: "You're in! Welcome to the family.",
@@ -66,8 +72,8 @@ To secure your spot on the roster, please complete the following steps ASAP.`,
   };
 }
 
-function getWaitlistedDefaults(): EmailTemplateContent {
-  const camp = getCampBranding();
+function getWaitlistedDefaults(campName?: string): EmailTemplateContent {
+  const camp = { name: campName ?? getCampBranding().name };
   return {
     subject: `Your ${camp.name} application update`,
     previewText: `Your ${camp.name} application update`,
@@ -88,8 +94,8 @@ We hope you have an incredible Burn regardless, and please stop by and say hi on
   };
 }
 
-function getRejectedDefaults(): EmailTemplateContent {
-  const camp = getCampBranding();
+function getRejectedDefaults(campName?: string): EmailTemplateContent {
+  const camp = { name: campName ?? getCampBranding().name };
   return {
     subject: `Your ${camp.name} application update`,
     previewText: `Your ${camp.name} application update`,
@@ -108,13 +114,39 @@ This decision is never easy, and often comes down to simple capacity constraints
   };
 }
 
-function getStatusDefaults(): Record<ApplicationStatusProps["status"], EmailTemplateContent> {
+function getStatusDefaults(campName?: string): Record<ApplicationStatusProps["status"], EmailTemplateContent> {
   return {
-    invite_sent: getInviteDefaults(),
-    approved: getApprovedDefaults(),
-    waitlisted: getWaitlistedDefaults(),
-    rejected: getRejectedDefaults(),
+    invite_sent: getInviteDefaults(campName),
+    approved: getApprovedDefaults(campName),
+    waitlisted: getWaitlistedDefaults(campName),
+    rejected: getRejectedDefaults(campName),
   };
+}
+
+/**
+ * The subject line for a status transition, taken from the same per-status defaults the body
+ * uses so the two cannot drift.
+ *
+ * Exists because `transitionApplicationForOrg` previously sent `subject: ""` on the belief
+ * that the template filled it in. It does not — `sendEmail` passes the string through
+ * verbatim — so that path shipped mail with no subject line at all (PLA-1048).
+ */
+/**
+ * The per-status default content — subject AND body — for one status.
+ *
+ * Exported so callers and tests can assert the body copy, not only the subject: the two are
+ * branded from the same defaults, and a fix that reaches one but not the other leaves the
+ * camp name wrong in the text the applicant actually reads.
+ */
+export function applicationStatusDefaults(
+  status: ApplicationStatusProps["status"],
+  campName?: string,
+): EmailTemplateContent {
+  return getStatusDefaults(campName)[status];
+}
+
+export function applicationStatusSubject(status: ApplicationStatusProps["status"], campName?: string): string {
+  return applicationStatusDefaults(status, campName).subject;
 }
 
 export function ApplicationStatusEmail({
@@ -129,9 +161,10 @@ export function ApplicationStatusEmail({
   instagramUrl,
   content,
   baseContent,
+  campName,
 }: ApplicationStatusProps) {
   const camp = getCampBranding();
-  const c = content ?? getStatusDefaults()[status];
+  const c = content ?? getStatusDefaults(campName)[status];
   const vars: Record<string, string> = { firstName };
   if (interviewLink) vars.interviewLink = interviewLink;
   if (paymentLink) vars.paymentLink = paymentLink;
