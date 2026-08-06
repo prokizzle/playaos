@@ -17,6 +17,7 @@ import { sendBrevoEvent } from "@playa-os/portal-data/analytics/destinations/bre
 import { getApplicationCapacityForOrg, getApprovedApplicationCount } from "@playa-os/portal-data/applications/capacity";
 import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
+import { getOrgName } from "@playa-os/portal-data/config/org-branding";
 import {
   type ApplicationStatus,
   assertApplicationProfileSync,
@@ -256,6 +257,7 @@ export async function sendInterviewInvite(applicationId: string) {
 
   // Side effects after tx
   if (txResult.profileEmail) {
+    const campName = await getOrgName(orgId);
     const firstName = txResult.profileName?.split(" ")[0] || "Applicant";
     const inviteTemplateId = isManualScheduling ? "application_status_invite_manual" : "application_status_invite";
     const inviteVars: Record<string, string> = { firstName };
@@ -268,7 +270,7 @@ export async function sendInterviewInvite(applicationId: string) {
       status: "invite_sent",
       templateId: inviteTemplateId,
       templateVars: inviteVars,
-      defaultSubject: `Let's Chat! Vibe Check Invite for ${getCampBranding().name}`,
+      defaultSubject: `Let's Chat! Vibe Check Invite for ${campName}`,
       emailType: "interview_invite",
       replyTo: emailReplyTo,
       extras: { interviewLink: bookingUrl, replyToSchedule: isManualScheduling },
@@ -278,7 +280,7 @@ export async function sendInterviewInvite(applicationId: string) {
       userIds: [txResult.userId],
       orgId,
       title: "Vibe Check Invitation",
-      body: `Schedule your ${getCampBranding().name} vibe check`,
+      body: `Schedule your ${campName} vibe check`,
       category: "interview_invite",
       data: { type: "application", id: applicationId },
     }).catch(pushNoop);
@@ -329,6 +331,7 @@ export async function approveApplication(applicationId: string) {
   const txResult = result.value;
 
   if (txResult.profileEmail) {
+    const campName = await getOrgName(orgId);
     const firstName = txResult.profileName?.split(" ")[0] || "Camper";
     await sendApplicantStatusEmail({
       to: txResult.profileEmail,
@@ -338,7 +341,7 @@ export async function approveApplication(applicationId: string) {
       status: "approved",
       templateId: "application_status_approved",
       templateVars: { firstName, paymentLink: memberPayDuesLink },
-      defaultSubject: `WELCOME HOME! You're officially invited to ${getCampBranding().name}! 🎉`,
+      defaultSubject: `WELCOME HOME! You're officially invited to ${campName}! 🎉`,
       emailType: "application_approved",
       extras: { paymentLink: memberPayDuesLink },
     });
@@ -347,7 +350,7 @@ export async function approveApplication(applicationId: string) {
       userIds: [txResult.userId],
       orgId,
       title: "Application Approved!",
-      body: `Welcome to ${getCampBranding().name}!`,
+      body: `Welcome to ${campName}!`,
       category: "application_approved",
       data: { type: "application", id: applicationId },
     }).catch(pushNoop);
@@ -421,7 +424,7 @@ export async function rejectApplication(applicationId: string, reason: string) {
       status: "rejected",
       templateId: "application_status_rejected",
       templateVars: { firstName },
-      defaultSubject: `Update regarding your ${getCampBranding().name} application`,
+      defaultSubject: `Update regarding your ${await getOrgName(orgId)} application`,
       emailType: "application_rejected",
     });
 
@@ -482,7 +485,7 @@ export async function waitlistApplication(applicationId: string, reason?: string
       status: "waitlisted",
       templateId: "application_status_waitlisted",
       templateVars: { firstName },
-      defaultSubject: `You're on the ${getCampBranding().name} waitlist`,
+      defaultSubject: `You're on the ${await getOrgName(orgId)} waitlist`,
       emailType: "application_waitlisted",
     });
 

@@ -5,6 +5,7 @@
  */
 
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
+import { getOrgName } from "@playa-os/portal-data/config/org-branding";
 import { BASE_DOMAIN } from "@playa-os/shared";
 
 import type { EmailPreviewId } from "./preview-metadata";
@@ -41,16 +42,21 @@ export interface EmailTemplateDraftResult {
   storyId: number;
 }
 
-export function getEmailBaseDefaults(): EmailBaseContent {
+export function getEmailBaseDefaults(campName?: string): EmailBaseContent {
   const c = getCampBranding();
+  // `campName` is the org's own name, resolved from `organizations.name` by the caller.
+  // Without it every tenant renders the env-derived value, which is the literal "Camp" in
+  // production — see getOrgBranding (PLA-1048). Kept optional so previews and the seed
+  // scripts, which have no org, still render.
+  const name = campName ?? c.name;
   // Brand/home footer link. Never fall back to `c.appUrl` — it resolves to the
   // internal `VERCEL_URL` when `NEXT_PUBLIC_APP_URL` is unset, which would leak
   // into every email footer (PLA-825). Default to the public brand host instead.
   const footerUrl = c.siteUrl || `https://${BASE_DOMAIN}`;
   return {
     logoImage: "",
-    logoText: c.name,
-    footerText: `${c.name} • Burning Man`,
+    logoText: name,
+    footerText: `${name} • Burning Man`,
     footerUrl,
     footerUrlText: (() => {
       try {
@@ -71,8 +77,11 @@ export function interpolateVariables(template: string, vars: Record<string, stri
   });
 }
 
-export async function fetchEmailBaseContent(_version: "draft" | "published" = "published"): Promise<EmailBaseContent> {
-  return { ...getEmailBaseDefaults() };
+export async function fetchEmailBaseContent(
+  _version: "draft" | "published" = "published",
+  orgId?: string,
+): Promise<EmailBaseContent> {
+  return { ...getEmailBaseDefaults(await getOrgName(orgId)) };
 }
 
 export async function fetchEmailTemplateDraft(
@@ -85,8 +94,8 @@ export async function fetchEmailTemplateDraft(
 export async function getEmailSendProps(
   _templateId: EmailPreviewId,
   _variables: Record<string, string>,
-  options: { defaultSubject: string },
+  options: { defaultSubject: string; orgId?: string },
 ): Promise<{ subject: string; baseContent: EmailBaseContent; templateContent: EmailTemplateContent | null }> {
-  const baseContent = await fetchEmailBaseContent("published");
+  const baseContent = await fetchEmailBaseContent("published", options.orgId);
   return { subject: options.defaultSubject, baseContent, templateContent: null };
 }

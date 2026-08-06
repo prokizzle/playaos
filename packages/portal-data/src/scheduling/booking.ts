@@ -5,7 +5,7 @@ import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 
-import { getCampBranding } from "../config/camp";
+import { getOrgName } from "../config/org-branding";
 import { assertApplicationProfileSync } from "../contracts/application-profile-sync";
 import { sendEmail } from "../email/client";
 import { getEmailSendProps } from "../email/email-content";
@@ -102,6 +102,10 @@ export async function createInterviewBooking(
     return { success: false, error: "Application not found", status: 404 };
   }
 
+  // The org's own name for the calendar event, emails and push. The env-based branding helper
+  // reads a process-wide value — one name for every tenant, and the literal "Camp" in
+  // production (PLA-1048).
+  const campName = await getOrgName(orgId);
   const startsAtIso = startsAt.toISOString();
   const endsAtIso = endsAt.toISOString();
   const lockKey = `${orgId}:${interviewer.id}:${startsAtIso}:${endsAtIso}`;
@@ -182,8 +186,8 @@ export async function createInterviewBooking(
     try {
       const accessToken = await getValidGoogleAccessToken(interviewer.userId);
       const event = await createCalendarEvent(accessToken, interviewer.googleCalendarId, {
-        summary: `Vibe Check: ${candidateName} - ${getCampBranding().name}`,
-        description: `Vibe check with ${candidateName} (${candidateEmail}) for ${getCampBranding().name} membership.\n\nApplication ID: ${applicationId}`,
+        summary: `Vibe Check: ${candidateName} - ${campName}`,
+        description: `Vibe check with ${candidateName} (${candidateEmail}) for ${campName} membership.\n\nApplication ID: ${applicationId}`,
         start: startsAt,
         end: endsAt,
         attendeeEmail: candidateEmail,
@@ -214,7 +218,8 @@ export async function createInterviewBooking(
     duration: String(durationMinutes),
   };
   const candidateEmailProps = await getEmailSendProps("interview_confirmation_candidate", candidateVars, {
-    defaultSubject: `Vibe Check Confirmed - ${getCampBranding().name}`,
+    defaultSubject: `Vibe Check Confirmed - ${campName}`,
+    orgId,
   });
   const emailResult = await sendEmail({
     to: candidateEmail,
@@ -242,7 +247,7 @@ export async function createInterviewBooking(
     userIds: [application.userId],
     orgId,
     title: "Vibe Check Confirmed",
-    body: `Your ${getCampBranding().name} vibe check has been scheduled`,
+    body: `Your ${campName} vibe check has been scheduled`,
     category: "interview_confirmation",
     data: { type: "interview", applicationId, bookingId: booking.id },
   }).catch(pushNoop);
@@ -259,6 +264,7 @@ export async function createInterviewBooking(
       duration: String(durationMinutes),
     };
     const interviewerEmailProps = await getEmailSendProps("interview_confirmation_interviewer", interviewerVars, {
+      orgId,
       defaultSubject: `New Vibe Check Scheduled: ${candidateName}`,
     });
     await sendEmail({
