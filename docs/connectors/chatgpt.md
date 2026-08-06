@@ -72,8 +72,8 @@ Adding by URL in developer mode works today. Submitting to the ChatGPT app direc
 launch is an OpenAI review step. Finalize in
 [`playaos-public.chatgpt-app.json`](./playaos-public.chatgpt-app.json):
 
-- [ ] `iconUrl` — a hosted square icon.
-- [ ] `privacyPolicyUrl` — a public privacy policy (no privacy route exists yet).
+- [x] `iconUrl` — `https://playaos.app/icon-512.png` (live).
+- [x] `privacyPolicyUrl` — `https://playaos.app/privacy` (live).
 - [x] OAuth flow for account tools — live (Supabase OAuth 2.1 server + consent
       screen; ADR-055 / ADR-058). Account tools also accept `pk_user_*` keys.
 - [x] Account-required OAuth challenge and bearer-safe CORS on `/mcp`.

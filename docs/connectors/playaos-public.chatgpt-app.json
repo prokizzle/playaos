@@ -27,13 +27,17 @@
       "playaos_get_packing_template",
       "playaos_list_camp_directory",
       "playaos_search_listings",
-      "search",
-      "fetch",
+      "playaos_playa_stats",
+      "playaos_list_bm_camps",
+      "playaos_similar_camps",
+      "playaos_similar_events",
       "playaos_my_listings",
       "playaos_my_packing_list",
       "playaos_create_listing",
       "playaos_vote_packing_item",
       "playaos_add_packing_item",
+      "search",
+      "fetch",
       "playaos_my_camps",
       "playaos_camp_members",
       "playaos_camp_shifts",
@@ -44,8 +48,8 @@
   "categories": ["productivity", "events", "community"],
   "homepage": "https://playaos.app",
   "documentation": "https://github.com/feeling-mindful/playa-os/blob/main/docs/connectors/chatgpt.md",
-  "iconUrl": null,
-  "privacyPolicyUrl": null,
+  "iconUrl": "https://playaos.app/icon-512.png",
+  "privacyPolicyUrl": "https://playaos.app/privacy",
   "tools": [
     {
       "name": "playaos_list_events",
@@ -76,6 +80,30 @@
       "title": "Search the marketplace",
       "auth": "oauth|pk_user_",
       "widget": "ui://widget/playa-listings.html"
+    },
+    {
+      "name": "playaos_playa_stats",
+      "title": "Get Burning Man playa statistics",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_list_bm_camps",
+      "title": "List registered Burning Man camps",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_similar_camps",
+      "title": "Find camps similar to a camp",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_similar_events",
+      "title": "Find events similar to an event",
+      "auth": "oauth|pk_user_",
+      "widget": null
     },
     {
       "name": "playaos_my_listings",
