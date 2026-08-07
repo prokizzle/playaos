@@ -49,7 +49,8 @@
     "typecheck:all": "pnpm -r typecheck",
     "export-openapi": "tsx scripts/export-openapi.ts",
     "dev:packages": "pnpm --filter './packages/**' dev",
-    "clean:all": "pnpm -r exec rm -rf dist"
+    "clean:all": "pnpm -r exec rm -rf dist",
+    "lint:prose": "node scripts/prose/lint.mjs"
   },
   "lint-staged": {
     "*.{js,ts,jsx,tsx}": ["biome check --write --no-errors-on-unmatched"]

@@ -167,3 +167,7 @@ deno.lock
 # — the one path that reaches production (PLA-981, ADR-003).
 packages/db/src/schema/*.sql
 packages/db/src/schema/meta/
+
+# Vale style packages — fetched with `vale sync`, not committed (see .vale.ini)
+.vale/styles/*
+!.vale/styles/config/

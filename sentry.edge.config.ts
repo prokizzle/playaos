@@ -24,5 +24,8 @@ Sentry.init({
 
   // Enable sending user PII (Personally Identifiable Information)
   // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#sendDefaultPii
-  sendDefaultPii: true,
+  // false, matching apps/auth. Error reports do not need member names, emails or
+  // emergency contacts to be actionable, and the privacy policy commits to sharing only
+  // diagnostic data with error-monitoring providers (PLA-1051).
+  sendDefaultPii: false,
 });

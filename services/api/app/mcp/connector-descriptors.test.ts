@@ -60,6 +60,9 @@ const connectorsDir = join(workspaceRoot(), "docs/connectors");
 const EXPECTED_TOOL_AUTH = "oauth|pk_user_";
 
 interface Descriptor {
+  termsOfServiceUrl?: string | null;
+  supportUrl?: string | null;
+  websiteUrl?: string | null;
   tools: { name: string; title: string; auth: string }[];
   authentication: { type: string; accountRequired?: boolean; authenticatedTools?: string[] };
   iconUrl: string | null;
@@ -184,5 +187,21 @@ describe("connector prose", () => {
     const text = readFileSync(join(connectorsDir, file), "utf8");
     // /privacy has returned 200 for some time; the checklists still called it absent.
     expect(text).not.toMatch(/no privacy route exists/i);
+  });
+});
+
+describe("ChatGPT descriptor carries every URL OpenAI requires", () => {
+  // "The four listing URLs (website, privacy policy, terms, and support) are optional for
+  // skills-only plugins and REQUIRED for MCP-backed plugins."
+  // — https://developers.openai.com/plugins/deploy/submission-errors
+  // PlayaOS is MCP-backed, so all four are mandatory. They must also be HTTPS and <= 1024
+  // chars, which the same page enforces as `plugin_*_url_format` / `_too_long` errors.
+  const d = () => read("playaos-public.chatgpt-app.json") as unknown as Record<string, string | null>;
+
+  it.each(["websiteUrl", "privacyPolicyUrl", "termsOfServiceUrl", "supportUrl"])("declares %s", (key) => {
+    const value = d()[key];
+    expect(value, `${key} is required for an MCP-backed plugin`).toBeTruthy();
+    expect(value as string, `${key} must be HTTPS`).toMatch(/^https:\/\//);
+    expect((value as string).length, `${key} exceeds the 1024-char limit`).toBeLessThanOrEqual(1024);
   });
 });

@@ -171,5 +171,8 @@
       "auth": "oauth|pk_user_",
       "widget": null
     }
-  ]
+  ],
+  "termsOfServiceUrl": "https://playaos.app/terms",
+  "supportUrl": "https://playaos.app/support",
+  "websiteUrl": "https://playaos.app"
 }
