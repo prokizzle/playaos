@@ -1,0 +1,30 @@
+# Domain and product vocabulary Vale's dictionary lacks.
+# Entries are case-sensitive regex. Use a [Xx] class rather than listing both cases —
+# two separate entries make Vale.Terms pick one as canonical and flag the other.
+PlayaOS
+Burning Man
+[Pp]laya
+[Pp]laya name
+Givebutter
+Supabase
+Vercel
+Sentry
+Resend
+Brevo
+ChatGPT
+OpenAI
+Anthropic('s)?
+MCP
+OAuth
+SDKs?
+APIs?
+[Ss]treamable
+[Ss]ignups?
+[Ss]ubprocessors?
+[Ww]idget('s)?s?
+de-identif(y|ied|ication)
+epinephrine
+auto-injector
+[Cc]ampmates?
+dev
+repo

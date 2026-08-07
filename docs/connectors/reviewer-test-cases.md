@@ -6,7 +6,7 @@ already ingested, and the negative cases need no special setup.
 
 **Endpoint:** `https://api.playaos.app/mcp` (Streamable HTTP)
 **Auth:** required for every call — OAuth 2.1, or a personal `pk_user_*` bearer key.
-There is **no anonymous access**; `initialize` itself returns `401`.
+**No anonymous access exists** — `initialize` itself returns `401`.
 
 ---
 

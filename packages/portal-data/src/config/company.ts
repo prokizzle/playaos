@@ -20,3 +20,19 @@ export const COMPANY_LEGAL_NAME = "Feeling Mindful Labs LLC";
 
 /** The product name. What users call the thing; distinct from who operates it. */
 export const PRODUCT_NAME = "PlayaOS";
+
+/**
+ * Governing law and venue for the Terms — the LLC's state of formation.
+ *
+ * Rendered as "the State of {COMPANY_JURISDICTION}", so this holds the bare state name.
+ */
+export const COMPANY_JURISDICTION = "Texas";
+
+/** Where privacy requests and legal notices go. */
+export const PRIVACY_CONTACT_PATH = "/support";
+
+/**
+ * The date the policies last changed materially. Displayed on both documents; bump it when the
+ * substance changes, not when wording is tidied.
+ */
+export const POLICY_LAST_UPDATED = "2026-08-06";
