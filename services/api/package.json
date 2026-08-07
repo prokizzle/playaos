@@ -26,7 +26,7 @@
     "@playaos/mcp": "workspace:*",
     "@sentry/node": "^10.69.0",
     "drizzle-orm": "^0.45.2",
-    "hono": "^4.12.33",
+    "hono": "^4.12.34",
     "jose": "^6.2.5",
     "mcp-handler": "^2.1.0",
     "next": "^16.2.12",
