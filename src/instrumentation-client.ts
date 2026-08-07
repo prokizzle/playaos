@@ -184,9 +184,13 @@ Sentry.init({
   // Define how likely Replay events are sampled when an error occurs.
   replaysOnErrorSampleRate: 1.0,
 
-  // Enable sending user PII (Personally Identifiable Information)
+  // false, matching sentry.server.config.ts, sentry.edge.config.ts and apps/auth. The browser
+  // SDK is the one that would attach a real person's IP and user context to every event, so
+  // leaving it true here while the server was false disclosed MORE from the client than the
+  // server — and contradicted the privacy policy's commitment to share only diagnostic data
+  // with error-monitoring providers (PLA-1051).
   // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#sendDefaultPii
-  sendDefaultPii: true,
+  sendDefaultPii: false,
 });
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
