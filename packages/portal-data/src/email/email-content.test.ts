@@ -1,5 +1,5 @@
 import { BASE_DOMAIN } from "@playa-os/shared";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   fetchEmailBaseContent,
@@ -13,6 +13,10 @@ import type { EmailPreviewId } from "./preview-metadata";
 const TEMPLATE_ID: EmailPreviewId = "application_received";
 const TEMPLATE_ID_2: EmailPreviewId = "broadcast";
 
+beforeEach(() => {
+  mockGetOrgName.mockResolvedValue("TestCamp");
+});
+
 vi.mock("@playa-os/portal-data/config/camp", () => ({
   getCampBranding: vi.fn().mockReturnValue({
     name: "TestCamp",
@@ -20,6 +24,12 @@ vi.mock("@playa-os/portal-data/config/camp", () => ({
     appUrl: "https://app.testcamp.com",
     contactEmail: "info@testcamp.com",
   }),
+}));
+
+const mockGetOrgName = vi.hoisted(() => vi.fn());
+
+vi.mock("@playa-os/portal-data/config/org-branding", () => ({
+  getOrgName: (...a: unknown[]) => mockGetOrgName(...a),
 }));
 
 describe("getEmailBaseDefaults", () => {
@@ -94,9 +104,19 @@ describe("interpolateVariables", () => {
 
 describe("fetchEmailBaseContent", () => {
   it("returns a spread of getEmailBaseDefaults", async () => {
+    mockGetOrgName.mockResolvedValueOnce("TestCamp");
     const result = await fetchEmailBaseContent();
     const defaults = getEmailBaseDefaults();
     expect(result).toEqual(defaults);
+  });
+
+  it("uses the org row name when orgId is provided (PLA-1048)", async () => {
+    mockGetOrgName.mockResolvedValueOnce("BRC Pickleball Club");
+    const result = await fetchEmailBaseContent("published", "org-1");
+    expect(mockGetOrgName).toHaveBeenCalledWith("org-1");
+    expect(result.logoText).toBe("BRC Pickleball Club");
+    expect(result.footerText).toBe("BRC Pickleball Club • Burning Man");
+    expect(result.logoText).not.toBe("TestCamp");
   });
 
   it("accepts 'draft' version without error", async () => {
@@ -142,5 +162,12 @@ describe("getEmailSendProps", () => {
   it("returns null templateContent (no CMS connected)", async () => {
     const result = await getEmailSendProps(TEMPLATE_ID, {}, { defaultSubject: "Sub" });
     expect(result.templateContent).toBeNull();
+  });
+
+  it("threads orgId through to org-scoped base content", async () => {
+    mockGetOrgName.mockResolvedValueOnce("Camp Mustache");
+    const result = await getEmailSendProps(TEMPLATE_ID, {}, { defaultSubject: "Hello", orgId: "org-2" });
+    expect(mockGetOrgName).toHaveBeenCalledWith("org-2");
+    expect(result.baseContent.logoText).toBe("Camp Mustache");
   });
 });
