@@ -169,5 +169,8 @@ describe("getEmailSendProps", () => {
     const result = await getEmailSendProps(TEMPLATE_ID, {}, { defaultSubject: "Hello", orgId: "org-2" });
     expect(mockGetOrgName).toHaveBeenCalledWith("org-2");
     expect(result.baseContent.logoText).toBe("Camp Mustache");
+    // The footer is the other place the tenant name surfaces; logoText alone would pass while
+    // the footer still read the env-based camp name (PLA-1048).
+    expect(result.baseContent.footerText).toContain("Camp Mustache");
   });
 });
