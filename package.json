@@ -5,6 +5,8 @@
   "private": true,
   "packageManager": "pnpm@10.28.0",
   "scripts": {
+    "check:env": "node scripts/check-local-env.mjs",
+    "predev": "node scripts/check-local-env.mjs",
     "dev": "next dev",
     "dev:local": "bash .local-dev/start.sh",
     "dev:docker": "docker compose -f .local-dev/docker-compose.yml up",
