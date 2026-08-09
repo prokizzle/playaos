@@ -1,18 +1,31 @@
-// AUTO-GENERATED from the "Burning Man Packing List" by Jessie Newburn
-// (jessienewburnwriter.com), classified into packable items vs tasks.
-// Regenerate via the seed generator; do not hand-edit.
+/**
+ * Frozen snapshot of the org-copy-on-seed packing list that `packages/db/src/seed/` used to
+ * provision every new org with, before new orgs started composing against
+ * `packing_template_items` instead. The live copy of this list and its seeder function were
+ * deleted from the `@playa-os/db` package once that copy-on-seed path was retired.
+ *
+ * This copy exists only so `packing-dedupe-dry-run.ts` can still classify existing camps'
+ * `packing_list_items` rows against the names camps were originally seeded with — the
+ * camp-copy dedupe migration (`supabase/migrations/20260808224027_packing_camp_copy_dedupe.sql`)
+ * has not yet been verified against real production data, and this script is the tool for
+ * that. Do not import this for anything else, and do not use it as a seed source again.
+ *
+ * AUTO-GENERATED from the "Burning Man Packing List" by Jessie Newburn
+ * (jessienewburnwriter.com), classified into packable items vs tasks. Frozen as of the
+ * commit that deleted the live copy — do not hand-edit or regenerate.
+ */
 
-export interface DefaultListItem {
+export interface LegacyPackingItem {
   name: string;
   notes: string | null;
 }
 
-export interface DefaultListCategory {
+export interface LegacyPackingCategory {
   name: string;
-  items: DefaultListItem[];
+  items: LegacyPackingItem[];
 }
 
-export const DEFAULT_PACKING_LIST: DefaultListCategory[] = [
+export const LEGACY_PACKING_LIST: LegacyPackingCategory[] = [
   {
     name: "Administrative Planning",
     items: [

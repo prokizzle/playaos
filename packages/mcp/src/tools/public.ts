@@ -9,12 +9,13 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/server";
+import type { ResolvedItem } from "@playa-os/db";
 import {
   bmPlayaStats,
   currentBmYear,
-  DEFAULT_PACKING_LIST,
   describeAvailability,
   describeSimilarAvailability,
+  getPackingTemplate,
   listBmArt,
   listBmCamps,
   listBmEvents,
@@ -22,6 +23,7 @@ import {
   listPublicListings,
   listSimilarBmCamps,
   listSimilarBmEvents,
+  SHELTER_TYPES,
 } from "@playa-os/db";
 import { z } from "zod";
 
@@ -241,11 +243,20 @@ export function registerPublicTools(server: McpServer): void {
     {
       title: "Get the Burning Man packing list",
       annotations: READS,
-      description: "Get the canonical PlayaOS Burning Man packing list, grouped by category.",
-      inputSchema: {},
+      description:
+        "Get the curated PlayaOS Burning Man packing list, grouped by category. Pass `shelter` to narrow it to " +
+        "what your shelter actually needs — an RV camper does not need rebar and a tent camper does not need a " +
+        "grey water tank. Omitted means unfiltered.",
+      inputSchema: {
+        shelter: z.enum(SHELTER_TYPES).optional(),
+      },
       _meta: packingMeta,
     },
-    async () => safeWidgetHandler(packingMeta, async () => ({ categories: DEFAULT_PACKING_LIST })),
+    async (input) =>
+      safeWidgetHandler(packingMeta, async () => {
+        const items = await getPackingTemplate(input.shelter ?? null);
+        return { categories: groupByCategory(items), shelter: input.shelter ?? null };
+      }),
   );
 
   // ─── playaos_list_camp_directory ──────────────────────────────────
@@ -374,4 +385,17 @@ export function registerPublicTools(server: McpServer): void {
       }
     },
   );
+}
+
+/** The widget renders categories, so regroup the flat resolved list for it. */
+function groupByCategory(
+  items: ResolvedItem[],
+): Array<{ name: string; items: Array<{ name: string; notes: string | null }> }> {
+  const byCategory = new Map<string, Array<{ name: string; notes: string | null }>>();
+  for (const item of items) {
+    const bucket = byCategory.get(item.category) ?? [];
+    bucket.push({ name: item.name, notes: item.notes });
+    byCategory.set(item.category, bucket);
+  }
+  return [...byCategory].map(([name, catItems]) => ({ name, items: catItems }));
 }

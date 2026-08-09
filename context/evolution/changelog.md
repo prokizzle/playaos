@@ -1,5 +1,31 @@
 # Changelog
 
+## [Packing List Composition] - 2026-08-08
+
+Three-layer packing list (global template + camp + personal), composed at read time
+with shelter-aware defaults, replacing the copy-on-seed `DEFAULT_PACKING_LIST` const.
+See ADR-071 for the full decision, the rejected alternatives, and the deviations found
+during implementation (Task 11's dedupe migration no longer drops
+`member_packing_items` / `member_custom_packing_items` — that's PLA-1071).
+
+### Updated
+
+- `CLAUDE.md` Database section — new `packing_template_items` base, slug-keyed hides/
+  overrides/status, removal of `seedDefaultPackingList`, citation requirement for new
+  packing content
+
+### Known gap, tracked
+
+- The camp-copy dedupe migration (`20260808224027_packing_camp_copy_dedupe.sql`) has
+  only been dry-run against an empty local database — running it against real
+  prod-shaped data and reading the per-branch counts (`scripts/packing-dedupe-dry-run.ts`)
+  has not happened yet. Pre-merge decision point, not resolved by this entry.
+- `apps/portal/src/app/member/packing/` and the marketing dashboard organizer still
+  read a single layer directly rather than composing through the new resolver —
+  migrating them, plus dropping the two legacy status tables, is PLA-1071.
+
+---
+
 ## [Currency Sweep] - 2026-08-04
 
 Context Mesh already existed (adopted 2026-07-29, #1558). This entry records a currency pass

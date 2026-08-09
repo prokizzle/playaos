@@ -80,6 +80,7 @@ export {
   packingListItems,
   personalItems,
 } from "./packing";
+export * from "./packing-template";
 export {
   discountCodes,
   discountsApplied,

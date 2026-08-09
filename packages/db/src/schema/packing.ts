@@ -54,12 +54,15 @@ export const packingListItems = pgTable(
     name: text().notNull(),
     notes: text(),
     sortOrder: integer("sort_order").default(0),
+    /** When set, this row patches the base template item with this slug rather than adding a new item. */
+    overridesSlug: text("overrides_slug"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
     index("idx_packing_list_items_category").using("btree", table.categoryId.asc().nullsLast().op("uuid_ops")),
     index("idx_packing_list_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_packing_list_items_overrides").on(table.overridesSlug),
     foreignKey({
       columns: [table.categoryId],
       foreignColumns: [packingListCategories.id],
@@ -254,14 +257,16 @@ export const personalItems = pgTable(
     tags: text().array().notNull().default(sql`ARRAY[]::text[]`),
     qty: integer().default(1).notNull(),
     unit: text(),
-    status: text().default("need").notNull(), // "need" | "have"
     containerId: uuid("container_id").references(() => containers.id, { onDelete: "set null" }),
     notes: text(),
+    /** When set, this row patches the base template item with this slug rather than adding a new item. */
+    overridesSlug: text("overrides_slug"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
   (table) => [
     index("idx_personal_items_user").on(table.supabaseUserId),
     index("idx_personal_items_container").on(table.containerId),
+    index("idx_personal_items_overrides").on(table.overridesSlug),
     pgPolicy("personal_items_select_own", {
       as: "permissive",
       for: "select",
@@ -287,7 +292,6 @@ export const personalItems = pgTable(
       to: ["authenticated"],
       using: sql`supabase_user_id = current_supabase_user_id()`,
     }),
-    check("personal_items_status_check", sql`status = ANY (ARRAY['need','have']::text[])`),
   ],
 );
 

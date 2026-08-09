@@ -13,10 +13,6 @@ export { buildPublicRlsToken, buildRlsToken, type RlsToken } from "./rls";
 export * from "./schema/relations";
 export * from "./schema/schema";
 export * from "./schemas";
-export {
-  DEFAULT_PACKING_LIST,
-  type DefaultListCategory,
-  type DefaultListItem,
-} from "./seed/default-packing-list";
-export { seedDefaultChecklist, seedDefaultPackingList } from "./seed/seed-org-lists";
+export { seedPackingTemplate } from "./seed/packing-template";
+export { seedDefaultChecklist } from "./seed/seed-org-lists";
 export * from "./vault";
