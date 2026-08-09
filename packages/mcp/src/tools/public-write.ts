@@ -14,7 +14,16 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/server";
-import { createListing, createPersonalItem, voteOnCatalogItem } from "@playa-os/db";
+import {
+  createListing,
+  createPersonalItem,
+  currentBmYear,
+  hidePackingItem,
+  PACKING_ITEM_STATUSES,
+  setPackingItemStatus,
+  unhidePackingItem,
+  voteOnCatalogItem,
+} from "@playa-os/db";
 import { z } from "zod";
 
 import { safeHandler } from "../tool-helpers.js";
@@ -133,6 +142,80 @@ export function registerPublicWriteTools(server: McpServer): void {
             qty: input.qty ?? 1,
           });
           return { itemId: id };
+        }),
+      ),
+  );
+
+  // ─── playaos_set_packing_item_status ────────────────────────────────
+  server.registerTool(
+    "playaos_set_packing_item_status",
+    {
+      title: "Update your status on a packing item",
+      annotations: UPDATES,
+      description:
+        "Set have/need/nope/packed on any item in your packing list — the curated base, something your camp " +
+        "added, or your own item. Use the `slug` from playaos_my_packing_list. Requires OAuth or a personal " +
+        "pk_user_* API key.",
+      inputSchema: {
+        slug: z.string().min(1).max(200),
+        status: z.enum(PACKING_ITEM_STATUSES),
+        year: z.number().int().optional(),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeHandler(async () => {
+          const year = input.year ?? currentBmYear();
+          await setPackingItemStatus(account.supabaseUserId, input.slug, year, input.status);
+          return { ok: true };
+        }),
+      ),
+  );
+
+  // ─── playaos_hide_packing_item ──────────────────────────────────────
+  server.registerTool(
+    "playaos_hide_packing_item",
+    {
+      title: "Remove an item from your packing list",
+      annotations: UPDATES,
+      description:
+        "Remove an item from your packing list without deleting it from the base or your camp's list — it just " +
+        "stops showing up for you. Use the `slug` from playaos_my_packing_list. Requires OAuth or a personal " +
+        "pk_user_* API key.",
+      inputSchema: {
+        slug: z.string().min(1).max(200),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeHandler(async () => {
+          await hidePackingItem(account.supabaseUserId, input.slug);
+          return { ok: true };
+        }),
+      ),
+  );
+
+  // ─── playaos_unhide_packing_item ────────────────────────────────────
+  server.registerTool(
+    "playaos_unhide_packing_item",
+    {
+      title: "Restore an item to your packing list",
+      annotations: UPDATES,
+      description:
+        "Undo playaos_hide_packing_item — the item reappears in your resolved packing list. Requires OAuth or a " +
+        "personal pk_user_* API key.",
+      inputSchema: {
+        slug: z.string().min(1).max(200),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeHandler(async () => {
+          await unhidePackingItem(account.supabaseUserId, input.slug);
+          return { ok: true };
         }),
       ),
   );

@@ -33,10 +33,12 @@
       "playaos_similar_events",
       "playaos_my_listings",
       "playaos_my_packing_list",
-      "playaos_my_resolved_packing_list",
       "playaos_create_listing",
       "playaos_vote_packing_item",
       "playaos_add_packing_item",
+      "playaos_set_packing_item_status",
+      "playaos_hide_packing_item",
+      "playaos_unhide_packing_item",
       "search",
       "fetch",
       "playaos_my_camps",
@@ -114,13 +116,7 @@
     },
     {
       "name": "playaos_my_packing_list",
-      "title": "List your packing items",
-      "auth": "oauth|pk_user_",
-      "widget": null
-    },
-    {
-      "name": "playaos_my_resolved_packing_list",
-      "title": "Your full packing list",
+      "title": "Your packing list",
       "auth": "oauth|pk_user_",
       "widget": null
     },
@@ -139,6 +135,24 @@
     {
       "name": "playaos_add_packing_item",
       "title": "Add an item to your packing list",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_set_packing_item_status",
+      "title": "Update your status on a packing item",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_hide_packing_item",
+      "title": "Remove an item from your packing list",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_unhide_packing_item",
+      "title": "Restore an item to your packing list",
       "auth": "oauth|pk_user_",
       "widget": null
     },
