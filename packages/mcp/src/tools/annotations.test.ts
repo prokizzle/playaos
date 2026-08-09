@@ -1,7 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@playa-os/db", () => ({}));
+vi.mock("@playa-os/db", () => ({
+  SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
+}));
 vi.mock("@playa-os/shared/playa", () => ({}));
 
 import { CREATES, READS, SENDS_EXTERNAL, UPDATES } from "./annotations";
@@ -55,7 +57,7 @@ describe("tool annotations", () => {
   it("registers every tool surface", () => {
     // Guards the guard: if a registrar stopped contributing, the per-tool loops below would
     // pass by checking fewer tools rather than failing.
-    expect(names.length, "expected all tool surfaces to register").toBe(30);
+    expect(names.length, "expected all tool surfaces to register").toBe(31);
   });
 
   it.each(Object.keys(tools))("%s declares annotations", (name) => {

@@ -1,0 +1,133 @@
+import { sql } from "drizzle-orm";
+import { check, index, integer, pgPolicy, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+
+import { globalAccounts } from "./listings";
+import { organizations } from "./organizations";
+
+/**
+ * The curated global packing base (see the 2026-08-08 composition spec).
+ *
+ * Deliberately has no `org_id`: this is the layer every camp and person composes
+ * against, and a per-org column would reintroduce the frozen copy it replaces.
+ */
+export const SHELTER_TYPES = ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"] as const;
+
+export type ShelterType = (typeof SHELTER_TYPES)[number];
+
+export const packingTemplateItems = pgTable(
+  "packing_template_items",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    /**
+     * Stable natural key, e.g. "shelter/rebar-caps". Hides, overrides, and status
+     * all reference this rather than `id`, because the generator rewrites `id` on
+     * every regeneration and would orphan them.
+     */
+    slug: text().notNull(),
+    category: text().notNull(),
+    name: text().notNull(),
+    notes: text(),
+    /** Empty array means universal. A non-empty array restricts the item to those shelters. */
+    shelters: text().array().notNull().default(sql`ARRAY[]::text[]`),
+    qty: integer(),
+    unit: text(),
+    /** Cited where the claim is a quantity, a spec, or contested. Null for the self-evident. */
+    source: text(),
+    /** States a disagreement between sources instead of resolving it. */
+    contested: text(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("packing_template_items_slug_key").on(table.slug),
+    index("idx_packing_template_category").on(table.category),
+    pgPolicy("packing_template_items_select_all", {
+      as: "permissive",
+      for: "select",
+      using: sql`true`,
+    }),
+  ],
+);
+
+/**
+ * Two hide tables rather than one with a nullable owner: each policy is then a
+ * plain equality check. A branching policy is the shape that produced the
+ * deny-all incidents behind ADR-061.
+ */
+export const packingTemplateHidesOrg = pgTable(
+  "packing_template_hides_org",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    slug: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("packing_template_hides_org_key").on(table.orgId, table.slug),
+    pgPolicy("packing_template_hides_org_select", {
+      as: "permissive",
+      for: "all",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+      withCheck: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
+
+export const packingTemplateHidesUser = pgTable(
+  "packing_template_hides_user",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    supabaseUserId: uuid("supabase_user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
+    slug: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("packing_template_hides_user_key").on(table.supabaseUserId, table.slug),
+    pgPolicy("packing_template_hides_user_select", {
+      as: "permissive",
+      for: "all",
+      to: ["authenticated"],
+      using: sql`(supabase_user_id = current_supabase_user_id())`,
+      withCheck: sql`(supabase_user_id = current_supabase_user_id())`,
+    }),
+  ],
+);
+
+/**
+ * The single status store. Keyed by slug so it works identically for a base item,
+ * a camp add, and a personal add — camp and personal adds get synthetic slugs
+ * ("camp:<uuid>" / "me:<uuid>").
+ *
+ * Year lives here and not on `personal_items` on purpose: a personal item is a
+ * thing you own across years; only its status is per-year.
+ */
+export const packingItemStatus = pgTable(
+  "packing_item_status",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    supabaseUserId: uuid("supabase_user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
+    slug: text().notNull(),
+    year: integer().notNull(),
+    status: text().default("need").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("packing_item_status_user_slug_year_key").on(table.supabaseUserId, table.slug, table.year),
+    index("idx_packing_item_status_user_year").on(table.supabaseUserId, table.year),
+    pgPolicy("packing_item_status_write_own", {
+      as: "permissive",
+      for: "all",
+      to: ["authenticated"],
+      using: sql`(supabase_user_id = current_supabase_user_id())`,
+      withCheck: sql`(supabase_user_id = current_supabase_user_id())`,
+    }),
+    check("packing_item_status_status_check", sql`status = ANY (ARRAY['have','need','nope','packed']::text[])`),
+  ],
+);

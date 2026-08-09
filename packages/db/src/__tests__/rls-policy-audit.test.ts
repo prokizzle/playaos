@@ -159,6 +159,11 @@ const PUBLIC_OK_TABLES = new Set([
   "bm_camps",
   "bm_art",
   "bm_events",
+  // Burning Man packing-list base template (20260808201949_packing_template_composition.sql).
+  // Public reference data served anonymously via /api/public/packing-list. Read-only: SELECT
+  // policy with no write policy. The per-org and per-user hide/override tables have proper
+  // org_id/user_id guards.
+  "packing_template_items",
 ]);
 
 /** Tables with NO org-scoping because they're global/shared. */

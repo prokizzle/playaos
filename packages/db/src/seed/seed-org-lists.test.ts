@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { Tx } from "../plan-limits";
-import { checklistCategories, checklistItems, packingListCategories, packingListItems } from "../schema/schema";
+import { checklistCategories, checklistItems } from "../schema/schema";
 import { DEFAULT_CHECKLIST } from "./default-checklist";
-import { DEFAULT_PACKING_LIST } from "./default-packing-list";
-import { seedDefaultChecklist, seedDefaultPackingList } from "./seed-org-lists";
+import * as seedModule from "./seed-org-lists";
+import { seedDefaultChecklist } from "./seed-org-lists";
 
 type Row = Record<string, unknown>;
 
@@ -45,45 +45,11 @@ function makeFakeTx(categoriesTable: unknown, existingCategories: Row[] = []) {
 }
 
 describe("default list data", () => {
-  it("packing list has the expected shape and counts", () => {
-    expect(DEFAULT_PACKING_LIST).toHaveLength(14);
-    expect(DEFAULT_PACKING_LIST.flatMap((c) => c.items)).toHaveLength(285);
-    const names = DEFAULT_PACKING_LIST.map((c) => c.name);
-    expect(new Set(names).size).toBe(names.length); // unique category names
-    for (const category of DEFAULT_PACKING_LIST) {
-      expect(category.name.trim()).not.toBe("");
-      for (const item of category.items) expect(item.name.trim()).not.toBe("");
-    }
-  });
-
   it("checklist has the expected shape and counts", () => {
     expect(DEFAULT_CHECKLIST).toHaveLength(3);
     expect(DEFAULT_CHECKLIST.flatMap((c) => c.items)).toHaveLength(24);
     const names = DEFAULT_CHECKLIST.map((c) => c.name);
     expect(new Set(names).size).toBe(names.length);
-  });
-});
-
-describe("seedDefaultPackingList", () => {
-  it("inserts every category and item scoped to the org with mapped category ids", async () => {
-    const { tx, captured } = makeFakeTx(packingListCategories);
-    await seedDefaultPackingList("org-1", tx);
-
-    expect(captured.categories).toHaveLength(14);
-    expect(captured.categories.every((c) => c.orgId === "org-1")).toBe(true);
-    expect(captured.items).toHaveLength(285);
-    expect(captured.items.every((i) => i.orgId === "org-1")).toBe(true);
-    // categoryId is the fake id derived from the category name → mapping is wired
-    const firstCategory = DEFAULT_PACKING_LIST[0];
-    expect(captured.items[0].categoryId).toBe(`id:${firstCategory.name}`);
-    expect(captured.items[0].sortOrder).toBe(0);
-  });
-
-  it("is idempotent — skips inserting when the org already has categories", async () => {
-    const { tx, captured } = makeFakeTx(packingListCategories, [{ id: "existing" }]);
-    await seedDefaultPackingList("org-1", tx);
-    expect(captured.categories).toHaveLength(0);
-    expect(captured.items).toHaveLength(0);
   });
 });
 
@@ -96,6 +62,15 @@ describe("seedDefaultChecklist", () => {
     expect(captured.items).toHaveLength(24);
     expect(captured.items.every((i) => i.orgId === "org-2")).toBe(true);
     expect(checklistItems).toBeDefined();
-    expect(packingListItems).toBeDefined();
+  });
+});
+
+describe("seedDefaultPackingList removal", () => {
+  it("no longer exists — new orgs compose against the template instead of copying it", () => {
+    expect("seedDefaultPackingList" in seedModule).toBe(false);
+  });
+
+  it("still seeds the checklist, which is a different domain and unaffected", () => {
+    expect(typeof seedModule.seedDefaultChecklist).toBe("function");
   });
 });

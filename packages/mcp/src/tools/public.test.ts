@@ -11,6 +11,7 @@ const mockListCamps = vi.fn();
 const mockListListings = vi.fn();
 const mockGetListingById = vi.fn();
 const mockGetCampBySlug = vi.fn();
+const mockGetPackingTemplate = vi.fn();
 
 /** Shape a `listBm*` result; `availability: ok` keeps the empty-state note out of the way. */
 function page(items: unknown[]) {
@@ -18,7 +19,7 @@ function page(items: unknown[]) {
 }
 
 vi.mock("@playa-os/db", () => ({
-  DEFAULT_PACKING_LIST: [{ name: "Shelter", items: [{ name: "Tent", notes: null }] }],
+  SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
   currentBmYear: () => 2026,
   describeAvailability: (a: { state: string }) => (a.state === "ok" ? null : "nothing published yet"),
   listBmEvents: (...args: unknown[]) => mockListBmEvents(...args),
@@ -31,6 +32,7 @@ vi.mock("@playa-os/db", () => ({
   listPublicListings: (...args: unknown[]) => mockListListings(...args),
   getPublicListingById: (...args: unknown[]) => mockGetListingById(...args),
   getPublicCampBySlug: (...args: unknown[]) => mockGetCampBySlug(...args),
+  getPackingTemplate: (...args: unknown[]) => mockGetPackingTemplate(...args),
 }));
 
 import { registerPublicTools } from "./public";
@@ -233,6 +235,7 @@ describe("public MCP tools", () => {
     mockListBmCamps.mockResolvedValue(page([]));
     mockListCamps.mockResolvedValue([]);
     mockListListings.mockResolvedValue([]);
+    mockGetPackingTemplate.mockResolvedValue([]);
 
     const resources = (server as unknown as { _registeredResources: Record<string, unknown> })._registeredResources;
     const widgets: Array<[string, string]> = [
@@ -267,8 +270,17 @@ describe("public MCP tools", () => {
   });
 
   it("playaos_get_packing_template returns the canonical categories", async () => {
+    mockGetPackingTemplate.mockResolvedValue([
+      { category: "Shelter", name: "Tent", notes: null, slug: "shelter-tent", shelters: [], sortOrder: 0 },
+    ]);
     const r = parse(await callTool(server, "playaos_get_packing_template"));
     expect((r.categories as Array<{ name: string }>)[0].name).toBe("Shelter");
+  });
+
+  it("playaos_get_packing_template passes the shelter filter through to getPackingTemplate", async () => {
+    mockGetPackingTemplate.mockResolvedValue([]);
+    await callTool(server, "playaos_get_packing_template", { shelter: "rv" });
+    expect(mockGetPackingTemplate).toHaveBeenCalledWith("rv");
   });
 
   it("playaos_list_camp_directory passes community + query filters through", async () => {
@@ -293,5 +305,21 @@ describe("public MCP tools", () => {
     const r = parse(await callTool(server, "playaos_search_listings", { query: "bike", category: "for_sale" }));
     expect((r.listings as unknown[]).length).toBe(1);
     expect(mockListListings).toHaveBeenCalledWith({ query: "bike", category: "for_sale", limit: 50 });
+  });
+});
+
+describe("playaos_get_packing_template shelter filter", () => {
+  it("accepts an optional shelter argument", async () => {
+    const server = makeServer();
+    const r = parse(await callTool(server, "playaos_get_packing_template", { shelter: "shiftpod" }));
+    expect(r).toBeTruthy();
+  });
+
+  it("rejects a shelter value outside the allowed set rather than silently ignoring it", async () => {
+    // Silently ignoring a bad value returns an unfiltered list that the caller
+    // believes is filtered — the failure is invisible at the call site.
+    const server = makeServer();
+    const r = parse(await callTool(server, "playaos_get_packing_template", { shelter: "castle" }));
+    expect(JSON.stringify(r)).toMatch(/shelter/i);
   });
 });
