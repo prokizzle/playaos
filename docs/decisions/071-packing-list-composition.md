@@ -217,9 +217,14 @@ ungated public-SELECT policy was intentional here. Fixed by extending that audit
 - `DEFAULT_PACKING_LIST` is deleted; `services/api/src/routes/public/packing-list.ts`
   now reads `packing_template_items` directly.
 - `playaos_get_packing_template` gains an optional `shelter` parameter with the
-  inference order above; `playaos_my_resolved_packing_list` is added for the merged
-  three-layer view; `playaos_my_packing_list` is unchanged in meaning (raw personal
-  layer) so existing callers are not broken.
+  inference order above. `playaos_my_packing_list` is repointed from the raw personal
+  layer to the merged three-layer view (the tool briefly existed as two names,
+  `playaos_my_packing_list` and `playaos_my_resolved_packing_list`, before shipping —
+  collapsed into one before merge so a caller has exactly one "my packing list" to
+  reason about). `playaos_set_packing_item_status`, `playaos_hide_packing_item`, and
+  `playaos_unhide_packing_item` are added so that same composed view is actionable —
+  have/need/nope/packed and hide/unhide all key on the `slug` the read tool returns,
+  for any layer (base, camp, or personal).
 - RLS on all three new tables is exercised by `pnpm test:rls`, not just the static
   audit, per ADR-061 — the static audit cannot distinguish a working policy from one
   keyed on a claim a browser session never sends.

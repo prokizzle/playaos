@@ -4,11 +4,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockCreateListing = vi.fn();
 const mockVote = vi.fn();
 const mockCreatePersonalItem = vi.fn();
+const mockHidePackingItem = vi.fn();
+const mockUnhidePackingItem = vi.fn();
+const mockSetPackingItemStatus = vi.fn();
 
 vi.mock("@playa-os/db", () => ({
+  currentBmYear: () => 2026,
+  PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed"],
   createListing: (...a: unknown[]) => mockCreateListing(...a),
   voteOnCatalogItem: (...a: unknown[]) => mockVote(...a),
   createPersonalItem: (...a: unknown[]) => mockCreatePersonalItem(...a),
+  hidePackingItem: (...a: unknown[]) => mockHidePackingItem(...a),
+  unhidePackingItem: (...a: unknown[]) => mockUnhidePackingItem(...a),
+  setPackingItemStatus: (...a: unknown[]) => mockSetPackingItemStatus(...a),
 }));
 
 import { __resetAccountWriteLimit, type ToolExtra } from "./account-auth";
@@ -75,6 +83,9 @@ const WRITE_TOOLS: Array<[string, Record<string, unknown>]> = [
   ["playaos_create_listing", { category: "free", title: "t", body: "b", replyEmail: "owner@example.com" }],
   ["playaos_vote_packing_item", { catalogItemId: "22222222-2222-4222-8222-222222222222", value: 1 }],
   ["playaos_add_packing_item", { name: "Tent", category: "shelter" }],
+  ["playaos_set_packing_item_status", { slug: "water/reusable-water-bottle", status: "have" }],
+  ["playaos_hide_packing_item", { slug: "water/reusable-water-bottle" }],
+  ["playaos_unhide_packing_item", { slug: "water/reusable-water-bottle" }],
 ];
 
 describe("registerPublicWriteTools", () => {
@@ -170,11 +181,91 @@ describe("registerPublicWriteTools", () => {
     );
   });
 
+  it("set_packing_item_status requires a key and otherwise sets status for the account, defaulting to the current year", async () => {
+    const anon = await callTool(
+      makeServer(),
+      "playaos_set_packing_item_status",
+      { slug: "water/reusable-water-bottle", status: "have" },
+      ANON,
+    );
+    expect(anon.isError).toBe(true);
+    expect(mockSetPackingItemStatus).not.toHaveBeenCalled();
+
+    mockSetPackingItemStatus.mockResolvedValue(undefined);
+    await callTool(
+      makeServer(),
+      "playaos_set_packing_item_status",
+      { slug: "water/reusable-water-bottle", status: "packed" },
+      AUTHED,
+    );
+    expect(mockSetPackingItemStatus).toHaveBeenCalledWith(
+      "11111111-1111-4111-8111-111111111111",
+      "water/reusable-water-bottle",
+      2026,
+      "packed",
+    );
+  });
+
+  it("set_packing_item_status passes an explicit year through untouched", async () => {
+    mockSetPackingItemStatus.mockResolvedValue(undefined);
+    await callTool(
+      makeServer(),
+      "playaos_set_packing_item_status",
+      { slug: "water/reusable-water-bottle", status: "need", year: 2025 },
+      AUTHED,
+    );
+    expect(mockSetPackingItemStatus).toHaveBeenCalledWith(
+      "11111111-1111-4111-8111-111111111111",
+      "water/reusable-water-bottle",
+      2025,
+      "need",
+    );
+  });
+
+  it("hide_packing_item requires a key and otherwise hides the slug for the account", async () => {
+    const anon = await callTool(
+      makeServer(),
+      "playaos_hide_packing_item",
+      { slug: "water/reusable-water-bottle" },
+      ANON,
+    );
+    expect(anon.isError).toBe(true);
+    expect(mockHidePackingItem).not.toHaveBeenCalled();
+
+    mockHidePackingItem.mockResolvedValue(undefined);
+    await callTool(makeServer(), "playaos_hide_packing_item", { slug: "water/reusable-water-bottle" }, AUTHED);
+    expect(mockHidePackingItem).toHaveBeenCalledWith(
+      "11111111-1111-4111-8111-111111111111",
+      "water/reusable-water-bottle",
+    );
+  });
+
+  it("unhide_packing_item requires a key and otherwise unhides the slug for the account", async () => {
+    const anon = await callTool(
+      makeServer(),
+      "playaos_unhide_packing_item",
+      { slug: "water/reusable-water-bottle" },
+      ANON,
+    );
+    expect(anon.isError).toBe(true);
+    expect(mockUnhidePackingItem).not.toHaveBeenCalled();
+
+    mockUnhidePackingItem.mockResolvedValue(undefined);
+    await callTool(makeServer(), "playaos_unhide_packing_item", { slug: "water/reusable-water-bottle" }, AUTHED);
+    expect(mockUnhidePackingItem).toHaveBeenCalledWith(
+      "11111111-1111-4111-8111-111111111111",
+      "water/reusable-water-bottle",
+    );
+  });
+
   it.each(WRITE_TOOLS)("%s rejects a read-only key (no write scope) and does not write", async (tool, args) => {
     const r = await callTool(makeServer(), tool, args, READ_ONLY);
     expect(r.isError).toBe(true);
     expect(mockCreateListing).not.toHaveBeenCalled();
     expect(mockVote).not.toHaveBeenCalled();
     expect(mockCreatePersonalItem).not.toHaveBeenCalled();
+    expect(mockSetPackingItemStatus).not.toHaveBeenCalled();
+    expect(mockHidePackingItem).not.toHaveBeenCalled();
+    expect(mockUnhidePackingItem).not.toHaveBeenCalled();
   });
 });
