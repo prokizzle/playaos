@@ -28,6 +28,7 @@ export const globalAccounts = pgTable(
     status: text().default("active").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    preferredShelter: text("preferred_shelter"),
   },
   (table) => [
     index("idx_global_accounts_email").on(table.email),
@@ -40,6 +41,13 @@ export const globalAccounts = pgTable(
     check(
       "global_accounts_status_check",
       sql`status = ANY (ARRAY['active'::text, 'inactive'::text, 'suspended'::text])`,
+    ),
+    // Matches SHELTER_TYPES (./packing-template.ts) and the migration's
+    // global_accounts_preferred_shelter_check. Inlined rather than imported to avoid a
+    // circular import — packing-template.ts already imports globalAccounts from this file.
+    check(
+      "global_accounts_preferred_shelter_check",
+      sql`preferred_shelter IS NULL OR preferred_shelter = ANY (ARRAY['rv'::text, 'shiftpod'::text, 'tent'::text, 'hexayurt'::text, 'other'::text, 'car'::text, 'truck'::text, 'van'::text, 'trailer'::text])`,
     ),
   ],
 );

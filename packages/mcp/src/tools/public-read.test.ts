@@ -5,10 +5,14 @@ import type { ToolExtra } from "./account-auth";
 
 const mockListListingsByOwner = vi.fn();
 const mockListPersonalItems = vi.fn();
+const mockGetResolvedPackingList = vi.fn();
 
 vi.mock("@playa-os/db", () => ({
+  SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
+  currentBmYear: () => 2026,
   listListingsByOwner: (...a: unknown[]) => mockListListingsByOwner(...a),
   listPersonalItems: (...a: unknown[]) => mockListPersonalItems(...a),
+  getResolvedPackingList: (...a: unknown[]) => mockGetResolvedPackingList(...a),
 }));
 
 import { registerPublicReadTools } from "./public-read";
@@ -50,6 +54,7 @@ const ANON = {};
 const READ_TOOLS: Array<[string, Record<string, unknown>]> = [
   ["playaos_my_listings", {}],
   ["playaos_my_packing_list", {}],
+  ["playaos_my_resolved_packing_list", {}],
 ];
 
 describe("registerPublicReadTools", () => {
@@ -80,6 +85,7 @@ describe("registerPublicReadTools", () => {
   it.each(READ_TOOLS)("%s works on a read-only token (no write scope required)", async (tool) => {
     mockListListingsByOwner.mockResolvedValue([]);
     mockListPersonalItems.mockResolvedValue([]);
+    mockGetResolvedPackingList.mockResolvedValue([]);
     const r = await callTool(makeServer(), tool, {}, READ_ONLY);
     expect(r.isError).toBeFalsy();
   });
@@ -89,5 +95,29 @@ describe("registerPublicReadTools", () => {
     expect(r.isError).toBe(true);
     expect(mockListListingsByOwner).not.toHaveBeenCalled();
     expect(mockListPersonalItems).not.toHaveBeenCalled();
+    expect(mockGetResolvedPackingList).not.toHaveBeenCalled();
+  });
+
+  it("registers the authenticated public read tools", () => {
+    const names = Object.keys(
+      (makeServer() as unknown as { _registeredTools: Record<string, unknown> })._registeredTools,
+    ).sort();
+    expect(names).toEqual(["playaos_my_listings", "playaos_my_packing_list", "playaos_my_resolved_packing_list"]);
+  });
+
+  it("my_resolved_packing_list defaults to the current year and passes shelter through", async () => {
+    mockGetResolvedPackingList.mockResolvedValue([{ slug: "tent", category: "Shelter", name: "Tent" }]);
+    const r = await callTool(makeServer(), "playaos_my_resolved_packing_list", { shelter: "rv" }, AUTHED);
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith(
+      expect.objectContaining({ supabaseUserId: USER, orgId: null, shelter: "rv" }),
+    );
+    expect(r.isError).toBeFalsy();
+    expect(payload(r)).toMatchObject({ items: [{ slug: "tent", category: "Shelter", name: "Tent" }], total: 1 });
+  });
+
+  it("my_resolved_packing_list passes an explicit year through untouched", async () => {
+    mockGetResolvedPackingList.mockResolvedValue([]);
+    await callTool(makeServer(), "playaos_my_resolved_packing_list", { year: 2025 }, AUTHED);
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith(expect.objectContaining({ year: 2025 }));
   });
 });

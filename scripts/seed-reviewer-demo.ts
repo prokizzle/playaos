@@ -33,7 +33,6 @@ import {
   organizations,
   profiles,
   seedDefaultChecklist,
-  seedDefaultPackingList,
   shifts,
   shiftTypes,
 } from "@playa-os/db";
@@ -169,7 +168,6 @@ async function main(): Promise<void> {
         .returning();
 
       await seedOrgAbilities(org.id, tx);
-      await seedDefaultPackingList(org.id, tx);
       await seedDefaultChecklist(org.id, tx);
       await tx.insert(campKeys).values({
         orgId: org.id,

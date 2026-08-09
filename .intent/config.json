@@ -97,12 +97,6 @@
       "category": "other"
     },
     {
-      "name": "db:seed",
-      "command": "pnpm db:seed",
-      "mode": "command",
-      "category": "other"
-    },
-    {
       "name": "db:studio",
       "command": "pnpm db:studio",
       "mode": "command",
