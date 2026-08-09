@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/db", () => ({
   SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
+  PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed"],
 }));
 vi.mock("@playa-os/shared/playa", () => ({}));
 
@@ -29,10 +30,12 @@ describe("hosted MCP security metadata", () => {
       }
     )._registeredTools;
 
-    // Bumped to 21 by playaos_my_resolved_packing_list (three-layer packing composition).
-    // This count is a guard: a new tool must be a deliberate addition, and must carry the
-    // scopes below.
-    expect(Object.keys(tools)).toHaveLength(21);
+    // Bumped to 23: playaos_my_resolved_packing_list was folded into playaos_my_packing_list
+    // (net -1), and playaos_set_packing_item_status / playaos_hide_packing_item /
+    // playaos_unhide_packing_item were added (net +3) so the resolved packing list is
+    // actionable, not just readable. This count is a guard: a new tool must be a deliberate
+    // addition, and must carry the scopes below.
+    expect(Object.keys(tools)).toHaveLength(23);
     for (const tool of Object.values(tools)) {
       expect(tool._meta?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
     }

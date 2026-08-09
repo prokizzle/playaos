@@ -1,8 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { packingListCategories, packingListItems, personalItems } from "../schema/packing";
 import {
+  type PackingItemStatusValue,
   packingItemStatus,
   packingTemplateHidesOrg,
   packingTemplateHidesUser,
@@ -10,6 +11,47 @@ import {
 } from "../schema/packing-template";
 import { type BaseItem, type LayerItem, type ResolvedItem, resolvePackingList } from "./packing-resolver";
 import { resolveShelterType } from "./shelter-preference";
+
+/**
+ * Remove an item from the caller's own resolved view. `slug` names any layer's identity —
+ * a base item's real slug, or a camp/personal add's synthetic `camp:<uuid>` / `me:<uuid>` —
+ * since the resolver checks `hiddenByUser` against all three (packing-resolver.ts). No
+ * existence check: hides carry no FK to a slug, so hiding a slug that doesn't exist (yet, or
+ * ever) is a harmless no-op, matching an unhide of something never hidden.
+ */
+export async function hidePackingItem(supabaseUserId: string, slug: string): Promise<void> {
+  await dbAdmin
+    .insert(packingTemplateHidesUser)
+    .values({ supabaseUserId, slug })
+    .onConflictDoNothing({ target: [packingTemplateHidesUser.supabaseUserId, packingTemplateHidesUser.slug] });
+}
+
+/** Undo `hidePackingItem` — the item reappears in the caller's resolved view. */
+export async function unhidePackingItem(supabaseUserId: string, slug: string): Promise<void> {
+  await dbAdmin
+    .delete(packingTemplateHidesUser)
+    .where(and(eq(packingTemplateHidesUser.supabaseUserId, supabaseUserId), eq(packingTemplateHidesUser.slug, slug)));
+}
+
+/**
+ * Set an item's have/need/nope/packed status. Works identically for a base item, a camp
+ * add, or a personal add — all three resolve to a slug (packing-resolver.ts), and this
+ * table is keyed by slug rather than by which layer the item came from.
+ */
+export async function setPackingItemStatus(
+  supabaseUserId: string,
+  slug: string,
+  year: number,
+  status: PackingItemStatusValue,
+): Promise<void> {
+  await dbAdmin
+    .insert(packingItemStatus)
+    .values({ supabaseUserId, slug, year, status })
+    .onConflictDoUpdate({
+      target: [packingItemStatus.supabaseUserId, packingItemStatus.slug, packingItemStatus.year],
+      set: { status, updatedAt: sql`now()` },
+    });
+}
 
 /** The base list alone, shelter-filtered. Used by the public API and the anonymous MCP tool. */
 export async function getPackingTemplate(shelter: string | null): Promise<ResolvedItem[]> {

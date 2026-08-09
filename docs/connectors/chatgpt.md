@@ -44,10 +44,13 @@ that don't run the OAuth flow.
 | Tool | Purpose |
 |------|---------|
 | `playaos_my_listings` | List the marketplace listings you posted |
-| `playaos_my_packing_list` | List the items on your personal packing list |
+| `playaos_my_packing_list` | Your packing list — curated base plus your own items, with status and your hides applied (camp adds go through camp-scoped tools) |
 | `playaos_create_listing` | Post a marketplace listing |
 | `playaos_vote_packing_item` | Vote on a packing-catalog item |
 | `playaos_add_packing_item` | Add an item to your personal packing list |
+| `playaos_set_packing_item_status` | Set have/need/nope/packed on any item in your packing list |
+| `playaos_hide_packing_item` | Remove an item from your packing list without deleting it |
+| `playaos_unhide_packing_item` | Restore a previously hidden item |
 | `playaos_my_camps` | List camps you belong to |
 | `playaos_camp_members` | List a camp roster when your role permits it |
 | `playaos_camp_shifts` | List a camp's shifts |

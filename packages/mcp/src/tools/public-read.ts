@@ -10,13 +10,7 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/server";
-import {
-  currentBmYear,
-  getResolvedPackingList,
-  listListingsByOwner,
-  listPersonalItems,
-  SHELTER_TYPES,
-} from "@playa-os/db";
+import { currentBmYear, getResolvedPackingList, listListingsByOwner, SHELTER_TYPES } from "@playa-os/db";
 import { z } from "zod";
 
 import { safeHandler } from "../tool-helpers.js";
@@ -46,35 +40,28 @@ export function registerPublicReadTools(server: McpServer): void {
   );
 
   // ─── playaos_my_packing_list ──────────────────────────────────────
+  // The one packing-list read tool: the curated base plus your own items — minus anything
+  // you've hidden — with your have/need/packed status on each, filtered to your shelter type
+  // when known. `playaos_add_packing_item`, `playaos_set_packing_item_status`, and
+  // `playaos_hide_packing_item` (public-write.ts) all act on this same composed view, keyed
+  // by the `slug` this tool returns — there is no separate "personal items" list to fetch or
+  // reconcile.
+  //
+  // orgId is deliberately null here, not resolved from the account: a personal (gift-layer)
+  // account can hold a profile in zero, one, or several camps (per-org, via `profiles`), so
+  // there is no single camp to guess. Camp-scoped data goes through the `playaos_my_camps` +
+  // `orgSlug` pattern (camp-admin.ts) once one is picked explicitly — this tool never guesses
+  // it, and camp packing additions are out of scope until a camp-scoped packing tool exists.
   server.registerTool(
     "playaos_my_packing_list",
     {
-      title: "List your packing items",
+      title: "Your packing list",
       annotations: READS,
       description:
-        "List the items on your personal packing list. Requires your personal account (a pk_user_* API key or an OAuth connector).",
-      inputSchema: {},
-      _meta: requiredAccountToolMeta(),
-    },
-    (_input, extra) =>
-      withAccount(extra, (account) =>
-        safeHandler(async () => {
-          const items = await listPersonalItems(account.supabaseUserId);
-          return { items };
-        }),
-      ),
-  );
-
-  // ─── playaos_my_resolved_packing_list ─────────────────────────────
-  server.registerTool(
-    "playaos_my_resolved_packing_list",
-    {
-      title: "Your full packing list",
-      annotations: READS,
-      description:
-        "Your complete packing list: the curated base, plus anything your camp added, plus your own items, with " +
-        "your have/need/packed status on each. Filtered to your shelter type when we can determine it. Requires " +
-        "your personal account (a pk_user_* API key or an OAuth connector).",
+        "Your packing list: the curated base plus your own items, minus anything you've hidden, with your " +
+        "have/need/packed status on each. Filtered to your shelter type when we can determine it. Does not " +
+        "include anything your camp added — that goes through camp-scoped tools once you've selected a camp via " +
+        "playaos_my_camps. Requires your personal account (a pk_user_* API key or an OAuth connector).",
       inputSchema: {
         year: z.number().int().optional(),
         shelter: z.enum(SHELTER_TYPES).optional(),

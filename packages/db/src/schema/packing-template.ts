@@ -14,6 +14,11 @@ export const SHELTER_TYPES = ["rv", "shiftpod", "tent", "hexayurt", "other", "ca
 
 export type ShelterType = (typeof SHELTER_TYPES)[number];
 
+/** Matches the packing_item_status_status_check constraint below. */
+export const PACKING_ITEM_STATUSES = ["have", "need", "nope", "packed"] as const;
+
+export type PackingItemStatusValue = (typeof PACKING_ITEM_STATUSES)[number];
+
 export const packingTemplateItems = pgTable(
   "packing_template_items",
   {
