@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ALL_WIDGETS,
   artWidget,
+  callHostTool,
   directoryWidget,
   eventsWidget,
   listingsWidget,
   mcpAppTemplateUri,
+  packingItemWidget,
   packingWidget,
   registerWidgetResource,
   type WidgetDef,
@@ -34,10 +36,37 @@ describe("widgetToolMeta", () => {
       ui: { resourceUri: string };
       "openai/outputTemplate": string;
       securitySchemes: unknown;
+      "openai/widgetAccessible": boolean;
     };
     expect(meta.ui.resourceUri).toBe("ui://widget/t.mcp-app.html");
     expect(meta["openai/outputTemplate"]).toBe("ui://widget/t.html");
     expect(meta.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
+    expect(meta["openai/widgetAccessible"]).toBe(false);
+  });
+
+  it("marks interactive widgets as widgetAccessible for callTool", () => {
+    const meta = widgetToolMeta(packingItemWidget, { interactive: true }) as {
+      "openai/widgetAccessible": boolean;
+      "openai/outputTemplate": string;
+    };
+    expect(meta["openai/widgetAccessible"]).toBe(true);
+    expect(meta["openai/outputTemplate"]).toBe("ui://widget/playa-packing-item.html");
+  });
+});
+
+describe("callHostTool", () => {
+  it("rejects when the host has no callTool", async () => {
+    await expect(callHostTool({ openai: { toolOutput: {} } }, "t", {})).rejects.toThrow(/ChatGPT Apps host/);
+  });
+
+  it("delegates to window.openai.callTool", async () => {
+    const callTool = vi.fn().mockResolvedValue({ ok: true });
+    await expect(
+      callHostTool({ openai: { callTool } }, "playaos_set_packing_item_status", { slug: "x", status: "have" }),
+    ).resolves.toEqual({
+      ok: true,
+    });
+    expect(callTool).toHaveBeenCalledWith("playaos_set_packing_item_status", { slug: "x", status: "have" });
   });
 });
 

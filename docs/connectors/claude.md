@@ -62,6 +62,7 @@ whether they need an account.
 |------|---------|
 | `playaos_my_listings` | List your marketplace listings |
 | `playaos_my_packing_list` | Your packing list — curated base plus any joined sources plus your own items, with status and your hides applied (camp adds go through camp-scoped tools) |
+| `playaos_show_packing_item` | Single packing item (status / hide card in ChatGPT) |
 | `playaos_list_packing_sources` | List additional packing-list sources you can join |
 | `playaos_create_listing` | Post a marketplace listing |
 | `playaos_vote_packing_item` | Vote on a packing-catalog item |

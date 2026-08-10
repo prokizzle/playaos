@@ -5,7 +5,23 @@ import type { ToolExtra } from "./account-auth";
 
 const mockListListingsByOwner = vi.fn();
 const mockGetResolvedPackingList = vi.fn();
+const mockGetResolvedPackingItem = vi.fn();
 const mockListPackingSources = vi.fn();
+const mockToPackingItemCard = vi.fn((...args: unknown[]) => {
+  const item = args[0] as { slug: string; name: string; category: string };
+  const year = args[1] as number;
+  return {
+    kind: "packing_item",
+    slug: item.slug,
+    name: item.name,
+    category: item.category,
+    notes: null,
+    status: null,
+    year,
+    layer: "global",
+    actions: ["have", "need", "nope", "packed", "hide"],
+  };
+});
 
 vi.mock("@playa-os/db", () => ({
   SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
@@ -22,12 +38,19 @@ vi.mock("@playa-os/db", () => ({
   currentBmYear: () => 2026,
   listListingsByOwner: (...a: unknown[]) => mockListListingsByOwner(...a),
   getResolvedPackingList: (...a: unknown[]) => mockGetResolvedPackingList(...a),
+  getResolvedPackingItem: (...a: unknown[]) => mockGetResolvedPackingItem(...a),
   listPackingSources: (...a: unknown[]) => mockListPackingSources(...a),
+  toPackingItemCard: (...a: unknown[]) => mockToPackingItemCard(...a),
 }));
 
 import { registerPublicReadTools } from "./public-read";
 
-type ToolResult = { content: Array<{ text: string }>; isError?: boolean; structuredContent?: Record<string, unknown> };
+type ToolResult = {
+  content: Array<{ text: string }>;
+  isError?: boolean;
+  structuredContent?: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
+};
 
 function makeServer(): McpServer {
   const server = new McpServer({ name: "test", version: "0.0.0" });
@@ -65,6 +88,7 @@ const READ_TOOLS: Array<[string, Record<string, unknown>]> = [
   ["playaos_list_packing_sources", {}],
   ["playaos_my_listings", {}],
   ["playaos_my_packing_list", {}],
+  ["playaos_show_packing_item", { slug: "tent" }],
 ];
 
 describe("registerPublicReadTools", () => {
@@ -84,11 +108,19 @@ describe("registerPublicReadTools", () => {
     expect(payload(r)).toEqual({ listings: [{ id: "L1", title: "Free bike", status: "active" }] });
   });
 
-  it.each(READ_TOOLS)("%s works on a read-only token (no write scope required)", async (tool) => {
+  it.each(READ_TOOLS)("%s works on a read-only token (no write scope required)", async (tool, args) => {
     mockListListingsByOwner.mockResolvedValue([]);
     mockGetResolvedPackingList.mockResolvedValue([]);
+    mockGetResolvedPackingItem.mockResolvedValue({
+      slug: "tent",
+      name: "Tent",
+      category: "Shelter",
+      notes: null,
+      status: null,
+      layer: "global",
+    });
     mockListPackingSources.mockResolvedValue([]);
-    const r = await callTool(makeServer(), tool, {}, READ_ONLY);
+    const r = await callTool(makeServer(), tool, args, READ_ONLY);
     expect(r.isError).toBeFalsy();
   });
 
@@ -104,7 +136,28 @@ describe("registerPublicReadTools", () => {
     const names = Object.keys(
       (makeServer() as unknown as { _registeredTools: Record<string, unknown> })._registeredTools,
     ).sort();
-    expect(names).toEqual(["playaos_list_packing_sources", "playaos_my_listings", "playaos_my_packing_list"]);
+    expect(names).toEqual([
+      "playaos_list_packing_sources",
+      "playaos_my_listings",
+      "playaos_my_packing_list",
+      "playaos_show_packing_item",
+    ]);
+  });
+
+  it("show_packing_item returns a single-item card with interactive widget meta", async () => {
+    mockGetResolvedPackingItem.mockResolvedValue({
+      slug: "water/bottle",
+      name: "Bottle",
+      category: "Water",
+      notes: null,
+      status: "need",
+      layer: "global",
+    });
+    const r = await callTool(makeServer(), "playaos_show_packing_item", { slug: "water/bottle" }, AUTHED);
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent).toMatchObject({ kind: "packing_item", slug: "water/bottle" });
+    expect(r._meta?.["openai/outputTemplate"]).toBe("ui://widget/playa-packing-item.html");
+    expect(r._meta?.["openai/widgetAccessible"]).toBe(true);
   });
 
   it("my_packing_list is the composed view: base + camp + personal, defaults to the current year, passes shelter through", async () => {

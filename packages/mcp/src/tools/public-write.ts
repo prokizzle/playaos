@@ -18,22 +18,27 @@ import {
   createListing,
   createPersonalItem,
   currentBmYear,
+  getResolvedPackingItem,
   hidePackingItem,
   JOINABLE_PACKING_SOURCES,
   joinPackingSource,
   leavePackingSource,
   PACKING_ITEM_STATUSES,
   setPackingItemStatus,
+  toPackingItemCard,
   unhidePackingItem,
   voteOnCatalogItem,
 } from "@playa-os/db";
 import { z } from "zod";
 
-import { safeHandler } from "../tool-helpers.js";
+import { safeHandler, safeWidgetHandler } from "../tool-helpers.js";
 import { toolError } from "../tool-results.js";
 import { withAccountWrite } from "./account-auth.js";
 import { CREATES, UPDATES } from "./annotations.js";
 import { requiredAccountToolMeta } from "./security.js";
+import { packingItemWidget, widgetToolMeta } from "./widgets.js";
+
+const packingItemMeta = widgetToolMeta(packingItemWidget, { interactive: true });
 
 const LISTING_CATEGORIES = [
   "for_sale",
@@ -128,23 +133,50 @@ export function registerPublicWriteTools(server: McpServer): void {
       title: "Add an item to your packing list",
       annotations: CREATES,
       description:
-        "Add an item to your personal packing list. Requires OAuth or a personal pk_user_* API key. Returns the new item id.",
+        "Add an item to your personal packing list. Requires OAuth or a personal pk_user_* API key. Returns a " +
+        "single-item card (ChatGPT widget) for the new row — not a full list.",
       inputSchema: {
         name: z.string().min(1).max(120),
         category: z.string().min(1).max(60),
         qty: z.number().int().min(1).optional(),
       },
-      _meta: requiredAccountToolMeta(),
+      _meta: packingItemMeta,
     },
     (input, extra) =>
       withAccountWrite(extra, (account) =>
-        safeHandler(async () => {
+        safeWidgetHandler(packingItemMeta, async () => {
+          const year = currentBmYear();
           const { id } = await createPersonalItem(account.supabaseUserId, {
             name: input.name,
             category: input.category,
             qty: input.qty ?? 1,
           });
-          return { itemId: id };
+          const slug = `me:${id}`;
+          const item = await getResolvedPackingItem({
+            supabaseUserId: account.supabaseUserId,
+            slug,
+            year,
+          });
+          if (!item) {
+            return toPackingItemCard(
+              {
+                slug,
+                name: input.name,
+                category: input.category,
+                notes: null,
+                shelters: [],
+                qty: input.qty ?? 1,
+                unit: null,
+                source: null,
+                contested: null,
+                sortOrder: 0,
+                layer: "personal",
+                status: null,
+              },
+              year,
+            );
+          }
+          return toPackingItemCard(item, year);
         }),
       ),
   );
@@ -157,21 +189,50 @@ export function registerPublicWriteTools(server: McpServer): void {
       annotations: UPDATES,
       description:
         "Set have/need/nope/packed on any item in your packing list — the curated base, something your camp " +
-        "added, or your own item. Use the `slug` from playaos_my_packing_list. Requires OAuth or a personal " +
-        "pk_user_* API key.",
+        "added, or your own item. Use the `slug` from playaos_my_packing_list. Returns a single-item card " +
+        "(ChatGPT widget with status buttons). For bulk triage: load the list as data, then call this (or " +
+        "playaos_show_packing_item) one slug at a time. Requires OAuth or a personal pk_user_* API key.",
       inputSchema: {
         slug: z.string().min(1).max(200),
         status: z.enum(PACKING_ITEM_STATUSES),
         year: z.number().int().optional(),
       },
-      _meta: requiredAccountToolMeta(),
+      _meta: packingItemMeta,
     },
     (input, extra) =>
       withAccountWrite(extra, (account) =>
-        safeHandler(async () => {
+        safeWidgetHandler(packingItemMeta, async () => {
           const year = input.year ?? currentBmYear();
           await setPackingItemStatus(account.supabaseUserId, input.slug, year, input.status);
-          return { ok: true };
+          // Prefer the visible list; fall back to includeHidden so status updates still
+          // work on a hidden item — but mark the card hidden so the UI matches reality.
+          const visible = await getResolvedPackingItem({
+            supabaseUserId: account.supabaseUserId,
+            slug: input.slug,
+            year,
+          });
+          const item =
+            visible ??
+            (await getResolvedPackingItem({
+              supabaseUserId: account.supabaseUserId,
+              slug: input.slug,
+              year,
+              includeHidden: true,
+            }));
+          if (!item) {
+            return {
+              kind: "packing_item" as const,
+              slug: input.slug,
+              name: input.slug,
+              category: "",
+              notes: null,
+              status: input.status,
+              year,
+              layer: "global",
+              actions: ["have", "need", "nope", "packed", "hide"] as const,
+            };
+          }
+          return toPackingItemCard({ ...item, status: input.status }, year, { hidden: !visible });
         }),
       ),
   );
@@ -184,18 +245,45 @@ export function registerPublicWriteTools(server: McpServer): void {
       annotations: UPDATES,
       description:
         "Remove an item from your packing list without deleting it from the base or your camp's list — it just " +
-        "stops showing up for you. Use the `slug` from playaos_my_packing_list. Requires OAuth or a personal " +
-        "pk_user_* API key.",
+        "stops showing up for you. Use the `slug` from playaos_my_packing_list. Returns a single-item card. " +
+        "Requires OAuth or a personal pk_user_* API key.",
       inputSchema: {
         slug: z.string().min(1).max(200),
       },
-      _meta: requiredAccountToolMeta(),
+      _meta: packingItemMeta,
     },
     (input, extra) =>
       withAccountWrite(extra, (account) =>
-        safeHandler(async () => {
+        safeWidgetHandler(packingItemMeta, async () => {
+          const year = currentBmYear();
+          const before =
+            (await getResolvedPackingItem({
+              supabaseUserId: account.supabaseUserId,
+              slug: input.slug,
+              year,
+            })) ??
+            (await getResolvedPackingItem({
+              supabaseUserId: account.supabaseUserId,
+              slug: input.slug,
+              year,
+              includeHidden: true,
+            }));
           await hidePackingItem(account.supabaseUserId, input.slug);
-          return { ok: true };
+          if (!before) {
+            return {
+              kind: "packing_item" as const,
+              slug: input.slug,
+              name: input.slug,
+              category: "",
+              notes: null,
+              status: null,
+              year,
+              layer: "global",
+              hidden: true,
+              actions: [] as const,
+            };
+          }
+          return toPackingItemCard(before, year, { hidden: true });
         }),
       ),
   );
@@ -207,18 +295,38 @@ export function registerPublicWriteTools(server: McpServer): void {
       title: "Restore an item to your packing list",
       annotations: UPDATES,
       description:
-        "Undo playaos_hide_packing_item — the item reappears in your resolved packing list. Requires OAuth or a " +
-        "personal pk_user_* API key.",
+        "Undo playaos_hide_packing_item — the item reappears in your resolved packing list. Returns a " +
+        "single-item card. Requires OAuth or a personal pk_user_* API key.",
       inputSchema: {
         slug: z.string().min(1).max(200),
       },
-      _meta: requiredAccountToolMeta(),
+      _meta: packingItemMeta,
     },
     (input, extra) =>
       withAccountWrite(extra, (account) =>
-        safeHandler(async () => {
+        safeWidgetHandler(packingItemMeta, async () => {
+          const year = currentBmYear();
           await unhidePackingItem(account.supabaseUserId, input.slug);
-          return { ok: true };
+          const item = await getResolvedPackingItem({
+            supabaseUserId: account.supabaseUserId,
+            slug: input.slug,
+            year,
+            includeHidden: true,
+          });
+          if (!item) {
+            return {
+              kind: "packing_item" as const,
+              slug: input.slug,
+              name: input.slug,
+              category: "",
+              notes: null,
+              status: null,
+              year,
+              layer: "global",
+              actions: ["have", "need", "nope", "packed", "hide"] as const,
+            };
+          }
+          return toPackingItemCard(item, year);
         }),
       ),
   );

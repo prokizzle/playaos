@@ -270,3 +270,177 @@ export async function getResolvedPackingList(opts: {
 
   return resolvePackingList({ base, campAdds, personalAdds, hiddenByOrg, hiddenByUser, statusBySlug, shelter });
 }
+
+/** Single packing-list row for MCP/ChatGPT item cards (interactive widgets). */
+export interface PackingItemCard {
+  kind: "packing_item";
+  slug: string;
+  name: string;
+  category: string;
+  notes: string | null;
+  status: string | null;
+  year: number;
+  layer: string;
+  hidden?: boolean;
+  actions: Array<"have" | "need" | "nope" | "packed" | "hide">;
+}
+
+export function toPackingItemCard(
+  item: ResolvedItem,
+  year: number,
+  extras: { hidden?: boolean } = {},
+): PackingItemCard {
+  return {
+    kind: "packing_item",
+    slug: item.slug,
+    name: item.name,
+    category: item.category,
+    notes: item.notes,
+    status: item.status,
+    year,
+    layer: item.layer,
+    ...(extras.hidden ? { hidden: true } : {}),
+    actions: extras.hidden ? [] : ["have", "need", "nope", "packed", "hide"],
+  };
+}
+
+/**
+ * Resolve one packing-list item by slug for the caller's personal view (no camp layer).
+ * Returns null when the slug is unknown or filtered out (e.g. user-hidden) and no
+ * fallback row exists in the template / personal layer.
+ */
+export async function getResolvedPackingItem(opts: {
+  supabaseUserId: string;
+  slug: string;
+  year: number;
+  shelter?: string | null;
+  /** When true, still return a card for a user-hidden base/personal item. */
+  includeHidden?: boolean;
+}): Promise<ResolvedItem | null> {
+  const list = await getResolvedPackingList({
+    supabaseUserId: opts.supabaseUserId,
+    orgId: null,
+    year: opts.year,
+    shelter: opts.shelter ?? null,
+  });
+  const hit = list.find((i) => i.slug === opts.slug);
+  if (hit) return hit;
+  if (!opts.includeHidden) return null;
+
+  // Personal override of this base slug (notes/qty/unit) before falling back to the template row.
+  const [personalOverride] = await dbAdmin
+    .select()
+    .from(personalItems)
+    .where(and(eq(personalItems.supabaseUserId, opts.supabaseUserId), eq(personalItems.overridesSlug, opts.slug)))
+    .limit(1);
+  if (personalOverride) {
+    return personalItemWithStatus(personalOverride, opts.supabaseUserId, opts.year);
+  }
+
+  // Hidden base template item (or shelter-filtered out): load template row + status.
+  // Same source-join gate as getResolvedPackingList — curated is always allowed; other
+  // source lists only when the caller has joined them (guessed community slugs stay dark).
+  const [base] = await dbAdmin
+    .select()
+    .from(packingTemplateItems)
+    .where(eq(packingTemplateItems.slug, opts.slug))
+    .limit(1);
+  if (base) {
+    if (base.sourceList !== "curated") {
+      const [join] = await dbAdmin
+        .select({ sourceList: packingTemplateSourceJoinsUser.sourceList })
+        .from(packingTemplateSourceJoinsUser)
+        .where(
+          and(
+            eq(packingTemplateSourceJoinsUser.supabaseUserId, opts.supabaseUserId),
+            eq(packingTemplateSourceJoinsUser.sourceList, base.sourceList),
+          ),
+        )
+        .limit(1);
+      if (!join) return null;
+    }
+    const [st] = await dbAdmin
+      .select({ status: packingItemStatus.status })
+      .from(packingItemStatus)
+      .where(
+        and(
+          eq(packingItemStatus.supabaseUserId, opts.supabaseUserId),
+          eq(packingItemStatus.slug, opts.slug),
+          eq(packingItemStatus.year, opts.year),
+        ),
+      )
+      .limit(1);
+    return {
+      slug: base.slug,
+      category: base.category,
+      name: base.name,
+      notes: base.notes,
+      shelters: base.shelters ?? [],
+      qty: base.qty,
+      unit: base.unit,
+      source: base.source,
+      contested: base.contested,
+      sortOrder: base.sortOrder ?? 0,
+      sourceList: base.sourceList,
+      layer: "global",
+      status: st?.status ?? null,
+    };
+  }
+
+  if (opts.slug.startsWith("me:")) {
+    const id = opts.slug.slice(3);
+    const [row] = await dbAdmin
+      .select()
+      .from(personalItems)
+      .where(and(eq(personalItems.id, id), eq(personalItems.supabaseUserId, opts.supabaseUserId)))
+      .limit(1);
+    if (!row) return null;
+    return personalItemWithStatus(row, opts.supabaseUserId, opts.year);
+  }
+
+  return null;
+}
+
+async function personalItemWithStatus(
+  row: {
+    id: string;
+    name: string;
+    category: string;
+    notes: string | null;
+    qty: number;
+    unit: string | null;
+    overridesSlug: string | null;
+  },
+  supabaseUserId: string,
+  year: number,
+): Promise<ResolvedItem> {
+  const personalSlug = row.overridesSlug ?? `me:${row.id}`;
+  const [st] = await dbAdmin
+    .select({ status: packingItemStatus.status })
+    .from(packingItemStatus)
+    .where(
+      and(
+        eq(packingItemStatus.supabaseUserId, supabaseUserId),
+        eq(packingItemStatus.slug, personalSlug),
+        eq(packingItemStatus.year, year),
+      ),
+    )
+    .limit(1);
+  const layer = toPersonalLayerItem(row);
+  // Overrides fold into the base slug and keep layer "global" (see packing-resolver).
+  // Standalone personal adds (no overridesSlug) are layer "personal".
+  return {
+    slug: layer.slug,
+    category: layer.category,
+    name: layer.name,
+    notes: layer.notes,
+    shelters: layer.shelters,
+    qty: layer.qty,
+    unit: layer.unit,
+    source: layer.source,
+    contested: layer.contested,
+    sortOrder: layer.sortOrder,
+    layer: row.overridesSlug ? "global" : "personal",
+    status: st?.status ?? null,
+  };
+}
