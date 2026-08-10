@@ -18,12 +18,12 @@ support quiet, dignified variation in what different members owe.
 
 ## Acceptance Criteria
 
-- [ ] Members can see what they owe and what they have paid
-- [ ] Members can pay through the portal
-- [ ] Camps can configure dues amounts, tiers, discounts, and fees
-- [ ] Camps can grant scholarships or reduced rates to individuals
-- [ ] Administrators can see collection status across the roster
-- [ ] Payment records are retained for reconciliation
+- [x] Members can see what they owe and what they have paid
+- [x] Members can pay through the portal (explicit tier selection required before the Givebutter widget)
+- [x] Camps can configure dues amounts, tiers, discounts, and fees
+- [x] Camps can grant scholarships or reduced rates to individuals
+- [x] Administrators can see collection status across the roster (tabbed dues page, attendance segments, type detail modal)
+- [x] Payment records are retained for reconciliation
 
 ## Related
 
