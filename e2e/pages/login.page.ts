@@ -1,25 +1,19 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { AUTH_BASE_URL } from "../config";
 import { BasePage } from "./base.page";
 
 /**
- * Login page object — custom email/password UI.
+ * Login page object — auth app email/password UI (`apps/auth`).
  *
- * Layout:
- *   ┌─ Email input
- *   ├─ Password input
- *   ├─ Forgot password? button (small ghost button)
- *   ├─ Sign in button
- *   └─ Error alert (only when sign-in fails, below submit)
- *
- * Field-level errors render inline directly below their associated input
- * with role="alert" and ids: email-error, password-error.
+ * Default view is password sign-in. Passcode is a secondary path via
+ * "Email me a one-time code instead".
  */
 export class LoginPage extends BasePage {
   readonly emailInput: Locator;
   readonly passwordInput: Locator;
   readonly submitButton: Locator;
-  readonly forgotPasswordButton: Locator;
+  readonly passcodeToggleButton: Locator;
   readonly globalErrorAlert: Locator;
   readonly emailFieldError: Locator;
   readonly passwordFieldError: Locator;
@@ -29,14 +23,14 @@ export class LoginPage extends BasePage {
     this.emailInput = page.locator("#email");
     this.passwordInput = page.locator("#password");
     this.submitButton = page.locator('button[type="submit"]', { hasText: /sign in/i });
-    this.forgotPasswordButton = page.getByRole("button", { name: /forgot password/i });
-    this.globalErrorAlert = page.locator('div[role="alert"]');
+    this.passcodeToggleButton = page.getByRole("button", { name: /email me a one-time code/i });
+    this.globalErrorAlert = page.locator('[role="alert"]');
     this.emailFieldError = page.locator("#email-error");
     this.passwordFieldError = page.locator("#password-error");
   }
 
   async goto(): Promise<void> {
-    await this.page.goto("/login");
+    await this.page.goto(`${AUTH_BASE_URL}/login`);
   }
 
   async waitForLoad(): Promise<void> {
@@ -50,7 +44,7 @@ export class LoginPage extends BasePage {
     await this.submitButton.click();
   }
 
-  async clickForgotPassword(): Promise<void> {
-    await this.forgotPasswordButton.click();
+  async clickPasscodeToggle(): Promise<void> {
+    await this.passcodeToggleButton.click();
   }
 }

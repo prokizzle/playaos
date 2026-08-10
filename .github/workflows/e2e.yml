@@ -11,7 +11,8 @@ on:
 
 jobs:
   e2e:
-    timeout-minutes: 30
+    # Build + start five apps + full suite. Self-hosted; no GitHub-hosted minute cost.
+    timeout-minutes: 90
     runs-on: self-hosted
 
     steps:
@@ -63,21 +64,90 @@ jobs:
           export DATABASE_URL="${DB_URL}"
           pnpm run test:e2e:seed
 
-      - name: Build application
-        run: pnpm run build
-        env:
-          # api.port in supabase/config.toml is 64321 (not stock 54321)
-          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:64321
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
+      - name: Build applications
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          export DATABASE_URL="${DB_URL}"
+          export NEXT_PUBLIC_SUPABASE_URL="${API_URL}"
+          export NEXT_PUBLIC_SUPABASE_ANON_KEY="${ANON_KEY:-${PUBLISHABLE_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0}}"
+          export NEXT_PUBLIC_BASE_DOMAIN=playaos.local
+          export AUTH_APP_URL=http://auth.playaos.local:3002
+          export NEXT_PUBLIC_API_URL=http://127.0.0.1:4000
+          # Root marketing + extracted apps (root `pnpm build` alone only builds marketing).
+          pnpm run build
+          pnpm --filter @playa-os/portal --filter @playa-os/platform --filter @playa-os/auth-app --filter @playa-os/api run build
+
+      - name: Start applications
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          export DATABASE_URL="${DB_URL}"
+          export SUPABASE_URL="${API_URL}"
+          export NEXT_PUBLIC_SUPABASE_URL="${API_URL}"
+          export SUPABASE_SECRET_KEY="${SERVICE_ROLE_KEY:-${SECRET_KEY}}"
+          export SUPABASE_SERVICE_ROLE_KEY="${SUPABASE_SECRET_KEY}"
+          export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${ANON_KEY:-${PUBLISHABLE_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0}}"
+          export NEXT_PUBLIC_BASE_DOMAIN=playaos.local
+          export AUTH_APP_URL=http://auth.playaos.local:3002
+          export NEXT_PUBLIC_API_URL=http://127.0.0.1:4000
+
+          mkdir -p /tmp/playa-e2e-logs
+          pnpm start > /tmp/playa-e2e-logs/marketing.log 2>&1 &
+          pnpm --filter @playa-os/portal exec next start --port 3001 > /tmp/playa-e2e-logs/portal.log 2>&1 &
+          pnpm --filter @playa-os/platform exec next start --port 3100 > /tmp/playa-e2e-logs/platform.log 2>&1 &
+          pnpm --filter @playa-os/auth-app start > /tmp/playa-e2e-logs/auth.log 2>&1 &
+          pnpm --filter @playa-os/api start > /tmp/playa-e2e-logs/api.log 2>&1 &
+
+          wait_http() {
+            local url="$1"
+            local name="$2"
+            for _ in $(seq 1 90); do
+              if curl -sf -o /dev/null "$url"; then
+                echo "ready: $name ($url)"
+                return 0
+              fi
+              sleep 2
+            done
+            echo "timed out waiting for $name ($url)" >&2
+            tail -n 80 "/tmp/playa-e2e-logs/${name}.log" >&2 || true
+            return 1
+          }
+
+          wait_http "http://127.0.0.1:3000" marketing
+          wait_http "http://127.0.0.1:3001" portal
+          wait_http "http://127.0.0.1:3100" platform
+          wait_http "http://127.0.0.1:3002" auth
+          wait_http "http://127.0.0.1:4000/health" api
 
       - name: Run E2E tests
-        run: pnpm run test:e2e
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          export DATABASE_URL="${DB_URL}"
+          export SUPABASE_URL="${API_URL}"
+          export NEXT_PUBLIC_SUPABASE_URL="${API_URL}"
+          export SUPABASE_SECRET_KEY="${SERVICE_ROLE_KEY:-${SECRET_KEY}}"
+          export SUPABASE_SERVICE_ROLE_KEY="${SUPABASE_SECRET_KEY}"
+          export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${ANON_KEY:-${PUBLISHABLE_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0}}"
+          export NEXT_PUBLIC_BASE_DOMAIN=playaos.local
+          export AUTH_APP_URL=http://auth.playaos.local:3002
+          export NEXT_PUBLIC_API_URL=http://127.0.0.1:4000
+          export PLAYWRIGHT_LOCAL_APPS=1
+          export PLAYWRIGHT_REUSE_SERVERS=1
+          export PLAYWRIGHT_BASE_URL=http://localhost:3000
+          pnpm run test:e2e
         env:
           CI: true
-          PLAYWRIGHT_BASE_URL: http://localhost:3000
-          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:64321
-          # playwright.config.ts sets remaining local Supabase defaults when
-          # PLAYWRIGHT_SUPABASE_REMOTE is not set
+
+      - name: Upload app logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-app-logs
+          path: /tmp/playa-e2e-logs/
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Upload test results
         uses: actions/upload-artifact@v7

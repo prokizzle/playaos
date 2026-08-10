@@ -1,14 +1,19 @@
 import { expect, type Page } from "@playwright/test";
 
+import { AUTH_BASE_URL } from "../config";
+
 /**
- * Visiting /login while signed in must server-side redirect away from the
- * form. Checks final URL is not /login and that the response wasn't a 5xx.
+ * Visiting /login on portal/platform while signed in must bounce to the auth
+ * app (canonical login surface). Auth may still render `/login` even with a
+ * session — the contract is the cross-app redirect, not "leave every /login URL".
  */
 export async function expectSignedInRedirectsAwayFromLogin(page: Page): Promise<void> {
   const response = await page.goto("/login");
   await page.waitForLoadState("domcontentloaded");
-  expect(page.url()).not.toMatch(/\/login(\/|$|\?)/);
   expect(response?.status()).toBeLessThan(500);
+  const authOrigin = new URL(AUTH_BASE_URL).origin;
+  expect(page.url().startsWith(authOrigin)).toBe(true);
+  expect(page.url()).toMatch(/\/login(\/|$|\?)/);
 }
 
 /**
