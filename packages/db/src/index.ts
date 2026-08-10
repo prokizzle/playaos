@@ -3,6 +3,7 @@ export * from "./api-keys";
 export * from "./bm-sync-health";
 export type { DbSchema } from "./client";
 export { dbAdmin, dbRls } from "./client";
+export * from "./hashids";
 export * from "./plan-limit-error";
 export * from "./plan-limit-nouns";
 export * from "./plan-limits";

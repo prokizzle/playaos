@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   date,
@@ -13,6 +14,7 @@ import {
   time,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -66,9 +68,12 @@ export const shifts = pgTable(
     isPublished: boolean("is_published").default(true),
     orgId: uuid("org_id").notNull(),
     requiredWorkers: integer("required_workers").default(1).notNull(),
+    /** PLA-346: sequence-backed integer for short hashid share links. */
+    publicCode: bigint("public_code", { mode: "bigint" }),
   },
   (table) => [
     index("idx_shifts_date").using("btree", table.shiftDate.asc().nullsLast().op("date_ops")),
+    uniqueIndex("idx_shifts_public_code").using("btree", table.publicCode.asc().nullsLast()),
     index("idx_shifts_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     index("idx_shifts_published")
       .using("btree", table.isPublished.asc().nullsLast().op("bool_ops"))
