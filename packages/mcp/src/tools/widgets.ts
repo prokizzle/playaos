@@ -1,15 +1,19 @@
 /**
- * ChatGPT Apps SDK widgets for the public gift-layer tools (PLA-848 / M3).
+ * ChatGPT Apps SDK / MCP Apps widgets for the public gift-layer tools (PLA-848 / M3).
  *
- * A widget = an HTML resource registered at a `ui://widget/*.html` URI, plus tool
- * `_meta` that points the tool's output at that template. The same HTML is
- * registered twice, once per host family — `text/html+skybridge` for ChatGPT and
- * `text/html;profile=mcp-app` for portable MCP Apps hosts (see
- * `registerWidgetResource`). ChatGPT renders the HTML in an iframe and exposes the tool's
- * `structuredContent` to it as `window.openai.toolOutput`. The widget HTML here
- * is self-contained vanilla JS — no build step — and re-renders on the
- * `openai:set_globals` event. All external strings are HTML-escaped (BM data is
- * untrusted). Contract reference: openai/openai-apps-sdk-examples.
+ * A widget = HTML registered at a `ui://widget/*.html` URI, plus tool `_meta` that
+ * points the tool's output at that template. The same HTML is registered twice
+ * (`registerWidgetResource`): `text/html+skybridge` for ChatGPT and
+ * `text/html;profile=mcp-app` for conforming MCP Apps hosts. Dual registration is
+ * required because a single MCP resource carries one mimeType — ChatGPT only loads
+ * skybridge; the reference MCP Apps host rejects anything except the mcp-app profile.
+ *
+ * Dogfooded UI today: ChatGPT Developer Mode. Claude connectors call the same tools
+ * but do not host these HTML cards (docs/connectors/claude.md). Bootstrap talks to
+ * `window.openai` when present, else the portable `ui/initialize` postMessage bridge.
+ *
+ * Self-contained vanilla JS — no build step. External strings are HTML-escaped
+ * (BM data is untrusted). Contract: openai/openai-apps-sdk-examples + SEP-1865.
  */
 
 import type { McpServer } from "@modelcontextprotocol/server";

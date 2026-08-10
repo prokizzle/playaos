@@ -13,6 +13,21 @@ the Apps SDK widgets that render results as rich cards inside ChatGPT.
 
 Machine-readable app descriptor: [`playaos-public.chatgpt-app.json`](./playaos-public.chatgpt-app.json).
 
+## Widget host support
+
+Gift-layer tools that return a card register **two** HTML resources for the same
+markup (`packages/mcp/src/tools/widgets.ts`):
+
+| MIME / URI shape | Who renders it |
+|------------------|----------------|
+| `text/html+skybridge` at `ui://widget/*.html` | **ChatGPT** (OpenAI Apps SDK) — this is the path ChatGPT keys off |
+| `text/html;profile=mcp-app` at `ui://widget/*.mcp-app.html` | Conforming **MCP Apps** hosts (SEP-1865 / ext-apps) |
+
+ChatGPT is the only host we actively dogfood for rich cards today. Other MCP Apps
+hosts can load the `.mcp-app.html` twin (tool `_meta.ui.resourceUri` points there);
+Claude’s connector uses the same `/mcp` tools but does **not** ship an Apps-SDK
+iframe host, so you get tool JSON there, not PlayaOS cards (see [`claude.md`](./claude.md)).
+
 ## Add it to ChatGPT (developer mode)
 
 1. **Settings → Connectors → Advanced → enable Developer mode.**
@@ -29,7 +44,8 @@ that don't run the OAuth flow.
 
 ## Tools
 
-**Public-data reads (account required)** — each renders a rich Apps SDK widget:
+**Public-data reads (account required)** — most render a rich Apps SDK widget;
+`playaos_playa_stats` is structured JSON for the model only (no card):
 
 | Tool | Purpose | Widget |
 |------|---------|--------|
@@ -37,7 +53,11 @@ that don't run the OAuth flow.
 | `playaos_list_art` | List Burning Man art installations | `ui://widget/playa-art.html` |
 | `playaos_get_packing_template` | Get the canonical packing list | `ui://widget/playa-packing.html` |
 | `playaos_list_camp_directory` | List public camps | `ui://widget/playa-directory.html` |
+| `playaos_list_bm_camps` | List registered Burning Man camps | `ui://widget/bm-camps.html` |
 | `playaos_search_listings` | Search the public marketplace | `ui://widget/playa-listings.html` |
+| `playaos_similar_camps` | Camps similar to a camp uid | `ui://widget/bm-camps.html` |
+| `playaos_similar_events` | Events similar to an event uid | `ui://widget/playa-events.html` |
+| `playaos_playa_stats` | Playa aggregates (no card) | — |
 
 **Personal and camp-scoped (require OAuth or a `pk_user_*` key):**
 
@@ -61,11 +81,11 @@ that don't run the OAuth flow.
 | `playaos_approve_member` | Approve a pending application when your role permits it |
 
 The widgets are served by the endpoint — `registerPublicTools`
-(`packages/mcp/src/tools/public.ts`) registers each `text/html+skybridge` resource and
-binds it via tool `_meta`: the portable `ui.resourceUri` plus the OpenAI
-`openai/outputTemplate` alias. Widgets that load external assets (e.g. the
-directory's Supabase-hosted camp logos) declare their hosts in the resource CSP
-(`ui.csp.resourceDomains` + the legacy `openai/widgetCSP.resource_domains`).
+(`packages/mcp/src/tools/public.ts`) registers each widget twice (skybridge + MCP Apps
+mime; see above) and binds tools via `_meta`: portable `ui.resourceUri` (`.mcp-app.html`)
+plus the OpenAI `openai/outputTemplate` alias (skybridge URI). Widgets that load external
+assets (directory logos, art thumbnails on `burningman.widen.net`) declare hosts in the
+resource CSP (`ui.csp.resourceDomains` + legacy `openai/widgetCSP.resource_domains`).
 
 ## Packing triage (ChatGPT widgets)
 
