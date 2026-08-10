@@ -55,20 +55,23 @@ export function calculateMealHeadcount(
   const presentUserIds = new Set(presentAttendees.map((a) => a.user_id));
 
   // Count RSVPs for this specific meal, and note in the same pass whether the
-  // date has any RSVP at all — the fallback below needs that, and a second
-  // .filter() over mealRsvps would re-walk the list and allocate an array.
+  // meal (date + mealType) has any RSVP at all — the fallback below needs that,
+  // and a second .filter() over mealRsvps would re-walk the list and allocate.
+  // Per-meal scope (PLA-1023): RSVPs on breakfast must not suppress the fallback
+  // for lunch/dinner that day.
   let count = 0;
-  let hasRsvpForDate = false;
+  let hasRsvpForMeal = false;
   for (const rsvp of mealRsvps) {
     if (rsvp.date !== date) continue;
-    hasRsvpForDate = true;
-    if (rsvp.meals.includes(mealType) && presentUserIds.has(rsvp.user_id)) {
+    if (!rsvp.meals.includes(mealType)) continue;
+    hasRsvpForMeal = true;
+    if (presentUserIds.has(rsvp.user_id)) {
       count++;
     }
   }
 
-  // No RSVPs recorded for the date at all: assume everyone present eats.
-  if (count === 0 && !hasRsvpForDate) {
+  // No RSVPs for this meal: assume everyone present eats (per-meal opt-out).
+  if (!hasRsvpForMeal) {
     return presentAttendees.length;
   }
 
