@@ -23,12 +23,21 @@ vi.mock("@sentry/nextjs", () => ({
 const signInWithOtp = vi.fn();
 const verifyOtp = vi.fn();
 const signInWithOAuth = vi.fn();
+const signInWithPassword = vi.fn();
 const getSession = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
 
 vi.mock("@/lib/supabase/browser", () => ({
   createBrowserSupabaseClient: () => ({
-    auth: { signInWithOtp, verifyOtp, getSession, signInWithPassword: vi.fn(), signInWithOAuth },
+    auth: { signInWithOtp, verifyOtp, getSession, signInWithPassword, signInWithOAuth },
   }),
+}));
+
+vi.mock("@/components/turnstile-widget", () => ({
+  TurnstileWidget: ({ onVerify }: { onVerify: (token: string) => void; onExpire?: () => void }) => (
+    <button type="button" onClick={() => onVerify("test-captcha-token")}>
+      Solve captcha
+    </button>
+  ),
 }));
 
 const baseProps = {
@@ -208,5 +217,94 @@ describe("SupabaseAuthForm OAuth verifier diagnostic", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not start sign-in/i);
     expect(captureException).toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe("SupabaseAuthForm password sign-in", () => {
+  const previousSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+
+  beforeEach(() => {
+    signInWithPassword.mockReset();
+    push.mockReset();
+    vi.mocked(captureException).mockReset();
+    vi.mocked(captureMessage).mockReset();
+    delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  });
+
+  afterEach(() => {
+    if (previousSiteKey === undefined) {
+      delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    } else {
+      process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = previousSiteKey;
+    }
+  });
+
+  function fillPasswordForm(email = "member@camp.org", password = "password12") {
+    render(<SupabaseAuthForm {...baseProps} />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
+  }
+
+  it("forwards captchaToken when the widget has solved", async () => {
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "test-site-key";
+    signInWithPassword.mockResolvedValue({ error: null });
+    fillPasswordForm();
+    fireEvent.click(screen.getByRole("button", { name: "Solve captcha" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() =>
+      expect(signInWithPassword).toHaveBeenCalledWith({
+        email: "member@camp.org",
+        password: "password12",
+        options: { captchaToken: "test-captcha-token" },
+      }),
+    );
+    expect(push).toHaveBeenCalledWith("/complete");
+  });
+
+  it("omits captcha options when no site key is configured", async () => {
+    signInWithPassword.mockResolvedValue({ error: null });
+    fillPasswordForm();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() =>
+      expect(signInWithPassword).toHaveBeenCalledWith({
+        email: "member@camp.org",
+        password: "password12",
+        options: undefined,
+      }),
+    );
+  });
+
+  it("warns instead of paging Sentry on invalid credentials, without logging email", async () => {
+    signInWithPassword.mockResolvedValue({
+      error: { code: "invalid_credentials", message: "Invalid login credentials", status: 400 },
+    });
+    fillPasswordForm("attacker@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/invalid email or password/i);
+    expect(captureException).not.toHaveBeenCalled();
+    expect(captureMessage).toHaveBeenCalledWith(
+      "password sign-in rejected (expected)",
+      expect.objectContaining({
+        level: "warning",
+        tags: expect.objectContaining({ code: "invalid_credentials" }),
+      }),
+    );
+    const messageCall = vi.mocked(captureMessage).mock.calls[0];
+    expect(JSON.stringify(messageCall)).not.toContain("attacker@example.com");
+  });
+
+  it("pages Sentry for unexpected password failures", async () => {
+    const unexpected = { code: "unexpected_failure", message: "database is on fire", status: 500 };
+    signInWithPassword.mockResolvedValue({ error: unexpected });
+    fillPasswordForm();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/database is on fire/i);
+    expect(captureException).toHaveBeenCalledWith(unexpected, {
+      tags: { area: "auth", flow: "password-sign-in" },
+    });
   });
 });

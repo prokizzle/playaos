@@ -1,5 +1,24 @@
 # Changelog
 
+## [Auth: Turnstile on password login + quieter Sentry] - 2026-08-10
+
+PLA-1062 parity with waffles-admin: Cloudflare Turnstile on password sign-in,
+expected auth failures logged as warnings (no email in Sentry extras).
+
+### Added
+
+- `apps/auth` TurnstileWidget + `supabase-auth-errors` classifiers
+- Captcha token forwarded via `signInWithPassword({ options: { captchaToken } })`
+
+### Updated
+
+- Password failures: invalid credentials / captcha / rate-limit → `captureMessage`
+  warning; unexpected faults still `captureException`
+- `.env.example` documents `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (Dashboard captcha must
+  be enabled for enforcement)
+
+---
+
 ## [MCP packing tools developer guide] - 2026-08-10
 
 Documented the account-scoped MCP packing workflow after the single-item
