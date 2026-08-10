@@ -1,5 +1,25 @@
 # Changelog
 
+## [E2E nightly, not a PR gate] - 2026-08-09
+
+PLA-1046 Option B: `.github/workflows/e2e.yml` gains a daily `schedule` (06:00 UTC) while
+staying off `pull_request` / `push`. Specs under `e2e/` looked like merge coverage; they were
+manual-only. Nightly makes regressions visible within a day without taxing every PR.
+Dropped the stale Payload/Mongo service from the workflow (CMS is gone). Documented in
+`CLAUDE.md` and `playwright.config.ts` so the suite cannot be mistaken for a gate.
+Added anti-pattern `coverage-theatre-manual-only-suite`.
+
+### Updated
+
+- `CLAUDE.md` Commands + Git — E2E is nightly; RLS Docker claim corrected (self-hosted has Docker
+  now; RLS still pre-push for minute cost)
+
+### Added
+
+- `context/knowledge/anti-patterns/coverage-theatre-manual-only-suite.md`
+
+---
+
 ## [Split monster shifts actions tests] - 2026-08-09
 
 PLA-908 (partial): broke `apps/portal/.../shifts/actions.test.ts` (~2.8k lines) into

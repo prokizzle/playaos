@@ -11,10 +11,11 @@ import { expect, test } from "@playwright/test";
  * every thumbnail inside the host's sandboxed iframe, and the server sees nothing at all. The
  * only signal is a `securitypolicyviolation` event in the frame.
  *
- * NOTE ON WHEN THIS RUNS: `.github/workflows/e2e.yml` is `workflow_dispatch:` only — no `push`,
- * no `pull_request`. This spec therefore does NOT gate pull requests; it runs on a manual
- * dispatch or locally via `pnpm test:e2e`. Treat it as a verification you invoke, not a
- * regression net. The wire-level assertions in `protocol.test.ts` are what run on every PR.
+ * NOTE ON WHEN THIS RUNS: `.github/workflows/e2e.yml` is nightly (`schedule`) +
+ * `workflow_dispatch` only — no `push` / `pull_request` (PLA-1046). This spec therefore does
+ * NOT gate pull requests; it runs overnight or on a manual dispatch / locally via
+ * `pnpm test:e2e`. Treat it as a verification you invoke, not a merge net. The wire-level
+ * assertions in `protocol.test.ts` are what run on every PR.
  *
  * Nothing here touches the real network: both image hosts are fulfilled by route handlers, so a
  * CDN outage cannot turn this red. That also makes the negative case observable — CSP blocks the
