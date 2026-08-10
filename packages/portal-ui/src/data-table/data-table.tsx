@@ -18,12 +18,18 @@ import { arrayMove, SortableContext, verticalListSortingStrategy } from "@dnd-ki
 import { type ColumnDef, flexRender, type Table as TanStackTable } from "@tanstack/react-table";
 
 import { DraggableRow } from "./draggable-row";
+import { getMetaClassName } from "./get-meta-class-name";
+
+export { getMetaClassName } from "./get-meta-class-name";
 
 interface DataTableProps<TData, TValue> {
   table: TanStackTable<TData>;
   columns: ColumnDef<TData, TValue>[];
   dndEnabled?: boolean;
   onReorder?: (newData: TData[]) => void;
+  /** Prefer dropdown escape over x-scroll: true uses overflow-visible (menus aren't clipped).
+   * Wide tables that need both scroll and menus should hide columns via meta.className instead. */
+  overflowVisible?: boolean;
 }
 
 function renderTableBody<TData>({
@@ -55,14 +61,24 @@ function renderTableBody<TData>({
   }
   return table.getRowModel().rows.map((row) => (
     <tr key={row.id} data-state={row.getIsSelected() && "selected"}>
-      {row.getVisibleCells().map((cell) => (
-        <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
-      ))}
+      {row.getVisibleCells().map((cell) => {
+        const metaClassName = getMetaClassName(cell.column.columnDef.meta);
+        return (
+          <td key={cell.id} className={metaClassName}>
+            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+          </td>
+        );
+      })}
     </tr>
   ));
 }
 
-export function DataTable<TData, TValue>({ table, dndEnabled = false, onReorder }: DataTableProps<TData, TValue>) {
+export function DataTable<TData, TValue>({
+  table,
+  dndEnabled = false,
+  onReorder,
+  overflowVisible = false,
+}: DataTableProps<TData, TValue>) {
   const dataIds: UniqueIdentifier[] = table.getRowModel().rows.map((row) => Number(row.id) as UniqueIdentifier);
   const sortableId = React.useId();
   const sensors = useSensors(useSensor(MouseSensor, {}), useSensor(TouchSensor, {}), useSensor(KeyboardSensor, {}));
@@ -80,14 +96,15 @@ export function DataTable<TData, TValue>({ table, dndEnabled = false, onReorder 
   }
 
   const tableContent = (
-    <div className="overflow-x-auto">
+    <div className={overflowVisible ? "overflow-visible" : "overflow-x-auto"}>
       <table className="table">
         <thead className="sticky top-0 z-10 bg-base-200">
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
               {headerGroup.headers.map((header) => {
+                const metaClassName = getMetaClassName(header.column.columnDef.meta);
                 return (
-                  <th key={header.id} colSpan={header.colSpan}>
+                  <th key={header.id} colSpan={header.colSpan} className={metaClassName}>
                     {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
                   </th>
                 );

@@ -83,34 +83,32 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
 
   return (
     <div className="space-y-4">
-      <div className="card bg-base-100 shadow">
-        <div className="border-base-300 border-b p-6">
-          <h2 className="font-semibold text-base-content text-lg">Filters</h2>
-        </div>
-        <div className="p-6">
-          <MembersFilters
-            roles={roles}
-            statuses={statuses}
-            role={role}
-            status={status}
-            attending={attending}
-            search={search}
-            hasActiveFilters={hasActiveFilters}
-            onRoleChange={setRole}
-            onStatusChange={setStatus}
-            onAttendingChange={setAttending}
-            onSearchChange={setSearch}
-            onReset={resetFilters}
-          />
-        </div>
+      <div className="card bg-base-100 p-4 shadow sm:p-6">
+        <MembersFilters
+          roles={roles}
+          statuses={statuses}
+          role={role}
+          status={status}
+          attending={attending}
+          search={search}
+          hasActiveFilters={hasActiveFilters}
+          onRoleChange={setRole}
+          onStatusChange={setStatus}
+          onAttendingChange={setAttending}
+          onSearchChange={setSearch}
+          onReset={resetFilters}
+        />
       </div>
-      <div className={`card bg-base-100 shadow transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
+      {/* overflow-visible lets per-row action dropdowns escape the card */}
+      <div
+        className={`card overflow-visible bg-base-100 shadow transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}
+      >
         {isLoading ? (
           <div className="flex items-center justify-center p-12">
             <span className="loading loading-spinner loading-lg" />
           </div>
         ) : (
-          <DataTable table={table} columns={columns} />
+          <DataTable table={table} columns={columns} overflowVisible />
         )}
       </div>
       {!isLoading && <DataTablePagination table={table} />}
