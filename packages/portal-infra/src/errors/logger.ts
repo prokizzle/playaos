@@ -25,6 +25,23 @@ function buildFields(ctx: LogContext): Record<string, unknown> {
  */
 function toError(value: unknown): Error {
   if (value instanceof Error) return value;
+
+  // Cross-realm Error objects (e.g. from Safari extensions): instanceof fails
+  // because the object comes from a different JS realm, and JSON.stringify
+  // returns "{}" because message/stack are non-enumerable. The internal class
+  // still reads as Error across realms, which is what distinguishes these from
+  // an ordinary object that merely happens to carry a message — a Supabase
+  // error like { code: "PGRST301", message: "JWT expired" } must keep going
+  // through JSON.stringify so the code survives into Sentry.
+  if (Object.prototype.toString.call(value) === "[object Error]") {
+    const source = value as { message?: unknown; stack?: unknown };
+    const error = new Error(typeof source.message === "string" ? source.message : "Unknown error");
+    if (typeof source.stack === "string") {
+      error.stack = source.stack;
+    }
+    return error;
+  }
+
   const message = typeof value === "string" ? value : JSON.stringify(value);
   return new Error(message);
 }
