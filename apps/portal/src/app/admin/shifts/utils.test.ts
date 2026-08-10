@@ -450,3 +450,47 @@ describe("getCapabilityBadges", () => {
     expect(result).toContainEqual({ emoji: "", label: "Lead", capability: "lead" });
   });
 });
+
+describe("validateShiftAssignment – additional edge cases", () => {
+  it("validates when only arrival_date is set (departure null)", () => {
+    const result = validateShiftAssignment("2025-08-25", {
+      arrival_date: "2025-08-20",
+      departure_date: null,
+    });
+
+    expect(result).toEqual({ valid: true });
+  });
+
+  it("validates when only departure_date is set (arrival null)", () => {
+    const result = validateShiftAssignment("2025-08-25", {
+      arrival_date: null,
+      departure_date: "2025-09-01",
+    });
+
+    expect(result).toEqual({ valid: true });
+  });
+
+  it("returns invalid when only arrival_date set and shift before arrival", () => {
+    const result = validateShiftAssignment("2025-08-18", {
+      arrival_date: "2025-08-20",
+      departure_date: null,
+    });
+
+    expect(result).toEqual({
+      valid: false,
+      error: "Member arrives after this shift date",
+    });
+  });
+
+  it("returns invalid when only departure_date set and shift after departure", () => {
+    const result = validateShiftAssignment("2025-09-05", {
+      arrival_date: null,
+      departure_date: "2025-09-01",
+    });
+
+    expect(result).toEqual({
+      valid: false,
+      error: "Member departs before this shift date",
+    });
+  });
+});
