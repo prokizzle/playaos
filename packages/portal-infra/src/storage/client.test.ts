@@ -124,16 +124,25 @@ describe("getSignedDownloadUrl", () => {
 });
 
 describe("getTransformedUrl", () => {
-  it("calls .from(bucket).getPublicUrl(path, { transform: options }) and returns URL", () => {
+  it("calls .from(bucket).getPublicUrl with transform and rewrites to render/image URL", () => {
     mockGetPublicUrl.mockReturnValueOnce({
-      data: { publicUrl: "https://example.supabase.co/storage/v1/object/public/photos/test.jpg?width=200" },
+      data: { publicUrl: "https://example.supabase.co/storage/v1/object/public/photos/test.jpg" },
     });
 
-    const url = getTransformedUrl("photos", "test.jpg", { width: 200, height: 100 });
+    const url = getTransformedUrl("photos", "test.jpg", {
+      width: 200,
+      height: 100,
+      resize: "cover",
+      format: "webp",
+    });
 
     expect(mockFrom).toHaveBeenCalledWith("photos");
-    expect(mockGetPublicUrl).toHaveBeenCalledWith("test.jpg", { transform: { width: 200, height: 100 } });
-    expect(url).toBe("https://example.supabase.co/storage/v1/object/public/photos/test.jpg?width=200");
+    expect(mockGetPublicUrl).toHaveBeenCalledWith("test.jpg", {
+      transform: { width: 200, height: 100, resize: "cover" },
+    });
+    expect(url).toBe(
+      "https://example.supabase.co/storage/v1/render/image/public/photos/test.jpg?width=200&height=100&resize=cover&format=webp",
+    );
   });
 });
 

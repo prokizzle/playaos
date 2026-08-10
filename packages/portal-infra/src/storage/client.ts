@@ -1,5 +1,9 @@
 import { createServerSupabaseClient } from "@playa-os/portal-infra/supabase/server";
 
+import { applyImageTransform } from "./image-transform";
+
+export type { ImageTransformOptions } from "./image-transform";
+export { AVATAR_TRANSFORM_PX, applyImageTransform, avatarImageUrl } from "./image-transform";
 export { extractStorageKey } from "./storage-key";
 
 /**
@@ -64,12 +68,32 @@ export async function getSignedDownloadUrl(bucket: string, path: string, expires
 }
 
 /**
- * Get a public URL with image transforms applied (resize, crop).
- * Requires Supabase Pro tier for on-the-fly transforms.
+ * Get a public URL with image transforms applied (resize, crop, format).
+ * Requires Supabase Pro tier for on-the-fly transforms (PLA-333).
+ * Prefer `applyImageTransform` / `avatarImageUrl` when you already have a public URL.
  */
-export function getTransformedUrl(bucket: string, path: string, options: { width?: number; height?: number }): string {
+export function getTransformedUrl(
+  bucket: string,
+  path: string,
+  options: {
+    width?: number;
+    height?: number;
+    resize?: "cover" | "contain" | "fill";
+    format?: "origin" | "webp";
+    quality?: number;
+  },
+): string {
   const supabase = createServerSupabaseClient();
-  return supabase.storage.from(bucket).getPublicUrl(path, { transform: options }).data.publicUrl;
+  // SDK types only list format: "origin"; runtime accepts webp (Supabase imgproxy).
+  const { data } = supabase.storage.from(bucket).getPublicUrl(path, {
+    transform: {
+      width: options.width,
+      height: options.height,
+      resize: options.resize,
+    },
+  });
+  // Layer format/quality (and ensure render path) via applyImageTransform.
+  return applyImageTransform(data.publicUrl, options);
 }
 
 /**
