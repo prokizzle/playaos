@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,7 +10,9 @@ import * as Sentry from "@sentry/nextjs";
 import { siApple, siGoogle } from "simple-icons";
 
 import { SocialIcon } from "@/components/social-icon";
+import { TurnstileWidget } from "@/components/turnstile-widget";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+import { isCaptchaError, isInvalidCredentialsError, isRateLimitError } from "@/lib/supabase-auth-errors";
 
 interface SupabaseAuthFormProps {
   title: string;
@@ -58,6 +60,21 @@ export function SupabaseAuthForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittingProvider, setSubmittingProvider] = useState<"google" | "apple" | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | undefined>(undefined);
+  // Bumped to remount Turnstile after a rejection — tokens are single-use and
+  // clearing state alone leaves the Cloudflare widget in a "solved" UI state.
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+
+  // Only gate submit when a site key is configured; local/preview without one
+  // render no widget, so requiring a token would deadlock the form.
+  const captchaRequired = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+
+  const resetCaptcha = useCallback(() => {
+    setCaptchaToken(undefined);
+    setCaptchaResetKey((key) => key + 1);
+  }, []);
+
+  const handleCaptchaExpire = useCallback(() => setCaptchaToken(undefined), []);
 
   function resetPasscodeFlow() {
     setUsePasscode(false);
@@ -65,6 +82,20 @@ export function SupabaseAuthForm({
     setPasscode("");
     setError(null);
     setNotice(null);
+    resetCaptcha();
+  }
+
+  function reportPasswordSignInFailure(signInError: { code?: string; message: string; status?: number }): void {
+    // Never attach the submitted email — stuffing traffic makes it attacker-
+    // controlled, and on a typo it is a real member address (PLA-1062).
+    if (isInvalidCredentialsError(signInError) || isCaptchaError(signInError) || isRateLimitError(signInError)) {
+      Sentry.captureMessage("password sign-in rejected (expected)", {
+        level: "warning",
+        tags: { area: "auth", flow: "password-sign-in", code: signInError.code ?? "unknown" },
+      });
+      return;
+    }
+    Sentry.captureException(signInError, { tags: { area: "auth", flow: "password-sign-in" } });
   }
 
   useEffect(() => {
@@ -100,13 +131,30 @@ export function SupabaseAuthForm({
     event.preventDefault();
     setError(null);
     setNotice(null);
+    if (captchaRequired && !captchaToken) {
+      setError("Please complete the captcha and try again.");
+      return;
+    }
     setIsSubmitting(true);
     Sentry.addBreadcrumb({ category: "auth", level: "info", message: "password sign-in submitted" });
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+      options: captchaToken ? { captchaToken } : undefined,
+    });
     setIsSubmitting(false);
     if (signInError) {
-      Sentry.captureException(signInError, { tags: { area: "auth", flow: "password-sign-in" } });
-      setError(signInError.message);
+      reportPasswordSignInFailure(signInError);
+      setError(
+        isInvalidCredentialsError(signInError)
+          ? "Invalid email or password. Please try again."
+          : isCaptchaError(signInError)
+            ? "CAPTCHA verification failed. Please try again."
+            : isRateLimitError(signInError)
+              ? "Too many attempts. Please wait a moment and try again."
+              : signInError.message,
+      );
+      resetCaptcha();
       return;
     }
     beforeCompleteRedirect?.();
@@ -384,7 +432,17 @@ export function SupabaseAuthForm({
             />
           </div>
 
-          <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
+          {!isSignUp ? (
+            <TurnstileWidget key={captchaResetKey} onVerify={setCaptchaToken} onExpire={handleCaptchaExpire} />
+          ) : null}
+
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className="mt-1 w-full"
+            disabled={isSubmitting || (!isSignUp && captchaRequired && !captchaToken)}
+          >
             {isSubmitting ? <span className="loading loading-spinner loading-sm" /> : null}
             {isSignUp ? "Create account" : "Sign in"}
           </Button>
@@ -397,6 +455,7 @@ export function SupabaseAuthForm({
                 setError(null);
                 setNotice(null);
                 setUsePasscode(true);
+                resetCaptcha();
               }}
             >
               Email me a one-time code instead
