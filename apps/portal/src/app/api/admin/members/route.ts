@@ -6,11 +6,12 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { PROFILE_ROLES } from "@playa-os/portal-data/contracts/profile-role";
 import { MEMBER_ACCESS_STATUSES, PROFILE_STATUS } from "@playa-os/portal-data/contracts/profile-status";
 import { checkPlanLimit, statusCountsAgainstMemberCap } from "@playa-os/portal-data/gates/plan-limits";
+import { decodeMemberCursor, encodeMemberCursor } from "@playa-os/portal-data/members/list-cursor";
 import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
 import { PlanLimitError } from "@playa-os/portal-infra/errors";
 import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, asc, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, lt, notInArray, or, sql } from "drizzle-orm";
 
 const VALID_ROLES = PROFILE_ROLES;
 const DEFAULT_MEMBER_ROLES = VALID_ROLES;
@@ -29,7 +30,8 @@ type SortableColumn = (typeof SORTABLE_COLUMNS)[number];
  *   - q: search query (name/email)
  *   - attending: filter by is_attending_this_year (true/false)
  *   - limit: max results (default 50, max 100)
- *   - offset: pagination offset (default 0)
+ *   - cursor: opaque cursor for keyset pagination (PLA-347; preferred)
+ *   - offset: legacy offset (used when sorting by non-created_at columns)
  */
 export async function GET(request: NextRequest) {
   try {
@@ -46,6 +48,10 @@ export async function GET(request: NextRequest) {
       : "created_at";
     const limit = Math.min(parseInt(searchParams.get("limit") || "50", 10), 100);
     const offset = parseInt(searchParams.get("offset") || "0", 10);
+    const cursor = decodeMemberCursor(searchParams.get("cursor"));
+    // Keyset pagination for the default created_at sort (PLA-347).
+    // Explicit `offset=` keeps legacy page-number clients working.
+    const useCursor = sortBy === "created_at" && !searchParams.has("offset");
 
     const currentYear = new Date().getFullYear();
 
@@ -107,6 +113,27 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const filterWhere = and(...conditions);
+
+    if (useCursor && cursor?.createdAt && cursor.id) {
+      // (created_at, id) keyset — matches orderBy below
+      if (sortOrder === "desc") {
+        conditions.push(
+          or(
+            lt(profiles.createdAt, cursor.createdAt),
+            and(eq(profiles.createdAt, cursor.createdAt), lt(profiles.id, cursor.id)),
+          )!,
+        );
+      } else {
+        conditions.push(
+          or(
+            gt(profiles.createdAt, cursor.createdAt),
+            and(eq(profiles.createdAt, cursor.createdAt), gt(profiles.id, cursor.id)),
+          )!,
+        );
+      }
+    }
+
     const whereClause = and(...conditions);
 
     // Map sort column
@@ -121,7 +148,9 @@ export async function GET(request: NextRequest) {
     const orderColumn = sortColumnMap[sortBy];
     const orderFn = sortOrder === "asc" ? asc : desc;
 
-    const [members, countResult] = await Promise.all([
+    const pageLimit = useCursor ? limit + 1 : limit;
+
+    const [rawMembers, countResult] = await Promise.all([
       dbAdmin.query.profiles.findMany({
         columns: {
           id: true,
@@ -137,14 +166,24 @@ export async function GET(request: NextRequest) {
           createdAt: true,
         },
         where: whereClause,
-        orderBy: [orderFn(orderColumn)],
-        limit,
-        offset,
+        // Tie-break on id so keyset cursors are stable (PLA-347).
+        orderBy: useCursor ? [orderFn(profiles.createdAt), orderFn(profiles.id)] : [orderFn(orderColumn)],
+        limit: pageLimit,
+        ...(useCursor ? {} : { offset }),
       }),
-      dbAdmin.select({ count: sql<number>`count(*)` }).from(profiles).where(whereClause),
+      // Total for UI chrome — filter-only (no cursor).
+      dbAdmin.select({ count: sql<number>`count(*)` }).from(profiles).where(filterWhere),
     ]);
 
     const total = Number(countResult[0]?.count ?? 0);
+
+    const hasMore = useCursor ? rawMembers.length > limit : offset + rawMembers.length < total;
+    const members = useCursor && hasMore ? rawMembers.slice(0, limit) : rawMembers;
+    const last = members[members.length - 1];
+    const nextCursor =
+      useCursor && hasMore && last?.createdAt && last.id
+        ? encodeMemberCursor({ createdAt: last.createdAt, id: last.id })
+        : null;
     const attendingSet = attendingUserIds ? new Set(attendingUserIds) : null;
 
     // Batch-fetch camp year data and shelter assignments for returned members
@@ -227,7 +266,9 @@ export async function GET(request: NextRequest) {
       members: transformed,
       total,
       limit,
-      offset,
+      offset: useCursor ? 0 : offset,
+      nextCursor,
+      hasMore,
     });
   } catch (err) {
     if (err instanceof AuthError) return apiError(err.message, 401);
