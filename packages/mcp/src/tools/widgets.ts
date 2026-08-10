@@ -182,10 +182,23 @@ interface WidgetSetGlobalsEvent {
 /** A JSON-RPC 2.0 message from the portable MCP Apps host (SEP-1865). */
 interface WidgetHostMessage {
   jsonrpc?: string;
-  id?: number;
+  id?: number | string;
   result?: unknown;
+  error?: { code?: number; message?: string };
   method?: string;
-  params?: { isError?: boolean; structuredContent?: unknown };
+  params?: {
+    isError?: boolean;
+    structuredContent?: unknown;
+    /** Host cancel reason for `ui/notifications/tool-cancelled`. */
+    reason?: string;
+    content?: Array<{ type?: string; text?: string }>;
+  };
+}
+
+/** Bridge failure envelope — `widgetHtml`'s `update` renders this as visible error text. */
+export interface WidgetBridgeError {
+  kind: "widget_error";
+  message: string;
 }
 
 /** `message` MessageEvent from the host frame (only `source`/`data` are read). */
@@ -229,35 +242,26 @@ export function callHostTool(
 }
 
 /**
- * Dual-mode widget bootstrap (PLA-965). Wires the widget's `update(data)` to
- * whichever host transport is live, then leaves it event-driven:
+ * Dual-mode widget bootstrap (PLA-965 / PLA-1029). Wires the widget's
+ * `update(data)` to whichever host transport is live, then leaves it event-driven:
  *
  *   - **ChatGPT (OpenAI Apps SDK).** When `win.openai` is present it is
  *     authoritative: read `toolOutput` synchronously, then re-render on each
- *     `openai:set_globals` diff that carries a new `toolOutput`. This is the
- *     path that ships today — unchanged.
+ *     `openai:set_globals` diff that carries a new `toolOutput`.
  *   - **Portable MCP Apps (SEP-1865 / ext-apps, protocolVersion 2026-01-26).**
  *     When `win.openai` is absent but the frame is embedded, speak JSON-RPC 2.0
- *     over `postMessage`: the widget is the MCP *client*, the host a server
- *     proxy. Register the `message` listener FIRST (so an eager `tool-result`
- *     isn't missed), post `ui/initialize`, ack the result with
- *     `ui/notifications/initialized`, and render `params.structuredContent`
- *     from every `ui/notifications/tool-result` — the same object ChatGPT
- *     exposes as `toolOutput`.
+ *     over `postMessage`. Register the `message` listener FIRST, post
+ *     `ui/initialize` with **`appInfo`** (typed schema; not `clientInfo`), ack
+ *     with `ui/notifications/initialized`, render `structuredContent` from
+ *     `ui/notifications/tool-result`, surface cancel/error/timeout as
+ *     `{ kind: "widget_error", message }`, and reply to `ui/resource-teardown`
+ *     with an empty result (read-only widgets have nothing to flush).
  *
- * The two paths are mutually exclusive on `win.openai`, so they never
- * double-drive `update`. Display-only widgets never call tools; interactive
- * cards use {@link callHostTool} → `window.openai.callTool` (ChatGPT). Portable
- * MCP Apps tool-call is not wired yet — buttons degrade when callTool is absent.
- * `ui/notifications/tool-input` is ignored (render reads only the result).
- * `event.source === win.parent` is enforced on inbound messages; `render()`
- * already HTML-escapes every untrusted string, so a spoofed result can at worst
- * show escaped text, never execute.
+ * `appCapabilities.tools` is intentionally omitted — widgets do not expose tools
+ * the host can call (`openai/widgetAccessible` stays false for list widgets).
  *
- * Self-contained (params + globals only, no module-scope closure) so it can be
- * inlined into the no-build widget HTML via `.toString()` while staying
- * unit-testable. Compiles to the package's ES2022 target — fine for every widget
- * host (ChatGPT, Claude desktop, MCP Inspector are all modern Chromium).
+ * Self-contained for `.toString()` embedding (no module-scope closure other than
+ * the timeout constant, which is inlined as a number by the compiler).
  */
 export function widgetBootstrap(win: WidgetWindow | null, update: (data: unknown) => void): void {
   if (!win) return;
@@ -273,26 +277,91 @@ export function widgetBootstrap(win: WidgetWindow | null, update: (data: unknown
   if (!host || host === win) return;
   // Portable MCP Apps (SEP-1865) host. JSON-RPC 2.0 over postMessage.
   const INIT_ID = 1;
+  const INIT_TIMEOUT_MS = 8000;
   let initialized = false;
+  let hasRendered = false;
+  let initTimedOut = false;
+
+  const fail = (message: string) => {
+    // Shape: WidgetBridgeError — keep plain object so .toString() inlining stays valid JS.
+    update({ kind: "widget_error", message });
+  };
+
+  const initTimer = setTimeout(() => {
+    // hasRendered: tool-result can arrive before init completes; never wipe a good frame.
+    if (initialized || initTimedOut || hasRendered) return;
+    initTimedOut = true;
+    fail("Host did not respond");
+  }, INIT_TIMEOUT_MS);
+
   win.addEventListener("message", (e: WidgetMessageEvent) => {
     if (e.source !== host) return; // only trust the host frame
     const m = e.data;
     if (m?.jsonrpc !== "2.0") return;
-    if (m.id === INIT_ID && m.result && !initialized) {
-      // ui/initialize result → ack, then wait for tool-result notifications.
-      initialized = true;
+
+    // ui/initialize response (success or error). Ignore after timeout so a late
+    // success cannot flip the UI off the "Host did not respond" error (PLA-1029).
+    if (m.id === INIT_ID && !initialized && !initTimedOut) {
+      if (m.error) {
+        clearTimeout(initTimer);
+        initialized = true;
+        fail(m.error.message || "Host initialize failed");
+        return;
+      }
+      if (m.result) {
+        clearTimeout(initTimer);
+        initialized = true;
+        try {
+          host.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }, "*");
+        } catch {
+          // Host rejects the ack but may still push tool-result.
+        }
+        return;
+      }
+    }
+
+    // Host teardown request — answer so the host does not hang on its timeout.
+    // Read-only widgets have no local state to flush (PLA-1029). Settle init so
+    // the 8s timer and a late ui/initialize result cannot fire after teardown.
+    if (m.method === "ui/resource-teardown" && m.id != null) {
+      clearTimeout(initTimer);
+      if (!initialized) initialized = true;
       try {
-        host.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }, "*");
+        host.postMessage({ jsonrpc: "2.0", id: m.id, result: {} }, "*");
       } catch {
-        // A host that rejects the ack still pushes tool-result; ignore.
+        /* ignore */
       }
       return;
     }
+
+    if (m.method === "ui/notifications/tool-cancelled") {
+      // Stop the init timer so a later "Host did not respond" cannot overwrite cancel.
+      clearTimeout(initTimer);
+      if (!initialized) initialized = true;
+      const reason = m.params?.reason || "Cancelled";
+      if (!hasRendered) fail(String(reason));
+      return;
+    }
+
     if (m.method === "ui/notifications/tool-result" && m.params) {
-      if (m.params.isError) return; // keep last good render
+      if (m.params.isError) {
+        // Keep last good frame when we have one; first-call isError would leave
+        // the loading placeholder forever otherwise (PLA-1029).
+        if (!hasRendered) {
+          clearTimeout(initTimer);
+          if (!initialized) initialized = true;
+          const text = m.params.content?.find((c) => c?.type === "text" && c.text)?.text;
+          fail(text || "Tool failed");
+        }
+        return;
+      }
+      clearTimeout(initTimer);
+      if (!initialized) initialized = true;
+      hasRendered = true;
       update(m.params.structuredContent);
     }
   });
+
   try {
     host.postMessage(
       {
@@ -301,14 +370,15 @@ export function widgetBootstrap(win: WidgetWindow | null, update: (data: unknown
         method: "ui/initialize",
         params: {
           protocolVersion: "2026-01-26",
-          clientInfo: { name: "playaos-widget", version: "1.0.0" },
-          capabilities: {},
-          appCapabilities: { availableDisplayModes: ["inline"], tools: { listChanged: false } },
+          // Typed ext-apps schema requires appInfo (not clientInfo / capabilities).
+          appInfo: { name: "playaos-widget", version: "1.0.0" },
+          appCapabilities: { availableDisplayModes: ["inline"] },
         },
       },
       "*",
     );
   } catch {
+    clearTimeout(initTimer);
     // Not embedded / postMessage blocked: nothing to render, stay idle.
   }
 }
@@ -369,7 +439,16 @@ function widgetHtml(title: string, body: string, renderFn: string): string {
   function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
   var callHostTool = ${callHostTool.toString()};
   ${renderFn}
-  function update(data){ if (data == null) return; try { render(data); } catch (e) { /* keep last good render */ } }
+  function update(data){
+    if (data == null) return;
+    // Portable bridge failures (init error/timeout, cancel, first-call isError).
+    if (data.kind === "widget_error") {
+      var root = document.getElementById("root");
+      if (root) root.innerHTML = '<div class="empty err">' + esc(data.message || "Something went wrong") + '</div>';
+      return;
+    }
+    try { render(data); } catch (e) { /* keep last good render */ }
+  }
   var bootstrap = ${widgetBootstrap.toString()};
   bootstrap(typeof window !== "undefined" ? window : null, update);
 </script>

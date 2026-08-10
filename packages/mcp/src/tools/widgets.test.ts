@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   ALL_WIDGETS,
@@ -286,19 +286,34 @@ describe("widgetBootstrap — ChatGPT (window.openai) path", () => {
 });
 
 describe("widgetBootstrap — portable MCP Apps (SEP-1865) path", () => {
-  it("posts ui/initialize to the host frame when window.openai is absent", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("posts ui/initialize with required appInfo (exact params)", () => {
     const update = vi.fn();
     const { win, posted } = makeFakeWin({ hasParent: true });
 
     widgetBootstrap(win, update);
 
     expect(posted).toHaveLength(1);
-    expect(posted[0]).toMatchObject({
+    // toEqual — toMatchObject would allow missing appInfo (how the defect shipped).
+    expect(posted[0]).toEqual({
       jsonrpc: "2.0",
       id: 1,
       method: "ui/initialize",
-      params: { protocolVersion: "2026-01-26", appCapabilities: { availableDisplayModes: ["inline"] } },
+      params: {
+        protocolVersion: "2026-01-26",
+        appInfo: { name: "playaos-widget", version: "1.0.0" },
+        appCapabilities: { availableDisplayModes: ["inline"] },
+      },
     });
+    // No tools capability — widgets are not MCP tool servers for the host.
+    expect(JSON.stringify(posted[0])).not.toContain("listChanged");
+    expect(JSON.stringify(posted[0])).not.toContain("clientInfo");
   });
 
   it("replies with ui/notifications/initialized after the initialize result", () => {
@@ -328,17 +343,43 @@ describe("widgetBootstrap — portable MCP Apps (SEP-1865) path", () => {
     expect(update).toHaveBeenCalledWith({ events: [1, 2] });
   });
 
-  it("keeps the last good render when a tool-result reports isError", () => {
+  it("keeps the last good render when a later tool-result reports isError", () => {
     const update = vi.fn();
     const { win, emit } = makeFakeWin({ hasParent: true });
 
     widgetBootstrap(win, update);
     emit("message", {
       source: win.parent,
+      data: {
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-result",
+        params: { structuredContent: { events: [1] } },
+      },
+    });
+    update.mockClear();
+    emit("message", {
+      source: win.parent,
       data: { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { isError: true } },
     });
 
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it("shows an error when the first tool-result reports isError (no prior frame)", () => {
+    const update = vi.fn();
+    const { win, emit } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
+    emit("message", {
+      source: win.parent,
+      data: {
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-result",
+        params: { isError: true, content: [{ type: "text", text: "boom" }] },
+      },
+    });
+
+    expect(update).toHaveBeenCalledWith({ kind: "widget_error", message: "boom" });
   });
 
   it("ignores messages whose source is not the host frame (anti-spoof)", () => {
@@ -375,7 +416,7 @@ describe("widgetBootstrap — portable MCP Apps (SEP-1865) path", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it("does not ack when ui/initialize returns a JSON-RPC error", () => {
+  it("surfaces a visible failure when ui/initialize returns a JSON-RPC error", () => {
     const update = vi.fn();
     const { win, posted, emit } = makeFakeWin({ hasParent: true });
 
@@ -385,8 +426,18 @@ describe("widgetBootstrap — portable MCP Apps (SEP-1865) path", () => {
       source: win.parent,
       data: { jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Invalid params" } },
     });
-    expect(posted).toHaveLength(1);
+    expect(posted).toHaveLength(1); // no initialized ack
+    expect(update).toHaveBeenCalledWith({ kind: "widget_error", message: "Invalid params" });
+  });
+
+  it("times out into a visible failure when the host never answers initialize", () => {
+    const update = vi.fn();
+    const { win } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
     expect(update).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(8_000);
+    expect(update).toHaveBeenCalledWith({ kind: "widget_error", message: "Host did not respond" });
   });
 
   it("acks ui/initialize only once even if the host re-sends the result", () => {
@@ -399,6 +450,108 @@ describe("widgetBootstrap — portable MCP Apps (SEP-1865) path", () => {
     emit("message", { source: win.parent, data: result });
 
     expect(posted.filter((m) => (m as { method?: string }).method === "ui/notifications/initialized")).toHaveLength(1);
+  });
+
+  it("renders a signal on tool-cancelled when nothing has rendered yet", () => {
+    const update = vi.fn();
+    const { win, emit } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
+    emit("message", {
+      source: win.parent,
+      data: {
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-cancelled",
+        params: { reason: "User cancelled" },
+      },
+    });
+
+    expect(update).toHaveBeenCalledWith({ kind: "widget_error", message: "User cancelled" });
+  });
+
+  it("does not overwrite a cancel message when the init timer later fires", () => {
+    const update = vi.fn();
+    const { win, emit } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
+    emit("message", {
+      source: win.parent,
+      data: {
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-cancelled",
+        params: { reason: "User cancelled" },
+      },
+    });
+    update.mockClear();
+    vi.advanceTimersByTime(8_000);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late initialize success after the init timeout", () => {
+    const update = vi.fn();
+    const { win, posted, emit } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
+    vi.advanceTimersByTime(8_000);
+    expect(update).toHaveBeenCalledWith({ kind: "widget_error", message: "Host did not respond" });
+    update.mockClear();
+    emit("message", {
+      source: win.parent,
+      data: { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2026-01-26" } },
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(posted.filter((m) => (m as { method?: string }).method === "ui/notifications/initialized")).toHaveLength(0);
+  });
+
+  it("does not overwrite a successful tool-result if init never completes", () => {
+    const update = vi.fn();
+    const { win, emit } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
+    emit("message", {
+      source: win.parent,
+      data: {
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-result",
+        params: { structuredContent: { events: [1] } },
+      },
+    });
+    expect(update).toHaveBeenCalledWith({ events: [1] });
+    update.mockClear();
+    vi.advanceTimersByTime(8_000);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("answers ui/resource-teardown with an empty result", () => {
+    const update = vi.fn();
+    const { win, posted, emit } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
+    emit("message", {
+      source: win.parent,
+      data: { jsonrpc: "2.0", id: 42, method: "ui/resource-teardown", params: {} },
+    });
+
+    expect(posted).toContainEqual({ jsonrpc: "2.0", id: 42, result: {} });
+  });
+
+  it("does not fire init timeout or ack init after resource-teardown", () => {
+    const update = vi.fn();
+    const { win, posted, emit } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
+    emit("message", {
+      source: win.parent,
+      data: { jsonrpc: "2.0", id: 42, method: "ui/resource-teardown", params: {} },
+    });
+    update.mockClear();
+    vi.advanceTimersByTime(8_000);
+    expect(update).not.toHaveBeenCalled();
+    emit("message", {
+      source: win.parent,
+      data: { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2026-01-26" } },
+    });
+    expect(posted.filter((m) => (m as { method?: string }).method === "ui/notifications/initialized")).toHaveLength(0);
   });
 
   it("no-ops when window is null", () => {
@@ -484,6 +637,9 @@ function runWidgetScript(
   const sandbox = {
     document: { getElementById: () => root },
     window: win,
+    // Bootstrap schedules an initialize timeout; vm sandbox has no browser timers by default.
+    setTimeout,
+    clearTimeout,
   };
   vm.runInNewContext(source, sandbox);
   return {
