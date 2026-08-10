@@ -18,6 +18,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { Caravan, DollarSign, HeartHandshake, Receipt } from "lucide-react";
 
 import { sendBulkPaymentNudge, sendPaymentNudge } from "./actions";
+import { sortDuesSummaryRows } from "./sort-dues-summary";
 
 interface DuesMember {
   userId: string | null;
@@ -79,7 +80,7 @@ export default async function AdminDuesPage() {
     .where(and(eq(duesSummary.year, activeYear.year), eq(duesSummary.orgId, orgId)));
 
   const members = memberDues || [];
-  const summary = duesSummaryRows || [];
+  const summary = sortDuesSummaryRows(duesSummaryRows || []);
 
   const baseDuesStats = summary.find((s) => s.duesType === "base_dues");
   const rv30Stats = summary.find((s) => s.duesType === "rv_30amp");
