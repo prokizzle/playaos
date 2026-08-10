@@ -32,10 +32,8 @@ describe("hosted MCP security metadata", () => {
       }
     )._registeredTools;
 
-    // Bumped to 26: playaos_list_packing_sources (read) and playaos_join_packing_source /
-    // playaos_leave_packing_source (write) were added so the resolved packing list's opt-in
-    // sources are discoverable and actionable, not just readable.
-    expect(Object.keys(tools)).toHaveLength(26);
+    // 27: + playaos_show_packing_item (single-item interactive packing card).
+    expect(Object.keys(tools)).toHaveLength(27);
     for (const tool of Object.values(tools)) {
       expect(tool._meta?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
     }

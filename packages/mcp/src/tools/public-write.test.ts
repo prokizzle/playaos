@@ -9,6 +9,31 @@ const mockUnhidePackingItem = vi.fn();
 const mockSetPackingItemStatus = vi.fn();
 const mockJoinPackingSource = vi.fn();
 const mockLeavePackingSource = vi.fn();
+const mockGetResolvedPackingItem = vi.fn();
+const mockToPackingItemCard = vi.fn((...args: unknown[]) => {
+  const item = args[0] as {
+    slug: string;
+    name: string;
+    category: string;
+    notes: string | null;
+    status: string | null;
+    layer: string;
+  };
+  const year = args[1] as number;
+  const extras = (args[2] as { hidden?: boolean } | undefined) ?? {};
+  return {
+    kind: "packing_item",
+    slug: item.slug,
+    name: item.name,
+    category: item.category,
+    notes: item.notes,
+    status: item.status,
+    year,
+    layer: item.layer,
+    ...(extras.hidden ? { hidden: true } : {}),
+    actions: extras.hidden ? [] : ["have", "need", "nope", "packed", "hide"],
+  };
+});
 
 vi.mock("@playa-os/db", () => ({
   currentBmYear: () => 2026,
@@ -22,12 +47,19 @@ vi.mock("@playa-os/db", () => ({
   setPackingItemStatus: (...a: unknown[]) => mockSetPackingItemStatus(...a),
   joinPackingSource: (...a: unknown[]) => mockJoinPackingSource(...a),
   leavePackingSource: (...a: unknown[]) => mockLeavePackingSource(...a),
+  getResolvedPackingItem: (...a: unknown[]) => mockGetResolvedPackingItem(...a),
+  toPackingItemCard: (...a: unknown[]) => mockToPackingItemCard(...a),
 }));
 
 import { __resetAccountWriteLimit, type ToolExtra } from "./account-auth";
 import { registerPublicWriteTools } from "./public-write";
 
-type ToolResult = { content: Array<{ text: string }>; isError?: boolean; structuredContent?: Record<string, unknown> };
+type ToolResult = {
+  content: Array<{ text: string }>;
+  isError?: boolean;
+  structuredContent?: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
+};
 
 function makeServer(): McpServer {
   const server = new McpServer({ name: "test", version: "0.0.0" });
@@ -196,11 +228,26 @@ describe("registerPublicWriteTools", () => {
     expect(mockCreatePersonalItem).not.toHaveBeenCalled();
 
     mockCreatePersonalItem.mockResolvedValue({ id: "I1" });
-    await callTool(makeServer(), "playaos_add_packing_item", { name: "Tent", category: "shelter" }, AUTHED);
+    mockGetResolvedPackingItem.mockResolvedValue({
+      slug: "me:I1",
+      name: "Tent",
+      category: "shelter",
+      notes: null,
+      status: null,
+      layer: "personal",
+    });
+    const added = await callTool(
+      makeServer(),
+      "playaos_add_packing_item",
+      { name: "Tent", category: "shelter" },
+      AUTHED,
+    );
     expect(mockCreatePersonalItem).toHaveBeenCalledWith(
       "11111111-1111-4111-8111-111111111111",
       expect.objectContaining({ name: "Tent", category: "shelter", qty: 1 }),
     );
+    expect(added.structuredContent).toMatchObject({ kind: "packing_item", slug: "me:I1" });
+    expect(added._meta?.["openai/widgetAccessible"]).toBe(true);
   });
 
   it("set_packing_item_status requires a key and otherwise sets status for the account, defaulting to the current year", async () => {
@@ -214,7 +261,15 @@ describe("registerPublicWriteTools", () => {
     expect(mockSetPackingItemStatus).not.toHaveBeenCalled();
 
     mockSetPackingItemStatus.mockResolvedValue(undefined);
-    await callTool(
+    mockGetResolvedPackingItem.mockResolvedValue({
+      slug: "water/reusable-water-bottle",
+      name: "Bottle",
+      category: "Water",
+      notes: null,
+      status: "packed",
+      layer: "global",
+    });
+    const set = await callTool(
       makeServer(),
       "playaos_set_packing_item_status",
       { slug: "water/reusable-water-bottle", status: "packed" },
@@ -226,10 +281,19 @@ describe("registerPublicWriteTools", () => {
       2026,
       "packed",
     );
+    expect(set.structuredContent).toMatchObject({ kind: "packing_item", status: "packed" });
   });
 
   it("set_packing_item_status passes an explicit year through untouched", async () => {
     mockSetPackingItemStatus.mockResolvedValue(undefined);
+    mockGetResolvedPackingItem.mockResolvedValue({
+      slug: "water/reusable-water-bottle",
+      name: "Bottle",
+      category: "Water",
+      notes: null,
+      status: "need",
+      layer: "global",
+    });
     await callTool(
       makeServer(),
       "playaos_set_packing_item_status",
@@ -255,6 +319,14 @@ describe("registerPublicWriteTools", () => {
     expect(mockHidePackingItem).not.toHaveBeenCalled();
 
     mockHidePackingItem.mockResolvedValue(undefined);
+    mockGetResolvedPackingItem.mockResolvedValue({
+      slug: "water/reusable-water-bottle",
+      name: "Bottle",
+      category: "Water",
+      notes: null,
+      status: "have",
+      layer: "global",
+    });
     await callTool(makeServer(), "playaos_hide_packing_item", { slug: "water/reusable-water-bottle" }, AUTHED);
     expect(mockHidePackingItem).toHaveBeenCalledWith(
       "11111111-1111-4111-8111-111111111111",
@@ -273,6 +345,14 @@ describe("registerPublicWriteTools", () => {
     expect(mockUnhidePackingItem).not.toHaveBeenCalled();
 
     mockUnhidePackingItem.mockResolvedValue(undefined);
+    mockGetResolvedPackingItem.mockResolvedValue({
+      slug: "water/reusable-water-bottle",
+      name: "Bottle",
+      category: "Water",
+      notes: null,
+      status: null,
+      layer: "global",
+    });
     await callTool(makeServer(), "playaos_unhide_packing_item", { slug: "water/reusable-water-bottle" }, AUTHED);
     expect(mockUnhidePackingItem).toHaveBeenCalledWith(
       "11111111-1111-4111-8111-111111111111",

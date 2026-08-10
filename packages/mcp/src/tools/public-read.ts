@@ -13,18 +13,23 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import {
   COMMUNITY_PACKING_LIST,
   currentBmYear,
+  getResolvedPackingItem,
   getResolvedPackingList,
   type JoinablePackingSource,
   listListingsByOwner,
   listPackingSources,
   SHELTER_TYPES,
+  toPackingItemCard,
 } from "@playa-os/db";
 import { z } from "zod";
 
-import { safeHandler } from "../tool-helpers.js";
+import { safeHandler, safeWidgetHandler } from "../tool-helpers.js";
 import { withAccount } from "./account-auth.js";
 import { READS } from "./annotations.js";
 import { requiredAccountToolMeta } from "./security.js";
+import { packingItemWidget, widgetToolMeta } from "./widgets.js";
+
+const packingItemMeta = widgetToolMeta(packingItemWidget, { interactive: true });
 
 export function registerPublicReadTools(server: McpServer): void {
   // ─── playaos_my_listings ──────────────────────────────────────────
@@ -67,11 +72,11 @@ export function registerPublicReadTools(server: McpServer): void {
       title: "Your packing list",
       annotations: READS,
       description:
-        "Your packing list: the curated base plus any sources you've joined (playaos_join_packing_source) plus " +
-        "your own items, minus anything you've hidden, with your have/need/packed status on each. Filtered to " +
-        "your shelter type when we can determine it. Does not include anything your camp added — that goes " +
-        "through camp-scoped tools once you've selected a camp via playaos_my_camps. Requires your personal " +
-        "account (a pk_user_* API key or an OAuth connector).",
+        "Your packing list as data for you (the model): the curated base plus any sources you've joined " +
+        "(playaos_join_packing_source) plus your own items, minus hides, with status on each. Filtered to your " +
+        "shelter type when known. Does not include camp-added items (use camp tools after playaos_my_camps). " +
+        "No multi-item UI widget — for a ChatGPT card with status buttons, pick one `slug` and call " +
+        "playaos_show_packing_item or playaos_set_packing_item_status. Requires personal account (pk_user_* or OAuth).",
       inputSchema: {
         year: z.number().int().optional(),
         shelter: z.enum(SHELTER_TYPES).optional(),
@@ -89,6 +94,49 @@ export function registerPublicReadTools(server: McpServer): void {
             shelter: input.shelter ?? null,
           });
           return { items, year, total: items.length };
+        }),
+      ),
+  );
+
+  // ─── playaos_show_packing_item ────────────────────────────────────
+  server.registerTool(
+    "playaos_show_packing_item",
+    {
+      title: "Show one packing-list item",
+      annotations: READS,
+      description:
+        "Open a single packing-list item by `slug` (from playaos_my_packing_list) as a ChatGPT widget card with " +
+        "have/need/nope/packed and hide actions. Use this for UI triage one item at a time — do not dump the full " +
+        "list into a widget. Requires personal account (pk_user_* or OAuth).",
+      inputSchema: {
+        slug: z.string().min(1).max(200),
+        year: z.number().int().optional(),
+        shelter: z.enum(SHELTER_TYPES).optional(),
+      },
+      _meta: packingItemMeta,
+    },
+    (input, extra) =>
+      withAccount(extra, (account) =>
+        safeWidgetHandler(packingItemMeta, async () => {
+          const year = input.year ?? currentBmYear();
+          const item = await getResolvedPackingItem({
+            supabaseUserId: account.supabaseUserId,
+            slug: input.slug,
+            year,
+            shelter: input.shelter ?? null,
+            includeHidden: true,
+          });
+          if (!item) {
+            throw new Error(`Packing item not found: ${input.slug}`);
+          }
+          // includeHidden may return a user-hidden row — surface that on the card.
+          const visible = await getResolvedPackingItem({
+            supabaseUserId: account.supabaseUserId,
+            slug: input.slug,
+            year,
+            shelter: input.shelter ?? null,
+          });
+          return toPackingItemCard(item, year, { hidden: !visible });
         }),
       ),
   );

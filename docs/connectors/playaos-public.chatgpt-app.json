@@ -38,6 +38,7 @@
       "playaos_vote_packing_item",
       "playaos_add_packing_item",
       "playaos_set_packing_item_status",
+      "playaos_show_packing_item",
       "playaos_hide_packing_item",
       "playaos_unhide_packing_item",
       "playaos_join_packing_source",
@@ -152,6 +153,12 @@
       "title": "Update your status on a packing item",
       "auth": "oauth|pk_user_",
       "widget": null
+    },
+    {
+      "name": "playaos_show_packing_item",
+      "title": "Show a packing item card",
+      "auth": "oauth|pk_user_",
+      "widget": "ui://widget/playa-packing-item.html"
     },
     {
       "name": "playaos_hide_packing_item",

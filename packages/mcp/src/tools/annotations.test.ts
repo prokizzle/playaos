@@ -60,7 +60,7 @@ describe("tool annotations", () => {
   it("registers every tool surface", () => {
     // Guards the guard: if a registrar stopped contributing, the per-tool loops below would
     // pass by checking fewer tools rather than failing.
-    expect(names.length, "expected all tool surfaces to register").toBe(36);
+    expect(names.length, "expected all tool surfaces to register").toBe(37);
   });
 
   it.each(Object.keys(tools))("%s declares annotations", (name) => {

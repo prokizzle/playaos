@@ -48,6 +48,11 @@
       "title": "Update your status on a packing item",
       "auth": "oauth|pk_user_"
     },
+    {
+      "name": "playaos_show_packing_item",
+      "title": "Show a packing item card",
+      "auth": "oauth|pk_user_"
+    },
     { "name": "playaos_hide_packing_item", "title": "Remove an item from your packing list", "auth": "oauth|pk_user_" },
     {
       "name": "playaos_unhide_packing_item",
