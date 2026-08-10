@@ -1078,6 +1078,15 @@ describe("Meal Planning", () => {
     it("defaults to all attendees when no RSVPs", () => {
       expect(calculateMealHeadcount(attendees, [], "2025-06-01", "breakfast")).toBe(2);
     });
+
+    // PLA-1023: fallback is per-meal, not per-day. A breakfast RSVP must not
+    // make lunch/dinner report 0 when nobody answered those meals.
+    it("falls back per meal when other meals that day have RSVPs", () => {
+      const mealRsvps = [{ user_id: "1", date: "2025-06-01", meals: ["breakfast" as const] }];
+      expect(calculateMealHeadcount(attendees, mealRsvps, "2025-06-01", "breakfast")).toBe(1);
+      expect(calculateMealHeadcount(attendees, mealRsvps, "2025-06-01", "lunch")).toBe(2);
+      expect(calculateMealHeadcount(attendees, mealRsvps, "2025-06-01", "dinner")).toBe(2);
+    });
   });
 
   describe("mealHasEnoughHelpers", () => {
@@ -1545,10 +1554,11 @@ describe("calculateMealHeadcount — additional branches", () => {
     },
   ];
 
-  it("returns 0 when RSVPs exist for date but nobody RSVP'd for the specific meal", () => {
+  it("falls back to present attendees when this meal has no RSVPs (even if other meals that day do)", () => {
     const mealRsvps = [{ user_id: "1", date: "2025-06-01", meals: ["dinner" as const] }];
-    // RSVPs exist for date, but nobody RSVP'd for breakfast
-    expect(calculateMealHeadcount(attendees, mealRsvps, "2025-06-01", "breakfast")).toBe(0);
+    // dinner has RSVPs; breakfast does not → per-meal fallback (PLA-1023)
+    expect(calculateMealHeadcount(attendees, mealRsvps, "2025-06-01", "breakfast")).toBe(2);
+    expect(calculateMealHeadcount(attendees, mealRsvps, "2025-06-01", "dinner")).toBe(1);
   });
 
   it("excludes non-present users from RSVP count", () => {
@@ -1596,7 +1606,8 @@ describe("calculateDailyHeadcount — with specific meal RSVPs", () => {
     const result = calculateDailyHeadcount("2025-06-02", attendees, profiles, mealRsvps);
     expect(result.breakfast_count).toBe(1);
     expect(result.lunch_count).toBe(1);
-    expect(result.dinner_count).toBe(0);
+    // dinner has no RSVPs → per-meal fallback to present attendees (PLA-1023)
+    expect(result.dinner_count).toBe(1);
     expect(result.gluten_free_count).toBe(1);
   });
 });
