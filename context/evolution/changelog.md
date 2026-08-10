@@ -1,5 +1,18 @@
 # Changelog
 
+## [PLA-1031: document MCP widget host portability] - 2026-08-10
+
+Dual-mime widget registration (skybridge + mcp-app) and the portable bridge already
+shipped; connector docs still implied Claude got the same cards as ChatGPT.
+
+### Updated
+
+- `docs/connectors/{chatgpt,claude,README}.md` — host matrix; Claude = tools only
+- `chatgpt.md` tool table — `playaos_list_bm_camps` (+ stats/similar rows)
+- `packages/mcp/src/tools/widgets.ts` file comment — non-circular host constraints
+
+---
+
 ## [Auth: Turnstile on password login + quieter Sentry] - 2026-08-10
 
 PLA-1062 parity with waffles-admin: Cloudflare Turnstile on password sign-in,

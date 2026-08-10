@@ -15,6 +15,17 @@ data is public; access to it is not.
 
 The machine-readable descriptor lives next to this file: [`playaos-public.connector.json`](./playaos-public.connector.json).
 
+## Widgets (rich cards)
+
+**Claude does not render PlayaOS gift-layer widgets.** The connector exposes the same
+tools as ChatGPT (`https://api.playaos.app/mcp`), and those tools still advertise widget
+resources for MCP Apps hosts, but Claude.ai / Desktop / Code treat MCP as tools + JSON —
+there is no OpenAI Apps SDK iframe (and no Claude-native equivalent that loads our
+`text/html+skybridge` or `text/html;profile=mcp-app` HTML today).
+
+Expect structured tool results in the transcript, not PlayaOS gallery/packing cards.
+For rich cards, use ChatGPT in developer mode ([`chatgpt.md`](./chatgpt.md)).
+
 ## Add it to Claude
 
 ### Claude.ai / Claude Desktop (custom connector)
