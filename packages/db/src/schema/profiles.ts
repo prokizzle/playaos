@@ -105,6 +105,13 @@ END`),
     index("idx_profiles_role").using("btree", table.role.asc().nullsLast().op("text_ops")),
     index("idx_profiles_shift_capabilities").using("gin", table.shiftCapabilities.asc().nullsLast().op("array_ops")),
     index("idx_profiles_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
+    // PLA-343: org-leading composite for member list (status + recency). No .op().
+    index("idx_profiles_org_status_created_at").using(
+      "btree",
+      table.orgId.asc().nullsLast(),
+      table.status.asc().nullsLast(),
+      table.createdAt.desc().nullsFirst(),
+    ),
     uniqueIndex("profiles_supabase_user_id_org_id_key")
       .using(
         "btree",
