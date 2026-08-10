@@ -91,6 +91,14 @@ export const applications = pgTable(
       table.year.asc().nullsLast().op("int4_ops"),
       table.status.asc().nullsLast().op("int4_ops"),
     ),
+    // PLA-343: application inbox composite (org + year + status + recency). No .op().
+    index("idx_applications_org_year_status_created").using(
+      "btree",
+      table.orgId.asc().nullsLast(),
+      table.year.asc().nullsLast(),
+      table.status.asc().nullsLast(),
+      table.createdAt.desc().nullsFirst(),
+    ),
     foreignKey({
       columns: [table.assignedInterviewerId],
       foreignColumns: [profiles.id],

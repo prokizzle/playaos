@@ -75,6 +75,14 @@ export const shifts = pgTable(
       .where(sql`(is_published = true)`),
     index("idx_shifts_shift_type").using("btree", table.shiftTypeId.asc().nullsLast().op("uuid_ops")),
     index("idx_shifts_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    // PLA-343: season calendar composite. No .op().
+    index("idx_shifts_org_year_date").using(
+      "btree",
+      table.orgId.asc().nullsLast(),
+      table.year.asc().nullsLast(),
+      table.shiftDate.asc().nullsLast(),
+      table.startTime.asc().nullsLast(),
+    ),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -116,6 +124,8 @@ export const shiftSignups = pgTable(
     index("idx_shift_signups_shift").using("btree", table.shiftId.asc().nullsLast().op("uuid_ops")),
     index("idx_shift_signups_signed_up_by").using("btree", table.signedUpByUserId.asc().nullsLast().op("uuid_ops")),
     index("idx_shift_signups_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    // PLA-343: member shift history composite. No .op().
+    index("idx_shift_signups_org_user").using("btree", table.orgId.asc().nullsLast(), table.userId.asc().nullsLast()),
     unique("shift_signups_shift_user_unique").on(table.shiftId, table.userId),
     foreignKey({
       columns: [table.orgId],
