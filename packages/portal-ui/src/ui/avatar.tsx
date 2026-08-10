@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import Image from "next/image";
 
+import { avatarImageUrl } from "@playa-os/portal-infra/storage/image-transform";
+
 import { getInitials } from "../lib/utils";
 
 interface AvatarProps {
@@ -32,8 +34,10 @@ export function Avatar({ name, photoUrl, gravatarUrl, size = "md", className = "
   const [failedImageUrls, setFailedImageUrls] = useState<readonly string[]>([]);
   const displayName = name ?? "";
   const initials = getInitials(displayName);
+  // PLA-333: request square WebP cover from Supabase Storage transforms when possible.
+  const transformedPhoto = avatarImageUrl(photoUrl, size);
   const imageUrl =
-    [photoUrl, gravatarUrl]
+    [transformedPhoto, gravatarUrl]
       .map((url) => url?.trim())
       .find((url): url is string => typeof url === "string" && url.length > 0 && !failedImageUrls.includes(url)) ?? "";
 
