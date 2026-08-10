@@ -17,11 +17,6 @@ import PricingPage from "./page";
  * These assert the direction that actually matters: the marketing site must not promise a
  * limit or a price the code does not implement. If a real paid tier is introduced, these fail
  * and force the copy and the gates to land together.
- *
- * NOTE: `@playa-os/db` resolves to its BUILT `dist`, so editing `packages/db/src/plans.ts`
- * without running `pnpm build:packages` leaves these assertions checking the previous build.
- * CI is unaffected (the Unit Tests job builds first); locally it means a change to PLANS
- * appears to pass until you rebuild. Tracked repo-wide in PLA-1047.
  */
 
 const text = (ui: ReactElement) => (render(ui).container.textContent ?? "").replace(/\s+/g, " ");

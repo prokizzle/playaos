@@ -1,8 +1,6 @@
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-// Relative import on purpose: the "@playa-os/db/schema" specifier resolves to dist/ at runtime,
-// so a stale build would let this suite assert against the old constraint and still pass.
 import { kitchenDailyNotes } from "./schema/kitchen";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
