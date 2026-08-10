@@ -1,5 +1,23 @@
 # Changelog
 
+## [Split monster shifts actions tests] - 2026-08-09
+
+PLA-908 (partial): broke `apps/portal/.../shifts/actions.test.ts` (~2.8k lines) into
+module-aligned files matching the existing `shift-*-actions.ts` production split, plus a
+shared `shift-actions.test-harness.ts`. Dropped duplicate pure-utils cases already covered
+by `utils.test.ts` (kept the unique arrival/departure-null edge cases there).
+
+### Added
+
+- `shift-{type,crud,assignment,batch,query}-actions.test.ts`
+- `shift-actions.test-harness.ts`
+
+### Removed
+
+- `actions.test.ts` (monster)
+
+---
+
 ## [Packing List Composition] - 2026-08-08
 
 Three-layer packing list (global template + camp + personal), composed at read time
