@@ -28,7 +28,10 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@playa-os/db/schema", () => ({
+// Partial mock: `@playa-os/db/schema` now resolves to source (PLA-1047), so `relations.ts` imports
+// real table objects from it. A bare factory replaced the whole module and left those undefined.
+vi.mock("@playa-os/db/schema", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/db/schema")>()),
   playaResources: {
     orgId: "orgId",
     firstTimerOnly: "firstTimerOnly",
