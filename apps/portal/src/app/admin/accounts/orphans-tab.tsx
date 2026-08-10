@@ -22,7 +22,8 @@ interface OrphansTabProps {
 export function OrphansTab({ orphans, actions }: OrphansTabProps) {
   const router = useRouter();
   const confirmRef = useRef<HTMLDialogElement>(null);
-  const selectAllRef = useRef<HTMLInputElement>(null);
+  const selectAllMobileRef = useRef<HTMLInputElement>(null);
+  const selectAllDesktopRef = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -32,10 +33,13 @@ export function OrphansTab({ orphans, actions }: OrphansTabProps) {
   const allSelected = validSelected.size === orphans.length && orphans.length > 0;
   const someSelected = validSelected.size > 0;
 
-  // Sync indeterminate state on the "select all" checkbox
+  // Sync indeterminate state on both "select all" checkboxes (mobile + desktop)
   useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = someSelected && !allSelected;
+    const indeterminate = someSelected && !allSelected;
+    for (const ref of [selectAllMobileRef, selectAllDesktopRef]) {
+      if (ref.current) {
+        ref.current.indeterminate = indeterminate;
+      }
     }
   }, [someSelected, allSelected]);
 
@@ -99,13 +103,78 @@ export function OrphansTab({ orphans, actions }: OrphansTabProps) {
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border">
+      {/* Mobile: card layout */}
+      <div className="space-y-3 md:hidden">
+        <label className="flex cursor-pointer items-center gap-2 px-1">
+          <input
+            ref={selectAllMobileRef}
+            type="checkbox"
+            className="checkbox checkbox-sm"
+            checked={allSelected}
+            onChange={(e) => toggleAll(e.target.checked)}
+            aria-label="Select all orphaned profiles"
+          />
+          <span className="text-base-content/60 text-sm">Select all</span>
+        </label>
+        {orphans.map((orphan) => {
+          const emailLabel = orphan.email ?? "account with no email";
+          return (
+            <div
+              key={orphan.id}
+              className={`rounded-lg border p-3 ${selected.has(orphan.id) ? "border-error bg-error/5" : "border-base-300 bg-base-100"}`}
+            >
+              <div className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-sm mt-0.5"
+                  checked={selected.has(orphan.id)}
+                  onChange={() => toggleOne(orphan.id)}
+                  aria-label={`Select ${emailLabel}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm">{orphan.email ?? "No email on file"}</div>
+                  <div className="mt-1 flex flex-wrap gap-2 text-base-content/50 text-xs">
+                    <span>
+                      Invite: {orphan.invitedAt ? new Date(orphan.invitedAt).toLocaleDateString() : "Not sent"}
+                    </span>
+                    <span>&middot;</span>
+                    <span>Created: {orphan.createdAt ? new Date(orphan.createdAt).toLocaleDateString() : "—"}</span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <InviteSingleButton
+                    orphanId={orphan.id}
+                    alreadyInvited={Boolean(orphan.invitedAt)}
+                    onInvited={() => router.refresh()}
+                    sendInviteAction={actions.sendOrphanInvite}
+                  />
+                  <DeleteSingleButton
+                    orphanId={orphan.id}
+                    onDeleted={() => {
+                      setSelected((prev) => {
+                        const next = new Set(prev);
+                        next.delete(orphan.id);
+                        return next;
+                      });
+                      router.refresh();
+                    }}
+                    deleteProfilesAction={actions.deleteProfiles}
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop: table layout */}
+      <div className="hidden overflow-x-auto rounded-lg border md:block">
         <table className="table-sm table">
           <thead>
             <tr>
               <th>
                 <input
-                  ref={selectAllRef}
+                  ref={selectAllDesktopRef}
                   type="checkbox"
                   className="checkbox checkbox-sm"
                   checked={allSelected}

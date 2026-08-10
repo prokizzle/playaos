@@ -45,6 +45,7 @@ export function createColumns(roles: string[], statuses: string[]): ColumnDef<Me
     {
       accessorKey: "email",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Email" />,
+      meta: { className: "hidden lg:table-cell" },
     },
     {
       accessorKey: "role",
@@ -60,6 +61,7 @@ export function createColumns(roles: string[], statuses: string[]): ColumnDef<Me
       accessorKey: "attendanceResponse",
       header: "Attending?",
       enableSorting: false,
+      meta: { className: "hidden sm:table-cell" },
       cell: ({ row }) => <AttendanceCell response={row.original.attendanceResponse} />,
     },
     {
