@@ -38,7 +38,7 @@ export function AccountsTabs({
 
   return (
     <div>
-      <div role="tablist" className="tabs tabs-bordered mb-6">
+      <div role="tablist" className="tabs tabs-bordered tabs-sm sm:tabs-md mb-6">
         <button
           type="button"
           role="tab"

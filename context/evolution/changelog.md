@@ -1,5 +1,19 @@
 # Changelog
 
+## [Accounts and members mobile layout] - 2026-08-09
+
+PLA-39 (parity with waffles-admin #133 / `936d8fc4`): usable mobile layouts for
+admin Accounts (Needs Attention + Orphans card views) and Members (stacked filters,
+responsive column hiding, action-menu overflow).
+
+### Updated
+
+- `apps/portal/.../accounts/{accounts-tabs,needs-attention-tab,orphans-tab}.tsx`
+- `apps/portal/.../members/{members-table,members-filters,members-columns}.tsx`
+- `packages/portal-ui/src/data-table/{data-table,draggable-row}.tsx` + `get-meta-class-name.ts`
+
+---
+
 ## [E2E nightly, not a PR gate] - 2026-08-09
 
 PLA-1046 Option B: `.github/workflows/e2e.yml` gains a daily `schedule` (06:00 UTC) while

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -32,9 +32,26 @@ export function NeedsAttentionTab({ profiles, actions }: NeedsAttentionTabProps)
   const router = useRouter();
   const promoteTitleId = `${useId()}-promote-title`;
   const confirmRef = useRef<HTMLDialogElement>(null);
+  const selectAllMobileRef = useRef<HTMLInputElement>(null);
+  const selectAllDesktopRef = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [promoting, setPromoting] = useState(false);
   const [promoteError, setPromoteError] = useState<string | null>(null);
+
+  // Intersect selected with current profile IDs so stale selections don't affect header state
+  const currentIds = new Set(profiles.map((p) => p.id));
+  const validSelected = new Set([...selected].filter((id) => currentIds.has(id)));
+  const allSelected = validSelected.size === profiles.length && profiles.length > 0;
+  const someSelected = validSelected.size > 0;
+
+  useEffect(() => {
+    const indeterminate = someSelected && !allSelected;
+    for (const ref of [selectAllMobileRef, selectAllDesktopRef]) {
+      if (ref.current) {
+        ref.current.indeterminate = indeterminate;
+      }
+    }
+  }, [someSelected, allSelected]);
 
   if (profiles.length === 0) {
     return (
@@ -79,12 +96,6 @@ export function NeedsAttentionTab({ profiles, actions }: NeedsAttentionTabProps)
     }
   }
 
-  // Intersect selected with current profile IDs so stale selections don't affect header state
-  const currentIds = new Set(profiles.map((p) => p.id));
-  const validSelected = new Set([...selected].filter((id) => currentIds.has(id)));
-  const allSelected = validSelected.size === profiles.length && profiles.length > 0;
-  const someSelected = validSelected.size > 0;
-
   return (
     <>
       <div className="mb-3 flex items-center gap-3">
@@ -100,17 +111,63 @@ export function NeedsAttentionTab({ profiles, actions }: NeedsAttentionTabProps)
             }}
           >
             {promoting ? <span className="loading loading-spinner loading-xs" /> : null}
-            Promote {selected.size} to active
+            Promote {validSelected.size} to active
           </Button>
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border">
+      {/* Mobile: card layout — wide tables are unusable below md */}
+      <div className="space-y-3 md:hidden">
+        <label className="flex cursor-pointer items-center gap-2 px-1">
+          <input
+            ref={selectAllMobileRef}
+            type="checkbox"
+            className="checkbox checkbox-sm"
+            aria-label="Select all profiles"
+            checked={allSelected}
+            onChange={(e) => toggleAll(e.target.checked)}
+          />
+          <span className="text-base-content/60 text-sm">Select all</span>
+        </label>
+        {profiles.map((profile) => {
+          const displayName = `${profile.firstName} ${profile.lastName}`.trim() || "Unnamed profile";
+          return (
+            <div
+              key={profile.id}
+              className={`rounded-lg border p-3 ${selected.has(profile.id) ? "border-primary bg-primary/5" : "border-base-300 bg-base-100"}`}
+            >
+              <div className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-sm mt-0.5"
+                  aria-label={`Select ${displayName}`}
+                  checked={selected.has(profile.id)}
+                  onChange={() => toggleOne(profile.id)}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">{displayName}</div>
+                  <div className="truncate text-base-content/60 text-sm">{profile.email ?? "No email on file"}</div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <span className="badge badge-ghost badge-sm capitalize">{profile.role ?? "—"}</span>
+                    <span className="badge badge-ghost badge-sm capitalize">{profile.status ?? "—"}</span>
+                    <span className="badge badge-ghost badge-sm">{profile.applicationCount} apps</span>
+                  </div>
+                  <div className="mt-1 text-base-content/50 text-xs">{getCategoryLabel(profile.category)}</div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop: table layout */}
+      <div className="hidden overflow-x-auto rounded-lg border md:block">
         <table className="table-sm table">
           <thead>
             <tr>
               <th>
                 <input
+                  ref={selectAllDesktopRef}
                   type="checkbox"
                   className="checkbox checkbox-sm"
                   aria-label="Select all profiles"
@@ -174,7 +231,7 @@ export function NeedsAttentionTab({ profiles, actions }: NeedsAttentionTabProps)
       >
         <div className="modal-box">
           <h3 id={promoteTitleId} className="mb-2 font-bold text-lg">
-            Promote {selected.size} profiles?
+            Promote {validSelected.size} profiles?
           </h3>
           <p className="text-base-content/70 text-sm">
             This will set their status to <strong>active</strong>, upgrade their role to <strong>member</strong> (if
