@@ -19,6 +19,15 @@ export const PACKING_ITEM_STATUSES = ["have", "need", "nope", "packed"] as const
 
 export type PackingItemStatusValue = (typeof PACKING_ITEM_STATUSES)[number];
 
+export const PACKING_TEMPLATE_SOURCES = ["curated", "community"] as const;
+
+export type PackingTemplateSource = (typeof PACKING_TEMPLATE_SOURCES)[number];
+
+/** Sources a caller can opt into beyond the always-included curated base. */
+export const JOINABLE_PACKING_SOURCES = ["community"] as const;
+
+export type JoinablePackingSource = (typeof JOINABLE_PACKING_SOURCES)[number];
+
 export const packingTemplateItems = pgTable(
   "packing_template_items",
   {
@@ -41,6 +50,8 @@ export const packingTemplateItems = pgTable(
     /** States a disagreement between sources instead of resolving it. */
     contested: text(),
     sortOrder: integer("sort_order").default(0).notNull(),
+    /** 'curated' (default, always shown) or 'community' (opt-in per user via a join row). */
+    sourceList: text("source_list").notNull().default("curated"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
   (table) => [
@@ -51,6 +62,7 @@ export const packingTemplateItems = pgTable(
       for: "select",
       using: sql`true`,
     }),
+    check("packing_template_items_source_list_check", sql`source_list = ANY (ARRAY['curated','community']::text[])`),
   ],
 );
 
@@ -100,6 +112,34 @@ export const packingTemplateHidesUser = pgTable(
       using: sql`(supabase_user_id = current_supabase_user_id())`,
       withCheck: sql`(supabase_user_id = current_supabase_user_id())`,
     }),
+  ],
+);
+
+/**
+ * Presence of a row means the user has opted into that source. 'curated' is never a row here
+ * — it's always included, so there's nothing to record. Same shape as
+ * packingTemplateHidesUser: one FOR ALL policy keyed on supabase_user_id.
+ */
+export const packingTemplateSourceJoinsUser = pgTable(
+  "packing_template_source_joins_user",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    supabaseUserId: uuid("supabase_user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
+    sourceList: text("source_list").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("packing_template_source_joins_user_key").on(table.supabaseUserId, table.sourceList),
+    pgPolicy("packing_template_source_joins_user_write_own", {
+      as: "permissive",
+      for: "all",
+      to: ["authenticated"],
+      using: sql`(supabase_user_id = current_supabase_user_id())`,
+      withCheck: sql`(supabase_user_id = current_supabase_user_id())`,
+    }),
+    check("packing_template_source_joins_user_source_list_check", sql`source_list = ANY (ARRAY['community']::text[])`),
   ],
 );
 

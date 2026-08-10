@@ -1,4 +1,5 @@
-import type { ShelterType } from "../../schema/packing-template";
+import type { PackingTemplateSource, ShelterType } from "../../schema/packing-template";
+import { COMMUNITY_PACKING_LIST } from "./community-source";
 import { PACKING_TEMPLATE_SOURCE } from "./source";
 
 export interface TemplateRow {
@@ -12,6 +13,7 @@ export interface TemplateRow {
   source: string | null;
   contested: string | null;
   sortOrder: number;
+  sourceList: PackingTemplateSource;
 }
 
 /**
@@ -46,6 +48,38 @@ export function generateTemplateRows(): TemplateRow[] {
         source: item.source ?? null,
         contested: item.contested ?? null,
         sortOrder: order++,
+        sourceList: "curated",
+      });
+    }
+  }
+  return rows;
+}
+
+/**
+ * Sort order offset for community rows so they follow all curated items when both appear in a
+ * resolved list, rather than interleaving unpredictably (both counters would otherwise start
+ * at 0, and merge order for tied sortOrder values depends on array-push order, not intent).
+ */
+const COMMUNITY_SORT_OFFSET = 1000;
+
+/** Community-source rows: same slug/shape as generateTemplateRows(), no shelter/qty/source/contested data. */
+export function generateCommunityTemplateRows(): TemplateRow[] {
+  const rows: TemplateRow[] = [];
+  let order = COMMUNITY_SORT_OFFSET;
+  for (const category of COMMUNITY_PACKING_LIST) {
+    for (const item of category.items) {
+      rows.push({
+        slug: slugify(category.name, item.name),
+        category: category.name,
+        name: item.name,
+        notes: item.notes ?? null,
+        shelters: [],
+        qty: null,
+        unit: null,
+        source: null,
+        contested: null,
+        sortOrder: order++,
+        sourceList: "community",
       });
     }
   }

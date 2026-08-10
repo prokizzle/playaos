@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@playa-os/db", () => ({
   SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
   PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed"],
+  JOINABLE_PACKING_SOURCES: ["community"],
+  COMMUNITY_PACKING_LIST: [],
 }));
 vi.mock("@playa-os/shared/playa", () => ({}));
 
@@ -58,7 +60,7 @@ describe("tool annotations", () => {
   it("registers every tool surface", () => {
     // Guards the guard: if a registrar stopped contributing, the per-tool loops below would
     // pass by checking fewer tools rather than failing.
-    expect(names.length, "expected all tool surfaces to register").toBe(33);
+    expect(names.length, "expected all tool surfaces to register").toBe(36);
   });
 
   it.each(Object.keys(tools))("%s declares annotations", (name) => {

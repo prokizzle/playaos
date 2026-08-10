@@ -11,6 +11,8 @@ export interface BaseItem {
   source: string | null;
   contested: string | null;
   sortOrder: number;
+  /** Only set for base-layer items — which packing-template source this came from. */
+  sourceList?: string;
 }
 
 /** A camp or personal row. `overridesSlug` set means it patches a base item. */
