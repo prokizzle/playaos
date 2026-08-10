@@ -31,3 +31,8 @@ export function shouldPrintSeedPassword(isTTY: boolean, printSeedPasswordEnv: st
 export function applicantProfileStatusAllowsApproval(status: ProfileStatus): boolean {
   return isValidProfileTransition(status, "approved");
 }
+
+/** Auth user exists but demo org does not — the teardown step-3 mistake this script documents. */
+export function isOrphanedReviewerAuthUser(hasDemoOrg: boolean, isDuplicateSupabaseUser: boolean): boolean {
+  return !hasDemoOrg && isDuplicateSupabaseUser;
+}

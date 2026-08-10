@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applicantProfileStatusAllowsApproval,
+  isOrphanedReviewerAuthUser,
   REVIEWER_DEMO_APPLICANT_PROFILE_STATUS,
   REVIEWER_DEMO_ORG_SLUG,
   reviewerDemoMemberEmail,
@@ -49,6 +50,14 @@ describe("reviewer demo seed invariants (PLA-1044)", () => {
     it("suppresses when output is captured and opt-in is unset", () => {
       expect(shouldPrintSeedPassword(false, undefined)).toBe(false);
       expect(shouldPrintSeedPassword(false, "0")).toBe(false);
+    });
+  });
+
+  describe("isOrphanedReviewerAuthUser", () => {
+    it("flags duplicate auth with no org as the documented teardown mistake", () => {
+      expect(isOrphanedReviewerAuthUser(false, true)).toBe(true);
+      expect(isOrphanedReviewerAuthUser(true, true)).toBe(false);
+      expect(isOrphanedReviewerAuthUser(false, false)).toBe(false);
     });
   });
 });
