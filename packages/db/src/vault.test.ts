@@ -31,7 +31,13 @@ vi.mock("./client", () => ({
   },
 }));
 
-import { deleteVaultSecret, getVaultSecret, saveIntegrationCredentialsToVault, upsertVaultSecret } from "./vault";
+import {
+  deleteVaultSecret,
+  getOrgSecret,
+  getVaultSecret,
+  saveIntegrationCredentialsToVault,
+  upsertVaultSecret,
+} from "./vault";
 
 describe("upsertVaultSecret", () => {
   beforeEach(() => mockExecute.mockReset());
@@ -75,6 +81,23 @@ describe("getVaultSecret", () => {
   it("returns null when the secret is missing", async () => {
     mockExecute.mockResolvedValueOnce([]);
     await expect(getVaultSecret("id-missing")).resolves.toBeNull();
+  });
+});
+
+describe("getOrgSecret (PLA-332)", () => {
+  const orgId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+
+  beforeEach(() => mockExecute.mockReset());
+
+  it("returns the plaintext from public.get_org_secret", async () => {
+    mockExecute.mockResolvedValueOnce([{ secret: JSON.stringify({ apiKey: "re_x" }) }]);
+    await expect(getOrgSecret(orgId, "resend")).resolves.toBe(JSON.stringify({ apiKey: "re_x" }));
+    expect(mockExecute).toHaveBeenCalledOnce();
+  });
+
+  it("returns null when the RPC yields no row / null secret", async () => {
+    mockExecute.mockResolvedValueOnce([{ secret: null }]);
+    await expect(getOrgSecret(orgId, "missing")).resolves.toBeNull();
   });
 });
 
