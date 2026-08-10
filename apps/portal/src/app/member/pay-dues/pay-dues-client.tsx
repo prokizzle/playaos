@@ -104,9 +104,8 @@ export function PayDuesClient({
       </div>
 
       {/* Payment Widget — keyed by widgetId so it only remounts when the resolved ID changes.
-          Only rendered when a widget is configured; the page-level zero state handles the
-          unconfigured case. */}
-      {widgetId && (
+          Requires an explicit tier selection (PLA-218). */}
+      {widgetId ? (
         <div className="card bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title">{completePaymentTitle}</h2>
@@ -114,7 +113,18 @@ export function PayDuesClient({
             <GivebutterWidget key={widgetId} widgetId={widgetId} accountId={givebutterAccountId} />
           </div>
         </div>
-      )}
+      ) : tiers.length > 0 ? (
+        <div className="card bg-base-100 shadow-sm">
+          <div className="card-body">
+            <h2 className="card-title">{completePaymentTitle}</h2>
+            <p className="text-base-content/60 text-sm">
+              {selectedTier
+                ? "Payment for this tier is not configured yet. Contact camp leadership for help completing your dues."
+                : "Select a tier above to continue to payment."}
+            </p>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }
