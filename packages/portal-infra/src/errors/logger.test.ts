@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { runInNewContext } from "node:vm";
+
 // Mock Sentry
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
@@ -155,6 +157,35 @@ describe("Logger", () => {
       expect(captured).toBeInstanceOf(Error);
       expect(captured.message).toContain("PGRST301");
       expect(captured.message).toContain("JWT expired");
+    });
+
+    it("unwraps cross-realm Errors instead of serializing them to '{}'", () => {
+      // A genuine cross-realm Error, as produced by a Safari extension: instanceof
+      // fails, and JSON.stringify yields "{}" because message/stack are non-enumerable.
+      const crossRealm = runInNewContext("new Error('cross realm boom')") as {
+        message?: unknown;
+        stack?: unknown;
+      };
+      expect(crossRealm instanceof Error).toBe(false);
+
+      logError(crossRealm);
+
+      const captured = vi.mocked(Sentry.captureException).mock.calls[0][0] as Error;
+      expect(captured).toBeInstanceOf(Error);
+      expect(captured.message).toBe("cross realm boom");
+      expect(captured.message).not.toBe("{}");
+    });
+
+    it("keeps the stack from a cross-realm Error", () => {
+      const crossRealm = runInNewContext("new Error('with stack')") as {
+        message?: unknown;
+        stack?: unknown;
+      };
+
+      logError(crossRealm);
+
+      const captured = vi.mocked(Sentry.captureException).mock.calls[0][0] as Error;
+      expect(captured.stack).toBe(crossRealm.stack);
     });
   });
 
