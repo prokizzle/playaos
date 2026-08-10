@@ -1,5 +1,20 @@
 # Changelog
 
+## [Payments and dues admin UX + tier gate] - 2026-08-10
+
+Closed Linear project “Payments and dues: refunds, stats, and UX”. Remaining gaps:
+explicit tier before pay (PLA-218), revenue-table sort (PLA-217), dues-type detail
+modal (PLA-215), and admin dues tabs + member search (PLA-818). Attendance stats
+(PLA-227) were already live via PLA-792.
+
+### Updated
+
+- `apps/portal/src/app/member/pay-dues/{select-dues-widget-id,pay-dues-client}.*`
+- `apps/portal/src/app/admin/dues/page.tsx` + new tabs/revenue/modal helpers
+- `context/intent/feature-dues-and-payments.md` — acceptance criteria checked
+
+---
+
 ## [Accounts and members mobile layout] - 2026-08-09
 
 PLA-39 (parity with waffles-admin #133 / `936d8fc4`): usable mobile layouts for
