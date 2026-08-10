@@ -120,7 +120,7 @@ test.describe("Application Detail @integration", () => {
     await authenticateAs("admin");
 
     // Query Supabase for a seeded application ID
-    const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:64321";
     const serviceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
     const response = await request.get(`${supabaseUrl}/rest/v1/applications?select=id&limit=1`, {
       headers: {
@@ -163,7 +163,7 @@ test.describe("Member Detail @integration", () => {
     await authenticateAs("admin");
 
     // Query Supabase for a seeded member profile ID
-    const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:64321";
     const serviceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
     const response = await request.get(
       `${supabaseUrl}/rest/v1/profiles?select=id,name,email,role&role=in.(member,admin)&limit=1`,
@@ -216,7 +216,7 @@ test.describe("Vendor Detail @integration", () => {
     await authenticateAs("admin");
 
     // Query Supabase for a seeded vendor ID
-    const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:64321";
     const serviceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
     const response = await request.get(`${supabaseUrl}/rest/v1/vendors?select=id&limit=1`, {
       headers: {

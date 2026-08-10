@@ -32,12 +32,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
-      # Browser binaries only. `--with-deps` shells out to `sudo apt-get` for OS libs,
-      # and the self-hosted fleet's sudo is not setuid-root (nightly 2026-08-10 failed with
-      # "sudo must be owned by uid 0 and have the setuid bit set"). Chromium system deps
-      # must already be present on the runner image — install them once on the host with
-      # `pnpm exec playwright install-deps chromium` as root if a future run complains
-      # about missing shared libraries.
+      # Browser binaries only. OS shared libs (libatk, etc.) ship on the self-hosted
+      # runner image — do not use `--with-deps` (needs broken setuid sudo on this fleet).
       - name: Install Playwright browsers
         run: pnpm exec playwright install chromium
 
@@ -50,14 +46,28 @@ jobs:
         run: |
           # Remove .branches to avoid "project ref not found" error
           rm -rf supabase/.branches
+          # Prior nightly/dispatch runs can leave a half-alive stack; stop first so
+          # `db reset` does not fail with "error running container: exit 1".
+          supabase stop --no-backup || true
           supabase start
           supabase db reset --local
+
+      - name: Seed E2E users
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          export SUPABASE_URL="${API_URL}"
+          export NEXT_PUBLIC_SUPABASE_URL="${API_URL}"
+          export SUPABASE_SECRET_KEY="${SERVICE_ROLE_KEY:-${SECRET_KEY}}"
+          export SUPABASE_SERVICE_ROLE_KEY="${SUPABASE_SECRET_KEY}"
+          export DATABASE_URL="${DB_URL}"
+          pnpm run test:e2e:seed
 
       - name: Build application
         run: pnpm run build
         env:
-          # Use local Supabase for build (standard demo keys from supabase init)
-          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          # api.port in supabase/config.toml is 64321 (not stock 54321)
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:64321
           NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
 
       - name: Run E2E tests
@@ -65,7 +75,9 @@ jobs:
         env:
           CI: true
           PLAYWRIGHT_BASE_URL: http://localhost:3000
-          # playwright.config.ts will use local Supabase defaults when PLAYWRIGHT_SUPABASE_REMOTE is not set
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:64321
+          # playwright.config.ts sets remaining local Supabase defaults when
+          # PLAYWRIGHT_SUPABASE_REMOTE is not set
 
       - name: Upload test results
         uses: actions/upload-artifact@v7

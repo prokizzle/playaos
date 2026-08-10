@@ -78,7 +78,7 @@ export const TEST_USERS: Record<Exclude<UserType, "anonymous">, TestUser> = Obje
  */
 const config = {
   mailpitUrl: process.env.MAILPIT_URL || "http://127.0.0.1:54324",
-  supabaseUrl: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321",
+  supabaseUrl: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:64321",
   serviceRoleKey: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
 };
 

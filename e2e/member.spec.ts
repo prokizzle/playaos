@@ -5,7 +5,7 @@ const TEST_USER_ID = "e2e00000-0000-0000-0000-000000000001";
 
 test.describe("Member Dashboard (Authenticated) @applicant", () => {
   test.beforeEach(async ({ page, request }) => {
-    const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:64321";
     const serviceRoleKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     // Reset test user's application data for a fresh start

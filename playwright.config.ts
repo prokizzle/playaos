@@ -18,7 +18,8 @@ dotenv.config({ path: ".env.local" });
 // These are the well-known demo JWTs that ship with every `supabase init` — not secrets.
 // To test against a remote Supabase, set PLAYWRIGHT_SUPABASE_REMOTE=1.
 if (!process.env.PLAYWRIGHT_SUPABASE_REMOTE) {
-  process.env.SUPABASE_URL = "http://127.0.0.1:54321";
+  // Must match supabase/config.toml api.port (64321) — not the stock 54321 default.
+  process.env.SUPABASE_URL = "http://127.0.0.1:64321";
   process.env.NEXT_PUBLIC_SUPABASE_URL = process.env.SUPABASE_URL;
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY =
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0";

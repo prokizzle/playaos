@@ -15,7 +15,7 @@ setup.describe.configure({ mode: "serial" });
 const STORAGE_DIR = path.join(__dirname, ".supabase");
 const TEST_USER_PASSWORD = process.env.E2E_SUPABASE_PASSWORD ?? "Test-Pwd-E2E-2026!";
 
-const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
+const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:64321";
 const SUPABASE_PUBLISHABLE_KEY =
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_PUBLISHABLE_KEY;
 
