@@ -101,8 +101,8 @@ Workspace packages must be built before consumer typechecks resolve their types 
 | Build | `pnpm run build` |
 | Lint | `npx biome check` (not `pnpm lint`); `npx biome check --write` to fix |
 | Unit tests | `pnpm test`, `pnpm test -- <pattern>`, `pnpm test:watch` |
-| E2E | `pnpm test:e2e`; `workers: 1` for auth flows |
-| Runtime RLS | `pnpm test:rls` — starts local Supabase, applies migrations, evaluates real policies. Needs Docker; **not in CI** (self-hosted runners have no Docker daemon). `--keep` leaves the stack up for faster reruns. |
+| E2E | `pnpm test:e2e`; `workers: 1` for auth flows. **Not a PR gate** — `.github/workflows/e2e.yml` is nightly (`schedule`) + `workflow_dispatch` only (PLA-1046). Failures show in that workflow's Actions runs; they do not block merges. |
+| Runtime RLS | `pnpm test:rls` — starts local Supabase, applies migrations, evaluates real policies. Needs Docker; **not in CI** (kept on the pre-push hook for Actions-minute cost — self-hosted now has Docker, but RLS still is not a PR gate). `--keep` leaves the stack up for faster reruns. |
 | DB schema | `pnpm db:pull` after migrations; apply post-pull fixes (see below) |
 | UI kit dist | `pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build` after editing kit source so tsc sees new types |
 | Workspace deps | After adding `@playaos/*` to root `package.json`: `pnpm install` + add to `transpilePackages` in `next.config.mjs` |
@@ -139,9 +139,10 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 
 - **No Co-Authored-By lines** in commit messages. Do not add Claude attribution to commits.
 - **Before pushing**, use `sequential-thinking` MCP to verify ALL of these pass: `npx biome check src/` (0 errors), `pnpm run build` (TypeScript + Next.js), `pnpm test -- --run --pool=forks` (all tests). Fix any failures before pushing. No whack-a-mole — fix all issues across the entire codebase at once, not one file at a time.
-- **Runtime RLS tests are enforced by a pre-push hook, not CI.** `.husky/pre-push` runs `pnpm test:rls` when the commits being pushed touch `supabase/migrations/`, `packages/db/`, or `supabase/config.toml`. They are the only tests that *evaluate* an RLS policy rather than reading its SQL — the static audit cannot distinguish a working policy from one keyed on a JWT claim browser sessions never send, which is how three deny-all policies shipped (PLA-977/978, ADR-061). They are absent from CI because they need a Docker daemon the self-hosted runners lack, and the GitHub-hosted alternative measured ~4,810 Actions minutes/month against a 3,000-minute allowance.
-  - Escape hatch when Docker is down or you're pushing a WIP branch: `SKIP_RLS_TESTS=1 git push`. Use it knowingly — nothing downstream re-checks these.
-  - The hook fails loudly rather than skipping when Docker is unavailable. A guard that quietly no-ops reads as coverage and is worse than none.
+- **Runtime RLS tests are enforced by a pre-push hook, not CI.** `.husky/pre-push` runs `pnpm test:rls` when the commits being pushed touch `supabase/migrations/`, `packages/db/`, or `supabase/config.toml`. They are the only tests that *evaluate* an RLS policy rather than reading its SQL — the static audit cannot distinguish a working policy from one keyed on a JWT claim browser sessions never send, which is how three deny-all policies shipped (PLA-977/978, ADR-061). They stay off PR CI for Actions-minute cost (a GitHub-hosted trial measured ~4,810 minutes/month against a 3,000-minute allowance); self-hosted runners now have Docker, but RLS is still not a merge gate.
+ - Escape hatch when Docker is down or you're pushing a WIP branch: `SKIP_RLS_TESTS=1 git push`. Use it knowingly — nothing downstream re-checks these.
+ - The hook fails loudly rather than skipping when Docker is unavailable. A guard that quietly no-ops reads as coverage and is worse than none.
+- **Playwright e2e is nightly, not a PR gate (PLA-1046).** `.github/workflows/e2e.yml` runs on `schedule` (06:00 UTC) and `workflow_dispatch`. Specs under `e2e/` look like coverage but do not block merges — `ci.yml` does. Read failures in that workflow's Actions history (artifacts: `playwright-report` / `test-results`). Do not assume a green PR means Playwright ran.
 
 ## Pull Requests
 

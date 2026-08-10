@@ -138,4 +138,5 @@ These cases are the human half. The mechanical half runs on every PR:
 - `services/api/app/mcp/connector-descriptors.test.ts` — the published descriptors list
   exactly the tools the server registers.
 - `e2e/mcp-widget-csp.public.spec.ts` — CSP enforcement in a real browser. **Note:** the e2e
-  workflow is `workflow_dispatch:` only, so this one does not run automatically (PLA-1046).
+  workflow is nightly + `workflow_dispatch` only (not a PR gate — PLA-1046), so this one does
+  not run on every PR.

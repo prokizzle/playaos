@@ -1,3 +1,11 @@
+/**
+ * Playwright E2E — NOT a pull-request gate.
+ *
+ * `.github/workflows/e2e.yml` runs on a nightly `schedule` (and `workflow_dispatch`).
+ * It does not run on `push` / `pull_request`. Specs here are a regression net you invoke
+ * (or that fires overnight), not coverage that protects every PR. Merge gates are still
+ * Lint / Type Check / Unit Tests / Build in `ci.yml`. See CLAUDE.md ("E2E") and PLA-1046.
+ */
 import { defineConfig, devices } from "@playwright/test";
 import * as dotenv from "dotenv";
 

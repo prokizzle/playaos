@@ -1,18 +1,18 @@
 name: E2E Tests
 
+# Nightly only (plus manual dispatch). This is NOT a pull_request gate — unit/type/lint/build
+# in ci.yml are what block merges. See CLAUDE.md ("E2E") and the header on playwright.config.ts.
+# Failures surface in the Actions tab for this workflow (and any watchers subscribed to it).
 on:
   workflow_dispatch:
+  schedule:
+    # 06:00 UTC daily. Cheap enough to run the full suite; expensive enough to keep off every PR.
+    - cron: "0 6 * * *"
 
 jobs:
   e2e:
     timeout-minutes: 30
     runs-on: self-hosted
-
-    services:
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
 
     steps:
       - name: Checkout
@@ -53,16 +53,12 @@ jobs:
           # Use local Supabase for build (standard demo keys from supabase init)
           NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
           NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
-          PAYLOAD_MONGODB_URI: mongodb://127.0.0.1:27017/payload-e2e
-          PAYLOAD_SECRET: e2e-test-secret-do-not-use-in-prod
 
       - name: Run E2E tests
         run: pnpm run test:e2e
         env:
           CI: true
           PLAYWRIGHT_BASE_URL: http://localhost:3000
-          PAYLOAD_MONGODB_URI: mongodb://127.0.0.1:27017/payload-e2e
-          PAYLOAD_SECRET: e2e-test-secret-do-not-use-in-prod
           # playwright.config.ts will use local Supabase defaults when PLAYWRIGHT_SUPABASE_REMOTE is not set
 
       - name: Upload test results
