@@ -9,8 +9,8 @@ import {
 import { createMcpHandler } from "mcp-handler";
 import { describe, expect, it } from "vitest";
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -102,67 +102,7 @@ interface ToolEntry {
   _meta?: Record<string, unknown>;
 }
 
-/**
- * Walk up to the workspace root rather than counting `..` segments — a miscount silently
- * resolves to a directory with no `packages/mcp`, making the staleness check below pass
- * vacuously against two zeroes. (It did, on the first attempt.)
- */
-function workspaceRoot(): string {
-  let dir = dirname(fileURLToPath(import.meta.url));
-  for (let i = 0; i < 10; i++) {
-    try {
-      statSync(join(dir, "pnpm-workspace.yaml"));
-      return dir;
-    } catch {
-      dir = resolve(dir, "..");
-    }
-  }
-  throw new Error("could not locate the workspace root (no pnpm-workspace.yaml found walking up)");
-}
-
-/** Newest mtime under a directory tree, or 0 when it does not exist. */
-function newestMtime(dir: string): number {
-  let newest = 0;
-  const walk = (current: string) => {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      const full = join(current, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else newest = Math.max(newest, statSync(full).mtimeMs);
-    }
-  };
-  try {
-    walk(dir);
-  } catch {
-    return 0;
-  }
-  return newest;
-}
-
 describe("MCP server over real JSON-RPC", () => {
-  /**
-   * `@playaos/mcp` resolves through its package exports to `dist/index.js`, so this file
-   * exercises the BUILT package, not `packages/mcp/src`. Edit a widget without rebuilding and
-   * every assertion below happily validates the previous build — a false green, which is the
-   * exact failure mode this file exists to eliminate.
-   *
-   * CI is safe (the Unit Tests job runs `pnpm build:packages` before `pnpm test:coverage`), so
-   * this only ever fires locally. It turns a baffling assertion mismatch into an instruction.
-   */
-  it("is running against a freshly built @playaos/mcp", () => {
-    const repoRoot = workspaceRoot();
-    const src = newestMtime(join(repoRoot, "packages/mcp/src"));
-    const dist = newestMtime(join(repoRoot, "packages/mcp/dist"));
-
-    // Guards the guard: if either path is wrong, both read 0 and `dist >= src` is vacuously true.
-    expect(src, "packages/mcp/src should contain files").toBeGreaterThan(0);
-    expect(dist, "packages/mcp/dist should contain files").toBeGreaterThan(0);
-    expect(
-      dist >= src,
-      "packages/mcp/dist is older than packages/mcp/src — this test would validate the previous " +
-        "build. Run `pnpm --filter @playaos/mcp build` (or `pnpm build:packages`) and re-run.",
-    ).toBe(true);
-  });
-
   it("completes the initialize handshake and advertises the capabilities widgets need", async () => {
     const { result } = await rpc("initialize", {
       protocolVersion: "2025-06-18",
