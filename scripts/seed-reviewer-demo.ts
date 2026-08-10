@@ -41,6 +41,7 @@ import { createClient } from "@supabase/supabase-js";
 import { eq } from "drizzle-orm";
 
 import {
+  isOrphanedReviewerAuthUser,
   REVIEWER_DEMO_APPLICANT_PROFILE_STATUS,
   REVIEWER_DEMO_ORG_SLUG,
   reviewerDemoMemberEmail,
@@ -135,7 +136,9 @@ async function main(): Promise<void> {
     // teardown that drops the org without deleting it leaves the two out of step. Say which state
     // the caller is actually in rather than surfacing a raw "email address already registered",
     // which reads as a bug when the org was just deleted on purpose.
-    if (isDuplicateSupabaseUserError(authError)) {
+    // `existing` is always null here (early return above), but pass it so the orphan predicate
+    // stays the single source of truth for "duplicate auth + no demo org".
+    if (isOrphanedReviewerAuthUser(Boolean(existing), isDuplicateSupabaseUserError(authError))) {
       throw new Error(
         `An auth user for ${REVIEWER_EMAIL} already exists, but the demo org does not.\n` +
           "Delete that user (Supabase dashboard → Authentication → Users) and re-run. This script\n" +

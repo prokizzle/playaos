@@ -127,6 +127,21 @@ describe("registerPublicWriteTools", () => {
     expect(r.isError).toBeFalsy();
   });
 
+  it("create_listing accepts a reply email that matches the account case-insensitively", async () => {
+    mockCreateListing.mockResolvedValue({ id: "L1" });
+    const r = await callTool(
+      makeServer(),
+      "playaos_create_listing",
+      { category: "free", title: "Free bike", body: "Take it", replyEmail: "OWNER@example.com" },
+      AUTHED,
+    );
+    expect(r.isError).toBeFalsy();
+    expect(mockCreateListing).toHaveBeenCalledWith(
+      { supabaseUserId: "11111111-1111-4111-8111-111111111111" },
+      expect.objectContaining({ replyEmail: "owner@example.com" }),
+    );
+  });
+
   it("create_listing rejects a reply email that differs from the API key owner", async () => {
     const r = await callTool(
       makeServer(),
