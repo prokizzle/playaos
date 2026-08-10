@@ -40,6 +40,8 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
 
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 });
   const [sorting, setSorting] = useState<SortingState>([]);
+  // PLA-347: stack of keyset cursors for next/prev (index 0 = first page, null cursor).
+  const [cursorStack, setCursorStack] = useState<(string | null)[]>([null]);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
   useEffect(() => {
@@ -52,7 +54,8 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset page on filter change
   useEffect(() => {
     setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-  }, [role, status, attending, debouncedSearch]);
+    setCursorStack([null]);
+  }, [role, status, attending, debouncedSearch, sorting]);
 
   const sortBy = sorting[0] ? (SORT_COLUMN_MAP[sorting[0].id] ?? "created_at") : "created_at";
   const sortOrder = sorting[0] ? (sorting[0].desc ? "desc" : "asc") : "desc";
@@ -60,6 +63,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
   const { data, isLoading, isPlaceholderData } = useMembersQuery({
     page: pagination.pageIndex,
     pageSize: pagination.pageSize,
+    cursor: cursorStack[pagination.pageIndex] ?? null,
     role,
     status,
     attending,
@@ -67,6 +71,18 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
     sortBy,
     sortOrder,
   });
+
+  // When a page loads with nextCursor, remember it for the following page.
+  useEffect(() => {
+    if (!data?.nextCursor) return;
+    setCursorStack((stack) => {
+      const nextIndex = pagination.pageIndex + 1;
+      if (stack[nextIndex] === data.nextCursor) return stack;
+      const copy = stack.slice(0, nextIndex);
+      copy[nextIndex] = data.nextCursor;
+      return copy;
+    });
+  }, [data?.nextCursor, pagination.pageIndex]);
 
   const table = useDataTableInstance({
     data: data?.members ?? [],
