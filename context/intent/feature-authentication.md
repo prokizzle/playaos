@@ -22,6 +22,8 @@ delegate administration without handing over everything.
 - [ ] Administrative capabilities are unavailable to ordinary members
 - [ ] Signing out ends access everywhere
 - [ ] Camps can configure their available sign-in options
+- [x] Password sign-in can require Cloudflare Turnstile when configured (PLA-1062)
+- [x] Expected password failures (wrong credentials, captcha, rate limit) do not page on-call; submitted emails are never sent to Sentry
 
 ## Related
 
