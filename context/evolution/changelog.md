@@ -1,5 +1,18 @@
 # Changelog
 
+## [E2E nightly: drop Playwright --with-deps] - 2026-08-10
+
+First PLA-1046 nightly (`schedule` run 31364272860) failed at "Install Playwright
+browsers": `--with-deps` requires `sudo apt-get`, and the self-hosted runner's
+`/usr/bin/sudo` is not setuid-root. Install Chromium binaries only; OS libs stay
+on the runner image.
+
+### Updated
+
+- `.github/workflows/e2e.yml` — `playwright install chromium` (no `--with-deps`)
+
+---
+
 ## [Payments and dues admin UX + tier gate] - 2026-08-10
 
 Closed Linear project “Payments and dues: refunds, stats, and UX”. Remaining gaps:

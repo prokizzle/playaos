@@ -32,8 +32,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
+      # Browser binaries only. `--with-deps` shells out to `sudo apt-get` for OS libs,
+      # and the self-hosted fleet's sudo is not setuid-root (nightly 2026-08-10 failed with
+      # "sudo must be owned by uid 0 and have the setuid bit set"). Chromium system deps
+      # must already be present on the runner image — install them once on the host with
+      # `pnpm exec playwright install-deps chromium` as root if a future run complains
+      # about missing shared libraries.
       - name: Install Playwright browsers
-        run: pnpm exec playwright install chromium --with-deps
+        run: pnpm exec playwright install chromium
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v3
