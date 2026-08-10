@@ -17,7 +17,7 @@ import {
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Card, StatCard } from "@playaos/ui-kit";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { CalendarX, Home, KeyRound, Ticket, Truck, Users, Wrench } from "lucide-react";
 
 export default async function LogisticsPage() {
@@ -61,10 +61,9 @@ export default async function LogisticsPage() {
     dbAdmin.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId)),
     dbAdmin.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId)),
     dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId)),
-    // Badge count joins profiles + filters by `status === 'active'` so it
-    // matches the unsure-dates page contract (`getUnsureDateMembers` filters
-    // the same way). Without the join the badge over-counts non-active
-    // members with incomplete dates.
+    // Badge count joins profiles + role filter so it matches getUnsureDateMembers
+    // (member/admin/super_admin). Without the role filter the badge over-counts
+    // non-camp roles with incomplete dates.
     dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(memberCampYears)
@@ -73,7 +72,8 @@ export default async function LogisticsPage() {
         and(
           eq(memberCampYears.orgId, orgId),
           eq(memberCampYears.year, currentYear),
-          eq(profiles.status, "active"),
+          eq(memberCampYears.attendanceResponse, "attending"),
+          inArray(profiles.role, ["member", "admin", "super_admin"]),
           or(isNull(memberCampYears.arrivalDate), isNull(memberCampYears.departureDate)),
         ),
       ),

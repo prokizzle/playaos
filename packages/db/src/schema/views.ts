@@ -606,7 +606,7 @@ export const dailyHeadcount = pgView("daily_headcount", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   nutAllergies: bigint("nut_allergies", { mode: "number" }),
 }).as(
-  sql`SELECT p.org_id, d.date_value, count(DISTINCT p.id) AS total_present, count(DISTINCT CASE WHEN 'vegan'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegans, count(DISTINCT CASE WHEN 'vegetarian'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegetarians, count(DISTINCT CASE WHEN 'gluten-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS gluten_free, count(DISTINCT CASE WHEN 'dairy-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS dairy_free, count(DISTINCT CASE WHEN 'nut-allergy'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS nut_allergies FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = p.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL org_event_bounds(p.org_id, active_cy.year) eb CROSS JOIN LATERAL ( SELECT generate_series((eb.event_start - 5)::timestamp, (eb.event_end + 7)::timestamp, '1 day'::interval)::date AS date_value) d WHERE is_camp_headcount_profile_role(p.role) AND (cy.arrival_date IS NULL OR cy.arrival_date <= d.date_value) AND (cy.departure_date IS NULL OR cy.departure_date >= d.date_value) GROUP BY p.org_id, d.date_value ORDER BY p.org_id, d.date_value`,
+  sql`SELECT p.org_id, d.date_value, count(DISTINCT p.id) AS total_present, count(DISTINCT CASE WHEN 'vegan'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegans, count(DISTINCT CASE WHEN 'vegetarian'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegetarians, count(DISTINCT CASE WHEN 'gluten-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS gluten_free, count(DISTINCT CASE WHEN 'dairy-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS dairy_free, count(DISTINCT CASE WHEN 'nut-allergy'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS nut_allergies FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = p.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL org_event_bounds(p.org_id, active_cy.year) eb CROSS JOIN LATERAL ( SELECT generate_series((eb.event_start - 5)::timestamp, (eb.event_end + 7)::timestamp, '1 day'::interval)::date AS date_value) d WHERE is_camp_headcount_profile_role(p.role) AND cy.attendance_response = 'attending'::text AND cy.arrival_date IS NOT NULL AND cy.departure_date IS NOT NULL AND cy.arrival_date <= d.date_value AND cy.departure_date >= d.date_value GROUP BY p.org_id, d.date_value ORDER BY p.org_id, d.date_value`,
 );
 
 export const kitchenIngredientNeeds = pgView("kitchen_ingredient_needs", {
@@ -619,7 +619,7 @@ export const kitchenIngredientNeeds = pgView("kitchen_ingredient_needs", {
   quantityNeeded: numeric("quantity_needed"),
   description: text(),
 }).as(
-  sql`SELECT m.name AS menu_item, m.meal_type, m.date, h.total_present AS headcount, m.per_capita_quantity, ceiling(h.total_present::numeric * COALESCE(m.per_capita_quantity, 1::numeric)) AS quantity_needed, m.description FROM menu_items m LEFT JOIN daily_headcount h ON h.date_value = m.date AND h.org_id = m.org_id WHERE m.year::numeric = EXTRACT(year FROM CURRENT_DATE) ORDER BY m.date, m.meal_type`,
+  sql`SELECT m.name AS menu_item, m.meal_type, m.date, h.total_present AS headcount, m.per_capita_quantity, ceiling(h.total_present::numeric * COALESCE(m.per_capita_quantity, 1::numeric)) AS quantity_needed, m.description FROM menu_items m JOIN camp_years active_cy ON active_cy.org_id = m.org_id AND active_cy.status = 'active'::text LEFT JOIN daily_headcount h ON h.date_value = m.date AND h.org_id = m.org_id WHERE m.year = active_cy.year ORDER BY m.date, m.meal_type`,
 );
 
 export const kitchenAllergyAlerts = pgView("kitchen_allergy_alerts", {
@@ -644,7 +644,7 @@ export const buildWeekHeadcount = pgView("build_week_headcount", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   hasBuildArrival: bigint("has_build_arrival", { mode: "number" }),
 }).as(
-  sql`SELECT cy.org_id, count(DISTINCT p.id) AS sap_count, count(DISTINCT CASE WHEN cy.is_build_week = true THEN p.id ELSE NULL::uuid END) AS confirmed_build_week, count(DISTINCT CASE WHEN cy.build_arrival_date IS NOT NULL THEN p.id ELSE NULL::uuid END) AS has_build_arrival FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = cy.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL org_event_bounds(cy.org_id, active_cy.year) eb WHERE is_camp_headcount_profile_role(p.role) AND (cy.is_build_week = true OR cy.arrival_date < eb.event_start) GROUP BY cy.org_id ORDER BY cy.org_id`,
+  sql`SELECT cy.org_id, count(DISTINCT p.id) AS sap_count, count(DISTINCT CASE WHEN cy.is_build_week = true THEN p.id ELSE NULL::uuid END) AS confirmed_build_week, count(DISTINCT CASE WHEN cy.build_arrival_date IS NOT NULL THEN p.id ELSE NULL::uuid END) AS has_build_arrival FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = cy.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL org_event_bounds(cy.org_id, active_cy.year) eb WHERE is_camp_headcount_profile_role(p.role) AND cy.attendance_response = 'attending'::text AND (cy.is_build_week = true OR cy.arrival_date < eb.event_start) GROUP BY cy.org_id ORDER BY cy.org_id`,
 );
 
 export const strikeCrewHeadcount = pgView("strike_crew_headcount", {
@@ -652,7 +652,7 @@ export const strikeCrewHeadcount = pgView("strike_crew_headcount", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   strikeCrewCount: bigint("strike_crew_count", { mode: "number" }),
 }).as(
-  sql`SELECT cy.org_id, count(DISTINCT p.id) AS strike_crew_count FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = cy.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL org_event_bounds(cy.org_id, active_cy.year) eb WHERE is_camp_headcount_profile_role(p.role) AND (cy.is_strike = true OR cy.departure_date > eb.event_end) GROUP BY cy.org_id ORDER BY cy.org_id`,
+  sql`SELECT cy.org_id, count(DISTINCT p.id) AS strike_crew_count FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = cy.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year CROSS JOIN LATERAL org_event_bounds(cy.org_id, active_cy.year) eb WHERE is_camp_headcount_profile_role(p.role) AND cy.attendance_response = 'attending'::text AND (cy.is_strike = true OR cy.departure_date > eb.event_end) GROUP BY cy.org_id ORDER BY cy.org_id`,
 );
 
 export const tshirtSizeTotals = pgView("tshirt_size_totals", {
@@ -661,7 +661,7 @@ export const tshirtSizeTotals = pgView("tshirt_size_totals", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   count: bigint({ mode: "number" }),
 }).as(
-  sql`SELECT org_id, size_label AS size, count(*) AS count FROM (SELECT cy.org_id, COALESCE(p.tshirt_size, 'Not specified'::text) AS size_label FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = cy.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year WHERE is_camp_headcount_profile_role(p.role)) sized GROUP BY org_id, size_label ORDER BY org_id, (min(CASE size_label WHEN 'XS'::text THEN 1 WHEN 'S'::text THEN 2 WHEN 'M'::text THEN 3 WHEN 'L'::text THEN 4 WHEN 'XL'::text THEN 5 WHEN '2XL'::text THEN 6 WHEN '3XL'::text THEN 7 ELSE 8 END))`,
+  sql`SELECT org_id, size_label AS size, count(*) AS count FROM (SELECT cy.org_id, COALESCE(p.tshirt_size, 'Not specified'::text) AS size_label FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id JOIN camp_years active_cy ON active_cy.org_id = cy.org_id AND active_cy.status = 'active'::text AND cy.year = active_cy.year WHERE is_camp_headcount_profile_role(p.role) AND cy.attendance_response = 'attending'::text) sized GROUP BY org_id, size_label ORDER BY org_id, (min(CASE size_label WHEN 'XS'::text THEN 1 WHEN 'S'::text THEN 2 WHEN 'M'::text THEN 3 WHEN 'L'::text THEN 4 WHEN 'XL'::text THEN 5 WHEN '2XL'::text THEN 6 WHEN '3XL'::text THEN 7 ELSE 8 END))`,
 );
 
 export const shelterOccupancy = pgView("shelter_occupancy", {
