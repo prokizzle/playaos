@@ -16,7 +16,7 @@ const GIVEBUTTER_SECRET = process.env.GIVEBUTTER_WEBHOOK_SECRET || "e2e-givebutt
 const DOCUMENSO_SECRET = process.env.DOCUMENSO_WEBHOOK_SECRET || "e2e-documenso-test-secret";
 const RESEND_SECRET = process.env.RESEND_WEBHOOK_SECRET || "e2e-resend-test-secret";
 
-const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:64321";
 const SERVICE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
 /** Query Supabase REST API with service role key */

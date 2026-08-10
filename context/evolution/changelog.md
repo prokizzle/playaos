@@ -1,5 +1,19 @@
 # Changelog
 
+## [E2E nightly: runner image has Playwright OS deps] - 2026-08-10
+
+Self-hosted runner image now includes Chromium shared libs (`libatk`, etc.), so
+e2e installs browser binaries only (no `--with-deps` / nested Playwright
+container). Still point at `supabase/config.toml` api.port **64321** and
+`supabase stop` before start to avoid leftover-stack `db reset` flakes.
+
+### Updated
+
+- `.github/workflows/e2e.yml` — host Playwright; stop-before-start; port 64321
+- `playwright.config.ts` — local Supabase URL default → `:64321`
+
+---
+
 ## [E2E nightly: drop Playwright --with-deps] - 2026-08-10
 
 First PLA-1046 nightly (`schedule` run 31364272860) failed at "Install Playwright
