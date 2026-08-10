@@ -128,9 +128,14 @@ function SecondaryActions({
   );
 }
 
-export default async function AdminShiftsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+export default async function AdminShiftsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; focus?: string }>;
+}) {
   const params = await searchParams;
   const view = params.view ?? "planner";
+  const focusShiftId = params.focus?.trim() || undefined;
   const { orgId, userId } = await requireAdminContext();
 
   const activeYear = await getActiveYear(orgId);
@@ -353,6 +358,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
             fetchAvailableMembers={getAvailableMembersForShift}
             memberTags={memberTagsMap}
             currentUserId={userId}
+            focusShiftId={focusShiftId}
           />
         ) : (
           <ShiftSpreadsheetView

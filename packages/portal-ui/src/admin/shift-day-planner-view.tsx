@@ -57,6 +57,8 @@ interface ShiftDayPlannerViewProps {
   currentUserId?: string;
   /** Configurable roles from shift_roles; for future use in assign modal. */
   shiftRoles?: { value: string; label: string; group: string; isLead?: boolean }[];
+  /** Share-link deep link: scroll/highlight this shift (`?focus=` from /s/{hash}). */
+  focusShiftId?: string;
 }
 
 export function ShiftDayPlannerView({
@@ -71,8 +73,22 @@ export function ShiftDayPlannerView({
   memberTags = {},
   currentUserId,
   shiftRoles: _shiftRoles,
+  focusShiftId,
 }: ShiftDayPlannerViewProps) {
   const [selectedShift, setSelectedShift] = useState<{ id: string; date: string; type: string } | null>(null);
+  const [highlightedShiftId, setHighlightedShiftId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!focusShiftId) return;
+    const match = shifts.find((s) => s.id === focusShiftId);
+    if (!match) return;
+    setHighlightedShiftId(match.id);
+    // Open assign modal so the deep-link lands on an actionable shift surface.
+    setSelectedShift({ id: match.id, date: match.shift_date, type: match.shift_type_name });
+    requestAnimationFrame(() => {
+      document.getElementById(`shift-row-${match.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, [focusShiftId, shifts]);
 
   // Group shifts by date
   const shiftsByDate = useMemo(() => {
@@ -189,6 +205,7 @@ export function ShiftDayPlannerView({
             onRemoveSignup={onRemoveSignup}
             onAssignMember={handleAssignClick}
             currentUserId={currentUserId}
+            highlightedShiftId={highlightedShiftId}
           />
         ))
       )}
@@ -215,6 +232,7 @@ function DaySection({
   onRemoveSignup,
   onAssignMember,
   currentUserId,
+  highlightedShiftId,
 }: {
   date: string;
   shifts: Shift[];
@@ -222,6 +240,7 @@ function DaySection({
   onRemoveSignup: (signupId: string) => Promise<{ error?: string; success?: boolean }>;
   onAssignMember: (shift: Shift) => void;
   currentUserId?: string;
+  highlightedShiftId?: string | null;
 }) {
   const formattedDate = format(parseISO(date), "EEEE, MMMM d");
 
@@ -255,6 +274,7 @@ function DaySection({
                 onRemoveSignup={onRemoveSignup}
                 onAssignClick={() => onAssignMember(shift)}
                 currentUserId={currentUserId}
+                highlighted={highlightedShiftId === shift.id}
               />
             ))}
           </div>
@@ -270,21 +290,30 @@ function ShiftRow({
   onRemoveSignup,
   onAssignClick,
   currentUserId: _currentUserId,
+  highlighted = false,
 }: {
   shift: Shift;
   memberTags: Record<string, { name: string; color: string }[]>;
   onRemoveSignup: (signupId: string) => Promise<{ error?: string; success?: boolean }>;
   onAssignClick: () => void;
   currentUserId?: string;
+  highlighted?: boolean;
 }) {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(highlighted);
+  useEffect(() => {
+    if (highlighted) setIsExpanded(true);
+  }, [highlighted]);
 
   const timeDisplay = `${shift.start_time.slice(0, 5)} - ${shift.end_time.slice(0, 5)}`;
   const filledSlots = shift.signups.filter((s) => s.status === "confirmed").length;
   const isFull = filledSlots >= shift.max_slots;
 
   return (
-    <div className="rounded border border-base-200 bg-base-50">
+    <div
+      id={`shift-row-${shift.id}`}
+      data-shift-id={shift.id}
+      className={`rounded border bg-base-50 ${highlighted ? "border-primary ring-2 ring-primary/40" : "border-base-200"}`}
+    >
       {/* Shift Header */}
       <div className="flex w-full items-center justify-between">
         <button
