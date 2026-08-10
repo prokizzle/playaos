@@ -1,0 +1,165 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Side-effect import first: register vi.mock factories before ./actions loads.
+import "./actions.test-harness";
+
+import { track } from "@playa-os/portal-data/analytics";
+import { sendBrevoEvent } from "@playa-os/portal-data/analytics/destinations/brevo";
+import { sendEmail } from "@playa-os/portal-data/email/client";
+import { hasCampaignsIntegration } from "@playa-os/portal-data/email/providers/campaigns";
+import { sendPush } from "@playa-os/portal-data/notifications/push";
+import { invalidate } from "@playa-os/portal-infra/cache";
+
+import { approveApplication, markInterviewComplete, rejectApplication, waitlistApplication } from "./actions";
+import { mockCapacity, mockTransition, okTransition, resetDrizzleMock } from "./actions.test-harness";
+
+describe("approveApplication", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    mockCapacity.getApplicationCapacityForOrg.mockResolvedValue({ atCapacity: false, current: 0, limit: 0 });
+    mockTransition.mockResolvedValue(okTransition({ status: "approved" }));
+  });
+
+  it("delegates to transitionApplicationForOrg and returns success", async () => {
+    const result = await approveApplication("app-1");
+    expect(result).toEqual({ success: true });
+    expect(mockTransition).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        applicationId: "app-1",
+        to: "approved",
+        actorProfileId: "admin-user",
+        notify: false,
+      }),
+    );
+  });
+
+  it("surfaces capacity failures with capacityReached", async () => {
+    mockTransition.mockResolvedValueOnce({ ok: false, code: "capacity", error: "Camp is full" });
+    const result = await approveApplication("app-1");
+    expect(result).toEqual({ error: "Camp is full", capacityReached: true });
+  });
+
+  it("surfaces other transition failures", async () => {
+    mockTransition.mockResolvedValueOnce({ ok: false, code: "not_found", error: "Application not found" });
+    const result = await approveApplication("app-1");
+    expect(result).toEqual({ error: "Application not found" });
+  });
+
+  it("sends approval email and push when profile has email", async () => {
+    const result = await approveApplication("app-1");
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "test@example.com", emailType: "application_approved" }),
+    );
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({ userIds: ["user-1"], category: "application_approved" }),
+    );
+  });
+
+  it("skips email and brevo when profile has no email", async () => {
+    mockTransition.mockResolvedValueOnce(okTransition({ profileName: null, profileEmail: null }));
+    const result = await approveApplication("app-1");
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
+    expect(sendBrevoEvent).not.toHaveBeenCalled();
+  });
+
+  it("sends brevo event when campaigns integration is active", async () => {
+    vi.mocked(hasCampaignsIntegration).mockResolvedValueOnce(true);
+    await approveApplication("app-1");
+    expect(sendBrevoEvent).toHaveBeenCalledWith("test@example.com", "member_approved");
+  });
+
+  it("calls invalidate and track on success", async () => {
+    await approveApplication("app-1");
+    expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
+    expect(track).toHaveBeenCalled();
+  });
+
+  it("returns capacityReached when the transition reports a capacity failure", async () => {
+    // Both capacity gates (soft CAMP_CAPACITY and the members plan limit) now run
+    // inside transitionApplicationForOrg under the org row lock, so the action
+    // sees them as code === "capacity" rather than pre-checking them itself.
+    mockTransition.mockResolvedValueOnce({
+      ok: false,
+      code: "capacity",
+      error: "Camp is at capacity (10/10). Consider waitlisting instead.",
+    });
+    const result = await approveApplication("app-1");
+    expect(result).toMatchObject({
+      capacityReached: true,
+      error: "Camp is at capacity (10/10). Consider waitlisting instead.",
+    });
+  });
+});
+
+describe("rejectApplication", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    mockTransition.mockResolvedValue(okTransition({ status: "rejected", previousStatus: "interviewed" }));
+  });
+
+  it("delegates rejection with reason", async () => {
+    const result = await rejectApplication("app-1", "not a fit");
+    expect(result).toEqual({ success: true });
+    expect(mockTransition).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "rejected", reason: "not a fit", notify: false }),
+    );
+  });
+
+  it("returns transition errors", async () => {
+    mockTransition.mockResolvedValueOnce({ ok: false, code: "invalid_transition", error: "nope" });
+    expect(await rejectApplication("app-1", "x")).toEqual({ error: "nope" });
+  });
+
+  it("sends rejection email when profile has email", async () => {
+    await rejectApplication("app-1", "x");
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ emailType: "application_rejected" }));
+  });
+});
+
+describe("waitlistApplication", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    mockTransition.mockResolvedValue(okTransition({ status: "waitlisted" }));
+  });
+
+  it("delegates waitlist with optional reason", async () => {
+    const result = await waitlistApplication("app-1", "full");
+    expect(result).toEqual({ success: true });
+    expect(mockTransition).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "waitlisted", reason: "full", notify: false }),
+    );
+  });
+
+  it("sends waitlist email when profile has email", async () => {
+    await waitlistApplication("app-1");
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ emailType: "application_waitlisted" }));
+  });
+});
+
+describe("markInterviewComplete", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    mockTransition.mockResolvedValue(okTransition({ status: "interviewed" }));
+  });
+
+  it("delegates to transition and invalidates", async () => {
+    const result = await markInterviewComplete("app-1");
+    expect(result).toEqual({ success: true });
+    expect(mockTransition).toHaveBeenCalledWith(expect.objectContaining({ to: "interviewed", notify: false }));
+    expect(invalidate.adminApplications).toHaveBeenCalled();
+  });
+
+  it("returns transition errors", async () => {
+    mockTransition.mockResolvedValueOnce({ ok: false, code: "invalid_transition", error: "bad" });
+    expect(await markInterviewComplete("app-1")).toEqual({ error: "bad" });
+  });
+});
