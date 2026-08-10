@@ -10,7 +10,15 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/server";
-import { currentBmYear, getResolvedPackingList, listListingsByOwner, SHELTER_TYPES } from "@playa-os/db";
+import {
+  COMMUNITY_PACKING_LIST,
+  currentBmYear,
+  getResolvedPackingList,
+  type JoinablePackingSource,
+  listListingsByOwner,
+  listPackingSources,
+  SHELTER_TYPES,
+} from "@playa-os/db";
 import { z } from "zod";
 
 import { safeHandler } from "../tool-helpers.js";
@@ -40,9 +48,10 @@ export function registerPublicReadTools(server: McpServer): void {
   );
 
   // ─── playaos_my_packing_list ──────────────────────────────────────
-  // The one packing-list read tool: the curated base plus your own items — minus anything
-  // you've hidden — with your have/need/packed status on each, filtered to your shelter type
-  // when known. `playaos_add_packing_item`, `playaos_set_packing_item_status`, and
+  // The one packing-list read tool: the curated base plus any sources you've joined (via
+  // playaos_join_packing_source) plus your own items — minus anything you've hidden — with
+  // your have/need/packed status on each, filtered to your shelter type when known.
+  // `playaos_add_packing_item`, `playaos_set_packing_item_status`, and
   // `playaos_hide_packing_item` (public-write.ts) all act on this same composed view, keyed
   // by the `slug` this tool returns — there is no separate "personal items" list to fetch or
   // reconcile.
@@ -58,10 +67,11 @@ export function registerPublicReadTools(server: McpServer): void {
       title: "Your packing list",
       annotations: READS,
       description:
-        "Your packing list: the curated base plus your own items, minus anything you've hidden, with your " +
-        "have/need/packed status on each. Filtered to your shelter type when we can determine it. Does not " +
-        "include anything your camp added — that goes through camp-scoped tools once you've selected a camp via " +
-        "playaos_my_camps. Requires your personal account (a pk_user_* API key or an OAuth connector).",
+        "Your packing list: the curated base plus any sources you've joined (playaos_join_packing_source) plus " +
+        "your own items, minus anything you've hidden, with your have/need/packed status on each. Filtered to " +
+        "your shelter type when we can determine it. Does not include anything your camp added — that goes " +
+        "through camp-scoped tools once you've selected a camp via playaos_my_camps. Requires your personal " +
+        "account (a pk_user_* API key or an OAuth connector).",
       inputSchema: {
         year: z.number().int().optional(),
         shelter: z.enum(SHELTER_TYPES).optional(),
@@ -79,6 +89,39 @@ export function registerPublicReadTools(server: McpServer): void {
             shelter: input.shelter ?? null,
           });
           return { items, year, total: items.length };
+        }),
+      ),
+  );
+
+  // ─── playaos_list_packing_sources ──────────────────────────────────
+  const COMMUNITY_ITEM_COUNT = COMMUNITY_PACKING_LIST.reduce((n, c) => n + c.items.length, 0);
+  const PACKING_SOURCE_INFO: Record<JoinablePackingSource, { name: string; description: string }> = {
+    community: {
+      name: "Community list",
+      description:
+        `${COMMUNITY_ITEM_COUNT} items from "Burning Man Packing List" by Jessie Newburn. More thorough than the curated base, ` +
+        "but not cited or reviewed the same way — some advice is stated as fact where sources disagree.",
+    },
+  };
+
+  server.registerTool(
+    "playaos_list_packing_sources",
+    {
+      title: "List packing-list sources",
+      annotations: READS,
+      description:
+        "List the additional packing-list sources you can join, and whether you already have. The curated base " +
+        "is always included in playaos_my_packing_list; joining a source here adds its items too. Requires your " +
+        "personal account (a pk_user_* API key or an OAuth connector).",
+      inputSchema: {},
+      _meta: requiredAccountToolMeta(),
+    },
+    (_input, extra) =>
+      withAccount(extra, (account) =>
+        safeHandler(async () => {
+          const states = await listPackingSources(account.supabaseUserId);
+          const sources = states.map((s) => ({ source: s.source, joined: s.joined, ...PACKING_SOURCE_INFO[s.source] }));
+          return { sources };
         }),
       ),
   );

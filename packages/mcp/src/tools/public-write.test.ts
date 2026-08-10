@@ -7,16 +7,21 @@ const mockCreatePersonalItem = vi.fn();
 const mockHidePackingItem = vi.fn();
 const mockUnhidePackingItem = vi.fn();
 const mockSetPackingItemStatus = vi.fn();
+const mockJoinPackingSource = vi.fn();
+const mockLeavePackingSource = vi.fn();
 
 vi.mock("@playa-os/db", () => ({
   currentBmYear: () => 2026,
   PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed"],
+  JOINABLE_PACKING_SOURCES: ["community"],
   createListing: (...a: unknown[]) => mockCreateListing(...a),
   voteOnCatalogItem: (...a: unknown[]) => mockVote(...a),
   createPersonalItem: (...a: unknown[]) => mockCreatePersonalItem(...a),
   hidePackingItem: (...a: unknown[]) => mockHidePackingItem(...a),
   unhidePackingItem: (...a: unknown[]) => mockUnhidePackingItem(...a),
   setPackingItemStatus: (...a: unknown[]) => mockSetPackingItemStatus(...a),
+  joinPackingSource: (...a: unknown[]) => mockJoinPackingSource(...a),
+  leavePackingSource: (...a: unknown[]) => mockLeavePackingSource(...a),
 }));
 
 import { __resetAccountWriteLimit, type ToolExtra } from "./account-auth";
@@ -86,6 +91,8 @@ const WRITE_TOOLS: Array<[string, Record<string, unknown>]> = [
   ["playaos_set_packing_item_status", { slug: "water/reusable-water-bottle", status: "have" }],
   ["playaos_hide_packing_item", { slug: "water/reusable-water-bottle" }],
   ["playaos_unhide_packing_item", { slug: "water/reusable-water-bottle" }],
+  ["playaos_join_packing_source", { source: "community" }],
+  ["playaos_leave_packing_source", { source: "community" }],
 ];
 
 describe("registerPublicWriteTools", () => {
@@ -258,6 +265,26 @@ describe("registerPublicWriteTools", () => {
     );
   });
 
+  it("join_packing_source requires a key and otherwise joins the source for the account", async () => {
+    const anon = await callTool(makeServer(), "playaos_join_packing_source", { source: "community" }, ANON);
+    expect(anon.isError).toBe(true);
+    expect(mockJoinPackingSource).not.toHaveBeenCalled();
+
+    mockJoinPackingSource.mockResolvedValue(undefined);
+    await callTool(makeServer(), "playaos_join_packing_source", { source: "community" }, AUTHED);
+    expect(mockJoinPackingSource).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", "community");
+  });
+
+  it("leave_packing_source requires a key and otherwise leaves the source for the account", async () => {
+    const anon = await callTool(makeServer(), "playaos_leave_packing_source", { source: "community" }, ANON);
+    expect(anon.isError).toBe(true);
+    expect(mockLeavePackingSource).not.toHaveBeenCalled();
+
+    mockLeavePackingSource.mockResolvedValue(undefined);
+    await callTool(makeServer(), "playaos_leave_packing_source", { source: "community" }, AUTHED);
+    expect(mockLeavePackingSource).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", "community");
+  });
+
   it.each(WRITE_TOOLS)("%s rejects a read-only key (no write scope) and does not write", async (tool, args) => {
     const r = await callTool(makeServer(), tool, args, READ_ONLY);
     expect(r.isError).toBe(true);
@@ -267,5 +294,7 @@ describe("registerPublicWriteTools", () => {
     expect(mockSetPackingItemStatus).not.toHaveBeenCalled();
     expect(mockHidePackingItem).not.toHaveBeenCalled();
     expect(mockUnhidePackingItem).not.toHaveBeenCalled();
+    expect(mockJoinPackingSource).not.toHaveBeenCalled();
+    expect(mockLeavePackingSource).not.toHaveBeenCalled();
   });
 });

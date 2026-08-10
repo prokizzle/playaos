@@ -5,8 +5,10 @@ import type { Tx } from "../../plan-limits";
 import { packingTemplateItems } from "../../schema/packing-template";
 import { generateTemplateRows } from "./generator";
 
+export type { CommunityPackingCategory, CommunityPackingItem } from "./community-source";
+export { COMMUNITY_PACKING_LIST } from "./community-source";
 export type { TemplateRow } from "./generator";
-export { generateTemplateRows, slugify } from "./generator";
+export { generateCommunityTemplateRows, generateTemplateRows, slugify } from "./generator";
 export { PACKING_TEMPLATE_SOURCE } from "./source";
 
 /**
@@ -27,6 +29,10 @@ export async function seedPackingTemplate(tx?: Tx): Promise<void> {
     .values(rows)
     .onConflictDoUpdate({
       target: packingTemplateItems.slug,
+      // Never flip a community row to curated on a slug collision — slug is global
+      // identity (ADR-071), so a clash means the generators diverged and we must
+      // leave the existing row alone rather than silently rewrite source_list.
+      setWhere: sql`${packingTemplateItems.sourceList} = 'curated'`,
       set: {
         category: sql`excluded.category`,
         name: sql`excluded.name`,
@@ -37,6 +43,7 @@ export async function seedPackingTemplate(tx?: Tx): Promise<void> {
         source: sql`excluded.source`,
         contested: sql`excluded.contested`,
         sortOrder: sql`excluded.sort_order`,
+        sourceList: sql`excluded.source_list`,
       },
     });
 }

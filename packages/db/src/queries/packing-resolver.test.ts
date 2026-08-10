@@ -126,4 +126,20 @@ describe("resolvePackingList", () => {
   it("reports null status for an item the user has not touched", () => {
     expect(resolvePackingList(input())[0].status).toBeNull();
   });
+
+  it("carries sourceList through for a base item, from the input object to the resolved output", () => {
+    const out = resolvePackingList(input({ base: [baseItem({ sourceList: "community" })] }));
+    expect(out[0].sourceList).toBe("community");
+  });
+
+  it("leaves sourceList absent for camp and personal adds", () => {
+    const out = resolvePackingList(
+      input({
+        campAdds: [{ ...baseItem({ slug: "camp:1", name: "Shade shift" }), overridesSlug: null }],
+        personalAdds: [{ ...baseItem({ slug: "me:1", name: "Duct collar" }), overridesSlug: null }],
+      }),
+    );
+    expect(out.find((i) => i.slug === "camp:1")?.sourceList).toBeUndefined();
+    expect(out.find((i) => i.slug === "me:1")?.sourceList).toBeUndefined();
+  });
 });

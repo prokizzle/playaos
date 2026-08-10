@@ -5,12 +5,24 @@ import type { ToolExtra } from "./account-auth";
 
 const mockListListingsByOwner = vi.fn();
 const mockGetResolvedPackingList = vi.fn();
+const mockListPackingSources = vi.fn();
 
 vi.mock("@playa-os/db", () => ({
   SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
+  COMMUNITY_PACKING_LIST: [
+    {
+      category: "Water",
+      items: [
+        { slug: "water-bottle", name: "Water Bottle" },
+        { slug: "hydration-pack", name: "Hydration Pack" },
+      ],
+    },
+    { category: "Shelter", items: [{ slug: "tent", name: "Tent" }] },
+  ],
   currentBmYear: () => 2026,
   listListingsByOwner: (...a: unknown[]) => mockListListingsByOwner(...a),
   getResolvedPackingList: (...a: unknown[]) => mockGetResolvedPackingList(...a),
+  listPackingSources: (...a: unknown[]) => mockListPackingSources(...a),
 }));
 
 import { registerPublicReadTools } from "./public-read";
@@ -50,6 +62,7 @@ const READ_ONLY = { http: { authInfo: { scopes: ["public:read"], extra: { supaba
 const ANON = {};
 
 const READ_TOOLS: Array<[string, Record<string, unknown>]> = [
+  ["playaos_list_packing_sources", {}],
   ["playaos_my_listings", {}],
   ["playaos_my_packing_list", {}],
 ];
@@ -74,6 +87,7 @@ describe("registerPublicReadTools", () => {
   it.each(READ_TOOLS)("%s works on a read-only token (no write scope required)", async (tool) => {
     mockListListingsByOwner.mockResolvedValue([]);
     mockGetResolvedPackingList.mockResolvedValue([]);
+    mockListPackingSources.mockResolvedValue([]);
     const r = await callTool(makeServer(), tool, {}, READ_ONLY);
     expect(r.isError).toBeFalsy();
   });
@@ -83,13 +97,14 @@ describe("registerPublicReadTools", () => {
     expect(r.isError).toBe(true);
     expect(mockListListingsByOwner).not.toHaveBeenCalled();
     expect(mockGetResolvedPackingList).not.toHaveBeenCalled();
+    expect(mockListPackingSources).not.toHaveBeenCalled();
   });
 
   it("registers the authenticated public read tools", () => {
     const names = Object.keys(
       (makeServer() as unknown as { _registeredTools: Record<string, unknown> })._registeredTools,
     ).sort();
-    expect(names).toEqual(["playaos_my_listings", "playaos_my_packing_list"]);
+    expect(names).toEqual(["playaos_list_packing_sources", "playaos_my_listings", "playaos_my_packing_list"]);
   });
 
   it("my_packing_list is the composed view: base + camp + personal, defaults to the current year, passes shelter through", async () => {
@@ -106,5 +121,21 @@ describe("registerPublicReadTools", () => {
     mockGetResolvedPackingList.mockResolvedValue([]);
     await callTool(makeServer(), "playaos_my_packing_list", { year: 2025 }, AUTHED);
     expect(mockGetResolvedPackingList).toHaveBeenCalledWith(expect.objectContaining({ year: 2025 }));
+  });
+
+  it("list_packing_sources returns the caller's join state, enriched with display info", async () => {
+    mockListPackingSources.mockResolvedValue([{ source: "community", joined: true }]);
+    const r = await callTool(makeServer(), "playaos_list_packing_sources", {}, AUTHED);
+    expect(mockListPackingSources).toHaveBeenCalledWith(USER);
+    expect(r.isError).toBeFalsy();
+    const result = payload(r) as {
+      sources: Array<{ source: string; joined: boolean; name: string; description: string }>;
+    };
+    expect(result.sources[0]).toMatchObject({
+      source: "community",
+      joined: true,
+      name: "Community list",
+    });
+    expect(result.sources[0].description).toMatch(/^3 items from "Burning Man Packing List"/);
   });
 });
