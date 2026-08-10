@@ -1,13 +1,16 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { packingListCategories, packingListItems, personalItems } from "../schema/packing";
 import {
+  JOINABLE_PACKING_SOURCES,
+  type JoinablePackingSource,
   type PackingItemStatusValue,
   packingItemStatus,
   packingTemplateHidesOrg,
   packingTemplateHidesUser,
   packingTemplateItems,
+  packingTemplateSourceJoinsUser,
 } from "../schema/packing-template";
 import { type BaseItem, type LayerItem, type ResolvedItem, resolvePackingList } from "./packing-resolver";
 import { resolveShelterType } from "./shelter-preference";
@@ -31,6 +34,46 @@ export async function unhidePackingItem(supabaseUserId: string, slug: string): P
   await dbAdmin
     .delete(packingTemplateHidesUser)
     .where(and(eq(packingTemplateHidesUser.supabaseUserId, supabaseUserId), eq(packingTemplateHidesUser.slug, slug)));
+}
+
+/**
+ * Opt into an additional packing-template source. `source` excludes 'curated' at the type
+ * level (JoinablePackingSource) — it's always included and there is nothing to join.
+ */
+export async function joinPackingSource(supabaseUserId: string, source: JoinablePackingSource): Promise<void> {
+  await dbAdmin
+    .insert(packingTemplateSourceJoinsUser)
+    .values({ supabaseUserId, sourceList: source })
+    .onConflictDoNothing({
+      target: [packingTemplateSourceJoinsUser.supabaseUserId, packingTemplateSourceJoinsUser.sourceList],
+    });
+}
+
+/** Undo `joinPackingSource` — that source's items stop appearing in the caller's resolved view. */
+export async function leavePackingSource(supabaseUserId: string, source: JoinablePackingSource): Promise<void> {
+  await dbAdmin
+    .delete(packingTemplateSourceJoinsUser)
+    .where(
+      and(
+        eq(packingTemplateSourceJoinsUser.supabaseUserId, supabaseUserId),
+        eq(packingTemplateSourceJoinsUser.sourceList, source),
+      ),
+    );
+}
+
+/** Every joinable source and whether the caller has joined it. Data only — no display text. */
+export async function listPackingSources(
+  supabaseUserId: string,
+): Promise<Array<{ source: JoinablePackingSource; joined: boolean }>> {
+  const joined = new Set(
+    (
+      await dbAdmin
+        .select({ sourceList: packingTemplateSourceJoinsUser.sourceList })
+        .from(packingTemplateSourceJoinsUser)
+        .where(eq(packingTemplateSourceJoinsUser.supabaseUserId, supabaseUserId))
+    ).map((r) => r.sourceList),
+  );
+  return JOINABLE_PACKING_SOURCES.map((source) => ({ source, joined: joined.has(source) }));
 }
 
 /**
@@ -58,6 +101,7 @@ export async function getPackingTemplate(shelter: string | null): Promise<Resolv
   const base = (await dbAdmin
     .select()
     .from(packingTemplateItems)
+    .where(eq(packingTemplateItems.sourceList, "curated"))
     .orderBy(packingTemplateItems.sortOrder)) as BaseItem[];
   return resolvePackingList({
     base,
@@ -137,9 +181,23 @@ export async function getResolvedPackingList(opts: {
     year: opts.year,
   });
 
+  const joinedSources = opts.supabaseUserId
+    ? (
+        await dbAdmin
+          .select({ sourceList: packingTemplateSourceJoinsUser.sourceList })
+          .from(packingTemplateSourceJoinsUser)
+          .where(eq(packingTemplateSourceJoinsUser.supabaseUserId, opts.supabaseUserId))
+      ).map((r) => r.sourceList)
+    : [];
+
   const base = (await dbAdmin
     .select()
     .from(packingTemplateItems)
+    .where(
+      joinedSources.length > 0
+        ? or(eq(packingTemplateItems.sourceList, "curated"), inArray(packingTemplateItems.sourceList, joinedSources))
+        : eq(packingTemplateItems.sourceList, "curated"),
+    )
     .orderBy(packingTemplateItems.sortOrder)) as BaseItem[];
 
   const campAdds: LayerItem[] = opts.orgId

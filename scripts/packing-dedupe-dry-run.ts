@@ -7,10 +7,16 @@
  *
  * Run: pnpm tsx scripts/packing-dedupe-dry-run.ts
  */
-import { dbAdmin, memberPackingItems, organizations, packingListItems, packingTemplateItems } from "@playa-os/db";
-import { inArray } from "drizzle-orm";
+import {
+  COMMUNITY_PACKING_LIST,
+  dbAdmin,
+  memberPackingItems,
+  organizations,
+  packingListItems,
+  packingTemplateItems,
+} from "@playa-os/db";
+import { eq, inArray } from "drizzle-orm";
 
-import { LEGACY_PACKING_LIST } from "./packing-dedupe-legacy-list";
 import { fileURLToPath } from "node:url";
 
 export type Disposition = "keep" | "delete" | "override";
@@ -44,10 +50,11 @@ interface OrgCounts {
 async function buildBaseNames(): Promise<Map<string, string>> {
   const templateRows = await dbAdmin
     .select({ name: packingTemplateItems.name, slug: packingTemplateItems.slug })
-    .from(packingTemplateItems);
+    .from(packingTemplateItems)
+    .where(eq(packingTemplateItems.sourceList, "curated"));
   const slugByName = new Map(templateRows.map((row) => [row.name, row.slug]));
 
-  const oldNames = new Set(LEGACY_PACKING_LIST.flatMap((category) => category.items.map((item) => item.name)));
+  const oldNames = new Set(COMMUNITY_PACKING_LIST.flatMap((category) => category.items.map((item) => item.name)));
 
   const baseNames = new Map<string, string>();
   for (const name of oldNames) {

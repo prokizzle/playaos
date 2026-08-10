@@ -1,31 +1,33 @@
 /**
- * Frozen snapshot of the org-copy-on-seed packing list that `packages/db/src/seed/` used to
- * provision every new org with, before new orgs started composing against
- * `packing_template_items` instead. The live copy of this list and its seeder function were
- * deleted from the `@playa-os/db` package once that copy-on-seed path was retired.
+ * Frozen source data: "Burning Man Packing List" by Jessie Newburn (jessienewburnwriter.com),
+ * classified into packable items vs tasks. Do not hand-edit or regenerate — any change needs a
+ * fresh AUTO-GENERATED pass from the original.
  *
- * This copy exists only so `packing-dedupe-dry-run.ts` can still classify existing camps'
- * `packing_list_items` rows against the names camps were originally seeded with — the
- * camp-copy dedupe migration (`supabase/migrations/20260808224027_packing_camp_copy_dedupe.sql`)
- * has not yet been verified against real production data, and this script is the tool for
- * that. Do not import this for anything else, and do not use it as a seed source again.
+ * Two consumers depend on this exact data staying frozen and identical between them:
  *
- * AUTO-GENERATED from the "Burning Man Packing List" by Jessie Newburn
- * (jessienewburnwriter.com), classified into packable items vs tasks. Frozen as of the
- * commit that deleted the live copy — do not hand-edit or regenerate.
+ *   1. `generateCommunityTemplateRows()` (./generator.ts) seeds these as the opt-in
+ *      'community' packing_template_items source (2026-08-09 packing-template-sources design)
+ *      — less rigorously cited than the curated base, joinable per user via
+ *      playaos_join_packing_source.
+ *   2. `scripts/packing-dedupe-dry-run.ts` classifies existing camps' `packing_list_items`
+ *      rows against these names, for the still-deferred camp-copy dedupe migration (PLA-1071)
+ *      — it needs the exact list camps were originally seeded with, not a paraphrase of it.
+ *
+ * Both need the identical historical list, so one frozen copy is correct — a second copy
+ * would drift the moment either consumer's needs diverged. Import it, don't duplicate it.
  */
 
-export interface LegacyPackingItem {
+export interface CommunityPackingItem {
   name: string;
   notes: string | null;
 }
 
-export interface LegacyPackingCategory {
+export interface CommunityPackingCategory {
   name: string;
-  items: LegacyPackingItem[];
+  items: CommunityPackingItem[];
 }
 
-export const LEGACY_PACKING_LIST: LegacyPackingCategory[] = [
+export const COMMUNITY_PACKING_LIST: CommunityPackingCategory[] = [
   {
     name: "Administrative Planning",
     items: [

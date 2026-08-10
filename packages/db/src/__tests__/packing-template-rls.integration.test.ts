@@ -20,7 +20,7 @@
  *   pnpm --filter @playa-os/db exec vitest run src/__tests__/packing-template-rls.integration.test.ts
  */
 
-import { type SQL, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dbAdmin, dbRls } from "../client";
@@ -42,6 +42,7 @@ describe.skipIf(!hasRls)("packing template RLS — org and user scopes (integrat
   let hideOrgBId: string;
   let hideUserAId: string;
   let hideUserBId: string;
+  let joinAId: string;
   let statusAId: string;
   let statusBId: string;
 
@@ -130,6 +131,15 @@ describe.skipIf(!hasRls)("packing template RLS — org and user scopes (integrat
     `);
     hideUserBId = hideUserBRows[0].id;
 
+    // Seed packing_template_source_joins_user: user A joins 'community', user B does not
+    const joinARows = await dbAdmin.execute<{ id: string }>(sql`
+      INSERT INTO packing_template_source_joins_user (supabase_user_id, source_list)
+      VALUES (${userAId}, 'community')
+      ON CONFLICT (supabase_user_id, source_list) DO UPDATE SET supabase_user_id = EXCLUDED.supabase_user_id
+      RETURNING id
+    `);
+    joinAId = joinARows[0].id;
+
     // Seed packing_item_status: one status per user
     const statusARows = await dbAdmin.execute<{ id: string }>(sql`
       INSERT INTO packing_item_status (supabase_user_id, slug, year, status)
@@ -152,6 +162,7 @@ describe.skipIf(!hasRls)("packing template RLS — org and user scopes (integrat
     // Reverse dependency order: delete rows, then users, then orgs
     if (statusAId) await dbAdmin.execute(sql`DELETE FROM packing_item_status WHERE id = ${statusAId}`);
     if (statusBId) await dbAdmin.execute(sql`DELETE FROM packing_item_status WHERE id = ${statusBId}`);
+    if (joinAId) await dbAdmin.execute(sql`DELETE FROM packing_template_source_joins_user WHERE id = ${joinAId}`);
     if (hideUserAId) await dbAdmin.execute(sql`DELETE FROM packing_template_hides_user WHERE id = ${hideUserAId}`);
     if (hideUserBId) await dbAdmin.execute(sql`DELETE FROM packing_template_hides_user WHERE id = ${hideUserBId}`);
     if (hideOrgAId) await dbAdmin.execute(sql`DELETE FROM packing_template_hides_org WHERE id = ${hideOrgAId}`);
@@ -217,7 +228,7 @@ describe.skipIf(!hasRls)("packing template RLS — org and user scopes (integrat
           VALUES (${orgBId}, ${newSlug})
         `),
       );
-    } catch (err) {
+    } catch {
       // Expected: WITH CHECK should reject this
       wasRejected = true;
     }
@@ -279,8 +290,66 @@ describe.skipIf(!hasRls)("packing template RLS — org and user scopes (integrat
           VALUES (${userBId}, ${newSlug})
         `),
       );
-    } catch (err) {
+    } catch {
       // Expected: WITH CHECK should reject this
+      wasRejected = true;
+    }
+
+    expect(wasRejected).toBe(true);
+  });
+
+  // ---------------------------------------------------------------------------
+  // packing_template_source_joins_user: user-scoped source joins
+  // ---------------------------------------------------------------------------
+
+  it("packing_template_source_joins_user: same-user SELECT returns the row", async () => {
+    const token = buildRlsToken({ supabaseUserId: userAId, orgId: orgAId });
+    const rows = await dbRls.rls(token, (tx) =>
+      tx.execute(sql`SELECT id FROM packing_template_source_joins_user WHERE id = ${joinAId}`),
+    );
+    expect(rows.length).toBe(1);
+    expect(rows[0]?.id).toBe(joinAId);
+  });
+
+  it("packing_template_source_joins_user: cross-user SELECT is blocked by RLS", async () => {
+    const token = buildRlsToken({ supabaseUserId: userBId, orgId: orgBId });
+    const rows = await dbRls.rls(token, (tx) =>
+      tx.execute(sql`SELECT id FROM packing_template_source_joins_user WHERE id = ${joinAId}`),
+    );
+    expect(rows.length).toBe(0);
+  });
+
+  it("packing_template_source_joins_user: same-user INSERT succeeds", async () => {
+    const token = buildRlsToken({ supabaseUserId: userBId, orgId: orgBId });
+    await dbRls.rls(token, (tx) =>
+      tx.execute(sql`
+        INSERT INTO packing_template_source_joins_user (supabase_user_id, source_list)
+        VALUES (${userBId}, 'community')
+        ON CONFLICT (supabase_user_id, source_list) DO NOTHING
+      `),
+    );
+
+    const rows = await dbRls.rls(token, (tx) =>
+      tx.execute(sql`SELECT id FROM packing_template_source_joins_user WHERE supabase_user_id = ${userBId}`),
+    );
+    expect(rows.length).toBe(1);
+
+    // Clean up — this row is user B's, not part of the shared fixture cleaned up in afterAll.
+    await dbAdmin.execute(sql`DELETE FROM packing_template_source_joins_user WHERE supabase_user_id = ${userBId}`);
+  });
+
+  it("packing_template_source_joins_user: cross-user INSERT is rejected by WITH CHECK", async () => {
+    const token = buildRlsToken({ supabaseUserId: userAId, orgId: orgAId });
+
+    let wasRejected = false;
+    try {
+      await dbRls.rls(token, (tx) =>
+        tx.execute(sql`
+          INSERT INTO packing_template_source_joins_user (supabase_user_id, source_list)
+          VALUES (${userBId}, 'community')
+        `),
+      );
+    } catch {
       wasRejected = true;
     }
 
@@ -342,5 +411,37 @@ describe.skipIf(!hasRls)("packing template RLS — org and user scopes (integrat
     // Verify status was NOT changed — row is only visible to user B
     const rows = await dbAdmin.execute(sql`SELECT status FROM packing_item_status WHERE id = ${statusBId}`);
     expect(rows[0]?.status).toBe("have");
+  });
+
+  // ---------------------------------------------------------------------------
+  // getResolvedPackingList: joined sources actually change what's returned
+  // ---------------------------------------------------------------------------
+
+  describe("getResolvedPackingList — source filtering", () => {
+    const communitySlug = `community-item-${SUFFIX}`;
+
+    beforeAll(async () => {
+      await dbAdmin.execute(sql`
+        INSERT INTO packing_template_items (slug, category, name, source_list)
+        VALUES (${communitySlug}, 'Test', 'Community-only test item', 'community')
+        ON CONFLICT (slug) DO UPDATE SET source_list = EXCLUDED.source_list
+      `);
+    });
+
+    afterAll(async () => {
+      await dbAdmin.execute(sql`DELETE FROM packing_template_items WHERE slug = ${communitySlug}`);
+    });
+
+    it("includes a community item for a user who joined 'community'", async () => {
+      const { getResolvedPackingList } = await import("../queries/packing-composition");
+      const items = await getResolvedPackingList({ supabaseUserId: userAId, orgId: null, year: 2099 });
+      expect(items.some((item) => item.slug === communitySlug)).toBe(true);
+    });
+
+    it("omits the same community item for a user who has not joined 'community'", async () => {
+      const { getResolvedPackingList } = await import("../queries/packing-composition");
+      const items = await getResolvedPackingList({ supabaseUserId: userBId, orgId: null, year: 2099 });
+      expect(items.some((item) => item.slug === communitySlug)).toBe(false);
+    });
   });
 });

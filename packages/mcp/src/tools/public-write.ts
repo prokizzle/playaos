@@ -19,6 +19,9 @@ import {
   createPersonalItem,
   currentBmYear,
   hidePackingItem,
+  JOINABLE_PACKING_SOURCES,
+  joinPackingSource,
+  leavePackingSource,
   PACKING_ITEM_STATUSES,
   setPackingItemStatus,
   unhidePackingItem,
@@ -215,6 +218,53 @@ export function registerPublicWriteTools(server: McpServer): void {
       withAccountWrite(extra, (account) =>
         safeHandler(async () => {
           await unhidePackingItem(account.supabaseUserId, input.slug);
+          return { ok: true };
+        }),
+      ),
+  );
+
+  // ─── playaos_join_packing_source ────────────────────────────────────
+  server.registerTool(
+    "playaos_join_packing_source",
+    {
+      title: "Add a packing-list source to your list",
+      annotations: UPDATES,
+      description:
+        "Opt into an additional packing-list source so its items appear in playaos_my_packing_list alongside " +
+        "the curated base. See playaos_list_packing_sources for what's available. Requires OAuth or a personal " +
+        "pk_user_* API key.",
+      inputSchema: {
+        source: z.enum(JOINABLE_PACKING_SOURCES),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeHandler(async () => {
+          await joinPackingSource(account.supabaseUserId, input.source);
+          return { ok: true };
+        }),
+      ),
+  );
+
+  // ─── playaos_leave_packing_source ───────────────────────────────────
+  server.registerTool(
+    "playaos_leave_packing_source",
+    {
+      title: "Remove a packing-list source from your list",
+      annotations: UPDATES,
+      description:
+        "Undo playaos_join_packing_source — that source's items stop appearing in playaos_my_packing_list. " +
+        "Requires OAuth or a personal pk_user_* API key.",
+      inputSchema: {
+        source: z.enum(JOINABLE_PACKING_SOURCES),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeHandler(async () => {
+          await leavePackingSource(account.supabaseUserId, input.source);
           return { ok: true };
         }),
       ),

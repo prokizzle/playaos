@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { SHELTER_TYPES } from "../../schema/packing-template";
-import { generateTemplateRows, slugify } from "./generator";
+import { COMMUNITY_PACKING_LIST } from "./community-source";
+import { generateCommunityTemplateRows, generateTemplateRows, slugify } from "./generator";
 
 const rows = generateTemplateRows();
 
@@ -65,5 +66,37 @@ describe("generateTemplateRows", () => {
     const tarp = rows.find((r) => r.slug === "shelter-setup/under-tent-footprint");
     expect(tarp?.contested).toBeTruthy();
     expect(tarp?.contested).toMatch(/Surviving Burning Man/i);
+  });
+
+  it("tags every row as the curated source", () => {
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.sourceList === "curated")).toBe(true);
+  });
+});
+
+describe("generateCommunityTemplateRows", () => {
+  const communityCount = COMMUNITY_PACKING_LIST.reduce((n, c) => n + c.items.length, 0);
+
+  it("produces one row per item in COMMUNITY_PACKING_LIST, tagged as the community source", () => {
+    const rows = generateCommunityTemplateRows();
+    expect(rows.length).toBe(communityCount);
+    expect(rows.every((r) => r.sourceList === "community")).toBe(true);
+  });
+
+  it("does not collide on sort order with curated rows", () => {
+    const curatedMax = Math.max(...generateTemplateRows().map((r) => r.sortOrder));
+    const communityMin = Math.min(...generateCommunityTemplateRows().map((r) => r.sortOrder));
+    expect(communityMin).toBeGreaterThan(curatedMax);
+  });
+
+  it("does not reuse any curated slug", () => {
+    // Slug is global identity across sources (ADR-071). A collision would make
+    // ON CONFLICT (slug) DO UPDATE able to flip source_list and hide the curated
+    // item from public/curated-only readers.
+    const curated = new Set(generateTemplateRows().map((r) => r.slug));
+    const overlap = generateCommunityTemplateRows()
+      .map((r) => r.slug)
+      .filter((slug) => curated.has(slug));
+    expect(overlap).toEqual([]);
   });
 });

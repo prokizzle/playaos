@@ -33,12 +33,15 @@
       "playaos_similar_events",
       "playaos_my_listings",
       "playaos_my_packing_list",
+      "playaos_list_packing_sources",
       "playaos_create_listing",
       "playaos_vote_packing_item",
       "playaos_add_packing_item",
       "playaos_set_packing_item_status",
       "playaos_hide_packing_item",
       "playaos_unhide_packing_item",
+      "playaos_join_packing_source",
+      "playaos_leave_packing_source",
       "search",
       "fetch",
       "playaos_my_camps",
@@ -121,6 +124,12 @@
       "widget": null
     },
     {
+      "name": "playaos_list_packing_sources",
+      "title": "List packing-list sources",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
       "name": "playaos_create_listing",
       "title": "Post a marketplace listing",
       "auth": "oauth|pk_user_",
@@ -153,6 +162,18 @@
     {
       "name": "playaos_unhide_packing_item",
       "title": "Restore an item to your packing list",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_join_packing_source",
+      "title": "Add a packing-list source to your list",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_leave_packing_source",
+      "title": "Remove a packing-list source from your list",
       "auth": "oauth|pk_user_",
       "widget": null
     },

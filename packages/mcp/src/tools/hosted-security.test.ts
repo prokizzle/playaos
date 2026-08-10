@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@playa-os/db", () => ({
   SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
   PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed"],
+  JOINABLE_PACKING_SOURCES: ["community"],
+  COMMUNITY_PACKING_LIST: [],
 }));
 vi.mock("@playa-os/shared/playa", () => ({}));
 
@@ -30,12 +32,10 @@ describe("hosted MCP security metadata", () => {
       }
     )._registeredTools;
 
-    // Bumped to 23: playaos_my_resolved_packing_list was folded into playaos_my_packing_list
-    // (net -1), and playaos_set_packing_item_status / playaos_hide_packing_item /
-    // playaos_unhide_packing_item were added (net +3) so the resolved packing list is
-    // actionable, not just readable. This count is a guard: a new tool must be a deliberate
-    // addition, and must carry the scopes below.
-    expect(Object.keys(tools)).toHaveLength(23);
+    // Bumped to 26: playaos_list_packing_sources (read) and playaos_join_packing_source /
+    // playaos_leave_packing_source (write) were added so the resolved packing list's opt-in
+    // sources are discoverable and actionable, not just readable.
+    expect(Object.keys(tools)).toHaveLength(26);
     for (const tool of Object.values(tools)) {
       expect(tool._meta?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
     }

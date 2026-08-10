@@ -5,7 +5,7 @@
 
 ## Context
 
-The packing list was a static TypeScript constant (`DEFAULT_PACKING_LIST`, 292 items)
+The packing list was a static TypeScript constant (`DEFAULT_PACKING_LIST`, 285 items)
 copied into `packing_list_items` once per org by `seedDefaultPackingList`, guarded by an
 existence check. Three defects followed directly from copy-on-seed:
 
@@ -97,6 +97,25 @@ two camps could have org A's packing list filtered by an unrelated shelter assig
 from org B — a cross-tenant data leak into filtering logic. Caught and fixed
 (scoping the assignment join to the caller's org) before this ever reached production.
 
+### Joinable sources (2026-08-09 extension)
+
+The curated base was deliberately narrower than the 285-item list it replaced (see "Content
+rebuild, not an edit" below) — thoroughness was traded for citations and a single
+non-contradictory voice. That trade isn't free: the old list covered more ground.
+
+Rather than re-litigating that trade, `packing_template_items` gained a `source_list` column
+(`'curated'`, always included, or `'community'`, opt-in) and a per-user join table
+(`packing_template_source_joins_user`, same shape as the hides tables). Joining `'community'`
+re-adds the old 285-item list — the exact frozen data at
+`packages/db/src/seed/packing-template/community-source.ts` — as an additional, clearly
+labeled (`sourceList: "community"` on every resolved item) source, not a replacement. No dedup
+between curated and community items: a caller who joins both may see the same idea worded two
+ways, and can hide either individually via `playaos_hide_packing_item`.
+
+This is per-user only. Org-level source joins (a camp admin opting the whole camp in) would
+follow the same `_org` / `_user` table-pair pattern the hides already use, but nothing has
+asked for it yet.
+
 ### Content rebuild, not an edit
 
 `packing_template_items` is populated by a real generator
@@ -108,7 +127,7 @@ unenforceable, because no generator existed — becomes true. New items go in
 uncited are the self-evident ones ("sunscreen").
 
 The rebuild is a full replacement (70 curated, cited items), not an incremental edit
-of the 292-item original, and three of its first-draft citations pointed at the wrong
+of the 285-item original, and three of its first-draft citations pointed at the wrong
 source — the Shiftpod manufacturer homepage, for facts that actually live in the
 community-maintained unofficial manual and a third-party manufacturer's own spec sheet
 (a 1,300 CFM swamp cooler spec, and the Horizon vs. Expedition A/C port sizes). A
@@ -142,7 +161,7 @@ review of that migration — justified because it runs a real `DELETE` against e
 existing org's data — found the carry-forward was incomplete: it only covers rows
 promoted to overrides during dedupe, which a dry-run reporter (`scripts/
 packing-dedupe-dry-run.ts`, included in this change) measured against the real
-overlap between the old 292-item list and the rebuilt 70-item base by exact name: **2
+overlap between the old 285-item list and the rebuilt 70-item base by exact name: **2
 matches**. That's the accepted consequence of a full content rebuild rather than a
 light edit, but it means dropping either table as planned would have:
 
@@ -225,6 +244,11 @@ ungated public-SELECT policy was intentional here. Fixed by extending that audit
   `playaos_unhide_packing_item` are added so that same composed view is actionable —
   have/need/nope/packed and hide/unhide all key on the `slug` the read tool returns,
   for any layer (base, camp, or personal).
+- Joining `community` (`playaos_join_packing_source`) increases a caller's resolved list
+  by up to 285 items (70 curated → up to 355 items) with no attempt to reconcile
+  near-duplicates against the curated set. Every resolved item's `sourceList` field says
+  which source it came from, so a client can render the distinction rather than presenting
+  all items with equal confidence.
 - RLS on all three new tables is exercised by `pnpm test:rls`, not just the static
   audit, per ADR-061 — the static audit cannot distinguish a working policy from one
   keyed on a claim a browser session never sends.

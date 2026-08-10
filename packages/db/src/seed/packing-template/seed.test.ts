@@ -20,10 +20,14 @@ describe("seedPackingTemplate", () => {
     await seedPackingTemplate();
     expect(insert).toHaveBeenCalledOnce();
     expect(onConflictDoUpdate).toHaveBeenCalledOnce();
-    const arg = onConflictDoUpdate.mock.calls[0]?.[0] as { set: Record<string, unknown> };
+    const arg = onConflictDoUpdate.mock.calls[0]?.[0] as {
+      set: Record<string, unknown>;
+      setWhere: unknown;
+    };
     expect(Object.keys(arg.set)).toEqual(
       expect.arrayContaining(["category", "name", "notes", "shelters", "qty", "unit", "source", "contested"]),
     );
+    expect(arg.setWhere).toBeTruthy();
   });
 
   it("passes every generated row in one statement", async () => {
