@@ -93,20 +93,28 @@ export interface WidgetDef {
   resourceDomains?: string[];
 }
 
+export interface WidgetToolMetaOptions {
+  /**
+   * When true, ChatGPT may let the iframe call `window.openai.callTool` (interactive
+   * single-item cards). Default false — display-only list/preview widgets.
+   */
+  interactive?: boolean;
+}
+
 /**
  * Tool `_meta` that binds a tool's result to its widget template. Emits both the
  * portable MCP Apps surface (`_meta.ui.resourceUri`) and the OpenAI Apps SDK
  * keys (`openai/outputTemplate`, …) as a compatibility alias — ChatGPT reads the
  * `openai/*` keys today; other MCP Apps hosts read `_meta.ui`.
  */
-export function widgetToolMeta(widget: WidgetDef): Record<string, unknown> {
+export function widgetToolMeta(widget: WidgetDef, opts: WidgetToolMetaOptions = {}): Record<string, unknown> {
   return requiredAccountToolMeta({
     // Each surface points at the resource carrying the mimeType it accepts.
     ui: { resourceUri: mcpAppTemplateUri(widget) },
     "openai/outputTemplate": widget.templateUri,
     "openai/toolInvocation/invoking": widget.invoking,
     "openai/toolInvocation/invoked": widget.invoked,
-    "openai/widgetAccessible": false,
+    "openai/widgetAccessible": opts.interactive === true,
     "openai/resultCanProduceWidget": true,
   });
 }
@@ -192,11 +200,32 @@ interface WidgetMessageEvent {
  * env, and so `.toString()` embedding carries no lib-DOM type coupling.
  */
 interface WidgetWindow {
-  openai?: { toolOutput?: unknown };
+  openai?: {
+    toolOutput?: unknown;
+    /** ChatGPT Apps SDK — host-mediated MCP tool call from an accessible widget. */
+    callTool?: (name: string, args: Record<string, unknown>) => Promise<unknown> | unknown;
+  };
   parent?: WidgetWindow;
   addEventListener(type: "message", fn: (e: WidgetMessageEvent) => void): void;
   addEventListener(type: "openai:set_globals", fn: (e: WidgetSetGlobalsEvent) => void): void;
   postMessage(message: unknown, targetOrigin: string): void;
+}
+
+/**
+ * Call an MCP tool from an interactive widget via the ChatGPT Apps host.
+ * Self-contained for `.toString()` embedding. Rejects when the host does not
+ * expose `callTool` (non-interactive / non-ChatGPT surfaces).
+ * Accepts a partial window so unit tests need not fake addEventListener/postMessage.
+ */
+export function callHostTool(
+  win: { openai?: WidgetWindow["openai"] } | null,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  if (!win?.openai?.callTool) {
+    return Promise.reject(new Error("Interactive actions require a ChatGPT Apps host"));
+  }
+  return Promise.resolve(win.openai.callTool(name, args));
 }
 
 /**
@@ -217,11 +246,13 @@ interface WidgetWindow {
  *     exposes as `toolOutput`.
  *
  * The two paths are mutually exclusive on `win.openai`, so they never
- * double-drive `update`. These are display-only widgets: they never send
- * `tools/call`/`ui/message`/`ui/open-link`, and `ui/notifications/tool-input`
- * is ignored (render reads only the result). `event.source === win.parent` is
- * enforced on inbound messages; `render()` already HTML-escapes every untrusted
- * string, so a spoofed result can at worst show escaped text, never execute.
+ * double-drive `update`. Display-only widgets never call tools; interactive
+ * cards use {@link callHostTool} → `window.openai.callTool` (ChatGPT). Portable
+ * MCP Apps tool-call is not wired yet — buttons degrade when callTool is absent.
+ * `ui/notifications/tool-input` is ignored (render reads only the result).
+ * `event.source === win.parent` is enforced on inbound messages; `render()`
+ * already HTML-escapes every untrusted string, so a spoofed result can at worst
+ * show escaped text, never execute.
  *
  * Self-contained (params + globals only, no module-scope closure) so it can be
  * inlined into the no-build widget HTML via `.toString()` while staying
@@ -320,12 +351,23 @@ function widgetHtml(title: string, body: string, renderFn: string): string {
   .logo { width: 18px; height: 18px; border-radius: 4px; vertical-align: middle; margin-right: 6px; object-fit: cover; }
   .list { margin: 4px 0 0; padding-left: 18px; }
   .list li { margin: 2px 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .actions button {
+    font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    background: color-mix(in srgb, currentColor 6%, transparent); cursor: pointer;
+  }
+  .actions button.active { font-weight: 700; border-color: color-mix(in srgb, currentColor 55%, transparent); }
+  .actions button:disabled { opacity: 0.5; cursor: default; }
+  .err { color: #c44; font-size: 12px; margin-top: 8px; }
+  .ok { color: #2a7; font-size: 12px; margin-top: 8px; }
 </style>
 </head>
 <body>
 <main id="root">${body}</main>
 <script>
   function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+  var callHostTool = ${callHostTool.toString()};
   ${renderFn}
   function update(data){ if (data == null) return; try { render(data); } catch (e) { /* keep last good render */ } }
   var bootstrap = ${widgetBootstrap.toString()};
@@ -487,6 +529,109 @@ export const packingWidget: WidgetDef = {
   html: widgetHtml("Burning Man packing list", '<div class="empty">Loading packing list…</div>', packingRender),
 };
 
+/** Single packing-list item card — status / hide actions via callTool (interactive). */
+const packingItemRender = `
+var _packingItem = null;
+var _packingBusy = false;
+var _packingMsg = "";
+var _packingErr = "";
+function packingStatusLabel(s){
+  if (!s) return "unset";
+  return String(s);
+}
+function render(data){
+  if (data && data.kind === "packing_item") {
+    _packingItem = data;
+    _packingMsg = "";
+    _packingErr = "";
+  }
+  var it = _packingItem;
+  var root = document.getElementById("root");
+  if (!it){ root.innerHTML = '<div class="empty">No packing item.</div>'; return; }
+  var notes = it.notes ? '<div class="desc">' + esc(it.notes) + '</div>' : '';
+  var badge = '<span class="badge">' + esc(packingStatusLabel(it.status)) + '</span>';
+  var hidden = it.hidden ? '<div class="meta">Hidden from your list</div>' : '';
+  var actions = (it.actions || []);
+  var btns = "";
+  if (actions.length) {
+    btns = '<div class="actions" role="group" aria-label="Packing status">';
+    ["have","need","nope","packed"].forEach(function(st){
+      if (actions.indexOf(st) < 0) return;
+      var active = it.status === st ? " active" : "";
+      btns += '<button type="button" data-action="status" data-status="' + st + '" class="' + active + '"'
+        + (_packingBusy ? " disabled" : "") + ">" + esc(st) + "</button>";
+    });
+    if (actions.indexOf("hide") >= 0) {
+      btns += '<button type="button" data-action="hide"' + (_packingBusy ? " disabled" : "") + ">Hide</button>';
+    }
+    btns += "</div>";
+  }
+  var foot = _packingErr ? '<div class="err">' + esc(_packingErr) + '</div>'
+           : (_packingMsg ? '<div class="ok">' + esc(_packingMsg) + '</div>' : "");
+  root.innerHTML =
+    '<div class="item">'
+    + '<div class="title">' + esc(it.name) + badge + '</div>'
+    + '<div class="meta">' + esc(it.category) + (it.year != null ? ' · ' + esc(it.year) : '') + '</div>'
+    + notes + hidden + btns + foot
+    + '</div>';
+  root.onclick = function(ev){
+    var t = ev.target;
+    if (!t || !t.getAttribute) return;
+    var action = t.getAttribute("data-action");
+    if (!action || _packingBusy || !_packingItem) return;
+    _packingBusy = true;
+    _packingErr = "";
+    _packingMsg = "";
+    render(_packingItem);
+    var win = typeof window !== "undefined" ? window : null;
+    var p;
+    if (action === "status") {
+      var st = t.getAttribute("data-status");
+      p = callHostTool(win, "playaos_set_packing_item_status", {
+        slug: _packingItem.slug,
+        status: st,
+        year: _packingItem.year
+      });
+    } else if (action === "hide") {
+      p = callHostTool(win, "playaos_hide_packing_item", { slug: _packingItem.slug });
+    } else {
+      _packingBusy = false;
+      return;
+    }
+    Promise.resolve(p).then(function(res){
+      _packingBusy = false;
+      // Prefer host-pushed toolOutput (set_globals); fall back to response body.
+      var next = res && res.structuredContent ? res.structuredContent
+               : (res && res.kind === "packing_item" ? res : null);
+      if (next && next.kind === "packing_item") {
+        _packingItem = next;
+        _packingMsg = next.hidden ? "Hidden" : "Updated";
+      } else if (action === "status") {
+        _packingItem = Object.assign({}, _packingItem, { status: t.getAttribute("data-status") });
+        _packingMsg = "Updated";
+      } else if (action === "hide") {
+        _packingItem = Object.assign({}, _packingItem, { hidden: true, actions: [] });
+        _packingMsg = "Hidden";
+      }
+      render(_packingItem);
+    }).catch(function(err){
+      _packingBusy = false;
+      _packingErr = (err && err.message) ? err.message : "Action failed";
+      render(_packingItem);
+    });
+  };
+}`;
+
+export const packingItemWidget: WidgetDef = {
+  toolName: "playaos_show_packing_item",
+  templateUri: "ui://widget/playa-packing-item.html",
+  title: "Packing list item",
+  description: "One packing-list item with have/need/nope/packed and hide actions.",
+  invoking: "Loading packing item…",
+  invoked: "Packing item ready",
+  html: widgetHtml("Packing list item", '<div class="empty">Loading packing item…</div>', packingItemRender),
+};
+
 const listingsRender = `
 function render(data){
   var items = (data && data.listings) || [];
@@ -524,6 +669,7 @@ export const ALL_WIDGETS: readonly WidgetDef[] = [
   eventsWidget,
   artWidget,
   packingWidget,
+  packingItemWidget,
   directoryWidget,
   listingsWidget,
   bmCampsWidget,

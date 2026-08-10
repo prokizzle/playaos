@@ -72,6 +72,7 @@ import {
   leavePackingSource,
   listPackingSources,
   setPackingItemStatus,
+  toPackingItemCard,
   unhidePackingItem,
 } from "./packing-composition";
 
@@ -162,5 +163,57 @@ describe("leavePackingSource", () => {
 describe("listPackingSources", () => {
   it("reports every joinable source as not joined when the caller has joined none", async () => {
     await expect(listPackingSources("u1")).resolves.toEqual([{ source: "community", joined: false }]);
+  });
+});
+
+describe("toPackingItemCard", () => {
+  it("builds an interactive packing_item card", () => {
+    const card = toPackingItemCard(
+      {
+        slug: "water/bottle",
+        category: "Water",
+        name: "Bottle",
+        notes: null,
+        shelters: [],
+        qty: null,
+        unit: null,
+        source: null,
+        contested: null,
+        sortOrder: 1,
+        layer: "global",
+        status: "need",
+      },
+      2026,
+    );
+    expect(card).toMatchObject({
+      kind: "packing_item",
+      slug: "water/bottle",
+      status: "need",
+      year: 2026,
+      actions: ["have", "need", "nope", "packed", "hide"],
+    });
+  });
+
+  it("clears actions when hidden", () => {
+    const card = toPackingItemCard(
+      {
+        slug: "x",
+        category: "C",
+        name: "N",
+        notes: null,
+        shelters: [],
+        qty: null,
+        unit: null,
+        source: null,
+        contested: null,
+        sortOrder: 0,
+        layer: "global",
+        status: null,
+      },
+      2026,
+      { hidden: true },
+    );
+    expect(card.hidden).toBe(true);
+    expect(card.actions).toEqual([]);
   });
 });

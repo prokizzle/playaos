@@ -64,15 +64,16 @@ export async function safeHandler(handler: () => Promise<unknown>): Promise<Tool
  * `structuredContent` (which the widget reads via `window.openai.toolOutput`),
  * with the widget `_meta` attached. Errors are sanitized the same way.
  */
-export async function safeWidgetHandler<T extends Record<string, unknown>>(
+export async function safeWidgetHandler(
   meta: Record<string, unknown>,
-  handler: () => Promise<T>,
+  // Interfaces (e.g. PackingItemCard) lack an index signature; accept any object payload.
+  handler: () => Promise<object>,
 ): Promise<ToolResult> {
   try {
     const value = await handler();
     return {
       content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
-      structuredContent: value,
+      structuredContent: value as Record<string, unknown>,
       _meta: meta,
     };
   } catch (err) {
