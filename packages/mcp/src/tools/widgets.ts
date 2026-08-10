@@ -562,7 +562,7 @@ function render(data){
         + (_packingBusy ? " disabled" : "") + ">" + esc(st) + "</button>";
     });
     if (actions.indexOf("hide") >= 0) {
-      btns += '<button type="button" data-action="hide"' + (_packingBusy ? " disabled" : "") + ">Hide</button>';
+      btns += '<button type="button" data-action="hide"' + (_packingBusy ? " disabled" : "") + ">Hide</button>";
     }
     btns += "</div>";
   }
