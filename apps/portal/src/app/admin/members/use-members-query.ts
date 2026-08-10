@@ -7,6 +7,8 @@ import type { AttendingFilter } from "./use-members-filters";
 export interface MembersQueryParams {
   page: number;
   pageSize: number;
+  /** Opaque keyset cursor (PLA-347). When set with created_at sort, replaces offset. */
+  cursor?: string | null;
   role: string;
   status: string;
   attending: AttendingFilter;
@@ -38,14 +40,23 @@ interface MembersResponse {
   total: number;
   limit: number;
   offset: number;
+  nextCursor: string | null;
+  hasMore: boolean;
 }
 
 async function fetchMembers(params: MembersQueryParams): Promise<MembersResponse> {
   const searchParams = new URLSearchParams();
   searchParams.set("limit", String(params.pageSize));
-  searchParams.set("offset", String(params.page * params.pageSize));
   searchParams.set("sortBy", params.sortBy);
   searchParams.set("sortOrder", params.sortOrder);
+  // Prefer keyset cursor for created_at (default); fall back to offset for other sorts.
+  if (params.sortBy === "created_at" && params.cursor) {
+    searchParams.set("cursor", params.cursor);
+  } else if (params.sortBy !== "created_at") {
+    searchParams.set("offset", String(params.page * params.pageSize));
+  } else if (params.page > 0 && params.cursor) {
+    searchParams.set("cursor", params.cursor);
+  }
 
   if (params.role && params.role !== "all") {
     searchParams.set("role", params.role);
