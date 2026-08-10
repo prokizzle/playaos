@@ -31,7 +31,9 @@ functions and one that improvises.
 - [Project Intent](project-intent.md)
 - [Feature: Member Groups](feature-member-groups.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
+- Developer guide: [`docs/guides/mcp-packing-tools.md`](../../docs/guides/mcp-packing-tools.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-08-10 (MCP packing tools guide link)
 - **Status**: Active (already implemented)
