@@ -59,6 +59,24 @@ export async function deleteVaultSecret(id: string, opts: { db?: VaultExecutor }
 }
 
 /**
+ * Decrypt org integration credentials via the SQL helper `public.get_org_secret`
+ * (PLA-332). Looks up the active `org_integrations` row by `(orgId, provider)`
+ * and returns the Vault plaintext (JSON string), or `null` if missing.
+ * Requires a privileged connection (`dbAdmin` / service_role).
+ * `provider` matches `org_integrations.provider` (e.g. `"resend"`, `"documenso"`).
+ */
+export async function getOrgSecret(
+  orgId: string,
+  provider: string,
+  opts: { db?: VaultExecutor } = {},
+): Promise<string | null> {
+  const db = opts.db ?? dbAdmin;
+  const rows = await db.execute(sql`select public.get_org_secret(${orgId}::uuid, ${provider}) as secret`);
+  const secret = (rows[0] as { secret?: string | null } | undefined)?.secret;
+  return secret ?? null;
+}
+
+/**
  * Atomically save an integration's credentials to Vault and upsert its
  * `org_integrations` row (ADR-053). The Vault write + row insert/update run in a
  * single transaction so a failed insert can't orphan a newly-created secret;
