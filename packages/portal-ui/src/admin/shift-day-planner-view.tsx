@@ -8,6 +8,7 @@ import type { Result } from "@playa-os/portal-infra/errors/result";
 import { format, parseISO } from "date-fns";
 
 import { AssignMemberModal } from "./assign-member-modal";
+import { resolveShiftFocusTarget } from "./shift-focus-deep-link";
 
 interface Shift {
   id: string;
@@ -79,8 +80,7 @@ export function ShiftDayPlannerView({
   const [highlightedShiftId, setHighlightedShiftId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!focusShiftId) return;
-    const match = shifts.find((s) => s.id === focusShiftId);
+    const match = resolveShiftFocusTarget(focusShiftId, shifts);
     if (!match) return;
     setHighlightedShiftId(match.id);
     // Open assign modal so the deep-link lands on an actionable shift surface.
