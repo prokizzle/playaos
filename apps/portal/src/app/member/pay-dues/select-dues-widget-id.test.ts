@@ -29,9 +29,8 @@ describe("selectDuesWidgetId", () => {
     expect(selectDuesWidgetId([], "base" as DuesTier)).toBeNull();
   });
 
-  it("maps a null tier to the default key path", () => {
-    // getDuesTierKey(null) === "default", so a default-keyed widget resolves.
+  it("returns null when no tier is selected (PLA-218 — no default-widget fallthrough)", () => {
     const widgets = [makeWidget({ tier_key: "default", widget_id: "fallbackWidget" })];
-    expect(selectDuesWidgetId(widgets, null)).toBe("fallbackWidget");
+    expect(selectDuesWidgetId(widgets, null)).toBeNull();
   });
 });
