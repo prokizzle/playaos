@@ -39,8 +39,10 @@ export const profiles = pgTable(
     tshirtSize: text("tshirt_size"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    shiftCapabilities: text("shift_capabilities").array().default([""]),
-    adminRoles: text("admin_roles").array().default([""]),
+    // Empty array — never `.default([""])` (renders as `{""}`, a one-element array of
+    // empty string). admin_roles length > 0 was once treated as "has admin sub-role".
+    shiftCapabilities: text("shift_capabilities").array().default(sql`ARRAY[]::text[]`),
+    adminRoles: text("admin_roles").array().default(sql`ARRAY[]::text[]`),
     emergencyContactName: text("emergency_contact_name"),
     emergencyContactRelationship: text("emergency_contact_relationship"),
     emergencyContactPhone: text("emergency_contact_phone"),
@@ -64,7 +66,7 @@ export const profiles = pgTable(
     bikeRentalInterest: boolean("bike_rental_interest"),
     selectedDuesTier: text("selected_dues_tier"),
     otherAllergies: text("other_allergies"),
-    teamInterests: text("team_interests").array().default([""]),
+    teamInterests: text("team_interests").array().default(sql`ARRAY[]::text[]`),
     firstName: text("first_name").default("").notNull(),
     lastName: text("last_name").default("").notNull(),
     name: text().generatedAlwaysAs(sql`
