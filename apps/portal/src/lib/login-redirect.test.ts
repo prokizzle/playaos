@@ -42,6 +42,32 @@ describe("buildAuthRedirectUrl", () => {
     expect(buildAuthRedirectUrl("help.playaos.app", "playaos.app", "/login")).toBe("https://auth.playaos.app/login");
   });
 
+  it("honors AUTH_APP_URL override for local/CI multi-app", () => {
+    const prev = process.env.AUTH_APP_URL;
+    process.env.AUTH_APP_URL = "http://auth.playaos.local:3002";
+    try {
+      expect(buildAuthRedirectUrl("waffles.playaos.local:3001", "playaos.local", "/login")).toBe(
+        "http://auth.playaos.local:3002/c/waffles/login",
+      );
+    } finally {
+      if (prev === undefined) delete process.env.AUTH_APP_URL;
+      else process.env.AUTH_APP_URL = prev;
+    }
+  });
+
+  it("strips all trailing slashes from AUTH_APP_URL", () => {
+    const prev = process.env.AUTH_APP_URL;
+    process.env.AUTH_APP_URL = "http://auth.playaos.local:3002///";
+    try {
+      expect(buildAuthRedirectUrl("waffles.playaos.local:3001", "playaos.local", "/login")).toBe(
+        "http://auth.playaos.local:3002/c/waffles/login",
+      );
+    } finally {
+      if (prev === undefined) delete process.env.AUTH_APP_URL;
+      else process.env.AUTH_APP_URL = prev;
+    }
+  });
+
   it("includes return_to as an encoded query param when provided", () => {
     expect(
       buildAuthRedirectUrl(

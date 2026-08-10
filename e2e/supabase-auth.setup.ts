@@ -32,8 +32,8 @@ const ROLE_SETUPS: ReadonlyArray<RoleSetup> = [
     role: "owner",
     email: process.env.E2E_OWNER_EMAIL ?? "e2e-owner@playaos.test",
     baseUrl: PLATFORM_BASE_URL,
-    verifyPath: "/dashboard",
-    verifyUrlPattern: /\/(dashboard|orgs)(\/|$|\?)/,
+    verifyPath: "/orgs",
+    verifyUrlPattern: /\/(orgs|dashboard)(\/|$|\?)/,
   },
   {
     role: "admin",

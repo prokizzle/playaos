@@ -6,4 +6,5 @@
  * produce `https://auth.localhost:3200`. Defaults to https://auth.playaos.app.
  */
 const baseDomainNoPort = (process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app").split(":")[0];
-export const AUTH_APP_URL = `https://auth.${baseDomainNoPort}`;
+/** Override for local/CI multi-app (e.g. `http://auth.playaos.local:3002`). */
+export const AUTH_APP_URL = (process.env.AUTH_APP_URL ?? `https://auth.${baseDomainNoPort}`).replace(/\/+$/, "");

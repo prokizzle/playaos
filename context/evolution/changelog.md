@@ -1,5 +1,52 @@
 # Changelog
 
+## [E2E babysit: review nits + .local cookies + multi-app asserts] - 2026-08-10
+
+PR #1802 review threads + nightly failures from Secure cookies on HTTP
+`*.playaos.local` and Caddy-only / marketing-baseURL assumptions.
+
+### Updated
+
+- `apps/auth` + `apps/platform` cookie options — `.local` domain without Secure
+- `e2e/config.ts` — PLATFORM_BASE_URL HTTPS fallback matches PLATFORM_HOST_BASE_URL
+- AUTH_APP_URL trailing-slash trim (platform + portal)
+- `apps/auth/next.config.ts` — allowedDevOrigins for playaos.local
+- Specs: skip Caddy host redirects in LOCAL_APPS; portal URLs for apply/booking;
+  signed-in `/login` asserts bounce to auth app
+
+---
+
+## [E2E CI: start production apps before Playwright] - 2026-08-10
+
+Playwright `webServer` timed out at 180s starting five `next dev` processes
+in parallel. CI now builds all apps, starts them with `next start`, waits for
+ports, then runs Playwright with `PLAYWRIGHT_REUSE_SERVERS=1`.
+
+### Updated
+
+- `.github/workflows/e2e.yml` — build+start apps; reuse servers in Playwright
+- `playwright.config.ts` — skip webServer when PLAYWRIGHT_REUSE_SERVERS=1
+
+---
+
+## [E2E suite re-home for extracted apps] - 2026-08-10
+
+Nightly e2e after #1799: Chromium works, seed works, but specs still assumed a
+monolith on :3000 and `https://*.playaos.local` via Caddy. CI now starts
+marketing/portal/platform/auth/api, maps `*.playaos.local` → 127.0.0.1 in
+Chromium, passes `DATABASE_URL` from `supabase status`, and points login/apply
+at auth (:3002) / portal (:3001).
+
+### Updated
+
+- `.github/workflows/e2e.yml` — supabase env into test run; 60m timeout
+- `playwright.config.ts` — multi webServer + host-resolver-rules
+- `e2e/config.ts` — LOCAL_APPS HTTP port URLs; AUTH_BASE_URL
+- `apps/platform/.../auth-app-url.ts`, `apps/portal/.../login-redirect.ts` — `AUTH_APP_URL` override
+- `e2e/{login,apply,user-flows/anonymous}.public.spec.ts` + login page object
+
+---
+
 ## [E2E nightly: runner image has Playwright OS deps] - 2026-08-10
 
 Self-hosted runner image now includes Chromium shared libs (`libatk`, etc.), so

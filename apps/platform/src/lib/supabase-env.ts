@@ -24,7 +24,10 @@ export function getSupabaseCookieOptions(): CookieOptionsWithName {
       throw new Error("NEXT_PUBLIC_BASE_DOMAIN must be a valid hostname or URL");
     }
   }
-  const baseOptions = { path: "/", sameSite: "lax" as const, secure: process.env.NODE_ENV === "production" };
+  const baseOptions = { path: "/", sameSite: "lax" as const };
   if (!baseDomain || baseDomain === "localhost" || baseDomain.endsWith(".localhost")) return baseOptions;
-  return { ...baseOptions, domain: `.${baseDomain}` };
+  // Match auth: share across subdomains; Secure only on real HTTPS hosts.
+  // `.local` HTTP e2e/CI would drop Secure cookies (NODE_ENV=production on `next start`).
+  const secure = process.env.NODE_ENV === "production" && !baseDomain.endsWith(".local");
+  return { ...baseOptions, domain: `.${baseDomain}`, ...(secure ? { secure: true } : {}) };
 }
