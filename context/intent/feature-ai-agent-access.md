@@ -32,7 +32,9 @@ for a member must not become a way to read the whole camp.
 - [Decision: Burning Man Search and Embeddings](../decisions/014-bm-search-and-embeddings.md)
 - [Feature: Authentication and Access Control](feature-authentication.md)
 - [Feature: Playa Reference Data](feature-playa-reference-data.md)
+- Developer guide: [`docs/guides/mcp-packing-tools.md`](../../docs/guides/mcp-packing-tools.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-08-10 (MCP packing tools guide link)
 - **Status**: Active (already implemented)
