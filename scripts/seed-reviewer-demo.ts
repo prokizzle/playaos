@@ -40,10 +40,17 @@ import { isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/ad
 import { createClient } from "@supabase/supabase-js";
 import { eq } from "drizzle-orm";
 
+import {
+  REVIEWER_DEMO_APPLICANT_PROFILE_STATUS,
+  REVIEWER_DEMO_ORG_SLUG,
+  reviewerDemoMemberEmail,
+  shiftYearFromIsoDate,
+  shouldPrintSeedPassword,
+} from "./seed-reviewer-demo.lib";
 import { randomBytes, randomUUID } from "node:crypto";
 
 const ORG_NAME = "Demo Camp Ember";
-const ORG_SLUG = "demo-camp-ember";
+const ORG_SLUG = REVIEWER_DEMO_ORG_SLUG;
 const PRESET = "theme_camp" as const;
 const REVIEWER_EMAIL = "reviewer@demo.playaos.app";
 const YEAR = 2026;
@@ -76,9 +83,6 @@ const SHIFTS = [
   { type: "Greeter", date: `${YEAR}-09-01`, start: "14:00:00", end: "18:00:00", maxSlots: 4 },
   { type: "Ice Run", date: `${YEAR}-08-31`, start: "06:00:00", end: "09:00:00", maxSlots: 2 },
 ] as const;
-
-/** Slug-scoped email so the roster reads plausibly without colliding with a deliverable address. */
-const memberEmail = (first: string, last: string) => `${first.toLowerCase()}.${last.toLowerCase()}@${ORG_SLUG}.invalid`;
 
 const referralCode = () => randomUUID().replace(/-/g, "").slice(0, 12);
 
@@ -193,7 +197,7 @@ async function main(): Promise<void> {
       await tx.insert(profiles).values(
         MEMBERS.map((m) => ({
           id: randomUUID(),
-          email: memberEmail(m.firstName, m.lastName),
+          email: reviewerDemoMemberEmail(m.firstName, m.lastName),
           firstName: m.firstName,
           lastName: m.lastName,
           playaName: m.playaName,
@@ -223,7 +227,7 @@ async function main(): Promise<void> {
             shiftDate: s.date,
             // Derived from the shift's own date, never the server clock — the seeded dates are
             // next August, so `new Date().getFullYear()` would file them under the wrong year.
-            year: Number(s.date.slice(0, 4)),
+            year: shiftYearFromIsoDate(s.date),
             startTime: s.start,
             endTime: s.end,
             maxSlots: s.maxSlots,
@@ -237,7 +241,7 @@ async function main(): Promise<void> {
       const applicantProfileId = randomUUID();
       await tx.insert(profiles).values({
         id: applicantProfileId,
-        email: memberEmail(APPLICANT.firstName, APPLICANT.lastName),
+        email: reviewerDemoMemberEmail(APPLICANT.firstName, APPLICANT.lastName),
         firstName: APPLICANT.firstName,
         lastName: APPLICANT.lastName,
         playaName: APPLICANT.playaName,
@@ -248,7 +252,7 @@ async function main(): Promise<void> {
         // the profile, and `isValidProfileTransition("registered", "approved")` is false —
         // registered may only go to pending. Seeded as registered, P5 (the two-step approval, the
         // case this camp exists for) would fail for the reviewer.
-        status: "pending",
+        status: REVIEWER_DEMO_APPLICANT_PROFILE_STATUS,
         isTestAccount: true,
       });
       await tx.insert(applications).values({
@@ -293,7 +297,7 @@ async function main(): Promise<void> {
   // Anywhere stdout is captured — CI logs, shell history, a pasted terminal buffer — an
   // unconditional print turns one command into a durable credential leak. Redirecting to a file
   // is the ordinary way to run a seed script, which is exactly when this matters.
-  if (process.stdout.isTTY || process.env.PLAYAOS_PRINT_SEED_PASSWORD === "1") {
+  if (shouldPrintSeedPassword(process.stdout.isTTY, process.env.PLAYAOS_PRINT_SEED_PASSWORD)) {
     out(`  password   ${password}`);
     out();
     out("Password is shown once and not stored. Record it now.");
