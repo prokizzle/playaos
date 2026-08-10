@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount, memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { hasUnknownTravelDates, isPresentOnDate } from "@playa-os/portal-data/queries/travel-dates";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
-import { ArrowLeft, Moon, Sun, Sunrise } from "lucide-react";
+import { and, eq, inArray } from "drizzle-orm";
+import { ArrowLeft, CalendarX, Moon, Sun, Sunrise } from "lucide-react";
 
 function formatDate(dateStr: string): string {
   const date = new Date(`${dateStr}T12:00:00`);
@@ -37,7 +38,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
   // in CLAUDE.md.
   const routeYear = Number(date.slice(0, 4));
 
-  const campYears = await dbAdmin
+  const attendees = await dbAdmin
     .select({
       userId: memberCampYears.userId,
       arrivalDate: memberCampYears.arrivalDate,
@@ -50,13 +51,13 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
       and(
         eq(memberCampYears.orgId, orgId),
         eq(memberCampYears.year, routeYear),
-        or(isNull(memberCampYears.arrivalDate), lte(memberCampYears.arrivalDate, date)),
-        or(isNull(memberCampYears.departureDate), gte(memberCampYears.departureDate, date)),
+        eq(memberCampYears.attendanceResponse, "attending"),
       ),
     );
 
-  const campYearUserIds = campYears.map((cy) => cy.userId);
-  const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
+  const relevant = attendees.filter((cy) => isPresentOnDate(cy, date) || hasUnknownTravelDates(cy));
+  const campYearUserIds = relevant.map((cy) => cy.userId);
+  const campYearMap = new Map(relevant.map((cy) => [cy.userId, cy]));
 
   // Get profiles for these members
   const memberProfiles =
@@ -78,18 +79,22 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
           .orderBy(profiles.name)
       : [];
 
-  const presentMembers = memberProfiles.map((p) => {
+  const rosterRows = memberProfiles.map((p) => {
     const cy = campYearMap.get(p.id);
     return {
       id: p.id,
-      name: p.name,
+      name: p.name ?? "Unknown",
       dietaryRestrictions: p.dietaryRestrictions,
       arrivalDate: cy?.arrivalDate ?? null,
       departureDate: cy?.departureDate ?? null,
       isBuildWeek: cy?.isBuildWeek ?? null,
       isStrike: cy?.isStrike ?? null,
+      datesUnknown: cy ? hasUnknownTravelDates(cy) : false,
     };
   });
+
+  const presentMembers = rosterRows.filter((m) => !m.datesUnknown);
+  const unknownDateMembers = rosterRows.filter((m) => m.datesUnknown);
 
   // Get aggregate headcount from the view for this date
   const dailyDataRows = await dbAdmin
@@ -136,7 +141,10 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
       <div>
         <h1 className="font-bold text-3xl">{formatDate(date)}</h1>
         <p className="text-base-content/60">
-          {presentMembers.length} {presentMembers.length === 1 ? "member" : "members"} present
+          {presentMembers.length} confirmed present
+          {unknownDateMembers.length > 0
+            ? ` · ${unknownDateMembers.length} attending with travel dates still unknown`
+            : ""}
         </p>
       </div>
 
@@ -229,8 +237,41 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
         )}
       </Card>
 
-      {/* All members present */}
-      <Card title={`All Members Present (${presentMembers.length})`} noPadding>
+      {unknownDateMembers.length > 0 && (
+        <Card title={`Travel dates unknown (${unknownDateMembers.length})`} noPadding>
+          <div className="flex items-start gap-3 border-base-300 border-b bg-warning/10 px-4 py-3 text-sm">
+            <CalendarX className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>These attending members are not counted in meal headcounts until both arrival and departure are set.</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="table-sm table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Arrival</th>
+                  <th>Departure</th>
+                </tr>
+              </thead>
+              <tbody>
+                {unknownDateMembers.map((m) => (
+                  <tr key={m.id}>
+                    <td className="font-medium">
+                      <Link href={`/admin/members/${m.id}`} className="link">
+                        {m.name}
+                      </Link>
+                    </td>
+                    <td className="text-sm">{m.arrivalDate ?? "—"}</td>
+                    <td className="text-sm">{m.departureDate ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {/* Confirmed present */}
+      <Card title={`Confirmed present (${presentMembers.length})`} noPadding>
         <div className="overflow-x-auto">
           <table className="table-sm table">
             <thead>
