@@ -6,10 +6,8 @@ import {
   callHostTool,
   directoryWidget,
   eventsWidget,
-  listingsWidget,
   mcpAppTemplateUri,
   packingItemWidget,
-  packingWidget,
   registerWidgetResource,
   type WidgetDef,
   widgetBootstrap,
@@ -220,7 +218,12 @@ describe("widgetResourceMeta", () => {
 // A minimal fake `window` for driving the bootstrap in the node test env (no
 // jsdom): captures listeners so tests can dispatch synthetic events, and records
 // messages posted to the host frame.
-function makeFakeWin(opts: { openai?: { toolOutput?: unknown }; hasParent?: boolean }) {
+function makeFakeWin(opts: {
+  openai?: { toolOutput?: unknown };
+  hasParent?: boolean;
+  /** Host frame rejects postMessage (blocked / not embedded). */
+  throwOnPost?: boolean;
+}) {
   const listeners: Record<string, ((e: unknown) => void)[]> = {};
   const posted: unknown[] = [];
   const win: Record<string, unknown> = {
@@ -231,7 +234,14 @@ function makeFakeWin(opts: { openai?: { toolOutput?: unknown }; hasParent?: bool
     },
   };
   // A distinct parent frame (portable host) records posts; otherwise parent === self.
-  win.parent = opts.hasParent ? { postMessage: (msg: unknown) => posted.push(msg) } : win;
+  win.parent = opts.hasParent
+    ? {
+        postMessage: (msg: unknown) => {
+          if (opts.throwOnPost) throw new Error("postMessage blocked");
+          posted.push(msg);
+        },
+      }
+    : win;
   if (opts.openai) win.openai = opts.openai;
   return {
     win: win as unknown as NonNullable<Parameters<typeof widgetBootstrap>[0]>,
@@ -353,6 +363,66 @@ describe("widgetBootstrap — portable MCP Apps (SEP-1865) path", () => {
 
     expect(update).not.toHaveBeenCalled();
   });
+
+  it("ignores missing or non-object message data", () => {
+    const update = vi.fn();
+    const { win, emit } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
+    for (const data of [null, undefined, "string", 42]) {
+      emit("message", { source: win.parent, data });
+    }
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("does not ack when ui/initialize returns a JSON-RPC error", () => {
+    const update = vi.fn();
+    const { win, posted, emit } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
+    expect(posted).toHaveLength(1); // only the initialize request
+    emit("message", {
+      source: win.parent,
+      data: { jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Invalid params" } },
+    });
+    expect(posted).toHaveLength(1);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("acks ui/initialize only once even if the host re-sends the result", () => {
+    const update = vi.fn();
+    const { win, posted, emit } = makeFakeWin({ hasParent: true });
+
+    widgetBootstrap(win, update);
+    const result = { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2026-01-26" } };
+    emit("message", { source: win.parent, data: result });
+    emit("message", { source: win.parent, data: result });
+
+    expect(posted.filter((m) => (m as { method?: string }).method === "ui/notifications/initialized")).toHaveLength(1);
+  });
+
+  it("no-ops when window is null", () => {
+    expect(() => widgetBootstrap(null, vi.fn())).not.toThrow();
+  });
+
+  it("stays idle in a top-level frame (parent === self)", () => {
+    const update = vi.fn();
+    const { win, posted } = makeFakeWin({ hasParent: false });
+
+    widgetBootstrap(win, update);
+
+    expect(posted).toEqual([]);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("stays idle when postMessage to the host is blocked", () => {
+    const update = vi.fn();
+    const { win, posted } = makeFakeWin({ hasParent: true, throwOnPost: true });
+
+    expect(() => widgetBootstrap(win, update)).not.toThrow();
+    expect(posted).toEqual([]);
+    expect(update).not.toHaveBeenCalled();
+  });
 });
 
 /**
@@ -363,10 +433,18 @@ describe("widgetBootstrap — portable MCP Apps (SEP-1865) path", () => {
  * `.toString()` then emits that renamed declaration, so any call site written
  * against the original name is a ReferenceError. Asserting on the HTML *text*
  * cannot catch that — the text is identical either way — so this executes it.
+ *
+ * `portable: true` omits `window.openai` and wires a distinct parent frame so the
+ * inlined dual-mode bridge exercises the MCP Apps postMessage path (not only the
+ * exported `widgetBootstrap` unit tests).
  */
 function runWidgetScript(
   html: string,
-  { mangleName = false, toolOutput = { events: [{ title: "Sunrise Set" }], total: 1 } as unknown } = {},
+  {
+    mangleName = false,
+    toolOutput = { events: [{ title: "Sunrise Set" }], total: 1 } as unknown,
+    portable = false,
+  } = {},
 ) {
   const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   if (!script) throw new Error("widget HTML has no <script> to run");
@@ -382,37 +460,60 @@ function runWidgetScript(
   }
 
   const root = { innerHTML: "" };
-  const sandbox = {
-    document: { getElementById: () => root },
-    window: {
-      // ChatGPT path: the host hands the result over synchronously.
-      openai: { toolOutput },
-      // The bootstrap subscribes to openai:set_globals; this run only asserts the initial render.
-      addEventListener: () => undefined,
+  const listeners: Record<string, ((e: unknown) => void)[]> = {};
+  const posted: unknown[] = [];
+  const parent = {
+    postMessage: (msg: unknown) => {
+      posted.push(msg);
     },
   };
+  const win: Record<string, unknown> = {
+    addEventListener: (type: string, fn: (e: unknown) => void) => {
+      const existing = listeners[type] ?? [];
+      existing.push(fn);
+      listeners[type] = existing;
+    },
+  };
+  if (portable) {
+    win.parent = parent;
+  } else {
+    win.openai = { toolOutput };
+    win.parent = win;
+  }
+
+  const sandbox = {
+    document: { getElementById: () => root },
+    window: win,
+  };
   vm.runInNewContext(source, sandbox);
-  return root;
+  return {
+    root,
+    posted,
+    emit: (type: string, e: unknown) => {
+      for (const fn of listeners[type] ?? []) fn(e);
+    },
+    parent,
+  };
 }
 
 describe("widgetHtml embeds the dual-mode bridge", () => {
-  it("inlines the portable ui/initialize handshake in every widget", () => {
-    for (const w of [eventsWidget, artWidget, directoryWidget, packingWidget, listingsWidget]) {
-      expect(w.html).toContain("ui/initialize");
-      expect(w.html).toContain("ui/notifications/tool-result");
+  it("inlines the portable ui/initialize handshake in every registered widget", () => {
+    for (const w of ALL_WIDGETS) {
+      expect(w.html, w.toolName).toContain("ui/initialize");
+      expect(w.html, w.toolName).toContain("ui/notifications/tool-result");
     }
   });
 
   it("actually renders when executed, rather than merely containing the right strings", () => {
-    expect(runWidgetScript(eventsWidget.html).innerHTML).toContain("Sunrise Set");
+    expect(runWidgetScript(eventsWidget.html).root.innerHTML).toContain("Sunrise Set");
   });
 
-  it("executes in every widget, not just the one with a fixture", () => {
+  it("executes in every registered widget, including bm camps and packing item", () => {
     // The shell is shared but each widget injects its own renderFn, so a per-widget identifier
     // collision with `bootstrap`/`update`/`esc` would break only that one. An empty payload is
     // enough: the failure this guards against happens at the bootstrap call, before render, and
     // `update` already swallows render errors to keep the last good frame.
-    for (const w of [eventsWidget, artWidget, directoryWidget, packingWidget, listingsWidget]) {
+    for (const w of ALL_WIDGETS) {
       expect(() => runWidgetScript(w.html, { toolOutput: {}, mangleName: true }), w.toolName).not.toThrow();
     }
   });
@@ -421,6 +522,32 @@ describe("widgetHtml embeds the dual-mode bridge", () => {
     // The production failure: the emitted script declared `function e(...)` and called
     // `widgetBootstrap(...)`, so every widget threw "widgetBootstrap is not defined" —
     // green locally, dead in prod. The call site must not depend on that name.
-    expect(runWidgetScript(eventsWidget.html, { mangleName: true }).innerHTML).toContain("Sunrise Set");
+    expect(runWidgetScript(eventsWidget.html, { mangleName: true }).root.innerHTML).toContain("Sunrise Set");
+  });
+
+  it("drives the portable postMessage path through the real inlined HTML", () => {
+    const { root, posted, emit, parent } = runWidgetScript(eventsWidget.html, { portable: true });
+    expect(posted[0]).toMatchObject({ method: "ui/initialize", jsonrpc: "2.0" });
+    emit("message", { source: parent, data: { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2026-01-26" } } });
+    emit("message", {
+      source: parent,
+      data: {
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-result",
+        params: { structuredContent: { events: [{ title: "Portable Sunrise" }], total: 1 } },
+      },
+    });
+    expect(root.innerHTML).toContain("Portable Sunrise");
+  });
+
+  it("HTML-escapes payload fields so injected tags never become live markup", () => {
+    const xss = "<img src=x onerror=alert(1)>\"'&";
+    const { root } = runWidgetScript(eventsWidget.html, {
+      toolOutput: { events: [{ title: xss, description: xss }], total: 1 },
+    });
+    // Escaped entities may appear; raw angle-bracket tags must not.
+    expect(root.innerHTML).not.toMatch(/<img\b/i);
+    expect(root.innerHTML).toContain("&lt;img");
+    expect(root.innerHTML).toContain("&amp;");
   });
 });
