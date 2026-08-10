@@ -1,5 +1,24 @@
 # Changelog
 
+## [MCP packing tools developer guide] - 2026-08-10
+
+Documented the account-scoped MCP packing workflow after the single-item
+interactive card tools landed. The guide covers tool surfaces, auth/write
+guards, composed packing-list layers, widget registration, connector manifest
+sync, and common maintainer pitfalls.
+
+### Added
+
+- `docs/guides/mcp-packing-tools.md`
+
+### Updated
+
+- `docs/connectors/README.md` — maintainer link to the guide
+- `context/intent/feature-ai-agent-access.md` — guide link
+- `context/intent/feature-camp-logistics.md` — guide link
+
+---
+
 ## [E2E babysit: review nits + .local cookies + multi-app asserts] - 2026-08-10
 
 PR #1802 review threads + nightly failures from Secure cookies on HTTP
