@@ -48,7 +48,8 @@ export function buildAuthRedirectUrl(
 ): string {
   const baseDomainNoPort = baseDomain.split(":")[0].toLowerCase();
   const slug = extractCampSlug(host, baseDomain);
-  const authBase = `https://auth.${baseDomainNoPort}`;
+  // AUTH_APP_URL lets local/CI point at auth on a non-443 port without Caddy.
+  const authBase = (process.env.AUTH_APP_URL ?? `https://auth.${baseDomainNoPort}`).replace(/\/+$/, "");
   const target = slug ? `${authBase}/c/${slug}${pathSuffix}` : `${authBase}${pathSuffix}`;
   const qs = search instanceof URLSearchParams ? search.toString() : (search ?? "").replace(/^\?/, "");
   return qs ? `${target}?${qs}` : target;

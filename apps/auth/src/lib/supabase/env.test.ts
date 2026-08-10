@@ -48,6 +48,16 @@ describe("getSupabaseCookieOptions", () => {
     expect(getSupabaseCookieOptions()).toEqual({ path: "/", sameSite: "lax" });
   });
 
+  it("scopes .local cookies to the parent domain without Secure (HTTP e2e/CI)", () => {
+    vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "playaos.local");
+
+    expect(getSupabaseCookieOptions()).toEqual({
+      path: "/",
+      sameSite: "lax",
+      domain: ".playaos.local",
+    });
+  });
+
   it("rejects malformed base domains instead of creating broad cookies", () => {
     vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "https://playaos.app");
 

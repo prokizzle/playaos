@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   // cross-origin dev host and refuses to serve HMR to it, which leaves the page unhydrated —
   // the sign-in form then submits natively instead of running its client-side handler, and no
   // session is ever established. Dev-only; ignored by `next build`.
-  allowedDevOrigins: ["127.0.0.1", "localhost"],
+  allowedDevOrigins: ["127.0.0.1", "localhost", "auth.playaos.local", "*.playaos.local"],
 };
 
 const hasSentryAuthToken = Boolean(process.env.SENTRY_AUTH_TOKEN);

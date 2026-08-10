@@ -19,7 +19,7 @@ test.describe("Member login flow @member", () => {
     await expectNoAccessDeniedUI(page);
   });
 
-  test("/login while signed in redirects away from the form", async ({ page }) => {
+  test("/login while signed in bounces to the auth app", async ({ page }) => {
     await expectSignedInRedirectsAwayFromLogin(page);
   });
 
