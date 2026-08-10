@@ -35,6 +35,7 @@ export async function getUnsureDateMembers() {
         where: and(
           eq(memberCampYears.year, currentYear),
           eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.attendanceResponse, "attending"),
           or(isNull(memberCampYears.arrivalDate), isNull(memberCampYears.departureDate)),
         ),
       });
@@ -49,7 +50,11 @@ export async function getUnsureDateMembers() {
       // O(N*M) JS filter, plus less data over the wire on large orgs.
       const profileRows = await dbAdmin.query.profiles.findMany({
         columns: { id: true, email: true, firstName: true, name: true },
-        where: and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), inArray(profiles.id, missingUserIds)),
+        where: and(
+          eq(profiles.orgId, orgId),
+          inArray(profiles.role, ["member", "admin", "super_admin"]),
+          inArray(profiles.id, missingUserIds),
+        ),
         orderBy: [profiles.name],
       });
 
