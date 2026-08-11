@@ -2,20 +2,15 @@
  * Admin shell layout smoke — verifies the chrome rendered by the kit's
  * `AdminShellLayout` after the PLA-451 portal migration.
  *
- * Pre-PLA-451, the portal's `(portal)/admin/layout.tsx` hand-rolled the
- * drawer + sidebar JSX. After the migration, the chrome lives in the kit
- * and the portal wires its custom bits (Super Admin badge, Advanced
- * Settings, Member View href, Sign Out) through slot props. This spec
- * pins the slot wiring so a regression in any slot fails the spec.
+ * Auth: the `@admin` project already loads `e2e/.supabase/admin.json`
+ * (e2e-admin@playaos.test). Do not layer `authenticateAs("admin")` —
+ * those camp.local fixture users are not part of the CI seed, and a
+ * working cookie domain would overwrite the storage-state session.
  */
 
-import { expect, test } from "../fixtures/auth-fixtures";
+import { expect, test } from "@playwright/test";
 
 test.describe("Admin shell layout — kit slots @admin", () => {
-  test.beforeEach(async ({ authenticateAs }) => {
-    await authenticateAs("admin");
-  });
-
   test("sidebar renders the Member View link to /member/dashboard", async ({ page }) => {
     await page.goto("/admin");
     // Kit's default Member View label is "Member View"; portal overrides
@@ -25,22 +20,21 @@ test.describe("Admin shell layout — kit slots @admin", () => {
     await expect(memberViewLink).toHaveAttribute("href", "/member/dashboard");
   });
 
-  test("sidebar renders the Sign Out button via the sidebarFooter slot", async ({ page }) => {
+  test("UserMenu exposes Sign Out in the navbar dropdown", async ({ page }) => {
     await page.goto("/admin");
-    // SignOutButton renders a button labeled "Sign out" or similar — match
-    // case-insensitively to be resilient to copy tweaks.
-    const signOut = page.getByRole("button", { name: /sign[\s-]?out/i });
-    await expect(signOut).toBeVisible();
+    // Sign-out moved from sidebarFooter into the kit UserMenu dropdown.
+    const menuTrigger = page.locator(".navbar .dropdown button").first();
+    await expect(menuTrigger).toBeVisible();
+    await menuTrigger.click();
+    await expect(page.getByRole("button", { name: /sign[\s-]?out/i })).toBeVisible();
   });
 
   test("mobile hamburger toggle is present (kit-owned)", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/admin");
-    // Kit renders the hamburger label with aria-label="open sidebar".
-    // It's hidden via lg:hidden in CSS, but still in the DOM for jsdom-like
-    // viewports — Playwright runs at default desktop, so we just assert
-    // it exists, not that it's visible at this viewport.
-    const hamburger = page.locator('label[aria-label="open sidebar"]');
-    await expect(hamburger).toHaveCount(1);
+    // PLA-452: real <button aria-label="open sidebar">, not a label.
+    const hamburger = page.getByRole("button", { name: /open sidebar/i });
+    await expect(hamburger).toBeVisible();
   });
 
   test("page content renders inside <main>", async ({ page }) => {

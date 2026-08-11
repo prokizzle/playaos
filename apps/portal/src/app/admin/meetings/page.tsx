@@ -168,9 +168,7 @@ export default async function AdminMeetingsPage() {
         </div>
       </div>
 
-      <Card title="Create Meeting">
-        <MeetingForm />
-      </Card>
+      <MeetingForm />
 
       <Card title="Scheduled Meetings">
         {meetingsList.length > 0 ? (

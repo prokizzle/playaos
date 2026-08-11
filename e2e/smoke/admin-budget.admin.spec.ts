@@ -9,13 +9,9 @@
  * (sidebar/header) can't accidentally satisfy them.
  */
 
-import { expect, test } from "../fixtures/auth-fixtures";
+import { expect, test } from "@playwright/test";
 
 test.describe("Admin Budget — kit-migrated form @admin", () => {
-  test.beforeEach(async ({ authenticateAs }) => {
-    await authenticateAs("admin");
-  });
-
   test("page loads with the collapsed `+ Add Budget Item` Button visible", async ({ page }) => {
     await page.goto("/admin/budget");
     const addBtn = page.getByRole("button", { name: /\+ add budget item/i });

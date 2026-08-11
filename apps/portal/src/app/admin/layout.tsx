@@ -7,6 +7,7 @@ import { normalizeAdminRoles } from "@playa-os/auth";
 import { dbAdmin } from "@playa-os/db/client";
 import { organizations, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { AdminShellLayout } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 
@@ -30,15 +31,27 @@ import { AdminProviders } from "./admin-providers";
  * the kit `SidebarNav`.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  let authContext: Awaited<ReturnType<typeof requireAdminContext>>;
+  let authContext: Awaited<ReturnType<typeof requireAdminContext>> | undefined;
+  let forbidden = false;
   try {
     authContext = await requireAdminContext();
   } catch (err) {
     // Only handles AuthError("Profile not found") → redirect to /no-access.
-    // All other errors (ForbiddenError, unexpected) must propagate to the
-    // Next.js error boundary — do NOT remove this re-throw.
     redirectMissingProfileToNoAccess(err);
-    throw err;
+    // Members who hit /admin/* should land on the member shell, not the
+    // generic error page (ForbiddenError used to bubble to the boundary).
+    // redirect() throws NEXT_REDIRECT — call it outside this catch.
+    if (err instanceof ForbiddenError) {
+      forbidden = true;
+    } else {
+      throw err;
+    }
+  }
+  if (forbidden) {
+    redirect("/member/dashboard");
+  }
+  if (!authContext) {
+    throw new Error("AdminLayout: auth context missing after requireAdminContext");
   }
   const { profileId, orgId, role } = authContext;
 

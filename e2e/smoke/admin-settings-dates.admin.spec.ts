@@ -13,13 +13,9 @@
  * `<h1>` inside main content.
  */
 
-import { expect, test } from "../fixtures/auth-fixtures";
+import { expect, test } from "@playwright/test";
 
 test.describe("Admin Settings — Important Dates @admin", () => {
-  test.beforeEach(async ({ authenticateAs }) => {
-    await authenticateAs("admin");
-  });
-
   test("page loads with PageHeader rendering the page title via <h1>", async ({ page }) => {
     await page.goto("/admin/settings/dates");
     // PageHeader anchors the page title as <h1> regardless of brand styling.
