@@ -37,6 +37,7 @@ honest when gear is communal.
 - [Feature: Member Groups](feature-member-groups.md)
 - [Feature: AI Agent Access](feature-ai-agent-access.md)
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
+- [Decision: Packing item placements](../decisions/017-packing-item-placements.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 - Developer guide: [`docs/guides/mcp-packing-tools.md`](../../docs/guides/mcp-packing-tools.md)
 

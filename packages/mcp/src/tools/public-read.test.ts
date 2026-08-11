@@ -7,6 +7,8 @@ const mockListListingsByOwner = vi.fn();
 const mockGetResolvedPackingList = vi.fn();
 const mockGetResolvedPackingItem = vi.fn();
 const mockListPackingSources = vi.fn();
+const mockListContainersWithCounts = vi.fn();
+const mockListPackingByPlacement = vi.fn();
 const mockToPackingItemCard = vi.fn((...args: unknown[]) => {
   const item = args[0] as { slug: string; name: string; category: string };
   const year = args[1] as number;
@@ -40,6 +42,8 @@ vi.mock("@playa-os/db", () => ({
   getResolvedPackingList: (...a: unknown[]) => mockGetResolvedPackingList(...a),
   getResolvedPackingItem: (...a: unknown[]) => mockGetResolvedPackingItem(...a),
   listPackingSources: (...a: unknown[]) => mockListPackingSources(...a),
+  listContainersWithCounts: (...a: unknown[]) => mockListContainersWithCounts(...a),
+  listPackingByPlacement: (...a: unknown[]) => mockListPackingByPlacement(...a),
   toPackingItemCard: (...a: unknown[]) => mockToPackingItemCard(...a),
 }));
 
@@ -86,6 +90,8 @@ const ANON = {};
 
 const READ_TOOLS: Array<[string, Record<string, unknown>]> = [
   ["playaos_list_packing_sources", {}],
+  ["playaos_list_containers", {}],
+  ["playaos_list_packed_items", { filter: "unpacked" }],
   ["playaos_my_listings", {}],
   ["playaos_my_packing_list", {}],
   ["playaos_show_packing_item", { slug: "tent" }],
@@ -111,6 +117,8 @@ describe("registerPublicReadTools", () => {
   it.each(READ_TOOLS)("%s works on a read-only token (no write scope required)", async (tool, args) => {
     mockListListingsByOwner.mockResolvedValue([]);
     mockGetResolvedPackingList.mockResolvedValue([]);
+    mockListContainersWithCounts.mockResolvedValue([]);
+    mockListPackingByPlacement.mockResolvedValue([]);
     mockGetResolvedPackingItem.mockResolvedValue({
       slug: "tent",
       name: "Tent",
@@ -137,6 +145,8 @@ describe("registerPublicReadTools", () => {
       (makeServer() as unknown as { _registeredTools: Record<string, unknown> })._registeredTools,
     ).sort();
     expect(names).toEqual([
+      "playaos_list_containers",
+      "playaos_list_packed_items",
       "playaos_list_packing_sources",
       "playaos_my_listings",
       "playaos_my_packing_list",

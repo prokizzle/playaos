@@ -31,10 +31,17 @@ through OAuth 2.1 or by sending `Authorization: Bearer pk_user_*`.
 | Tool | Writes? | Widget | Notes |
 |------|---------|--------|-------|
 | `playaos_get_packing_template` | No | Multi-item list | Curated base only. Optional `shelter` filters universal vs shelter-specific items. |
-| `playaos_my_packing_list` | No | None | Account-scoped list as JSON for the model. Returns slugs, status, hidden-filtered rows, `year`, and `total`. |
+| `playaos_my_packing_list` | No | None | Account-scoped list as JSON for the model. Returns slugs, status, optional `containerId`/`containerName`, hidden-filtered rows, `year`, and `total`. |
+| `playaos_list_containers` | No | None | Bags/totes with item counts; `description` maps from notes. Size is freeform. |
+| `playaos_list_packed_items` | No | None | Filter by placement: `packed` / `unpacked` / optional `containerId`. |
 | `playaos_show_packing_item` | No | Single item | Opens one slug as an interactive card. Use after reading slugs from `playaos_my_packing_list`. |
 | `playaos_add_packing_item` | Yes | Single item | Creates a personal item and returns its card. Standalone personal slugs are `me:<uuid>`. |
-| `playaos_set_packing_item_status` | Yes | Single item | Sets `have`, `need`, `nope`, `packed`, or `camp_has` for a slug/year. |
+| `playaos_set_packing_item_status` | Yes | Single item | Sets `have`, `need`, `nope`, `packed`, or `camp_has` for a slug/year (does not create/clear placements). |
+| `playaos_create_container` | Yes | None | Create a bag/tote/box (`name`, optional `type`/`size`/`description`). |
+| `playaos_update_container` | Yes | None | Update container fields. |
+| `playaos_delete_container` | Yes | None | Delete container; unpacks contents and sets their status to `have`. |
+| `playaos_pack_item` | Yes | Single item | Place/move slug into a container; sets status `packed`. |
+| `playaos_unpack_item` | Yes | Single item | Clear placement; sets status `have`. |
 | `playaos_hide_packing_item` | Yes | Single item | Hides a slug from the caller's resolved list without deleting source rows. |
 | `playaos_unhide_packing_item` | Yes | Single item | Removes the user hide and returns a visible card when the row resolves. |
 | `playaos_list_packing_sources` | No | None | Lists joinable source lists and whether the caller has joined each one. |
@@ -77,7 +84,12 @@ That means the personal MCP list currently includes:
 1. the curated global template;
 2. any source lists the user joined, such as `community`;
 3. the caller's own `personal_items`;
-4. the caller's slug-keyed status and user hides.
+4. the caller's slug-keyed status and user hides;
+5. the caller's slug-keyed placements (`containerId` / `containerName` when packed into a bag).
+
+**Placement vs status:** being in a container is `packing_item_placements`. Packing via
+`playaos_pack_item` also sets status `packed`; unpacking sets `have`. Setting status alone
+does not invent a placement. `playaos_list_packed_items` filters on placement.
 
 It does **not** guess a camp. A Supabase user can belong to zero, one, or many
 camps, so the personal gift-layer tool deliberately passes `orgId: null`.

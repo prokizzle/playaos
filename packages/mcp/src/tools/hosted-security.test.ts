@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@playa-os/db", () => ({
   SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
   PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed", "camp_has"],
+  PACKING_ITEM_CARD_ACTIONS: ["have", "need", "nope", "packed", "camp_has", "hide"],
   JOINABLE_PACKING_SOURCES: ["community"],
+  CONTAINER_TYPES: ["hdx_tote", "suitcase", "box", "bag", "other"],
   COMMUNITY_PACKING_LIST: [],
 }));
 vi.mock("@playa-os/shared/playa", () => ({}));
@@ -32,8 +34,9 @@ describe("hosted MCP security metadata", () => {
       }
     )._registeredTools;
 
-    // 27: + playaos_show_packing_item (single-item interactive packing card).
-    expect(Object.keys(tools)).toHaveLength(27);
+    // 34: prior 27 + container list/pack tools (list_containers, list_packed_items,
+    // create/update/delete_container, pack_item, unpack_item).
+    expect(Object.keys(tools)).toHaveLength(34);
     for (const tool of Object.values(tools)) {
       expect(tool._meta?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
     }

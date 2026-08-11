@@ -15,9 +15,12 @@
 
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
+  CONTAINER_TYPES,
+  createContainer,
   createListing,
   createPersonalItem,
   currentBmYear,
+  deleteContainer,
   getResolvedPackingItem,
   hidePackingItem,
   JOINABLE_PACKING_SOURCES,
@@ -25,9 +28,12 @@ import {
   leavePackingSource,
   PACKING_ITEM_CARD_ACTIONS,
   PACKING_ITEM_STATUSES,
+  placePackingItem,
   setPackingItemStatus,
   toPackingItemCard,
   unhidePackingItem,
+  unpackPackingItem,
+  updateContainer,
   voteOnCatalogItem,
 } from "@playa-os/db";
 import { z } from "zod";
@@ -376,6 +382,194 @@ export function registerPublicWriteTools(server: McpServer): void {
         safeHandler(async () => {
           await leavePackingSource(account.supabaseUserId, input.source);
           return { ok: true };
+        }),
+      ),
+  );
+
+  const containerTypeSchema = z.enum(CONTAINER_TYPES);
+
+  // ─── playaos_create_container ───────────────────────────────────────
+  server.registerTool(
+    "playaos_create_container",
+    {
+      title: "Create a packing container",
+      annotations: CREATES,
+      description:
+        "Create a bag/tote/box/suitcase for packing. Optional size and description are freeform labels " +
+        "(no capacity enforcement). Requires OAuth or a personal pk_user_* API key.",
+      inputSchema: {
+        name: z.string().min(1).max(120),
+        type: containerTypeSchema.optional(),
+        size: z.string().max(80).nullable().optional(),
+        description: z.string().max(2000).nullable().optional(),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeHandler(async () => {
+          const { id } = await createContainer(account.supabaseUserId, {
+            name: input.name,
+            type: input.type,
+            size: input.size,
+            notes: input.description,
+          });
+          return { id };
+        }),
+      ),
+  );
+
+  // ─── playaos_update_container ───────────────────────────────────────
+  server.registerTool(
+    "playaos_update_container",
+    {
+      title: "Update a packing container",
+      annotations: UPDATES,
+      description: "Update name, type, size, or description on one of your packing containers.",
+      inputSchema: {
+        id: z.string().uuid(),
+        name: z.string().min(1).max(120).optional(),
+        type: containerTypeSchema.optional(),
+        size: z.string().max(80).nullable().optional(),
+        description: z.string().max(2000).nullable().optional(),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeHandler(async () => {
+          const row = await updateContainer(account.supabaseUserId, input.id, {
+            name: input.name,
+            type: input.type,
+            size: input.size,
+            notes: input.description,
+          });
+          if (!row) throw new Error("Container not found");
+          return {
+            id: row.id,
+            name: row.name,
+            type: row.type,
+            size: row.size,
+            description: row.notes,
+          };
+        }),
+      ),
+  );
+
+  // ─── playaos_delete_container ───────────────────────────────────────
+  server.registerTool(
+    "playaos_delete_container",
+    {
+      title: "Delete a packing container",
+      annotations: UPDATES,
+      description:
+        "Delete a container. Items that were in it are unpacked (placement cleared) and their status is set to have.",
+      inputSchema: {
+        id: z.string().uuid(),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeHandler(async () => {
+          const ok = await deleteContainer(account.supabaseUserId, input.id);
+          if (!ok) throw new Error("Container not found");
+          return { ok: true };
+        }),
+      ),
+  );
+
+  // ─── playaos_pack_item ──────────────────────────────────────────────
+  server.registerTool(
+    "playaos_pack_item",
+    {
+      title: "Pack an item into a container",
+      annotations: UPDATES,
+      description:
+        "Place a packing-list item (by `slug` from playaos_my_packing_list) into a container, or move it between " +
+        "containers. Sets status to packed. Requires OAuth or a personal pk_user_* API key.",
+      inputSchema: {
+        slug: z.string().min(1).max(200),
+        containerId: z.string().uuid(),
+        year: z.number().int().optional(),
+      },
+      _meta: packingItemMeta,
+    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeWidgetHandler(packingItemMeta, async () => {
+          const year = input.year ?? currentBmYear();
+          await placePackingItem(account.supabaseUserId, {
+            slug: input.slug,
+            containerId: input.containerId,
+            year,
+          });
+          const item = await getResolvedPackingItem({
+            supabaseUserId: account.supabaseUserId,
+            slug: input.slug,
+            year,
+            includeHidden: true,
+          });
+          if (!item) {
+            return {
+              kind: "packing_item" as const,
+              slug: input.slug,
+              name: input.slug,
+              category: "other",
+              notes: null,
+              status: "packed",
+              year,
+              layer: "global",
+              containerId: input.containerId,
+              actions: [...PACKING_ITEM_CARD_ACTIONS],
+            };
+          }
+          return toPackingItemCard(item, year);
+        }),
+      ),
+  );
+
+  // ─── playaos_unpack_item ────────────────────────────────────────────
+  server.registerTool(
+    "playaos_unpack_item",
+    {
+      title: "Unpack an item from its container",
+      annotations: UPDATES,
+      description:
+        "Remove a packing-list item from its container. Sets status to have. Requires OAuth or a personal " +
+        "pk_user_* API key.",
+      inputSchema: {
+        slug: z.string().min(1).max(200),
+        year: z.number().int().optional(),
+      },
+      _meta: packingItemMeta,
+    },
+    (input, extra) =>
+      withAccountWrite(extra, (account) =>
+        safeWidgetHandler(packingItemMeta, async () => {
+          const year = input.year ?? currentBmYear();
+          const unpacked = await unpackPackingItem(account.supabaseUserId, { slug: input.slug, year });
+          if (!unpacked) throw new Error(`No placement found for ${input.slug}`);
+          const item = await getResolvedPackingItem({
+            supabaseUserId: account.supabaseUserId,
+            slug: input.slug,
+            year,
+            includeHidden: true,
+          });
+          if (!item) {
+            return {
+              kind: "packing_item" as const,
+              slug: input.slug,
+              name: input.slug,
+              category: "other",
+              notes: null,
+              status: "have",
+              year,
+              layer: "global",
+              actions: [...PACKING_ITEM_CARD_ACTIONS],
+            };
+          }
+          return toPackingItemCard(item, year);
         }),
       ),
   );

@@ -72,13 +72,20 @@ whether they need an account.
 | Tool | Purpose |
 |------|---------|
 | `playaos_my_listings` | List your marketplace listings |
-| `playaos_my_packing_list` | Your packing list — curated base plus any joined sources plus your own items, with status and your hides applied (camp adds go through camp-scoped tools) |
+| `playaos_my_packing_list` | Your packing list — curated base plus any joined sources plus your own items, with status, placements, and your hides applied (camp adds go through camp-scoped tools) |
+| `playaos_list_containers` | List your bags/totes (size/description are freeform) |
+| `playaos_list_packed_items` | Filter by physical placement (`packed` / `unpacked` / container) |
 | `playaos_show_packing_item` | Single packing item (status / hide card in ChatGPT) |
 | `playaos_list_packing_sources` | List additional packing-list sources you can join |
 | `playaos_create_listing` | Post a marketplace listing |
 | `playaos_vote_packing_item` | Vote on a packing-catalog item |
 | `playaos_add_packing_item` | Add an item to your personal packing list |
 | `playaos_set_packing_item_status` | Set have/need/nope/packed/camp_has on any item in your packing list |
+| `playaos_create_container` | Create a packing container |
+| `playaos_update_container` | Update a packing container |
+| `playaos_delete_container` | Delete a container (unpacks contents → have) |
+| `playaos_pack_item` | Place/move an item into a container (status → packed) |
+| `playaos_unpack_item` | Remove an item from its container (status → have) |
 | `playaos_hide_packing_item` | Remove an item from your packing list without deleting it |
 | `playaos_unhide_packing_item` | Restore a previously hidden item |
 | `playaos_join_packing_source` | Opt into an additional packing-list source |

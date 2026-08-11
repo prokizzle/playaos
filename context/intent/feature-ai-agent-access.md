@@ -9,7 +9,8 @@ portal.
 Access is account-scoped: an assistant acting for a person sees exactly what that person could see.
 
 Packing tools let the assistant read the composed list and set item status, including **camp has**
-(camp provides the item) alongside have / need / nope / packed.
+(camp provides the item) alongside have / need / nope / packed. Assistants can also manage
+**containers** (bags/totes), place or move items into them, and list packed vs unpacked items.
 
 ## Why
 
@@ -27,12 +28,14 @@ for a member must not become a way to read the whole camp.
 - [ ] Access is explicitly granted and can be revoked
 - [ ] Administrative capability is not available through member-scoped access
 - [ ] An assistant can set packing item status including camp-provided (`camp has`)
+- [ ] An assistant can CRUD packing containers and place/unpack items by list slug
 
 ## Related
 
 - [Project Intent](project-intent.md)
 - [Decision: MCP and Agent Access](../decisions/011-mcp-agent-access.md)
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
+- [Decision: Packing item placements](../decisions/017-packing-item-placements.md)
 - [Decision: Authentication Provider](../decisions/004-authentication.md)
 - [Decision: Burning Man Search and Embeddings](../decisions/014-bm-search-and-embeddings.md)
 - [Feature: Authentication and Access Control](feature-authentication.md)
@@ -42,5 +45,5 @@ for a member must not become a way to read the whole camp.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-11 (camp_has via MCP packing tools — ADR-073)
+- **Updated**: 2026-08-11 (packing containers + placement via MCP/API — ADR-074)
 - **Status**: Active (already implemented)

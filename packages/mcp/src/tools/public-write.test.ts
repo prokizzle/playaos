@@ -10,6 +10,11 @@ const mockSetPackingItemStatus = vi.fn();
 const mockJoinPackingSource = vi.fn();
 const mockLeavePackingSource = vi.fn();
 const mockGetResolvedPackingItem = vi.fn();
+const mockCreateContainer = vi.fn();
+const mockUpdateContainer = vi.fn();
+const mockDeleteContainer = vi.fn();
+const mockPlacePackingItem = vi.fn();
+const mockUnpackPackingItem = vi.fn();
 const mockToPackingItemCard = vi.fn((...args: unknown[]) => {
   const item = args[0] as {
     slug: string;
@@ -38,7 +43,9 @@ const mockToPackingItemCard = vi.fn((...args: unknown[]) => {
 vi.mock("@playa-os/db", () => ({
   currentBmYear: () => 2026,
   PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed", "camp_has"],
+  PACKING_ITEM_CARD_ACTIONS: ["have", "need", "nope", "packed", "camp_has", "hide"],
   JOINABLE_PACKING_SOURCES: ["community"],
+  CONTAINER_TYPES: ["hdx_tote", "suitcase", "box", "bag", "other"],
   createListing: (...a: unknown[]) => mockCreateListing(...a),
   voteOnCatalogItem: (...a: unknown[]) => mockVote(...a),
   createPersonalItem: (...a: unknown[]) => mockCreatePersonalItem(...a),
@@ -49,6 +56,11 @@ vi.mock("@playa-os/db", () => ({
   leavePackingSource: (...a: unknown[]) => mockLeavePackingSource(...a),
   getResolvedPackingItem: (...a: unknown[]) => mockGetResolvedPackingItem(...a),
   toPackingItemCard: (...a: unknown[]) => mockToPackingItemCard(...a),
+  createContainer: (...a: unknown[]) => mockCreateContainer(...a),
+  updateContainer: (...a: unknown[]) => mockUpdateContainer(...a),
+  deleteContainer: (...a: unknown[]) => mockDeleteContainer(...a),
+  placePackingItem: (...a: unknown[]) => mockPlacePackingItem(...a),
+  unpackPackingItem: (...a: unknown[]) => mockUnpackPackingItem(...a),
 }));
 
 import { __resetAccountWriteLimit, type ToolExtra } from "./account-auth";
@@ -125,12 +137,36 @@ const WRITE_TOOLS: Array<[string, Record<string, unknown>]> = [
   ["playaos_unhide_packing_item", { slug: "water/reusable-water-bottle" }],
   ["playaos_join_packing_source", { source: "community" }],
   ["playaos_leave_packing_source", { source: "community" }],
+  ["playaos_create_container", { name: "Day bag", type: "bag" }],
+  ["playaos_update_container", { id: "33333333-3333-4333-8333-333333333333", name: "Night bag" }],
+  ["playaos_delete_container", { id: "33333333-3333-4333-8333-333333333333" }],
+  ["playaos_pack_item", { slug: "water/reusable-water-bottle", containerId: "33333333-3333-4333-8333-333333333333" }],
+  ["playaos_unpack_item", { slug: "water/reusable-water-bottle" }],
 ];
 
 describe("registerPublicWriteTools", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     __resetAccountWriteLimit();
+    mockUnpackPackingItem.mockResolvedValue(true);
+    mockDeleteContainer.mockResolvedValue(true);
+    mockUpdateContainer.mockResolvedValue({
+      id: "33333333-3333-4333-8333-333333333333",
+      name: "Night bag",
+      type: "bag",
+      size: null,
+      notes: null,
+    });
+    mockCreateContainer.mockResolvedValue({ id: "c1" });
+    mockPlacePackingItem.mockResolvedValue(undefined);
+    mockGetResolvedPackingItem.mockResolvedValue({
+      slug: "water/reusable-water-bottle",
+      name: "Bottle",
+      category: "Water",
+      notes: null,
+      status: "packed",
+      layer: "global",
+    });
   });
 
   it("create_listing errors (does not write) without a pk_user_ key", async () => {
