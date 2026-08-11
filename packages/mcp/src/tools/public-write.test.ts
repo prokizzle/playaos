@@ -31,13 +31,13 @@ const mockToPackingItemCard = vi.fn((...args: unknown[]) => {
     year,
     layer: item.layer,
     ...(extras.hidden ? { hidden: true } : {}),
-    actions: extras.hidden ? [] : ["have", "need", "nope", "packed", "hide"],
+    actions: extras.hidden ? [] : ["have", "need", "nope", "packed", "camp_has", "hide"],
   };
 });
 
 vi.mock("@playa-os/db", () => ({
   currentBmYear: () => 2026,
-  PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed"],
+  PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed", "camp_has"],
   JOINABLE_PACKING_SOURCES: ["community"],
   createListing: (...a: unknown[]) => mockCreateListing(...a),
   voteOnCatalogItem: (...a: unknown[]) => mockVote(...a),
@@ -282,6 +282,31 @@ describe("registerPublicWriteTools", () => {
       "packed",
     );
     expect(set.structuredContent).toMatchObject({ kind: "packing_item", status: "packed" });
+  });
+
+  it("set_packing_item_status accepts camp_has", async () => {
+    mockSetPackingItemStatus.mockResolvedValue(undefined);
+    mockGetResolvedPackingItem.mockResolvedValue({
+      slug: "shelter/rebar-caps",
+      name: "Rebar caps",
+      category: "Shelter",
+      notes: null,
+      status: "camp_has",
+      layer: "global",
+    });
+    const set = await callTool(
+      makeServer(),
+      "playaos_set_packing_item_status",
+      { slug: "shelter/rebar-caps", status: "camp_has" },
+      AUTHED,
+    );
+    expect(mockSetPackingItemStatus).toHaveBeenCalledWith(
+      "11111111-1111-4111-8111-111111111111",
+      "shelter/rebar-caps",
+      2026,
+      "camp_has",
+    );
+    expect(set.structuredContent).toMatchObject({ kind: "packing_item", status: "camp_has" });
   });
 
   it("set_packing_item_status passes an explicit year through untouched", async () => {

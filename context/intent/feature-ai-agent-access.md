@@ -8,6 +8,9 @@ portal.
 
 Access is account-scoped: an assistant acting for a person sees exactly what that person could see.
 
+Packing tools let the assistant read the composed list and set item status, including **camp has**
+(camp provides the item) alongside have / need / nope / packed.
+
 ## Why
 
 People increasingly start tasks in an assistant rather than a web app, and camp questions are
@@ -23,18 +26,21 @@ for a member must not become a way to read the whole camp.
 - [ ] An assistant sees only what the authorising person could see
 - [ ] Access is explicitly granted and can be revoked
 - [ ] Administrative capability is not available through member-scoped access
+- [ ] An assistant can set packing item status including camp-provided (`camp has`)
 
 ## Related
 
 - [Project Intent](project-intent.md)
 - [Decision: MCP and Agent Access](../decisions/011-mcp-agent-access.md)
+- [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
 - [Decision: Authentication Provider](../decisions/004-authentication.md)
 - [Decision: Burning Man Search and Embeddings](../decisions/014-bm-search-and-embeddings.md)
 - [Feature: Authentication and Access Control](feature-authentication.md)
+- [Feature: Camp Logistics](feature-camp-logistics.md)
 - [Feature: Playa Reference Data](feature-playa-reference-data.md)
 - Developer guide: [`docs/guides/mcp-packing-tools.md`](../../docs/guides/mcp-packing-tools.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-10 (MCP packing tools guide link)
+- **Updated**: 2026-08-11 (camp_has via MCP packing tools — ADR-073)
 - **Status**: Active (already implemented)

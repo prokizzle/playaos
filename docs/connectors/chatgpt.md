@@ -65,12 +65,12 @@ that don't run the OAuth flow.
 |------|---------|
 | `playaos_my_listings` | List the marketplace listings you posted |
 | `playaos_my_packing_list` | Your packing list **as data for the model** (no multi-item widget). Curated base + joined sources + your items, with status/hides. For a ChatGPT card, use `playaos_show_packing_item` one slug at a time |
-| `playaos_show_packing_item` | Single packing item card with have/need/nope/packed + hide (interactive widget) |
+| `playaos_show_packing_item` | Single packing item card with have/need/nope/packed/camp_has + hide (interactive widget) |
 | `playaos_list_packing_sources` | List additional packing-list sources you can join |
 | `playaos_create_listing` | Post a marketplace listing |
 | `playaos_vote_packing_item` | Vote on a packing-catalog item |
 | `playaos_add_packing_item` | Add an item to your personal packing list |
-| `playaos_set_packing_item_status` | Set have/need/nope/packed; returns the same single-item interactive card |
+| `playaos_set_packing_item_status` | Set have/need/nope/packed/camp_has; returns the same single-item interactive card |
 | `playaos_hide_packing_item` | Hide an item from your list; returns single-item card |
 | `playaos_unhide_packing_item` | Restore a previously hidden item |
 | `playaos_join_packing_source` | Opt into an additional packing-list source |

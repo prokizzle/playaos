@@ -31,6 +31,7 @@ interface PackingListProps {
 const STATUS_OPTIONS: { value: PackingStatus; label: string; variant: ButtonVariant }[] = [
   { value: "have", label: "Have it", variant: "success" },
   { value: "need", label: "Need", variant: "warning" },
+  { value: "camp_has", label: "Camp has", variant: "info" },
   { value: "nope", label: "Not bringing", variant: "ghost" },
   { value: "packed", label: "Packed", variant: "primary" },
 ];
@@ -46,13 +47,16 @@ export function PackingList({ categories, items }: PackingListProps) {
     total: items.length,
     have: items.filter((i) => i.status === "have").length,
     need: items.filter((i) => i.status === "need").length,
+    camp_has: items.filter((i) => i.status === "camp_has").length,
     nope: items.filter((i) => i.status === "nope").length,
     packed: items.filter((i) => i.status === "packed").length,
   };
 
-  // Progress is over items the member is actually bringing: exclude opt-outs (nope).
+  // Progress denominator excludes opt-outs (nope). Numerator counts ready items:
+  // packed, have, and camp_has (camp provides it).
   const bringingTotal = stats.total - stats.nope;
-  const progress = bringingTotal > 0 ? Math.round(((stats.packed + stats.have) / bringingTotal) * 100) : 0;
+  const progress =
+    bringingTotal > 0 ? Math.round(((stats.packed + stats.have + stats.camp_has) / bringingTotal) * 100) : 0;
 
   async function handleStatusChange(itemId: string, status: PackingStatus, isCustom: boolean) {
     setPendingItems((prev) => new Set(prev).add(itemId));
@@ -102,6 +106,7 @@ export function PackingList({ categories, items }: PackingListProps) {
           <div className="mt-2 flex flex-wrap gap-2 text-sm">
             <span className="badge badge-success">{stats.have} have</span>
             <span className="badge badge-warning">{stats.need} need</span>
+            <span className="badge badge-info">{stats.camp_has} camp has</span>
             <span className="badge badge-ghost">{stats.nope} not bringing</span>
             <span className="badge badge-primary">{stats.packed} packed</span>
           </div>
@@ -118,6 +123,7 @@ export function PackingList({ categories, items }: PackingListProps) {
           <option value="all">All statuses</option>
           <option value="have">Have it</option>
           <option value="need">Need ({stats.need})</option>
+          <option value="camp_has">Camp has</option>
           <option value="nope">Not bringing</option>
           <option value="packed">Packed</option>
         </select>

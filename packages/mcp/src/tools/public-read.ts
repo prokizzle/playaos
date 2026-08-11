@@ -106,7 +106,7 @@ export function registerPublicReadTools(server: McpServer): void {
       annotations: READS,
       description:
         "Open a single packing-list item by `slug` (from playaos_my_packing_list) as a ChatGPT widget card with " +
-        "have/need/nope/packed and hide actions. Use this for UI triage one item at a time — do not dump the full " +
+        "have/need/nope/packed/camp_has and hide actions. Use this for UI triage one item at a time — do not dump the full " +
         "list into a widget. Requires personal account (pk_user_* or OAuth).",
       inputSchema: {
         slug: z.string().min(1).max(200),

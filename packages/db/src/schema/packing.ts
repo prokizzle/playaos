@@ -126,7 +126,7 @@ export const memberPackingItems = pgTable(
     }),
     check(
       "member_packing_items_status_check",
-      sql`status = ANY (ARRAY['have'::text, 'need'::text, 'nope'::text, 'packed'::text])`,
+      sql`status = ANY (ARRAY['have'::text, 'need'::text, 'nope'::text, 'packed'::text, 'camp_has'::text])`,
     ),
   ],
 );
@@ -176,7 +176,7 @@ export const memberCustomPackingItems = pgTable(
     }),
     check(
       "member_custom_packing_items_status_check",
-      sql`status = ANY (ARRAY['have'::text, 'need'::text, 'nope'::text, 'packed'::text])`,
+      sql`status = ANY (ARRAY['have'::text, 'need'::text, 'nope'::text, 'packed'::text, 'camp_has'::text])`,
     ),
   ],
 );

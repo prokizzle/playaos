@@ -5,6 +5,7 @@ import { packingListCategories, packingListItems, personalItems } from "../schem
 import {
   JOINABLE_PACKING_SOURCES,
   type JoinablePackingSource,
+  PACKING_ITEM_CARD_ACTIONS,
   type PackingItemStatusValue,
   packingItemStatus,
   packingTemplateHidesOrg,
@@ -77,7 +78,7 @@ export async function listPackingSources(
 }
 
 /**
- * Set an item's have/need/nope/packed status. Works identically for a base item, a camp
+ * Set an item's have/need/nope/packed/camp_has status. Works identically for a base item, a camp
  * add, or a personal add — all three resolve to a slug (packing-resolver.ts), and this
  * table is keyed by slug rather than by which layer the item came from.
  */
@@ -282,7 +283,7 @@ export interface PackingItemCard {
   year: number;
   layer: string;
   hidden?: boolean;
-  actions: Array<"have" | "need" | "nope" | "packed" | "hide">;
+  actions: Array<(typeof PACKING_ITEM_CARD_ACTIONS)[number]>;
 }
 
 export function toPackingItemCard(
@@ -300,7 +301,7 @@ export function toPackingItemCard(
     year,
     layer: item.layer,
     ...(extras.hidden ? { hidden: true } : {}),
-    actions: extras.hidden ? [] : ["have", "need", "nope", "packed", "hide"],
+    actions: extras.hidden ? [] : [...PACKING_ITEM_CARD_ACTIONS],
   };
 }
 
