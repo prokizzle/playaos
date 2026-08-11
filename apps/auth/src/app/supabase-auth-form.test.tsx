@@ -307,4 +307,50 @@ describe("SupabaseAuthForm password sign-in", () => {
       tags: { area: "auth", flow: "password-sign-in" },
     });
   });
+
+  it("blocks password sign-in when captcha is required but unsolved", async () => {
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "test-site-key";
+    fillPasswordForm();
+
+    const signInButton = screen.getByRole("button", { name: "Sign in" });
+    expect(signInButton).toBeDisabled();
+    expect(signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it("warns instead of paging Sentry on captcha rejection", async () => {
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "test-site-key";
+    signInWithPassword.mockResolvedValue({
+      error: { code: "captcha_failed", message: "Captcha verification failed", status: 400 },
+    });
+    fillPasswordForm();
+    fireEvent.click(screen.getByRole("button", { name: "Solve captcha" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/captcha verification failed/i);
+    expect(captureException).not.toHaveBeenCalled();
+    expect(captureMessage).toHaveBeenCalledWith(
+      "password sign-in rejected (expected)",
+      expect.objectContaining({
+        level: "warning",
+        tags: expect.objectContaining({ code: "captcha_failed" }),
+      }),
+    );
+  });
+
+  it("surfaces rate limits without paging Sentry", async () => {
+    signInWithPassword.mockResolvedValue({
+      error: { code: "over_request_rate_limit", message: "Too many requests", status: 429 },
+    });
+    fillPasswordForm();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/too many attempts/i);
+    expect(captureException).not.toHaveBeenCalled();
+    expect(captureMessage).toHaveBeenCalledWith(
+      "password sign-in rejected (expected)",
+      expect.objectContaining({
+        tags: expect.objectContaining({ code: "over_request_rate_limit" }),
+      }),
+    );
+  });
 });
