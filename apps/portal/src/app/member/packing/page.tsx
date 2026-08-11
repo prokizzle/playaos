@@ -13,13 +13,12 @@ import { and, asc, eq } from "drizzle-orm";
 import { PackingList } from "./packing-list";
 
 /**
- * Map legacy packing statuses to the new set during the deploy window, before
- * migration 20260617050000 normalizes existing rows: review → need, camp_has → have.
- * Keeps the UI from ever receiving an unknown status.
+ * Map legacy packing statuses during the deploy window after
+ * migration 20260617050000: review → need. `camp_has` is a first-class
+ * status again (ADR-073) — do not collapse it to have.
  */
 function normalizeStatus(status: string): string {
   if (status === "review") return "need";
-  if (status === "camp_has") return "have";
   return status;
 }
 

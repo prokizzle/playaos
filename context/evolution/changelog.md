@@ -1,5 +1,38 @@
 # Changelog
 
+## [Context Mesh hard gates + camp_has mesh backfill] - 2026-08-11
+
+ADR-073 / #1808 initially updated decision index + changelog only (feature intents and links
+stale). Tightened agent rules so that failure mode is harder to repeat.
+
+### Updated
+
+- `.cursor/rules/context-mesh.mdc` — load-before + done/PR hard gates; path→feature map
+- `context/AGENTS.md`, `CLAUDE.md`, `.context-mesh-framework.md` — same obligations
+- `feature-camp-logistics.md`, `feature-ai-agent-access.md` — camp_has acceptance + links
+- `decisions/011-mcp-agent-access.md`, `016-packing-status-camp-has.md` — bidirectional links
+
+### Added
+
+- `knowledge/anti-patterns/normalize-collapses-restored-enum.md`
+- `agents/context-mesh-hooks.md` — tracked install for local hookify warns
+
+---
+
+## [ADR-073: restore packing status camp_has] - 2026-08-11
+
+MCP packing tools and portal packing could not mark “camp provides this.” ADR-036 had
+collapsed `camp_has` into `have`.
+
+### Updated
+
+- Status enum — `have | need | nope | packed | camp_has` on `packing_item_status` + legacy member packing tables
+- MCP — `playaos_set_packing_item_status`, item widget actions/labels, connector docs
+- Portal member packing — status controls, progress treats `camp_has` as ready
+- Docs — ADR-073; ADR-036 marked superseded in part
+
+---
+
 ## [PLA-1078: stabilize nightly Playwright after suite re-home] - 2026-08-10
 
 Nightly e2e after #1802 was green on Chromium install but red on assertions:

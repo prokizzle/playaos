@@ -23,6 +23,7 @@ import {
   JOINABLE_PACKING_SOURCES,
   joinPackingSource,
   leavePackingSource,
+  PACKING_ITEM_CARD_ACTIONS,
   PACKING_ITEM_STATUSES,
   setPackingItemStatus,
   toPackingItemCard,
@@ -188,10 +189,11 @@ export function registerPublicWriteTools(server: McpServer): void {
       title: "Update your status on a packing item",
       annotations: UPDATES,
       description:
-        "Set have/need/nope/packed on any item in your packing list — the curated base, something your camp " +
-        "added, or your own item. Use the `slug` from playaos_my_packing_list. Returns a single-item card " +
-        "(ChatGPT widget with status buttons). For bulk triage: load the list as data, then call this (or " +
-        "playaos_show_packing_item) one slug at a time. Requires OAuth or a personal pk_user_* API key.",
+        "Set have/need/nope/packed/camp_has on any item in your packing list — the curated base, something your camp " +
+        "added, or your own item. `camp_has` means the camp provides it so you do not need to bring it. Use the " +
+        "`slug` from playaos_my_packing_list. Returns a single-item card (ChatGPT widget with status buttons). " +
+        "For bulk triage: load the list as data, then call this (or playaos_show_packing_item) one slug at a time. " +
+        "Requires OAuth or a personal pk_user_* API key.",
       inputSchema: {
         slug: z.string().min(1).max(200),
         status: z.enum(PACKING_ITEM_STATUSES),
@@ -229,7 +231,7 @@ export function registerPublicWriteTools(server: McpServer): void {
               status: input.status,
               year,
               layer: "global",
-              actions: ["have", "need", "nope", "packed", "hide"] as const,
+              actions: [...PACKING_ITEM_CARD_ACTIONS],
             };
           }
           return toPackingItemCard({ ...item, status: input.status }, year, { hidden: !visible });
@@ -323,7 +325,7 @@ export function registerPublicWriteTools(server: McpServer): void {
               status: null,
               year,
               layer: "global",
-              actions: ["have", "need", "nope", "packed", "hide"] as const,
+              actions: [...PACKING_ITEM_CARD_ACTIONS],
             };
           }
           return toPackingItemCard(item, year);

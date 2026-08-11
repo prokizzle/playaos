@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCustomPackingItems, memberPackingItems } from "@playa-os/db/schema";
+import { memberCustomPackingItems, memberPackingItems, PACKING_ITEM_STATUSES } from "@playa-os/db/schema";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -9,7 +9,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 const updateStatusSchema = z.object({
-  status: z.enum(["have", "need", "nope", "packed"]),
+  status: z.enum(PACKING_ITEM_STATUSES),
   isCustom: z.boolean().default(false),
 });
 

@@ -43,6 +43,10 @@ Per-app builds before opening a PR (Turbopack is stricter than the dev compiler)
 
 ## Context Files to Load
 
+**Hard gate:** do not edit product/schema/MCP code for a behavioural change until you have
+loaded the framework + project intent + matching feature file in this task, and named them
+in the plan. Path→feature map: `.cursor/rules/context-mesh.mdc`.
+
 Before starting any work:
 
 - `@context/.context-mesh-framework.md` (always — the separation rules)
@@ -55,10 +59,17 @@ Before starting any work:
 Also authoritative, and **not** superseded by `context/`:
 
 - `CLAUDE.md` — canonical operating instructions (includes a Context Mesh section)
-- `docs/decisions/` — the real ADR log (70 records)
-- `.cursor/rules/context-mesh.mdc` — always-apply load/update obligations for this tree
+- `docs/decisions/` — the real ADR log
+- `.cursor/rules/context-mesh.mdc` — always-apply load/update obligations + DoD hard gate
 - `.cursor/rules/*.mdc` — per-topic implementation rules
 - `llms.txt` — product and capability guide
+
+Local warn hooks (gitignored `*.local.md`, install on each machine):
+
+- `.claude/hookify.context-mesh-update-required.local.md` — fires on product-path edits
+- `.claude/hookify.context-mesh-done-check.local.md` — fires when a turn sounds like delivery
+
+Copy from `context/agents/context-mesh-hooks.md` if missing.
 
 ## Project Structure
 
@@ -122,13 +133,17 @@ root/
 
 ### After Any Changes (Critical)
 
-- Update the relevant feature intent if behaviour changed
+- Update the relevant feature intent if behaviour changed — **required**, not optional when UX/status/API contracts change
+- Add/update a `context/decisions/` index when the technical approach changed (ADR lives in `docs/decisions/`)
+- Bidirectional links: feature ↔ decision ↔ pattern. One-way links are a bug
 - Add `Outcomes` to a decision file if the approach differed from what was recorded
 - Update `context/evolution/changelog.md`
 - Record a new anti-pattern if a mistake is likely to recur
+- **Changelog-only is incomplete** when a matching `intent/feature-*.md` exists — update the feature too
 
 ## Definition of Done (Build Phase)
 
+- [ ] Mesh files for this area were loaded *before* implementation (or change was trivial)
 - [ ] ADR exists before implementation (in `docs/decisions/`) where the change is ADR-shaped
 - [ ] Code follows documented patterns
 - [ ] Decisions respected
@@ -136,7 +151,8 @@ root/
 - [ ] `npx biome check` clean
 - [ ] Typecheck clean
 - [ ] Affected app builds locally
-- [ ] Context updated to reflect changes
+- [ ] Matching feature intent updated (or explicitly unchanged with reason)
+- [ ] Decision index + bidirectional links when approach changed
 - [ ] Changelog updated
 
 ## Promoting to Root
@@ -155,6 +171,6 @@ The safer alternative — and the current arrangement — is to leave the symlin
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-04 (currency sweep)
+- **Updated**: 2026-08-11 (hard gates + hookify install notes after camp_has mesh miss)
 - **Status**: Active
 - **Note**: Supplement to `CLAUDE.md`, which remains authoritative.

@@ -19,7 +19,7 @@ const mockToPackingItemCard = vi.fn((...args: unknown[]) => {
     status: null,
     year,
     layer: "global",
-    actions: ["have", "need", "nope", "packed", "hide"],
+    actions: ["have", "need", "nope", "packed", "camp_has", "hide"],
   };
 });
 

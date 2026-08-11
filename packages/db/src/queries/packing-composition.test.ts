@@ -190,7 +190,7 @@ describe("toPackingItemCard", () => {
       slug: "water/bottle",
       status: "need",
       year: 2026,
-      actions: ["have", "need", "nope", "packed", "hide"],
+      actions: ["have", "need", "nope", "packed", "camp_has", "hide"],
     });
   });
 

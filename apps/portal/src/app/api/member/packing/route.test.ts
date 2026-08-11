@@ -155,7 +155,7 @@ describe("GET /api/member/packing", () => {
     expect(tent.status).toBe("need");
   });
 
-  it("maps legacy statuses (review → need, camp_has → have) for default and custom items", async () => {
+  it("maps legacy review → need and preserves camp_has", async () => {
     mockAuth();
     mockFindManyMemberItems.mockResolvedValue([{ itemId: "item-1", status: "review", memberNotes: null }]);
     mockFindManyCustomItems.mockResolvedValue([
@@ -168,7 +168,7 @@ describe("GET /api/member/packing", () => {
     const tent = body.items.find((i: { name: string }) => i.name === "Tent");
     expect(tent.status).toBe("need");
     const blanket = body.items.find((i: { name: string }) => i.name === "Extra blanket");
-    expect(blanket.status).toBe("have");
+    expect(blanket.status).toBe("camp_has");
   });
 });
 

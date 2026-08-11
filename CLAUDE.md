@@ -368,7 +368,7 @@ Local hookify rules live in `.claude/hookify.<name>.local.md` (frontmatter: `eve
 
 `dogfood-portal-ui` currently matches `src/app/\(app\)/\(portal\)/` — a path deleted in the portal extraction — so it never fires. Repoint it at `apps/portal/` when convenient.
 
-**The only wired hooks** (`.claude/settings.json`) are a PostToolUse `biome check --write` on Edit/Write, and a PreToolUse block on editing `.env*` / `pnpm-lock.yaml`. There is **no** automatic `/simplify` and **no** GateGuard fact-forcing gate — ignore any instruction referencing `ECC_GATEGUARD` or `ECC_DISABLED_HOOKS` for this repo.
+**The only wired hooks** (`.claude/settings.json`) are a PostToolUse `biome check --write` on Edit/Write, and a PreToolUse block on editing `.env*` / `pnpm-lock.yaml`. Hookify `*.local.md` files are warn-only and **gitignored** — Context Mesh prompts live in tracked `.cursor/rules/context-mesh.mdc`; install local copies from `context/agents/context-mesh-hooks.md`. There is **no** automatic `/simplify` and **no** GateGuard fact-forcing gate — ignore any instruction referencing `ECC_GATEGUARD` or `ECC_DISABLED_HOOKS` for this repo.
 
 ## Code review — which agents to trust
 
@@ -378,9 +378,9 @@ Reviewer-prioritization guidance based on direct evidence from PRs #154–#163: 
 
 `context/` documents what the product *is* (intent), *how we chose to build it* (decisions), and *how to implement it* (patterns). It indexes — it does not replace — this file, `docs/decisions/`, `llms.txt`, and `.cursor/rules/`.
 
-**Before implementing:** load `@context/.context-mesh-framework.md`, `@context/intent/project-intent.md`, and the feature/decision/pattern files for the area you are touching.
+**Hard gate before implementing:** load `@context/.context-mesh-framework.md`, `@context/intent/project-intent.md`, and the matching `feature-*.md` for the area (path→feature map in **[.cursor/rules/context-mesh.mdc](./.cursor/rules/context-mesh.mdc)**). Name those files in the plan. Do not jump to code or only to `docs/decisions/` and skip the mesh.
 
-**After any behaviour or architecture change:** update the matching feature intent, add outcomes or a new `context/decisions/` index entry when the approach differs, record patterns/anti-patterns when a shape is load-bearing or a mistake recurs, and append `context/evolution/changelog.md`. Full obligations: **[.cursor/rules/context-mesh.mdc](./.cursor/rules/context-mesh.mdc)**.
+**Hard gate before done / PR:** changelog-only is incomplete when behaviour changed. Update matching feature intent, decision index + bidirectional links, patterns/anti-patterns when warranted, and `context/evolution/changelog.md`. Full checklist: **[.cursor/rules/context-mesh.mdc](./.cursor/rules/context-mesh.mdc)**. Supplement: **[context/AGENTS.md](./context/AGENTS.md)**. Local hookify install: **[context/agents/context-mesh-hooks.md](./context/agents/context-mesh-hooks.md)**.
 
 New architectural decisions still go in `docs/decisions/NNN-slug.md` first; `context/decisions/` only indexes them.
 

@@ -1,5 +1,5 @@
 ---
-description: Load and update Context Mesh (context/) so intent, decisions, and patterns stay current with the codebase. Always apply.
+description: Load and update Context Mesh (context/) so intent, decisions, and patterns stay current. Hard gates before code and before claiming done. Always apply.
 alwaysApply: true
 ---
 
@@ -9,14 +9,32 @@ Context Mesh lives in `context/`. It documents **what exists** in PlayaOS with s
 
 `CLAUDE.md` remains authoritative where the two disagree. New ADRs still go in `docs/decisions/` — `context/decisions/` only indexes them.
 
-## Before implementing
+## Hard gate — before any product code
 
-Load:
+Do **not** edit application/schema/MCP code for a behavioural change until you have:
 
-1. `context/.context-mesh-framework.md` (separation rules)
-2. `context/intent/project-intent.md`
-3. Relevant `context/intent/feature-*.md`, `context/decisions/*.md`, `context/knowledge/patterns/*.md`
-4. `context/knowledge/anti-patterns/*.md` for the area you touch
+1. **Read** `context/.context-mesh-framework.md` and `context/intent/project-intent.md` in this session (or confirm they are already in context from an earlier turn of *this* task).
+2. **Identified** the matching `intent/feature-*.md` (use the map below). Read it.
+3. **Named aloud** in your plan (or first implementation message): which feature, decision, and pattern/anti-pattern files apply.
+
+Skipping mesh load and jumping to SocratiCode / `docs/decisions/` alone is a process failure — the real ADR may exist, but the mesh index and feature intent are what keep product language and bidirectional links honest.
+
+**Exception:** trivial mechanical edits (typo, formatting, one-line fix with no behaviour change).
+
+## Path → feature map (start here)
+
+| If you touch… | Load at least… |
+|---|---|
+| `**/packing/**`, `packages/db/**/packing*`, packing MCP tools | `feature-camp-logistics.md`, `feature-ai-agent-access.md` |
+| `packages/mcp/**`, `services/api/**/mcp/**`, connectors | `feature-ai-agent-access.md`, `decisions/011-mcp-agent-access.md` |
+| `**/auth/**`, `apps/auth/**`, `portal-auth` | `feature-authentication.md`, `decisions/004-authentication.md` |
+| `**/dues/**`, `**/payments/**`, Givebutter | `feature-dues-and-payments.md`, `decisions/006-payments-and-dues.md` |
+| `**/shifts/**` | `feature-shifts-and-labor.md` |
+| tenancy / `orgId` / RLS / profiles | `feature-multi-tenancy.md`, `decisions/003-multi-tenancy-model.md`, `015-browser-session-rls.md` |
+| marketplace / directory / listings | `feature-marketplace-and-directory.md` |
+| public API / embeds | `feature-public-api-and-embeds.md` |
+
+If nothing matches, still load `project-intent.md` and the closest feature; create a feature file when adding a new user-facing capability.
 
 ## File type separation (do not mix)
 
@@ -26,6 +44,19 @@ Load:
 | `decisions/*.md` | Technical choice, rationale, alternatives | Business justification as the primary content |
 | `knowledge/patterns/*.md` | How to implement (real code examples) | Decision debate |
 | `knowledge/anti-patterns/*.md` | What not to do + fix | — |
+
+## Hard gate — before claiming done / opening or updating a PR
+
+Changelog-only is **not** enough when behaviour changed. Before you say the work is ready, commit, or open/update a PR:
+
+- [ ] Matching `intent/feature-*.md` updated **or** explicitly unchanged with a one-line reason in the PR/changelog
+- [ ] New/changed technical choice → `docs/decisions/NNN-…` **and** `context/decisions/` index entry
+- [ ] Bidirectional links: feature ↔ decision (and pattern if any). A one-way link is a bug
+- [ ] Recurring mistake found mid-change → `knowledge/anti-patterns/*.md`
+- [ ] Load-bearing shared shape → `knowledge/patterns/*.md` when it appears in 3+ places or correctness depends on it
+- [ ] `context/evolution/changelog.md` appended
+
+If you only added a decision index + changelog and left feature intents stale, **stop and fix the mesh** before merging.
 
 ## After any change (required)
 
@@ -38,7 +69,7 @@ When behaviour, architecture, or a load-bearing convention changes in the same P
 - [ ] Append `context/evolution/changelog.md`
 - [ ] Keep bidirectional links (feature ↔ decision ↔ pattern)
 
-Trivial mechanical edits (typo, formatting, one-line fix with no behaviour change) may skip mesh updates.
+Trivial mechanical edits may skip mesh updates.
 
 ## When to create a new Context Mesh file
 
@@ -53,4 +84,4 @@ Do **not** duplicate ADRs, `llms.txt`, or `.cursor/rules/` into Context Mesh —
 
 ## Plan → Approve → Execute
 
-Non-trivial work (schema, auth, money, tenancy, public contracts): state the plan and which mesh files apply, get human sign-off, then implement and update context. Trivial mechanical edits may skip approve.
+Non-trivial work (schema, auth, money, tenancy, public contracts): state the plan, **which mesh files apply**, get human sign-off, then implement and update context. Trivial mechanical edits may skip approve.

@@ -34,7 +34,7 @@ through OAuth 2.1 or by sending `Authorization: Bearer pk_user_*`.
 | `playaos_my_packing_list` | No | None | Account-scoped list as JSON for the model. Returns slugs, status, hidden-filtered rows, `year`, and `total`. |
 | `playaos_show_packing_item` | No | Single item | Opens one slug as an interactive card. Use after reading slugs from `playaos_my_packing_list`. |
 | `playaos_add_packing_item` | Yes | Single item | Creates a personal item and returns its card. Standalone personal slugs are `me:<uuid>`. |
-| `playaos_set_packing_item_status` | Yes | Single item | Sets `have`, `need`, `nope`, or `packed` for a slug/year. |
+| `playaos_set_packing_item_status` | Yes | Single item | Sets `have`, `need`, `nope`, `packed`, or `camp_has` for a slug/year. |
 | `playaos_hide_packing_item` | Yes | Single item | Hides a slug from the caller's resolved list without deleting source rows. |
 | `playaos_unhide_packing_item` | Yes | Single item | Removes the user hide and returns a visible card when the row resolves. |
 | `playaos_list_packing_sources` | No | None | Lists joinable source lists and whether the caller has joined each one. |

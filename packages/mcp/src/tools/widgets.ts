@@ -620,6 +620,8 @@ var _packingMsg = "";
 var _packingErr = "";
 function packingStatusLabel(s){
   if (!s) return "unset";
+  if (s === "camp_has") return "camp has";
+  if (s === "nope") return "not bringing";
   return String(s);
 }
 function render(data){
@@ -638,11 +640,11 @@ function render(data){
   var btns = "";
   if (actions.length) {
     btns = '<div class="actions" role="group" aria-label="Packing status">';
-    ["have","need","nope","packed"].forEach(function(st){
+    ["have","need","nope","packed","camp_has"].forEach(function(st){
       if (actions.indexOf(st) < 0) return;
       var active = it.status === st ? " active" : "";
       btns += '<button type="button" data-action="status" data-status="' + st + '" class="' + active + '"'
-        + (_packingBusy ? " disabled" : "") + ">" + esc(st) + "</button>";
+        + (_packingBusy ? " disabled" : "") + ">" + esc(packingStatusLabel(st)) + "</button>";
     });
     if (actions.indexOf("hide") >= 0) {
       btns += '<button type="button" data-action="hide"' + (_packingBusy ? " disabled" : "") + ">Hide</button>";
@@ -709,7 +711,7 @@ export const packingItemWidget: WidgetDef = {
   toolName: "playaos_show_packing_item",
   templateUri: "ui://widget/playa-packing-item.html",
   title: "Packing list item",
-  description: "One packing-list item with have/need/nope/packed and hide actions.",
+  description: "One packing-list item with have/need/nope/packed/camp_has and hide actions.",
   invoking: "Loading packing item…",
   invoked: "Packing item ready",
   html: widgetHtml("Packing list item", '<div class="empty">Loading packing item…</div>', packingItemRender),

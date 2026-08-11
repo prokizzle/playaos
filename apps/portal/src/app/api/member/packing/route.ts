@@ -20,13 +20,11 @@ const addCustomItemSchema = z.object({
 });
 
 /**
- * Map legacy packing statuses to the new set during the deploy window, before
- * migration 20260617050000 normalizes existing rows: review → need, camp_has → have.
- * Keeps the response from ever returning an unknown status.
+ * Map legacy packing statuses: review → need. `camp_has` is first-class again
+ * (ADR-073) — do not collapse it to have.
  */
 function normalizeStatus(status: string): string {
   if (status === "review") return "need";
-  if (status === "camp_has") return "have";
   return status;
 }
 
