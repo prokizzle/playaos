@@ -1,11 +1,12 @@
 import type { DataTablePaginationProps } from "@playaos/ui";
 import { DataTablePagination as HeadlessDataTablePagination } from "@playaos/ui";
+import type { RowData } from "@tanstack/table-core";
 
 import { cn } from "../lib/cn.js";
 
 export type { DataTablePaginationProps };
 
-export function DataTablePagination<TData>({ className, ...props }: DataTablePaginationProps<TData>) {
+export function DataTablePagination<TData extends RowData>({ className, ...props }: DataTablePaginationProps<TData>) {
   return (
     <HeadlessDataTablePagination
       className={cn(

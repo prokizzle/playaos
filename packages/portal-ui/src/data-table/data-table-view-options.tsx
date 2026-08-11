@@ -3,14 +3,15 @@
 
 import { useState } from "react";
 
-import type { Table } from "@tanstack/react-table";
+import type { LegacyReactTable } from "@tanstack/react-table/legacy";
+import type { RowData } from "@tanstack/table-core";
 import { Settings2 } from "lucide-react";
 
-interface DataTableViewOptionsProps<TData> {
-  table: Table<TData>;
+interface DataTableViewOptionsProps<TData extends RowData> {
+  table: LegacyReactTable<TData>;
 }
 
-export function DataTableViewOptions<TData>({ table }: DataTableViewOptionsProps<TData>) {
+export function DataTableViewOptions<TData extends RowData>({ table }: DataTableViewOptionsProps<TData>) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   return (

@@ -3,9 +3,10 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { flexRender, type Row } from "@tanstack/react-table";
-
-export function DraggableRow<TData>({ row }: { row: Row<TData> }) {
+import { flexRender } from "@tanstack/react-table";
+import type { LegacyRow } from "@tanstack/react-table/legacy";
+import type { RowData } from "@tanstack/table-core";
+export function DraggableRow<TData extends RowData>({ row }: { row: LegacyRow<TData> }) {
   const { transform, transition, setNodeRef, isDragging, attributes, listeners } = useSortable({
     id: row.id,
   });

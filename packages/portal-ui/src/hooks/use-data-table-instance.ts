@@ -3,22 +3,20 @@
 import * as React from "react";
 
 import {
-  type ColumnDef,
-  type ColumnFiltersState,
   getCoreRowModel,
   getFacetedRowModel,
   getFacetedUniqueValues,
   getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
-  type SortingState,
-  useReactTable,
-  type VisibilityState,
-} from "@tanstack/react-table";
+  type LegacyColumnDef,
+  useLegacyTable,
+} from "@tanstack/react-table/legacy";
+import type { ColumnFiltersState, ColumnVisibilityState, RowData, SortingState } from "@tanstack/table-core";
 
-type UseDataTableInstanceProps<TData, TValue> = {
+type UseDataTableInstanceProps<TData extends RowData, TValue = unknown> = {
   data: TData[];
-  columns: ColumnDef<TData, TValue>[];
+  columns: LegacyColumnDef<TData, TValue>[];
   enableRowSelection?: boolean;
   defaultPageIndex?: number;
   defaultPageSize?: number;
@@ -32,7 +30,7 @@ type UseDataTableInstanceProps<TData, TValue> = {
   sorting?: SortingState;
 };
 
-export function useDataTableInstance<TData, TValue>({
+export function useDataTableInstance<TData extends RowData, TValue = unknown>({
   data,
   columns,
   enableRowSelection = true,
@@ -48,7 +46,7 @@ export function useDataTableInstance<TData, TValue>({
   sorting: externalSorting,
 }: UseDataTableInstanceProps<TData, TValue>) {
   const [rowSelection, setRowSelection] = React.useState({});
-  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({});
+  const [columnVisibility, setColumnVisibility] = React.useState<ColumnVisibilityState>({});
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
   const [internalSorting, setInternalSorting] = React.useState<SortingState>([]);
   const hasExternalSorting = externalSorting !== undefined && onExternalSortingChange !== undefined;
@@ -95,9 +93,9 @@ export function useDataTableInstance<TData, TValue>({
     [externalSorting, hasExternalSorting, onExternalSortingChange],
   );
 
-  const table = useReactTable({
+  const table = useLegacyTable({
     data,
-    columns,
+    columns: columns as LegacyColumnDef<TData, unknown>[],
     state: {
       sorting,
       columnVisibility,
@@ -123,8 +121,8 @@ export function useDataTableInstance<TData, TValue>({
     onPaginationChange: handlePaginationChange,
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
-    ...(manualPagination ? {} : { getPaginationRowModel: getPaginationRowModel() }),
-    ...(manualSorting ? {} : { getSortedRowModel: getSortedRowModel() }),
+    ...(manualPagination ? {} : { getPaginationRowModel: getPaginationRowModel<TData>() }),
+    ...(manualSorting ? {} : { getSortedRowModel: getSortedRowModel<TData>() }),
     getFacetedRowModel: getFacetedRowModel(),
     getFacetedUniqueValues: getFacetedUniqueValues(),
   });

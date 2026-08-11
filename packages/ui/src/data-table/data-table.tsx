@@ -16,20 +16,22 @@ import {
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { type ColumnDef, flexRender, type Table as TanStackTable } from "@tanstack/react-table";
+import { flexRender } from "@tanstack/react-table";
+import type { LegacyColumnDef, LegacyReactTable as TanStackTable } from "@tanstack/react-table/legacy";
+import type { RowData } from "@tanstack/table-core";
 
 import { DraggableRow } from "./draggable-row";
 
-export interface DataTableProps<TData, TValue> {
+export interface DataTableProps<TData extends RowData, TValue> {
   table: TanStackTable<TData>;
-  columns: ColumnDef<TData, TValue>[];
+  columns: LegacyColumnDef<TData, TValue>[];
   dndEnabled?: boolean;
   onReorder?: (newData: TData[]) => void;
   className?: string;
   emptyCell?: React.ReactNode;
 }
 
-function renderTableBody<TData, TValue>({
+function renderTableBody<TData extends RowData, TValue>({
   table,
   columns,
   dndEnabled,
@@ -37,7 +39,7 @@ function renderTableBody<TData, TValue>({
   emptyCell,
 }: {
   table: TanStackTable<TData>;
-  columns: ColumnDef<TData, TValue>[];
+  columns: LegacyColumnDef<TData, TValue>[];
   dndEnabled: boolean;
   dataIds: UniqueIdentifier[];
   emptyCell: React.ReactNode;
@@ -67,7 +69,7 @@ function renderTableBody<TData, TValue>({
   ));
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends RowData, TValue>({
   table,
   columns,
   dndEnabled = false,
@@ -84,7 +86,7 @@ export function DataTable<TData, TValue>({
     if (active && over && active.id !== over.id && onReorder) {
       const oldIndex = dataIds.indexOf(active.id);
       const newIndex = dataIds.indexOf(over.id);
-      onReorder(arrayMove(table.options.data, oldIndex, newIndex));
+      onReorder(arrayMove([...table.options.data], oldIndex, newIndex));
     }
   }
 

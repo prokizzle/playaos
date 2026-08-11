@@ -7,12 +7,12 @@ import { DataTableColumnHeader } from "@playa-os/portal-ui/data-table/data-table
 import { DataTablePagination } from "@playa-os/portal-ui/data-table/data-table-pagination";
 import { useDataTableInstance } from "@playa-os/portal-ui/hooks/use-data-table-instance";
 import { Card } from "@playaos/ui-kit";
-import type { ColumnDef } from "@tanstack/react-table";
+import type { LegacyColumnDef } from "@tanstack/react-table/legacy";
 
 import type { VendorTableRow } from "./types";
 import { serviceTypeLabels, vendorTypeLabels } from "./types";
 
-const columns: ColumnDef<VendorTableRow>[] = [
+const columns: LegacyColumnDef<VendorTableRow>[] = [
   {
     accessorKey: "name",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,

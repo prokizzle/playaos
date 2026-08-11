@@ -1,4 +1,9 @@
-import { createColumnHelper, getCoreRowModel, getSortedRowModel, useReactTable } from "@tanstack/react-table";
+import {
+  getCoreRowModel,
+  getSortedRowModel,
+  legacyCreateColumnHelper,
+  useLegacyTable,
+} from "@tanstack/react-table/legacy";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -6,7 +11,7 @@ import { DataTableColumnHeader } from "./data-table-column-header";
 
 type Row = { id: number; name: string };
 
-const columnHelper = createColumnHelper<Row>();
+const columnHelper = legacyCreateColumnHelper<Row>();
 const columns = [
   columnHelper.accessor("name", { header: "Name", enableSorting: true }),
   columnHelper.accessor("id", { header: "ID", enableSorting: false }),
@@ -15,7 +20,7 @@ const columns = [
 const DATA: Row[] = [{ id: 1, name: "Alice" }];
 
 function SortableHeader({ columnId }: { columnId: "name" | "id" }) {
-  const table = useReactTable({
+  const table = useLegacyTable({
     data: DATA,
     columns,
     getCoreRowModel: getCoreRowModel(),
@@ -60,7 +65,7 @@ describe("DataTableColumnHeader", () => {
 
   it("applies className to the container", () => {
     function WithClass() {
-      const table = useReactTable({
+      const table = useLegacyTable({
         data: DATA,
         columns,
         getCoreRowModel: getCoreRowModel(),
