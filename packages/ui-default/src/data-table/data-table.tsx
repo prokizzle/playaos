@@ -1,11 +1,12 @@
 import type { DataTableProps } from "@playaos/ui";
 import { DataTable as HeadlessDataTable } from "@playaos/ui";
+import type { RowData } from "@tanstack/table-core";
 
 import { cn } from "../lib/cn.js";
 
 export type { DataTableProps };
 
-export function DataTable<TData, TValue>({ className, ...props }: DataTableProps<TData, TValue>) {
+export function DataTable<TData extends RowData, TValue>({ className, ...props }: DataTableProps<TData, TValue>) {
   return (
     <HeadlessDataTable
       className={cn(

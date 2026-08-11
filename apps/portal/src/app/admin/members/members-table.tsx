@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DataTable } from "@playa-os/portal-ui/data-table/data-table";
 import { DataTablePagination } from "@playa-os/portal-ui/data-table/data-table-pagination";
 import { useDataTableInstance } from "@playa-os/portal-ui/hooks/use-data-table-instance";
-import type { SortingState } from "@tanstack/react-table";
+import type { SortingState } from "@tanstack/table-core";
 
 import { createColumns, SORT_COLUMN_MAP } from "./members-columns";
 import { MembersFilters } from "./members-filters";

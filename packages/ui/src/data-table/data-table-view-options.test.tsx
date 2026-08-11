@@ -1,4 +1,4 @@
-import { createColumnHelper, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { getCoreRowModel, legacyCreateColumnHelper, useLegacyTable } from "@tanstack/react-table/legacy";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -6,7 +6,7 @@ import { DataTableViewOptions } from "./data-table-view-options";
 
 type Row = { id: number; name: string; email: string };
 
-const columnHelper = createColumnHelper<Row>();
+const columnHelper = legacyCreateColumnHelper<Row>();
 const columns = [
   columnHelper.accessor("name", { header: "Name" }),
   columnHelper.accessor("email", { header: "Email" }),
@@ -15,7 +15,7 @@ const columns = [
 const DATA: Row[] = [{ id: 1, name: "Alice", email: "alice@example.com" }];
 
 function Wrapper() {
-  const table = useReactTable({ data: DATA, columns, getCoreRowModel: getCoreRowModel() });
+  const table = useLegacyTable({ data: DATA, columns, getCoreRowModel: getCoreRowModel() });
   return <DataTableViewOptions table={table} />;
 }
 
@@ -55,7 +55,7 @@ describe("DataTableViewOptions", () => {
 
   it("applies className to the container", () => {
     function WrapperWithClass() {
-      const table = useReactTable({ data: DATA, columns, getCoreRowModel: getCoreRowModel() });
+      const table = useLegacyTable({ data: DATA, columns, getCoreRowModel: getCoreRowModel() });
       return <DataTableViewOptions table={table} className="ml-auto" />;
     }
     const { container } = render(<WrapperWithClass />);

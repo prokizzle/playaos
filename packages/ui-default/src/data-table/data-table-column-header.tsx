@@ -1,11 +1,12 @@
 import type { DataTableColumnHeaderProps } from "@playaos/ui";
 import { DataTableColumnHeader as HeadlessDataTableColumnHeader } from "@playaos/ui";
+import type { RowData } from "@tanstack/table-core";
 
 import { cn } from "../lib/cn.js";
 
 export type { DataTableColumnHeaderProps };
 
-export function DataTableColumnHeader<TData, TValue>({
+export function DataTableColumnHeader<TData extends RowData, TValue>({
   className,
   ...props
 }: DataTableColumnHeaderProps<TData, TValue>) {

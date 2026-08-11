@@ -1,11 +1,12 @@
 import type { DataTableViewOptionsProps } from "@playaos/ui";
 import { DataTableViewOptions as HeadlessDataTableViewOptions } from "@playaos/ui";
+import type { RowData } from "@tanstack/table-core";
 
 import { cn } from "../lib/cn.js";
 
 export type { DataTableViewOptionsProps };
 
-export function DataTableViewOptions<TData>({ className, ...props }: DataTableViewOptionsProps<TData>) {
+export function DataTableViewOptions<TData extends RowData>({ className, ...props }: DataTableViewOptionsProps<TData>) {
   return (
     <HeadlessDataTableViewOptions
       className={cn(

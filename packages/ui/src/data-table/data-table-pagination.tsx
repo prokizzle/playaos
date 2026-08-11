@@ -1,16 +1,17 @@
 "use client";
 "use no memo";
 
-import type { Table } from "@tanstack/react-table";
+import type { LegacyReactTable } from "@tanstack/react-table/legacy";
+import type { RowData } from "@tanstack/table-core";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 
-export interface DataTablePaginationProps<TData> {
-  table: Table<TData>;
+export interface DataTablePaginationProps<TData extends RowData> {
+  table: LegacyReactTable<TData>;
   pageSizeOptions?: number[];
   className?: string;
 }
 
-export function DataTablePagination<TData>({
+export function DataTablePagination<TData extends RowData>({
   table,
   pageSizeOptions = [10, 20, 30, 40, 50],
   className,

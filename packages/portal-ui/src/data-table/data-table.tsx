@@ -15,16 +15,18 @@ import {
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { type ColumnDef, flexRender, type Table as TanStackTable } from "@tanstack/react-table";
+import { flexRender } from "@tanstack/react-table";
+import type { LegacyColumnDef, LegacyReactTable as TanStackTable } from "@tanstack/react-table/legacy";
+import type { RowData } from "@tanstack/table-core";
 
 import { DraggableRow } from "./draggable-row";
 import { getMetaClassName } from "./get-meta-class-name";
 
 export { getMetaClassName } from "./get-meta-class-name";
 
-interface DataTableProps<TData, TValue> {
+interface DataTableProps<TData extends RowData, TValue> {
   table: TanStackTable<TData>;
-  columns: ColumnDef<TData, TValue>[];
+  columns: LegacyColumnDef<TData, TValue>[];
   dndEnabled?: boolean;
   onReorder?: (newData: TData[]) => void;
   /** Prefer dropdown escape over x-scroll: true uses overflow-visible (menus aren't clipped).
@@ -32,7 +34,7 @@ interface DataTableProps<TData, TValue> {
   overflowVisible?: boolean;
 }
 
-function renderTableBody<TData>({
+function renderTableBody<TData extends RowData>({
   table,
   dndEnabled,
   dataIds,
@@ -73,7 +75,7 @@ function renderTableBody<TData>({
   ));
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends RowData, TValue>({
   table,
   dndEnabled = false,
   onReorder,
@@ -90,7 +92,7 @@ export function DataTable<TData, TValue>({
       const newIndex = dataIds.indexOf(over.id);
 
       // Call parent with new data order (parent manages state)
-      const newData = arrayMove(table.options.data, oldIndex, newIndex);
+      const newData = arrayMove([...table.options.data], oldIndex, newIndex);
       onReorder(newData);
     }
   }

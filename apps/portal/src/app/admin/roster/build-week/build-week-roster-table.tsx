@@ -4,8 +4,7 @@ import { DataTable } from "@playa-os/portal-ui/data-table/data-table";
 import { DataTableColumnHeader } from "@playa-os/portal-ui/data-table/data-table-column-header";
 import { DataTablePagination } from "@playa-os/portal-ui/data-table/data-table-pagination";
 import { useDataTableInstance } from "@playa-os/portal-ui/hooks/use-data-table-instance";
-import type { ColumnDef } from "@tanstack/react-table";
-
+import type { LegacyColumnDef } from "@tanstack/react-table/legacy";
 export interface BuildWeekRosterRow {
   id: string;
   name: string | null;
@@ -24,7 +23,7 @@ function formatArrival(value: string | null): string {
   });
 }
 
-const columns: ColumnDef<BuildWeekRosterRow>[] = [
+const columns: LegacyColumnDef<BuildWeekRosterRow>[] = [
   {
     accessorKey: "name",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
