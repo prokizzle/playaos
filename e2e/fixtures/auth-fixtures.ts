@@ -11,6 +11,8 @@
 
 import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
 
+import { PORTAL_BASE_URL } from "../config";
+
 /**
  * Available test user types
  * These correspond to users seeded in supabase/seed.sql
@@ -177,15 +179,27 @@ async function authenticateUser(
     user: session.user,
   });
 
-  // Add the auth cookie to the browser context
+  // Cookie domain/protocol must match the portal host. Use shared e2e/config
+  // so LOCAL_APPS/CI get http://…:3001 (secure:false) instead of an https fallback.
+  const portalUrl = new URL(PORTAL_BASE_URL);
+  const hostname = portalUrl.hostname;
+  const cookieDomain =
+    hostname === "localhost" || hostname.endsWith(".localhost")
+      ? hostname
+      : hostname.endsWith(".playaos.local")
+        ? ".playaos.local"
+        : hostname.endsWith(".playaos.app")
+          ? ".playaos.app"
+          : hostname;
+
   await context.addCookies([
     {
       name: cookieName,
       value: sessionValue,
-      domain: "localhost",
+      domain: cookieDomain,
       path: "/",
       httpOnly: false,
-      secure: false,
+      secure: portalUrl.protocol === "https:",
       sameSite: "Lax",
     },
   ]);
