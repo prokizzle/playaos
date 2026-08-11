@@ -1,5 +1,22 @@
 # Changelog
 
+## [ADR-074: packing item placements] - 2026-08-11
+
+Account-scoped containers + slug-keyed placement for MCP / public packing API. Place sets
+status `packed`; unpack sets `have`. Capacity remains descriptive.
+
+### Added
+
+- `packing_item_placements` table + helpers; MCP container/pack tools; `/api/public/packing` container/placement routes
+- `docs/decisions/074-packing-item-placements.md`, `context/decisions/017-packing-item-placements.md`
+
+### Updated
+
+- `feature-ai-agent-access.md`, `feature-camp-logistics.md`, `011-mcp-agent-access.md`
+- MCP packing developer guide + connector descriptors
+
+---
+
 ## [Context Mesh hard gates + camp_has mesh backfill] - 2026-08-11
 
 ADR-073 / #1808 initially updated decision index + changelog only (feature intents and links

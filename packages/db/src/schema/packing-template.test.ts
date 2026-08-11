@@ -1,7 +1,7 @@
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { packingItemStatus, packingTemplateItems, SHELTER_TYPES } from "./packing-template";
+import { packingItemPlacements, packingItemStatus, packingTemplateItems, SHELTER_TYPES } from "./packing-template";
 
 describe("packing_template_items", () => {
   it("is global — it carries no org_id", () => {
@@ -39,6 +39,14 @@ describe("packing_template_items", () => {
 describe("packing_item_status", () => {
   it("is keyed by (supabase_user_id, slug, year)", () => {
     const { uniqueConstraints } = getTableConfig(packingItemStatus);
+    const keys = uniqueConstraints.map((u) => u.columns.map((c) => c.name).join(","));
+    expect(keys).toContain("supabase_user_id,slug,year");
+  });
+});
+
+describe("packing_item_placements", () => {
+  it("is keyed by (supabase_user_id, slug, year)", () => {
+    const { uniqueConstraints } = getTableConfig(packingItemPlacements);
     const keys = uniqueConstraints.map((u) => u.columns.map((c) => c.name).join(","));
     expect(keys).toContain("supabase_user_id,slug,year");
   });
