@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/db", () => ({
   SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
-  PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed"],
+  PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed", "camp_has"],
   JOINABLE_PACKING_SOURCES: ["community"],
   COMMUNITY_PACKING_LIST: [],
 }));

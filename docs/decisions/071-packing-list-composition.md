@@ -242,7 +242,7 @@ ungated public-SELECT policy was intentional here. Fixed by extending that audit
   collapsed into one before merge so a caller has exactly one "my packing list" to
   reason about). `playaos_set_packing_item_status`, `playaos_hide_packing_item`, and
   `playaos_unhide_packing_item` are added so that same composed view is actionable —
-  have/need/nope/packed and hide/unhide all key on the `slug` the read tool returns,
+  have/need/nope/packed/camp_has and hide/unhide all key on the `slug` the read tool returns,
   for any layer (base, camp, or personal).
 - Joining `community` (`playaos_join_packing_source`) increases a caller's resolved list
   by up to 285 items (70 curated → up to 355 items) with no attempt to reconcile

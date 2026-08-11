@@ -15,7 +15,10 @@ export const SHELTER_TYPES = ["rv", "shiftpod", "tent", "hexayurt", "other", "ca
 export type ShelterType = (typeof SHELTER_TYPES)[number];
 
 /** Matches the packing_item_status_status_check constraint below. */
-export const PACKING_ITEM_STATUSES = ["have", "need", "nope", "packed"] as const;
+export const PACKING_ITEM_STATUSES = ["have", "need", "nope", "packed", "camp_has"] as const;
+
+/** Status buttons + hide exposed on MCP packing item cards. */
+export const PACKING_ITEM_CARD_ACTIONS = ["have", "need", "nope", "packed", "camp_has", "hide"] as const;
 
 export type PackingItemStatusValue = (typeof PACKING_ITEM_STATUSES)[number];
 
@@ -173,6 +176,9 @@ export const packingItemStatus = pgTable(
       using: sql`(supabase_user_id = current_supabase_user_id())`,
       withCheck: sql`(supabase_user_id = current_supabase_user_id())`,
     }),
-    check("packing_item_status_status_check", sql`status = ANY (ARRAY['have','need','nope','packed']::text[])`),
+    check(
+      "packing_item_status_status_check",
+      sql`status = ANY (ARRAY['have','need','nope','packed','camp_has']::text[])`,
+    ),
   ],
 );

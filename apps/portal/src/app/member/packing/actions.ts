@@ -1,7 +1,7 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { memberCustomPackingItems, memberPackingItems } from "@playa-os/db/schema";
+import { memberCustomPackingItems, memberPackingItems, type PackingItemStatusValue } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
@@ -10,7 +10,7 @@ import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
-export type PackingStatus = "have" | "need" | "nope" | "packed";
+export type PackingStatus = PackingItemStatusValue;
 
 export async function updateItemStatus(itemId: string, status: PackingStatus, isCustom = false) {
   return withErrorHandling(
