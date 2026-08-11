@@ -7,21 +7,30 @@ test.describe("Application Page (Unauthenticated) @public", () => {
     await page.goto(`${PORTAL_BASE_URL}/apply`);
 
     await expect(page.getByRole("heading", { name: /apply to join/i })).toBeVisible();
-    // Form requires API + camp key; when those are wired the form appears.
-    // Otherwise the page shows a temporary-unavailable alert — both prove routing.
-    const formish = page
-      .getByRole("button", { name: /continue with email/i })
-      .or(page.locator("form"))
+    // Wizard starts on the participation-acknowledgement step ("Before you apply"),
+    // then later collects email. Either that step, the email CTA, or the
+    // unavailable alert proves /apply is wired.
+    const start = page
+      .getByRole("heading", { name: /before you apply/i })
+      .or(page.getByRole("button", { name: /^next$/i }))
+      .or(page.getByRole("button", { name: /continue with email/i }))
       .or(page.getByRole("alert").filter({ hasText: /temporarily unavailable/i }));
-    await expect(formish.first()).toBeVisible();
+    await expect(start.first()).toBeVisible();
   });
 
   test("Continue with Email button enables only when all required fields are filled", async ({ page }) => {
     await page.goto(`${PORTAL_BASE_URL}/apply`);
 
+    // Advance past acknowledgement if the wizard starts there.
+    const ackCheckbox = page.getByRole("checkbox", { name: /participation expectations/i });
+    if (await ackCheckbox.isVisible().catch(() => false)) {
+      await ackCheckbox.check();
+      await page.getByRole("button", { name: /^next$/i }).click();
+    }
+
     const continueButton = page.getByRole("button", { name: /continue with email/i });
     if (!(await continueButton.isVisible().catch(() => false))) {
-      test.skip(true, "Portal apply form not rendered (API/camp key missing)");
+      test.skip(true, "Portal apply email step not rendered (API/camp key missing)");
       return;
     }
 

@@ -1,7 +1,8 @@
 /* biome-ignore-all lint/suspicious/noConsole: CLI script - console is the primary interface */
 
 /**
- * Idempotent E2E seed: creates 3 Supabase Auth users + 1 org + 3 profiles.
+ * Idempotent E2E seed: creates 3 Supabase Auth users + 1 org + 3 profiles,
+ * plus an active camp year and attending member_camp_years rows (PLA-1078).
  *
  * Run: pnpm tsx e2e/scripts/seed-supabase-users.ts
  *
@@ -133,6 +134,8 @@ async function main(): Promise<SeedReport> {
   for (const role of ROLES) {
     const supabaseUserId = supabaseUsers[role.key];
     const referralCode = `E2E${role.key.toUpperCase()}`.slice(0, 12);
+    // Profile gate requires phone / emergency / dietary / tshirt once attendance
+    // is answered — seed those so member shell chrome tests leave the gate.
     let result = await sql<{ id: string }[]>`
       UPDATE profiles SET
         supabase_user_id = ${supabaseUserId},
@@ -142,6 +145,11 @@ async function main(): Promise<SeedReport> {
         email = ${role.email},
         first_name = ${role.firstName},
         last_name = ${role.lastName},
+        phone = COALESCE(phone, '+15555550100'),
+        emergency_contact_name = COALESCE(emergency_contact_name, 'E2E Emergency'),
+        emergency_contact_phone = COALESCE(emergency_contact_phone, '+15555550199'),
+        dietary_restrictions = COALESCE(dietary_restrictions, ARRAY['none']::text[]),
+        tshirt_size = COALESCE(tshirt_size, 'M'),
         is_test_account = true,
         updated_at = NOW()
       WHERE referral_code = ${referralCode}
@@ -152,11 +160,15 @@ async function main(): Promise<SeedReport> {
       result = await sql<{ id: string }[]>`
       INSERT INTO profiles (
         id, email, supabase_user_id, org_id, role, status,
-        first_name, last_name, referral_code, is_test_account
+        first_name, last_name, referral_code, is_test_account,
+        phone, emergency_contact_name, emergency_contact_phone,
+        dietary_restrictions, tshirt_size
       )
       VALUES (
         gen_random_uuid(), ${role.email}, ${supabaseUserId}, ${orgId}, ${role.role}, 'active',
-        ${role.firstName}, ${role.lastName}, ${referralCode}, true
+        ${role.firstName}, ${role.lastName}, ${referralCode}, true,
+        '+15555550100', 'E2E Emergency', '+15555550199',
+        ARRAY['none']::text[], 'M'
       )
       ON CONFLICT (supabase_user_id, org_id) WHERE supabase_user_id IS NOT NULL DO UPDATE SET
         role = EXCLUDED.role,
@@ -164,6 +176,11 @@ async function main(): Promise<SeedReport> {
         first_name = EXCLUDED.first_name,
         last_name = EXCLUDED.last_name,
         referral_code = EXCLUDED.referral_code,
+        phone = COALESCE(profiles.phone, EXCLUDED.phone),
+        emergency_contact_name = COALESCE(profiles.emergency_contact_name, EXCLUDED.emergency_contact_name),
+        emergency_contact_phone = COALESCE(profiles.emergency_contact_phone, EXCLUDED.emergency_contact_phone),
+        dietary_restrictions = COALESCE(profiles.dietary_restrictions, EXCLUDED.dietary_restrictions),
+        tshirt_size = COALESCE(profiles.tshirt_size, EXCLUDED.tshirt_size),
         is_test_account = true,
         updated_at = NOW()
       RETURNING id
@@ -171,6 +188,49 @@ async function main(): Promise<SeedReport> {
     }
     profileIds[role.key] = result[0].id;
     console.log(`  - ${role.key.padEnd(7)} role=${role.role.padEnd(11)} -> ${result[0].id}`);
+  }
+
+  // Budget/inventory/meetings and member shell chrome all key off an active
+  // camp year + attendance. Without these rows the suite lands on empty-state
+  // / gate shells and the smoke specs fail for the wrong reason.
+  const campYear = new Date().getUTCFullYear();
+  console.log(`\n-> Ensuring active camp year ${campYear}...`);
+  // Unique partial index: only one active year per org. Demote others first.
+  await sql`
+    UPDATE camp_years
+    SET status = 'planning'
+    WHERE org_id = ${orgId} AND status = 'active' AND year <> ${campYear}
+  `;
+  await sql`
+    INSERT INTO camp_years (year, status, org_id, started_at)
+    VALUES (${campYear}, 'active', ${orgId}, NOW())
+    ON CONFLICT (year, org_id) DO UPDATE SET
+      status = 'active',
+      started_at = COALESCE(camp_years.started_at, NOW())
+  `;
+  console.log(`  - camp_years ${campYear} status=active`);
+
+  console.log("\n-> Ensuring inventory locations...");
+  await sql`SELECT seed_default_inventory_locations(${orgId}::uuid)`;
+  console.log("  - inventory_locations seeded via seed_default_inventory_locations()");
+
+  console.log("\n-> Ensuring member_camp_years attendance...");
+  for (const role of ROLES) {
+    const profileId = profileIds[role.key];
+    await sql`
+      INSERT INTO member_camp_years (
+        user_id, year, org_id, attendance_response, transport_mode, shelter_wizard_done
+      )
+      VALUES (
+        ${profileId}, ${campYear}, ${orgId}, 'attending', 'personal_vehicle', true
+      )
+      ON CONFLICT (user_id, year, org_id) DO UPDATE SET
+        attendance_response = 'attending',
+        transport_mode = COALESCE(member_camp_years.transport_mode, 'personal_vehicle'),
+        shelter_wizard_done = true,
+        updated_at = NOW()
+    `;
+    console.log(`  - ${role.key.padEnd(7)} attending ${campYear}`);
   }
 
   await sql.end({ timeout: 5 });

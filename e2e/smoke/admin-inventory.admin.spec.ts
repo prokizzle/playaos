@@ -16,13 +16,9 @@
  * renders headings.
  */
 
-import { expect, test } from "../fixtures/auth-fixtures";
+import { expect, test } from "@playwright/test";
 
 test.describe("Admin Inventory — kit-migrated form @admin", () => {
-  test.beforeEach(async ({ authenticateAs }) => {
-    await authenticateAs("admin");
-  });
-
   test("page loads with the collapsed `+ Add Item` Button visible", async ({ page }) => {
     await page.goto("/admin/inventory");
     // Default-collapsed CTA. Kit Button defaults to `type="button"` so a

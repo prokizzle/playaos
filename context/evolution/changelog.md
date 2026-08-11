@@ -1,5 +1,25 @@
 # Changelog
 
+## [PLA-1078: stabilize nightly Playwright after suite re-home] - 2026-08-10
+
+Nightly e2e after #1802 was green on Chromium install but red on assertions:
+apply wizard step 0, missing active camp year, Sign Out / hamburger selectors,
+member attendance gate, and ForbiddenError on member→admin.
+
+### Updated
+
+- E2E seed — active `camp_years` + attending `member_camp_years` for e2e users
+  (profile/transport/shelter fields complete enough to clear member gates)
+- Apply / anonymous specs — assert "Before you apply" / Next, not email form
+- Admin shell smoke — UserMenu Sign Out; button hamburger
+- Member shell smoke — storage-state auth; gate test clears attendance via REST
+- Admin kit smoke — drop `authenticateAs("admin")` so storage-state session sticks
+- Meetings kit smoke — skipped pending PLA-1079 (RSC stream abort with active year)
+- Auth fixtures cookie domain — `.playaos.local` / `.playaos.app` (not localhost)
+- Admin layout — `ForbiddenError` → redirect `/member/dashboard`
+
+---
+
 ## [PLA-1031: document MCP widget host portability] - 2026-08-10
 
 Dual-mime widget registration (skybridge + mcp-app) and the portable bridge already

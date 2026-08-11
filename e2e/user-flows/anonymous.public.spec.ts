@@ -23,11 +23,12 @@ test.describe("Anonymous User Flows @public", () => {
       await page.goto(`${PORTAL_BASE_URL}/apply`);
       await expect(page).toHaveURL(/\/apply/);
       await expect(page.getByRole("heading", { name: /apply to join/i })).toBeVisible();
-      const formish = page
-        .getByRole("button", { name: /continue with email/i })
-        .or(page.locator("form"))
+      const start = page
+        .getByRole("heading", { name: /before you apply/i })
+        .or(page.getByRole("button", { name: /^next$/i }))
+        .or(page.getByRole("button", { name: /continue with email/i }))
         .or(page.getByRole("alert").filter({ hasText: /temporarily unavailable/i }));
-      await expect(formish.first()).toBeVisible();
+      await expect(start.first()).toBeVisible();
     });
   });
 
