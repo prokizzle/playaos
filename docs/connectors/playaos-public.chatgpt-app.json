@@ -33,6 +33,8 @@
       "playaos_similar_events",
       "playaos_my_listings",
       "playaos_my_packing_list",
+      "playaos_list_containers",
+      "playaos_list_packed_items",
       "playaos_list_packing_sources",
       "playaos_create_listing",
       "playaos_vote_packing_item",
@@ -43,6 +45,11 @@
       "playaos_unhide_packing_item",
       "playaos_join_packing_source",
       "playaos_leave_packing_source",
+      "playaos_create_container",
+      "playaos_update_container",
+      "playaos_delete_container",
+      "playaos_pack_item",
+      "playaos_unpack_item",
       "search",
       "fetch",
       "playaos_my_camps",
@@ -125,6 +132,18 @@
       "widget": null
     },
     {
+      "name": "playaos_list_containers",
+      "title": "List your packing containers",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_list_packed_items",
+      "title": "List packed or unpacked packing items",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
       "name": "playaos_list_packing_sources",
       "title": "List packing-list sources",
       "auth": "oauth|pk_user_",
@@ -183,6 +202,36 @@
       "title": "Remove a packing-list source from your list",
       "auth": "oauth|pk_user_",
       "widget": null
+    },
+    {
+      "name": "playaos_create_container",
+      "title": "Create a packing container",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_update_container",
+      "title": "Update a packing container",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_delete_container",
+      "title": "Delete a packing container",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_pack_item",
+      "title": "Pack an item into a container",
+      "auth": "oauth|pk_user_",
+      "widget": "ui://widget/playa-packing-item.html"
+    },
+    {
+      "name": "playaos_unpack_item",
+      "title": "Unpack an item from its container",
+      "auth": "oauth|pk_user_",
+      "widget": "ui://widget/playa-packing-item.html"
     },
     {
       "name": "search",

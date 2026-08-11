@@ -16,6 +16,7 @@ export * from "./org";
 export * from "./packing-catalog";
 export * from "./packing-composition";
 export * from "./packing-organizer";
+export * from "./packing-placement";
 export * from "./packing-resolver";
 export * from "./payments";
 export * from "./profiles";

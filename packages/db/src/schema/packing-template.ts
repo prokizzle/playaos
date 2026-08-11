@@ -3,6 +3,7 @@ import { check, index, integer, pgPolicy, pgTable, text, timestamp, unique, uuid
 
 import { globalAccounts } from "./listings";
 import { organizations } from "./organizations";
+import { containers } from "./packing";
 
 /**
  * The curated global packing base (see the 2026-08-08 composition spec).
@@ -180,5 +181,44 @@ export const packingItemStatus = pgTable(
       "packing_item_status_status_check",
       sql`status = ANY (ARRAY['have','need','nope','packed','camp_has']::text[])`,
     ),
+  ],
+);
+
+/**
+ * Where an item physically sits for a BM year. Keyed by slug (same identity as
+ * packing_item_status) so template, camp, and personal items can all go in a bag.
+ * App helpers couple place → status `packed` and unpack → `have` (ADR-074).
+ */
+export const packingItemPlacements = pgTable(
+  "packing_item_placements",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    supabaseUserId: uuid("supabase_user_id")
+      .notNull()
+      .references(() => globalAccounts.id, { onDelete: "cascade" }),
+    slug: text().notNull(),
+    year: integer().notNull(),
+    containerId: uuid("container_id")
+      .notNull()
+      .references(() => containers.id, { onDelete: "cascade" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("packing_item_placements_user_slug_year_key").on(table.supabaseUserId, table.slug, table.year),
+    index("idx_packing_item_placements_user_year").on(table.supabaseUserId, table.year),
+    index("idx_packing_item_placements_container").on(table.containerId),
+    pgPolicy("packing_item_placements_write_own", {
+      as: "permissive",
+      for: "all",
+      to: ["authenticated"],
+      using: sql`(supabase_user_id = current_supabase_user_id()) AND EXISTS (
+        SELECT 1 FROM public.containers c
+        WHERE c.id = container_id AND c.supabase_user_id = current_supabase_user_id()
+      )`,
+      withCheck: sql`(supabase_user_id = current_supabase_user_id()) AND EXISTS (
+        SELECT 1 FROM public.containers c
+        WHERE c.id = container_id AND c.supabase_user_id = current_supabase_user_id()
+      )`,
+    }),
   ],
 );

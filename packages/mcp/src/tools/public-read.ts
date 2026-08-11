@@ -16,7 +16,9 @@ import {
   getResolvedPackingItem,
   getResolvedPackingList,
   type JoinablePackingSource,
+  listContainersWithCounts,
   listListingsByOwner,
+  listPackingByPlacement,
   listPackingSources,
   SHELTER_TYPES,
   toPackingItemCard,
@@ -73,10 +75,11 @@ export function registerPublicReadTools(server: McpServer): void {
       annotations: READS,
       description:
         "Your packing list as data for you (the model): the curated base plus any sources you've joined " +
-        "(playaos_join_packing_source) plus your own items, minus hides, with status on each. Filtered to your " +
-        "shelter type when known. Does not include camp-added items (use camp tools after playaos_my_camps). " +
-        "No multi-item UI widget — for a ChatGPT card with status buttons, pick one `slug` and call " +
-        "playaos_show_packing_item or playaos_set_packing_item_status. Requires personal account (pk_user_* or OAuth).",
+        "(playaos_join_packing_source) plus your own items, minus hides, with status and container placement " +
+        "(`containerId` / `containerName`) on each. Filtered to your shelter type when known. Does not include " +
+        "camp-added items (use camp tools after playaos_my_camps). No multi-item UI widget — for a ChatGPT card " +
+        "with status buttons, pick one `slug` and call playaos_show_packing_item or playaos_set_packing_item_status. " +
+        "Requires personal account (pk_user_* or OAuth).",
       inputSchema: {
         year: z.number().int().optional(),
         shelter: z.enum(SHELTER_TYPES).optional(),
@@ -92,6 +95,74 @@ export function registerPublicReadTools(server: McpServer): void {
             orgId: null,
             year,
             shelter: input.shelter ?? null,
+          });
+          return { items, year, total: items.length };
+        }),
+      ),
+  );
+
+  // ─── playaos_list_containers ──────────────────────────────────────
+  server.registerTool(
+    "playaos_list_containers",
+    {
+      title: "List your packing containers",
+      annotations: READS,
+      description:
+        "List the bags/totes/boxes you use for packing, with how many items are placed in each for the year. " +
+        "Size and description are freeform (no capacity enforcement). Requires personal account.",
+      inputSchema: {
+        year: z.number().int().optional(),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    (input, extra) =>
+      withAccount(extra, (account) =>
+        safeHandler(async () => {
+          const year = input.year ?? currentBmYear();
+          const rows = await listContainersWithCounts(account.supabaseUserId, year);
+          return {
+            year,
+            containers: rows.map((row) => ({
+              id: row.id,
+              name: row.name,
+              type: row.type,
+              size: row.size,
+              description: row.notes,
+              itemCount: row.itemCount,
+            })),
+          };
+        }),
+      ),
+  );
+
+  // ─── playaos_list_packed_items ────────────────────────────────────
+  server.registerTool(
+    "playaos_list_packed_items",
+    {
+      title: "List packed or unpacked packing items",
+      annotations: READS,
+      description:
+        "Your composed packing list filtered by physical placement: `packed` = in a container, `unpacked` = not in any. " +
+        "Optional `containerId` lists only that bag. Placement is separate from triage status — this filter uses " +
+        "containers, not have/need/packed status alone. Requires personal account.",
+      inputSchema: {
+        filter: z.enum(["packed", "unpacked"]).optional(),
+        containerId: z.string().uuid().optional(),
+        year: z.number().int().optional(),
+        shelter: z.enum(SHELTER_TYPES).optional(),
+      },
+      _meta: requiredAccountToolMeta(),
+    },
+    (input, extra) =>
+      withAccount(extra, (account) =>
+        safeHandler(async () => {
+          const year = input.year ?? currentBmYear();
+          const items = await listPackingByPlacement({
+            supabaseUserId: account.supabaseUserId,
+            year,
+            shelter: input.shelter ?? null,
+            filter: input.filter,
+            containerId: input.containerId,
           });
           return { items, year, total: items.length };
         }),

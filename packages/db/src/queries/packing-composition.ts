@@ -13,6 +13,7 @@ import {
   packingTemplateItems,
   packingTemplateSourceJoinsUser,
 } from "../schema/packing-template";
+import { loadPlacementMap, type ResolvedItemWithPlacement, withPlacements } from "./packing-placement";
 import { type BaseItem, type LayerItem, type ResolvedItem, resolvePackingList } from "./packing-resolver";
 import { resolveShelterType } from "./shelter-preference";
 
@@ -174,7 +175,7 @@ export async function getResolvedPackingList(opts: {
   orgId?: string | null;
   year: number;
   shelter?: string | null;
-}): Promise<ResolvedItem[]> {
+}): Promise<ResolvedItemWithPlacement[]> {
   const shelter = await resolveShelterType({
     explicit: opts.shelter ?? null,
     supabaseUserId: opts.supabaseUserId ?? null,
@@ -269,7 +270,44 @@ export async function getResolvedPackingList(opts: {
     for (const row of statusRows) statusBySlug.set(row.slug, row.status);
   }
 
-  return resolvePackingList({ base, campAdds, personalAdds, hiddenByOrg, hiddenByUser, statusBySlug, shelter });
+  const resolved = resolvePackingList({
+    base,
+    campAdds,
+    personalAdds,
+    hiddenByOrg,
+    hiddenByUser,
+    statusBySlug,
+    shelter,
+  });
+
+  if (!opts.supabaseUserId) {
+    return withPlacements(resolved, new Map());
+  }
+  const placementBySlug = await loadPlacementMap(opts.supabaseUserId, opts.year);
+  return withPlacements(resolved, placementBySlug);
+}
+
+/** Filter the composed list by physical placement (in a container vs not). */
+export async function listPackingByPlacement(opts: {
+  supabaseUserId: string;
+  year: number;
+  shelter?: string | null;
+  filter?: "packed" | "unpacked";
+  containerId?: string;
+}): Promise<ResolvedItemWithPlacement[]> {
+  const items = await getResolvedPackingList({
+    supabaseUserId: opts.supabaseUserId,
+    orgId: null,
+    year: opts.year,
+    shelter: opts.shelter ?? null,
+  });
+
+  return items.filter((item) => {
+    if (opts.containerId !== undefined && item.containerId !== opts.containerId) return false;
+    if (opts.filter === "packed" && item.containerId === null) return false;
+    if (opts.filter === "unpacked" && item.containerId !== null) return false;
+    return true;
+  });
 }
 
 /** Single packing-list row for MCP/ChatGPT item cards (interactive widgets). */
@@ -283,6 +321,8 @@ export interface PackingItemCard {
   year: number;
   layer: string;
   hidden?: boolean;
+  containerId?: string | null;
+  containerName?: string | null;
   actions: Array<(typeof PACKING_ITEM_CARD_ACTIONS)[number]>;
 }
 
@@ -291,6 +331,7 @@ export function toPackingItemCard(
   year: number,
   extras: { hidden?: boolean } = {},
 ): PackingItemCard {
+  const placed = item as ResolvedItemWithPlacement;
   return {
     kind: "packing_item",
     slug: item.slug,
@@ -301,6 +342,7 @@ export function toPackingItemCard(
     year,
     layer: item.layer,
     ...(extras.hidden ? { hidden: true } : {}),
+    ...(placed.containerId ? { containerId: placed.containerId, containerName: placed.containerName ?? null } : {}),
     actions: extras.hidden ? [] : [...PACKING_ITEM_CARD_ACTIONS],
   };
 }
@@ -317,7 +359,7 @@ export async function getResolvedPackingItem(opts: {
   shelter?: string | null;
   /** When true, still return a card for a user-hidden base/personal item. */
   includeHidden?: boolean;
-}): Promise<ResolvedItem | null> {
+}): Promise<ResolvedItemWithPlacement | null> {
   const list = await getResolvedPackingList({
     supabaseUserId: opts.supabaseUserId,
     orgId: null,
@@ -371,6 +413,8 @@ export async function getResolvedPackingItem(opts: {
         ),
       )
       .limit(1);
+    const placementBySlug = await loadPlacementMap(opts.supabaseUserId, opts.year);
+    const placement = placementBySlug.get(opts.slug);
     return {
       slug: base.slug,
       category: base.category,
@@ -385,6 +429,8 @@ export async function getResolvedPackingItem(opts: {
       sourceList: base.sourceList,
       layer: "global",
       status: st?.status ?? null,
+      containerId: placement?.containerId ?? null,
+      containerName: placement?.containerName ?? null,
     };
   }
 
@@ -414,7 +460,7 @@ async function personalItemWithStatus(
   },
   supabaseUserId: string,
   year: number,
-): Promise<ResolvedItem> {
+): Promise<ResolvedItemWithPlacement> {
   const personalSlug = row.overridesSlug ?? `me:${row.id}`;
   const [st] = await dbAdmin
     .select({ status: packingItemStatus.status })
@@ -428,6 +474,8 @@ async function personalItemWithStatus(
     )
     .limit(1);
   const layer = toPersonalLayerItem(row);
+  const placementBySlug = await loadPlacementMap(supabaseUserId, year);
+  const placement = placementBySlug.get(layer.slug);
   // Overrides fold into the base slug and keep layer "global" (see packing-resolver).
   // Standalone personal adds (no overridesSlug) are layer "personal".
   return {
@@ -443,5 +491,7 @@ async function personalItemWithStatus(
     sortOrder: layer.sortOrder,
     layer: row.overridesSlug ? "global" : "personal",
     status: st?.status ?? null,
+    containerId: placement?.containerId ?? null,
+    containerName: placement?.containerName ?? null,
   };
 }
