@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { DataTableColumnHeader } from "@playa-os/portal-ui/data-table/data-table-column-header";
-import type { ColumnDef } from "@tanstack/react-table";
+import type { LegacyColumnDef } from "@tanstack/react-table/legacy";
 
 import { MemberActions } from "./member-actions";
 import { RoleBadge, StatusBadge } from "./member-status";
@@ -31,7 +31,7 @@ function ShelterCell({ shelterStatus }: { shelterStatus: MemberRow["shelterStatu
   return <span className="text-base-content/40">Not set up</span>;
 }
 
-export function createColumns(roles: string[], statuses: string[]): ColumnDef<MemberRow>[] {
+export function createColumns(roles: string[], statuses: string[]): LegacyColumnDef<MemberRow>[] {
   return [
     {
       accessorKey: "name",

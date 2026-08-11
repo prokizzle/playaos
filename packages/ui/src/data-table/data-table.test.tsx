@@ -1,6 +1,6 @@
 import { createElement, Fragment, type ReactNode } from "react";
 
-import { createColumnHelper, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { getCoreRowModel, legacyCreateColumnHelper, useLegacyTable } from "@tanstack/react-table/legacy";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -57,9 +57,9 @@ vi.mock("@dnd-kit/sortable", async () => {
   };
 });
 
-const columnHelper = createColumnHelper<Row>();
+const columnHelper = legacyCreateColumnHelper<Row>();
 const columns = [columnHelper.accessor("id", { header: "ID" }), columnHelper.accessor("name", { header: "Name" })];
-const stringColumnHelper = createColumnHelper<StringRow>();
+const stringColumnHelper = legacyCreateColumnHelper<StringRow>();
 const stringColumns = [
   stringColumnHelper.accessor("id", { header: "ID" }),
   stringColumnHelper.accessor("name", { header: "Name" }),
@@ -71,12 +71,12 @@ const DATA: Row[] = [
 ];
 
 function Wrapper({ data }: { data: Row[] }) {
-  const table = useReactTable({ data, columns, getCoreRowModel: getCoreRowModel() });
+  const table = useLegacyTable({ data, columns, getCoreRowModel: getCoreRowModel() });
   return <DataTable table={table} columns={columns} />;
 }
 
 function StringWrapper({ data, onReorder }: { data: StringRow[]; onReorder: (newData: StringRow[]) => void }) {
-  const table = useReactTable({
+  const table = useLegacyTable({
     data,
     columns: stringColumns,
     getCoreRowModel: getCoreRowModel(),
@@ -105,7 +105,7 @@ describe("DataTable", () => {
 
   it("renders custom emptyCell when provided", () => {
     function WrapperWithEmpty() {
-      const table = useReactTable({ data: [], columns, getCoreRowModel: getCoreRowModel() });
+      const table = useLegacyTable({ data: [], columns, getCoreRowModel: getCoreRowModel() });
       return <DataTable table={table} columns={columns} emptyCell={<span>Nothing here</span>} />;
     }
     render(<WrapperWithEmpty />);
@@ -114,7 +114,7 @@ describe("DataTable", () => {
 
   it("applies className to the wrapper div", () => {
     function WrapperWithClass() {
-      const table = useReactTable({ data: DATA, columns, getCoreRowModel: getCoreRowModel() });
+      const table = useLegacyTable({ data: DATA, columns, getCoreRowModel: getCoreRowModel() });
       return <DataTable table={table} columns={columns} className="overflow-x-auto" />;
     }
     const { container } = render(<WrapperWithClass />);

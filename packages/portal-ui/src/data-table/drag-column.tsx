@@ -1,7 +1,7 @@
 "use no memo";
 
 import { useSortable } from "@dnd-kit/sortable";
-import type { ColumnDef } from "@tanstack/react-table";
+import type { LegacyColumnDef } from "@tanstack/react-table/legacy";
 import { GripVertical } from "lucide-react";
 
 function DragHandle({ id }: { id: number }) {
@@ -22,7 +22,7 @@ function DragHandle({ id }: { id: number }) {
   );
 }
 
-export const dragColumn: ColumnDef<{ id: number }> = {
+export const dragColumn: LegacyColumnDef<{ id: number }> = {
   id: "drag",
   header: () => null,
   cell: ({ row }) => <DragHandle id={row.original.id} />,

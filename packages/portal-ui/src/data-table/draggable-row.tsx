@@ -2,11 +2,13 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { flexRender, type Row } from "@tanstack/react-table";
+import { flexRender } from "@tanstack/react-table";
+import type { LegacyRow } from "@tanstack/react-table/legacy";
+import type { RowData } from "@tanstack/table-core";
 
 import { getMetaClassName } from "./get-meta-class-name";
 
-export function DraggableRow<TData>({ row }: { row: Row<TData> }) {
+export function DraggableRow<TData extends RowData>({ row }: { row: LegacyRow<TData> }) {
   const { transform, transition, setNodeRef, isDragging } = useSortable({
     id: (row.original as { id: number }).id,
   });
