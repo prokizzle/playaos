@@ -118,11 +118,12 @@ vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   statusCountsAgainstAdminCap: (s: string) => s === "approved" || s === "active",
 }));
 
-// Mock requireOrgContext
+// Mock requireOrgContext / requireFullAdminContext (PLA-1057 uses full-admin for this file)
 const mockRequireOrgContext = vi.fn();
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: (...args: unknown[]) => mockRequireOrgContext(...args),
   requireAdminContext: (...args: unknown[]) => mockRequireOrgContext(...args),
+  requireFullAdminContext: (...args: unknown[]) => mockRequireOrgContext(...args),
 }));
 
 // Mock Drizzle db — shared factory so mockTx and the db mock don't duplicate structure.
@@ -224,10 +225,10 @@ function supabaseError(message: string) {
   return { data: { user: null }, error: { message } };
 }
 
-async function setupRoleUpdateMocks() {
+async function setupRoleUpdateMocks(callerRole: "admin" | "super_admin" = "super_admin") {
   vi.clearAllMocks();
-  setupOrgContext();
-  mockFindFirst.mockResolvedValue({ role: "member", status: "active", clerkUserId: null });
+  setupOrgContext({ role: callerRole });
+  mockFindFirst.mockResolvedValue({ role: "member", status: "active", isDeveloper: false, clerkUserId: null });
   mockUpdate.mockReturnValue({
     set: vi.fn().mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
@@ -244,6 +245,13 @@ describe("getProfiles", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupOrgContext();
+  });
+
+  it("rejects callers that fail requireAdminContext", async () => {
+    mockRequireOrgContext.mockRejectedValueOnce(new (await import("@playa-os/portal-infra/errors")).ForbiddenError());
+
+    await expect(getProfiles()).rejects.toBeInstanceOf((await import("@playa-os/portal-infra/errors")).ForbiddenError);
+    expect(mockFindMany).not.toHaveBeenCalled();
   });
 
   it("returns profiles with default pagination", async () => {
@@ -338,10 +346,10 @@ describe("updateProfileRole", () => {
   });
 
   it("skips admin-cap gate on admin → super_admin swap (count unchanged)", async () => {
-    // The current profile is already in the admin tier — promoting is a
-    // swap, the count includes this row, total can't change. Gate must
-    // NOT fire even when the org is at the admin cap.
-    mockFindFirst.mockResolvedValueOnce({ role: "admin", clerkUserId: null });
+    // Privilege check + lock read both need the current admin-tier row.
+    mockFindFirst
+      .mockResolvedValueOnce({ role: "admin", status: "active", isDeveloper: false })
+      .mockResolvedValueOnce({ role: "admin", status: "active", isDeveloper: false });
     const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "super_admin");
@@ -353,7 +361,9 @@ describe("updateProfileRole", () => {
   });
 
   it("skips admin-cap gate on super_admin → admin swap (count unchanged)", async () => {
-    mockFindFirst.mockResolvedValueOnce({ role: "super_admin", clerkUserId: null });
+    mockFindFirst
+      .mockResolvedValueOnce({ role: "super_admin", status: "active", isDeveloper: false })
+      .mockResolvedValueOnce({ role: "super_admin", status: "active", isDeveloper: false });
     const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "admin");
@@ -374,13 +384,65 @@ describe("updateProfileRole", () => {
   it("skips admin-cap gate on pending member → admin (status doesn't count)", async () => {
     // Promoting a pending member to admin doesn't consume an admin slot —
     // countUsage("admins") filters by ADMIN_CAP_STATUSES, so pending is excluded.
-    mockFindFirst.mockResolvedValueOnce({ role: "member", status: "pending", clerkUserId: null });
+    // Privilege check + lock both see pending member.
+    mockFindFirst
+      .mockResolvedValueOnce({ role: "member", status: "pending", isDeveloper: false })
+      .mockResolvedValueOnce({ role: "member", status: "pending", isDeveloper: false });
     const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "admin");
 
     expect(checkPlanLimit).not.toHaveBeenCalled();
     expect(result.success).toBe(true);
+  });
+
+  it("blocks a plain admin from granting an admin role", async () => {
+    await setupRoleUpdateMocks("admin");
+
+    const result = await updateProfileRole("profile-1", "admin");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Only super admins can grant an admin role");
+    expect(invalidate.adminProfiles).not.toHaveBeenCalled();
+  });
+
+  it("blocks a plain admin from granting super_admin", async () => {
+    await setupRoleUpdateMocks("admin");
+
+    const result = await updateProfileRole("profile-1", "super_admin");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Only super admins can grant an admin role");
+  });
+
+  it("blocks a plain admin from demoting another admin", async () => {
+    await setupRoleUpdateMocks("admin");
+    mockFindFirst.mockResolvedValue({ role: "admin", status: "active", isDeveloper: false });
+
+    const result = await updateProfileRole("victim-admin", "member");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Only super admins can remove another admin's access");
+    expect(invalidate.adminProfiles).not.toHaveBeenCalled();
+  });
+
+  it("lets a plain admin change a non-escalating role on a member", async () => {
+    await setupRoleUpdateMocks("admin");
+    mockFindFirst.mockResolvedValue({ role: "member", status: "active", isDeveloper: false });
+
+    const result = await updateProfileRole("profile-1", "member");
+
+    expect(result.success).toBe(true);
+  });
+
+  it("refuses when the target privilege lookup finds nothing", async () => {
+    mockFindFirst.mockResolvedValueOnce(undefined);
+
+    const result = await updateProfileRole("ghost", "member");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("not found");
+    expect(invalidate.adminProfiles).not.toHaveBeenCalled();
   });
 });
 
@@ -647,6 +709,16 @@ describe("inviteUser", () => {
     expect(result.success).toBe(true);
     expect(mockCreateUser).toHaveBeenCalled();
     expect(invalidate.adminProfiles).toHaveBeenCalled();
+  });
+
+  it("blocks a plain admin from inviting someone as admin", async () => {
+    setupOrgContext({ role: "admin" });
+
+    const result = await inviteUser(makeFormData({ role: "admin" }));
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Only super admins can grant an admin role");
+    expect(mockCreateUser).not.toHaveBeenCalled();
   });
 
   it("returns error when email already exists", async () => {
