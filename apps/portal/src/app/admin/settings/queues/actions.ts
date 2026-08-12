@@ -1,6 +1,7 @@
 "use server";
 
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { ForbiddenError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { createServerSupabaseClient } from "@playa-os/portal-infra/supabase/server";
 import { pgmqDlqName, pgmqName, QUEUE_NAMES } from "@playa-os/queue";
@@ -19,7 +20,7 @@ export async function getQueueMetrics(): Promise<{ success: boolean; data?: Queu
     async (): Promise<QueueMetric[]> => {
       const { role } = await requireAdminContext();
       if (role !== "super_admin") {
-        throw new Error("Unauthorized: super_admin required");
+        throw new ForbiddenError("Unauthorized: super_admin required");
       }
 
       const supabase = createServerSupabaseClient();
@@ -65,7 +66,7 @@ export async function retryDlqMessage(queueName: string, msgId: number): Promise
     async () => {
       const { role } = await requireAdminContext();
       if (role !== "super_admin") {
-        throw new Error("Unauthorized: super_admin required");
+        throw new ForbiddenError("Unauthorized: super_admin required");
       }
 
       const supabase = createServerSupabaseClient();
