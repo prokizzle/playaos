@@ -59,7 +59,17 @@ export async function toggleDocumentActive(id: string, isActive: boolean) {
 }
 
 export async function getDocumentDownloadUrl(filePath: string) {
+  // Layout does not run for Server Action POSTs — require admin before signing.
+  const { orgId } = await requireAdminContext();
   try {
+    // filePath is client-supplied — verify it belongs to a document in this org
+    // before signing, so one org's admin can't request another org's file by path.
+    const owned = await dbAdmin.query.documents.findFirst({
+      where: and(eq(documents.filePath, filePath), eq(documents.orgId, orgId)),
+      columns: { id: true },
+    });
+    if (!owned) return { error: "Document not found" };
+
     const url = await getSignedDownloadUrl("documents", filePath);
     return { url };
   } catch (err) {

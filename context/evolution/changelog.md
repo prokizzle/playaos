@@ -80,6 +80,32 @@ BEFORE UPDATE trigger is load-bearing; column REVOKE is a second layer.
 - `feature-authentication.md` — acceptance for privilege-column lock
 - `015-browser-session-rls.md` — related link to ADR-075
 
+## [PLA-1081: ADR-077 Phase 2 verify + document download gate] - 2026-08-11
+
+Helper-aware scan of ADR-077 §3.2 “ungated” money/settings exports: scholarships,
+vendors, fees, add-ons, commitments, Givebutter `saveApiKey`, and bookkeeping
+year lifecycle already call local `requireFinance*` / `requireFinanceAdminContext`
+helpers (static inventory false positives). Phase 2 code change is the real hole
+found during verification: admin `getDocumentDownloadUrl` had no auth.
+
+### Verified helper-gated (§3.2 — no churn)
+
+- Scholarships → `requireFinanceAdminContext` (+ form wrappers call gated siblings)
+- Vendors → `requireFinanceAdminContext`
+- Fees / add-ons / commitments → `requireFinanceContext`
+- Givebutter `saveApiKey` → `requireFinanceContext`
+- Bookkeeping `activateYear` / `closeYear` → `requireFinanceAdminContext`
+
+### Updated
+
+- `apps/portal/src/app/admin/documents/actions.ts` — `requireAdminContext` before signed URL
+- Remediation checklist tick for Phase 2 awaits merge of docs PR #1815 (commented there)
+
+### Deferred to Phase 3
+
+- `getTemplateVariables`, `sendWelcomeBroadcast` (stub), allowlisted transitive wrappers
+  → [PLA-1082](https://linear.app/feelingmindful/issue/PLA-1082)
+
 ---
 
 ## [ADR-074: packing item placements] - 2026-08-11
