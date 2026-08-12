@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockOnConflictDoUpdate, mockValues, mockInsert } = vi.hoisted(() => {
+const { mockOnConflictDoUpdate, mockValues, mockInsert, mockRequireAdminContext } = vi.hoisted(() => {
   const mockOnConflictDoUpdate = vi.fn().mockResolvedValue(undefined);
   const mockValues = vi.fn().mockReturnValue({ onConflictDoUpdate: mockOnConflictDoUpdate });
   const mockInsert = vi.fn().mockReturnValue({ values: mockValues });
-  return { mockOnConflictDoUpdate, mockValues, mockInsert };
+  const mockRequireAdminContext = vi.fn();
+  return { mockOnConflictDoUpdate, mockValues, mockInsert, mockRequireAdminContext };
 });
 
 vi.mock("@playa-os/db/client", () => ({
@@ -14,7 +15,7 @@ vi.mock("@playa-os/db/client", () => ({
 vi.mock("@playa-os/portal-auth/context", () => {
   const ctx = { orgId: "org-1", profileId: "user-1", role: "admin" };
   return {
-    requireAdminContext: vi.fn().mockResolvedValue(ctx),
+    requireAdminContext: (...args: unknown[]) => mockRequireAdminContext(...args),
     requireOrgContext: vi.fn().mockResolvedValue(ctx),
   };
 });
@@ -30,6 +31,7 @@ describe("saveEmailTemplate", () => {
     mockInsert.mockClear();
     mockValues.mockClear();
     mockOnConflictDoUpdate.mockClear();
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "user-1", role: "admin" });
   });
 
   it("upserts email template by key", async () => {
@@ -60,6 +62,17 @@ describe("saveEmailTemplate", () => {
 });
 
 describe("getTemplateVariables", () => {
+  beforeEach(() => {
+    mockRequireAdminContext.mockClear();
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "user-1", role: "admin" });
+  });
+
+  it("requires admin context", async () => {
+    mockRequireAdminContext.mockClear();
+    await getTemplateVariables("member_approved");
+    expect(mockRequireAdminContext).toHaveBeenCalled();
+  });
+
   it("returns variables for known template keys", async () => {
     const vars = await getTemplateVariables("member_approved");
     expect(vars).toContain("member_name");
@@ -69,5 +82,10 @@ describe("getTemplateVariables", () => {
   it("returns empty array for unknown template keys", async () => {
     const vars = await getTemplateVariables("unknown_template");
     expect(vars).toEqual([]);
+  });
+
+  it("rejects when requireAdminContext throws", async () => {
+    mockRequireAdminContext.mockRejectedValueOnce(new Error("Forbidden"));
+    await expect(getTemplateVariables("member_approved")).rejects.toThrow("Forbidden");
   });
 });

@@ -50,5 +50,6 @@ export async function saveEmailTemplate(templateKey: string, subject: string, bo
 }
 
 export async function getTemplateVariables(templateKey: string): Promise<string[]> {
+  await requireAdminContext();
   return TEMPLATE_VARIABLES[templateKey] ?? [];
 }

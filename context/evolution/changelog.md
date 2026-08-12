@@ -148,6 +148,23 @@ auth/cron/queues/camp-calendar stay on top of the admin baseline.
 Note: remediation checklist tick for Phase 1 lives in open PR #1815 (ADR-077 docs);
 update that checklist when #1815 merges.
 
+## [PLA-1082: ADR-077 Phase 3 leftover admin action gates] - 2026-08-11
+
+Gate remaining ungated admin exports from Phase 2 deferral. Transitive wrappers
+(`exportAllPackets`, scholarship `*FromForm` / `markScholarshipExpired`,
+`dismissOnboardingAction`) stay allowlisted for Phase 5 CI — they call gated siblings.
+
+### Updated
+
+- `content/emails/actions.ts` — `getTemplateVariables` → `requireAdminContext`
+- `members/import-actions.ts` — `sendWelcomeBroadcast` → `requireAdminContext`
+- Remediation Phase 3 tick awaits docs PR #1815 merge
+
+### Still open (ADR-077)
+
+- Phase 4: RSC read degraded Result vs throwing Forbidden
+- Phase 5: transitive CI guard
+
 ---
 
 ## [ADR-074: packing item placements] - 2026-08-11
