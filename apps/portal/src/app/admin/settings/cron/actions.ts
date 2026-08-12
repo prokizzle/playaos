@@ -1,6 +1,6 @@
 "use server";
 
-import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { setCronRemindersEnabled } from "@playa-os/portal-data/settings/cron-reminders";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -8,7 +8,7 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 export async function updateCronRemindersEnabled(enabled: boolean): Promise<{ success: boolean; error?: string }> {
   const result = await withErrorHandling(
     async () => {
-      const { role } = await requireOrgContext();
+      const { role } = await requireAdminContext();
       if (role !== "super_admin") {
         throw new Error("Only super admins can change this setting");
       }
