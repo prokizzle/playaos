@@ -43,7 +43,9 @@ pre-push hook guard this class of defect; they are not in CI because runners lac
 - [Pattern: RLS Dual Client](../knowledge/patterns/rls-dual-client.md)
 - [Pattern: Realtime Updates](../knowledge/patterns/realtime-updates.md)
 - [Anti-Pattern: RLS Keyed on Missing Claim](../knowledge/anti-patterns/rls-keyed-on-missing-claim.md)
+- [Decision: Block Privilege Self-Escalation on Profiles](018-block-privilege-self-escalation.md)
 - ADR: [061](../../docs/decisions/061-rls-for-browser-sessions-must-key-on-sub.md)
+- ADR: [075](../../docs/decisions/075-block-privilege-self-escalation.md)
 
 ## Status
 - **Created**: 2026-08-04 (Phase: Intent)
