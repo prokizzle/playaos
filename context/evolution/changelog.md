@@ -1,5 +1,23 @@
 # Changelog
 
+## [PLA-1084: ADR-077 Phase 4 RSC admin read fallback] - 2026-08-11
+
+Auth denials on RSC-awaited admin reads return empty/null instead of a Next.js 500.
+Mutations still throw / use `withErrorHandling`.
+
+### Added
+
+- `packages/portal-infra/src/errors/admin-read.ts` — `adminReadOrFallback`
+
+### Updated
+
+- Applications reads: `getApplications`, `checkCapacity`, `getApprovedCount`,
+  `getAdminUsers`, `getActiveInterviewers`, `getActiveInterviewerCount`
+- `getCampCalendarConfig`, `getProfileById`, `getProfileEditHistory`
+- Accounts page: degrade failed `getAccountCounts` instead of throwing
+
+---
+
 ## [ADR-077: admin server action authorization] - 2026-08-12
 
 Authorization for admin Server Actions belongs in the action (layout/middleware

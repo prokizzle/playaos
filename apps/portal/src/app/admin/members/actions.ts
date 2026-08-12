@@ -22,7 +22,13 @@ import {
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
+import {
+  adminReadOrFallback,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
@@ -568,57 +574,61 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
 }
 
 export async function getProfileEditHistory(profileId: string) {
-  const { orgId } = await requireAdminContext();
+  return adminReadOrFallback(async () => {
+    const { orgId } = await requireAdminContext();
 
-  try {
-    const data = await dbAdmin.query.profileEditLogs.findMany({
-      where: and(eq(profileEditLogs.profileId, profileId), eq(profileEditLogs.orgId, orgId)),
-      columns: {
-        id: true,
-        editorUserId: true,
-        changes: true,
-        createdAt: true,
-      },
-      orderBy: [desc(profileEditLogs.createdAt)],
-      limit: 20,
-    });
+    try {
+      const data = await dbAdmin.query.profileEditLogs.findMany({
+        where: and(eq(profileEditLogs.profileId, profileId), eq(profileEditLogs.orgId, orgId)),
+        columns: {
+          id: true,
+          editorUserId: true,
+          changes: true,
+          createdAt: true,
+        },
+        orderBy: [desc(profileEditLogs.createdAt)],
+        limit: 20,
+      });
 
-    if (data.length === 0) return [];
+      if (data.length === 0) return [];
 
-    // Resolve editor names
-    const editorIds = [...new Set(data.map((d) => d.editorUserId))];
-    const editors = await dbAdmin.query.profiles.findMany({
-      where: and(sql`${profiles.id} IN ${editorIds}`, eq(profiles.orgId, orgId)),
-      columns: { id: true, name: true },
-    });
+      // Resolve editor names
+      const editorIds = [...new Set(data.map((d) => d.editorUserId))];
+      const editors = await dbAdmin.query.profiles.findMany({
+        where: and(sql`${profiles.id} IN ${editorIds}`, eq(profiles.orgId, orgId)),
+        columns: { id: true, name: true },
+      });
 
-    const editorMap = new Map(editors.map((e) => [e.id, e.name ?? "Unknown"]));
+      const editorMap = new Map(editors.map((e) => [e.id, e.name ?? "Unknown"]));
 
-    return data.map((log) => ({
-      id: log.id,
-      editorName: editorMap.get(log.editorUserId) ?? "Unknown",
-      changes: log.changes as Record<string, { from: unknown; to: unknown }>,
-      createdAt: log.createdAt,
-    }));
-  } catch (error) {
-    logError(error, { action: "getProfileEditHistory" });
-    return [];
-  }
+      return data.map((log) => ({
+        id: log.id,
+        editorName: editorMap.get(log.editorUserId) ?? "Unknown",
+        changes: log.changes as Record<string, { from: unknown; to: unknown }>,
+        createdAt: log.createdAt,
+      }));
+    } catch (error) {
+      logError(error, { action: "getProfileEditHistory" });
+      return [];
+    }
+  }, []);
 }
 
 export async function getProfileById(profileId: string) {
-  const { orgId } = await requireAdminContext();
+  return adminReadOrFallback(async () => {
+    const { orgId } = await requireAdminContext();
 
-  try {
-    const profile = await dbAdmin.query.profiles.findFirst({
-      where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-    });
+    try {
+      const profile = await dbAdmin.query.profiles.findFirst({
+        where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+      });
 
-    return profile ?? null;
-  } catch (error) {
-    logError(error, { action: "getProfileById" });
-    return null;
-  }
+      return profile ?? null;
+    } catch (error) {
+      logError(error, { action: "getProfileById" });
+      return null;
+    }
+  }, null);
 }
 
 export async function deleteProfile(profileId: string) {

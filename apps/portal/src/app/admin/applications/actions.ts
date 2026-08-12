@@ -32,6 +32,7 @@ import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { cancelInterviewBooking, createInterviewBooking } from "@playa-os/portal-data/scheduling/booking";
 import { emitApplicationStatusChanged } from "@playa-os/portal-data/webhooks/emit";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { adminReadOrFallback } from "@playa-os/portal-infra/errors";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
@@ -48,81 +49,95 @@ interface ApplicationFilters {
 }
 
 export async function getApprovedCount() {
-  const { orgId } = await requireAdminContext();
-  return getApprovedApplicationCount(orgId);
+  return adminReadOrFallback(async () => {
+    const { orgId } = await requireAdminContext();
+    return getApprovedApplicationCount(orgId);
+  }, 0);
 }
 
 export async function checkCapacity(): Promise<{ atCapacity: boolean; current: number; limit: number }> {
-  const { orgId } = await requireAdminContext();
-  return getApplicationCapacityForOrg(orgId);
+  return adminReadOrFallback(
+    async () => {
+      const { orgId } = await requireAdminContext();
+      return getApplicationCapacityForOrg(orgId);
+    },
+    { atCapacity: false, current: 0, limit: 0 },
+  );
 }
 
 export async function getApplications(statusOrFilters?: string | ApplicationFilters) {
-  const { orgId } = await requireAdminContext();
+  return adminReadOrFallback(async () => {
+    const { orgId } = await requireAdminContext();
 
-  // Normalize filters
-  const filters: ApplicationFilters =
-    typeof statusOrFilters === "string" ? { status: statusOrFilters } : statusOrFilters || {};
+    // Normalize filters
+    const filters: ApplicationFilters =
+      typeof statusOrFilters === "string" ? { status: statusOrFilters } : statusOrFilters || {};
 
-  const currentYear = new Date().getFullYear();
+    const currentYear = new Date().getFullYear();
 
-  const referredByProfile = alias(profiles, "referred_by_profile");
+    const referredByProfile = alias(profiles, "referred_by_profile");
 
-  const conditions: SQL[] = [eq(applications.orgId, orgId), eq(applications.year, currentYear)];
+    const conditions: SQL[] = [eq(applications.orgId, orgId), eq(applications.year, currentYear)];
 
-  if (filters.status && filters.status !== "all") {
-    conditions.push(eq(applications.status, filters.status));
-  }
-
-  if (filters.virginBurner !== undefined) {
-    conditions.push(eq(applications.burningManBefore, !filters.virginBurner));
-  }
-
-  if (filters.hasReferral !== undefined) {
-    if (filters.hasReferral) {
-      conditions.push(isNotNull(applications.referredByUserId));
-    } else {
-      conditions.push(isNull(applications.referredByUserId));
+    if (filters.status && filters.status !== "all") {
+      conditions.push(eq(applications.status, filters.status));
     }
-  }
 
-  const rows = await dbAdmin
-    .select({
-      application: applications,
-      profile: {
-        id: profiles.id,
-        name: profiles.name,
-        email: profiles.email,
-        phone: profiles.phone,
-      },
-      referred_by: {
-        id: referredByProfile.id,
-        name: referredByProfile.name,
-      },
-    })
-    .from(applications)
-    .leftJoin(profiles, eq(applications.userId, profiles.id))
-    .leftJoin(referredByProfile, eq(applications.referredByUserId, referredByProfile.id))
-    .where(and(...conditions))
-    .orderBy(desc(applications.createdAt));
+    if (filters.virginBurner !== undefined) {
+      conditions.push(eq(applications.burningManBefore, !filters.virginBurner));
+    }
 
-  // Flatten to match the shape callers expect (application fields + profile/referred_by)
-  const data = rows.map((row) => ({
-    ...row.application,
-    profile: row.profile,
-    referred_by: row.referred_by,
-  }));
+    if (filters.hasReferral !== undefined) {
+      if (filters.hasReferral) {
+        conditions.push(isNotNull(applications.referredByUserId));
+      } else {
+        conditions.push(isNull(applications.referredByUserId));
+      }
+    }
 
-  // Client-side search filter (for name/email)
-  if (filters.search && data) {
-    const searchLower = filters.search.toLowerCase();
-    return data.filter((app) => {
-      const profile = app.profile as { name?: string | null; email?: string } | null;
-      return profile?.name?.toLowerCase().includes(searchLower) || profile?.email?.toLowerCase().includes(searchLower);
-    });
-  }
+    const rows = await dbAdmin
+      .select({
+        application: applications,
+        profile: {
+          id: profiles.id,
+          name: profiles.name,
+          email: profiles.email,
+          phone: profiles.phone,
+        },
+        referred_by: {
+          id: referredByProfile.id,
+          name: referredByProfile.name,
+        },
+      })
+      .from(applications)
+      .leftJoin(profiles, and(eq(applications.userId, profiles.id), eq(profiles.orgId, orgId)))
+      .leftJoin(
+        referredByProfile,
+        and(eq(applications.referredByUserId, referredByProfile.id), eq(referredByProfile.orgId, orgId)),
+      )
+      .where(and(...conditions))
+      .orderBy(desc(applications.createdAt));
 
-  return data;
+    // Flatten to match the shape callers expect (application fields + profile/referred_by)
+    const data = rows.map((row) => ({
+      ...row.application,
+      profile: row.profile,
+      referred_by: row.referred_by,
+    }));
+
+    // Client-side search filter (for name/email)
+    if (filters.search && data) {
+      const searchLower = filters.search.toLowerCase();
+      return data.filter((app) => {
+        const profile = app.profile as { name?: string | null; email?: string } | null;
+        return (
+          profile?.name?.toLowerCase().includes(searchLower) || profile?.email?.toLowerCase().includes(searchLower)
+        );
+      });
+    }
+
+    return data;
+  }, []);
 }
 
 export async function sendInterviewInvite(applicationId: string) {
@@ -640,15 +655,17 @@ export async function addRedFlag(applicationId: string, flag: string) {
 }
 
 export async function getAdminUsers() {
-  const { orgId } = await requireAdminContext();
+  return adminReadOrFallback(async () => {
+    const { orgId } = await requireAdminContext();
 
-  const admins = await dbAdmin.query.profiles.findMany({
-    columns: { id: true, name: true },
-    where: and(eq(profiles.role, "admin"), eq(profiles.orgId, orgId)),
-    orderBy: [profiles.name],
-  });
+    const admins = await dbAdmin.query.profiles.findMany({
+      columns: { id: true, name: true },
+      where: and(eq(profiles.role, "admin"), eq(profiles.orgId, orgId)),
+      orderBy: [profiles.name],
+    });
 
-  return admins;
+    return admins;
+  }, []);
 }
 
 /**
@@ -658,27 +675,31 @@ export async function getAdminUsers() {
  * `scheduleInterviewManually` resolves the right row.
  */
 export async function getActiveInterviewers(): Promise<{ id: string; name: string; isActive: boolean }[]> {
-  const { orgId } = await requireAdminContext();
-  const rows = await dbAdmin
-    .select({
-      id: interviewers.id,
-      name: profiles.name,
-      isActive: interviewers.isActive,
-    })
-    .from(interviewers)
-    .leftJoin(profiles, and(eq(interviewers.userId, profiles.id), eq(profiles.orgId, orgId)))
-    .where(and(eq(interviewers.orgId, orgId), eq(interviewers.isActive, true)))
-    .orderBy(profiles.name);
-  return rows.map((r) => ({ id: r.id, name: r.name ?? "Unknown", isActive: r.isActive }));
+  return adminReadOrFallback(async () => {
+    const { orgId } = await requireAdminContext();
+    const rows = await dbAdmin
+      .select({
+        id: interviewers.id,
+        name: profiles.name,
+        isActive: interviewers.isActive,
+      })
+      .from(interviewers)
+      .leftJoin(profiles, and(eq(interviewers.userId, profiles.id), eq(profiles.orgId, orgId)))
+      .where(and(eq(interviewers.orgId, orgId), eq(interviewers.isActive, true)))
+      .orderBy(profiles.name);
+    return rows.map((r) => ({ id: r.id, name: r.name ?? "Unknown", isActive: r.isActive }));
+  }, []);
 }
 
 export async function getActiveInterviewerCount(): Promise<number> {
-  const { orgId } = await requireAdminContext();
-  const result = await dbAdmin
-    .select({ count: sql<number>`count(*)::int` })
-    .from(interviewers)
-    .where(and(eq(interviewers.orgId, orgId), eq(interviewers.isActive, true)));
-  return result[0]?.count ?? 0;
+  return adminReadOrFallback(async () => {
+    const { orgId } = await requireAdminContext();
+    const result = await dbAdmin
+      .select({ count: sql<number>`count(*)::int` })
+      .from(interviewers)
+      .where(and(eq(interviewers.orgId, orgId), eq(interviewers.isActive, true)));
+    return result[0]?.count ?? 0;
+  }, 0);
 }
 
 export async function getInterviewerWorkload() {
