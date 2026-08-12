@@ -38,6 +38,7 @@ pre-push hook guard this class of defect; they are not in CI because runners lac
 - [Project Intent](../intent/project-intent.md)
 - [Feature: Multi-Tenancy and Org Context](../intent/feature-multi-tenancy.md)
 - [Feature: Authentication and Access Control](../intent/feature-authentication.md)
+- [Decision: SELECT-only write REVOKEs](./019-select-only-write-revokes.md)
 - [Decision: Multi-Tenancy Model](003-multi-tenancy-model.md)
 - [Pattern: RLS Dual Client](../knowledge/patterns/rls-dual-client.md)
 - [Pattern: Realtime Updates](../knowledge/patterns/realtime-updates.md)
