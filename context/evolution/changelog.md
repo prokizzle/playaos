@@ -1,6 +1,5 @@
 # Changelog
 
-<<<<<<< HEAD
 ## [ADR-077: admin server action authorization] - 2026-08-12
 
 Authorization for admin Server Actions belongs in the action (layout/middleware
