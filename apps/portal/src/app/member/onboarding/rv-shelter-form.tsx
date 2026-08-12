@@ -9,7 +9,8 @@ import { Button } from "@playaos/ui-kit";
 import { ChevronLeft } from "lucide-react";
 
 import type { RvShelterData } from "./actions";
-import { MemberSearchInput, type MemberSearchResult, SelectedMemberTag } from "./member-search-input";
+import { MemberSearchInput, SelectedMemberTag } from "./member-search-input";
+import { useShelterWizardStore } from "./use-shelter-wizard-store";
 
 const RV_SHELTER_TYPES: { value: "rv" | "trailer"; label: string }[] = [
   { value: "rv", label: "Motorhome / RV" },
@@ -26,9 +27,6 @@ export interface RvShelterFormActions {
   markShelterWizardDone: () => Promise<Result<void>>;
 }
 
-type DuesPayerChoice = "me" | "someone_else";
-type RvStep = "dues_payer" | "details";
-
 export function RvShelterForm({
   actions,
   onBack,
@@ -40,20 +38,17 @@ export function RvShelterForm({
 }) {
   const router = useRouter();
 
-  // Step state
-  const [step, setStep] = useState<RvStep>("dues_payer");
-
-  // Dues payer step
-  const [duesPayerChoice, setDuesPayerChoice] = useState<DuesPayerChoice>("me");
-  const [selectedDuesPayer, setSelectedDuesPayer] = useState<MemberSearchResult | null>(null);
-
-  // RV details step
-  const [shelterType, setShelterType] = useState<"rv" | "trailer">("rv");
-  const [name, setName] = useState("");
-  const [rvLengthFt, setRvLengthFt] = useState<number | "">("");
-  const [rvAmperage, setRvAmperage] = useState<30 | 50>(30);
-  const [maxOccupants, setMaxOccupants] = useState(1);
-  const [mates, setMates] = useState<MemberSearchResult[]>([]);
+  const step = useShelterWizardStore((s) => s.rvStep);
+  const setStep = useShelterWizardStore((s) => s.setRvStep);
+  const duesPayerChoice = useShelterWizardStore((s) => s.duesPayerChoice);
+  const setDuesPayerChoice = useShelterWizardStore((s) => s.setDuesPayerChoice);
+  const selectedDuesPayer = useShelterWizardStore((s) => s.selectedDuesPayer);
+  const setSelectedDuesPayer = useShelterWizardStore((s) => s.setSelectedDuesPayer);
+  const { shelterType, name, rvLengthFt, rvAmperage, maxOccupants, mates } = useShelterWizardStore((s) => s.rvDetails);
+  const setRvDetails = useShelterWizardStore((s) => s.setRvDetails);
+  const addMate = useShelterWizardStore((s) => s.addRvMate);
+  const removeMate = useShelterWizardStore((s) => s.removeRvMate);
+  const reset = useShelterWizardStore((s) => s.reset);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,14 +60,6 @@ export function RvShelterForm({
     }
     setError(null);
     setStep("details");
-  }
-
-  function addMate(member: MemberSearchResult) {
-    setMates((prev) => (prev.some((m) => m.id === member.id) ? prev : [...prev, member]));
-  }
-
-  function removeMate(id: string) {
-    setMates((prev) => prev.filter((m) => m.id !== id));
   }
 
   // IDs to exclude from search results (self + already-selected mates + dues payer)
@@ -98,6 +85,7 @@ export function RvShelterForm({
     });
 
     if (result.success) {
+      reset();
       router.refresh();
     } else {
       setError(result.error ?? "Something went wrong. Please try again.");
@@ -222,7 +210,7 @@ export function RvShelterForm({
           id="rv-type"
           className="select select-bordered w-full"
           value={shelterType}
-          onChange={(e) => setShelterType(e.target.value as "rv" | "trailer")}
+          onChange={(e) => setRvDetails({ shelterType: e.target.value as "rv" | "trailer" })}
           disabled={isSubmitting}
         >
           {RV_SHELTER_TYPES.map((t) => (
@@ -243,7 +231,7 @@ export function RvShelterForm({
           className="input input-bordered w-full"
           placeholder="e.g. Winnie the Winnie"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => setRvDetails({ name: e.target.value })}
           disabled={isSubmitting}
           maxLength={100}
         />
@@ -263,7 +251,7 @@ export function RvShelterForm({
           value={rvLengthFt}
           onChange={(e) => {
             const parsed = parseInt(e.target.value, 10);
-            setRvLengthFt(e.target.value === "" || Number.isNaN(parsed) ? "" : parsed);
+            setRvDetails({ rvLengthFt: e.target.value === "" || Number.isNaN(parsed) ? "" : parsed });
           }}
           disabled={isSubmitting}
         />
@@ -278,7 +266,7 @@ export function RvShelterForm({
               type="button"
               variant={rvAmperage === opt.value ? "primary" : "outline"}
               className="flex-1"
-              onClick={() => setRvAmperage(opt.value)}
+              onClick={() => setRvDetails({ rvAmperage: opt.value })}
               disabled={isSubmitting}
             >
               {opt.label}
@@ -298,7 +286,7 @@ export function RvShelterForm({
           min={1}
           max={20}
           value={maxOccupants}
-          onChange={(e) => setMaxOccupants(parseInt(e.target.value, 10) || 1)}
+          onChange={(e) => setRvDetails({ maxOccupants: parseInt(e.target.value, 10) || 1 })}
           disabled={isSubmitting}
         />
       </fieldset>
