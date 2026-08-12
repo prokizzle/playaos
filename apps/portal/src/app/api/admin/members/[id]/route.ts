@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles, shiftSignups } from "@playa-os/db/schema";
+import { isAdminRole } from "@playa-os/portal-data/contracts";
 import { getCampYear, getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -152,9 +153,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return apiError(validated.error.issues[0].message, 400);
     }
 
-    // Verify member exists
+    // Verify member exists (include privilege columns for grant/demote checks)
     const member = await dbAdmin.query.profiles.findFirst({
-      columns: { id: true, role: true, status: true },
+      columns: { id: true, role: true, status: true, isDeveloper: true },
       where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
     });
     if (!member) return apiError("Member not found", 404);
@@ -163,18 +164,31 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     switch (action.action) {
       case "update_role": {
-        // Prevent non-super_admin from promoting to super_admin
-        if (action.role === "super_admin" && user.role !== "super_admin") {
-          return apiError("Only super admins can promote to super_admin", 403);
+        // Super admin required to grant or revoke admin-conferring roles (PLA-1057).
+        const escalating = isAdminRole(action.role);
+        const demoting = !escalating && (isAdminRole(member.role) || member.isDeveloper === true);
+        if ((escalating || demoting) && user.role !== "super_admin") {
+          return apiError(
+            escalating
+              ? "Only super admins can grant an admin role"
+              : "Only super admins can remove another admin's access",
+            403,
+          );
         }
 
-        await dbAdmin.update(profiles).set({ role: action.role }).where(eq(profiles.id, id));
+        await dbAdmin
+          .update(profiles)
+          .set({ role: action.role })
+          .where(and(eq(profiles.id, id), eq(profiles.orgId, orgId)));
 
         return apiSuccess({ success: true, action: "update_role", role: action.role });
       }
 
       case "update_status": {
-        await dbAdmin.update(profiles).set({ status: action.status }).where(eq(profiles.id, id));
+        await dbAdmin
+          .update(profiles)
+          .set({ status: action.status })
+          .where(and(eq(profiles.id, id), eq(profiles.orgId, orgId)));
 
         return apiSuccess({ success: true, action: "update_status", status: action.status });
       }
@@ -192,13 +206,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           return apiError("No fields to update", 400);
         }
 
-        await dbAdmin.update(profiles).set(updates).where(eq(profiles.id, id));
+        await dbAdmin
+          .update(profiles)
+          .set(updates)
+          .where(and(eq(profiles.id, id), eq(profiles.orgId, orgId)));
 
         return apiSuccess({ success: true, action: "edit_profile" });
       }
 
       case "update_admin_roles": {
-        await dbAdmin.update(profiles).set({ adminRoles: action.adminRoles }).where(eq(profiles.id, id));
+        await dbAdmin
+          .update(profiles)
+          .set({ adminRoles: action.adminRoles })
+          .where(and(eq(profiles.id, id), eq(profiles.orgId, orgId)));
 
         return apiSuccess({ success: true, action: "update_admin_roles", adminRoles: action.adminRoles });
       }
@@ -239,11 +259,11 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     if (!member) return apiError("Member not found", 404);
 
     // Delete related records
-    await dbAdmin.delete(applications).where(eq(applications.userId, id));
-    await dbAdmin.delete(shiftSignups).where(eq(shiftSignups.userId, id));
+    await dbAdmin.delete(applications).where(and(eq(applications.userId, id), eq(applications.orgId, orgId)));
+    await dbAdmin.delete(shiftSignups).where(and(eq(shiftSignups.userId, id), eq(shiftSignups.orgId, orgId)));
 
     // Delete the profile
-    await dbAdmin.delete(profiles).where(eq(profiles.id, id));
+    await dbAdmin.delete(profiles).where(and(eq(profiles.id, id), eq(profiles.orgId, orgId)));
 
     return apiSuccess({ success: true });
   } catch (err) {
