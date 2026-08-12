@@ -54,6 +54,10 @@ vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn().mockResolvedValue(undefined),
   // Pure predicate — preserve real behavior so callers' branch logic is testable.
   statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
+  statusCountsAgainstAdminCap: (s: string) => s === "approved" || s === "active",
+  // Runs the callback with a tx stand-in that reuses mockInsert, so existing
+  // insert-shape assertions keep working under the transaction wrapper.
+  runWithOrgLock: (_orgId: string, fn: (tx: unknown) => Promise<unknown>) => fn({ insert: mockInsert }),
 }));
 
 vi.mock("@playa-os/db/client", () => ({
@@ -635,8 +639,33 @@ describe("POST /api/admin/members", () => {
     expect(res.status).toBe(403);
   });
 
-  it("creates user with explicit role and status", async () => {
+  it("returns 403 when non-super-admin tries to create an admin profile (PLA-1057 parity)", async () => {
     mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+
+    const res = await POST(
+      makePostRequest({
+        firstName: "Admin",
+        lastName: "User",
+        email: "admin-new@example.com",
+        role: "admin",
+        status: "active",
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(mockInsert).not.toHaveBeenCalled();
+    const body = await res.json();
+    expect(body.error).toBe("Only super admins can grant an admin role");
+  });
+
+  it("allows super_admin to create an admin profile", async () => {
+    mockRequireAdminContext.mockResolvedValueOnce({
+      orgId: "org-1",
+      userId: "sa-1",
+      profileId: "sa-1",
+      role: "super_admin",
+      email: "sa@example.com",
+    });
     mockQueryProfilesFindFirst.mockResolvedValue(null);
 
     const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-3" }]);
@@ -649,11 +678,74 @@ describe("POST /api/admin/members", () => {
         lastName: "User",
         email: "admin-new@example.com",
         role: "admin",
-        status: "pending",
+        status: "active",
         phone: "555-1234",
       }),
     );
     expect(res.status).toBe(201);
+  });
+
+  it("checks the admin cap (not just the member cap) when creating an active admin profile", async () => {
+    mockRequireAdminContext.mockResolvedValueOnce({
+      orgId: "org-1",
+      userId: "sa-1",
+      profileId: "sa-1",
+      role: "super_admin",
+      email: "sa@example.com",
+    });
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
+    vi.mocked(checkPlanLimit).mockClear();
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-admin-cap" }]);
+    mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ returning: returningMock }) });
+
+    const res = await POST(
+      makePostRequest({
+        firstName: "Admin",
+        lastName: "Cap",
+        email: "admin-cap@example.com",
+        role: "admin",
+        status: "active",
+      }),
+    );
+
+    expect(res.status).toBe(201);
+    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "members", expect.anything());
+    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins", expect.anything());
+  });
+
+  it("returns 402 and does not insert when the admin cap (not member cap) rejects", async () => {
+    mockRequireAdminContext.mockResolvedValueOnce({
+      orgId: "org-1",
+      userId: "sa-1",
+      profileId: "sa-1",
+      role: "super_admin",
+      email: "sa@example.com",
+    });
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+    const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
+    vi.mocked(checkPlanLimit).mockImplementation(async (_orgId, limitName) => {
+      if (limitName === "admins") {
+        throw new PlanLimitError({ limitName: "admins", currentCount: 3, maxAllowed: 3, planName: "Free" });
+      }
+    });
+
+    const res = await POST(
+      makePostRequest({
+        firstName: "Over",
+        lastName: "AdminCap",
+        email: "over-admin-cap@example.com",
+        role: "admin",
+        status: "active",
+      }),
+    );
+
+    expect(res.status).toBe(402);
+    expect(mockInsert).not.toHaveBeenCalled();
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toContain("Free plan allows 3 admin users");
   });
 
   it("rejects applicant role creation from members API", async () => {
