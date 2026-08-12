@@ -10,6 +10,23 @@ import { sendPush } from "@playa-os/portal-data/notifications/push";
 import { addInterviewNote, addRedFlag, assignInterviewer } from "./actions";
 import { drizzleFindFirstQueue, resetDrizzleMock } from "./actions.test-harness";
 
+/**
+ * Walks a Drizzle `SQL` condition's queryChunks for a referenced column name.
+ * PLA-479: assignInterviewer/sendInterviewInvite both pass a profiles.id, so
+ * the interviewer lookup must filter on interviewers.userId ("user_id") — not
+ * interviewers.id ("id"), which would silently never match.
+ */
+function sqlReferencesColumn(node: unknown, columnName: string): boolean {
+  if (node == null || typeof node !== "object") return false;
+  const withName = node as { name?: unknown };
+  if (typeof withName.name === "string" && withName.name === columnName) return true;
+  const withChunks = node as { queryChunks?: unknown };
+  if (Array.isArray(withChunks.queryChunks)) {
+    return withChunks.queryChunks.some((chunk) => sqlReferencesColumn(chunk, columnName));
+  }
+  return false;
+}
+
 describe("addRedFlag", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -155,6 +172,16 @@ describe("assignInterviewer", () => {
 
     expect(result).toEqual({ success: true });
     expect(sendPush).not.toHaveBeenCalled();
+  });
+
+  it("looks up the interviewer by interviewers.userId, not interviewers.id (PLA-479)", async () => {
+    drizzleFindFirstQueue.push({ userId: "interviewer-user-1" });
+
+    await assignInterviewer("app-1", "profile-id-of-admin");
+
+    const call = vi.mocked(dbAdmin.query.interviewers.findFirst).mock.calls[0]?.[0] as { where?: unknown };
+    expect(sqlReferencesColumn(call?.where, "user_id")).toBe(true);
+    expect(sqlReferencesColumn(call?.where, "id")).toBe(false);
   });
 });
 
