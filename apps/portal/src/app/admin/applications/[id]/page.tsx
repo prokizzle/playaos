@@ -384,6 +384,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                 ? {
                     startsAt: bookingResult[0].booking.startsAt,
                     interviewerName: bookingResult[0].interviewerName ?? "Unknown",
+                    timezone: bookingResult[0].booking.candidateTimezone,
                   }
                 : null
             }
