@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@playa-os/portal-auth/context", () => ({
-  requireAdminContext: vi.fn().mockResolvedValue({
+const { mockRequireAdminContext } = vi.hoisted(() => ({
+  mockRequireAdminContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-user",
     userId: "admin-user",
@@ -10,6 +10,10 @@ vi.mock("@playa-os/portal-auth/context", () => ({
     role: "admin",
     email: "admin@test.com",
   }),
+}));
+
+vi.mock("@playa-os/portal-auth/context", () => ({
+  requireAdminContext: mockRequireAdminContext,
 }));
 
 const mockDeleteFile = vi.fn();
@@ -56,7 +60,24 @@ beforeEach(() => {
 });
 
 describe("getDocumentDownloadUrl", () => {
+  it("requires admin context before signing a URL", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "doc-1" });
+    mockGetSignedDownloadUrl.mockResolvedValueOnce("https://example.supabase.co/signed/doc.pdf");
+
+    await getDocumentDownloadUrl("user-1/doc.pdf");
+
+    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call storage when requireAdminContext rejects", async () => {
+    mockRequireAdminContext.mockRejectedValueOnce(new Error("Forbidden"));
+
+    await expect(getDocumentDownloadUrl("user-1/doc.pdf")).rejects.toThrow("Forbidden");
+    expect(mockGetSignedDownloadUrl).not.toHaveBeenCalled();
+  });
+
   it("calls getSignedDownloadUrl with bucket 'documents' and filePath, returns { url }", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "doc-1" });
     mockGetSignedDownloadUrl.mockResolvedValueOnce("https://example.supabase.co/signed/doc.pdf");
 
     const result = await getDocumentDownloadUrl("user-1/doc.pdf");
@@ -66,6 +87,7 @@ describe("getDocumentDownloadUrl", () => {
   });
 
   it("returns error string when storage throws", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "doc-1" });
     mockGetSignedDownloadUrl.mockRejectedValueOnce(new Error("Bucket access denied"));
 
     const result = await getDocumentDownloadUrl("user-1/doc.pdf");
@@ -74,11 +96,22 @@ describe("getDocumentDownloadUrl", () => {
   });
 
   it("returns generic error message when non-Error is thrown", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "doc-1" });
     mockGetSignedDownloadUrl.mockRejectedValueOnce("some string error");
 
     const result = await getDocumentDownloadUrl("user-1/doc.pdf");
 
     expect(result).toEqual({ error: "Failed to generate download URL" });
+  });
+
+  it("rejects a filePath that doesn't belong to a document in this org", async () => {
+    mockFindFirst.mockResolvedValueOnce(undefined);
+
+    const result = await getDocumentDownloadUrl("other-org/doc.pdf");
+
+    expect(mockFindFirst).toHaveBeenCalledTimes(1);
+    expect(mockGetSignedDownloadUrl).not.toHaveBeenCalled();
+    expect(result).toEqual({ error: "Document not found" });
   });
 });
 
