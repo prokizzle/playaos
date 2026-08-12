@@ -16,6 +16,23 @@ sequenced by severity. Docs only — Phase 1 code is follow-up.
 
 - `feature-authentication.md`, `patterns/server-action-authorization.md`
 
+## [ADR-076: SELECT-only write REVOKEs] - 2026-08-12
+
+PLA-1056 parity of waffles #580: PlayaOS never had the three buggy PERMISSIVE
+write policies. Harden `shift_signups` / `shelter_assignments` / `push_queue` by
+revoking client DML grants so they match SELECT-only + `dbAdmin` writes.
+
+### Added
+
+- Migration `20260812010000_pla1056_revoke_client_writes_select_only.sql`
+- Runtime suite `rls-select-only-writes.integration.test.ts`
+- `docs/decisions/076-select-only-write-revokes.md`, `context/decisions/019-select-only-write-revokes.md`
+
+### Updated
+
+- `scripts/test-rls.sh` — include the new suite
+- `feature-authentication.md` — link the decision
+
 ## [PLA-1057: gate admin member privilege mutations] - 2026-08-11
 
 `requireFullAdminContext` for admin member directory actions; super_admin required
