@@ -27,6 +27,7 @@ delegate administration without handing over everything.
 - [x] Admin Server Actions must assert authorization in the action itself (layout/middleware are not enough); remediation tracked under PLA-1070 / ADR-077
 - [x] Admin member directory server actions require full admin (`role` admin|super_admin); granting or demoting admin-conferring roles requires super_admin (PLA-1057). Org-wide action inventory remains PLA-1070.
 - [x] Browser roles cannot DML SELECT-only tables that app code writes via the privileged client (PLA-1056)
+- [x] Members cannot escalate privilege by updating their own `profiles` row via PostgREST (role / admin_roles / is_developer / status / id) — PLA-1058 / ADR-075
 
 ## Related
 
@@ -36,6 +37,7 @@ delegate administration without handing over everything.
 - [Decision: Browser-Reachable RLS Keys on sub](../decisions/015-browser-session-rls.md)
 - [Decision: Admin Server Action Authorization](../decisions/020-admin-server-action-authorization.md)
 - [Decision: SELECT-only write REVOKEs](../decisions/019-select-only-write-revokes.md)
+- [Decision: Block Privilege Self-Escalation on Profiles](../decisions/018-block-privilege-self-escalation.md)
 - [Pattern: Server Action Authorization](../knowledge/patterns/server-action-authorization.md)
 - [Anti-Pattern: Trusting Client-Supplied Identity](../knowledge/anti-patterns/trusting-client-supplied-identity.md)
 - [Anti-Pattern: RLS Keyed on Missing Claim](../knowledge/anti-patterns/rls-keyed-on-missing-claim.md)
