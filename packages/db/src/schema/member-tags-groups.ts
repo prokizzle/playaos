@@ -38,6 +38,10 @@ export const memberTags = pgTable(
       name: "member_tags_org_id_organizations_id_fk",
     }),
     unique("member_tags_org_id_name_key").on(table.orgId, table.name),
+    // Supports the composite FK from member_tag_assignments (PLA-1021) —
+    // memberTagAssignments must reference a tag row that belongs to the
+    // same org, not just any tag id.
+    unique("member_tags_org_id_id_key").on(table.orgId, table.id),
     pgPolicy("member_tags_select_org", {
       as: "permissive",
       for: "select",
@@ -72,10 +76,13 @@ export const memberTagAssignments = pgTable(
       foreignColumns: [organizations.id],
       name: "member_tag_assignments_org_id_organizations_id_fk",
     }),
+    // Composite FK (PLA-1021): a tag_id alone doesn't guarantee the tag
+    // belongs to the same org as this assignment row — reference (org_id,
+    // tag_id) against member_tags' (org_id, id) unique key instead.
     foreignKey({
-      columns: [table.tagId],
-      foreignColumns: [memberTags.id],
-      name: "member_tag_assignments_tag_id_fkey",
+      columns: [table.orgId, table.tagId],
+      foreignColumns: [memberTags.orgId, memberTags.id],
+      name: "member_tag_assignments_org_id_tag_id_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.userId],
@@ -115,6 +122,9 @@ export const memberGroups = pgTable(
       foreignColumns: [profiles.id],
       name: "member_groups_leader_profile_id_fkey",
     }).onDelete("set null"),
+    // Supports the composite FK from member_group_members (PLA-1021) — same
+    // shape as member_tags_org_id_id_key.
+    unique("member_groups_org_id_id_key").on(table.orgId, table.id),
     pgPolicy("member_groups_select_org", {
       as: "permissive",
       for: "select",
@@ -150,10 +160,13 @@ export const memberGroupMembers = pgTable(
       foreignColumns: [organizations.id],
       name: "member_group_members_org_id_fkey",
     }).onDelete("cascade"),
+    // Composite FK (PLA-1021): a group_id alone doesn't guarantee the group
+    // belongs to the same org as this membership row — reference (org_id,
+    // group_id) against member_groups' (org_id, id) unique key instead.
     foreignKey({
-      columns: [table.groupId],
-      foreignColumns: [memberGroups.id],
-      name: "member_group_members_group_id_fkey",
+      columns: [table.orgId, table.groupId],
+      foreignColumns: [memberGroups.orgId, memberGroups.id],
+      name: "member_group_members_org_id_group_id_fkey",
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.profileId],
