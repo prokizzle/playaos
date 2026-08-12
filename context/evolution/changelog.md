@@ -1,5 +1,23 @@
 # Changelog
 
+## [ADR-077: admin server action authorization] - 2026-08-12
+
+Authorization for admin Server Actions belongs in the action (layout/middleware
+are not enough). Three tiers via existing portal-auth helpers; remediation
+sequenced by severity. Docs only — Phase 1 code is follow-up.
+
+### Added
+
+- `docs/decisions/077-admin-server-action-authorization.md`
+- `context/decisions/020-admin-server-action-authorization.md`
+- `docs/superpowers/specs/2026-08-12-admin-action-authorization-design.md`
+
+### Updated
+
+- `feature-authentication.md`, `patterns/server-action-authorization.md`
+
+---
+
 ## [ADR-074: packing item placements] - 2026-08-11
 
 Account-scoped containers + slug-keyed placement for MCP / public packing API. Place sets

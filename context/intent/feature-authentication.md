@@ -24,6 +24,7 @@ delegate administration without handing over everything.
 - [ ] Camps can configure their available sign-in options
 - [x] Password sign-in can require Cloudflare Turnstile when configured (PLA-1062)
 - [x] Expected password failures (wrong credentials, captcha, rate limit) do not page on-call; submitted emails are never sent to Sentry
+- [x] Admin Server Actions must assert authorization in the action itself (layout/middleware are not enough); remediation tracked under PLA-1070 / ADR-077
 
 ## Related
 
@@ -31,6 +32,7 @@ delegate administration without handing over everything.
 - [Decision: Authentication Provider](../decisions/004-authentication.md)
 - [Decision: Multi-Tenancy Model](../decisions/003-multi-tenancy-model.md)
 - [Decision: Browser-Reachable RLS Keys on sub](../decisions/015-browser-session-rls.md)
+- [Decision: Admin Server Action Authorization](../decisions/020-admin-server-action-authorization.md)
 - [Pattern: Server Action Authorization](../knowledge/patterns/server-action-authorization.md)
 - [Anti-Pattern: Trusting Client-Supplied Identity](../knowledge/anti-patterns/trusting-client-supplied-identity.md)
 - [Anti-Pattern: RLS Keyed on Missing Claim](../knowledge/anti-patterns/rls-keyed-on-missing-claim.md)
