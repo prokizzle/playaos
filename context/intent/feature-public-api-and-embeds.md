@@ -22,12 +22,14 @@ automate the parts specific to them.
 - [ ] Camps can embed portal functionality in their own website
 - [ ] Embedded widgets reflect current portal data
 - [ ] The interface is documented and versioned for outside developers
+- [x] Anonymous embed application submit refuses established profiles (role must be applicant with a submittable status) (PLA-1075)
 
 ## Related
 
 - [Project Intent](project-intent.md)
 - [Decision: API Paradigm](../decisions/010-api-paradigm.md)
 - [Feature: Multi-Tenancy and Org Context](feature-multi-tenancy.md)
+- [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
 - [Pattern: Zod Boundary Validation](../knowledge/patterns/zod-boundary-validation.md)
 
 ## Status
