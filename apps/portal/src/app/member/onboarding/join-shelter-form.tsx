@@ -10,12 +10,8 @@ import { Button } from "@playaos/ui-kit";
 
 import type { MemberSearchResult } from "./member-search-input";
 import { MemberSearchInput, SelectedMemberTag } from "./member-search-input";
-
-interface ShelterSearchResult {
-  id: string;
-  name: string | null;
-  shelterType: string;
-}
+import type { ShelterSearchResult } from "./use-shelter-wizard-store";
+import { useShelterWizardStore } from "./use-shelter-wizard-store";
 
 interface JoinShelterFormActions {
   requestShelterJoin: (shelterId: string) => Promise<Result<void>>;
@@ -26,14 +22,18 @@ interface Props {
   onBack: () => void;
 }
 
-type Step = "search" | "confirm" | "sent";
-
 export function JoinShelterForm({ actions, onBack }: Props) {
   const router = useRouter();
-  const [step, setStep] = useState<Step>("search");
-  const [selectedOwner, setSelectedOwner] = useState<MemberSearchResult | null>(null);
-  const [shelters, setShelters] = useState<ShelterSearchResult[]>([]);
-  const [selectedShelter, setSelectedShelter] = useState<ShelterSearchResult | null>(null);
+  const step = useShelterWizardStore((s) => s.joinStep);
+  const setStep = useShelterWizardStore((s) => s.setJoinStep);
+  const selectedOwner = useShelterWizardStore((s) => s.selectedOwner);
+  const setSelectedOwner = useShelterWizardStore((s) => s.setSelectedOwner);
+  const shelters = useShelterWizardStore((s) => s.shelters);
+  const setShelters = useShelterWizardStore((s) => s.setShelters);
+  const selectedShelter = useShelterWizardStore((s) => s.selectedShelter);
+  const setSelectedShelter = useShelterWizardStore((s) => s.setSelectedShelter);
+  const sentSummary = useShelterWizardStore((s) => s.sentSummary);
+  const completeJoinRequest = useShelterWizardStore((s) => s.completeJoinRequest);
   const [isLoadingShelters, setIsLoadingShelters] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +72,10 @@ export function JoinShelterForm({ actions, onBack }: Props) {
     const result = await actions.requestShelterJoin(selectedShelter.id);
 
     if (result.success) {
-      setStep("sent");
+      completeJoinRequest({
+        ownerName: selectedOwner?.name ?? "",
+        shelterName: selectedShelter.name ?? "their shelter",
+      });
       router.refresh();
     } else {
       setError(result.error ?? "Something went wrong. Please try again.");
@@ -81,15 +84,15 @@ export function JoinShelterForm({ actions, onBack }: Props) {
     }
   }
 
-  if (step === "sent") {
+  if (sentSummary) {
     return (
       <div className="w-full max-w-lg space-y-4 text-center">
         <div className="text-5xl">📬</div>
         <h2 className="font-bold text-xl">Request sent!</h2>
         <p className="text-base-content/60">
-          We emailed <strong>{selectedOwner?.name}</strong> to confirm your spot in{" "}
-          <strong>{selectedShelter?.name ?? "their shelter"}</strong>. You're all set for now — your gate will stay open
-          while they review.
+          We emailed <strong>{sentSummary.ownerName}</strong> to confirm your spot in{" "}
+          <strong>{sentSummary.shelterName}</strong>. You're all set for now — your gate will stay open while they
+          review.
         </p>
       </div>
     );
