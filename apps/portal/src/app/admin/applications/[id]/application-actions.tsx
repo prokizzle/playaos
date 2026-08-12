@@ -44,8 +44,14 @@ interface ApplicationActionsProps {
   };
   admins: { id: string; name: string | null }[];
   hasActiveInterviewers: boolean;
-  /** Active interviewer roster, scoped to current org. Required for manual scheduling (PLA-224). */
-  interviewers?: InterviewSchedulerInterviewer[];
+  /**
+   * Active interviewer roster, scoped to current org. Required for manual
+   * scheduling (PLA-224). `userId` (profiles.id) is used to map
+   * `application.assigned_interviewer_id` — always a profiles.id (PLA-479) —
+   * back to the matching interviewer's `id` for the scheduler's default
+   * selection; it isn't passed to `InterviewScheduler` itself.
+   */
+  interviewers?: (InterviewSchedulerInterviewer & { userId: string })[];
   /** Currently confirmed booking, if any. Surfaces as a reschedule banner (PLA-224). */
   existingBooking?: InterviewSchedulerExistingBooking | null;
 }
@@ -212,7 +218,9 @@ export function ApplicationActions({
             ) : (
               <InterviewScheduler
                 interviewers={interviewers}
-                defaultInterviewerId={application.assigned_interviewer_id}
+                defaultInterviewerId={
+                  interviewers.find((i) => i.userId === application.assigned_interviewer_id)?.id ?? null
+                }
                 existingBooking={existingBooking}
                 onSchedule={async (input) => {
                   const result = await scheduleInterviewManually(application.id, input);

@@ -150,7 +150,10 @@ export async function createInterviewBooking(
         .set({
           status: "interview_scheduled",
           interviewScheduledAt: startsAtIso,
-          assignedInterviewerId: interviewer.id,
+          // applications_assigned_interviewer_id_fkey references profiles.id, not
+          // interviewers.id — interviewer.userId is the FK back to that profile
+          // (PLA-479: interviewer.id here would violate the FK constraint).
+          assignedInterviewerId: interviewer.userId,
         })
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
 

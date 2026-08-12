@@ -34,7 +34,7 @@ import { emitApplicationStatusChanged } from "@playa-os/portal-data/webhooks/emi
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { adminReadOrFallback } from "@playa-os/portal-infra/errors";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
-import { logError } from "@playa-os/portal-infra/errors/logger";
+import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
 import { and, desc, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -200,13 +200,16 @@ export async function sendInterviewInvite(applicationId: string) {
       let bookingUrl: string | null = `${orgOrigin(orgSlug)}/book/interview?applicationId=${applicationId}`;
       let isManualScheduling = false;
       let emailReplyTo: string | null = null;
+      // interviewerId is a profiles.id (both application.assignedInterviewerId and
+      // get_next_interviewer() resolve to profiles.id, not interviewers.id) — match
+      // on interviewers.userId, the unique FK back to that profile.
       const [interviewer] = await tx
         .select({
           schedulingType: interviewers.schedulingType,
           externalSchedulingUrl: interviewers.externalSchedulingUrl,
         })
         .from(interviewers)
-        .where(and(eq(interviewers.id, interviewerId), eq(interviewers.orgId, orgId)));
+        .where(and(eq(interviewers.userId, interviewerId), eq(interviewers.orgId, orgId)));
 
       if (interviewer?.schedulingType === "external" && interviewer.externalSchedulingUrl) {
         bookingUrl = interviewer.externalSchedulingUrl;
@@ -553,9 +556,11 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
 
     // Interviewer assignment notifications are handled by a third-party service.
     if (interviewerIdParam) {
+      // interviewerIdParam comes from the admin picker, which lists profiles.id
+      // (see getAdminUsers) — match on interviewers.userId, not interviewers.id.
       const interviewer = await dbAdmin.query.interviewers.findFirst({
         columns: { userId: true },
-        where: and(eq(interviewers.id, interviewerIdParam), eq(interviewers.orgId, orgId)),
+        where: and(eq(interviewers.userId, interviewerIdParam), eq(interviewers.orgId, orgId)),
       });
 
       if (interviewer?.userId) {
@@ -580,6 +585,14 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
           category: "interviewer_assigned",
           data: { type: "application", id: applicationId },
         }).catch(pushNoop);
+      } else {
+        // The admin picker (getAdminUsers) lists all admins, not just those
+        // configured in the interviewers table — the assignment itself still
+        // saved, but there's no interviewer row to notify.
+        logWarning("assignInterviewer: assigned admin has no interviewers row, notification skipped", {
+          action: "assignInterviewer",
+          extra: { applicationId, orgId, assignedProfileId: interviewerIdParam },
+        });
       }
     }
 
@@ -670,16 +683,22 @@ export async function getAdminUsers() {
 
 /**
  * Active interviewers for the current org (PLA-224). Used by the admin
- * manual-scheduling UI to populate the interviewer select. Returns
+ * manual-scheduling UI to populate the interviewer select. `id` is
  * `interviewers.id` (NOT `profiles.id`) so the value passed to
- * `scheduleInterviewManually` resolves the right row.
+ * `scheduleInterviewManually` resolves the right row. `userId` (profiles.id)
+ * is included so callers can map `application.assignedInterviewerId` —
+ * which is always a profiles.id (PLA-479) — back to this interviewer's `id`
+ * for the scheduler's default selection.
  */
-export async function getActiveInterviewers(): Promise<{ id: string; name: string; isActive: boolean }[]> {
+export async function getActiveInterviewers(): Promise<
+  { id: string; userId: string; name: string; isActive: boolean }[]
+> {
   return adminReadOrFallback(async () => {
     const { orgId } = await requireAdminContext();
     const rows = await dbAdmin
       .select({
         id: interviewers.id,
+        userId: interviewers.userId,
         name: profiles.name,
         isActive: interviewers.isActive,
       })
@@ -687,7 +706,7 @@ export async function getActiveInterviewers(): Promise<{ id: string; name: strin
       .leftJoin(profiles, and(eq(interviewers.userId, profiles.id), eq(profiles.orgId, orgId)))
       .where(and(eq(interviewers.orgId, orgId), eq(interviewers.isActive, true)))
       .orderBy(profiles.name);
-    return rows.map((r) => ({ id: r.id, name: r.name ?? "Unknown", isActive: r.isActive }));
+    return rows.map((r) => ({ id: r.id, userId: r.userId, name: r.name ?? "Unknown", isActive: r.isActive }));
   }, []);
 }
 
