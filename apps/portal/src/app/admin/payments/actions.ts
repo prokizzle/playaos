@@ -10,8 +10,8 @@ import {
   profiles,
   userPaymentStatus,
 } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { profileHasAdminRole } from "@playa-os/portal-auth/roles";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { buildRefundablePaymentOptions } from "@playa-os/portal-data/billing/refund-ledger";
 import {
@@ -29,21 +29,33 @@ import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
-async function requireFinanceRole(message: string) {
-  const isFinance = await hasAdminRole("finance");
-  if (!isFinance) {
+/**
+ * Admin layout gate + finance sub-role — mirrors payments/page.tsx.
+ *
+ * Reuses `requireAdminContext()`'s profile fetch instead of also calling
+ * `hasAdminRole()`, which resolves its own session and re-queries the same
+ * profile row (see `apps/portal/src/app/admin/vendors/actions.ts` for the
+ * established pattern).
+ */
+async function requireFinanceAdmin(message: string) {
+  const ctx = await requireAdminContext();
+  const profile = await dbAdmin.query.profiles.findFirst({
+    where: and(eq(profiles.id, ctx.profileId), eq(profiles.orgId, ctx.orgId)),
+    columns: { role: true, adminRoles: true, isDeveloper: true },
+  });
+  if (!profile || !profileHasAdminRole(profile, "finance")) {
     throw new ForbiddenError(message);
   }
+  return ctx;
 }
 
 export async function recordManualPayment(formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireFinanceRole("Finance role required to record manual payments");
-
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireFinanceAdmin("Finance role required to record manual payments");
       const activeCampYear = await getActiveYear(orgId);
-      const ledgerYear = activeCampYear?.year ?? new Date().getFullYear();
+      if (!activeCampYear) throw new ValidationError("No active camp year");
+      const ledgerYear = activeCampYear.year;
 
       // Validate inputs before parsing — bare parseFloat on a missing input
       // becomes NaN, and NaN.toString() inserts the literal "NaN" into a
@@ -150,9 +162,7 @@ export async function recordManualPayment(formData: FormData) {
 export async function recordRefund(formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireFinanceRole("Finance role required to record refunds");
-
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireFinanceAdmin("Finance role required to record refunds");
 
       // parseFloat used to accept "10abc" as 10 — mirror the zod-coerce shape
       // recordManualPayment uses so the ledger never gets a malformed amount.
@@ -182,7 +192,8 @@ export async function recordRefund(formData: FormData) {
       const revertStatus = revertStatusRaw === null ? true : String(revertStatusRaw) === "true";
 
       const activeCampYear = await getActiveYear(orgId);
-      const ledgerYear = activeCampYear?.year ?? new Date().getFullYear();
+      if (!activeCampYear) throw new ValidationError("No active camp year");
+      const ledgerYear = activeCampYear.year;
 
       await dbAdmin.transaction(async (tx) => {
         // Verify member belongs to this org inside the transaction to avoid stale status
@@ -311,9 +322,7 @@ export async function recordRefund(formData: FormData) {
 export async function getPaymentSummary() {
   return withErrorHandling(
     async () => {
-      await requireFinanceRole("Finance role required to view payment summary");
-
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireFinanceAdmin("Finance role required to view payment summary");
 
       // Get all payment statuses for the current year
       const data = await dbAdmin.select().from(userPaymentStatus).where(eq(userPaymentStatus.orgId, orgId));
@@ -348,10 +357,10 @@ export async function assignFeeTier(
 ) {
   return withErrorHandling(
     async () => {
-      await requireFinanceRole("Finance role required to assign fee tiers");
-
-      const { orgId } = await requireOrgContext();
-      const year = new Date().getFullYear();
+      const { orgId } = await requireFinanceAdmin("Finance role required to assign fee tiers");
+      const activeCampYear = await getActiveYear(orgId);
+      if (!activeCampYear) throw new ValidationError("No active camp year");
+      const year = activeCampYear.year;
 
       // Constraint changed in migration 00057: UNIQUE(user_id, fee_type, year)
       await dbAdmin
@@ -382,10 +391,10 @@ export async function assignFeeTier(
 export async function applyDiscount(userId: string, discountCodeId: string, adminUserId: string) {
   return withErrorHandling(
     async () => {
-      await requireFinanceRole("Finance role required to apply discounts");
-
-      const { orgId } = await requireOrgContext();
-      const year = new Date().getFullYear();
+      const { orgId } = await requireFinanceAdmin("Finance role required to apply discounts");
+      const activeCampYear = await getActiveYear(orgId);
+      if (!activeCampYear) throw new ValidationError("No active camp year");
+      const year = activeCampYear.year;
 
       try {
         await dbAdmin.insert(discountsApplied).values({
@@ -419,17 +428,10 @@ interface ExportOptions {
 export async function exportForMonarch(options: ExportOptions = {}) {
   return withErrorHandling(
     async () => {
-      // Verify finance role
-      const hasFinance = await hasAdminRole("finance");
-      if (!hasFinance) {
-        throw new ForbiddenError("Finance role required");
-      }
-
-      const { orgId } = await requireOrgContext();
-      const year = new Date().getFullYear();
+      const { orgId } = await requireFinanceAdmin("Finance role required");
 
       // Default to current year if no dates provided
-      const rawStart = options.startDate || `${year}-01-01`;
+      const rawStart = options.startDate || `${new Date().getFullYear()}-01-01`;
       const rawEnd = options.endDate || new Date().toISOString().split("T")[0];
 
       // Client-side checks can be bypassed — never feed raw input to the
@@ -445,6 +447,10 @@ export async function exportForMonarch(options: ExportOptions = {}) {
       }
       const startDate = parsedRange.data.startDate;
       const endDate = parsedRange.data.endDate;
+      // Fee assignments are looked up for the exported range's own year, not the
+      // server's current year — otherwise exporting a prior year mislabels every
+      // row as "Camp Dues" (the feeMap fallback) instead of the actual tier.
+      const year = Number(startDate.slice(0, 4));
 
       // Get all payments with user details
       const paymentRows = await dbAdmin
