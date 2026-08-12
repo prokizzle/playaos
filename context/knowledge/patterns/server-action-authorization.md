@@ -12,8 +12,11 @@ return raw data instead, when the component handles its own errors.
 
 ## Pattern
 
-1. Call `requireOrgContext()` (or `requireAdminContext()` for admin-only actions) **inside** the
-   action — never accept `orgId` or identity from the form.
+1. Call `requireOrgContext()` for member/org-scoped actions, or
+   `requireAdminContext()` / `requireFullAdminContext()` / `hasAdminRole(...)`
+   for admin actions — **inside** the action, before any query. Never accept
+   `orgId` or identity from the form. Admin layout and middleware are **not**
+   sufficient (ADR-077).
 2. Wrap the body in `withErrorHandling(fn, { action: "name" })`.
 3. Throw typed errors (`AuthError`, `ForbiddenError`, `NotFoundError`, `ValidationError`,
    `ConflictError`) for expected failures.
@@ -68,8 +71,10 @@ Fire-and-forget calls need `.catch(pushNoop)` to avoid unhandled rejections.
 ## Related
 
 - [Decision: Authentication Provider](../../decisions/004-authentication.md)
+- [Decision: Admin Server Action Authorization](../../decisions/020-admin-server-action-authorization.md)
 - [Feature: Authentication and Access Control](../../intent/feature-authentication.md)
 - ADR: [001](../../../docs/decisions/001-result-type-error-handling.md)
+- ADR: [077](../../../docs/decisions/077-admin-server-action-authorization.md)
 
 ## Status
 - **Created**: 2026-07-29
