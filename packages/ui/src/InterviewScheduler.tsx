@@ -31,6 +31,8 @@ export interface InterviewSchedulerResult {
 export interface InterviewSchedulerExistingBooking {
   startsAt: string;
   interviewerName: string;
+  /** IANA timezone the existing booking was scheduled in, for a labeled display (PLA-93). */
+  timezone?: string;
 }
 
 export interface InterviewSchedulerClassNames {
@@ -84,16 +86,28 @@ function resolveBrowserTimezone(): string {
   }
 }
 
-function formatExistingBookingForDisplay(iso: string): string {
+/** Renders in `timezone` with a zone-name label (PLA-93) when provided, browser-local otherwise. */
+function formatExistingBookingForDisplay(iso: string, timezone?: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
+  const options: Intl.DateTimeFormatOptions = {
     weekday: "short",
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-  });
+  };
+  if (timezone) {
+    try {
+      // "en-US" (not `undefined`) keeps the format deterministic once we're already
+      // overriding the zone — admins in different locales see the same label, and it
+      // stops the rendered string from depending on the reader's/test runner's locale.
+      return d.toLocaleString("en-US", { ...options, timeZone: timezone, timeZoneName: "short" });
+    } catch {
+      // Invalid IANA timezone string — fall through to browser-local, no zone label.
+    }
+  }
+  return d.toLocaleString(undefined, options);
 }
 
 /**
@@ -175,8 +189,8 @@ export function InterviewScheduler({
         {isRescheduling && existingBooking && (
           <p className={classNames.banner}>
             Currently scheduled with {existingBooking.interviewerName} on{" "}
-            {formatExistingBookingForDisplay(existingBooking.startsAt)}. Confirming below cancels that booking and
-            creates a new one.
+            {formatExistingBookingForDisplay(existingBooking.startsAt, existingBooking.timezone)}. Confirming below
+            cancels that booking and creates a new one.
           </p>
         )}
 

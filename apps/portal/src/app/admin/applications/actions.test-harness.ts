@@ -193,6 +193,7 @@ vi.mock("@playa-os/db/client", () => {
       "limit",
       "orderBy",
       "leftJoin",
+      "for",
     ]) {
       self[m] = vi.fn(() => self);
     }
