@@ -33,10 +33,10 @@ import { cancelInterviewBooking, createInterviewBooking } from "@playa-os/portal
 import { emitApplicationStatusChanged } from "@playa-os/portal-data/webhooks/emit";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { adminReadOrFallback } from "@playa-os/portal-infra/errors";
-import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
-import { and, desc, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { sendApplicantStatusEmail } from "./notifications";
@@ -540,18 +540,57 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
   const { orgId, userId: actorUserId } = await requireAdminContext();
 
   try {
-    await dbAdmin
-      .update(applications)
-      .set({ assignedInterviewerId: interviewerIdParam })
-      .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+    // Select-lock, update, and audit-log insert run in one transaction so concurrent
+    // reassignments can't race: without the lock, two admins assigning at once could
+    // both read the same "previous" interviewer and one audit entry would misreport it.
+    await dbAdmin.transaction(async (tx) => {
+      // Read the outgoing interviewer before overwriting it so the audit log can
+      // tell a "reassigned from X to Y" story (PLA-93), not just record the new id.
+      const [previousApplication] = await tx
+        .select({ assignedInterviewerId: applications.assignedInterviewerId })
+        .from(applications)
+        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)))
+        .for("update");
+      if (!previousApplication) {
+        throw new NotFoundError("Application");
+      }
+      const previousId = previousApplication.assignedInterviewerId ?? null;
 
-    // Create audit log entry
-    await dbAdmin.insert(applicationAuditLogs).values({
-      applicationId,
-      actorUserId,
-      action: "interviewer_assigned",
-      details: { interviewer_id: interviewerIdParam },
-      orgId,
+      await tx
+        .update(applications)
+        .set({ assignedInterviewerId: interviewerIdParam })
+        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+
+      // Skip the audit entry for a no-op reassignment (same interviewer re-picked) —
+      // otherwise it logs a confusing "Alice → Alice" line.
+      if (previousId === interviewerIdParam) {
+        return;
+      }
+
+      // Resolve display names for both sides of the reassignment. Both ids are
+      // profiles.id (the admin picker's ids — see getAdminUsers/PLA-479).
+      const idsToResolve = [...new Set([previousId, interviewerIdParam].filter((id) => id !== null))];
+      const nameRows = idsToResolve.length
+        ? await tx
+            .select({ id: profiles.id, name: profiles.name })
+            .from(profiles)
+            .where(and(inArray(profiles.id, idsToResolve), eq(profiles.orgId, orgId)))
+        : [];
+      const nameById = new Map(nameRows.map((r) => [r.id, r.name]));
+
+      // Create audit log entry
+      await tx.insert(applicationAuditLogs).values({
+        applicationId,
+        actorUserId,
+        action: "interviewer_assigned",
+        details: {
+          interviewer_id: interviewerIdParam,
+          interviewer_name: interviewerIdParam ? (nameById.get(interviewerIdParam) ?? null) : null,
+          previous_interviewer_id: previousId,
+          previous_interviewer_name: previousId ? (nameById.get(previousId) ?? null) : null,
+        },
+        orgId,
+      });
     });
 
     // Interviewer assignment notifications are handled by a third-party service.

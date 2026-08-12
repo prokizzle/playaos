@@ -51,6 +51,15 @@ interface ActivityFeedProps {
   items: ActivityItem[];
 }
 
+// Audit rows from before PLA-93 only stored `interviewer_id` / `previous_interviewer_id`,
+// with no `_name` field — falling back to "Unassigned" for those would misreport a real
+// (but unnamed) interviewer as no interviewer at all.
+function resolveInterviewerLabel(id: unknown, name: unknown): string {
+  if (name) return String(name);
+  if (id) return "Interviewer";
+  return "Unassigned";
+}
+
 export function ActivityFeed({ items }: ActivityFeedProps) {
   if (items.length === 0) {
     return (
@@ -142,6 +151,13 @@ function ActivityItemRow({ item }: { item: ActivityItem }) {
             {item.action === "rejected" && item.details.reason ? (
               <span>Reason: {String(item.details.reason)}</span>
             ) : null}
+            {item.action === "interviewer_assigned" && (
+              <span>
+                {item.details.previous_interviewer_id
+                  ? `${resolveInterviewerLabel(item.details.previous_interviewer_id, item.details.previous_interviewer_name)} → ${resolveInterviewerLabel(item.details.interviewer_id, item.details.interviewer_name)}`
+                  : resolveInterviewerLabel(item.details.interviewer_id, item.details.interviewer_name)}
+              </span>
+            )}
           </div>
         )}
       </div>

@@ -8,7 +8,7 @@ import { sendEmail } from "@playa-os/portal-data/email/client";
 import { sendPush } from "@playa-os/portal-data/notifications/push";
 
 import { addInterviewNote, addRedFlag, assignInterviewer } from "./actions";
-import { drizzleFindFirstQueue, resetDrizzleMock } from "./actions.test-harness";
+import { drizzleFindFirstQueue, drizzleSelectQueue, resetDrizzleMock } from "./actions.test-harness";
 
 /**
  * Walks a Drizzle `SQL` condition's queryChunks for a referenced column name.
@@ -134,12 +134,16 @@ describe("assignInterviewer", () => {
   });
 
   it("assigns interviewer and creates audit log", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }]);
+
     const result = await assignInterviewer("app-1", "interviewer-1");
 
     expect(result).toEqual({ success: true });
   });
 
   it("handles null interviewer (unassign)", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: "interviewer-1" }]);
+
     const result = await assignInterviewer("app-1", null);
 
     expect(result).toEqual({ success: true });
@@ -147,6 +151,7 @@ describe("assignInterviewer", () => {
   });
 
   it("sends push notification to assigned interviewer when userId is found", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }]);
     // assignInterviewer calls dbAdmin.query.interviewers.findFirst -> dbAdmin.query.applications.findFirst -> dbAdmin.query.profiles.findFirst
     drizzleFindFirstQueue.push(
       { userId: "interviewer-user-1" }, // interviewer
@@ -166,6 +171,7 @@ describe("assignInterviewer", () => {
   });
 
   it("does not send push if interviewer has no userId", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }]);
     drizzleFindFirstQueue.push({ userId: null }); // interviewer with no userId
 
     const result = await assignInterviewer("app-1", "interviewer-1");
@@ -175,6 +181,7 @@ describe("assignInterviewer", () => {
   });
 
   it("looks up the interviewer by interviewers.userId, not interviewers.id (PLA-479)", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }]);
     drizzleFindFirstQueue.push({ userId: "interviewer-user-1" });
 
     await assignInterviewer("app-1", "profile-id-of-admin");
@@ -182,6 +189,67 @@ describe("assignInterviewer", () => {
     const call = vi.mocked(dbAdmin.query.interviewers.findFirst).mock.calls[0]?.[0] as { where?: unknown };
     expect(sqlReferencesColumn(call?.where, "user_id")).toBe(true);
     expect(sqlReferencesColumn(call?.where, "id")).toBe(false);
+  });
+
+  it("records the previous and new interviewer in the audit log (PLA-93)", async () => {
+    // 1st select: previous application row. 2nd select: name lookup for both ids.
+    drizzleSelectQueue.push(
+      [{ assignedInterviewerId: "old-profile-id" }],
+      [
+        { id: "old-profile-id", name: "Old Interviewer" },
+        { id: "new-profile-id", name: "New Interviewer" },
+      ],
+    );
+
+    await assignInterviewer("app-1", "new-profile-id");
+
+    const insertChain = vi.mocked(dbAdmin.insert).mock.results[0]?.value as { values: ReturnType<typeof vi.fn> };
+    const values = insertChain.values.mock.calls[0]?.[0];
+    expect(values).toMatchObject({
+      action: "interviewer_assigned",
+      details: {
+        interviewer_id: "new-profile-id",
+        interviewer_name: "New Interviewer",
+        previous_interviewer_id: "old-profile-id",
+        previous_interviewer_name: "Old Interviewer",
+      },
+    });
+  });
+
+  it("records a null previous interviewer when there was none (first assignment)", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }], [{ id: "new-profile-id", name: "New Interviewer" }]);
+
+    await assignInterviewer("app-1", "new-profile-id");
+
+    const insertChain = vi.mocked(dbAdmin.insert).mock.results[0]?.value as { values: ReturnType<typeof vi.fn> };
+    const values = insertChain.values.mock.calls[0]?.[0];
+    expect(values).toMatchObject({
+      details: {
+        interviewer_id: "new-profile-id",
+        interviewer_name: "New Interviewer",
+        previous_interviewer_id: null,
+        previous_interviewer_name: null,
+      },
+    });
+  });
+
+  it("returns an error and skips the update/audit log when the application does not exist (Sentry finding, PR #1830)", async () => {
+    drizzleSelectQueue.push([]);
+
+    const result = await assignInterviewer("nonexistent-app", "new-profile-id");
+
+    expect(result).toEqual({ error: "Application not found" });
+    expect(dbAdmin.update).not.toHaveBeenCalled();
+    expect(dbAdmin.insert).not.toHaveBeenCalled();
+  });
+
+  it("skips the audit log entry when re-assigning the same interviewer (Sentry finding, PR #1830)", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: "interviewer-1" }]);
+
+    const result = await assignInterviewer("app-1", "interviewer-1");
+
+    expect(result).toEqual({ success: true });
+    expect(dbAdmin.insert).not.toHaveBeenCalled();
   });
 });
 
@@ -192,6 +260,7 @@ describe("assignInterviewer - additional branches", () => {
   });
 
   it("returns error when db operation throws", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }]);
     vi.mocked(dbAdmin.update).mockImplementationOnce(() => {
       throw new Error("DB connection failed");
     });
@@ -202,6 +271,7 @@ describe("assignInterviewer - additional branches", () => {
   });
 
   it("returns 'Unknown error' when non-Error is thrown in catch", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }]);
     vi.mocked(dbAdmin.update).mockImplementationOnce(() => {
       throw "string error";
     });
@@ -212,6 +282,7 @@ describe("assignInterviewer - additional branches", () => {
   });
 
   it("uses 'an applicant' when application has no userId", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }]);
     drizzleFindFirstQueue.push(
       { userId: "interviewer-user-1" }, // interviewer
       { userId: null }, // application with no userId
@@ -228,6 +299,7 @@ describe("assignInterviewer - additional branches", () => {
   });
 
   it("uses 'an applicant' when applicant profile has no name", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }]);
     drizzleFindFirstQueue.push(
       { userId: "interviewer-user-1" }, // interviewer
       { userId: "user-1" }, // application
@@ -245,6 +317,7 @@ describe("assignInterviewer - additional branches", () => {
   });
 
   it("uses 'an applicant' when applicant profile has empty string name", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }]);
     drizzleFindFirstQueue.push(
       { userId: "interviewer-user-1" }, // interviewer
       { userId: "user-1" }, // application
@@ -262,6 +335,7 @@ describe("assignInterviewer - additional branches", () => {
   });
 
   it("does not look up application when interviewer is not found", async () => {
+    drizzleSelectQueue.push([{ assignedInterviewerId: null }]);
     drizzleFindFirstQueue.push(null); // interviewer not found
 
     const result = await assignInterviewer("app-1", "interviewer-1");
