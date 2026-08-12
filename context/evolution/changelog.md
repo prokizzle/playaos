@@ -64,6 +64,22 @@ Waffles #583 draft/getDraft surfaces do not exist in PlayaOS.
 - `services/api/src/routes/embed/applications.ts` + tests
 - `feature-membership-lifecycle.md`, `feature-public-api-and-embeds.md`
 
+## [ADR-075: block privilege self-escalation] - 2026-08-11
+
+Members cannot escalate via PostgREST UPDATE on `profiles` privilege columns.
+BEFORE UPDATE trigger is load-bearing; column REVOKE is a second layer.
+
+### Added
+
+- Migration `20260811200000_pla1058_block_privilege_self_escalation.sql`
+- Runtime suite `rls-privilege-escalation.integration.test.ts` (wired into `pnpm test:rls`)
+- `docs/decisions/075-block-privilege-self-escalation.md`, `context/decisions/018-block-privilege-self-escalation.md`
+
+### Updated
+
+- `feature-authentication.md` — acceptance for privilege-column lock
+- `015-browser-session-rls.md` — related link to ADR-075
+
 ---
 
 ## [ADR-074: packing item placements] - 2026-08-11
