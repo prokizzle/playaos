@@ -1,5 +1,6 @@
 # Changelog
 
+<<<<<<< HEAD
 ## [ADR-077: admin server action authorization] - 2026-08-12
 
 Authorization for admin Server Actions belongs in the action (layout/middleware
@@ -51,6 +52,18 @@ to grant or demote admin-conferring roles (parity with waffles-admin #579). Scop
 ### Related
 
 - PLA-1070 remains for org-wide admin action authorization inventory
+
+## [PLA-1075: apply refuses established accounts] - 2026-08-12
+
+Anonymous embed `POST /api/embed/v1/applications` already rejected non-applicant
+profiles (#1361). Hardened the insert-race fallback to re-check role/status
+before writing, shared `isSubmittableApplicant`, and expanded denial tests.
+Waffles #583 draft/getDraft surfaces do not exist in PlayaOS.
+
+### Updated
+
+- `services/api/src/routes/embed/applications.ts` + tests
+- `feature-membership-lifecycle.md`, `feature-public-api-and-embeds.md`
 
 ---
 

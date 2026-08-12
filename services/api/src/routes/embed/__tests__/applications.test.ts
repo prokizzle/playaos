@@ -34,6 +34,9 @@ const dbMock = vi.hoisted(() => {
   const profileInsertReturning = vi.fn().mockResolvedValue([{ id: "profile-new" }]);
   const profileInsertOnConflictDoNothing = vi.fn().mockReturnValue({ returning: profileInsertReturning });
   const profileInsertValues = vi.fn().mockReturnValue({ onConflictDoNothing: profileInsertOnConflictDoNothing });
+  const profileSelectWhere = vi.fn().mockResolvedValue([]);
+  const profileSelectFrom = vi.fn().mockReturnValue({ where: profileSelectWhere });
+  const select = vi.fn().mockReturnValue({ from: profileSelectFrom });
 
   const update = vi.fn((table: unknown) => ({
     set: table === schema.applications ? applicationUpdateSet : profileUpdateSet,
@@ -48,6 +51,8 @@ const dbMock = vi.hoisted(() => {
     applicationUpdateSet,
     insert,
     applicationUpdateReturning,
+    profileInsertReturning,
+    profileSelectWhere,
     profileUpdateSet,
     profileUpdateReturning,
     query: {
@@ -55,6 +60,7 @@ const dbMock = vi.hoisted(() => {
       profiles: { findFirst: vi.fn() },
     },
     schema,
+    select,
     transaction: vi.fn(async (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx)),
     update,
   };
@@ -93,6 +99,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   dbMock.query.profiles.findFirst.mockResolvedValue(undefined);
   dbMock.query.applications.findFirst.mockResolvedValue(undefined);
+  dbMock.profileInsertReturning.mockResolvedValue([{ id: "profile-new" }]);
+  dbMock.profileSelectWhere.mockResolvedValue([]);
+  dbMock.profileUpdateReturning.mockResolvedValue([{ id: "profile-1" }]);
+  dbMock.applicationUpdateReturning.mockResolvedValue([{ id: "app-draft" }]);
 });
 
 describe("POST /", () => {
@@ -116,6 +126,67 @@ describe("POST /", () => {
     expect(await res.json()).toMatchObject({ code: "profile_not_applicant" });
     expect(dbMock.update).not.toHaveBeenCalled();
     expect(dbMock.insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects admin profiles", async () => {
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "admin-1", role: "admin", status: "active" });
+
+    const res = await submit();
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "profile_not_applicant" });
+    expect(dbMock.update).not.toHaveBeenCalled();
+    expect(dbMock.insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects super_admin profiles", async () => {
+    dbMock.query.profiles.findFirst.mockResolvedValue({
+      id: "sa-1",
+      role: "super_admin",
+      status: "active",
+    });
+
+    const res = await submit();
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "profile_not_applicant" });
+    expect(dbMock.update).not.toHaveBeenCalled();
+    expect(dbMock.insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects profiles with a null role (fail closed)", async () => {
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "unknown-1", role: null, status: "pending" });
+
+    const res = await submit();
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "profile_not_applicant" });
+    expect(dbMock.update).not.toHaveBeenCalled();
+    expect(dbMock.insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects applicants whose status is no longer submittable", async () => {
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "active" });
+
+    const res = await submit();
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "profile_not_applicant" });
+    expect(dbMock.update).not.toHaveBeenCalled();
+    expect(dbMock.insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects when an insert race resolves to an established profile", async () => {
+    // findFirst saw nothing; onConflictDoNothing lost to a concurrent member insert.
+    dbMock.profileInsertReturning.mockResolvedValueOnce([]);
+    dbMock.profileSelectWhere.mockResolvedValueOnce([{ id: "member-1", role: "member", status: "active" }]);
+
+    const res = await submit();
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "profile_not_applicant" });
+    expect(dbMock.transaction).not.toHaveBeenCalled();
+    expect(dbMock.update).not.toHaveBeenCalled();
   });
 
   it("updates an existing draft application instead of inserting a duplicate row", async () => {

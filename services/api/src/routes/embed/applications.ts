@@ -12,6 +12,22 @@ const embedApplications = new Hono();
 const SUBMITTABLE_PROFILE_STATUSES = ["registered", "pending"] as const;
 const SUBMITTABLE_PROFILE_STATUS_SET = new Set<string>(SUBMITTABLE_PROFILE_STATUSES);
 
+const PROFILE_NOT_APPLICANT = {
+  error: "This email already belongs to an existing camp profile",
+  code: "profile_not_applicant",
+} as const;
+
+/**
+ * Public apply may only mutate prospective applicants.
+ *
+ * The email arrives as an argument on an unauthenticated camp-key route, so it
+ * is attacker-chosen. role must be exactly "applicant"; status must be in the
+ * submittable set. Null/unknown role or status fails closed (PLA-1075).
+ */
+function isSubmittableApplicant(profile: { role: string | null; status: string | null }): boolean {
+  return profile.role === "applicant" && SUBMITTABLE_PROFILE_STATUS_SET.has(profile.status ?? "");
+}
+
 class EmbedApplicationConflict extends Error {}
 
 function isUniqueViolation(e: unknown): boolean {
@@ -20,8 +36,7 @@ function isUniqueViolation(e: unknown): boolean {
 
 /**
  * POST /api/embed/v1/applications — anonymous applicant submission for external
- * camp sites. Requires X-Camp-Key header. Mirrors the root Next.js embed route
- * (src/app/api/embed/v1/applications/route.ts).
+ * camp sites and the portal `/apply` page. Requires X-Camp-Key header.
  */
 embedApplications.post("/", async (c) => {
   const campKey = c.req.header("x-camp-key");
@@ -51,11 +66,8 @@ embedApplications.post("/", async (c) => {
     let draftApplicationId: string | null = null;
 
     if (existingProfile) {
-      if (existingProfile.role !== "applicant" || !SUBMITTABLE_PROFILE_STATUS_SET.has(existingProfile.status ?? "")) {
-        return c.json(
-          { error: "This email already belongs to an existing camp profile", code: "profile_not_applicant" },
-          409,
-        );
+      if (!isSubmittableApplicant(existingProfile)) {
+        return c.json(PROFILE_NOT_APPLICANT, 409);
       }
 
       userId = existingProfile.id;
@@ -91,11 +103,16 @@ embedApplications.post("/", async (c) => {
       if (inserted) {
         userId = inserted.id;
       } else {
+        // Concurrent insert won. Re-check role/status before any write — do not
+        // trust id alone (a member row can win the unique race after our miss).
         const [fallback] = await dbAdmin
-          .select({ id: profiles.id })
+          .select({ id: profiles.id, role: profiles.role, status: profiles.status })
           .from(profiles)
           .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)));
         if (!fallback) throw new Error("Failed to create profile");
+        if (!isSubmittableApplicant(fallback)) {
+          return c.json(PROFILE_NOT_APPLICANT, 409);
+        }
         userId = fallback.id;
       }
     }
