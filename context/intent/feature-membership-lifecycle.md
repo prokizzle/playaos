@@ -29,12 +29,14 @@ details is the only approach that scales.
 - [ ] Accepted members are guided through onboarding before being considered ready
 - [ ] Members confirm attendance and refresh their details each camp year
 - [ ] Existing members can refer newcomers
+- [x] Anonymous apply cannot mutate established camp profiles (member/admin/super_admin or non-submittable status) via email alone (PLA-1075)
 
 ## Related
 
 - [Project Intent](project-intent.md)
 - [Decision: Configurable Questionnaires](../decisions/005-configurable-questionnaires.md)
 - [Feature: Member Groups](feature-member-groups.md)
+- [Feature: Public API and Embeds](feature-public-api-and-embeds.md)
 - [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
 - [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md)
 
