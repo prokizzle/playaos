@@ -34,13 +34,18 @@ const pendingApp = {
 
 const admins = [{ id: "admin-1", name: "Admin One" }];
 
-function renderActions(appOverrides: Partial<typeof pendingApp> = {}, hasActiveInterviewers = true) {
+function renderActions(
+  appOverrides: Partial<typeof pendingApp> = {},
+  hasActiveInterviewers = true,
+  interviewers: { id: string; userId: string; name: string; isActive: boolean }[] = [],
+) {
   return render(
     <ToastProvider>
       <ApplicationActions
         application={{ ...pendingApp, ...appOverrides }}
         admins={admins}
         hasActiveInterviewers={hasActiveInterviewers}
+        interviewers={interviewers}
       />
     </ToastProvider>,
   );
@@ -70,6 +75,27 @@ describe("ApplicationActions — Send Invite guard", () => {
   it("enables Send Invite when an interviewer is already assigned even if hasActiveInterviewers is false", () => {
     renderActions({ assigned_interviewer_id: "interviewer-1" }, false);
     expect(screen.getByRole("button", { name: /vibe check invite/i })).not.toBeDisabled();
+  });
+});
+
+describe("ApplicationActions — manual scheduler default interviewer (PLA-479)", () => {
+  afterEach(() => {
+    vi.clearAllTimers();
+    cleanup();
+  });
+
+  it("pre-selects the interviewer whose userId matches assigned_interviewer_id, not assigned_interviewer_id itself", () => {
+    renderActions({ status: "invite_sent", assigned_interviewer_id: "profile-abc" }, true, [
+      { id: "interviewer-row-1", userId: "profile-abc", name: "Jane Doe", isActive: true },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /schedule manually/i }));
+
+    // The <select> option values are interviewers.id — if defaultInterviewerId
+    // were passed as the raw profiles.id, this would resolve to "" (no match).
+    // Exact match: a loose /interviewer/i regex also matches the "Assign
+    // Interviewer" select's label, which is visible in the same panel.
+    expect(screen.getByLabelText("Interviewer")).toHaveValue("interviewer-row-1");
   });
 });
 
