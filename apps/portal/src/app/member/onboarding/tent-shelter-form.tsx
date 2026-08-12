@@ -9,6 +9,7 @@ import { Button } from "@playaos/ui-kit";
 import { ChevronLeft } from "lucide-react";
 
 import type { TentShelterData, TentShelterType } from "./actions";
+import { useShelterWizardStore } from "./use-shelter-wizard-store";
 
 const TENT_SHELTER_TYPES: { value: TentShelterType; label: string }[] = [
   { value: "tent", label: "Tent" },
@@ -26,10 +27,9 @@ export interface TentShelterFormActions {
 
 export function TentShelterForm({ actions, onBack }: { actions: TentShelterFormActions; onBack: () => void }) {
   const router = useRouter();
-  const [shelterType, setShelterType] = useState<TentShelterType>("tent");
-  const [name, setName] = useState("");
-  const [maxOccupants, setMaxOccupants] = useState(1);
-  const [shelterDescription, setShelterDescription] = useState("");
+  const { shelterType, name, maxOccupants, shelterDescription } = useShelterWizardStore((s) => s.tentDetails);
+  const setTentDetails = useShelterWizardStore((s) => s.setTentDetails);
+  const reset = useShelterWizardStore((s) => s.reset);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +46,7 @@ export function TentShelterForm({ actions, onBack }: { actions: TentShelterFormA
     });
 
     if (result.success) {
+      reset();
       router.refresh();
     } else {
       setError(result.error ?? "Something went wrong. Please try again.");
@@ -79,7 +80,7 @@ export function TentShelterForm({ actions, onBack }: { actions: TentShelterFormA
           id="shelter-type"
           className="select select-bordered w-full"
           value={shelterType}
-          onChange={(e) => setShelterType(e.target.value as TentShelterType)}
+          onChange={(e) => setTentDetails({ shelterType: e.target.value as TentShelterType })}
           disabled={isSubmitting}
         >
           {TENT_SHELTER_TYPES.map((t) => (
@@ -100,7 +101,7 @@ export function TentShelterForm({ actions, onBack }: { actions: TentShelterFormA
           className="input input-bordered w-full"
           placeholder="e.g. Camp Cozy Corner"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => setTentDetails({ name: e.target.value })}
           disabled={isSubmitting}
           maxLength={100}
         />
@@ -117,7 +118,7 @@ export function TentShelterForm({ actions, onBack }: { actions: TentShelterFormA
           min={1}
           max={20}
           value={maxOccupants}
-          onChange={(e) => setMaxOccupants(parseInt(e.target.value, 10) || 1)}
+          onChange={(e) => setTentDetails({ maxOccupants: parseInt(e.target.value, 10) || 1 })}
           disabled={isSubmitting}
         />
       </fieldset>
@@ -132,7 +133,7 @@ export function TentShelterForm({ actions, onBack }: { actions: TentShelterFormA
             className="textarea textarea-bordered w-full"
             placeholder="Describe your shelter"
             value={shelterDescription}
-            onChange={(e) => setShelterDescription(e.target.value)}
+            onChange={(e) => setTentDetails({ shelterDescription: e.target.value })}
             disabled={isSubmitting}
             required
             rows={3}

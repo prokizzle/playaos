@@ -12,6 +12,7 @@ import type { RvShelterData, TentShelterData } from "./actions";
 import { JoinShelterForm } from "./join-shelter-form";
 import { RvShelterForm } from "./rv-shelter-form";
 import { TentShelterForm } from "./tent-shelter-form";
+import { useShelterWizardStore } from "./use-shelter-wizard-store";
 
 export type ShelterPath = "own_shelter" | "rv" | "sharing" | "undecided";
 
@@ -52,8 +53,6 @@ const PATHS: { value: ShelterPath; emoji: string; label: string; description: st
   },
 ];
 
-type Step = "select" | "tent" | "rv" | "join";
-
 export function ShelterWizard({
   memberName,
   currentUserId,
@@ -66,7 +65,9 @@ export function ShelterWizard({
   logoSrc?: string;
 }) {
   const router = useRouter();
-  const [step, setStep] = useState<Step>("select");
+  const step = useShelterWizardStore((s) => s.wizardStep);
+  const setStep = useShelterWizardStore((s) => s.setWizardStep);
+  const reset = useShelterWizardStore((s) => s.reset);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,6 +93,7 @@ export function ShelterWizard({
 
     const result = await actions.markShelterWizardDone();
     if (result.success) {
+      reset();
       router.refresh();
     } else {
       setError(result.error ?? "Something went wrong. Please try again.");
