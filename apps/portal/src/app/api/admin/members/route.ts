@@ -3,9 +3,15 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { isAdminRole } from "@playa-os/portal-data/contracts";
 import { PROFILE_ROLES } from "@playa-os/portal-data/contracts/profile-role";
 import { MEMBER_ACCESS_STATUSES, PROFILE_STATUS } from "@playa-os/portal-data/contracts/profile-status";
-import { checkPlanLimit, statusCountsAgainstMemberCap } from "@playa-os/portal-data/gates/plan-limits";
+import {
+  checkPlanLimit,
+  runWithOrgLock,
+  statusCountsAgainstAdminCap,
+  statusCountsAgainstMemberCap,
+} from "@playa-os/portal-data/gates/plan-limits";
 import { decodeMemberCursor, encodeMemberCursor } from "@playa-os/portal-data/members/list-cursor";
 import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
 import { PlanLimitError } from "@playa-os/portal-infra/errors";
@@ -286,7 +292,8 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const { orgId } = await requireAdminContext();
+    const ctx = await requireAdminContext();
+    const { orgId, role: callerRole } = ctx;
     const body = await request.json();
     const { firstName, lastName, email, phone, role, status: memberStatus } = body;
 
@@ -296,6 +303,11 @@ export async function POST(request: NextRequest) {
 
     if (role && !VALID_ROLES.includes(role)) {
       return apiError(`Invalid role. Must be one of: ${VALID_ROLES.join(", ")}`, 400);
+    }
+
+    const requestedRole = role || "member";
+    if (isAdminRole(requestedRole) && callerRole !== "super_admin") {
+      return apiError("Only super admins can grant an admin role", 403);
     }
 
     // Check for existing profile with this email
@@ -308,42 +320,50 @@ export async function POST(request: NextRequest) {
       return apiError("A user with this email already exists", 409);
     }
 
-    // Gate: this route defaults to status "active" — counts against the org's
-    // member cap. Apply checkPlanLimit before the insert so REST consumers
-    // can't bypass the cap by skipping the portal UI.
-    const finalStatus = memberStatus || "active";
-    if (statusCountsAgainstMemberCap(finalStatus)) {
-      try {
-        await checkPlanLimit(orgId, "members");
-      } catch (err) {
-        // 402 Payment Required: the org has hit its plan tier's cap, and the
-        // remedy is upgrading the plan — semantically a billing-state response,
-        // not 403 (you'd never be allowed) or 429 (rate-limit/time-based).
-        if (err instanceof PlanLimitError) {
-          return apiError(err.message, 402);
-        }
-        throw err;
-      }
-    }
-
     // Generate a referral code and a UUID for the new profile
     const referralCode = Math.random().toString(36).substring(2, 10).toUpperCase();
     const newId = crypto.randomUUID();
 
-    const [newProfile] = await dbAdmin
-      .insert(profiles)
-      .values({
-        id: newId,
-        firstName,
-        lastName,
-        email,
-        phone: phone || null,
-        role: role || "member",
-        status: finalStatus,
-        referralCode,
-        orgId,
-      })
-      .returning({ id: profiles.id });
+    // Gate: this route defaults to status "active" — counts against the org's
+    // member (and, for admin-tier roles, admin) cap. Lock the org row and run
+    // every applicable cap check inside the same transaction as the insert —
+    // checking then inserting as separate statements lets two concurrent
+    // requests both pass the check before either commits, exceeding the cap.
+    const finalStatus = memberStatus || "active";
+    let newProfile: { id: string };
+    try {
+      newProfile = await runWithOrgLock(orgId, async (tx) => {
+        if (statusCountsAgainstMemberCap(finalStatus)) {
+          await checkPlanLimit(orgId, "members", tx);
+        }
+        if (isAdminRole(requestedRole) && statusCountsAgainstAdminCap(finalStatus)) {
+          await checkPlanLimit(orgId, "admins", tx);
+        }
+        const [row] = await tx
+          .insert(profiles)
+          .values({
+            id: newId,
+            firstName,
+            lastName,
+            email,
+            phone: phone || null,
+            role: requestedRole,
+            status: finalStatus,
+            referralCode,
+            orgId,
+          })
+          .returning({ id: profiles.id });
+        return row;
+      });
+    } catch (err) {
+      // 402 Payment Required: the org has hit its plan tier's cap, and the
+      // remedy is upgrading the plan — semantically a billing-state response,
+      // not 403 (you'd never be allowed) or 429 (rate-limit/time-based).
+      if (err instanceof PlanLimitError) {
+        return apiError(err.message, 402);
+      }
+      throw err;
+    }
 
     return apiSuccess(
       {
