@@ -20,6 +20,16 @@ vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
 }));
 
 // Mock portal auth
+const { mockRequireAdminContext } = vi.hoisted(() => ({
+  mockRequireAdminContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    role: "admin",
+    email: "admin@test.com",
+  }),
+}));
+
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
@@ -28,13 +38,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
     role: "admin",
     email: "admin@test.com",
   }),
-  requireAdminContext: vi.fn().mockResolvedValue({
-    orgId: "org-1",
-    profileId: "admin-user",
-    userId: "admin-user",
-    role: "admin",
-    email: "admin@test.com",
-  }),
+  requireAdminContext: (...args: unknown[]) => mockRequireAdminContext(...args),
 }));
 
 function supabaseUser(id: string) {
@@ -338,10 +342,20 @@ describe("bulkCreateUsers", () => {
 });
 
 describe("sendWelcomeBroadcast", () => {
-  it("returns error that broadcasts are handled by third party", async () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("requires admin context before returning the stub error", async () => {
     const rows: ImportRow[] = [{ name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" }];
     const result = await sendWelcomeBroadcast(rows);
+    expect(mockRequireAdminContext).toHaveBeenCalled();
     expect(result).toEqual({ error: "Broadcasts and bulk email are handled by a third-party service." });
+  });
+
+  it("rejects when requireAdminContext throws", async () => {
+    mockRequireAdminContext.mockRejectedValueOnce(new Error("Forbidden"));
+    await expect(sendWelcomeBroadcast([])).rejects.toThrow("Forbidden");
   });
 });
 
