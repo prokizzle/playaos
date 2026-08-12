@@ -19,7 +19,7 @@ vi.mock("@playa-os/db/client", () => ({
 
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
-import { requireAdminContext, requireOrgContext } from "./context";
+import { requireAdminContext, requireFullAdminContext, requireOrgContext } from "./context";
 
 const BASE_CTX = {
   orgId: "org-1",
@@ -128,5 +128,38 @@ describe("requireAdminContext", () => {
     mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "applicant" });
     mockFindFirst.mockResolvedValueOnce(undefined);
     await expect(requireAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+describe("requireFullAdminContext", () => {
+  beforeEach(() => {
+    mockRequirePortalAuth.mockReset();
+    mockFindFirst.mockReset();
+  });
+
+  it("returns the ctx for role=admin", async () => {
+    mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "admin" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: false, status: "active" });
+    const result = await requireFullAdminContext();
+    expect(result.role).toBe("admin");
+  });
+
+  it("returns the ctx for role=super_admin", async () => {
+    mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "super_admin" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: false, status: "active" });
+    const result = await requireFullAdminContext();
+    expect(result.role).toBe("super_admin");
+  });
+
+  it("rejects scoped adminRoles with role=member", async () => {
+    mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: ["finance"], isDeveloper: false, status: "active" });
+    await expect(requireFullAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("rejects isDeveloper=true with role=member", async () => {
+    mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: true, status: "active" });
+    await expect(requireFullAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
   });
 });

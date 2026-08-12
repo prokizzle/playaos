@@ -274,9 +274,81 @@ describe("PATCH /api/admin/members/:id", () => {
     expect(res.status).toBe(404);
   });
 
-  it("updates role successfully", async () => {
+  it("updates non-admin role successfully for plain admin", async () => {
     mockAdminAuth();
-    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+    mockQueryProfilesFindFirst.mockResolvedValue({
+      id: MEMBER_ID,
+      role: "member",
+      status: "active",
+      isDeveloper: false,
+    });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
+
+    const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "member" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.action).toBe("update_role");
+    expect(body.role).toBe("member");
+  });
+
+  it("prevents non-super_admin from promoting to admin", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({
+      id: MEMBER_ID,
+      role: "member",
+      status: "active",
+      isDeveloper: false,
+    });
+
+    const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "admin" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("prevents non-super_admin from promoting to super_admin", async () => {
+    mockAdminAuth(); // regular admin
+    mockQueryProfilesFindFirst.mockResolvedValue({
+      id: MEMBER_ID,
+      role: "member",
+      status: "active",
+      isDeveloper: false,
+    });
+
+    const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "super_admin" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("prevents non-super_admin from demoting an admin", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({
+      id: MEMBER_ID,
+      role: "admin",
+      status: "active",
+      isDeveloper: false,
+    });
+
+    const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "member" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("allows super_admin to promote to admin", async () => {
+    mockSuperAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({
+      id: MEMBER_ID,
+      role: "member",
+      status: "active",
+      isDeveloper: false,
+    });
 
     const whereMock = vi.fn().mockResolvedValue([]);
     const setMock = vi.fn().mockReturnValue({ where: whereMock });
@@ -291,19 +363,14 @@ describe("PATCH /api/admin/members/:id", () => {
     expect(body.role).toBe("admin");
   });
 
-  it("prevents non-super_admin from promoting to super_admin", async () => {
-    mockAdminAuth(); // regular admin
-    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
-
-    const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "super_admin" }), {
-      params: promiseParams,
-    });
-    expect(res.status).toBe(403);
-  });
-
   it("allows super_admin to promote to super_admin", async () => {
     mockSuperAdminAuth();
-    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "admin", status: "active" });
+    mockQueryProfilesFindFirst.mockResolvedValue({
+      id: MEMBER_ID,
+      role: "admin",
+      status: "active",
+      isDeveloper: false,
+    });
 
     const whereMock = vi.fn().mockResolvedValue([]);
     const setMock = vi.fn().mockReturnValue({ where: whereMock });

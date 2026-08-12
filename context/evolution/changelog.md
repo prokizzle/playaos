@@ -16,6 +16,25 @@ sequenced by severity. Docs only — Phase 1 code is follow-up.
 
 - `feature-authentication.md`, `patterns/server-action-authorization.md`
 
+## [PLA-1057: gate admin member privilege mutations] - 2026-08-11
+
+`requireFullAdminContext` for admin member directory actions; super_admin required
+to grant or demote admin-conferring roles (parity with waffles-admin #579). Scoped
+`adminRoles`-only callers can no longer promote themselves via server actions.
+
+### Added
+
+- `requireFullAdminContext()` in `@playa-os/portal-auth`
+
+### Updated
+
+- `apps/portal/src/app/admin/members/actions.ts` + API `PATCH update_role`
+- `feature-authentication.md` acceptance
+
+### Related
+
+- PLA-1070 remains for org-wide admin action authorization inventory
+
 ---
 
 ## [ADR-074: packing item placements] - 2026-08-11

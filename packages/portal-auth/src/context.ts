@@ -41,6 +41,23 @@ export async function requireAdminContext() {
 }
 
 /**
+ * Stricter than {@link requireAdminContext}: requires `role` admin|super_admin.
+ *
+ * Use for privilege-sensitive server actions (e.g. admin member directory mutations)
+ * where scoped portal access (`role=member` + finance/scholarship `adminRoles`, or
+ * `isDeveloper` alone) must not be enough. Matches waffles `requireAdminProfile`
+ * (PLA-1057). Layout/portal access can stay on {@link requireAdminContext}; org-wide
+ * hardening of every admin action is tracked separately (PLA-1070).
+ */
+export async function requireFullAdminContext() {
+  const ctx = await requireAdminContext();
+  if (!isAdminRole(ctx.role)) {
+    throw new ForbiddenError();
+  }
+  return ctx;
+}
+
+/**
  * Default org for public/unauthenticated routes (e.g. email logging fallback).
  */
 export async function getDefaultOrgId(): Promise<string> {

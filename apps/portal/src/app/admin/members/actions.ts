@@ -2,7 +2,7 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profileEditLogs, profiles, shiftSignups } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext, requireFullAdminContext } from "@playa-os/portal-auth/context";
 import { normalizeAdminRoles } from "@playa-os/portal-auth/roles";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
 import {
@@ -22,7 +22,7 @@ import {
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
@@ -34,6 +34,38 @@ import type { ProfileFormData } from "@/app/member/profile/actions";
 import { sendInviteToMember } from "./import-actions";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
+
+/** True when the caller may grant or revoke admin-conferring profile roles. */
+function callerMayMutateAdminRoles(ctx: { role: string | null }): boolean {
+  return ctx.role === "super_admin";
+}
+
+/**
+ * Assert super-admin when the change grants or removes admin-conferring access.
+ * Fail closed if the target cannot be read (PLA-1057 / waffles-admin #579).
+ */
+async function assertMayChangeAdminPrivilege(opts: {
+  orgId: string;
+  profileId: string;
+  nextRole: string;
+  caller: { role: string | null };
+}): Promise<void> {
+  const escalating = isAdminRole(opts.nextRole);
+  const target = await dbAdmin.query.profiles.findFirst({
+    where: and(eq(profiles.id, opts.profileId), eq(profiles.orgId, opts.orgId)),
+    columns: { role: true, isDeveloper: true },
+  });
+  if (!target) throw new NotFoundError("Profile", opts.profileId);
+
+  const demoting = !escalating && (isAdminRole(target.role) || target.isDeveloper === true);
+  if (!(escalating || demoting)) return;
+
+  if (!callerMayMutateAdminRoles(opts.caller)) {
+    throw new ForbiddenError(
+      escalating ? "Only super admins can grant an admin role" : "Only super admins can remove another admin's access",
+    );
+  }
+}
 
 async function createSupabaseUser(email: string, firstName: string, lastName: string) {
   const supabase = createServiceClient();
@@ -138,11 +170,20 @@ export const getMembers = getProfiles;
 export async function updateProfileRole(profileId: string, role: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireAdminContext();
+      const ctx = await requireFullAdminContext();
+      const { orgId, userId } = ctx;
 
       if (!isValidProfileRole(role)) {
         throw new ValidationError(`Invalid role. Must be one of: ${PROFILE_ROLES.join(", ")}`);
       }
+
+      // Super admin required to grant or revoke admin-conferring roles (PLA-1057).
+      await assertMayChangeAdminPrivilege({
+        orgId,
+        profileId,
+        nextRole: role,
+        caller: ctx,
+      });
 
       if (isAdminRole(role)) {
         // Lock the org row + re-read the profile inside the lock to prevent
@@ -167,11 +208,6 @@ export async function updateProfileRole(profileId: string, role: string) {
             .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
         });
       } else {
-        const profile = await dbAdmin.query.profiles.findFirst({
-          where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-          columns: { id: true },
-        });
-        if (!profile) throw new NotFoundError("Profile", profileId);
         await dbAdmin
           .update(profiles)
           .set({ role })
@@ -192,7 +228,7 @@ export const updateMemberRole = updateProfileRole;
 export async function updateProfileStatus(profileId: string, status: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireAdminContext();
+      const { orgId, userId } = await requireFullAdminContext();
 
       assertValidProfileStatus(status);
 
@@ -253,7 +289,7 @@ export async function updateProfile(
 ) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireAdminContext();
+      const { orgId, userId } = await requireFullAdminContext();
 
       const updates: Record<string, unknown> = {};
       if (data.first_name !== undefined) updates.firstName = data.first_name;
@@ -278,7 +314,7 @@ export async function updateProfile(
 export async function updateAdminRoles(profileId: string, adminRoles: string[]) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFullAdminContext();
 
       // Drop unknown sub-roles before persisting — adminRoles gates sensitive admin
       // nav/features, so only the known set (finance/operations/membership/scholarship)
@@ -299,7 +335,8 @@ export async function updateAdminRoles(profileId: string, adminRoles: string[]) 
 export async function inviteUser(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireAdminContext();
+      const ctx = await requireFullAdminContext();
+      const { orgId, userId } = ctx;
 
       const firstName = formData.get("first_name") as string;
       const lastName = formData.get("last_name") as string;
@@ -312,6 +349,10 @@ export async function inviteUser(formData: FormData) {
       const attendingRaw = formData.get("attending") as string | null;
       const attending =
         attendingRaw && ["attending", "not_attending", "undecided"].includes(attendingRaw) ? attendingRaw : null;
+
+      if (isAdminRole(role) && !callerMayMutateAdminRoles(ctx)) {
+        throw new ForbiddenError("Only super admins can grant an admin role");
+      }
 
       // Gate before any external auth writes — fail-closed if the org is at
       // its plan caps. Only approved/active inviteUser calls consume a slot;
@@ -391,7 +432,7 @@ export const createMember = inviteUser;
 export async function updateProfileFull(profileId: string, data: ProfileFormData) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireAdminContext();
+      const { orgId, userId } = await requireFullAdminContext();
 
       // Fetch current profile for diff computation
       const before = await dbAdmin.query.profiles.findFirst({
@@ -583,7 +624,7 @@ export async function getProfileById(profileId: string) {
 export async function deleteProfile(profileId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId } = await requireAdminContext();
+      const { orgId, userId } = await requireFullAdminContext();
 
       // Fetch auth user and email before deleting
       const profile = await dbAdmin.query.profiles.findFirst({
