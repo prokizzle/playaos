@@ -3,7 +3,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getCampBranding } from "@playa-os/portal-data/config/camp";
+import { getOrgName } from "@playa-os/portal-data/config/org-branding";
 import {
   addContactsToGroup,
   createContact,
@@ -62,7 +62,7 @@ export async function syncMembersToGoogleContacts() {
         return { created: 0, skipped: 0, total: 0, groupName: "" } satisfies SyncResult;
       }
 
-      const groupName = `${getCampBranding().name} ${year}`;
+      const groupName = `${await getOrgName(orgId)} ${year}`;
       const groupResourceName = await findOrCreateContactGroup(accessToken, groupName);
 
       let created = 0;

@@ -1,6 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { givebutterIntegrations, givebutterWidgets, memberDuesStatus, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { getOrgName } from "@playa-os/portal-data/config/org-branding";
 import {
   ensureResolvedWidgetId,
   getRvAddonTierKey,
@@ -8,19 +9,19 @@ import {
   type WidgetConfig,
 } from "@playa-os/portal-data/contracts";
 import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "lucide-react";
 
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
-import { getCampBranding } from "@/config/camp";
 import { formatCurrency, GIVEBUTTER_CHECKOUT_HELP, RV_FEES } from "@/lib/content";
 
 export default async function PayRvFeesPage() {
-  const camp = getCampBranding();
   const { profileId, orgId } = await requireOrgContext();
+  const campName = await getOrgName(orgId);
 
-  const year = new Date().getFullYear();
+  const year = await getActiveCampYear(orgId);
 
   // Get dues payment status
   const [duesStatusRow] = await dbAdmin
@@ -102,7 +103,7 @@ export default async function PayRvFeesPage() {
       <div>
         <h1 className="font-bold text-3xl">Pay RV Placement Fee</h1>
         <p className="text-base-content/60">
-          Pay your RV/trailer hookup fee for {camp.name} {year}
+          Pay your RV/trailer hookup fee for {campName} {year}
         </p>
       </div>
 
