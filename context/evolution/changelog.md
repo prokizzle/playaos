@@ -16,6 +16,22 @@ Mutations still throw / use `withErrorHandling`.
 - `getCampCalendarConfig`, `getProfileById`, `getProfileEditHistory`
 - Accounts page: degrade failed `getAccountCounts` instead of throwing
 
+## [PLA-1083: ADR-077 Phase 5 transitive admin action auth CI] - 2026-08-11
+
+Same-file BFS vitest guard: every `export async function` under admin `*actions*.ts`
+must reach `requireAdminContext` / `requireFullAdminContext` / `hasAdminRole` (or a
+local `requireFinance*` helper). `requireOrgContext` alone does not pass. Allowlist
+starts empty; stack includes Phases 1–3 so the scan is green.
+
+### Added
+
+- `apps/portal/src/__tests__/admin-action-auth-guard.test.ts`
+- `apps/portal/src/__tests__/admin-action-auth-allowlist.ts`
+
+### Still open (ADR-077)
+
+- Phase 4: RSC read degraded Result vs throwing Forbidden
+
 ---
 
 ## [ADR-077: admin server action authorization] - 2026-08-12
