@@ -181,6 +181,7 @@ export async function bulkCreateUsers(
 export async function sendWelcomeBroadcast(
   _rows: ImportRow[],
 ): Promise<{ success: true; broadcastId: string } | { error: string }> {
+  await requireAdminContext();
   return { error: "Broadcasts and bulk email are handled by a third-party service." };
 }
 
