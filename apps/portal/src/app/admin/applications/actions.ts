@@ -11,7 +11,7 @@ import {
   organizations,
   profiles,
 } from "@playa-os/db/schema";
-import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { sendBrevoEvent } from "@playa-os/portal-data/analytics/destinations/brevo";
 import { getApplicationCapacityForOrg, getApprovedApplicationCount } from "@playa-os/portal-data/applications/capacity";
@@ -48,17 +48,17 @@ interface ApplicationFilters {
 }
 
 export async function getApprovedCount() {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   return getApprovedApplicationCount(orgId);
 }
 
 export async function checkCapacity(): Promise<{ atCapacity: boolean; current: number; limit: number }> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   return getApplicationCapacityForOrg(orgId);
 }
 
 export async function getApplications(statusOrFilters?: string | ApplicationFilters) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   // Normalize filters
   const filters: ApplicationFilters =
@@ -126,7 +126,7 @@ export async function getApplications(statusOrFilters?: string | ApplicationFilt
 }
 
 export async function sendInterviewInvite(applicationId: string) {
-  const { orgId, orgSlug, userId: actorUserId } = await requireOrgContext();
+  const { orgId, orgSlug, userId: actorUserId } = await requireAdminContext();
 
   const INBOUND_DOMAIN = getCampBranding().inboundDomain;
   let interviewerId: string | null = null;
@@ -307,7 +307,7 @@ export async function sendInterviewInvite(applicationId: string) {
 }
 
 export async function approveApplication(applicationId: string) {
-  const { orgId, orgSlug, userId: actorUserId } = await requireOrgContext();
+  const { orgId, orgSlug, userId: actorUserId } = await requireAdminContext();
   const memberPayDuesLink = `${orgOrigin(orgSlug)}/member/pay-dues`;
 
   // Both capacity gates (soft CAMP_CAPACITY + the members plan limit) run inside
@@ -397,7 +397,7 @@ export async function approveApplication(applicationId: string) {
 }
 
 export async function rejectApplication(applicationId: string, reason: string) {
-  const { orgId, userId: actorUserId } = await requireOrgContext();
+  const { orgId, userId: actorUserId } = await requireAdminContext();
 
   const result = await transitionApplicationForOrg({
     db: dbAdmin,
@@ -458,7 +458,7 @@ export async function rejectApplication(applicationId: string, reason: string) {
 }
 
 export async function waitlistApplication(applicationId: string, reason?: string) {
-  const { orgId, userId: actorUserId } = await requireOrgContext();
+  const { orgId, userId: actorUserId } = await requireAdminContext();
 
   const result = await transitionApplicationForOrg({
     db: dbAdmin,
@@ -519,7 +519,7 @@ export async function waitlistApplication(applicationId: string, reason?: string
 }
 
 export async function assignInterviewer(applicationId: string, interviewerIdParam: string | null) {
-  const { orgId, userId: actorUserId } = await requireOrgContext();
+  const { orgId, userId: actorUserId } = await requireAdminContext();
 
   try {
     await dbAdmin
@@ -578,7 +578,7 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
 }
 
 export async function markInterviewComplete(applicationId: string) {
-  const { orgId, userId: actorUserId } = await requireOrgContext();
+  const { orgId, userId: actorUserId } = await requireAdminContext();
 
   const result = await transitionApplicationForOrg({
     db: dbAdmin,
@@ -599,7 +599,7 @@ export async function markInterviewComplete(applicationId: string) {
 }
 
 export async function addRedFlag(applicationId: string, flag: string) {
-  const { orgId, userId: actorUserId } = await requireOrgContext();
+  const { orgId, userId: actorUserId } = await requireAdminContext();
 
   const application = await dbAdmin.query.applications.findFirst({
     columns: { interviewRedFlags: true },
@@ -640,7 +640,7 @@ export async function addRedFlag(applicationId: string, flag: string) {
 }
 
 export async function getAdminUsers() {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const admins = await dbAdmin.query.profiles.findMany({
     columns: { id: true, name: true },
@@ -658,7 +658,7 @@ export async function getAdminUsers() {
  * `scheduleInterviewManually` resolves the right row.
  */
 export async function getActiveInterviewers(): Promise<{ id: string; name: string; isActive: boolean }[]> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   const rows = await dbAdmin
     .select({
       id: interviewers.id,
@@ -682,7 +682,7 @@ export async function getActiveInterviewerCount(): Promise<number> {
 }
 
 export async function getInterviewerWorkload() {
-  // requireAdminContext, not requireOrgContext: this is exported from the admin
+  // requireAdminContext (not requireOrgContext): this is exported from the admin
   // action surface, so any authenticated member could otherwise invoke it and
   // read who is interviewing whom.
   const { orgId } = await requireAdminContext();
@@ -700,7 +700,7 @@ export async function getInterviewerWorkload() {
 }
 
 export async function addInterviewNote(applicationId: string, note: string) {
-  const { orgId, userId: actorUserId } = await requireOrgContext();
+  const { orgId, userId: actorUserId } = await requireAdminContext();
 
   const actorProfile = await dbAdmin.query.profiles.findFirst({
     columns: { id: true, name: true },

@@ -106,6 +106,30 @@ found during verification: admin `getDocumentDownloadUrl` had no auth.
 - `getTemplateVariables`, `sendWelcomeBroadcast` (stub), allowlisted transitive wrappers
   → [PLA-1082](https://linear.app/feelingmindful/issue/PLA-1082)
 
+## [PLA-1080: gate admin applications/payments Server Actions] - 2026-08-11
+
+ADR-077 Phase 1: admin Server Actions that used only `requireOrgContext()` (any org
+member) while writing via `dbAdmin` now call `requireAdminContext()`. Payments also
+require `hasAdminRole("finance")`, matching the payments page. Super-admin checks on
+auth/cron/queues/camp-calendar stay on top of the admin baseline.
+
+### Updated
+
+- `apps/portal/src/app/admin/{applications,payments}/actions.ts`
+- `apps/portal/src/app/admin/settings/{auth,cron,queues}/actions.ts`
+- `apps/portal/src/app/admin/settings/integrations/camp-calendar-actions.ts`
+- `context/knowledge/patterns/server-action-authorization.md` — admin example uses
+  `requireAdminContext`
+- `packages/portal-data/package.json` — export `./webhooks/*` (unblocks applications
+  action vitest resolution)
+
+### Added
+
+- `apps/portal/src/app/admin/payments/actions.test.ts` — finance denial + admin gate
+
+Note: remediation checklist tick for Phase 1 lives in open PR #1815 (ADR-077 docs);
+update that checklist when #1815 merges.
+
 ---
 
 ## [ADR-074: packing item placements] - 2026-08-11

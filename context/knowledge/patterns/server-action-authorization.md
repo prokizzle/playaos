@@ -36,7 +36,7 @@ export async function updateAuthSignInSettings(
 ): Promise<{ success: boolean; error?: string }> {
   const result = await withErrorHandling(
     async () => {
-      const { role, orgId } = await requireOrgContext();
+      const { role, orgId } = await requireAdminContext();
       if (role !== "super_admin") {
         throw new Error("Only super admins can change sign-in options");
       }

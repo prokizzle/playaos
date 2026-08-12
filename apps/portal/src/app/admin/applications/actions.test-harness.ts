@@ -30,6 +30,10 @@ vi.mock("@playa-os/portal-data/analytics/destinations/brevo", () => ({
   sendBrevoEvent: vi.fn(),
 }));
 
+vi.mock("@playa-os/portal-data/webhooks/emit", () => ({
+  emitApplicationStatusChanged: vi.fn(() => Promise.resolve()),
+}));
+
 vi.mock("@playa-os/portal-data/email/providers/campaigns", () => ({
   hasCampaignsIntegration: vi.fn().mockResolvedValue(false),
 }));

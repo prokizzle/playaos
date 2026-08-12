@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createAndSaveCampCalendar, getCampCalendarConfig, saveCampCalendar } from "./camp-calendar-actions";
+import {
+  createAndSaveCampCalendar,
+  getCampCalendarConfig,
+  getWritableCalendars,
+  saveCampCalendar,
+} from "./camp-calendar-actions";
 
 const mockFindFirst = vi.fn();
 const mockInsertValues = vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue([]) });
@@ -15,7 +20,7 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
-  requireOrgContext: vi.fn().mockResolvedValue({
+  requireAdminContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "user-1",
     userId: "user-1",
@@ -121,8 +126,8 @@ describe("saveCampCalendar", () => {
   });
 
   it("rejects non-super-admin users", async () => {
-    const { requireOrgContext } = await import("@playa-os/portal-auth/context");
-    vi.mocked(requireOrgContext).mockResolvedValueOnce({
+    const { requireAdminContext } = await import("@playa-os/portal-auth/context");
+    vi.mocked(requireAdminContext).mockResolvedValueOnce({
       orgId: "org-1",
       profileId: "user-1",
       userId: "user-1",
@@ -130,9 +135,47 @@ describe("saveCampCalendar", () => {
       clerkOrgId: "clerk-org-1",
       role: "admin",
       email: "test@example.com",
-    } as ReturnType<typeof requireOrgContext> extends Promise<infer T> ? T : never);
+    } as Awaited<ReturnType<typeof requireAdminContext>>);
 
     const result = await saveCampCalendar("cal-123", "Test");
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toContain("super admin");
+    }
+  });
+});
+
+describe("getWritableCalendars", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns writable calendars for super admins", async () => {
+    const result = await getWritableCalendars();
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toEqual([
+        { id: "cal-1", summary: "Primary", primary: true },
+        { id: "cal-2", summary: "Camp Events", primary: false },
+      ]);
+    }
+  });
+
+  it("rejects non-super-admin users", async () => {
+    const { requireAdminContext } = await import("@playa-os/portal-auth/context");
+    vi.mocked(requireAdminContext).mockResolvedValueOnce({
+      orgId: "org-1",
+      profileId: "user-1",
+      userId: "user-1",
+      clerkUserId: "clerk-1",
+      clerkOrgId: "clerk-org-1",
+      role: "admin",
+      email: "test@example.com",
+    } as Awaited<ReturnType<typeof requireAdminContext>>);
+
+    const result = await getWritableCalendars();
 
     expect(result.success).toBe(false);
     if (!result.success) {

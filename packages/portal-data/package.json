@@ -192,6 +192,10 @@
       "types": "./src/waivers/*.ts",
       "default": "./src/waivers/*.ts"
     },
+    "./webhooks/*": {
+      "types": "./src/webhooks/*.ts",
+      "default": "./src/webhooks/*.ts"
+    },
     "./*": [
       {
         "types": "./src/*.tsx",

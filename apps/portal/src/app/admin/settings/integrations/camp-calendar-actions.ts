@@ -2,7 +2,7 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { appConfig } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { createCalendar, listCalendars } from "@playa-os/portal-data/google/calendar";
 import { resolveCampCalendarSelection } from "@playa-os/portal-data/google/camp-calendar";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
@@ -11,7 +11,7 @@ import { AuthError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 
 export async function getCampCalendarConfig() {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   // Read-only config fetch — only needs {id, name}; must NOT fetch/refresh a token
   // (the legacy fallback user may have no Google token, which previously threw).
@@ -24,7 +24,7 @@ export async function getCampCalendarConfig() {
 export async function saveCampCalendar(calendarId: string, calendarName: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, role } = await requireOrgContext();
+      const { orgId, role } = await requireAdminContext();
       if (role !== "super_admin") throw new AuthError("Only super admins can configure the camp calendar");
 
       await dbAdmin
@@ -53,7 +53,7 @@ export async function saveCampCalendar(calendarId: string, calendarName: string)
 export async function createAndSaveCampCalendar(calendarName: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, userId, role } = await requireOrgContext();
+      const { orgId, userId, role } = await requireAdminContext();
       if (role !== "super_admin") throw new AuthError("Only super admins can configure the camp calendar");
 
       const accessToken = await getValidGoogleAccessToken(userId);
@@ -86,7 +86,9 @@ export async function createAndSaveCampCalendar(calendarName: string) {
 export async function getWritableCalendars() {
   return withErrorHandling(
     async () => {
-      const { userId } = await requireOrgContext();
+      const { userId, role } = await requireAdminContext();
+      if (role !== "super_admin") throw new AuthError("Only super admins can configure the camp calendar");
+
       const accessToken = await getValidGoogleAccessToken(userId);
       return listCalendars(accessToken);
     },
