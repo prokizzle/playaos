@@ -11,6 +11,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { Settings } from "lucide-react";
 import type { Metadata } from "next";
 
+import { activateYear } from "../actions";
 import { ActivateYearButton } from "../components/activate-year-button";
 export const metadata: Metadata = {
   title: "Year Setup | Bookkeeping",
@@ -153,7 +154,7 @@ export default async function YearSetupPage() {
             </div>
           ) : (
             <div className="card-actions mt-2">
-              <ActivateYearButton year={year} />
+              <ActivateYearButton year={year} actions={{ activateYear }} />
             </div>
           )}
         </div>
