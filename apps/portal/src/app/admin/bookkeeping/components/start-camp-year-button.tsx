@@ -5,12 +5,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { CalendarPlus, Loader2 } from "lucide-react";
 
-import { startCampYear } from "../actions";
+interface StartCampYearButtonActions {
+  startCampYear: (year: number) => Promise<Result<void>>;
+}
 
-export function StartCampYearButton() {
+interface StartCampYearButtonProps {
+  actions: StartCampYearButtonActions;
+}
+
+export function StartCampYearButton({ actions }: StartCampYearButtonProps) {
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +27,7 @@ export function StartCampYearButton() {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await startCampYear(year);
+      const result = await actions.startCampYear(year);
 
       if (!result.success) {
         setError(result.error);

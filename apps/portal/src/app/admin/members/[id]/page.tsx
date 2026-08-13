@@ -7,7 +7,14 @@ import { ArrowLeft } from "lucide-react";
 
 import { getReferrerById } from "@/app/member/profile/actions";
 
-import { getProfileById, getProfileEditHistory } from "../actions";
+import {
+  getProfileById,
+  getProfileEditHistory,
+  updateAdminRoles,
+  updateProfileFull,
+  updateProfileRole,
+  updateProfileStatus,
+} from "../actions";
 import { RoleBadge, StatusBadge } from "../member-status";
 import { AdminProfileEditor } from "./admin-profile-editor";
 import { MemberAddOnsPanel } from "./member-add-ons-panel";
@@ -53,7 +60,11 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
         </div>
       </div>
 
-      <AdminProfileEditor member={profile as Record<string, unknown>} referrer={referrer} />
+      <AdminProfileEditor
+        member={profile as Record<string, unknown>}
+        referrer={referrer}
+        actions={{ updateProfileRole, updateProfileStatus, updateAdminRoles, updateProfileFull }}
+      />
 
       <MemberAddOnsPanel memberId={id} orgId={orgId} />
 

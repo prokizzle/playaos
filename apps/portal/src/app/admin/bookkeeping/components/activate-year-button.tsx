@@ -5,16 +5,20 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { ArrowRight, Loader2 } from "lucide-react";
 
-import { activateYear } from "../actions";
+interface ActivateYearButtonActions {
+  activateYear: (year: number) => Promise<Result<void>>;
+}
 
 interface ActivateYearButtonProps {
   year: number;
+  actions: ActivateYearButtonActions;
 }
 
-export function ActivateYearButton({ year }: ActivateYearButtonProps) {
+export function ActivateYearButton({ year, actions }: ActivateYearButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -23,7 +27,7 @@ export function ActivateYearButton({ year }: ActivateYearButtonProps) {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await activateYear(year);
+      const result = await actions.activateYear(year);
 
       if (!result.success) {
         setError(result.error);

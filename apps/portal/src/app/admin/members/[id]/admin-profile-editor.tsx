@@ -4,10 +4,11 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import type { Result } from "@playa-os/portal-infra/errors/result";
+
 import type { ProfileFormData } from "@/app/member/profile/actions";
 import { ProfileForm } from "@/app/member/profile/profile-form";
 
-import { updateAdminRoles, updateProfileFull, updateProfileRole, updateProfileStatus } from "../actions";
 import { ASSIGNABLE_STATUSES, getRoleLabel, getStatusLabel } from "../member-status";
 
 const ROLES = ["super_admin", "admin", "member"] as const;
@@ -29,12 +30,20 @@ interface Referrer {
   fullName: string | null;
 }
 
+export interface AdminProfileEditorActions {
+  updateProfileRole: (profileId: string, role: string) => Promise<Result<void>>;
+  updateProfileStatus: (profileId: string, status: string) => Promise<Result<void>>;
+  updateAdminRoles: (profileId: string, adminRoles: string[]) => Promise<Result<void>>;
+  updateProfileFull: (profileId: string, data: ProfileFormData) => Promise<Result<void>>;
+}
+
 interface AdminProfileEditorProps {
   member: Record<string, unknown>;
   referrer: Referrer | null;
+  actions: AdminProfileEditorActions;
 }
 
-export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps) {
+export function AdminProfileEditor({ member, referrer, actions }: AdminProfileEditorProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [roleStatus, setRoleStatus] = useState<{ error?: string; success?: boolean } | null>(null);
@@ -54,7 +63,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
     setSelectedRole(newRole);
     setLoading(true);
     setRoleStatus(null);
-    const result = await updateProfileRole(profileId, newRole);
+    const result = await actions.updateProfileRole(profileId, newRole);
     setLoading(false);
     if (!result.success) {
       setRoleStatus({ error: result.error });
@@ -69,7 +78,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
     setSelectedStatus(newStatus);
     setLoading(true);
     setRoleStatus(null);
-    const result = await updateProfileStatus(profileId, newStatus);
+    const result = await actions.updateProfileStatus(profileId, newStatus);
     setLoading(false);
     if (!result.success) {
       setRoleStatus({ error: result.error });
@@ -89,7 +98,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
     setLoading(true);
     setRoleStatus(null);
     try {
-      const result = await updateAdminRoles(profileId, newRoles);
+      const result = await actions.updateAdminRoles(profileId, newRoles);
       if (!result.success) {
         // Revert the optimistic toggle so the checkbox reflects server state
         setSelectedAdminRoles(previousRoles);
@@ -109,7 +118,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
   }
 
   async function handleSave(data: ProfileFormData) {
-    return updateProfileFull(profileId, data);
+    return actions.updateProfileFull(profileId, data);
   }
 
   return (
