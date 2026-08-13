@@ -17,10 +17,13 @@ interface InterviewCancellationProps {
   /** CMS content — omit or pass null to use hardcoded copy */
   content?: EmailTemplateContent | null;
   baseContent?: EmailBaseContent | null;
+  /** The org's own name, from `organizations.name` (PLA-1101). Without it this falls back to
+   * `getCampBranding()`, which reads a process-wide env var — one value for every tenant. */
+  campName?: string;
 }
 
-function getCandidateDefaults(): EmailTemplateContent {
-  const camp = getCampBranding();
+function getCandidateDefaults(campName?: string): EmailTemplateContent {
+  const camp = { name: campName ?? getCampBranding().name };
   return {
     subject: `Vibe Check Cancelled - ${camp.name}`,
     previewText: `Your ${camp.name} vibe check has been cancelled`,
@@ -54,6 +57,7 @@ export function InterviewCancellationEmail({
   isInterviewerCopy,
   content,
   baseContent,
+  campName,
 }: InterviewCancellationProps) {
   const localTime = toZonedTime(wasAt, timezone);
   const formattedDate = format(localTime, "EEEE, MMMM d 'at' h:mm a");
@@ -62,8 +66,8 @@ export function InterviewCancellationEmail({
     wasAtDate: formattedDate,
     rebookUrl: rebookUrl ?? "",
   };
-  const camp = getCampBranding();
-  const c = content ?? (isInterviewerCopy ? getInterviewerDefaults() : getCandidateDefaults());
+  const camp = { name: campName ?? getCampBranding().name };
+  const c = content ?? (isInterviewerCopy ? getInterviewerDefaults() : getCandidateDefaults(campName));
 
   if (content) {
     return (

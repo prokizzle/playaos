@@ -5,7 +5,7 @@
  */
 
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
-import { getOrgName } from "@playa-os/portal-data/config/org-branding";
+import { getOrgBranding } from "@playa-os/portal-data/config/org-branding";
 import { BASE_DOMAIN } from "@playa-os/shared";
 
 import type { EmailPreviewId } from "./preview-metadata";
@@ -42,13 +42,14 @@ export interface EmailTemplateDraftResult {
   storyId: number;
 }
 
-export function getEmailBaseDefaults(campName?: string): EmailBaseContent {
+export function getEmailBaseDefaults(campName?: string, contactEmail?: string): EmailBaseContent {
   const c = getCampBranding();
-  // `campName` is the org's own name, resolved from `organizations.name` by the caller.
-  // Without it every tenant renders the env-derived value, which is the literal "Camp" in
-  // production — see getOrgBranding (PLA-1048). Kept optional so previews and the seed
-  // scripts, which have no org, still render.
+  // `campName`/`contactEmail` are the org's own values, resolved from the `organizations` row
+  // by the caller. Without them every tenant renders the env-derived value, which is the
+  // literal "Camp" in production — see getOrgBranding (PLA-1048/1101). Kept optional so
+  // previews and the seed scripts, which have no org, still render.
   const name = campName ?? c.name;
+  const resolvedContactEmail = contactEmail ?? c.contactEmail;
   // Brand/home footer link. Never fall back to `c.appUrl` — it resolves to the
   // internal `VERCEL_URL` when `NEXT_PUBLIC_APP_URL` is unset, which would leak
   // into every email footer (PLA-825). Default to the public brand host instead.
@@ -65,8 +66,8 @@ export function getEmailBaseDefaults(campName?: string): EmailBaseContent {
         return "";
       }
     })(),
-    noreplyText: `This email was sent from a no-reply address. Please do not reply directly to this message. If you have questions, reach out to ${c.contactEmail}.`,
-    contactEmail: c.contactEmail,
+    noreplyText: `This email was sent from a no-reply address. Please do not reply directly to this message. If you have questions, reach out to ${resolvedContactEmail}.`,
+    contactEmail: resolvedContactEmail,
   };
 }
 
@@ -81,7 +82,9 @@ export async function fetchEmailBaseContent(
   _version: "draft" | "published" = "published",
   orgId?: string,
 ): Promise<EmailBaseContent> {
-  return { ...getEmailBaseDefaults(await getOrgName(orgId)) };
+  if (!orgId) return { ...getEmailBaseDefaults() };
+  const branding = await getOrgBranding(orgId);
+  return { ...getEmailBaseDefaults(branding.name, branding.contactEmail ?? undefined) };
 }
 
 export async function fetchEmailTemplateDraft(

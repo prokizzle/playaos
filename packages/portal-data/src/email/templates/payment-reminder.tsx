@@ -13,10 +13,13 @@ interface PaymentReminderProps {
   paymentUrl: string;
   content?: EmailTemplateContent | null;
   baseContent?: EmailBaseContent | null;
+  /** The org's own name, from `organizations.name` (PLA-1101). Without it this falls back to
+   * `getCampBranding()`, which reads a process-wide env var — one value for every tenant. */
+  campName?: string;
 }
 
-function getDefaults(): EmailTemplateContent {
-  const camp = getCampBranding();
+function getDefaults(campName?: string): EmailTemplateContent {
+  const camp = { name: campName ?? getCampBranding().name };
   return {
     // biome-ignore lint/suspicious/noTemplateCurlyInString: ${{ }} is Handlebars template syntax, not a JS template literal
     subject: "Payment reminder: ${{amountOwed}} due {{dueDate}}",
@@ -40,8 +43,9 @@ export function PaymentReminderEmail({
   paymentUrl,
   content,
   baseContent,
+  campName,
 }: PaymentReminderProps) {
-  const c = content ?? getDefaults();
+  const c = content ?? getDefaults(campName);
   const vars = { firstName, amountOwed: amountOwed.toFixed(2), dueDate, paymentUrl };
 
   return (
