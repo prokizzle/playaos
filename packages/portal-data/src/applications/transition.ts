@@ -242,6 +242,11 @@ export async function transitionApplicationForOrg(input: {
           ...(decisionReason ? { reason: decisionReason } : {}),
           // Preserved from the pre-PLA-1003 portal action: approvals record the
           // dues link that was in effect at decision time.
+          // Known gap (PLA-1101): this is the env-wide URL, same for every org, even though a
+          // proper per-org Givebutter widget system already exists (givebutter_widgets, category
+          // "donation"). Deliberately not converted here — resolving a public donation-page URL
+          // from a widget config isn't guaranteed to exist for every org, so it needs a product
+          // decision, not a mechanical prop-thread.
           ...(to === "approved" ? { payment_link: getCampBranding().givebutterUrl } : {}),
         },
         orgId,

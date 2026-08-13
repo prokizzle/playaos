@@ -1,4 +1,3 @@
-import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { render } from "react-email";
 
@@ -9,7 +8,7 @@ import { enqueueResend, getResend } from "./resend-client";
 export interface SyncResult {
   /** Resend template ID (UUID) */
   id: string;
-  /** Display name in Resend (e.g., "[Camp] Application Received") */
+  /** Display name in Resend (e.g., "[PlayaOS] Application Received") */
   name: string;
   /** The preview metadata ID (e.g., "application_received") */
   previewId: string;
@@ -18,7 +17,7 @@ export interface SyncResult {
 
 /**
  * Render each email template to HTML and upsert to Resend's Templates API.
- * Templates are matched by name (prefixed with camp short name) — new ones are
+ * Templates are matched by name (prefixed with "[PlayaOS]") — new ones are
  * created, existing ones are updated in place.
  */
 export async function syncTemplatesToResend(): Promise<SyncResult[]> {
@@ -38,8 +37,9 @@ export async function syncTemplatesToResend(): Promise<SyncResult[]> {
     const meta = EMAIL_PREVIEW_METADATA.find((m) => m.id === template.id);
     if (!meta) continue;
 
-    const prefix = getCampBranding().shortName;
-    const name = `[${prefix}] ${meta.name}`;
+    // This syncs the whole deployment's template library into one shared Resend account —
+    // there's no orgId in scope to brand the prefix per-camp (PLA-1101).
+    const name = `[PlayaOS] ${meta.name}`;
     const html = await render(template.getElement());
     const existingId = existingByName.get(name);
 

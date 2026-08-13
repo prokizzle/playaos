@@ -2,10 +2,13 @@ import { getCampBranding } from "@playa-os/portal-data/config/camp";
 
 interface UnsubscribeFooterProps {
   unsubscribeUrl: string;
+  /** The org's own name, from `organizations.name` (PLA-1101). Without it this falls back to
+   * `getCampBranding()`, which reads a process-wide env var — one value for every tenant. */
+  campName?: string;
 }
 
-export function UnsubscribeFooter({ unsubscribeUrl }: UnsubscribeFooterProps) {
-  const camp = getCampBranding();
+export function UnsubscribeFooter({ unsubscribeUrl, campName }: UnsubscribeFooterProps) {
+  const camp = { name: campName ?? getCampBranding().name };
   return (
     <div
       style={{
