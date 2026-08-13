@@ -97,6 +97,7 @@ export { deviceTokens, notificationLog, pushLogs, pushQueue, pushSettings } from
 export { sapAllocations, sapAssignments, sapDayAllocations } from "./sap";
 export { shelterAssignments, shelters } from "./shelters";
 export { shiftSignups, shifts, shiftTypes } from "./shifts";
+export { shoppingItems } from "./shopping";
 export { taskComments, tasks } from "./tasks";
 export { budgetItems, vendorPayments, vendorQuotes, vendors } from "./vendors";
 export * from "./views";

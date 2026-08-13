@@ -276,16 +276,14 @@ export const tasksByTeam = pgView("tasks_by_team", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   totalTasks: bigint("total_tasks", { mode: "number" }),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
-  notStarted: bigint("not_started", { mode: "number" }),
-  // You can use { mode: "bigint" } if numbers are exceeding js number limitations
-  inProgress: bigint("in_progress", { mode: "number" }),
+  open: bigint({ mode: "number" }),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   completed: bigint({ mode: "number" }),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
-  blocked: bigint({ mode: "number" }),
+  cancelled: bigint({ mode: "number" }),
   totalHours: numeric("total_hours"),
 }).as(
-  sql`SELECT team, org_id, count(*) AS total_tasks, count(*) FILTER (WHERE status = 'not_started'::task_status) AS not_started, count(*) FILTER (WHERE status = 'in_progress'::task_status) AS in_progress, count(*) FILTER (WHERE status = 'completed'::task_status) AS completed, count(*) FILTER (WHERE status = 'blocked'::task_status) AS blocked, sum(estimated_duration_hours) AS total_hours FROM tasks GROUP BY team, org_id ORDER BY team`,
+  sql`SELECT team, org_id, count(*) AS total_tasks, count(*) FILTER (WHERE status = 'open'::task_status) AS open, count(*) FILTER (WHERE status = 'completed'::task_status) AS completed, count(*) FILTER (WHERE status = 'cancelled'::task_status) AS cancelled, sum(estimated_duration_hours) AS total_hours FROM tasks GROUP BY team, org_id ORDER BY team`,
 );
 
 export const userShiftEligibility = pgView("user_shift_eligibility", {

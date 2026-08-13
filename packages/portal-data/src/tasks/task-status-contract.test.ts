@@ -36,7 +36,7 @@ function makeContext(
     task: {
       id: "task-1",
       title: "Test Task",
-      status: "not_started",
+      status: "open",
       is_safety_critical: false,
       assignee_id: "user-1",
       dependencies: null,
@@ -61,7 +61,7 @@ describe("loadTaskStatusGuardContext", () => {
     mockQueryFindFirst.mockResolvedValue({
       id: "task-1",
       title: "Test",
-      status: "not_started",
+      status: "open",
       isSafetyCritical: false,
       assigneeId: "user-1",
       dependencies: null,
@@ -69,7 +69,7 @@ describe("loadTaskStatusGuardContext", () => {
 
     const ctx = await loadTaskStatusGuardContext("task-1");
     expect(ctx.task.id).toBe("task-1");
-    expect(ctx.task.status).toBe("not_started");
+    expect(ctx.task.status).toBe("open");
     expect(ctx.dependencies).toEqual([]);
   });
 
@@ -77,7 +77,7 @@ describe("loadTaskStatusGuardContext", () => {
     mockQueryFindFirst.mockResolvedValue({
       id: "task-2",
       title: "Test",
-      status: "in_progress",
+      status: "open",
       isSafetyCritical: null,
       assigneeId: null,
       dependencies: [],
@@ -93,14 +93,14 @@ describe("loadTaskStatusGuardContext", () => {
     mockQueryFindFirst.mockResolvedValue({
       id: "task-3",
       title: "Main Task",
-      status: "not_started",
+      status: "open",
       isSafetyCritical: true,
       assigneeId: "user-1",
       dependencies: ["dep-1", "dep-2"],
     });
     mockQueryFindMany.mockResolvedValue([
       { id: "dep-1", status: "completed", title: "Dep 1" },
-      { id: "dep-2", status: "in_progress", title: "Dep 2" },
+      { id: "dep-2", status: "open", title: "Dep 2" },
     ]);
 
     const ctx = await loadTaskStatusGuardContext("task-3");
@@ -112,7 +112,7 @@ describe("loadTaskStatusGuardContext", () => {
     mockQueryFindFirst.mockResolvedValue({
       id: "task-4",
       title: "Has Missing Dep",
-      status: "not_started",
+      status: "open",
       isSafetyCritical: false,
       assigneeId: null,
       dependencies: ["dep-1", "dep-missing"],
@@ -130,112 +130,86 @@ describe("loadTaskStatusGuardContext", () => {
 
 describe("assertTaskStatusTransitionContract", () => {
   describe("basic transitions", () => {
-    it("allows not_started -> in_progress", () => {
-      const ctx = makeContext({ status: "not_started" });
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).not.toThrow();
-    });
-
-    it("allows in_progress -> completed", () => {
-      const ctx = makeContext({ status: "in_progress" });
+    it("allows open -> completed", () => {
+      const ctx = makeContext({ status: "open" });
       expect(() => assertTaskStatusTransitionContract(ctx, "completed")).not.toThrow();
     });
 
-    it("allows in_progress -> blocked", () => {
-      const ctx = makeContext({ status: "in_progress" });
-      expect(() => assertTaskStatusTransitionContract(ctx, "blocked")).not.toThrow();
+    it("allows open -> cancelled", () => {
+      const ctx = makeContext({ status: "open" });
+      expect(() => assertTaskStatusTransitionContract(ctx, "cancelled")).not.toThrow();
     });
 
-    it("allows blocked -> in_progress", () => {
-      const ctx = makeContext({ status: "blocked" });
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).not.toThrow();
-    });
-
-    it("allows completed -> in_progress (reopen)", () => {
+    it("allows completed -> open (reopen)", () => {
       const ctx = makeContext({ status: "completed" });
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).not.toThrow();
+      expect(() => assertTaskStatusTransitionContract(ctx, "open")).not.toThrow();
     });
 
     it("allows same-state (no-op)", () => {
-      const ctx = makeContext({ status: "in_progress" });
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).not.toThrow();
+      const ctx = makeContext({ status: "open" });
+      expect(() => assertTaskStatusTransitionContract(ctx, "open")).not.toThrow();
     });
   });
 
   describe("invalid transitions", () => {
-    it("rejects not_started -> completed (must start first)", () => {
-      const ctx = makeContext({ status: "not_started" });
+    it("rejects cancelled -> open", () => {
+      const ctx = makeContext({ status: "cancelled" });
+      expect(() => assertTaskStatusTransitionContract(ctx, "open")).toThrow(ContractError);
+    });
+
+    it("rejects cancelled -> completed", () => {
+      const ctx = makeContext({ status: "cancelled" });
       expect(() => assertTaskStatusTransitionContract(ctx, "completed")).toThrow(ContractError);
     });
 
-    it("rejects cancelled -> any", () => {
-      const ctx = makeContext({ status: "cancelled" });
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).toThrow(ContractError);
+    it("rejects completed -> cancelled", () => {
+      const ctx = makeContext({ status: "completed" });
+      expect(() => assertTaskStatusTransitionContract(ctx, "cancelled")).toThrow(ContractError);
     });
 
     it("rejects invalid status string", () => {
-      const ctx = makeContext({ status: "in_progress" });
+      const ctx = makeContext({ status: "open" });
       expect(() => assertTaskStatusTransitionContract(ctx, "pending")).toThrow(ContractError);
     });
   });
 
-  describe("dependency checks on not_started -> in_progress", () => {
-    it("blocks when dependencies are incomplete", () => {
-      const ctx = makeContext({ status: "not_started", dependencies: ["dep-1"] }, [
-        { id: "dep-1", status: "in_progress", title: "Dep Task" },
-      ]);
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).toThrow(ContractError);
-    });
-
-    it("allows when all dependencies are completed", () => {
-      const ctx = makeContext({ status: "not_started", dependencies: ["dep-1"] }, [
-        { id: "dep-1", status: "completed", title: "Dep Task" },
-      ]);
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).not.toThrow();
-    });
-
-    it("allows when there are no dependencies", () => {
-      const ctx = makeContext({ status: "not_started" }, []);
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).not.toThrow();
-    });
-  });
-
   describe("safety-critical tasks", () => {
-    it("blocks starting safety-critical task with incomplete deps", () => {
-      const ctx = makeContext({ status: "not_started", is_safety_critical: true, dependencies: ["dep-1"] }, [
-        { id: "dep-1", status: "not_started", title: "Safety Dep" },
-      ]);
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).toThrow(ContractError);
-    });
-
-    it("allows starting safety-critical task with all deps complete", () => {
-      const ctx = makeContext({ status: "not_started", is_safety_critical: true, dependencies: ["dep-1"] }, [
-        { id: "dep-1", status: "completed", title: "Safety Dep" },
-      ]);
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).not.toThrow();
-    });
-
     it("blocks completing safety-critical task with incomplete deps", () => {
-      const ctx = makeContext({ status: "in_progress", is_safety_critical: true, dependencies: ["dep-1"] }, [
-        { id: "dep-1", status: "in_progress", title: "Safety Dep" },
+      const ctx = makeContext({ status: "open", is_safety_critical: true, dependencies: ["dep-1"] }, [
+        { id: "dep-1", status: "open", title: "Safety Dep" },
       ]);
       expect(() => assertTaskStatusTransitionContract(ctx, "completed")).toThrow(ContractError);
+    });
+
+    it("allows completing safety-critical task with all deps complete", () => {
+      const ctx = makeContext({ status: "open", is_safety_critical: true, dependencies: ["dep-1"] }, [
+        { id: "dep-1", status: "completed", title: "Safety Dep" },
+      ]);
+      expect(() => assertTaskStatusTransitionContract(ctx, "completed")).not.toThrow();
+    });
+
+    it("allows completing a non-safety-critical task regardless of dependency state", () => {
+      const ctx = makeContext({ status: "open", is_safety_critical: false, dependencies: ["dep-1"] }, [
+        { id: "dep-1", status: "open", title: "Dep" },
+      ]);
+      expect(() => assertTaskStatusTransitionContract(ctx, "completed")).not.toThrow();
     });
   });
 
   describe("custom options", () => {
     it("uses custom allowedStatusSlugs for validation", () => {
-      const ctx = makeContext({ status: "in_progress" });
+      const ctx = makeContext({ status: "open" });
       // "custom_status" is not in allowedStatusSlugs
       expect(() =>
         assertTaskStatusTransitionContract(ctx, "custom_status", {
-          allowedStatusSlugs: ["not_started", "in_progress"],
+          allowedStatusSlugs: ["open", "completed"],
         }),
       ).toThrow(ContractError);
     });
 
     it("uses custom cancelledSlug option", () => {
       // Verify the function accepts the cancelledSlug option without error
-      const ctx = makeContext({ status: "in_progress" });
+      const ctx = makeContext({ status: "open" });
       expect(() =>
         assertTaskStatusTransitionContract(ctx, "completed", {
           cancelledSlug: "archived",
@@ -246,25 +220,19 @@ describe("assertTaskStatusTransitionContract", () => {
 
   describe("is_safety_critical nullability", () => {
     it("treats null is_safety_critical as false", () => {
-      const ctx = makeContext({ status: "not_started", is_safety_critical: null }, []);
-      expect(() => assertTaskStatusTransitionContract(ctx, "in_progress")).not.toThrow();
+      const ctx = makeContext({ status: "open", is_safety_critical: null }, []);
+      expect(() => assertTaskStatusTransitionContract(ctx, "completed")).not.toThrow();
     });
   });
 
   describe("completion rules", () => {
-    it("blocks completing a not_started task", () => {
-      const ctx = makeContext({ status: "not_started" });
-      expect(() => assertTaskStatusTransitionContract(ctx, "completed")).toThrow(ContractError);
-    });
-
-    it("allows completing an in_progress task", () => {
-      const ctx = makeContext({ status: "in_progress" });
+    it("allows completing an open task", () => {
+      const ctx = makeContext({ status: "open" });
       expect(() => assertTaskStatusTransitionContract(ctx, "completed")).not.toThrow();
     });
 
-    it("allows completing a blocked task (unblocked + done)", () => {
-      // blocked -> completed is not in transitions, so this should throw
-      const ctx = makeContext({ status: "blocked" });
+    it("blocks completing a cancelled task (invalid transition)", () => {
+      const ctx = makeContext({ status: "cancelled" });
       expect(() => assertTaskStatusTransitionContract(ctx, "completed")).toThrow(ContractError);
     });
   });

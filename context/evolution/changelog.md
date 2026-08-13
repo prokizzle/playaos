@@ -1,5 +1,37 @@
 # Changelog
 
+## [PLA-86: task status simplification + shopping list] - 2026-08-12
+
+Task status model collapsed from 5 states to 3 (`open`/`completed`/`cancelled`); `blocked`
+is no longer a stored status — it's a computed badge derived from unmet dependencies while
+the task stays `open`. Added `tasks.start_date` (nullable, soft-scheduling only) with a
+"Future" section on the tasks list for tasks whose start date hasn't arrived yet. New
+`shopping_items` table for procurement tracking (`/admin/shopping`), with a one-click
+convert-to-inventory flow (creates a pre-filled `inventory_items` row against a
+lazily-created "Unassigned" default location, or links an existing item).
+
+### Added
+
+- `packages/db/src/schema/shopping.ts` — `shoppingItems` table, admin-only org-scoped RLS
+  (same `write_admin` idiom as `givebutter_integrations` / `outbound_webhook_endpoints`)
+- `apps/portal/src/app/admin/shopping/` — page, actions, client list UI
+- `apps/portal/src/app/admin/inventory/recently-purchased.tsx` — unlinked purchased
+  shopping items surfaced on the inventory page
+- Migrations: `20260812210000_pla_86_task_status_simplification.sql`,
+  `20260812210100_pla_86_shopping_items.sql`
+
+### Updated
+
+- `packages/db/src/schema/{enums,tasks,views}.ts` — `task_status` enum 5→3 values,
+  `tasks.start_date`, `tasks_by_team` view columns collapse to open/completed/cancelled
+- `packages/portal-data/src/contracts/tasks.ts` — `TASK_STATUS_TRANSITIONS` simplified to
+  `open ↔ completed`, `open → cancelled`; dropped the `not_started` special-casing from
+  `canCompleteTask`/`assertCanComplete`
+- `packages/portal-data/src/tasks/task-status-contract.ts` — removed the
+  `not_started → in_progress` dependency-gate block (no longer a state transition)
+- `apps/portal/src/app/admin/tasks/**` — checkbox is a direct `open ↔ completed` flip;
+  blocked badge computed from `areDependenciesMet` against unmet deps, not a stored status
+
 ## [PLA-1084: ADR-077 Phase 4 RSC admin read fallback] - 2026-08-11
 
 Auth denials on RSC-awaited admin reads return empty/null instead of a Next.js 500.

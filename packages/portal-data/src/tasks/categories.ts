@@ -142,18 +142,10 @@ function getFallbackPriorities(): TaskPriority[] {
 function getFallbackStatuses(): TaskStatusRow[] {
   return [
     {
-      slug: "not_started",
-      label: "Not Started",
+      slug: "open",
+      label: "Open",
       sort_order: 10,
       badge_color: "badge-ghost",
-      is_completed: false,
-      is_terminal: false,
-    },
-    {
-      slug: "in_progress",
-      label: "In Progress",
-      sort_order: 20,
-      badge_color: "badge-info",
       is_completed: false,
       is_terminal: false,
     },
@@ -164,14 +156,6 @@ function getFallbackStatuses(): TaskStatusRow[] {
       badge_color: "badge-success",
       is_completed: true,
       is_terminal: true,
-    },
-    {
-      slug: "blocked",
-      label: "Blocked",
-      sort_order: 25,
-      badge_color: "badge-error",
-      is_completed: false,
-      is_terminal: false,
     },
     {
       slug: "cancelled",

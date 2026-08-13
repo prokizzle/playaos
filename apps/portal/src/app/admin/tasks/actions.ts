@@ -69,7 +69,7 @@ export async function updateTaskStatus(formData: FormData) {
       assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
       await dbAdmin
         .update(tasks)
-        .set({ status: nextStatus as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled" })
+        .set({ status: nextStatus as "open" | "completed" | "cancelled" })
         .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
       invalidate.adminTasks();
     },
@@ -132,7 +132,7 @@ export async function updateTask(formData: FormData) {
           notes: (formData.get("notes") as string) || null,
           phase: formData.get("phase") as "pre_event" | "build_week" | "burn_week" | "strike",
           priority: formData.get("priority") as "low" | "medium" | "high" | "urgent",
-          status: nextStatus as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled",
+          status: nextStatus as "open" | "completed" | "cancelled",
           team: formData.get("team") as
             | "infrastructure"
             | "kitchen"
@@ -177,14 +177,14 @@ export async function toggleTaskComplete(formData: FormData) {
         assertTaskStatusTransitionContract(context, completedSlug, contractOptions);
         await dbAdmin
           .update(tasks)
-          .set({ status: completedSlug as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled" })
+          .set({ status: completedSlug as "open" | "completed" | "cancelled" })
           .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
       } else {
         if (context.task.status !== completedSlug) return;
-        assertTaskStatusTransitionContract(context, "in_progress", contractOptions);
+        assertTaskStatusTransitionContract(context, "open", contractOptions);
         await dbAdmin
           .update(tasks)
-          .set({ status: "in_progress" })
+          .set({ status: "open" })
           .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
       }
       invalidate.adminTasks();

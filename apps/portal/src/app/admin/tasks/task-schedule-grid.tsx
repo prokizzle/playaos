@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Check, CircleDot, Clock, OctagonAlert, User } from "lucide-react";
+import { Check, CircleDot, OctagonAlert, User } from "lucide-react";
 
 export interface ScheduleTask {
   id: string;
@@ -15,6 +15,7 @@ export interface ScheduleTask {
   dueDate: string | null;
   assigneeName: string | null;
   estimatedHours: number | null;
+  isBlocked?: boolean;
 }
 
 interface TaskScheduleGridProps {
@@ -35,18 +36,14 @@ const DEFAULT_PHASE_TABS: { value: "all" | Phase; label: string }[] = [
 ];
 
 const STATUS_ICON: Record<string, React.ReactNode> = {
-  not_started: <CircleDot className="h-3.5 w-3.5 text-base-content/40" />,
-  in_progress: <Clock className="h-3.5 w-3.5 text-info" />,
+  open: <CircleDot className="h-3.5 w-3.5 text-base-content/40" />,
   completed: <Check className="h-3.5 w-3.5 text-success" />,
-  blocked: <OctagonAlert className="h-3.5 w-3.5 text-error" />,
   cancelled: <CircleDot className="h-3.5 w-3.5 text-base-content/20" />,
 };
 
 const STATUS_BG: Record<string, string> = {
-  not_started: "bg-base-200",
-  in_progress: "bg-info/10 border-info/30",
+  open: "bg-base-200",
   completed: "bg-success/10 border-success/30",
-  blocked: "bg-error/10 border-error/30",
   cancelled: "bg-base-200 opacity-50",
 };
 
@@ -253,9 +250,15 @@ function TaskCell({
   expanded?: boolean;
 }) {
   const isComplete = task.status === completedSlug;
+  const bgClass = task.isBlocked ? "bg-error/10 border-error/30" : (STATUS_BG[task.status] ?? "bg-base-200");
+  const icon = task.isBlocked ? (
+    <OctagonAlert className="h-3.5 w-3.5 text-error" />
+  ) : (
+    (STATUS_ICON[task.status] ?? <CircleDot className="h-3.5 w-3.5 text-base-content/40" />)
+  );
 
   return (
-    <div className={`rounded border p-1.5 text-xs ${STATUS_BG[task.status] ?? "bg-base-200"}`}>
+    <div className={`rounded border p-1.5 text-xs ${bgClass}`}>
       <div className="flex items-start gap-1">
         <form
           action={async (formData) => {
@@ -271,7 +274,7 @@ function TaskCell({
             title={isComplete ? "Mark incomplete" : "Mark complete"}
             aria-label={isComplete ? "Mark task as incomplete" : "Mark task as complete"}
           >
-            {STATUS_ICON[task.status] ?? <CircleDot className="h-3.5 w-3.5 text-base-content/40" />}
+            {icon}
           </button>
         </form>
         <div className="min-w-0 flex-1">
