@@ -7,6 +7,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { Calendar, CalendarCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
 
+import { createMeeting, deleteMeeting } from "./actions";
 import { MeetingCard } from "./meeting-card";
 import { MeetingForm } from "./meeting-form";
 
@@ -168,13 +169,13 @@ export default async function AdminMeetingsPage() {
         </div>
       </div>
 
-      <MeetingForm />
+      <MeetingForm actions={{ createMeeting }} />
 
       <Card title="Scheduled Meetings">
         {meetingsList.length > 0 ? (
           <div className="space-y-4">
             {meetingsList.map((meeting) => (
-              <MeetingCard key={meeting.id} meeting={meeting} />
+              <MeetingCard key={meeting.id} meeting={meeting} actions={{ deleteMeeting }} />
             ))}
           </div>
         ) : (

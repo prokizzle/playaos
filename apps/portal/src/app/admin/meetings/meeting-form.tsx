@@ -2,10 +2,13 @@
 
 import { useRef, useState } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button, Card, Checkbox, Field, Input, Select, Textarea } from "@playaos/ui-kit";
 import { CalendarPlus, Plus, Trash2 } from "lucide-react";
 
-import { createMeeting } from "./actions";
+interface MeetingFormActions {
+  createMeeting: (formData: FormData) => Promise<Result<void>>;
+}
 
 interface DateOption {
   id: string;
@@ -18,8 +21,9 @@ function newDateOption(overrides: Partial<DateOption> = {}): DateOption {
   return { id: crypto.randomUUID(), starts_at: "", ends_at: "", location: "", ...overrides };
 }
 
-export function MeetingForm() {
+export function MeetingForm({ actions }: { actions: MeetingFormActions }) {
   const [dateOptions, setDateOptions] = useState<DateOption[]>([newDateOption()]);
+  const [error, setError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   function addDateOption() {
@@ -38,11 +42,16 @@ export function MeetingForm() {
   }
 
   async function handleSubmit(formData: FormData) {
+    setError(null);
     // Inject date options as JSON into the form data
     const validOptions = dateOptions.filter((opt) => opt.starts_at);
     formData.set("date_options", JSON.stringify(validOptions));
 
-    await createMeeting(formData);
+    const result = await actions.createMeeting(formData);
+    if (!result.success) {
+      setError(result.error);
+      return;
+    }
 
     // Reset form
     formRef.current?.reset();
@@ -61,6 +70,12 @@ export function MeetingForm() {
       </h3>
 
       <form ref={formRef} action={handleSubmit} className="space-y-4">
+        {error && (
+          <div role="alert" className="alert alert-error text-sm">
+            <span>{error}</span>
+          </div>
+        )}
+
         <Field htmlFor="meeting-title" label="Title">
           <Input id="meeting-title" name="title" type="text" required placeholder="e.g., All-Hands Meeting" />
         </Field>
