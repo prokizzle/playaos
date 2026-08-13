@@ -19,6 +19,7 @@
  */
 
 import { getOrgName } from "@playa-os/portal-data/config/org-branding";
+import { getOrgBrandingExtras } from "@playa-os/portal-data/config/org-branding-extras";
 import { sendEmail } from "@playa-os/portal-data/email/client";
 import { getEmailSendProps } from "@playa-os/portal-data/email/email-content";
 import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
@@ -65,7 +66,7 @@ export async function sendApplicantStatusEmail(args: {
   // Also needed on the template itself: `props.templateContent` is null (there is no live
   // CMS), so the body falls through to the per-status defaults, which name the camp.
   // `getEmailSendProps` only brands the header/footer (PLA-1048).
-  const campName = await getOrgName(args.orgId);
+  const [campName, brandingExtras] = await Promise.all([getOrgName(args.orgId), getOrgBrandingExtras(args.orgId)]);
   const extras = args.extras;
   await sendEmail({
     to: args.to,
@@ -76,6 +77,8 @@ export async function sendApplicantStatusEmail(args: {
       content: props.templateContent,
       baseContent: props.baseContent,
       campName,
+      instagramHandle: brandingExtras.instagramHandle ?? undefined,
+      classifiedsUrl: brandingExtras.classifiedsUrl ?? undefined,
       ...(extras
         ? {
             interviewLink: extras.interviewLink ?? undefined,

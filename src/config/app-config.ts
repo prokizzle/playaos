@@ -12,7 +12,7 @@ export function getAppConfig() {
     version: packageJson.version,
     copyright: `© ${currentYear}, ${camp.name}.`,
     meta: {
-      title: `${camp.name} | ${camp.campType}`,
+      title: `${camp.name} | Burning Man Theme Camp`,
       description: `Apply to join ${camp.name}. Manage your membership, shifts, and camp logistics.`,
     },
     url: camp.appUrl,
@@ -33,7 +33,7 @@ export const APP_CONFIG = {
   get meta() {
     const camp = getCampBranding();
     return {
-      title: `${camp.name} | ${camp.campType}`,
+      title: `${camp.name} | Burning Man Theme Camp`,
       description: `Apply to join ${camp.name}. Manage your membership, shifts, and camp logistics.`,
     };
   },
