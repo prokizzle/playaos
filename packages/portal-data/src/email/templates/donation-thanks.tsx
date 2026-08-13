@@ -12,9 +12,11 @@ interface DonationThanksProps {
   /** CMS content for heading/body/sign-off; amount and letter link stay code-driven */
   content?: EmailTemplateContent | null;
   baseContent?: EmailBaseContent | null;
+  /** Budget contact email, from `camp_settings.budget_email` (PLA-1050). No fallback — unset means the block doesn't render. */
+  budgetEmail?: string;
 }
 
-export function DonationThanksEmail({ firstName, amount, content, baseContent }: DonationThanksProps) {
+export function DonationThanksEmail({ firstName, amount, content, baseContent, budgetEmail }: DonationThanksProps) {
   const camp = getCampBranding();
   const formattedAmount = amount.toLocaleString("en-US", {
     style: "currency",
@@ -39,11 +41,11 @@ export function DonationThanksEmail({ firstName, amount, content, baseContent }:
             </Text>
           </>
         )}
-        {camp.budgetEmail && (
+        {budgetEmail && (
           <Text style={styles.paragraph}>
             Please reach out to{" "}
-            <Link href={`mailto:${camp.budgetEmail}`} style={{ color: "#4F46E5" }}>
-              {camp.budgetEmail}
+            <Link href={`mailto:${budgetEmail}`} style={{ color: "#4F46E5" }}>
+              {budgetEmail}
             </Link>{" "}
             if you wish to receive a letter for your records. No goods or services were provided in exchange for this
             donation.
@@ -75,11 +77,11 @@ export function DonationThanksEmail({ firstName, amount, content, baseContent }:
         Your generosity has a meaningful impact, ensuring that we can continue to provide an incredible experience for
         all members. We are truly grateful for your support &mdash; you&apos;re amazing!
       </Text>
-      {camp.budgetEmail && (
+      {budgetEmail && (
         <Text style={styles.paragraph}>
           Please reach out to{" "}
-          <Link href={`mailto:${camp.budgetEmail}`} style={{ color: "#4F46E5" }}>
-            {camp.budgetEmail}
+          <Link href={`mailto:${budgetEmail}`} style={{ color: "#4F46E5" }}>
+            {budgetEmail}
           </Link>{" "}
           if you wish to receive a letter for your records. No goods or services were provided in exchange for this
           donation.

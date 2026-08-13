@@ -9,10 +9,6 @@ export interface CampBranding {
   name: string;
   /** Short name for subject lines / template prefix (e.g. "BRC Pickleball") */
   shortName: string;
-  /** Organization / legal entity name (defaults to camp name) */
-  orgName: string;
-  /** Camp type descriptor for meta titles (e.g. "Burning Man Theme Camp") */
-  campType: string;
   /** Base URL for the member/admin app */
   appUrl: string;
   /** Public/marketing site URL (footer, links) */
@@ -23,16 +19,10 @@ export interface CampBranding {
   emailFromName: string;
   /** Contact / reply-to address */
   contactEmail: string;
-  /** Budget / financial contact email */
-  budgetEmail: string;
   /** Inbound email domain for reply routing (e.g. "inbound.example.com") */
   inboundDomain: string;
   /** Givebutter donation page URL */
   givebutterUrl: string;
-  /** Classifieds / marketplace URL */
-  classifiedsUrl: string;
-  /** Instagram handle without @ (e.g. "campname") */
-  instagramHandle: string;
 }
 
 function env(key: string, fallback: string): string {
@@ -55,18 +45,13 @@ export function getCampBranding(): CampBranding {
   return {
     name,
     shortName,
-    orgName: env("NEXT_PUBLIC_ORG_NAME", name),
-    campType: env("NEXT_PUBLIC_CAMP_TYPE", "Burning Man Theme Camp"),
     appUrl: resolvedAppUrl,
     siteUrl: env("NEXT_PUBLIC_SITE_URL", resolvedAppUrl),
     emailFrom: "info@playaos.app",
     emailFromName: "PlayaOS",
     contactEmail: env("CONTACT_EMAIL", "info@example.com"),
-    budgetEmail: env("BUDGET_EMAIL", ""),
     inboundDomain: env("RESEND_INBOUND_DOMAIN", ""),
     givebutterUrl: env("NEXT_PUBLIC_GIVEBUTTER_URL", ""),
-    classifiedsUrl: env("NEXT_PUBLIC_CLASSIFIEDS_URL", ""),
-    instagramHandle: env("NEXT_PUBLIC_INSTAGRAM_HANDLE", ""),
   };
 }
 
