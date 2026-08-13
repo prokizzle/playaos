@@ -122,6 +122,7 @@ export const payments = pgTable(
       name: "payments_dues_collection_id_fkey",
     }),
     unique("payments_givebutter_transaction_id_key").on(table.givebutterTransactionId),
+    unique("payments_crowded_payment_id_key").on(table.crowdedPaymentId),
     pgPolicy("payments_delete", {
       as: "permissive",
       for: "delete",

@@ -73,5 +73,6 @@ export const organizations = pgTable(
     }).onDelete("set null"),
     uniqueIndex("organizations_slug_key").using("btree", table.slug.asc().nullsLast().op("text_ops")),
     unique("organizations_auth_custom_domain_key").on(table.authCustomDomain),
+    unique("organizations_crowded_chapter_id_key").on(table.crowdedChapterId),
   ],
 );
