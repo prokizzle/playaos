@@ -671,7 +671,10 @@ export const shelterOccupancy = pgView("shelter_occupancy", {
   maxOccupants: integer("max_occupants"),
   ownerName: text("owner_name"),
   ownerId: uuid("owner_id"),
-  members: text(),
+  // array_agg(...) produces a real Postgres text[], not a scalar — the drizzle-kit pull mistypes
+  // this as bare text() (same class of gotcha as dietaryRestrictions above); declare it correctly
+  // as the first live consumer (PLA-216) needs to iterate over actual occupant names.
+  members: text().array(),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   occupantCount: bigint("occupant_count", { mode: "number" }),
 }).as(

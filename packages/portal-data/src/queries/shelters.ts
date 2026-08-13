@@ -131,6 +131,36 @@ export async function getShelterOccupancy(orgId: string, shelterId?: string) {
 }
 
 /**
+ * Get shelter occupancy grouped by shelter type, for summary cards with a per-shelter
+ * occupant drill-down (PLA-216). Derived from getShelterOccupancy rather than a second
+ * query against shelterTypeDistribution, since the per-shelter rows already carry
+ * everything needed to compute the per-type totals.
+ */
+export async function getShelterOccupancySummaryByType(orgId: string) {
+  const rows = await getShelterOccupancy(orgId);
+
+  const sheltersByType = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const type = row.shelterType ?? "other";
+    const bucket = sheltersByType.get(type);
+    if (bucket) {
+      bucket.push(row);
+    } else {
+      sheltersByType.set(type, [row]);
+    }
+  }
+
+  return [...sheltersByType.entries()]
+    .map(([type, shelters]) => ({
+      type,
+      shelterCount: shelters.length,
+      occupantCount: shelters.reduce((sum, s) => sum + (s.occupantCount ?? 0), 0),
+      shelters,
+    }))
+    .sort((a, b) => b.shelterCount - a.shelterCount);
+}
+
+/**
  * Get RV amperage totals view data.
  */
 export async function getRvAmperageTotals(orgId: string) {

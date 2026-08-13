@@ -10,12 +10,12 @@ import {
   sapAllocations,
   sapAssignments,
   sapDayAllocations,
-  shelterTypeDistribution,
   strikeCrewHeadcount,
   tshirtSizeTotals,
 } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { getShelterOccupancySummaryByType } from "@playa-os/portal-data/queries/shelters";
 import { Card, StatCard } from "@playaos/ui-kit";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { CalendarX, Home, KeyRound, Ticket, Truck, Users, Wrench } from "lucide-react";
@@ -40,12 +40,11 @@ export default async function LogisticsPage() {
 
   // The headcount views (daily_headcount / build_week_headcount / strike_crew_headcount /
   // tshirt_size_totals) are org-scoped and keyed off the active camp year (PLA-942/944), so
-  // query them directly — no server-year gate. (rv_amperage_totals / shelter_type_distribution
-  // are still server-year keyed; tracked separately.)
+  // query them directly — no server-year gate. (rv_amperage_totals is still server-year
+  // keyed; tracked separately.)
   const [
     dailyRows,
     rvAmpRows,
-    shelterTypeRows,
     buildWeekRows,
     strikeRows,
     tshirtRows,
@@ -54,10 +53,10 @@ export default async function LogisticsPage() {
     sapAssignedResult,
     ticketGapResult,
     sapDayResult,
+    shelterTypeSummaries,
   ] = await Promise.all([
     dbAdmin.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue),
     dbAdmin.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId)),
-    dbAdmin.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId)),
     dbAdmin.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId)),
     dbAdmin.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId)),
     dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId)),
@@ -113,11 +112,13 @@ export default async function LogisticsPage() {
       })
       .from(sapDayAllocations)
       .where(and(eq(sapDayAllocations.orgId, orgId), eq(sapDayAllocations.year, currentYear))),
+    // Shelter-type summary cards with a per-shelter occupant drill-down (PLA-216).
+    // shelter_occupancy is keyed off the active camp year already, no server-year guard needed.
+    getShelterOccupancySummaryByType(orgId),
   ]);
 
   const dailyHeadcountData = dailyRows;
   const rvAmperage = rvAmpRows;
-  const shelterTypes = shelterTypeRows;
   const buildWeek = buildWeekRows[0] ?? null;
   const strikeCrew = strikeRows[0] ?? null;
   const tshirtSizes = tshirtRows;
@@ -164,8 +165,8 @@ export default async function LogisticsPage() {
         <StatCard
           icon={Home}
           label="Shelters"
-          value={String(shelterTypes.reduce((sum, s) => sum + (s.shelterCount ?? 0), 0))}
-          sub={`${shelterTypes.reduce((sum, s) => sum + (s.currentOccupants ?? 0), 0)} people housed`}
+          value={String(shelterTypeSummaries.reduce((sum, s) => sum + s.shelterCount, 0))}
+          sub={`${shelterTypeSummaries.reduce((sum, s) => sum + s.occupantCount, 0)} people housed`}
           variant="success"
         />
         <StatCard
@@ -282,20 +283,41 @@ export default async function LogisticsPage() {
         </Card>
 
         {/* Shelter Types */}
-        <Card title="Shelter Distribution">
-          <div className="space-y-3">
-            {shelterTypes.map((shelter) => (
-              <div key={shelter.shelterType} className="flex items-center justify-between rounded-lg bg-base-200 p-3">
-                <div>
-                  <span className="font-medium capitalize">{shelter.shelterType?.replace("_", " ")}</span>
-                  <span className="ml-2 text-base-content/60 text-sm">
-                    ({shelter.currentOccupants ?? 0}/{shelter.totalCapacity ?? 0} capacity)
+        <Card title="Shelter Distribution" noPadding>
+          <div className="space-y-2 p-4">
+            {shelterTypeSummaries.map((summary) => (
+              <div key={summary.type} className="collapse-arrow collapse border border-base-300 bg-base-200">
+                <input type="checkbox" aria-label={`Toggle ${summary.type} shelter occupants`} />
+                <div className="collapse-title flex items-center justify-between pr-8 font-medium">
+                  <span className="capitalize">{summary.type.replace("_", " ")}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-base-content/60 text-sm">{summary.occupantCount} people housed</span>
+                    <span className="badge badge-secondary">{summary.shelterCount}</span>
                   </span>
                 </div>
-                <span className="badge badge-secondary">{shelter.shelterCount}</span>
+                <div className="collapse-content">
+                  <ul className="space-y-2 text-sm">
+                    {summary.shelters.map((shelter) => (
+                      <li key={shelter.shelterId} className="rounded bg-base-100 p-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium">{shelter.shelterName ?? "Unnamed shelter"}</span>
+                          <span className="text-base-content/60">
+                            {shelter.occupantCount ?? 0}/{shelter.maxOccupants ?? 0}
+                          </span>
+                        </div>
+                        {shelter.ownerName && (
+                          <p className="text-base-content/60 text-xs">Owner: {shelter.ownerName}</p>
+                        )}
+                        <p className="text-base-content/60 text-xs">
+                          {shelter.members?.length ? `Occupants: ${shelter.members.join(", ")}` : "No occupants"}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             ))}
-            {shelterTypes.length === 0 && <p className="text-base-content/60">No shelters registered</p>}
+            {shelterTypeSummaries.length === 0 && <p className="text-base-content/60">No shelters registered</p>}
           </div>
         </Card>
 
