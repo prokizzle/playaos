@@ -8,6 +8,7 @@ import { getActiveYear, getPlanningYear, hasNoCampYears } from "@playa-os/portal
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import type { Metadata } from "next";
 
+import { closeYear, startCampYear } from "./actions";
 import { CloseYearButton } from "./components/close-year-button";
 import { ExportButton } from "./components/export-button";
 import { StartCampYearButton } from "./components/start-camp-year-button";
@@ -33,7 +34,7 @@ export default async function BookkeepingPage() {
     // offer a one-click "Start Camp Year" CTA instead of the archive link.
     let bootstrapAction: ReactNode;
     if (!planningYear && (await hasNoCampYears(orgId))) {
-      bootstrapAction = <StartCampYearButton />;
+      bootstrapAction = <StartCampYearButton actions={{ startCampYear }} />;
     }
 
     return (
@@ -53,7 +54,7 @@ export default async function BookkeepingPage() {
         </div>
         <div className="flex gap-2">
           <ExportButton year={activeYear.year} />
-          <CloseYearButton year={activeYear.year} />
+          <CloseYearButton year={activeYear.year} actions={{ closeYear }} />
         </div>
       </div>
 

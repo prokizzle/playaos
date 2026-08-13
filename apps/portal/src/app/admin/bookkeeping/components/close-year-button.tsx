@@ -5,16 +5,20 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, Loader2 } from "lucide-react";
 
-import { closeYear } from "../actions";
+interface CloseYearButtonActions {
+  closeYear: (year: number) => Promise<Result<void>>;
+}
 
 interface CloseYearButtonProps {
   year: number;
+  actions: CloseYearButtonActions;
 }
 
-export function CloseYearButton({ year }: CloseYearButtonProps) {
+export function CloseYearButton({ year, actions }: CloseYearButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -24,7 +28,7 @@ export function CloseYearButton({ year }: CloseYearButtonProps) {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await closeYear(year);
+      const result = await actions.closeYear(year);
 
       if (!result.success) {
         setError(result.error);
