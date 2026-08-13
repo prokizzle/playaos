@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { Calendar, ChevronDown, ChevronUp, MapPin, Trash2, Users } from "lucide-react";
 
-import { deleteMeeting } from "./actions";
+interface MeetingCardActions {
+  deleteMeeting: (meetingId: string) => Promise<Result<void>>;
+}
 
 interface RsvpUser {
   id: string;
@@ -30,9 +33,10 @@ interface Meeting {
   date_options: DateOption[];
 }
 
-export function MeetingCard({ meeting }: { meeting: Meeting }) {
+export function MeetingCard({ meeting, actions }: { meeting: Meeting; actions: MeetingCardActions }) {
   const [expanded, setExpanded] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const totalRsvps = meeting.date_options.reduce((sum, opt) => sum + opt.rsvps.length, 0);
 
@@ -41,7 +45,12 @@ export function MeetingCard({ meeting }: { meeting: Meeting }) {
       setConfirming(true);
       return;
     }
-    await deleteMeeting(meeting.id);
+    setError(null);
+    const result = await actions.deleteMeeting(meeting.id);
+    setConfirming(false);
+    if (!result.success) {
+      setError(result.error);
+    }
   }
 
   return (
@@ -81,6 +90,12 @@ export function MeetingCard({ meeting }: { meeting: Meeting }) {
             </Button>
           </div>
         </div>
+
+        {error && (
+          <div role="alert" className="alert alert-error mt-2 text-sm">
+            <span>{error}</span>
+          </div>
+        )}
 
         {meeting.description && <p className="mt-2 text-base-content/60 text-sm">{meeting.description}</p>}
 
