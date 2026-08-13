@@ -125,7 +125,6 @@ describe("admin logistics page gates", () => {
         },
       ],
       [],
-      [],
       [{ sapCount: 9, confirmedBuildWeek: 6 }],
       [{ strikeCrewCount: 7 }],
       [{ size: "XL", count: 4 }],
@@ -133,6 +132,7 @@ describe("admin logistics page gates", () => {
       [{ totalAllocated: 12 }],
       [{ count: 5 }],
       [{ count: 2 }],
+      [],
       [],
     ]);
 
@@ -143,5 +143,50 @@ describe("admin logistics page gates", () => {
     expect(text).toContain("Build Week 9 6 confirmed");
     expect(text).toContain("Strike Crew 7");
     expect(text).toMatch(/T-Shirt Order[\s\S]*XL\s+4/);
+  });
+
+  it("groups shelter occupancy rows into per-type summary cards with an occupant drill-down (PLA-216)", async () => {
+    mockGetActiveYear.mockResolvedValueOnce({ year: 2037 });
+    queueSelects([
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [
+        {
+          shelterId: "s-1",
+          shelterName: "Camp RV",
+          shelterType: "rv",
+          maxOccupants: 4,
+          ownerName: "Alice",
+          members: ["Alice", "Bob"],
+          occupantCount: 2,
+        },
+        {
+          shelterId: "s-2",
+          shelterName: "Camp Tent",
+          shelterType: "tent",
+          maxOccupants: 2,
+          ownerName: null,
+          members: [],
+          occupantCount: 0,
+        },
+      ],
+    ]);
+
+    const tree = await LogisticsPage();
+    const text = collectText(tree);
+
+    expect(text).toContain("Shelters 2");
+    expect(text).toContain("Camp RV");
+    expect(text).toContain("Occupants: Alice, Bob");
+    expect(text).toContain("Camp Tent");
+    expect(text).toContain("No occupants");
   });
 });
