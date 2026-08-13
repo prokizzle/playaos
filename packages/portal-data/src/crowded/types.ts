@@ -107,3 +107,39 @@ export interface RefundResponse {
   id: string;
   status: string;
 }
+
+// Webhooks — Crowded API Docs V1.2 "Webhooks" + "Event Types" sections.
+// Deliveries are always batched, even for a single event.
+export interface CrowdedWebhookEventEnvelope<T = unknown> {
+  eventId: string;
+  eventType: string;
+  version: string;
+  timestamp: string;
+  context: {
+    partnerId: string;
+    organizationId: string;
+    chapterId: string;
+  };
+  data: T;
+}
+
+export interface CrowdedWebhookBatch {
+  batchId: string;
+  count: number;
+  events: CrowdedWebhookEventEnvelope[];
+}
+
+/** data payload for collect.payment.succeeded (also shared by .failed/.refunded). */
+export interface CrowdedPaymentEventData {
+  paymentId: string;
+  intentId: string;
+  collectionId: string;
+  contactId: string;
+  /** Net amount in cents (what the org receives). */
+  amount: number;
+  fee: number;
+  method: "card" | "ach";
+  status: "succeeded" | "failed" | "refunded";
+  failureReason?: string;
+  refundReason?: string;
+}
