@@ -52,7 +52,7 @@ export const paymentStatus = pgEnum("payment_status", ["pending", "paid", "overd
 export const scholarshipStatus = pgEnum("scholarship_status", ["assigned", "used", "expired"]);
 export const taskPhase = pgEnum("task_phase", ["pre_event", "build_week", "burn_week", "strike"]);
 export const taskPriority = pgEnum("task_priority", ["low", "medium", "high", "urgent"]);
-export const taskStatus = pgEnum("task_status", ["not_started", "in_progress", "completed", "blocked", "cancelled"]);
+export const taskStatus = pgEnum("task_status", ["open", "completed", "cancelled"]);
 export const taskTeam = pgEnum("task_team", [
   "infrastructure",
   "kitchen",

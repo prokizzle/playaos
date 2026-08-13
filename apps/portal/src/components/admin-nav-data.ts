@@ -22,6 +22,7 @@ import {
   Receipt,
   Settings,
   Shirt,
+  ShoppingCart,
   Tag,
   Ticket,
   Truck,
@@ -107,6 +108,7 @@ export const adminNavSections: SidebarNavSection[] = [
       { href: "/admin/calendar", label: "Calendar", icon: Calendar },
       { href: "/admin/checkin", label: "Check-In", icon: CheckSquare, requiredRoles: ["operations"] },
       { href: "/admin/tasks", label: "Tasks", icon: CheckSquare },
+      { href: "/admin/shopping", label: "Shopping", icon: ShoppingCart },
     ],
   },
   {

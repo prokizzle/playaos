@@ -10,6 +10,7 @@ interface Task {
   status: string;
   dueDate: string | null;
   estimatedDurationHours: string | null;
+  isBlocked?: boolean;
 }
 
 interface MyTasksProps {
@@ -65,8 +66,7 @@ export function MyTasks({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{task.title}</span>
                   <span className={`badge badge-sm ${priorityColors[task.priority] || ""}`}>{task.priority}</span>
-                  {task.status === "blocked" && <span className="badge badge-sm badge-error">blocked</span>}
-                  {task.status === "in_progress" && <span className="badge badge-sm badge-info">in progress</span>}
+                  {task.isBlocked && <span className="badge badge-sm badge-error">blocked</span>}
                 </div>
                 {task.description && <p className="truncate text-base-content/60 text-sm">{task.description}</p>}
                 <div className="mt-1 flex items-center gap-2 text-base-content/60 text-xs">

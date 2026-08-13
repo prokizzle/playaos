@@ -28,6 +28,7 @@ interface TaskRow {
   estimatedDurationHours: string | null;
   assigneeId: string | null;
   assignee: { id: string; name: string | null } | null;
+  isBlocked?: boolean;
 }
 
 interface TaskTableProps {
@@ -130,6 +131,7 @@ export function TaskTable({
                   >
                     {task.title}
                   </button>
+                  {task.isBlocked && <span className="badge badge-error badge-sm ml-2">blocked</span>}
                   {task.description && (
                     <div className="max-w-xs truncate text-base-content/60 text-sm">{task.description}</div>
                   )}

@@ -53,33 +53,25 @@ describe("Task Status State Machine", () => {
       }
     });
 
-    it("allows not_started -> in_progress", () => {
-      expect(isValidTaskStatusTransition("not_started", "in_progress")).toBe(true);
+    it("allows open -> completed", () => {
+      expect(isValidTaskStatusTransition("open", "completed")).toBe(true);
     });
 
-    it("allows in_progress -> completed", () => {
-      expect(isValidTaskStatusTransition("in_progress", "completed")).toBe(true);
+    it("allows open -> cancelled", () => {
+      expect(isValidTaskStatusTransition("open", "cancelled")).toBe(true);
     });
 
-    it("allows in_progress -> blocked", () => {
-      expect(isValidTaskStatusTransition("in_progress", "blocked")).toBe(true);
+    it("allows completed -> open (reopen)", () => {
+      expect(isValidTaskStatusTransition("completed", "open")).toBe(true);
     });
 
-    it("allows blocked -> in_progress (unblocked)", () => {
-      expect(isValidTaskStatusTransition("blocked", "in_progress")).toBe(true);
-    });
-
-    it("allows completed -> in_progress (reopen)", () => {
-      expect(isValidTaskStatusTransition("completed", "in_progress")).toBe(true);
-    });
-
-    it("blocks skipping to completed from not_started", () => {
-      expect(isValidTaskStatusTransition("not_started", "completed")).toBe(false);
+    it("blocks completed -> cancelled", () => {
+      expect(isValidTaskStatusTransition("completed", "cancelled")).toBe(false);
     });
 
     it("blocks any transition from cancelled", () => {
-      expect(isValidTaskStatusTransition("cancelled", "not_started")).toBe(false);
-      expect(isValidTaskStatusTransition("cancelled", "in_progress")).toBe(false);
+      expect(isValidTaskStatusTransition("cancelled", "open")).toBe(false);
+      expect(isValidTaskStatusTransition("cancelled", "completed")).toBe(false);
     });
   });
 
@@ -91,13 +83,13 @@ describe("Task Status State Machine", () => {
     });
 
     it("throws for invalid transitions", () => {
-      expect(() => assertValidTaskStatusTransition("not_started", "completed")).toThrow(ContractError);
+      expect(() => assertValidTaskStatusTransition("cancelled", "completed")).toThrow(ContractError);
     });
   });
 
   describe("assertTaskNotCancelled", () => {
     it("allows non-cancelled statuses", () => {
-      expect(() => assertTaskNotCancelled("not_started")).not.toThrow();
+      expect(() => assertTaskNotCancelled("open")).not.toThrow();
       expect(() => assertTaskNotCancelled("completed")).not.toThrow();
       expect(() => assertTaskNotCancelled(null)).not.toThrow();
     });
@@ -109,33 +101,28 @@ describe("Task Status State Machine", () => {
 
   describe("getNextTaskStatuses", () => {
     it("returns correct transitions", () => {
-      expect(getNextTaskStatuses("not_started")).toEqual(["in_progress", "cancelled"]);
-      expect(getNextTaskStatuses("in_progress")).toEqual(["completed", "blocked", "cancelled"]);
+      expect(getNextTaskStatuses("open")).toEqual(["completed", "cancelled"]);
+      expect(getNextTaskStatuses("completed")).toEqual(["open"]);
       expect(getNextTaskStatuses("cancelled")).toEqual([]);
     });
   });
 
   describe("getAllowedTaskStatuses", () => {
-    const fallback = ["not_started", "in_progress", "completed", "blocked", "cancelled"] as const;
+    const fallback = ["open", "completed", "cancelled"] as const;
 
     it("returns current status plus valid transitions", () => {
-      const result = getAllowedTaskStatuses("not_started", fallback);
-      expect(result).toEqual(["not_started", "in_progress", "cancelled"]);
+      const result = getAllowedTaskStatuses("open", fallback);
+      expect(result).toEqual(["open", "completed", "cancelled"]);
     });
 
     it("includes current status first", () => {
-      const result = getAllowedTaskStatuses("in_progress", fallback);
-      expect(result[0]).toBe("in_progress");
+      const result = getAllowedTaskStatuses("open", fallback);
+      expect(result[0]).toBe("open");
     });
 
-    it("returns all transitions for in_progress", () => {
-      const result = getAllowedTaskStatuses("in_progress", fallback);
-      expect(result).toEqual(["in_progress", "completed", "blocked", "cancelled"]);
-    });
-
-    it("returns only in_progress for completed (reopen)", () => {
+    it("returns only open for completed (reopen)", () => {
       const result = getAllowedTaskStatuses("completed", fallback);
-      expect(result).toEqual(["completed", "in_progress"]);
+      expect(result).toEqual(["completed", "open"]);
     });
 
     it("returns only current for cancelled (terminal)", () => {
@@ -243,8 +230,8 @@ describe("Category-Phase Rules", () => {
 
 describe("Dependency Validation", () => {
   const completedDep = { id: "1", status: "completed" as const, title: "Done Task" };
-  const inProgressDep = { id: "2", status: "in_progress" as const, title: "WIP Task" };
-  const blockedDep = { id: "3", status: "blocked" as const, title: "Blocked Task" };
+  const openDep = { id: "2", status: "open" as const, title: "Open Task" };
+  const cancelledDep = { id: "3", status: "cancelled" as const, title: "Cancelled Task" };
 
   describe("areDependenciesMet", () => {
     it("returns true for empty dependencies", () => {
@@ -256,7 +243,7 @@ describe("Dependency Validation", () => {
     });
 
     it("returns false when any incomplete", () => {
-      expect(areDependenciesMet([completedDep, inProgressDep])).toBe(false);
+      expect(areDependenciesMet([completedDep, openDep])).toBe(false);
     });
   });
 
@@ -266,11 +253,11 @@ describe("Dependency Validation", () => {
     });
 
     it("returns incomplete dependencies", () => {
-      const deps = [completedDep, inProgressDep, blockedDep];
+      const deps = [completedDep, openDep, cancelledDep];
       const blocking = getBlockingDependencies(deps);
       expect(blocking).toHaveLength(2);
-      expect(blocking).toContain(inProgressDep);
-      expect(blocking).toContain(blockedDep);
+      expect(blocking).toContain(openDep);
+      expect(blocking).toContain(cancelledDep);
     });
   });
 
@@ -280,7 +267,7 @@ describe("Dependency Validation", () => {
     });
 
     it("throws when incomplete", () => {
-      expect(() => assertDependenciesMet([inProgressDep])).toThrow(ContractError);
+      expect(() => assertDependenciesMet([openDep])).toThrow(ContractError);
     });
   });
 
@@ -313,25 +300,25 @@ describe("Dependency Validation", () => {
 describe("Safety-Critical Tasks", () => {
   describe("assertSafetyCriticalPreconditions", () => {
     it("passes for non-safety-critical tasks", () => {
-      const task = { is_safety_critical: false, status: "not_started" as const };
-      const deps = [{ id: "1", status: "in_progress" as const }];
+      const task = { is_safety_critical: false, status: "open" as const };
+      const deps = [{ id: "1", status: "open" as const }];
       expect(() => assertSafetyCriticalPreconditions(task, deps)).not.toThrow();
     });
 
-    it("passes for already-started safety tasks", () => {
-      const task = { is_safety_critical: true, status: "in_progress" as const };
-      const deps = [{ id: "1", status: "in_progress" as const }];
+    it("passes for already-completed safety tasks", () => {
+      const task = { is_safety_critical: true, status: "completed" as const };
+      const deps = [{ id: "1", status: "open" as const }];
       expect(() => assertSafetyCriticalPreconditions(task, deps)).not.toThrow();
     });
 
-    it("throws for safety task with incomplete deps", () => {
-      const task = { is_safety_critical: true, status: "not_started" as const };
-      const deps = [{ id: "1", status: "in_progress" as const, title: "Blocker" }];
+    it("throws for open safety task with incomplete deps", () => {
+      const task = { is_safety_critical: true, status: "open" as const };
+      const deps = [{ id: "1", status: "open" as const, title: "Blocker" }];
       expect(() => assertSafetyCriticalPreconditions(task, deps)).toThrow(ContractError);
     });
 
-    it("passes for safety task with all deps complete", () => {
-      const task = { is_safety_critical: true, status: "not_started" as const };
+    it("passes for open safety task with all deps complete", () => {
+      const task = { is_safety_critical: true, status: "open" as const };
       const deps = [{ id: "1", status: "completed" as const }];
       expect(() => assertSafetyCriticalPreconditions(task, deps)).not.toThrow();
     });
@@ -380,10 +367,8 @@ describe("Mob Tasks", () => {
 
 describe("Task Assignment", () => {
   describe("canAssignTask", () => {
-    it("allows assignment for active statuses", () => {
-      expect(canAssignTask("not_started").allowed).toBe(true);
-      expect(canAssignTask("in_progress").allowed).toBe(true);
-      expect(canAssignTask("blocked").allowed).toBe(true);
+    it("allows assignment for open tasks", () => {
+      expect(canAssignTask("open").allowed).toBe(true);
     });
 
     it("blocks assignment for cancelled", () => {
@@ -396,9 +381,8 @@ describe("Task Assignment", () => {
   });
 
   describe("assertCanReassign", () => {
-    it("passes for assignable statuses", () => {
-      expect(() => assertCanReassign("not_started")).not.toThrow();
-      expect(() => assertCanReassign("in_progress")).not.toThrow();
+    it("passes for open tasks", () => {
+      expect(() => assertCanReassign("open")).not.toThrow();
     });
 
     it("throws for non-assignable statuses", () => {
@@ -411,7 +395,7 @@ describe("Task Assignment", () => {
 describe("Due Date Validation", () => {
   describe("isTaskOverdue", () => {
     it("returns false for no due date", () => {
-      expect(isTaskOverdue({ due_date: null, status: "in_progress" })).toBe(false);
+      expect(isTaskOverdue({ due_date: null, status: "open" })).toBe(false);
     });
 
     it("returns false for completed tasks", () => {
@@ -423,13 +407,13 @@ describe("Due Date Validation", () => {
     it("returns true for past due date on active task", () => {
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
-      expect(isTaskOverdue({ due_date: yesterday.toISOString().split("T")[0], status: "in_progress" })).toBe(true);
+      expect(isTaskOverdue({ due_date: yesterday.toISOString().split("T")[0], status: "open" })).toBe(true);
     });
 
     it("returns false for future due date", () => {
       const tomorrow = new Date();
       tomorrow.setDate(tomorrow.getDate() + 1);
-      expect(isTaskOverdue({ due_date: tomorrow.toISOString().split("T")[0], status: "in_progress" })).toBe(false);
+      expect(isTaskOverdue({ due_date: tomorrow.toISOString().split("T")[0], status: "open" })).toBe(false);
     });
   });
 
@@ -492,22 +476,22 @@ describe("Procurement Tasks", () => {
 
   describe("assertValidProcurementTask", () => {
     it("passes for non-procurement tasks", () => {
-      const task = { category: "build_strike" as const, assignee_id: null, status: "in_progress" as const };
+      const task = { category: "build_strike" as const, assignee_id: null, status: "completed" as const };
       expect(() => assertValidProcurementTask(task)).not.toThrow();
     });
 
-    it("passes for not_started procurement without assignee", () => {
-      const task = { category: "procurement" as const, assignee_id: null, status: "not_started" as const };
+    it("passes for open procurement without assignee", () => {
+      const task = { category: "procurement" as const, assignee_id: null, status: "open" as const };
       expect(() => assertValidProcurementTask(task)).not.toThrow();
     });
 
-    it("throws for started procurement without assignee", () => {
-      const task = { category: "procurement" as const, assignee_id: null, status: "in_progress" as const };
+    it("throws for completed procurement without assignee", () => {
+      const task = { category: "procurement" as const, assignee_id: null, status: "completed" as const };
       expect(() => assertValidProcurementTask(task)).toThrow(ContractError);
     });
 
-    it("passes for started procurement with assignee", () => {
-      const task = { category: "procurement" as const, assignee_id: "user-123", status: "in_progress" as const };
+    it("passes for completed procurement with assignee", () => {
+      const task = { category: "procurement" as const, assignee_id: "user-123", status: "completed" as const };
       expect(() => assertValidProcurementTask(task)).not.toThrow();
     });
   });
@@ -564,18 +548,8 @@ describe("Admin Responsibilities", () => {
 
 describe("Task Completion", () => {
   describe("canCompleteTask", () => {
-    it("allows completing in_progress tasks", () => {
-      expect(canCompleteTask({ status: "in_progress" }).allowed).toBe(true);
-    });
-
-    it("allows completing blocked tasks", () => {
-      expect(canCompleteTask({ status: "blocked" }).allowed).toBe(true);
-    });
-
-    it("blocks completing not_started tasks", () => {
-      const result = canCompleteTask({ status: "not_started" });
-      expect(result.allowed).toBe(false);
-      expect(result.reason).toContain("started");
+    it("allows completing open tasks", () => {
+      expect(canCompleteTask({ status: "open" }).allowed).toBe(true);
     });
 
     it("blocks completing cancelled tasks", () => {
@@ -588,9 +562,9 @@ describe("Task Completion", () => {
 
     it("blocks safety-critical with incomplete deps", () => {
       const task = {
-        status: "in_progress" as const,
+        status: "open" as const,
         is_safety_critical: true,
-        dependencies: [{ id: "1", status: "in_progress" as const, title: "Blocker" }],
+        dependencies: [{ id: "1", status: "open" as const, title: "Blocker" }],
       };
       expect(canCompleteTask(task).allowed).toBe(false);
     });
@@ -598,11 +572,11 @@ describe("Task Completion", () => {
 
   describe("assertCanComplete", () => {
     it("passes for completable tasks", () => {
-      expect(() => assertCanComplete({ status: "in_progress" })).not.toThrow();
+      expect(() => assertCanComplete({ status: "open" })).not.toThrow();
     });
 
     it("throws for non-completable tasks", () => {
-      expect(() => assertCanComplete({ status: "not_started" })).toThrow(ContractError);
+      expect(() => assertCanComplete({ status: "cancelled" })).toThrow(ContractError);
     });
   });
 });
@@ -706,15 +680,15 @@ describe("Constants", () => {
 
 describe("assertValidTaskStatus — custom allowedSlugs", () => {
   it("accepts status in custom allowed slugs", () => {
-    expect(() => assertValidTaskStatus("custom_done", ["not_started", "custom_done"])).not.toThrow();
+    expect(() => assertValidTaskStatus("custom_done", ["open", "custom_done"])).not.toThrow();
   });
 
   it("rejects status not in custom allowed slugs", () => {
-    expect(() => assertValidTaskStatus("in_progress", ["not_started", "custom_done"])).toThrow(ContractError);
+    expect(() => assertValidTaskStatus("completed", ["open", "custom_done"])).toThrow(ContractError);
   });
 
   it("falls back to TASK_STATUSES when allowedSlugs is empty", () => {
-    expect(() => assertValidTaskStatus("in_progress", [])).not.toThrow();
+    expect(() => assertValidTaskStatus("completed", [])).not.toThrow();
   });
 });
 
@@ -732,8 +706,7 @@ describe("getBlockingDependencies — custom completedSlug", () => {
     const deps = [
       // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
       { id: "1", status: "done" as any, title: "Task A" },
-      // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
-      { id: "2", status: "in_progress" as any, title: "Task B" },
+      { id: "2", status: "open" as const, title: "Task B" },
     ];
     const blocking = getBlockingDependencies(deps, "done");
     expect(blocking).toHaveLength(1);
@@ -743,20 +716,20 @@ describe("getBlockingDependencies — custom completedSlug", () => {
 
 describe("assertDependenciesMet — dep without title (fallback to id)", () => {
   it("uses id in error message when title is undefined", () => {
-    const deps = [{ id: "dep-123", status: "in_progress" as const }];
+    const deps = [{ id: "dep-123", status: "open" as const }];
     expect(() => assertDependenciesMet(deps)).toThrow("dep-123");
   });
 });
 
 describe("assertSafetyCriticalPreconditions — dep without title", () => {
   it("uses id in error message when title is undefined", () => {
-    const task = { is_safety_critical: true, status: "not_started" as const };
-    const deps = [{ id: "dep-456", status: "in_progress" as const }];
+    const task = { is_safety_critical: true, status: "open" as const };
+    const deps = [{ id: "dep-456", status: "open" as const }];
     expect(() => assertSafetyCriticalPreconditions(task, deps)).toThrow("dep-456");
   });
 
   it("uses custom completedSlug", () => {
-    const task = { is_safety_critical: true, status: "not_started" as const };
+    const task = { is_safety_critical: true, status: "open" as const };
     // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
     const deps = [{ id: "1", status: "done" as any }];
     // Should pass because "done" matches the custom completedSlug
@@ -799,14 +772,14 @@ describe("canCompleteTask — custom completedSlug and cancelledSlug", () => {
     expect(result.reason).toContain("already completed");
   });
 
-  it("allows completion with custom slugs when status is in_progress", () => {
-    const result = canCompleteTask({ status: "in_progress" }, "done", "void");
+  it("allows completion with custom slugs when status is open", () => {
+    const result = canCompleteTask({ status: "open" }, "done", "void");
     expect(result.allowed).toBe(true);
   });
 
   it("checks safety-critical deps with custom completedSlug", () => {
     const task = {
-      status: "in_progress" as const,
+      status: "open" as const,
       is_safety_critical: true,
       // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
       dependencies: [{ id: "1", status: "done" as any, title: "Dep" }],
@@ -833,10 +806,8 @@ describe("isTaskOverdue — custom terminalSlugs", () => {
     expect(isTaskOverdue({ due_date: yesterday.toISOString().split("T")[0], status: "done" as any }, ["done"])).toBe(
       false,
     );
-    // "in_progress" is not terminal, so should be overdue
-    expect(isTaskOverdue({ due_date: yesterday.toISOString().split("T")[0], status: "in_progress" }, ["done"])).toBe(
-      true,
-    );
+    // "open" is not terminal, so should be overdue
+    expect(isTaskOverdue({ due_date: yesterday.toISOString().split("T")[0], status: "open" }, ["done"])).toBe(true);
   });
 
   it("returns false for cancelled tasks with default terminal slugs", () => {
@@ -848,7 +819,7 @@ describe("isTaskOverdue — custom terminalSlugs", () => {
 
 describe("Task Status Transition — same-state early return", () => {
   it("allows same-state task status transition", () => {
-    expect(() => assertValidTaskStatusTransition("not_started", "not_started")).not.toThrow();
+    expect(() => assertValidTaskStatusTransition("open", "open")).not.toThrow();
     expect(() => assertValidTaskStatusTransition("cancelled", "cancelled")).not.toThrow();
   });
 });
@@ -860,9 +831,9 @@ describe("Task Status Transition — same-state early return", () => {
 describe("assertValidTaskStatusTransition — valid non-same-state transition", () => {
   it("does not throw for a valid non-same-state task status transition", () => {
     // Exercises the false branch of `if (!isValidTaskStatusTransition(from, to))`
-    expect(() => assertValidTaskStatusTransition("not_started", "in_progress")).not.toThrow();
-    expect(() => assertValidTaskStatusTransition("in_progress", "completed")).not.toThrow();
-    expect(() => assertValidTaskStatusTransition("blocked", "in_progress")).not.toThrow();
+    expect(() => assertValidTaskStatusTransition("open", "completed")).not.toThrow();
+    expect(() => assertValidTaskStatusTransition("open", "cancelled")).not.toThrow();
+    expect(() => assertValidTaskStatusTransition("completed", "open")).not.toThrow();
   });
 });
 
@@ -885,7 +856,7 @@ describe("canCompleteTask — safety-critical with all deps completed", () => {
   it("allows completing a safety-critical task when all dependencies are done", () => {
     // Exercises the `if (blocking.length > 0)` false branch inside safety-critical check
     const task = {
-      status: "in_progress" as const,
+      status: "open" as const,
       is_safety_critical: true,
       dependencies: [
         { id: "1", status: "completed" as const, title: "Done dep" },
@@ -897,7 +868,7 @@ describe("canCompleteTask — safety-critical with all deps completed", () => {
 
   it("allows completing a safety-critical task with no dependencies", () => {
     const task = {
-      status: "in_progress" as const,
+      status: "open" as const,
       is_safety_critical: true,
       dependencies: [],
     };

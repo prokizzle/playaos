@@ -1,19 +1,21 @@
 import Link from "next/link";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { inventoryItems, inventoryLocations, inventoryShoppingList } from "@playa-os/db/schema";
+import { inventoryItems, inventoryLocations, inventoryShoppingList, shoppingItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { requireUUID } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { Sparkles } from "lucide-react";
 import { z } from "zod";
 
+import { convertToInventoryItem } from "../shopping/actions";
 import { CATEGORIES, type Category, categoryLabels, requireCategory } from "./inventory.types";
 import { InventoryItemForm } from "./inventory-item-form";
 import { InventoryTableRow } from "./inventory-table-row";
+import { RecentlyPurchased } from "./recently-purchased";
 
 // parseInt(...) || 0 silently turned negative or non-numeric input into 0,
 // and Number.parseFloat(...).toString() would persist literal "NaN" for
@@ -149,7 +151,7 @@ export default async function AdminInventoryPage(props: {
 
   const isShoppingView = searchParams.view === "shopping";
 
-  const [items, locations, shoppingList] = await Promise.all([
+  const [items, locations, shoppingList, recentlyPurchased] = await Promise.all([
     dbAdmin
       .select({
         id: inventoryItems.id,
@@ -184,6 +186,23 @@ export default async function AdminInventoryPage(props: {
     isShoppingView
       ? dbAdmin.select().from(inventoryShoppingList).where(eq(inventoryShoppingList.orgId, orgId))
       : Promise.resolve(null),
+    dbAdmin
+      .select({
+        id: shoppingItems.id,
+        title: shoppingItems.title,
+        quantity: shoppingItems.quantity,
+        unitCost: shoppingItems.unitCost,
+        completedAt: shoppingItems.completedAt,
+      })
+      .from(shoppingItems)
+      .where(
+        and(
+          eq(shoppingItems.orgId, orgId),
+          eq(shoppingItems.status, "completed"),
+          isNull(shoppingItems.inventoryItemId),
+        ),
+      )
+      .orderBy(asc(shoppingItems.completedAt)),
   ]);
 
   const typedLocations = locations;
@@ -205,6 +224,10 @@ export default async function AdminInventoryPage(props: {
           </Link>
         </Button>
       </div>
+
+      {!isShoppingView && recentlyPurchased.length > 0 && (
+        <RecentlyPurchased items={recentlyPurchased} convertAction={convertToInventoryItem} />
+      )}
 
       {/* Add Item Form - at top so no scrolling to add */}
       {!isShoppingView && (

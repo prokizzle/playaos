@@ -15,7 +15,7 @@ import { ContractError, requires } from "./index";
 // TASK STATUS STATE MACHINE
 // =============================================================================
 
-export const TASK_STATUSES = ["not_started", "in_progress", "completed", "blocked", "cancelled"] as const;
+export const TASK_STATUSES = ["open", "completed", "cancelled"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 const TASK_STATUS_SET = new Set<string>(TASK_STATUSES);
 
@@ -24,20 +24,13 @@ export const TASK_TERMINAL_STATUSES: TaskStatus[] = ["completed", "cancelled"];
 /**
  * Valid task status transitions
  *
- * not_started -> in_progress (work begins)
- * not_started -> cancelled (abandoned before starting)
- * in_progress -> completed (work finished)
- * in_progress -> blocked (waiting on dependency/blocker)
- * in_progress -> cancelled (abandoned mid-work)
- * blocked -> in_progress (blocker resolved)
- * blocked -> cancelled (abandoned while blocked)
- * completed -> in_progress (reopened - needs more work)
+ * open -> completed (work finished)
+ * open -> cancelled (abandoned)
+ * completed -> open (reopened - needs more work)
  */
 export const TASK_STATUS_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
-  not_started: ["in_progress", "cancelled"],
-  in_progress: ["completed", "blocked", "cancelled"],
-  blocked: ["in_progress", "cancelled"],
-  completed: ["in_progress"], // Can reopen if needed
+  open: ["completed", "cancelled"],
+  completed: ["open"], // Can reopen if needed
   cancelled: [], // Terminal - create new task instead
 };
 
@@ -305,7 +298,7 @@ export function assertSafetyCriticalPreconditions(
   completedSlug = "completed",
 ): void {
   if (!task.is_safety_critical) return;
-  if (task.status !== "not_started") return;
+  if (task.status !== "open") return;
 
   const blocking = getBlockingDependencies(dependencies, completedSlug);
   if (blocking.length > 0) {
@@ -444,7 +437,7 @@ export function assertValidProcurementTask(task: ProcurementTask): void {
   if (!isProcurementTask(task.category)) return;
 
   // Procurement tasks should have an assignee (who's buying)
-  if (task.status !== "not_started" && task.assignee_id === null) {
+  if (task.status !== "open" && task.assignee_id === null) {
     throw new ContractError("Procurement tasks must have an assignee before starting", "precondition");
   }
 }
@@ -497,7 +490,7 @@ export function assertValidAdminResponsibility(task: AdminResponsibility): void 
 
 /**
  * Check if task can be marked complete.
- * All three status slugs (completed/cancelled/notStarted) are configurable so
+ * Both status slugs (completed/cancelled) are configurable so
  * callers with non-default workflows can keep the rule consistent.
  */
 export function canCompleteTask(
@@ -508,16 +501,12 @@ export function canCompleteTask(
   },
   completedSlug = "completed",
   cancelledSlug = "cancelled",
-  notStartedSlug = "not_started",
 ): { allowed: boolean; reason?: string } {
   if (task.status === cancelledSlug) {
     return { allowed: false, reason: "Cannot complete a cancelled task" };
   }
   if (task.status === completedSlug) {
     return { allowed: false, reason: "Task is already completed" };
-  }
-  if (task.status === notStartedSlug) {
-    return { allowed: false, reason: "Task must be started before completing" };
   }
 
   if (task.is_safety_critical && task.dependencies) {
@@ -544,9 +533,8 @@ export function assertCanComplete(
   },
   completedSlug = "completed",
   cancelledSlug = "cancelled",
-  notStartedSlug = "not_started",
 ): void {
-  const check = canCompleteTask(task, completedSlug, cancelledSlug, notStartedSlug);
+  const check = canCompleteTask(task, completedSlug, cancelledSlug);
   if (!check.allowed) {
     throw new ContractError(check.reason ?? "Cannot complete task", "precondition");
   }

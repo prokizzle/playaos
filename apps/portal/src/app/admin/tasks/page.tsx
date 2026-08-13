@@ -1,6 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles, tasks } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { areDependenciesMet } from "@playa-os/portal-data/contracts/tasks";
 import {
   getTaskPhases,
   getTaskPriorities,
@@ -53,17 +54,14 @@ export default async function AdminTasksPage(props: {
 
   const completedSlug = statusRows.find((s) => s.is_completed)?.slug ?? "completed";
   const cancelledSlug = statusRows.find((s) => s.is_terminal && !s.is_completed)?.slug ?? "cancelled";
-  const inProgressSlug = "in_progress";
-  const blockedSlug = "blocked";
+  const openSlug = statusRows.find((s) => !s.is_terminal)?.slug ?? "open";
 
   const whereConditions = [eq(tasks.year, currentYear), eq(tasks.orgId, orgId)];
   if (searchParams.phase && searchParams.phase !== "all") {
     whereConditions.push(eq(tasks.phase, searchParams.phase as "pre_event" | "build_week" | "burn_week" | "strike"));
   }
   if (searchParams.status && searchParams.status !== "all") {
-    whereConditions.push(
-      eq(tasks.status, searchParams.status as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled"),
-    );
+    whereConditions.push(eq(tasks.status, searchParams.status as "open" | "completed" | "cancelled"));
   }
   if (searchParams.team && searchParams.team !== "all" && TEAMS.includes(searchParams.team)) {
     whereConditions.push(
@@ -96,9 +94,11 @@ export default async function AdminTasksPage(props: {
       team: tasks.team,
       estimatedDurationHours: tasks.estimatedDurationHours,
       dueDate: tasks.dueDate,
+      startDate: tasks.startDate,
       assigneeId: tasks.assigneeId,
       notes: tasks.notes,
       year: tasks.year,
+      dependencies: tasks.dependencies,
       assigneeName: assigneeProfiles.name,
     })
     .from(tasks)
@@ -108,10 +108,28 @@ export default async function AdminTasksPage(props: {
 
   const myTasks = taskRows.filter((t) => t.assigneeId === userId);
 
-  type TaskWithAssignee = (typeof taskRows)[number] & { assignee: { id: string; name: string | null } | null };
+  // Blocked badge is derived from unmet dependencies against the full org/year status set
+  // (not just the filtered `taskRows`), so dependencies outside the current filter still resolve.
+  const allYearStatuses = await dbAdmin
+    .select({ id: tasks.id, status: tasks.status })
+    .from(tasks)
+    .where(and(eq(tasks.year, currentYear), eq(tasks.orgId, orgId)));
+  const statusById = new Map(allYearStatuses.map((t) => [t.id, t.status]));
+
+  function isTaskBlocked(status: string, dependencies: string[] | null): boolean {
+    if (status !== openSlug || !dependencies?.length) return false;
+    const deps = dependencies.map((id) => ({ id, status: statusById.get(id) ?? null }));
+    return !areDependenciesMet(deps, completedSlug);
+  }
+
+  type TaskWithAssignee = (typeof taskRows)[number] & {
+    assignee: { id: string; name: string | null } | null;
+    isBlocked: boolean;
+  };
   const taskRowsWithAssignee: TaskWithAssignee[] = taskRows.map((t) => ({
     ...t,
     assignee: t.assigneeId ? { id: t.assigneeId, name: t.assigneeName ?? null } : null,
+    isBlocked: isTaskBlocked(t.status, t.dependencies),
   }));
 
   const adminsRaw = await dbAdmin
@@ -128,12 +146,15 @@ export default async function AdminTasksPage(props: {
   const totalTasks = totalTasksResult[0]?.count ?? 0;
 
   const completedTasks = taskRows.filter((t) => t.status === completedSlug).length;
-  const inProgressTasks = taskRows.filter((t) => t.status === inProgressSlug).length;
-  const blockedTasks = taskRows.filter((t) => t.status === blockedSlug).length;
+  const openTasks = taskRows.filter((t) => t.status === openSlug).length;
 
   const isScheduleView = searchParams.view === "schedule";
 
-  const scheduleTasks: ScheduleTask[] = taskRowsWithAssignee.map((t) => ({
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const futureTasks = taskRowsWithAssignee.filter((t) => t.startDate && t.startDate > todayStr);
+  const activeTaskRows = taskRowsWithAssignee.filter((t) => !(t.startDate && t.startDate > todayStr));
+
+  const scheduleTasks: ScheduleTask[] = activeTaskRows.map((t) => ({
     id: t.id,
     title: t.title,
     description: t.description,
@@ -144,6 +165,7 @@ export default async function AdminTasksPage(props: {
     dueDate: t.dueDate,
     assigneeName: t.assignee?.name ?? null,
     estimatedHours: t.estimatedDurationHours ? Number(t.estimatedDurationHours) : null,
+    isBlocked: t.isBlocked,
   }));
 
   return (
@@ -165,7 +187,7 @@ export default async function AdminTasksPage(props: {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-3 gap-4">
         <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{totalTasks}</div>
@@ -174,8 +196,8 @@ export default async function AdminTasksPage(props: {
         </div>
         <div className="card border border-info/30 bg-info/10">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl text-info">{inProgressTasks}</div>
-            <div className="text-base-content/60 text-sm">In Progress</div>
+            <div className="font-bold text-2xl text-info">{openTasks}</div>
+            <div className="text-base-content/60 text-sm">Open</div>
           </div>
         </div>
         <div className="card border border-success/30 bg-success/10">
@@ -184,17 +206,11 @@ export default async function AdminTasksPage(props: {
             <div className="text-base-content/60 text-sm">Completed</div>
           </div>
         </div>
-        <div className="card border border-error/30 bg-error/10">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl text-error">{blockedTasks}</div>
-            <div className="text-base-content/60 text-sm">Blocked</div>
-          </div>
-        </div>
       </div>
 
       {userId && myTasks.length > 0 && (
         <MyTasks
-          tasks={taskRowsWithAssignee.filter((t) => t.assigneeId === userId)}
+          tasks={activeTaskRows.filter((t) => t.assigneeId === userId)}
           completedSlug={completedSlug}
           cancelledSlug={cancelledSlug}
           phaseLabels={phaseLabels}
@@ -281,7 +297,35 @@ export default async function AdminTasksPage(props: {
           </div>
 
           <TaskTable
-            tasks={taskRowsWithAssignee}
+            tasks={activeTaskRows}
+            completedSlug={completedSlug}
+            admins={admins}
+            phases={PHASES}
+            phaseLabels={phaseLabels}
+            priorities={PRIORITIES}
+            priorityColors={priorityColors}
+            statuses={STATUSES}
+            statusLabels={statusLabels}
+            statusColors={statusColors}
+            teams={TEAMS}
+            teamLabels={teamLabels}
+            toggleAction={toggleTaskComplete}
+            updateTaskAction={updateTask}
+            updateStatusAction={updateTaskStatus}
+            updateAssigneeAction={updateTaskAssignee}
+            deleteTaskAction={deleteTask}
+          />
+        </Card>
+      )}
+
+      {!isScheduleView && futureTasks.length > 0 && (
+        <Card
+          noPadding
+          title="Future"
+          subtitle={`${futureTasks.length} task${futureTasks.length !== 1 ? "s" : ""} with a future start date`}
+        >
+          <TaskTable
+            tasks={futureTasks}
             completedSlug={completedSlug}
             admins={admins}
             phases={PHASES}
