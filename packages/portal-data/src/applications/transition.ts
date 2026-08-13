@@ -24,6 +24,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { getOrgName } from "../config/org-branding";
+import { getOrgBrandingExtras } from "../config/org-branding-extras";
 import type { ApplicationAuditAction } from "../contracts/application-audit-actions";
 import { sendEmail } from "../email/client";
 import { getEmailBaseDefaults } from "../email/email-content";
@@ -283,7 +284,7 @@ export async function transitionApplicationForOrg(input: {
     // (PLA-1048). Only the MCP approve tool and the embed API reach this path; the portal
     // Actions pass notify:false and send their own branded mail.
     const status = notify.to as "invite_sent" | "approved" | "waitlisted" | "rejected";
-    const campName = await getOrgName(orgId);
+    const [campName, brandingExtras] = await Promise.all([getOrgName(orgId), getOrgBrandingExtras(orgId)]);
     sendEmail({
       to: notify.profileEmail,
       // Previously `""` with a comment claiming the template filled it in. Nothing did —
@@ -294,6 +295,8 @@ export async function transitionApplicationForOrg(input: {
         firstName: notify.profileName ?? "",
         status,
         campName,
+        instagramHandle: brandingExtras.instagramHandle ?? undefined,
+        classifiedsUrl: brandingExtras.classifiedsUrl ?? undefined,
         // Without this BaseTemplate calls getEmailBaseDefaults() with no name, so the header
         // and footer revert to the env value even though the subject and body are branded.
         baseContent: getEmailBaseDefaults(campName),

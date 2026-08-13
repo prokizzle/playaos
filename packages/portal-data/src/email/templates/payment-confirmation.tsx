@@ -14,6 +14,8 @@ interface PaymentConfirmationProps {
   /** CMS content — omit or pass null to use hardcoded copy */
   content?: EmailTemplateContent | null;
   baseContent?: EmailBaseContent | null;
+  /** Community classifieds URL, from `camp_settings.classifieds_url` (PLA-1050). No fallback — unset means the block doesn't render. */
+  classifiedsUrl?: string;
 }
 
 function getPartialDefaults(): EmailTemplateContent {
@@ -51,13 +53,13 @@ export function PaymentConfirmationEmail({
   portalUrl,
   content,
   baseContent,
+  classifiedsUrl,
 }: PaymentConfirmationProps) {
   const formattedAmount = amount.toLocaleString("en-US", {
     style: "currency",
     currency: "USD",
   });
   const vars = { firstName, amount: formattedAmount, portalUrl };
-  const camp = getCampBranding();
   const c = content ?? (isFullyPaid ? getFullDefaults() : getPartialDefaults());
 
   if (content) {
@@ -113,10 +115,10 @@ export function PaymentConfirmationEmail({
               and all the details you need.
               <br />
               <br />
-              {camp.classifiedsUrl && (
+              {classifiedsUrl && (
                 <>
                   <strong>4. Browse our community classifieds</strong> — You now have posting access to{" "}
-                  <Link href={camp.classifiedsUrl} style={{ color: "#4F46E5" }}>
+                  <Link href={classifiedsUrl} style={{ color: "#4F46E5" }}>
                     our classifieds board
                   </Link>
                   . Find rideshares, gear swaps, and more.

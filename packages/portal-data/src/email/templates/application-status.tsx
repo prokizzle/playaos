@@ -20,6 +20,10 @@ interface ApplicationStatusProps {
   meownualUrl?: string;
   /** Instagram profile URL */
   instagramUrl?: string;
+  /** Instagram handle (without @), from `camp_settings.instagram_handle` (PLA-1050). No fallback — unset means the block doesn't render. */
+  instagramHandle?: string;
+  /** Community classifieds URL, from `camp_settings.classifieds_url` (PLA-1050). No fallback — unset means the block doesn't render. */
+  classifiedsUrl?: string;
   /** CMS content for this specific status variant */
   content?: EmailTemplateContent | null;
   /** CMS base content for header/footer */
@@ -159,11 +163,12 @@ export function ApplicationStatusEmail({
   whatsappUrl,
   meownualUrl,
   instagramUrl,
+  instagramHandle,
+  classifiedsUrl,
   content,
   baseContent,
   campName,
 }: ApplicationStatusProps) {
-  const camp = getCampBranding();
   const c = content ?? getStatusDefaults(campName)[status];
   const vars: Record<string, string> = { firstName };
   if (interviewLink) vars.interviewLink = interviewLink;
@@ -254,20 +259,20 @@ export function ApplicationStatusEmail({
             <br />• Everyone helps leave no trace!
           </Text>
 
-          {instagramUrl && camp.instagramHandle && (
+          {instagramUrl && instagramHandle && (
             <Text style={styles.paragraph}>
               <strong>Optional:</strong> Follow us on Instagram{" "}
               <Link href={instagramUrl} style={{ color: "#4F46E5" }}>
-                @{camp.instagramHandle}
+                @{instagramHandle}
               </Link>{" "}
               for updates and camp vibes!
             </Text>
           )}
 
-          {camp.classifiedsUrl && (
+          {classifiedsUrl && (
             <Text style={styles.paragraph}>
               Also, check out{" "}
-              <Link href={camp.classifiedsUrl} style={{ color: "#4F46E5" }}>
+              <Link href={classifiedsUrl} style={{ color: "#4F46E5" }}>
                 our community classifieds
               </Link>
               . It&apos;s the place to find rideshares, gear swaps, and other camp resources.

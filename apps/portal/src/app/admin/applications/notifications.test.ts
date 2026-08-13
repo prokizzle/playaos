@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockGetEmailSendProps = vi.hoisted(() => vi.fn());
 const mockGetOrgName = vi.hoisted(() => vi.fn());
+const mockGetOrgBrandingExtras = vi.hoisted(() => vi.fn());
 const mockSendEmail = vi.hoisted(() => vi.fn());
 const mockApplicationStatusEmail = vi.hoisted(() => vi.fn(() => "mocked-email"));
 
@@ -11,6 +12,10 @@ vi.mock("@playa-os/portal-data/email/email-content", () => ({
 
 vi.mock("@playa-os/portal-data/config/org-branding", () => ({
   getOrgName: (...a: unknown[]) => mockGetOrgName(...a),
+}));
+
+vi.mock("@playa-os/portal-data/config/org-branding-extras", () => ({
+  getOrgBrandingExtras: (...a: unknown[]) => mockGetOrgBrandingExtras(...a),
 }));
 
 vi.mock("@playa-os/portal-data/email/client", () => ({
@@ -27,6 +32,7 @@ describe("sendApplicantStatusEmail", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetOrgName.mockResolvedValue("BRC Pickleball Club");
+    mockGetOrgBrandingExtras.mockResolvedValue({ budgetEmail: null, classifiedsUrl: null, instagramHandle: null });
     mockGetEmailSendProps.mockResolvedValue({
       subject: "You're approved!",
       baseContent: { logoText: "BRC Pickleball Club", footerText: "BRC Pickleball Club • Burning Man" },
@@ -75,5 +81,54 @@ describe("sendApplicantStatusEmail", () => {
         emailType: "application_approved",
       }),
     );
+  });
+
+  it("threads instagramHandle and classifiedsUrl from getOrgBrandingExtras into the template", async () => {
+    mockGetOrgBrandingExtras.mockResolvedValue({
+      budgetEmail: null,
+      classifiedsUrl: "https://classifieds.example.com",
+      instagramHandle: "brcpickleball",
+    });
+
+    await sendApplicantStatusEmail({
+      to: "member@example.com",
+      memberId: "member-1",
+      orgId: "org-1",
+      firstName: "Sam",
+      status: "approved",
+      templateId: "application_approved",
+      templateVars: { firstName: "Sam" },
+      defaultSubject: "You're approved!",
+      emailType: "application_approved",
+    });
+
+    expect(mockGetOrgBrandingExtras).toHaveBeenCalledWith("org-1");
+    const templateArgs = mockApplicationStatusEmail.mock.calls[0]?.[0] as {
+      instagramHandle?: string;
+      classifiedsUrl?: string;
+    };
+    expect(templateArgs.instagramHandle).toBe("brcpickleball");
+    expect(templateArgs.classifiedsUrl).toBe("https://classifieds.example.com");
+  });
+
+  it("passes instagramHandle and classifiedsUrl as undefined when unset", async () => {
+    await sendApplicantStatusEmail({
+      to: "member@example.com",
+      memberId: "member-1",
+      orgId: "org-1",
+      firstName: "Sam",
+      status: "approved",
+      templateId: "application_approved",
+      templateVars: { firstName: "Sam" },
+      defaultSubject: "You're approved!",
+      emailType: "application_approved",
+    });
+
+    const templateArgs = mockApplicationStatusEmail.mock.calls[0]?.[0] as {
+      instagramHandle?: string;
+      classifiedsUrl?: string;
+    };
+    expect(templateArgs.instagramHandle).toBeUndefined();
+    expect(templateArgs.classifiedsUrl).toBeUndefined();
   });
 });

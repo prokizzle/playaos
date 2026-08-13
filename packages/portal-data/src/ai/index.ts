@@ -1,7 +1,10 @@
-import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import { gateway, generateText } from "ai";
 
 const model = gateway("anthropic/claude-sonnet-4.6");
+
+// Every PlayaOS org is a Burning Man theme camp — this is the product domain, not
+// per-org configuration (no `campType` column or setting exists to vary it).
+const CAMP_TYPE = "Burning Man Theme Camp";
 
 export async function generateKitchenBriefing(data: {
   date: string;
@@ -17,7 +20,7 @@ export async function generateKitchenBriefing(data: {
 }): Promise<string> {
   const { text } = await generateText({
     model,
-    system: `You are a helpful kitchen operations assistant for a ${getCampBranding().campType}.
+    system: `You are a helpful kitchen operations assistant for a ${CAMP_TYPE}.
 Generate concise, actionable kitchen prep briefings that help the kitchen lead plan meals.
 Be friendly but direct. Use bullet points. Include specific numbers.`,
     prompt: `Generate a kitchen prep briefing for ${data.date}.
@@ -56,7 +59,7 @@ export async function generateShoppingList(data: {
 }): Promise<string> {
   const { text } = await generateText({
     model,
-    system: `You are a helpful procurement assistant for a ${getCampBranding().campType}.
+    system: `You are a helpful procurement assistant for a ${CAMP_TYPE}.
 Generate organized shopping lists that group items strategically for efficient purchasing.
 Be practical and budget-conscious. Prioritize essentials.`,
     prompt: `Generate a smart shopping list from these inventory needs.
@@ -86,7 +89,7 @@ export async function generateShiftRecommendations(data: {
 }): Promise<string> {
   const { text } = await generateText({
     model,
-    system: `You are a helpful shift coordinator for a ${getCampBranding().campType}.
+    system: `You are a helpful shift coordinator for a ${CAMP_TYPE}.
 Suggest shifts that match member availability and preferences.
 Be encouraging and make it easy to participate.`,
     prompt: `Suggest shifts for ${data.memberName}.

@@ -2,11 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const sendEmail = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "sent-1" }));
 const getOrgName = vi.hoisted(() => vi.fn());
+const getOrgBrandingExtras = vi.hoisted(() => vi.fn());
 const applicationStatusEmail = vi.hoisted(() => vi.fn(() => "email-node"));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("../email/client", () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a) }));
 vi.mock("../config/org-branding", () => ({ getOrgName: (...a: unknown[]) => getOrgName(...a) }));
+vi.mock("../config/org-branding-extras", () => ({
+  getOrgBrandingExtras: (...a: unknown[]) => getOrgBrandingExtras(...a),
+}));
 vi.mock("../email/templates/application-status", () => ({
   ApplicationStatusEmail: (...a: unknown[]) => applicationStatusEmail(...a),
   applicationStatusSubject: (status: string, campName: string) => `Welcome from ${campName} (${status})`,
@@ -70,6 +74,7 @@ describe("transitionApplicationForOrg — notify path (PLA-1048)", () => {
     vi.clearAllMocks();
     planLimit.check.mockResolvedValue(undefined);
     getOrgName.mockResolvedValue("BRC Pickleball Club");
+    getOrgBrandingExtras.mockResolvedValue({ budgetEmail: null, classifiedsUrl: null, instagramHandle: null });
     sendEmail.mockResolvedValue({ id: "sent-1" });
   });
 
@@ -115,6 +120,30 @@ describe("transitionApplicationForOrg — notify path (PLA-1048)", () => {
     expect(templateArgs.status).toBe("approved");
   });
 
+  it("threads instagramHandle and classifiedsUrl from getOrgBrandingExtras into the template", async () => {
+    getOrgBrandingExtras.mockResolvedValue({
+      budgetEmail: null,
+      classifiedsUrl: "https://classifieds.example.com",
+      instagramHandle: "brcpickleball",
+    });
+    const tx = makeTx({
+      application: { userId: "u1", status: "interviewed", agreesToPrinciples: true, assignedInterviewerId: "int-1" },
+      profileStatus: "interviewed",
+      profileNameEmail: { name: "Alex", email: "alex@example.com" },
+    });
+
+    await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved", notify: true });
+    await vi.waitFor(() => expect(sendEmail).toHaveBeenCalledTimes(1));
+
+    expect(getOrgBrandingExtras).toHaveBeenCalledWith("org-1");
+    const templateArgs = applicationStatusEmail.mock.calls[0]?.[0] as {
+      instagramHandle?: string;
+      classifiedsUrl?: string;
+    };
+    expect(templateArgs.instagramHandle).toBe("brcpickleball");
+    expect(templateArgs.classifiedsUrl).toBe("https://classifieds.example.com");
+  });
+
   it("does not send mail when notify is false (portal actions path)", async () => {
     const tx = makeTx({
       application: { userId: "u1", status: "interviewed", agreesToPrinciples: true, assignedInterviewerId: "int-1" },
@@ -125,5 +154,6 @@ describe("transitionApplicationForOrg — notify path (PLA-1048)", () => {
 
     expect(sendEmail).not.toHaveBeenCalled();
     expect(getOrgName).not.toHaveBeenCalled();
+    expect(getOrgBrandingExtras).not.toHaveBeenCalled();
   });
 });

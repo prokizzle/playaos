@@ -26,7 +26,6 @@ describe("getCampBranding", () => {
     expect(branding.shortName).toBe("Camp");
     expect(branding.emailFrom).toBe("info@playaos.app");
     expect(branding.contactEmail).toBe("info@example.com");
-    expect(branding.campType).toBe("Burning Man Theme Camp");
   });
 
   it("reads values from env vars", () => {
@@ -36,7 +35,6 @@ describe("getCampBranding", () => {
     process.env.NEXT_PUBLIC_SITE_URL = "https://test.com";
     process.env.EMAIL_FROM = "hello@test.com";
     process.env.CONTACT_EMAIL = "contact@test.com";
-    process.env.NEXT_PUBLIC_ORG_NAME = "Test Org";
 
     const branding = getCampBranding();
     expect(branding.name).toBe("Test Camp");
@@ -45,7 +43,6 @@ describe("getCampBranding", () => {
     expect(branding.siteUrl).toBe("https://test.com");
     expect(branding.emailFrom).toBe("info@playaos.app");
     expect(branding.contactEmail).toBe("contact@test.com");
-    expect(branding.orgName).toBe("Test Org");
   });
 
   it("falls back to window.location.origin in jsdom when NEXT_PUBLIC_APP_URL is empty", () => {
@@ -85,22 +82,14 @@ describe("getCampBranding", () => {
 
   it("reads all optional env vars", () => {
     process.env.NEXT_PUBLIC_APP_URL = "https://app.test.com";
-    process.env.NEXT_PUBLIC_CAMP_TYPE = "Art Collective";
     process.env.EMAIL_FROM_NAME = "Test From";
-    process.env.BUDGET_EMAIL = "budget@test.com";
     process.env.RESEND_INBOUND_DOMAIN = "inbound.test.com";
     process.env.NEXT_PUBLIC_GIVEBUTTER_URL = "https://givebutter.com/test";
-    process.env.NEXT_PUBLIC_CLASSIFIEDS_URL = "https://classifieds.test.com";
-    process.env.NEXT_PUBLIC_INSTAGRAM_HANDLE = "testcamp";
 
     const branding = getCampBranding();
-    expect(branding.campType).toBe("Art Collective");
     expect(branding.emailFromName).toBe("PlayaOS");
-    expect(branding.budgetEmail).toBe("budget@test.com");
     expect(branding.inboundDomain).toBe("inbound.test.com");
     expect(branding.givebutterUrl).toBe("https://givebutter.com/test");
-    expect(branding.classifiedsUrl).toBe("https://classifieds.test.com");
-    expect(branding.instagramHandle).toBe("testcamp");
   });
 
   it("uses VERCEL_URL when no APP_URL and no window", () => {

@@ -236,6 +236,9 @@ vi.mock("@playa-os/db/client", () => {
       organizations: {
         findFirst: vi.fn(async () => ({ name: "Test Camp", contactEmail: null })),
       },
+      campSettings: {
+        findMany: vi.fn(async () => []),
+      },
     },
   };
 
