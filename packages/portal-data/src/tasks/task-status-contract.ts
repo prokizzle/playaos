@@ -5,8 +5,6 @@ import { and, eq, inArray } from "drizzle-orm";
 import { ContractError } from "../contracts";
 import {
   assertCanComplete,
-  assertDependenciesMet,
-  assertSafetyCriticalPreconditions,
   assertValidTaskStatus,
   assertValidTaskStatusTransition,
   type TaskDependency,
@@ -116,18 +114,6 @@ export function assertTaskStatusTransitionContract(
   if (from === to) return;
 
   const isSafetyCritical = context.task.is_safety_critical ?? false;
-
-  if (from === "not_started" && to === "in_progress") {
-    if (isSafetyCritical) {
-      assertSafetyCriticalPreconditions(
-        { is_safety_critical: true, status: from },
-        context.dependencies,
-        completedSlug,
-      );
-    } else {
-      assertDependenciesMet(context.dependencies, completedSlug);
-    }
-  }
 
   if (to === completedSlug) {
     assertCanComplete(

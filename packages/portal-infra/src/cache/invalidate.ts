@@ -79,6 +79,7 @@ export const invalidate = {
   adminTasks: () => revalidatePath("/admin/tasks"),
   adminBikes: () => revalidatePath("/admin/bikes"),
   adminInventory: () => revalidatePath("/admin/inventory"),
+  adminShopping: () => revalidatePath("/admin/shopping"),
   adminBookkeeping: () => {
     revalidatePath("/admin/bookkeeping");
     revalidatePath("/admin/bookkeeping/archive");

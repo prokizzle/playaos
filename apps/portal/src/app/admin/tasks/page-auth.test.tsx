@@ -41,18 +41,23 @@ vi.mock("./task-form", () => ({ TaskForm: () => null }));
 vi.mock("./task-schedule-grid", () => ({ TaskScheduleGrid: () => null }));
 vi.mock("./task-table", () => ({ TaskTable: () => null }));
 
+// A query-builder stub that resolves to `[]` whether awaited directly (no
+// `.orderBy()` call, e.g. the blocked-badge status lookup) or chained with
+// `.orderBy()` (e.g. the main task list query).
+function queryResult() {
+  const result = Promise.resolve([]) as Promise<never[]> & { orderBy: () => Promise<never[]> };
+  result.orderBy = vi.fn().mockResolvedValue([]);
+  return result;
+}
+
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         leftJoin: vi.fn(() => ({
-          where: vi.fn(() => ({
-            orderBy: vi.fn().mockResolvedValue([]),
-          })),
+          where: vi.fn(() => queryResult()),
         })),
-        where: vi.fn(() => ({
-          orderBy: vi.fn().mockResolvedValue([]),
-        })),
+        where: vi.fn(() => queryResult()),
       })),
     })),
   },
