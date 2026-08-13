@@ -236,6 +236,7 @@ export async function createInterviewBooking(
       duration: durationMinutes,
       content: candidateEmailProps.templateContent,
       baseContent: candidateEmailProps.baseContent,
+      campName,
     }),
     memberId: application.userId,
     emailType: "interview_confirmation",

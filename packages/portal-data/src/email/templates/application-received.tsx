@@ -12,10 +12,13 @@ interface ApplicationReceivedProps {
   content?: EmailTemplateContent | null;
   /** CMS base content for header/footer */
   baseContent?: EmailBaseContent | null;
+  /** The org's own name, from `organizations.name` (PLA-1101). Without it this falls back to
+   * `getCampBranding()`, which reads a process-wide env var — one value for every tenant. */
+  campName?: string;
 }
 
-function getDefaults(): EmailTemplateContent {
-  const camp = getCampBranding();
+function getDefaults(campName?: string): EmailTemplateContent {
+  const camp = { name: campName ?? getCampBranding().name };
   return {
     subject: "We received your application!",
     previewText: "We received your application!",
@@ -41,8 +44,8 @@ In the meantime, start dreaming of the playa.`,
  * Email sent immediately after an application is submitted.
  * Per NotebookLM: "Submission Receipt Email"
  */
-export function ApplicationReceivedEmail({ firstName, content, baseContent }: ApplicationReceivedProps) {
-  const c = content ?? getDefaults();
+export function ApplicationReceivedEmail({ firstName, content, baseContent, campName }: ApplicationReceivedProps) {
+  const c = content ?? getDefaults(campName);
   const vars = { firstName };
 
   return (

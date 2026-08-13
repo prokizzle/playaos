@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * PLA-1050 — ratchet guard against new per-tenant reads of `getCampBranding()`.
+ * PLA-1050/1101 — ratchet guard against new per-tenant reads of `getCampBranding()`.
  *
  * `getCampBranding()` (packages/portal-data/src/config/camp.ts) is env-derived: one value
  * for every org, since `apps/portal` is a single deployment serving every `{slug}.playaos.app`.
@@ -17,10 +17,15 @@ import { fileURLToPath } from "node:url";
  * The correct per-org source is `getOrgName(orgId)` / `getOrgBranding(orgId)`
  * (packages/portal-data/src/config/org-branding.ts), which reads `organizations.name`.
  *
- * This is a ratchet, not a full fix: the files below still read `.name`/`.shortName` from env
- * (some support an org-scoped override via prop threading, most do not yet — see PLA-1050's
- * follow-up ticket for the remaining email-template migration). New files are NOT allowed to
- * join this list without a deliberate edit here, so the surface can only shrink.
+ * As of PLA-1101, every file below now accepts an org-scoped override prop (`campName`, matching
+ * `application-status.tsx`'s pattern from PLA-1048) and every LIVE caller threads it through —
+ * `getCampBranding()` only remains as the intentional fallback for previews and no-org contexts
+ * (seed scripts, the email-preview page). That fallback is permanent by design, not a TODO, so
+ * these files are not expected to ever leave this list. `givebutterUrl` in
+ * `applications/transition.ts` is a known, deliberately deferred exception — see that file's
+ * comment; converting it to the per-org `givebutter_widgets` system is a separate, larger change.
+ * New files are NOT allowed to join this list without a deliberate edit here, so the surface can
+ * only shrink or stay flat, never grow silently.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -37,7 +42,6 @@ const ALLOWED_CONSUMERS = [
   "packages/portal-data/src/email/components/unsubscribe-footer.tsx",
   "packages/portal-data/src/email/email-content.ts",
   "packages/portal-data/src/email/support-request.ts",
-  "packages/portal-data/src/email/sync-templates.ts",
   "packages/portal-data/src/email/templates/application-received.tsx",
   "packages/portal-data/src/email/templates/application-status.tsx",
   "packages/portal-data/src/email/templates/donation-thanks.tsx",

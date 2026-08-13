@@ -20,6 +20,9 @@ interface OnboardingReminderProps {
   /** CMS content for heading/intro/sign-off; list stays code-driven */
   content?: EmailTemplateContent | null;
   baseContent?: EmailBaseContent | null;
+  /** The org's own name, from `organizations.name` (PLA-1101). Without it this falls back to
+   * `getCampBranding()`, which reads a process-wide env var — one value for every tenant. */
+  campName?: string;
 }
 
 export function OnboardingReminderEmail({
@@ -28,6 +31,7 @@ export function OnboardingReminderEmail({
   daysSinceApproval: _daysSinceApproval,
   content,
   baseContent,
+  campName,
 }: OnboardingReminderProps) {
   const hasMultipleItems = pendingItems.length > 1;
   const vars = { firstName, hasMultipleItems: hasMultipleItems ? "true" : "false" };
@@ -62,7 +66,10 @@ export function OnboardingReminderEmail({
   }
 
   return (
-    <BaseTemplate preview={`Just a friendly nudge from ${getCampBranding().name}`} baseContent={baseContent}>
+    <BaseTemplate
+      preview={`Just a friendly nudge from ${campName ?? getCampBranding().name}`}
+      baseContent={baseContent}
+    >
       <Text style={styles.heading}>Quick Reminder</Text>
 
       <Text style={styles.paragraph}>Hi {firstName},</Text>

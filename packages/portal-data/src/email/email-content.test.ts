@@ -14,7 +14,7 @@ const TEMPLATE_ID: EmailPreviewId = "application_received";
 const TEMPLATE_ID_2: EmailPreviewId = "broadcast";
 
 beforeEach(() => {
-  mockGetOrgName.mockResolvedValue("TestCamp");
+  mockGetOrgBranding.mockResolvedValue({ name: "TestCamp", contactEmail: "info@testcamp.com" });
 });
 
 vi.mock("@playa-os/portal-data/config/camp", () => ({
@@ -26,10 +26,10 @@ vi.mock("@playa-os/portal-data/config/camp", () => ({
   }),
 }));
 
-const mockGetOrgName = vi.hoisted(() => vi.fn());
+const mockGetOrgBranding = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/portal-data/config/org-branding", () => ({
-  getOrgName: (...a: unknown[]) => mockGetOrgName(...a),
+  getOrgBranding: (...a: unknown[]) => mockGetOrgBranding(...a),
 }));
 
 describe("getEmailBaseDefaults", () => {
@@ -103,20 +103,28 @@ describe("interpolateVariables", () => {
 });
 
 describe("fetchEmailBaseContent", () => {
-  it("returns a spread of getEmailBaseDefaults", async () => {
-    mockGetOrgName.mockResolvedValueOnce("TestCamp");
+  it("returns a spread of getEmailBaseDefaults when orgId is absent", async () => {
     const result = await fetchEmailBaseContent();
     const defaults = getEmailBaseDefaults();
     expect(result).toEqual(defaults);
+    expect(mockGetOrgBranding).not.toHaveBeenCalled();
   });
 
-  it("uses the org row name when orgId is provided (PLA-1048)", async () => {
-    mockGetOrgName.mockResolvedValueOnce("BRC Pickleball Club");
+  it("uses the org row name and contactEmail when orgId is provided (PLA-1048/1101)", async () => {
+    mockGetOrgBranding.mockResolvedValueOnce({ name: "BRC Pickleball Club", contactEmail: "brc@example.com" });
     const result = await fetchEmailBaseContent("published", "org-1");
-    expect(mockGetOrgName).toHaveBeenCalledWith("org-1");
+    expect(mockGetOrgBranding).toHaveBeenCalledWith("org-1");
     expect(result.logoText).toBe("BRC Pickleball Club");
     expect(result.footerText).toBe("BRC Pickleball Club • Burning Man");
     expect(result.logoText).not.toBe("TestCamp");
+    expect(result.contactEmail).toBe("brc@example.com");
+    expect(result.noreplyText).toContain("brc@example.com");
+  });
+
+  it("falls back to the env contactEmail when the org row has none set", async () => {
+    mockGetOrgBranding.mockResolvedValueOnce({ name: "BRC Pickleball Club", contactEmail: null });
+    const result = await fetchEmailBaseContent("published", "org-1");
+    expect(result.contactEmail).toBe("info@testcamp.com");
   });
 
   it("accepts 'draft' version without error", async () => {
@@ -165,9 +173,9 @@ describe("getEmailSendProps", () => {
   });
 
   it("threads orgId through to org-scoped base content", async () => {
-    mockGetOrgName.mockResolvedValueOnce("Camp Mustache");
+    mockGetOrgBranding.mockResolvedValueOnce({ name: "Camp Mustache", contactEmail: null });
     const result = await getEmailSendProps(TEMPLATE_ID, {}, { defaultSubject: "Hello", orgId: "org-2" });
-    expect(mockGetOrgName).toHaveBeenCalledWith("org-2");
+    expect(mockGetOrgBranding).toHaveBeenCalledWith("org-2");
     expect(result.baseContent.logoText).toBe("Camp Mustache");
     // The footer is the other place the tenant name surfaces; logoText alone would pass while
     // the footer still read the env-based camp name (PLA-1048).
