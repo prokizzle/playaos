@@ -92,6 +92,11 @@ vi.mock("@playa-os/portal-data/applications/transition", () => ({
   transitionApplicationForOrg: (...args: unknown[]) => mockTransition(...args),
 }));
 
+export const mockCrowdedSync = vi.fn().mockResolvedValue(undefined);
+vi.mock("@playa-os/portal-data/crowded/sync", () => ({
+  syncMembersToContacts: (...args: unknown[]) => mockCrowdedSync(...args),
+}));
+
 export const mockCapacity = {
   getApprovedApplicationCount: vi.fn().mockResolvedValue(0),
   getApplicationCapacityForOrg: vi.fn().mockResolvedValue({ atCapacity: false, current: 0, limit: 0 }),

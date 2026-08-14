@@ -63,9 +63,10 @@ export async function processCrowdedPayment(
 
   try {
     return await db.transaction(async (tx) => {
-      // Resolve the payer by org-scoped Crowded contact id — the contact must already be
-      // synced (syncMembersToContacts writes profiles.crowded_contact_id). A missing profile
-      // won't resolve on retry, so it is a reported no-op.
+      // Resolve the payer by org-scoped Crowded contact id — syncMembersToContacts writes
+      // profiles.crowded_contact_id. When the profile exists but sync has not finished yet,
+      // this is transient; approval now awaits sync before emailing payment links, but other
+      // entry points may still race — a reconcile job is the long-term backstop.
       const [payer] = await tx
         .select({ id: profiles.id })
         .from(profiles)
