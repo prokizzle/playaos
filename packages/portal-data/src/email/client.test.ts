@@ -193,6 +193,7 @@ describe("sendEmail", () => {
       expect.objectContaining({
         emailType: "application_received",
         subject: "Test",
+        providerMessageId: "resend-abc",
       }),
     );
   });

@@ -145,13 +145,16 @@ export async function sendEmail({
 
     logInfo(`Successfully sent "${emailType}" to ${to}, ID: ${result?.id}`, { action: "sendEmail" });
 
-    // Log the email
+    // Log the email. result.id is the Resend/SMTP provider's message id — SES sets its own
+    // ses_message_id via the queue-consumer path instead, so this only ever populates for
+    // the direct (non-queued) send.
     await dbAdmin.insert(emailLogs).values({
       orgId,
       userId: memberId,
       emailType,
       broadcastId,
       subject,
+      providerMessageId: result?.id ?? null,
     });
 
     return { success: true, id: result?.id };

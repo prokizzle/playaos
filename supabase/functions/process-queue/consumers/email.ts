@@ -26,10 +26,11 @@ export async function processEmailMessage(message: Record<string, unknown>, supa
   const loggable = isEmailLoggable({ orgId, emailType });
 
   let sesMessageId: string | null = null;
+  let providerMessageId: string | null = null;
   const resendApiKey = Deno.env.get("RESEND_API_KEY");
   try {
     if (resendApiKey) {
-      await sendViaResend({ to, subject, html, from, replyTo, apiKey: resendApiKey });
+      providerMessageId = await sendViaResend({ to, subject, html, from, replyTo, apiKey: resendApiKey });
     } else {
       sesMessageId = await sendViaSes({ to, subject, html, from, replyTo }, loggable);
     }
@@ -48,7 +49,7 @@ export async function processEmailMessage(message: Record<string, unknown>, supa
   // Log AFTER a successful send. Swallow write errors: the send already happened, so a
   // failed log must NOT rethrow (that would trigger pgmq redelivery + a duplicate send).
   try {
-    const row = buildEmailLogRow({ orgId, emailType, subject, memberId, broadcastId }, sesMessageId);
+    const row = buildEmailLogRow({ orgId, emailType, subject, memberId, broadcastId }, { sesMessageId, providerMessageId });
     const { error } = await supabase.from("email_logs").insert(row);
     if (error) console.error("email_logs insert failed (swallowed):", error);
   } catch (err) {
@@ -96,7 +97,7 @@ async function sendViaSes(payload: EmailPayload, attachConfigSet: boolean): Prom
 // Resend (global override)
 // ---------------------------------------------------------------------------
 
-async function sendViaResend(payload: EmailPayload & { apiKey: string }): Promise<void> {
+async function sendViaResend(payload: EmailPayload & { apiKey: string }): Promise<string | null> {
   const body: Record<string, unknown> = {
     from: payload.from,
     to: payload.to,
@@ -118,4 +119,7 @@ async function sendViaResend(payload: EmailPayload & { apiKey: string }): Promis
     const errorBody = await response.text();
     throw new Error(`Resend API error ${response.status}: ${errorBody}`);
   }
+
+  const json = (await response.json().catch(() => null)) as { id?: string } | null;
+  return json?.id ?? null;
 }
