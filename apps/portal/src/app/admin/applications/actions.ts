@@ -348,6 +348,21 @@ export async function approveApplication(applicationId: string) {
 
   const txResult = result.value;
 
+  // Crowded payments resolve the payer by profiles.crowded_contact_id (PLA-679). Sync the
+  // approved member to Crowded before emailing a payment link — otherwise a fast payer can
+  // trigger collect.payment.succeeded while crowded_contact_id is still null, the webhook
+  // acks CONTACT_NOT_FOUND_ERROR as non-retryable, and the payment/add-on credit is lost.
+  {
+    const [org] = await dbAdmin.select().from(organizations).where(eq(organizations.id, orgId));
+    if (org?.financialProvider === "crowded" && org.crowdedChapterId && org.crowdedStatus === "active") {
+      try {
+        await syncMembersToContacts({ orgId, chapterId: org.crowdedChapterId, profileIds: [txResult.userId] });
+      } catch (err) {
+        logError(err, { action: "approval.crowded_sync", extra: { profileId: txResult.userId, orgId } });
+      }
+    }
+  }
+
   if (txResult.profileEmail) {
     const campName = await getOrgName(orgId);
     const firstName = txResult.profileName?.split(" ")[0] || "Camper";
@@ -383,15 +398,6 @@ export async function approveApplication(applicationId: string) {
     }
     if (hasCampaigns) {
       sendBrevoEvent(txResult.profileEmail, "member_approved");
-    }
-  }
-
-  {
-    const [org] = await dbAdmin.select().from(organizations).where(eq(organizations.id, orgId));
-    if (org?.financialProvider === "crowded" && org.crowdedChapterId && org.crowdedStatus === "active") {
-      syncMembersToContacts({ orgId, chapterId: org.crowdedChapterId, profileIds: [txResult.userId] }).catch((err) =>
-        logError(err, { action: "approval.crowded_sync", extra: { profileId: txResult.userId, orgId } }),
-      );
     }
   }
 
