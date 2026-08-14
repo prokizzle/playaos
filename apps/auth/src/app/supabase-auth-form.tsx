@@ -165,18 +165,23 @@ export function SupabaseAuthForm({
     event.preventDefault();
     setError(null);
     setNotice(null);
+    if (captchaRequired && !captchaToken) {
+      setError("Please complete the captcha and try again.");
+      return;
+    }
     setIsSubmitting(true);
     const redirectTo = `${window.location.origin}${emailRedirectToPath ?? completePath}`;
     Sentry.addBreadcrumb({ category: "auth", level: "info", message: "sign-up submitted" });
     const { data, error: signUpError } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: redirectTo },
+      options: { emailRedirectTo: redirectTo, ...(captchaToken ? { captchaToken } : {}) },
     });
     setIsSubmitting(false);
     if (signUpError) {
       Sentry.captureException(signUpError, { tags: { area: "auth", flow: "sign-up" } });
       setError(signUpError.message);
+      resetCaptcha();
       return;
     }
     if (data.session) {
