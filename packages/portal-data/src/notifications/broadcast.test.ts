@@ -15,11 +15,11 @@ vi.mock("@playa-os/db/schema", () => ({
 }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
-  logError: vi.fn(),
+  logWarning: vi.fn(),
 }));
 
 import { dbAdmin } from "@playa-os/db/client";
-import { logError } from "@playa-os/portal-infra/errors/logger";
+import { logWarning } from "@playa-os/portal-infra/errors/logger";
 
 import { broadcastNotification, getBroadcastRole, getLinkForCategory } from "./broadcast";
 
@@ -103,7 +103,7 @@ describe("broadcastNotification", () => {
     expect(dbAdmin.insert).not.toHaveBeenCalled();
   });
 
-  it("does not throw when DB insert fails, logs error instead", async () => {
+  it("does not throw when DB insert fails, logs a warning instead", async () => {
     mockInsertValues.mockRejectedValueOnce(new Error("DB error"));
 
     await expect(
@@ -116,9 +116,14 @@ describe("broadcastNotification", () => {
       }),
     ).resolves.toBeUndefined();
 
-    expect(logError).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({ action: "broadcastNotification" }),
+    expect(logWarning).toHaveBeenCalledWith(
+      "broadcastNotification failed",
+      expect.objectContaining({
+        action: "broadcastNotification",
+        extra: expect.objectContaining({
+          error: expect.objectContaining({ name: "Error", message: "DB error", stack: expect.any(String) }),
+        }),
+      }),
     );
   });
 });
