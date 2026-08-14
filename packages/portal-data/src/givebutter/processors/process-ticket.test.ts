@@ -274,9 +274,9 @@ describe("processGivebutterTicket", () => {
     expect(duesInsert?.values).toMatchObject({ duesType: "supporter_dues", feeTierId: "ft-supporter" });
   });
 
-  it("auto-activates the attendee once base dues are covered", async () => {
+  it("auto-activates an approved attendee once base dues are covered", async () => {
     const { db, updates } = createDbMock({
-      attendee: { id: "profile-1", status: "applied" },
+      attendee: { id: "profile-1", status: "approved" },
       payment: { id: "payment-1", orgId: "org-1" },
       claimed: [{ id: "dues-1" }],
       duesStatus: { hasPaidBaseDues: true },
@@ -285,10 +285,24 @@ describe("processGivebutterTicket", () => {
     await processGivebutterTicket({ db }, TICKET, "org-1");
 
     const activation = updates.find((c) => c.table === schemaMock.profiles);
-    expect(activation?.values).toEqual({ status: "active" });
+    expect(activation?.values).toEqual({ status: "active", role: "member" });
     expectConditionIncludes(activation?.where ?? { type: "and", conditions: [] }, "profiles.id", "profile-1");
     // Activation update is org-scoped (review on #1032).
     expectConditionIncludes(activation?.where ?? { type: "and", conditions: [] }, "profiles.orgId", "org-1");
+  });
+
+  it("records dues but does not activate a pending (not-yet-approved) attendee (PLA-1068)", async () => {
+    const { db, updates } = createDbMock({
+      attendee: { id: "profile-1", status: "pending" },
+      payment: { id: "payment-1", orgId: "org-1" },
+      claimed: [{ id: "dues-1" }],
+      duesStatus: { hasPaidBaseDues: true },
+    });
+
+    const result = await processGivebutterTicket({ db }, TICKET, "org-1");
+
+    expect(result).toEqual({ success: true, userId: "profile-1", category: expect.any(String) });
+    expect(updates.some((c) => c.table === schemaMock.profiles)).toBe(false);
   });
 
   it("does not re-activate an already-active attendee", async () => {
