@@ -14,10 +14,16 @@ export interface EmailLogRow {
   subject: string;
   broadcast_id: string | null;
   ses_message_id: string | null;
+  provider_message_id: string | null;
   status: string;
 }
 
-export function buildEmailLogRow(payload: EmailLogInput, sesMessageId: string | null): EmailLogRow {
+export interface EmailProviderMessageIds {
+  sesMessageId: string | null;
+  providerMessageId: string | null;
+}
+
+export function buildEmailLogRow(payload: EmailLogInput, { sesMessageId, providerMessageId }: EmailProviderMessageIds): EmailLogRow {
   return {
     org_id: payload.orgId,
     user_id: payload.memberId ?? null,
@@ -25,6 +31,7 @@ export function buildEmailLogRow(payload: EmailLogInput, sesMessageId: string | 
     subject: payload.subject,
     broadcast_id: payload.broadcastId ?? null,
     ses_message_id: sesMessageId,
+    provider_message_id: providerMessageId,
     status: "sent",
   };
 }
