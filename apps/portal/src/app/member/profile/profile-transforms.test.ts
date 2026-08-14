@@ -25,7 +25,6 @@ describe("profileToFormData", () => {
       playaName: null,
       bio: null,
       homeCity: null,
-      adminTitle: null,
       otherAllergies: null,
       tshirtSize: null,
     });
@@ -39,7 +38,6 @@ describe("profileToFormData", () => {
     expect(formData.playa_name).toBe("");
     expect(formData.bio).toBe("");
     expect(formData.home_city).toBe("");
-    expect(formData.admin_title).toBe("");
     expect(formData.other_allergies).toBe("");
     expect(formData.tshirt_size).toBe("");
   });

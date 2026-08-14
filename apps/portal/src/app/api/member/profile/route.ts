@@ -1,8 +1,10 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { insertProfileSchema } from "@playa-os/db/schemas";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -73,6 +75,10 @@ export async function GET(request: NextRequest) {
       return apiError("Profile not found", 404);
     }
 
+    // admin_teams is scoped to the org's active camp year, not the server calendar year.
+    const adminTeamYear = await getActiveCampYear(orgId);
+    const teamNames = await getAdminTeamNamesByProfile(orgId, adminTeamYear, [profile.id]);
+
     // Transform to camelCase for mobile consumption
     return apiSuccess({
       id: profile.id,
@@ -120,7 +126,7 @@ export async function GET(request: NextRequest) {
       yearsAttended,
       customFields: profile.customFields,
       // Admin fields
-      adminTitle: profile.adminTitle,
+      adminTitle: formatAdminTeamLabel(teamNames.get(profile.id)),
       adminRoles: profile.adminRoles,
       shiftCapabilities: profile.shiftCapabilities,
       // Tickets

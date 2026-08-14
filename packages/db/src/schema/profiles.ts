@@ -46,7 +46,6 @@ export const profiles = pgTable(
     emergencyContactName: text("emergency_contact_name"),
     emergencyContactRelationship: text("emergency_contact_relationship"),
     emergencyContactPhone: text("emergency_contact_phone"),
-    adminTitle: text("admin_title"),
     bio: text(),
     is747Alumni: boolean("is_747_alumni").default(false),
     isDeveloper: boolean("is_developer").default(false),

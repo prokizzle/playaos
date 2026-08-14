@@ -54,10 +54,19 @@ interface ProfileFormProps {
   initialReferrer: Referrer | null;
   gravatarUrl?: string | null;
   year?: number;
+  /** Comma-joined admin_teams label for the active year (PLA-1127) — read-only, assigned by an admin via /admin/settings/teams. */
+  adminTeamLabel?: string | null;
   onSave?: (data: ProfileFormData) => Promise<Result<void>>;
 }
 
-export function ProfileForm({ member, initialReferrer, gravatarUrl = null, year, onSave }: ProfileFormProps) {
+export function ProfileForm({
+  member,
+  initialReferrer,
+  gravatarUrl = null,
+  year,
+  adminTeamLabel = null,
+  onSave,
+}: ProfileFormProps) {
   const currentYear = year ?? new Date().getFullYear();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -73,13 +82,6 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, year,
       setError(null);
       setSuccess(false);
 
-      // Validate admin_title is required for admin users
-      if (isAdmin && !value.admin_title?.trim()) {
-        setError("Title/Position is required for camp leadership");
-        setIsSubmitting(false);
-        return;
-      }
-
       const save = onSave ?? updateProfile;
       const result = await save(value);
 
@@ -92,8 +94,6 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, year,
       setIsSubmitting(false);
     },
   });
-
-  const isAdmin = member.role === "admin" || member.role === "super_admin";
 
   const wantsBikeRental = useStore(form.store, (s) => s.values.wants_bike_rental);
   const watchedValues = useStore(form.store, (s) => s.values);
@@ -141,7 +141,7 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, year,
             gravatarUrl={gravatarUrl}
             bio={watchedValues.bio ?? null}
             homeCity={watchedValues.home_city ?? null}
-            adminTitle={watchedValues.admin_title ?? null}
+            adminTitle={adminTeamLabel}
             role={member.role}
             customFields={member.customFields as Record<string, unknown> | null}
             isAttendingThisYear={watchedValues.attendance_response === "attending"}
@@ -167,7 +167,7 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, year,
         }}
         className="space-y-6"
       >
-        <BasicInfoSection form={form} member={member} isAdmin={isAdmin} initialReferrer={initialReferrer} />
+        <BasicInfoSection form={form} member={member} initialReferrer={initialReferrer} />
 
         <ProfileSection title="Attendance">
           <form.Field name="attendance_response">

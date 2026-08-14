@@ -9,6 +9,15 @@ const mockUpdate = vi.fn();
 const mockDelete = vi.fn();
 const mockGetCampYear = vi.fn();
 const mockGetYearsAttended = vi.fn();
+// Admin-teams label lookup (getAdminTeamNamesByProfile) goes through dbAdmin.select — no
+// team assignments needed for these tests, so it always resolves to an empty join result.
+const mockSelectChain = {
+  from: () => mockSelectChain,
+  innerJoin: () => mockSelectChain,
+  where: () => mockSelectChain,
+  orderBy: () => Promise.resolve([]),
+};
+const mockSelect = vi.fn(() => mockSelectChain);
 
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -36,12 +45,17 @@ vi.mock("@playa-os/db/client", () => ({
     },
     update: (...args: unknown[]) => mockUpdate(...args),
     delete: (...args: unknown[]) => mockDelete(...args),
+    select: (...args: unknown[]) => mockSelect(...args),
   },
 }));
 
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   getCampYear: (...args: unknown[]) => mockGetCampYear(...args),
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
+}));
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: vi.fn(async () => 2026),
 }));
 
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
@@ -103,7 +117,6 @@ const sampleProfile = {
   role: "member",
   status: "active",
   adminRoles: null,
-  adminTitle: null,
   playaName: "Waffles",
   bio: "Test bio",
   profilePhotoPath: null,
@@ -488,7 +501,6 @@ describe("PATCH /api/admin/members/:id", () => {
         phone: null,
         playaName: null,
         bio: "Updated bio",
-        adminTitle: "Lead",
       }),
       { params: promiseParams },
     );
@@ -499,7 +511,6 @@ describe("PATCH /api/admin/members/:id", () => {
       phone: null,
       playaName: null,
       bio: "Updated bio",
-      adminTitle: "Lead",
     });
   });
 

@@ -1,8 +1,10 @@
 import Link from "next/link";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import { memberCampYears, memberDuesStatus, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { Avatar } from "@playa-os/portal-ui/ui/avatar";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq, ilike, inArray } from "drizzle-orm";
@@ -122,6 +124,14 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
   const admins = members.filter((m) => m.role === "admin" || m.role === "super_admin");
   const regularMembers = members.filter((m) => !["admin", "super_admin"].includes(m.role || ""));
 
+  // admin_teams is scoped to the org's active camp year, not the server calendar year.
+  const adminTeamYear = await getActiveCampYear(orgId);
+  const adminTeamNames = await getAdminTeamNamesByProfile(
+    orgId,
+    adminTeamYear,
+    admins.map((a) => a.id),
+  );
+
   return (
     <div className="space-y-8">
       <div>
@@ -160,7 +170,9 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
                             </span>
                           )}
                         </div>
-                        <p className="font-medium text-primary text-sm">{admin.adminTitle || "Camp Leadership"}</p>
+                        <p className="font-medium text-primary text-sm">
+                          {formatAdminTeamLabel(adminTeamNames.get(admin.id)) ?? "Camp Leadership"}
+                        </p>
                       </div>
                     </Link>
                   </li>

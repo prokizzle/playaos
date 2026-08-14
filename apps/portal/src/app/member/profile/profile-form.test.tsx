@@ -71,18 +71,6 @@ describe("ProfileForm", () => {
     });
   });
 
-  it("shows admin title field for admin members", () => {
-    render(<ProfileForm member={makeProfile({ role: "admin" })} initialReferrer={null} />);
-
-    expect(screen.getByLabelText("Title / Position *")).toBeTruthy();
-  });
-
-  it("hides admin title field for regular members", () => {
-    render(<ProfileForm member={makeProfile({ role: "member" })} initialReferrer={null} />);
-
-    expect(screen.queryByLabelText("Title / Position *")).toBeNull();
-  });
-
   it("calls onSave with form data on submit", async () => {
     const onSave = vi.fn(async () => ({ success: true }));
 
@@ -119,23 +107,6 @@ describe("ProfileForm", () => {
     });
   });
 
-  it("validates admin title is required for admin users", async () => {
-    const onSave = vi.fn(async () => ({ success: true }));
-
-    render(
-      <ProfileForm member={makeProfile({ role: "admin", adminTitle: "" })} initialReferrer={null} onSave={onSave} />,
-    );
-
-    fireEvent.click(screen.getByText("Save Profile"));
-
-    await waitFor(() => {
-      expect(screen.getByText("Title/Position is required for camp leadership")).toBeTruthy();
-    });
-
-    // onSave should not have been called
-    expect(onSave).not.toHaveBeenCalled();
-  });
-
   it("shows referrer badge when initialReferrer is provided", () => {
     render(
       <ProfileForm
@@ -147,20 +118,16 @@ describe("ProfileForm", () => {
     expect(screen.getByText("Referred by Bob S.")).toBeTruthy();
   });
 
-  it("shows admin title field for super_admin members", () => {
-    render(<ProfileForm member={makeProfile({ role: "super_admin" })} initialReferrer={null} />);
-    expect(screen.getByLabelText("Title / Position *")).toBeTruthy();
+  it("shows the read-only admin team label in the directory preview for admins", () => {
+    render(
+      <ProfileForm member={makeProfile({ role: "admin" })} initialReferrer={null} adminTeamLabel="Kitchen Lead" />,
+    );
+    expect(screen.getByText("Kitchen Lead")).toBeTruthy();
   });
 
-  it("allows admin with filled title to submit successfully", async () => {
+  it("allows an admin to submit successfully (no self-edit title field)", async () => {
     const onSave = vi.fn(async () => ({ success: true }));
-    render(
-      <ProfileForm
-        member={makeProfile({ role: "admin", adminTitle: "Camp Lead" })}
-        initialReferrer={null}
-        onSave={onSave}
-      />,
-    );
+    render(<ProfileForm member={makeProfile({ role: "admin" })} initialReferrer={null} onSave={onSave} />);
 
     fireEvent.click(screen.getByText("Save Profile"));
 

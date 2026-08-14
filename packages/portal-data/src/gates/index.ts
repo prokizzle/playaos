@@ -57,6 +57,7 @@ export interface GateCheckInput {
 
   // Admin fields
   isAdmin?: boolean;
+  /** Comma-joined admin_teams names for the active year (PLA-1127), null if unassigned. */
   adminTitle?: string | null;
   hasInterviewerSetup?: boolean; // Has scheduling configured (Google or external link)
 }
@@ -269,14 +270,14 @@ export function checkAdminGate(input: GateCheckInput): GateResult {
     };
   }
 
-  // Check admin title is set
+  // Check admin is assigned to a team (PLA-1127 — replaces the old free-text admin_title)
   const hasAdminTitle = !!input.adminTitle && input.adminTitle.trim().length > 0;
   requirements.push({
     id: "admin_title",
-    label: "Admin title/role set",
+    label: "Assigned to an admin team",
     status: hasAdminTitle ? "complete" : "incomplete",
-    actionUrl: hasAdminTitle ? undefined : "/member/profile",
-    actionLabel: hasAdminTitle ? undefined : "Set admin title",
+    actionUrl: hasAdminTitle ? undefined : "/admin/settings/teams",
+    actionLabel: hasAdminTitle ? undefined : "Assign to a team",
   });
 
   // Check interviewer availability is configured

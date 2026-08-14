@@ -1320,7 +1320,6 @@ describe("updateProfileFull — additional branches", () => {
       otherAllergies: null,
       hasEpipen: false,
       tshirtSize: null,
-      adminTitle: null,
       bio: null,
       referredByUserId: null,
       socialMedia: null,

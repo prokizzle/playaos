@@ -1,8 +1,10 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import { applications, profiles, shiftSignups } from "@playa-os/db/schema";
 import { isAdminRole } from "@playa-os/portal-data/contracts";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getCampYear, getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -28,7 +30,6 @@ const editProfileSchema = z.object({
   phone: z.string().optional().nullable(),
   playaName: z.string().optional().nullable(),
   bio: z.string().optional().nullable(),
-  adminTitle: z.string().optional().nullable(),
 });
 
 const updateAdminRolesSchema = z.object({
@@ -72,6 +73,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return apiError("Member not found", 404);
     }
 
+    // admin_teams is scoped to the org's active camp year, not the server calendar year.
+    const adminTeamYear = await getActiveCampYear(orgId);
+    const teamNames = await getAdminTeamNamesByProfile(orgId, adminTeamYear, [member.id]);
+
     return apiSuccess({
       id: member.id,
       name: member.name,
@@ -82,7 +87,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       role: member.role,
       status: member.status,
       adminRoles: member.adminRoles,
-      adminTitle: member.adminTitle,
+      adminTitle: formatAdminTeamLabel(teamNames.get(member.id)),
       playaName: member.playaName,
       bio: member.bio,
       profilePhotoUrl: member.profilePhotoPath,
@@ -200,7 +205,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         if (action.phone !== undefined) updates.phone = action.phone;
         if (action.playaName !== undefined) updates.playaName = action.playaName;
         if (action.bio !== undefined) updates.bio = action.bio;
-        if (action.adminTitle !== undefined) updates.adminTitle = action.adminTitle;
 
         if (Object.keys(updates).length === 0) {
           return apiError("No fields to update", 400);

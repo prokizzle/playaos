@@ -48,7 +48,6 @@ function defaultValues(): ProfileFormData {
     tshirt_size: "",
     cook_or_clean_preference: undefined,
     team_interests: [],
-    admin_title: "",
     bio: "",
     home_city: "",
     social_media: { instagram: "", twitter: "", tiktok: "", facebook: "" },
@@ -84,7 +83,6 @@ function makeMember(overrides: Record<string, unknown> = {}): Profile {
     referralCode: "abc",
     selectedDuesTier: null,
     status: "active",
-    adminTitle: "",
     bio: "",
     homeCity: "",
     dietaryRestrictions: [],
@@ -120,12 +118,11 @@ function makeMember(overrides: Record<string, unknown> = {}): Profile {
 
 interface WrapperProps {
   memberOverrides?: Record<string, unknown>;
-  isAdmin?: boolean;
   initialReferrer?: { id: string; displayName: string; fullName: string | null } | null;
   formOverrides?: Partial<ProfileFormData>;
 }
 
-function Wrapper({ memberOverrides = {}, isAdmin = false, initialReferrer = null, formOverrides = {} }: WrapperProps) {
+function Wrapper({ memberOverrides = {}, initialReferrer = null, formOverrides = {} }: WrapperProps) {
   const member = makeMember(memberOverrides);
   const form = useForm({
     defaultValues: { ...defaultValues(), ...formOverrides },
@@ -133,7 +130,7 @@ function Wrapper({ memberOverrides = {}, isAdmin = false, initialReferrer = null
       /* no-op */
     },
   });
-  return <BasicInfoSection form={form} member={member} isAdmin={isAdmin} initialReferrer={initialReferrer} />;
+  return <BasicInfoSection form={form} member={member} initialReferrer={initialReferrer} />;
 }
 
 describe("BasicInfoSection", () => {
@@ -204,25 +201,6 @@ describe("BasicInfoSection", () => {
     fireEvent.change(select, { target: { value: "playa_name" } });
     await waitFor(() => {
       expect(select.value).toBe("playa_name");
-    });
-  });
-
-  it("shows admin title field when isAdmin is true", () => {
-    render(<Wrapper isAdmin={true} />);
-    expect(screen.getByLabelText("Title / Position *")).toBeTruthy();
-  });
-
-  it("hides admin title field when isAdmin is false", () => {
-    render(<Wrapper isAdmin={false} />);
-    expect(screen.queryByLabelText("Title / Position *")).toBeNull();
-  });
-
-  it("allows changing admin title", async () => {
-    render(<Wrapper isAdmin={true} />);
-    const input = screen.getByLabelText("Title / Position *") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "Camp Lead" } });
-    await waitFor(() => {
-      expect(input.value).toBe("Camp Lead");
     });
   });
 

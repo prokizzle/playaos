@@ -1,4 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import {
   adminGoogleTokens,
   documentSignatures,
@@ -33,12 +34,13 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
       dietaryRestrictions: profiles.dietaryRestrictions,
       tshirtSize: profiles.tshirtSize,
       role: profiles.role,
-      adminTitle: profiles.adminTitle,
     })
     .from(profiles)
-    .where(eq(profiles.id, profileId))
+    .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
     .limit(1)
     .then((rows) => rows[0] ?? null);
+
+  const adminTeamNames = await getAdminTeamNamesByProfile(orgId, year, [profileId]);
 
   // Fetch year-scoped fields from member_camp_years
   const campYear = await dbAdmin
@@ -161,7 +163,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
     transportMode: campYear?.transportMode ?? null,
     // Admin fields
     isAdmin,
-    adminTitle: profile?.adminTitle ?? null,
+    adminTitle: formatAdminTeamLabel(adminTeamNames.get(profileId)),
     hasInterviewerSetup,
   };
 }
