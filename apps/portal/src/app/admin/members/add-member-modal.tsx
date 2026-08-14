@@ -66,7 +66,7 @@ export function AddMemberModal() {
           <h3 id="add-member-title" className="mb-4 font-bold text-lg">
             Add Member
           </h3>
-          <form ref={formRef} action={handleSubmit} className="grid grid-cols-2 gap-4">
+          <form ref={formRef} action={handleSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="first_name">
                 First Name
@@ -91,7 +91,7 @@ export function AddMemberModal() {
                 className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
-            <fieldset className="fieldset col-span-2">
+            <fieldset className="fieldset sm:col-span-2">
               <label className="fieldset-legend" htmlFor="modal-email">
                 Email
               </label>
@@ -160,7 +160,7 @@ export function AddMemberModal() {
                 ))}
               </select>
             </fieldset>
-            <div className="col-span-2 flex flex-wrap gap-4">
+            <div className="flex flex-wrap gap-4 sm:col-span-2">
               <label className="flex cursor-pointer items-center gap-2">
                 <input type="checkbox" name="virgin_burner" className="checkbox checkbox-sm" />
                 <span className="label-text">Virgin Burner</span>
@@ -170,8 +170,8 @@ export function AddMemberModal() {
                 <span className="label-text">Send invite email</span>
               </label>
             </div>
-            {error && <p className="col-span-2 text-error text-sm">{error}</p>}
-            <div className="modal-action col-span-2">
+            {error && <p className="text-error text-sm sm:col-span-2">{error}</p>}
+            <div className="modal-action sm:col-span-2">
               <Button variant="ghost" type="button" disabled={loading} onClick={() => dialogRef.current?.close()}>
                 Cancel
               </Button>
