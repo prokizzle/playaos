@@ -1,7 +1,7 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { feeAssignments, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { feeAssignments, memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import {
@@ -12,10 +12,13 @@ import {
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+
+import type { InviteCandidate } from "@/components/shelters/invite-candidate-match";
 
 export async function createShelter(formData: FormData) {
   return withErrorHandling(
@@ -209,6 +212,52 @@ export async function leaveShelter(assignmentId: string) {
     },
     { action: "leaveShelter" },
   );
+}
+
+/**
+ * Bounded candidate set for the shelter invite combobox (PLA-1054): members attending
+ * the org's active camp year, minus the shelter owner and anyone already assigned or
+ * invited to this shelter. Fetched once and searched locally client-side — replaces the
+ * prior free-text search that surfaced every active/pending member org-wide, including
+ * non-attending members, by full name.
+ */
+export async function getShelterInviteCandidates(shelterId: string): Promise<InviteCandidate[]> {
+  const { orgId, userId } = await requireOrgContext();
+
+  // Only the shelter owner can see this — matches inviteToShelter's own ownership check.
+  // Without it, any member could enumerate attending members (including emails) for a
+  // shelter they don't own by calling this server action directly with its id.
+  const shelter = await dbAdmin.query.shelters.findFirst({
+    where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    columns: { id: true, ownerUserId: true },
+  });
+  if (!shelter || shelter.ownerUserId !== userId) return [];
+
+  const year = await getActiveCampYear(orgId);
+
+  const excludedRows = await dbAdmin
+    .select({ userId: shelterAssignments.userId })
+    .from(shelterAssignments)
+    .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
+  const excluded = new Set(excludedRows.map((r) => r.userId));
+
+  const attendingRows = await dbAdmin
+    .select({ userId: memberCampYears.userId })
+    .from(memberCampYears)
+    .where(
+      and(
+        eq(memberCampYears.orgId, orgId),
+        eq(memberCampYears.year, year),
+        eq(memberCampYears.attendanceResponse, "attending"),
+      ),
+    );
+  const candidateIds = attendingRows.map((r) => r.userId).filter((id) => !excluded.has(id));
+  if (candidateIds.length === 0) return [];
+
+  return dbAdmin
+    .select({ id: profiles.id, firstName: profiles.firstName, lastName: profiles.lastName, email: profiles.email })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, candidateIds)));
 }
 
 export async function inviteToShelter(shelterId: string, inviteeUserId: string) {

@@ -11,7 +11,6 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { AlertTriangle, Mail } from "lucide-react";
 
-import { searchMembers } from "@/app/member/profile/actions";
 import { CreateShelterForm, type CreateShelterFormActions } from "@/components/shelters/create-shelter-form";
 import { PendingInviteCard } from "@/components/shelters/pending-invite-card";
 import { ShelterCard, type ShelterCardActions } from "@/components/shelters/shelter-card";
@@ -19,6 +18,7 @@ import { ShelterCard, type ShelterCardActions } from "@/components/shelters/shel
 import {
   createShelter,
   deleteShelter,
+  getShelterInviteCandidates,
   inviteToShelter,
   joinShelter,
   leaveShelter,
@@ -155,7 +155,7 @@ export default async function MemberShelterPage() {
     delete: deleteShelter,
     invite: {
       invite: inviteToShelter,
-      searchMembers,
+      getCandidates: getShelterInviteCandidates,
     },
   };
 
