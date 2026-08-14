@@ -155,6 +155,15 @@ describe("directoryDisplayName", () => {
 });
 
 describe("listDirectoryProfiles", () => {
+  beforeEach(() => {
+    // This describe is outside "profile queries", so reset the leaf mocks it
+    // asserts call counts on between its own tests.
+    mockCampYearFindFirst.mockReset();
+    mockOrderBy.mockReset();
+    mockInnerJoin.mockReset();
+    mockInnerJoin.mockReturnValue({ where: (...a: unknown[]) => mockWhere(...a) });
+  });
+
   it("returns the org's safe rows", async () => {
     const row = {
       id: "p1",
@@ -164,33 +173,38 @@ describe("listDirectoryProfiles", () => {
       profilePhotoPath: null,
       homeCity: "SF",
       role: "member",
-      adminTitle: null,
       is747: false,
     };
-    mockOrderBy.mockResolvedValue([row]);
+    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+    // First orderBy resolves the profile rows, second resolves the admin-teams join.
+    mockOrderBy.mockResolvedValueOnce([row]).mockResolvedValueOnce([]);
     const rows = await listDirectoryProfiles("org-1");
-    expect(rows).toEqual([row]);
+    expect(rows).toEqual([{ ...row, adminTitle: null }]);
     expect(mockWhere).toHaveBeenCalled();
     expect(mockOrderBy).toHaveBeenCalled();
   });
 
   it("applies a name search without the attending join", async () => {
-    mockOrderBy.mockResolvedValue([{ id: "p1", name: "Ada" }]);
+    mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
+    mockOrderBy.mockResolvedValueOnce([{ id: "p1", name: "Ada" }]).mockResolvedValueOnce([]);
     const rows = await listDirectoryProfiles("org-1", { search: "ada" });
-    expect(rows).toEqual([{ id: "p1", name: "Ada" }]);
+    expect(rows).toEqual([{ id: "p1", name: "Ada", adminTitle: null }]);
     expect(mockWhere).toHaveBeenCalled();
-    // No attending filter → no active-year lookup and no member_camp_years join.
-    expect(mockCampYearFindFirst).not.toHaveBeenCalled();
-    expect(mockInnerJoin).not.toHaveBeenCalled();
+    // Active-year lookup now always runs — the admin-teams label join needs it
+    // regardless of the attending filter.
+    expect(mockCampYearFindFirst).toHaveBeenCalled();
+    // Only the admin-teams join runs — no member_camp_years attendance join without attendingOnly.
+    expect(mockInnerJoin).toHaveBeenCalledTimes(1);
   });
 
   it("attendingOnly looks up the active camp year and inner-joins member_camp_years", async () => {
     mockCampYearFindFirst.mockResolvedValue({ year: 2026 });
-    mockOrderBy.mockResolvedValue([{ id: "p2", name: "Bo" }]);
+    mockOrderBy.mockResolvedValueOnce([{ id: "p2", name: "Bo" }]).mockResolvedValueOnce([]);
     const rows = await listDirectoryProfiles("org-1", { attendingOnly: true });
-    expect(rows).toEqual([{ id: "p2", name: "Bo" }]);
+    expect(rows).toEqual([{ id: "p2", name: "Bo", adminTitle: null }]);
     expect(mockCampYearFindFirst).toHaveBeenCalled();
-    expect(mockInnerJoin).toHaveBeenCalled();
+    // Both the attendance join and the admin-teams join run.
+    expect(mockInnerJoin).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -211,7 +225,6 @@ describe("getDirectoryMemberDetail", () => {
     profilePhotoPath: null,
     homeCity: "SF",
     role: "member",
-    adminTitle: null,
     is747: false,
     bio: "hi",
     socialMedia: { instagram: "ada" },

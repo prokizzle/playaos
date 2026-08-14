@@ -3,6 +3,7 @@ import { and, asc, desc, eq, ilike, inArray, type SQL, sql } from "drizzle-orm";
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
 import { campYears, memberCampYears, memberDuesStatus, profiles } from "../schema/schema";
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "./admin-teams";
 
 type ProfileFilters = {
   role?: "applicant" | "member" | "admin" | "super_admin";
@@ -170,40 +171,44 @@ export async function listDirectoryProfiles(
     profilePhotoPath: profiles.profilePhotoPath,
     homeCity: profiles.homeCity,
     role: profiles.role,
-    adminTitle: profiles.adminTitle,
     is747: sql<boolean>`coalesce((${profiles.customFields} ->> 'is747Alumni')::boolean, false)`,
   };
 
-  if (filters.attendingOnly) {
-    const activeYear = await dbAdmin.query.campYears.findFirst({
-      columns: { year: true },
-      where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
-    });
-    const year = activeYear?.year ?? new Date().getFullYear();
+  const activeYear = await dbAdmin.query.campYears.findFirst({
+    columns: { year: true },
+    where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
+  });
+  const year = activeYear?.year ?? new Date().getFullYear();
 
-    // Only members with a member_camp_years row marked "attending" for the active
-    // camp year — same rule the portal directory applies.
-    return dbAdmin
-      .select(selection)
-      .from(profiles)
-      .innerJoin(
-        memberCampYears,
-        and(
-          eq(memberCampYears.userId, profiles.id),
-          eq(memberCampYears.orgId, profiles.orgId),
-          eq(memberCampYears.year, year),
-          eq(memberCampYears.attendanceResponse, "attending"),
-        ),
-      )
-      .where(and(...conditions))
-      .orderBy(asc(profiles.name));
-  }
+  const rows = filters.attendingOnly
+    ? // Only members with a member_camp_years row marked "attending" for the active
+      // camp year — same rule the portal directory applies.
+      await dbAdmin
+        .select(selection)
+        .from(profiles)
+        .innerJoin(
+          memberCampYears,
+          and(
+            eq(memberCampYears.userId, profiles.id),
+            eq(memberCampYears.orgId, profiles.orgId),
+            eq(memberCampYears.year, year),
+            eq(memberCampYears.attendanceResponse, "attending"),
+          ),
+        )
+        .where(and(...conditions))
+        .orderBy(asc(profiles.name))
+    : await dbAdmin
+        .select(selection)
+        .from(profiles)
+        .where(and(...conditions))
+        .orderBy(asc(profiles.name));
 
-  return dbAdmin
-    .select(selection)
-    .from(profiles)
-    .where(and(...conditions))
-    .orderBy(asc(profiles.name));
+  const teamNames = await getAdminTeamNamesByProfile(
+    orgId,
+    year,
+    rows.map((r) => r.id),
+  );
+  return rows.map((row) => ({ ...row, adminTitle: formatAdminTeamLabel(teamNames.get(row.id)) }));
 }
 
 export interface DirectoryMemberDetail extends DirectoryProfileRow {
@@ -246,7 +251,6 @@ export async function getDirectoryMemberDetail(orgId: string, memberId: string):
       profilePhotoPath: profiles.profilePhotoPath,
       homeCity: profiles.homeCity,
       role: profiles.role,
-      adminTitle: profiles.adminTitle,
       is747: sql<boolean>`coalesce((${profiles.customFields} ->> 'is747Alumni')::boolean, false)`,
       bio: profiles.bio,
       socialMedia: profiles.socialMedia,
@@ -294,6 +298,8 @@ export async function getDirectoryMemberDetail(orgId: string, memberId: string):
     .where(and(eq(memberCampYears.userId, memberId), eq(memberCampYears.orgId, orgId)))
     .orderBy(asc(memberCampYears.year));
 
+  const teamNames = await getAdminTeamNamesByProfile(orgId, activeYear?.year ?? new Date().getFullYear(), [memberId]);
+
   const showSocials = member.showSocialsInDirectory === true;
   return {
     id: member.id,
@@ -303,7 +309,7 @@ export async function getDirectoryMemberDetail(orgId: string, memberId: string):
     profilePhotoPath: member.profilePhotoPath,
     homeCity: member.homeCity,
     role: member.role,
-    adminTitle: member.adminTitle,
+    adminTitle: formatAdminTeamLabel(teamNames.get(memberId)),
     is747: member.is747,
     bio: member.bio,
     socialMedia: showSocials ? toStringMap(member.socialMedia) : null,

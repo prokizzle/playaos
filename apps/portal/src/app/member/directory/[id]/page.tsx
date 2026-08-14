@@ -2,8 +2,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getCampYear, getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { Button } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
@@ -40,6 +42,10 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
   if (!member) {
     notFound();
   }
+
+  // admin_teams is scoped to the org's active camp year, not the server calendar year.
+  const adminTeamYear = await getActiveCampYear(orgId);
+  const teamNames = await getAdminTeamNamesByProfile(orgId, adminTeamYear, [member.id]);
 
   const gravatarUrl = getGravatarUrl(member.email, 256);
   const nameParts = (member.name || "").trim().split(/\s+/);
@@ -79,7 +85,7 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
         gravatarUrl={gravatarUrl}
         bio={member.bio}
         homeCity={member.homeCity}
-        adminTitle={member.adminTitle}
+        adminTitle={formatAdminTeamLabel(teamNames.get(member.id))}
         role={member.role}
         customFields={member.customFields as Record<string, unknown> | null}
         isAttendingThisYear={campYear !== null && campYear !== undefined}

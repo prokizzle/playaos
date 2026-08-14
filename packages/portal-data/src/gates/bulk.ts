@@ -50,6 +50,7 @@ export async function fetchAllMemberReadiness(orgId: string): Promise<MemberRead
     transport_mode: string | null;
     arrival_date: string | null;
     departure_date: string | null;
+    /** Comma-joined admin_teams names for the active year (PLA-1127). */
     admin_title: string | null;
     whatsapp_joined_at: string | null;
     meownual_acknowledged_at: string | null;
@@ -80,7 +81,7 @@ export async function fetchAllMemberReadiness(orgId: string): Promise<MemberRead
       mcy.transport_mode,
       mcy.arrival_date,
       mcy.departure_date,
-      p.admin_title,
+      at.admin_title,
       p.whatsapp_joined_at,
       p.meownual_acknowledged_at,
       p.bike_rental_interest,
@@ -111,6 +112,14 @@ export async function fetchAllMemberReadiness(orgId: string): Promise<MemberRead
     FROM profiles p
     LEFT JOIN member_camp_years mcy ON mcy.user_id = p.id AND mcy.year = ${year} AND mcy.org_id = ${orgId}
     LEFT JOIN member_dues_status ds ON ds.user_id = p.id AND ds.year = ${year} AND ds.org_id = ${orgId}
+    LEFT JOIN LATERAL (
+      -- Comma-joined admin_teams names for this profile in the active year (PLA-1127
+      -- — replaces the old free-text profiles.admin_title).
+      SELECT string_agg(t.name, ', ' ORDER BY t.name) AS admin_title
+      FROM admin_team_members atm
+      JOIN admin_teams t ON t.id = atm.team_id AND t.org_id = ${orgId}
+      WHERE atm.user_id = p.id AND atm.org_id = ${orgId} AND t.year = ${year}
+    ) at ON true
     LEFT JOIN LATERAL (
       SELECT s.owner_user_id, s.rv_length_ft, s.rv_amperage
       FROM shelters s

@@ -19,11 +19,10 @@ const tshirtSizes = ["XS", "S", "M", "L", "XL", "2XL", "3XL"];
 interface BasicInfoSectionProps {
   form: ProfileFormInstance;
   member: Profile;
-  isAdmin: boolean;
   initialReferrer: Referrer | null;
 }
 
-export function BasicInfoSection({ form, member, isAdmin, initialReferrer }: BasicInfoSectionProps) {
+export function BasicInfoSection({ form, member, initialReferrer }: BasicInfoSectionProps) {
   const [referrer, setReferrer] = useState<Referrer | null>(initialReferrer);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Referrer[]>([]);
@@ -164,28 +163,6 @@ export function BasicInfoSection({ form, member, isAdmin, initialReferrer }: Bas
               </fieldset>
             )}
           </form.Field>
-          {isAdmin && (
-            <form.Field name="admin_title">
-              {({ state, handleChange, handleBlur }) => (
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor="admin_title">
-                    Title / Position *
-                  </label>
-                  <input
-                    id="admin_title"
-                    placeholder="e.g., Camp Lead, Infrastructure, Music"
-                    className="input input-bordered w-full"
-                    value={state.value}
-                    onChange={(e) => handleChange(e.target.value)}
-                    onBlur={handleBlur}
-                  />
-                  <p className="mt-1 text-base-content/60 text-sm">
-                    This will be displayed in the camp directory under your name
-                  </p>
-                </fieldset>
-              )}
-            </form.Field>
-          )}
           <form.Field name="bio">
             {({ state, handleChange, handleBlur }) => (
               <fieldset className="fieldset">

@@ -35,7 +35,6 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
     referredByUserId: null,
     referralCode: "abc",
     selectedDuesTier: null,
-    adminTitle: "",
     bio: "",
     homeCity: "",
     dietaryRestrictions: [],

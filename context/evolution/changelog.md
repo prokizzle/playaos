@@ -1,5 +1,43 @@
 # Changelog
 
+## [PLA-1127: drop profiles.admin_title, finish PLA-88 cutover] - 2026-08-14
+
+`profiles.admin_title` (free-text, self-edited on the member's own profile) is gone —
+every reader now computes a comma-joined label from `admin_teams`/`admin_team_members`
+(shipped earlier under PLA-88) for the org's active year, keeping the same `adminTitle:
+string | null` field name/shape at every consumer (directory, gates, admin/member APIs,
+`packages/embed-sdk`, `services/api/src/routes/embed/directory.ts`) — no public contract
+changes. See ADR-078 for the full rationale, including why the field name was kept.
+
+Self-editing the title from the member's own profile form is removed entirely — team
+assignment is admin-only via `/admin/settings/teams` (any admin can assign themselves,
+so this isn't a net loss of self-service, just relocated). The "admin setup" gate's
+requirement changed from "title set" to "assigned to a team", with its action link
+repointed to `/admin/settings/teams`.
+
+### Added
+
+- `packages/db/src/queries/admin-teams.ts` — `getAdminTeamNamesByProfile()` /
+  `formatAdminTeamLabel()`, the shared query+formatter every consumer now goes through
+- `docs/decisions/078-admin-title-drop-favor-admin-teams.md`
+- Migration: `20260814010000_pla1127_drop_admin_title.sql` (drops + recreates
+  `member_current_year`, which selected the column, then drops `profiles.admin_title`)
+
+### Updated
+
+- `packages/db/src/schema/{profiles,views}.ts` — column + view definition drop
+- `packages/db/src/queries/profiles.ts` — `listDirectoryProfiles` /
+  `getDirectoryMemberDetail` compute `adminTitle` post-query instead of selecting the column
+- `packages/portal-data/src/gates/{index,server,bulk}.ts` — admin gate now checks team
+  assignment; `bulk.ts`'s raw SQL gained a `LEFT JOIN LATERAL` `string_agg` subquery
+- Portal directory pages/routes, `/api/member/profile`, `/api/admin/members/[id]`,
+  `/api/member/gates` — all read the computed label instead of the column
+- `apps/portal/src/app/member/profile/{profile-form,actions,profile-transforms}.tsx` —
+  self-edit field and its validation removed; `ProfileForm` gained a read-only
+  `adminTeamLabel` prop for the directory preview
+- `apps/portal/src/app/admin/members/actions.ts` — `updateProfileFull` dropped
+  `admin_title` (dead plumbing — no admin/members UI ever exposed it as editable)
+
 ## [PLA-86: task status simplification + shopping list] - 2026-08-12
 
 Task status model collapsed from 5 states to 3 (`open`/`completed`/`cancelled`); `blocked`

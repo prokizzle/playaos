@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Card, PageHeader } from "@playaos/ui-kit";
@@ -29,6 +30,8 @@ export default async function ProfilePage() {
     ? await getReferrerById(memberWithExtras.referred_by_user_id)
     : null;
 
+  const teamNames = await getAdminTeamNamesByProfile(orgId, activeYear?.year ?? new Date().getFullYear(), [member.id]);
+
   return (
     <div className="container max-w-2xl py-8">
       <PageHeader title="Edit Profile" className="mb-8" />
@@ -39,7 +42,13 @@ export default async function ProfilePage() {
         </div>
       </Card>
 
-      <ProfileForm member={member} initialReferrer={referrer} gravatarUrl={gravatarUrl} year={activeYear?.year} />
+      <ProfileForm
+        member={member}
+        initialReferrer={referrer}
+        gravatarUrl={gravatarUrl}
+        year={activeYear?.year}
+        adminTeamLabel={formatAdminTeamLabel(teamNames.get(member.id))}
+      />
     </div>
   );
 }
