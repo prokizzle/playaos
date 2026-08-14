@@ -205,13 +205,16 @@ export async function processGivebutterTicket(
           ),
         );
 
-      if (attendee.status !== "active" && duesStatus?.hasPaidBaseDues === true) {
+      // Only an approved applicant can be auto-activated (PLA-1068) — matches the guard in
+      // admin/payments/actions.ts. A prior `!== "active"` check activated ANY non-active
+      // status, including a still-pending applicant who happened to pay before approval.
+      if (attendee.status === "approved" && duesStatus?.hasPaidBaseDues === true) {
         // Activate the profile only. We deliberately do NOT assert application↔profile sync
         // here: this is a dues side-effect, and a postcondition throw would roll back the
         // whole transaction — including the dues line just recorded (Cursor review on #1032).
         await tx
           .update(profiles)
-          .set({ status: "active" })
+          .set({ status: "active", role: "member" })
           .where(and(eq(profiles.id, attendee.id), eq(profiles.orgId, orgId)));
       }
 
