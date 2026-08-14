@@ -11,7 +11,14 @@ import { sendPush } from "@playa-os/portal-data/notifications/push";
 import { invalidate } from "@playa-os/portal-infra/cache";
 
 import { approveApplication, markInterviewComplete, rejectApplication, waitlistApplication } from "./actions";
-import { mockCapacity, mockTransition, okTransition, resetDrizzleMock } from "./actions.test-harness";
+import {
+  drizzleSelectQueue,
+  mockCapacity,
+  mockCrowdedSync,
+  mockTransition,
+  okTransition,
+  resetDrizzleMock,
+} from "./actions.test-harness";
 
 describe("approveApplication", () => {
   beforeEach(() => {
@@ -94,6 +101,33 @@ describe("approveApplication", () => {
       capacityReached: true,
       error: "Camp is at capacity (10/10). Consider waitlisting instead.",
     });
+  });
+
+  it("syncs the approved member to Crowded before sending the payment email", async () => {
+    drizzleSelectQueue.push([
+      {
+        financialProvider: "crowded",
+        crowdedChapterId: "chapter-1",
+        crowdedStatus: "active",
+      },
+    ]);
+
+    const callOrder: string[] = [];
+    mockCrowdedSync.mockImplementation(async () => {
+      callOrder.push("crowded_sync");
+    });
+    vi.mocked(sendEmail).mockImplementation(async () => {
+      callOrder.push("approval_email");
+    });
+
+    await approveApplication("app-1");
+
+    expect(mockCrowdedSync).toHaveBeenCalledWith({
+      orgId: "org-1",
+      chapterId: "chapter-1",
+      profileIds: ["user-1"],
+    });
+    expect(callOrder).toEqual(["crowded_sync", "approval_email"]);
   });
 });
 
