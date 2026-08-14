@@ -3,6 +3,7 @@ import Link from "next/link";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, CalendarDays } from "lucide-react";
@@ -23,7 +24,8 @@ function formatDate(dateStr: string): string {
 
 export default async function ArrivalsHeadcountPage() {
   const { orgId } = await requireAdminContext();
-  const currentYear = new Date().getFullYear();
+  // Year from the org's active camp year — matches the headcounts hub (PLA-827).
+  const year = await getActiveCampYear(orgId);
 
   // Get camp year data for attending members
   const campYears = await dbAdmin
@@ -34,7 +36,13 @@ export default async function ArrivalsHeadcountPage() {
       buildArrivalDate: memberCampYears.buildArrivalDate,
     })
     .from(memberCampYears)
-    .where(and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, currentYear)));
+    .where(
+      and(
+        eq(memberCampYears.orgId, orgId),
+        eq(memberCampYears.year, year),
+        eq(memberCampYears.attendanceResponse, "attending"),
+      ),
+    );
 
   const campYearUserIds = campYears.map((cy) => cy.userId);
   const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
