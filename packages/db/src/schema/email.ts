@@ -127,6 +127,7 @@ export const emailLogs = pgTable(
     bouncedAt: timestamp("bounced_at", { withTimezone: true, mode: "string" }),
     complainedAt: timestamp("complained_at", { withTimezone: true, mode: "string" }),
     bounceType: text("bounce_type"),
+    providerMessageId: text("provider_message_id"),
   },
   (table) => [
     index("idx_email_logs_broadcast").using("btree", table.broadcastId.asc().nullsLast().op("uuid_ops")),
@@ -135,6 +136,9 @@ export const emailLogs = pgTable(
     uniqueIndex("idx_email_logs_ses_message_id")
       .using("btree", table.sesMessageId.asc().nullsLast().op("text_ops"))
       .where(sql`ses_message_id IS NOT NULL`),
+    uniqueIndex("idx_email_logs_provider_message_id")
+      .using("btree", table.providerMessageId.asc().nullsLast().op("text_ops"))
+      .where(sql`provider_message_id IS NOT NULL`),
     index("idx_email_logs_type").using("btree", table.emailType.asc().nullsLast().op("text_ops")),
     index("idx_email_logs_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
     foreignKey({

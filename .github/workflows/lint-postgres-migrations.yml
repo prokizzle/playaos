@@ -98,4 +98,5 @@ jobs:
             --exclude-path supabase/migrations/20260812200000_pla1021_org_scoped_tag_group_fks.sql \
             --exclude-path supabase/migrations/20260813221331_pla679_crowded_payment_id_unique.sql \
             --exclude-path supabase/migrations/20260813223000_pla679_crowded_chapter_id_unique.sql \
+            --exclude-path supabase/migrations/20260814142200_pla1060_email_logs_provider_message_id.sql \
             "${files[@]}"
