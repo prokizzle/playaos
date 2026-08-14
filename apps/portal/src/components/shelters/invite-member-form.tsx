@@ -1,60 +1,69 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors";
 import { Button } from "@playaos/ui-kit";
 import { Search, UserPlus } from "lucide-react";
 
+import { formatCandidateLabel, type InviteCandidate, matchesInviteQuery } from "./invite-candidate-match";
+
 export interface InviteMemberFormActions {
   invite: (shelterId: string, userId: string) => Promise<Result<void>>;
-  searchMembers: (query: string) => Promise<Array<{ id: string; displayName: string }>>;
+  /** Bounded candidate set (attending members, minus owner/already-assigned) — fetched once. */
+  getCandidates: (shelterId: string) => Promise<InviteCandidate[]>;
 }
 
 interface InviteMemberFormProps {
   shelterId: string;
-  existingMemberIds: string[];
   actions: InviteMemberFormActions;
 }
 
-export function InviteMemberForm({ shelterId, existingMemberIds, actions }: InviteMemberFormProps) {
+function initials(candidate: Pick<InviteCandidate, "firstName" | "lastName">): string {
+  const value = `${candidate.firstName.charAt(0)}${candidate.lastName.charAt(0)}`.toUpperCase();
+  return value || "?";
+}
+
+export function InviteMemberForm({ shelterId, actions }: InviteMemberFormProps) {
+  const [candidates, setCandidates] = useState<InviteCandidate[]>([]);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Array<{ id: string; displayName: string }>>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [inviting, setInviting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  function handleSearch(value: string) {
-    setQuery(value);
-    setError(null);
-    setSuccess(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: fetch the candidate set once on mount
+  useEffect(() => {
+    let cancelled = false;
+    actions
+      .getCandidates(shelterId)
+      .then((result) => {
+        if (!cancelled) {
+          setCandidates(result);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError("Couldn't load members. Try again.");
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    if (debounceRef.current) clearTimeout(debounceRef.current);
+  const results = query.trim().length >= 2 ? candidates.filter((c) => matchesInviteQuery(c, query)) : [];
 
-    if (value.length < 2) {
-      setResults([]);
-      return;
-    }
-
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true);
-      const members = await actions.searchMembers(value);
-      // Filter out members already in the shelter
-      setResults(members.filter((m) => !existingMemberIds.includes(m.id)));
-      setLoading(false);
-    }, 300);
-  }
-
-  async function handleInvite(userId: string, displayName: string) {
+  async function handleInvite(userId: string, label: string) {
     setInviting(userId);
     setError(null);
     setSuccess(null);
     const result = await actions.invite(shelterId, userId);
     if (result.success) {
-      setSuccess(`Invited ${displayName}`);
-      setResults((prev) => prev.filter((r) => r.id !== userId));
+      setSuccess(`Invited ${label}`);
+      setCandidates((prev) => prev.filter((c) => c.id !== userId));
     } else {
       setError(result.error);
     }
@@ -68,37 +77,50 @@ export function InviteMemberForm({ shelterId, existingMemberIds, actions }: Invi
         <input
           type="text"
           className="input input-bordered w-full pl-9"
-          placeholder="Search members by name..."
+          placeholder={loading ? "Loading members..." : "Search members by name..."}
           value={query}
-          onChange={(e) => handleSearch(e.target.value)}
+          disabled={loading}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setError(null);
+            setSuccess(null);
+          }}
         />
       </div>
 
-      {loading && <p className="text-base-content/50 text-sm">Searching...</p>}
-
       {results.length > 0 && (
         <ul className="space-y-1">
-          {results.map((member) => (
-            <li key={member.id} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-2">
-              <span className="text-sm">{member.displayName}</span>
-              <Button
-                variant="primary"
-                size="xs"
-                className="gap-1"
-                onClick={() => handleInvite(member.id, member.displayName)}
-                loading={inviting === member.id}
-                loadingLabel="Sending..."
-              >
-                <UserPlus className="h-3 w-3" />
-                Invite
-              </Button>
-            </li>
-          ))}
+          {results.map((candidate) => {
+            const label = formatCandidateLabel(candidate);
+            return (
+              <li key={candidate.id} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-2">
+                <span className="flex items-center gap-2 text-sm">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-base-300 font-medium text-xs">
+                    {initials(candidate)}
+                  </span>
+                  {label}
+                </span>
+                <Button
+                  variant="primary"
+                  size="xs"
+                  className="gap-1"
+                  onClick={() => handleInvite(candidate.id, label)}
+                  loading={inviting === candidate.id}
+                  loadingLabel="Sending..."
+                >
+                  <UserPlus className="h-3 w-3" />
+                  Invite
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       )}
 
-      {query.length >= 2 && !loading && results.length === 0 && (
-        <p className="text-base-content/50 text-sm">No members found</p>
+      {query.trim().length >= 2 && results.length === 0 && (
+        <p role="status" className="text-base-content/50 text-sm">
+          No members found
+        </p>
       )}
 
       {error && <p className="text-error text-sm">{error}</p>}
