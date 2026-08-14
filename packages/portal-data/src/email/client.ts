@@ -3,7 +3,7 @@ import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import { emailLogs } from "@playa-os/db/schema";
 import type { EmailType } from "@playa-os/portal-data/contracts/emails";
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "@playa-os/portal-data/contracts/emails";
-import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
+import { logError, logInfo, logWarning } from "@playa-os/portal-infra/errors/logger";
 import type { EmailQueuePayload } from "@playa-os/queue";
 import { enqueue, isQueueEnabled } from "@playa-os/queue";
 import { render } from "react-email";
@@ -18,6 +18,16 @@ function getFromEmail() {
 }
 function getFromName() {
   return process.env.EMAIL_FROM_NAME || getDefaultEmailFromName();
+}
+
+/**
+ * PLA-1097: enqueue() (@playa-os/queue) throws two distinct shapes — a payload validation
+ * error (a real code bug that will keep failing on every retry, should page) and an RPC
+ * failure reaching pgmq via Supabase (self-heals once email_retries picks it back up). Only
+ * the RPC-failure shape is eligible for the logWarning downgrade below.
+ */
+function isTransientQueueError(error: unknown): boolean {
+  return error instanceof Error && error.message.startsWith("Failed to enqueue to ");
 }
 
 export interface EmailAttachment {
@@ -88,19 +98,36 @@ export async function sendEmail({
       logInfo(`Queued "${emailType}" to ${to}, msgId: ${msgId}`, { action: "sendEmail" });
       return { success: true, id: `queued:${msgId}` };
     } catch (error) {
-      logError(error, { action: "sendEmail.enqueue", extra: { emailType, to } });
       // PLA-801: the email didn't get queued — record a retry with the content.
-      await enqueueEmailRetry({
-        orgId,
-        to,
-        subject,
-        emailType,
-        react,
-        // Best-effort SMTP code (nodemailer surfaces `responseCode`) so permanent
-        // failures classify correctly; absent for most Resend errors.
-        smtpCode: (error as { responseCode?: number }).responseCode ?? null,
-        smtpMessage: error instanceof Error ? error.message : null,
-      }).catch((e) => logError(e, { action: "sendEmail.enqueueRetry", extra: { emailType, to } }));
+      let retryRecorded = false;
+      try {
+        await enqueueEmailRetry({
+          orgId,
+          to,
+          subject,
+          emailType,
+          react,
+          // Best-effort SMTP code (nodemailer surfaces `responseCode`) so permanent
+          // failures classify correctly; absent for most Resend errors.
+          smtpCode: (error as { responseCode?: number }).responseCode ?? null,
+          smtpMessage: error instanceof Error ? error.message : null,
+        });
+        retryRecorded = true;
+      } catch (e) {
+        logError(e, { action: "sendEmail.enqueueRetry", extra: { emailType, to } });
+      }
+
+      // PLA-1097: a transient queue RPC failure with a retry row recorded will self-heal
+      // via the retry cron — page only when that safety net didn't actually catch it.
+      if (retryRecorded && isTransientQueueError(error)) {
+        logWarning("sendEmail enqueue failed transiently, retry recorded", {
+          action: "sendEmail.enqueue",
+          extra: { emailType, to, error: error instanceof Error ? error.message : String(error) },
+        });
+      } else {
+        logError(error, { action: "sendEmail.enqueue", extra: { emailType, to } });
+      }
+
       return { success: false, error: error instanceof Error ? error.message : "Queue error" };
     }
   }

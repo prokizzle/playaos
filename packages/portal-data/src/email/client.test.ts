@@ -54,7 +54,7 @@ vi.mock(
   "@playa-os/db/schema",
   () =>
     new Proxy(
-      { emailLogs: Symbol("emailLogs") },
+      { emailLogs: Symbol("emailLogs"), emailRetries: Symbol("emailRetries") },
       {
         get(target, prop) {
           if (prop in target) return target[prop as keyof typeof target];
@@ -70,9 +70,11 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 
 const mockLogError = vi.fn();
 const mockLogInfo = vi.fn();
+const mockLogWarning = vi.fn();
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: (...args: unknown[]) => mockLogError(...args),
   logInfo: (...args: unknown[]) => mockLogInfo(...args),
+  logWarning: (...args: unknown[]) => mockLogWarning(...args),
 }));
 
 describe("sendEmail (queue path)", () => {
@@ -127,8 +129,8 @@ describe("sendEmail (queue path)", () => {
     expect(mockProviderSendEmail).toHaveBeenCalled();
   });
 
-  it("returns failure when enqueue throws", async () => {
-    mockEnqueue.mockRejectedValue(new Error("pgmq unavailable"));
+  it("logs a warning (not an error) when enqueue fails transiently and a retry is recorded", async () => {
+    mockEnqueue.mockRejectedValue(new Error("Failed to enqueue to email: connection refused"));
 
     const result = await sendEmail({
       to: "user@example.com",
@@ -138,8 +140,37 @@ describe("sendEmail (queue path)", () => {
       orgId: "org-1",
     });
 
-    expect(result).toEqual({ success: false, error: "pgmq unavailable" });
+    expect(result).toEqual({ success: false, error: "Failed to enqueue to email: connection refused" });
     expect(mockProviderSendEmail).not.toHaveBeenCalled();
+    expect(mockInsert).toHaveBeenCalled();
+    expect(mockValues).toHaveBeenCalledWith(expect.objectContaining({ status: "pending", orgId: "org-1" }));
+    expect(mockLogWarning).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        action: "sendEmail.enqueue",
+        extra: expect.objectContaining({ error: "Failed to enqueue to email: connection refused" }),
+      }),
+    );
+    expect(mockLogError).not.toHaveBeenCalled();
+  });
+
+  it("logs an error (not a warning) when enqueue fails with a payload validation error", async () => {
+    mockEnqueue.mockRejectedValue(new Error("Invalid email queue payload: to is required"));
+
+    const result = await sendEmail({
+      to: "user@example.com",
+      subject: "Will fail",
+      react: mockReactElement,
+      emailType: "payment_reminder",
+      orgId: "org-1",
+    });
+
+    expect(result).toEqual({ success: false, error: "Invalid email queue payload: to is required" });
+    expect(mockLogError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "sendEmail.enqueue" }),
+    );
+    expect(mockLogWarning).not.toHaveBeenCalled();
   });
 
   it("does not enqueue mail to a suppressed recipient", async () => {
