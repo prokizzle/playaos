@@ -319,7 +319,7 @@ SQL migrations live in `supabase/migrations/`. The legacy root `migrations/` dir
 
 `/admin/settings` uses a **two-pane layout** inside the admin shell — the outer admin sidebar collapses all settings pages into a single "Settings" link; entering any `/admin/settings/*` route renders `apps/portal/src/app/admin/settings/layout.tsx` which adds a grouped settings sidebar (Members / Finance / Camp / Appearance / Integrations) and a main content area.
 
-- **Add a new settings page:** create `apps/portal/src/app/admin/settings/<slug>/page.tsx` and add an entry to `apps/portal/src/app/admin/settings/settings-nav.tsx`.
+- **Add a new settings page:** create `apps/portal/src/app/admin/settings/<slug>/page.tsx` and add an entry to `apps/portal/src/app/admin/settings/settings-nav-data.ts` (the nav sections; `settings-nav.tsx` is just the rendering component).
 - **`/admin/settings` index** serves as the General settings landing page (no redirect).
 
 ## CMS / Content
