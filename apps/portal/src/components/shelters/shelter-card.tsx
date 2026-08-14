@@ -440,11 +440,7 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
                           <X className="h-3 w-3" />
                         </Button>
                       </div>
-                      <InviteMemberForm
-                        shelterId={shelter.id}
-                        existingMemberIds={shelter.members.map((m) => m.id)}
-                        actions={actions.invite}
-                      />
+                      <InviteMemberForm shelterId={shelter.id} actions={actions.invite} />
                     </div>
                   )}
                 </div>

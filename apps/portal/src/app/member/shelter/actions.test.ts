@@ -40,6 +40,11 @@ vi.mock("@playa-os/portal-data/notifications/logistics", () => ({
   notifyAdminsOfMemberChange: vi.fn(),
 }));
 
+// Mock active-year lookup
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: vi.fn().mockResolvedValue(2026),
+}));
+
 // Mock fee calculator
 vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
   calculateMemberFees: vi.fn(() =>
@@ -155,6 +160,7 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import {
   createShelter,
   deleteShelter,
+  getShelterInviteCandidates,
   inviteToShelter,
   joinShelter,
   leaveShelter,
@@ -1286,5 +1292,75 @@ describe("deleteShelter — additional branches", () => {
         changeDetails: ['Deleted their rv shelter "Unnamed"'],
       }),
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getShelterInviteCandidates
+// ---------------------------------------------------------------------------
+describe("getShelterInviteCandidates", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns attending members minus the shelter owner and already-assigned/invited members", async () => {
+    const { dbAdmin } = await import("@playa-os/db/client");
+    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123" }); // shelter lookup, caller owns it
+
+    vi.mocked(dbAdmin.select)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({ where: vi.fn().mockResolvedValue([{ userId: "owner-1" }]) })),
+      } as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          where: vi.fn().mockResolvedValue([{ userId: "owner-1" }, { userId: "cand-1" }]),
+        })),
+      } as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          where: vi
+            .fn()
+            .mockResolvedValue([{ id: "cand-1", firstName: "Cam", lastName: "Didate", email: "cam@example.com" }]),
+        })),
+      } as never);
+
+    const result = await getShelterInviteCandidates("shelter-1");
+
+    expect(result).toEqual([{ id: "cand-1", firstName: "Cam", lastName: "Didate", email: "cam@example.com" }]);
+  });
+
+  it("returns an empty array when the shelter isn't found for this org", async () => {
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    const result = await getShelterInviteCandidates("shelter-x");
+
+    expect(result).toEqual([]);
+  });
+
+  it("returns an empty array when the caller does not own the shelter", async () => {
+    const { dbAdmin } = await import("@playa-os/db/client");
+    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "someone-else" });
+
+    const result = await getShelterInviteCandidates("shelter-1");
+
+    expect(result).toEqual([]);
+    expect(dbAdmin.select).not.toHaveBeenCalled();
+  });
+
+  it("returns an empty array when no attending member remains after exclusions", async () => {
+    const { dbAdmin } = await import("@playa-os/db/client");
+    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123" });
+
+    vi.mocked(dbAdmin.select)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({ where: vi.fn().mockResolvedValue([{ userId: "owner-1" }]) })),
+      } as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({ where: vi.fn().mockResolvedValue([{ userId: "owner-1" }]) })),
+      } as never);
+
+    const result = await getShelterInviteCandidates("shelter-1");
+
+    expect(result).toEqual([]);
   });
 });
