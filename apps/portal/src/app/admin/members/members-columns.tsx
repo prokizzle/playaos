@@ -22,7 +22,7 @@ function AttendanceCell({ response }: { response: MemberRow["attendanceResponse"
   return <span className="badge badge-sm badge-warning">? Undecided</span>;
 }
 
-function ShelterCell({ shelterStatus }: { shelterStatus: MemberRow["shelterStatus"] }) {
+export function ShelterCell({ shelterStatus }: { shelterStatus: MemberRow["shelterStatus"] }) {
   if (shelterStatus == null) return <span className="text-base-content/40">—</span>;
   if (shelterStatus === "set_up") return <span className="badge badge-sm badge-success">✓ Set up</span>;
   if (shelterStatus === "pending") {

@@ -9,6 +9,7 @@ import type { SortingState } from "@tanstack/table-core";
 
 import { createColumns, SORT_COLUMN_MAP } from "./members-columns";
 import { MembersFilters } from "./members-filters";
+import { MembersMobileCard } from "./members-mobile-card";
 import { useHasActiveFilters, useMembersFilters } from "./use-members-filters";
 import { useMembersQuery } from "./use-members-query";
 
@@ -115,18 +116,32 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
           onReset={resetFilters}
         />
       </div>
-      {/* overflow-visible lets per-row action dropdowns escape the card */}
-      <div
-        className={`card overflow-visible bg-base-100 shadow transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}
-      >
-        {isLoading ? (
-          <div className="flex items-center justify-center p-12">
-            <span className="loading loading-spinner loading-lg" />
+      {isLoading ? (
+        <div className="card flex items-center justify-center bg-base-100 p-12 shadow">
+          <span className="loading loading-spinner loading-lg" />
+        </div>
+      ) : (
+        <>
+          {/* Mobile: card layout */}
+          <div className={`space-y-3 transition-opacity md:hidden ${isPlaceholderData ? "opacity-60" : ""}`}>
+            {(data?.members ?? []).length === 0 ? (
+              <div className="card flex items-center justify-center bg-base-100 p-8 text-base-content/60 shadow">
+                No results.
+              </div>
+            ) : (
+              (data?.members ?? []).map((member) => (
+                <MembersMobileCard key={member.id} member={member} roles={roles} statuses={statuses} />
+              ))
+            )}
           </div>
-        ) : (
-          <DataTable table={table} columns={columns} overflowVisible />
-        )}
-      </div>
+          {/* Desktop: table layout. overflow-visible lets per-row action dropdowns escape the card. */}
+          <div
+            className={`card hidden overflow-visible bg-base-100 shadow transition-opacity md:block ${isPlaceholderData ? "opacity-60" : ""}`}
+          >
+            <DataTable table={table} columns={columns} overflowVisible />
+          </div>
+        </>
+      )}
       {!isLoading && <DataTablePagination table={table} />}
     </div>
   );
