@@ -1,6 +1,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { notificationLog } from "@playa-os/db/schema";
-import { logError } from "@playa-os/portal-infra/errors/logger";
+import { logWarning } from "@playa-os/portal-infra/errors/logger";
 
 /**
  * Categories whose push notifications should also trigger an in-app
@@ -76,6 +76,11 @@ export async function broadcastNotification(options: BroadcastOptions): Promise<
       orgId: options.orgId,
     });
   } catch (err) {
-    logError(err, { action: "broadcastNotification", extra: { role: options.role, category: options.category } });
+    const error =
+      err instanceof Error ? { name: err.name, message: err.message, stack: err.stack } : { message: String(err) };
+    logWarning("broadcastNotification failed", {
+      action: "broadcastNotification",
+      extra: { role: options.role, category: options.category, error },
+    });
   }
 }
