@@ -21,7 +21,14 @@ function createDb(): PostgresJsDatabase<DbSchema> {
     throw new Error("DATABASE_URL or POSTGRES_URL must be set");
   }
 
-  const client = postgres(connectionString, { prepare: false });
+  // PLA-1037: postgres.js defaults to max: 10 with no idle_timeout — on a Micro-tier
+  // Supabase project (max_connections: 60, ~24 of which are permanently consumed by
+  // Supabase-internal infra), a handful of concurrently warm Vercel Fluid Compute
+  // instances each holding up to 10 idle-forever connections exhausts the pooler's
+  // backend connections and Supavisor starts rejecting checkouts (ECHECKOUTTIMEOUT).
+  // Transaction-mode pooling already does the real pooling upstream — keep the local
+  // pool small and let idle connections release instead of accumulating.
+  const client = postgres(connectionString, { prepare: false, max: 3, idle_timeout: 20 });
   return drizzle(client, { schema: fullSchema });
 }
 
