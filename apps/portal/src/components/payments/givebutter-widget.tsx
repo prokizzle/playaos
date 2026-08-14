@@ -1,15 +1,41 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import Script from "next/script";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
+import { getCheckoutEmail } from "./actions";
+import { GivebutterEmailNotice } from "./givebutter-email-notice";
+
 interface GivebutterWidgetProps {
   widgetId: string;
   accountId: string | null;
   className?: string;
+}
+
+/** profiles.email for the checkout-email notice. Null (no notice shown) when
+ *  signed out, no email on file, or the lookup fails — checkout is never
+ *  blocked on this. */
+function useCheckoutEmail(): string | null {
+  const [email, setEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getCheckoutEmail()
+      .then((result) => {
+        if (!cancelled) setEmail(result);
+      })
+      .catch(() => {
+        // Signed-out visitors throw here (no org context) — fail silently.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return email;
 }
 
 /**
@@ -22,6 +48,7 @@ interface GivebutterWidgetProps {
  */
 export function GivebutterWidget({ widgetId, accountId, className }: GivebutterWidgetProps) {
   const [scriptFailed, setScriptFailed] = useState(false);
+  const checkoutEmail = useCheckoutEmail();
 
   // Sanitize widgetId to only allow alphanumeric characters
   const sanitizedId = (widgetId ?? "").replace(/[^a-zA-Z0-9]/g, "");
@@ -72,6 +99,7 @@ export function GivebutterWidget({ widgetId, accountId, className }: GivebutterW
           }
         `}
       </style>
+      <GivebutterEmailNotice email={checkoutEmail} />
       <div
         className={`givebutter-widget-container ${className || ""}`}
         // biome-ignore lint/security/noDangerouslySetInnerHtml: required to render Givebutter web component with pre-validated ID
