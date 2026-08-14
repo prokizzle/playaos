@@ -117,6 +117,7 @@ describe("admin logistics page gates", () => {
         {
           dateValue: `${activeCampYear}-08-29`,
           totalPresent: 47,
+          projectedPresent: 52,
           vegans: 5,
           vegetarians: 8,
           glutenFree: 3,
@@ -140,6 +141,10 @@ describe("admin logistics page gates", () => {
     const text = collectText(tree);
 
     expect(text).toContain("Peak Attendance 47");
+    // Daily census table gains a projected_present column (PLA-1064) — the confirmed
+    // total (47) stays under its own label; assert 52 renders specifically under the
+    // new "Projected" header, not just that "52" appears anywhere on the page.
+    expect(text).toMatch(/Projected[\s\S]*52/);
     expect(text).toContain("Build Week 9 6 confirmed");
     expect(text).toContain("Strike Crew 7");
     expect(text).toMatch(/T-Shirt Order[\s\S]*XL\s+4/);

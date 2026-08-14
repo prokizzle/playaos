@@ -210,6 +210,12 @@ export default async function LogisticsPage() {
               <tr>
                 <th>Date</th>
                 <th className="text-right">Total</th>
+                <th
+                  className="hidden text-right sm:table-cell"
+                  title="Confirmed total plus members missing an arrival and/or departure date, distributed by the confirmed population's own daily presence ratio"
+                >
+                  Projected
+                </th>
                 <th className="hidden text-right sm:table-cell">Vegan</th>
                 <th className="hidden text-right sm:table-cell">Vegetarian</th>
                 <th className="hidden text-right sm:table-cell">GF</th>
@@ -231,6 +237,7 @@ export default async function LogisticsPage() {
                       : "N/A"}
                   </td>
                   <td className="text-right font-medium">{day.totalPresent}</td>
+                  <td className="hidden text-right text-base-content/70 sm:table-cell">{day.projectedPresent}</td>
                   <td className="hidden text-right sm:table-cell">{day.vegans}</td>
                   <td className="hidden text-right sm:table-cell">{day.vegetarians}</td>
                   <td className="hidden text-right sm:table-cell">{day.glutenFree}</td>
