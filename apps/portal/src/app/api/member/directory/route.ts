@@ -1,7 +1,9 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -63,7 +65,6 @@ export async function GET(request: NextRequest) {
         yearJoined: profiles.yearJoined,
         role: profiles.role,
         bio: profiles.bio,
-        adminTitle: profiles.adminTitle,
         is747Alumni: sql<boolean>`(${profiles.customFields} ->> 'is747Alumni')::boolean`,
       })
       .from(profiles)
@@ -98,6 +99,10 @@ export async function GET(request: NextRequest) {
             .where(and(eq(memberCampYears.orgId, orgId), inArray(memberCampYears.userId, memberIds)))
         : [];
 
+    // admin_teams is scoped to the org's active camp year, not the server calendar year.
+    const adminTeamYear = await getActiveCampYear(orgId);
+    const teamNames = await getAdminTeamNamesByProfile(orgId, adminTeamYear, memberIds);
+
     // Build maps: attending set for current year, years attended per user
     const attendingSet = new Set<string>();
     const yearsMap = new Map<string, number[]>();
@@ -125,7 +130,7 @@ export async function GET(request: NextRequest) {
           isAttendingThisYear: attendingSet.has(m.id),
           role: m.role,
           bio: m.bio,
-          adminTitle: m.adminTitle,
+          adminTitle: formatAdminTeamLabel(teamNames.get(m.id)),
           is747Alumni: m.is747Alumni,
         };
       }),

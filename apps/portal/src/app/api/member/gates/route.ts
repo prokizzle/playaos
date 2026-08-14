@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import {
   adminGoogleTokens,
   documentSignatures,
@@ -46,7 +47,6 @@ export async function GET(request: NextRequest) {
           dietaryRestrictions: true,
           tshirtSize: true,
           role: true,
-          adminTitle: true,
         },
         where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
       }),
@@ -129,6 +129,8 @@ export async function GET(request: NextRequest) {
       ? (RV_SHELTER_TYPES as readonly string[]).includes(ownedShelter.shelterType ?? "")
       : false;
 
+    const adminTeamNames = await getAdminTeamNamesByProfile(orgId, year, [userId]);
+
     const input: GateCheckInput = {
       hasPaidBaseDues: duesStatus?.hasPaidBaseDues ?? false,
       hasPaidRvDues: duesStatus?.hasPaidRvDues ?? false,
@@ -146,7 +148,7 @@ export async function GET(request: NextRequest) {
       tshirtSize: profile?.tshirtSize ?? null,
       transportMode: campYear?.transportMode ?? null,
       isAdmin,
-      adminTitle: profile?.adminTitle ?? null,
+      adminTitle: formatAdminTeamLabel(adminTeamNames.get(userId)),
       hasInterviewerSetup,
     };
 

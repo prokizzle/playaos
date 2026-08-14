@@ -11,7 +11,6 @@ export interface MemberFullUpdatePayload {
   otherAllergies?: string | null;
   hasEpipen?: boolean;
   tshirtSize?: string | null;
-  adminTitle?: string | null;
   bio?: string | null;
   referredByUserId?: string | null;
   socialMedia?: unknown;

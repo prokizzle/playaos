@@ -30,9 +30,16 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-import { getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
-
 const currentYear = new Date().getFullYear();
+
+// admin_teams lookup resolves the org's active camp year via getActiveCampYear — mocked
+// directly rather than through dbAdmin.query.campYears (not part of the select-chain mock).
+const mockGetActiveCampYear = vi.fn(async () => currentYear);
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: (...args: unknown[]) => mockGetActiveCampYear(...args),
+}));
+
+import { getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 
 function makeRequest(params: Record<string, string> = {}) {
   const url = new URL("http://localhost/api/member/directory");
@@ -71,6 +78,26 @@ function buildSelectChain(data: unknown): unknown {
   return chain;
 }
 
+/**
+ * Wires the standard 4-call sequence the route issues: profiles (0), count (1),
+ * camp years (2), admin-teams (3, defaults to no teams unless overridden).
+ */
+function mockSelectSequence(opts: {
+  profiles: unknown[];
+  count: Array<{ count: number }>;
+  campYears?: unknown[];
+  adminTeams?: unknown[];
+}) {
+  let callIndex = 0;
+  mockSelectCall.mockImplementation(() => {
+    const idx = callIndex++;
+    if (idx === 0) return buildSelectChain(opts.profiles);
+    if (idx === 1) return buildSelectChain(opts.count);
+    if (idx === 2) return buildSelectChain(opts.campYears ?? []);
+    return buildSelectChain(opts.adminTeams ?? []);
+  });
+}
+
 describe("GET /api/member/directory", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -78,31 +105,20 @@ describe("GET /api/member/directory", () => {
 
   it("returns members with attendance data", async () => {
     mockAuth("u1");
-
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        // profiles query
-        return buildSelectChain([
-          {
-            id: "u1",
-            name: "Alice Smith",
-            profilePhotoPath: null,
-            yearJoined: 2023,
-            role: "member",
-            bio: null,
-            adminTitle: null,
-            is747Alumni: false,
-          },
-        ]);
-      }
-      if (idx === 1) {
-        // count query
-        return buildSelectChain([{ count: 1 }]);
-      }
-      // camp years query
-      return buildSelectChain([{ userId: "u1", year: currentYear, attendanceResponse: "attending" }]);
+    mockSelectSequence({
+      profiles: [
+        {
+          id: "u1",
+          name: "Alice Smith",
+          profilePhotoPath: null,
+          yearJoined: 2023,
+          role: "member",
+          bio: null,
+          is747Alumni: false,
+        },
+      ],
+      count: [{ count: 1 }],
+      campYears: [{ userId: "u1", year: currentYear, attendanceResponse: "attending" }],
     });
 
     const { GET } = await import("./route");
@@ -116,31 +132,20 @@ describe("GET /api/member/directory", () => {
 
   it("filters to only attending members when filter=attending", async () => {
     mockAuth("u1");
-
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        // profiles (joined to member_camp_years server-side)
-        return buildSelectChain([
-          {
-            id: "u1",
-            name: "Alice Smith",
-            profilePhotoPath: null,
-            yearJoined: 2023,
-            role: "member",
-            bio: null,
-            adminTitle: null,
-            is747Alumni: false,
-          },
-        ]);
-      }
-      if (idx === 1) {
-        // count
-        return buildSelectChain([{ count: 1 }]);
-      }
-      // camp years for returned members
-      return buildSelectChain([{ userId: "u1", year: currentYear, attendanceResponse: "attending" }]);
+    mockSelectSequence({
+      profiles: [
+        {
+          id: "u1",
+          name: "Alice Smith",
+          profilePhotoPath: null,
+          yearJoined: 2023,
+          role: "member",
+          bio: null,
+          is747Alumni: false,
+        },
+      ],
+      count: [{ count: 1 }],
+      campYears: [{ userId: "u1", year: currentYear, attendanceResponse: "attending" }],
     });
 
     const { GET } = await import("./route");
@@ -153,28 +158,20 @@ describe("GET /api/member/directory", () => {
 
   it("marks non-attending members correctly", async () => {
     mockAuth("u2");
-
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        return buildSelectChain([
-          {
-            id: "u2",
-            name: "Bob Jones",
-            profilePhotoPath: null,
-            yearJoined: 2024,
-            role: "member",
-            bio: null,
-            adminTitle: null,
-            is747Alumni: false,
-          },
-        ]);
-      }
-      if (idx === 1) {
-        return buildSelectChain([{ count: 1 }]);
-      }
-      return buildSelectChain([{ userId: "u2", year: currentYear, attendanceResponse: "not_attending" }]);
+    mockSelectSequence({
+      profiles: [
+        {
+          id: "u2",
+          name: "Bob Jones",
+          profilePhotoPath: null,
+          yearJoined: 2024,
+          role: "member",
+          bio: null,
+          is747Alumni: false,
+        },
+      ],
+      count: [{ count: 1 }],
+      campYears: [{ userId: "u2", year: currentYear, attendanceResponse: "not_attending" }],
     });
 
     const { GET } = await import("./route");
@@ -198,28 +195,19 @@ describe("GET /api/member/directory", () => {
 
   it("abbreviates non-admin member names", async () => {
     mockAuth("u3");
-
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        return buildSelectChain([
-          {
-            id: "u3",
-            name: "Charlie Brown",
-            profilePhotoPath: null,
-            yearJoined: 2023,
-            role: "member",
-            bio: null,
-            adminTitle: null,
-            is747Alumni: false,
-          },
-        ]);
-      }
-      if (idx === 1) {
-        return buildSelectChain([{ count: 1 }]);
-      }
-      return buildSelectChain([]);
+    mockSelectSequence({
+      profiles: [
+        {
+          id: "u3",
+          name: "Charlie Brown",
+          profilePhotoPath: null,
+          yearJoined: 2023,
+          role: "member",
+          bio: null,
+          is747Alumni: false,
+        },
+      ],
+      count: [{ count: 1 }],
     });
 
     const { GET } = await import("./route");
@@ -229,30 +217,22 @@ describe("GET /api/member/directory", () => {
     expect(body.members[0].name).toBe("Charlie B.");
   });
 
-  it("shows full name for admin members", async () => {
+  it("shows full name and computed team label for admin members", async () => {
     mockAuth("u4");
-
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        return buildSelectChain([
-          {
-            id: "u4",
-            name: "Diana Prince",
-            profilePhotoPath: null,
-            yearJoined: 2022,
-            role: "admin",
-            bio: null,
-            adminTitle: "Lead",
-            is747Alumni: false,
-          },
-        ]);
-      }
-      if (idx === 1) {
-        return buildSelectChain([{ count: 1 }]);
-      }
-      return buildSelectChain([]);
+    mockSelectSequence({
+      profiles: [
+        {
+          id: "u4",
+          name: "Diana Prince",
+          profilePhotoPath: null,
+          yearJoined: 2022,
+          role: "admin",
+          bio: null,
+          is747Alumni: false,
+        },
+      ],
+      count: [{ count: 1 }],
+      adminTeams: [{ userId: "u4", name: "Kitchen Lead" }],
     });
 
     const { GET } = await import("./route");
@@ -260,32 +240,48 @@ describe("GET /api/member/directory", () => {
     const body = await res.json();
 
     expect(body.members[0].name).toBe("Diana Prince");
+    expect(body.members[0].adminTitle).toBe("Kitchen Lead");
+  });
+
+  it("returns null adminTitle for an admin with no team assignment", async () => {
+    mockAuth("u12");
+    mockSelectSequence({
+      profiles: [
+        {
+          id: "u12",
+          name: "Grace Hopper",
+          profilePhotoPath: null,
+          yearJoined: 2021,
+          role: "admin",
+          bio: null,
+          is747Alumni: false,
+        },
+      ],
+      count: [{ count: 1 }],
+    });
+
+    const { GET } = await import("./route");
+    const res = await GET(makeRequest());
+    const body = await res.json();
+
+    expect(body.members[0].adminTitle).toBeNull();
   });
 
   it("filters by search query when q param is provided", async () => {
     mockAuth("u5");
-
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        return buildSelectChain([
-          {
-            id: "u5",
-            name: "Eve Adams",
-            profilePhotoPath: null,
-            yearJoined: 2023,
-            role: "member",
-            bio: null,
-            adminTitle: null,
-            is747Alumni: false,
-          },
-        ]);
-      }
-      if (idx === 1) {
-        return buildSelectChain([{ count: 1 }]);
-      }
-      return buildSelectChain([]);
+    mockSelectSequence({
+      profiles: [
+        {
+          id: "u5",
+          name: "Eve Adams",
+          profilePhotoPath: null,
+          yearJoined: 2023,
+          role: "member",
+          bio: null,
+          is747Alumni: false,
+        },
+      ],
+      count: [{ count: 1 }],
     });
 
     const { GET } = await import("./route");
@@ -298,23 +294,10 @@ describe("GET /api/member/directory", () => {
 
   it("handles filter=attending with no attending members (empty join result)", async () => {
     mockAuth("u6");
-
     // When filter=attending, the route inner-joins member_camp_years server-side.
     // With no one attending, the joined profiles query yields no rows, so the
     // member list is naturally empty (no client-side short-circuit needed).
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        // profiles query (joined) — empty since no attending users match
-        return buildSelectChain([]);
-      }
-      if (idx === 1) {
-        // count query
-        return buildSelectChain([{ count: 0 }]);
-      }
-      return buildSelectChain([]);
-    });
+    mockSelectSequence({ profiles: [], count: [{ count: 0 }] });
 
     const { GET } = await import("./route");
     const res = await GET(makeRequest({ filter: "attending" }));
@@ -329,17 +312,11 @@ describe("GET /api/member/directory", () => {
 
   it("handles empty count result gracefully (total defaults to 0)", async () => {
     mockAuth("u11");
-
     let callIndex = 0;
     mockSelectCall.mockImplementation(() => {
       const idx = callIndex++;
-      if (idx === 0) {
-        return buildSelectChain([]);
-      }
-      if (idx === 1) {
-        // empty count result
-        return buildSelectChain([]);
-      }
+      if (idx === 0) return buildSelectChain([]);
+      // empty count result
       return buildSelectChain([]);
     });
 
@@ -382,28 +359,11 @@ describe("GET /api/member/directory", () => {
 
   it("uses Unknown for member with empty name", async () => {
     mockAuth("u9");
-
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        return buildSelectChain([
-          {
-            id: "u9",
-            name: "",
-            profilePhotoPath: null,
-            yearJoined: 2023,
-            role: "member",
-            bio: null,
-            adminTitle: null,
-            is747Alumni: false,
-          },
-        ]);
-      }
-      if (idx === 1) {
-        return buildSelectChain([{ count: 1 }]);
-      }
-      return buildSelectChain([]);
+    mockSelectSequence({
+      profiles: [
+        { id: "u9", name: "", profilePhotoPath: null, yearJoined: 2023, role: "member", bio: null, is747Alumni: false },
+      ],
+      count: [{ count: 1 }],
     });
 
     const { GET } = await import("./route");
@@ -416,28 +376,19 @@ describe("GET /api/member/directory", () => {
 
   it("abbreviates single-word member name without a last initial", async () => {
     mockAuth("u10");
-
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        return buildSelectChain([
-          {
-            id: "u10",
-            name: "Cher",
-            profilePhotoPath: null,
-            yearJoined: 2023,
-            role: "member",
-            bio: null,
-            adminTitle: null,
-            is747Alumni: false,
-          },
-        ]);
-      }
-      if (idx === 1) {
-        return buildSelectChain([{ count: 1 }]);
-      }
-      return buildSelectChain([]);
+    mockSelectSequence({
+      profiles: [
+        {
+          id: "u10",
+          name: "Cher",
+          profilePhotoPath: null,
+          yearJoined: 2023,
+          role: "member",
+          bio: null,
+          is747Alumni: false,
+        },
+      ],
+      count: [{ count: 1 }],
     });
 
     const { GET } = await import("./route");
@@ -450,33 +401,25 @@ describe("GET /api/member/directory", () => {
 
   it("sorts yearsAttended ascending when member has multiple camp years", async () => {
     mockAuth("u8");
-
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        return buildSelectChain([
-          {
-            id: "u8",
-            name: "Frank Zappa",
-            profilePhotoPath: null,
-            yearJoined: 2020,
-            role: "member",
-            bio: null,
-            adminTitle: null,
-            is747Alumni: false,
-          },
-        ]);
-      }
-      if (idx === 1) {
-        return buildSelectChain([{ count: 1 }]);
-      }
+    mockSelectSequence({
+      profiles: [
+        {
+          id: "u8",
+          name: "Frank Zappa",
+          profilePhotoPath: null,
+          yearJoined: 2020,
+          role: "member",
+          bio: null,
+          is747Alumni: false,
+        },
+      ],
+      count: [{ count: 1 }],
       // Multiple camp year entries out of order
-      return buildSelectChain([
+      campYears: [
         { userId: "u8", year: 2023, attendanceResponse: "attending" },
         { userId: "u8", year: 2021, attendanceResponse: "attending" },
         { userId: "u8", year: 2022, attendanceResponse: "attending" },
-      ]);
+      ],
     });
 
     const { GET } = await import("./route");

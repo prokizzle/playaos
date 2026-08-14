@@ -41,7 +41,6 @@ function defaultValues(): ProfileFormData {
     tshirt_size: "",
     cook_or_clean_preference: undefined,
     team_interests: [],
-    admin_title: "",
     bio: "",
     home_city: "",
     social_media: { instagram: "", twitter: "", tiktok: "", facebook: "" },

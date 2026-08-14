@@ -63,7 +63,6 @@ export function profileToFormData(profile: Profile): ProfileFormData {
     tshirt_size: profile.tshirtSize || "",
     cook_or_clean_preference: (profile.cook_or_clean_preference as "cook" | "clean" | "no_preference") || undefined,
     team_interests: profile.teamInterests || [],
-    admin_title: profile.adminTitle || "",
     bio: profile.bio || "",
     home_city: profile.homeCity || "",
     social_media: {
