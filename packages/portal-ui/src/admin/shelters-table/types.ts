@@ -15,7 +15,7 @@ export interface SheltersTableActions {
       needs_pumping?: boolean;
       shelter_description?: string | null;
     },
-  ) => Promise<Result<unknown>>;
+  ) => Promise<Result<{ feeSyncMessage?: string }>>;
   approveShelterAssignment: (assignmentId: string) => Promise<Result<unknown>>;
   removeShelterAssignment: (assignmentId: string) => Promise<Result<unknown>>;
   adminDeleteShelter: (shelterId: string) => Promise<Result<unknown>>;

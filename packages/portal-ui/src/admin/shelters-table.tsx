@@ -16,6 +16,7 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<{
     name: string;
     max_occupants: number;
@@ -73,6 +74,7 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
   async function handleSaveEdit(shelter: Shelter) {
     setLoading(shelter.id);
     setActionError(null);
+    setActionMessage(null);
     try {
       const result = await actions.updateShelter(shelter.id, {
         name: editForm.name || null,
@@ -88,6 +90,7 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
       });
       if (result.success) {
         setEditingId(null);
+        if (result.data.feeSyncMessage) setActionMessage(result.data.feeSyncMessage);
       } else {
         setActionError(result.error ?? "Failed to update shelter");
       }
@@ -144,6 +147,20 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
             size="sm"
             onClick={() => setActionError(null)}
             aria-label="Dismiss error"
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
+      {actionMessage && (
+        <div role="status" className="alert alert-info">
+          <span>{actionMessage}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setActionMessage(null)}
+            aria-label="Dismiss message"
           >
             Dismiss
           </Button>
