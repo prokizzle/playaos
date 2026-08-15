@@ -1,274 +1,63 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-
-import { useRouter } from "next/navigation";
-
 import { Button } from "@playaos/ui-kit";
-import { Move, Printer, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 
-import { clearShelterPlacement, updateShelterPlacement } from "../actions";
 import {
   CAMP_HEIGHT_FT,
   CAMP_WIDTH_FT,
-  type DragState,
   GRID_SIZE_FT,
   HORIZONTAL_GRID_LINES,
-  type Rect,
-  rectsOverlap,
   SCALE_MARKERS_X,
   SCALE_MARKERS_Y,
-  SHELTER_SIZES,
   type Shelter,
-  snapToGrid,
   VERTICAL_GRID_LINES,
 } from "./shelter-map-constants";
+import { ShelterMapControls } from "./shelter-map-controls";
+import { ShelterSidebar } from "./shelter-sidebar";
 import { useMapInteraction } from "./use-map-interaction";
+import { useShelterDrag } from "./use-shelter-drag";
 
 interface ShelterMapProps {
   shelters: Shelter[];
 }
 
 export function ShelterMap({ shelters }: ShelterMapProps) {
-  const router = useRouter();
   const { zoom, transformStyle, isPanning, handleWheel, zoomTo, startPan, updatePan, endPan } = useMapInteraction();
-
-  const [dragState, setDragState] = useState<DragState | null>(null);
-  const [isPending, setIsPending] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const mapRef = useRef<HTMLDivElement>(null);
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const tooltipRef = useRef<HTMLDivElement>(null);
+  const {
+    mapRef,
+    viewportRef,
+    tooltipRef,
+    dragState,
+    isPending,
+    actionError,
+    setActionError,
+    placedShelters,
+    unplacedShelters,
+    getShelterSize,
+    handleSidebarPointerDown,
+    handlePlacedPointerDown,
+    handlePointerMove,
+    handlePointerUp,
+    handleGridPointerDown,
+    handlePointerCancel,
+    handleClearPlacement,
+  } = useShelterDrag(shelters, zoom, { isPanning, startPan, updatePan, endPan });
 
   const gridWidth = CAMP_WIDTH_FT * zoom;
   const gridHeight = CAMP_HEIGHT_FT * zoom;
-
-  /** Shelter dimensions in feet */
-  const getShelterSizeFt = useCallback((shelter: Shelter) => {
-    const base = SHELTER_SIZES[shelter.shelter_type] || SHELTER_SIZES.other;
-    const widthFt =
-      (shelter.shelter_type === "rv" || shelter.shelter_type === "trailer") && shelter.rv_length_ft
-        ? shelter.rv_length_ft
-        : base.width;
-    return { widthFt, heightFt: base.height };
-  }, []);
-
-  const getShelterSize = useCallback(
-    (shelter: Shelter) => {
-      const { widthFt, heightFt } = getShelterSizeFt(shelter);
-      const base = SHELTER_SIZES[shelter.shelter_type] || SHELTER_SIZES.other;
-      return {
-        width: widthFt * zoom,
-        height: heightFt * zoom,
-        color: base.color,
-        colorFaint: base.colorFaint,
-        borderFaint: base.borderFaint,
-        textColor: base.textColor,
-      };
-    },
-    [zoom, getShelterSizeFt],
-  );
-
-  const placedShelters = shelters.filter((s) => s.map_x !== null && s.map_y !== null);
-  const unplacedShelters = shelters.filter((s) => s.map_x === null || s.map_y === null);
-
-  /** Check if a position collides with any placed shelter (excluding draggedId) */
-  const checkCollision = useCallback(
-    (posFt: { x: number; y: number }, shelter: Shelter): boolean => {
-      const { widthFt, heightFt } = getShelterSizeFt(shelter);
-      const candidate: Rect = { x: posFt.x, y: posFt.y, w: widthFt, h: heightFt };
-
-      for (const placed of placedShelters) {
-        if (placed.id === shelter.id) continue;
-        const ps = getShelterSizeFt(placed);
-        const existing: Rect = {
-          x: placed.map_x ?? 0,
-          y: placed.map_y ?? 0,
-          w: ps.widthFt,
-          h: ps.heightFt,
-        };
-        if (rectsOverlap(candidate, existing)) return true;
-      }
-      return false;
-    },
-    [placedShelters, getShelterSizeFt],
-  );
-
-  /** Compute snapped position, accounting for grab offset */
-  function computeSnappedPosition(
-    clientX: number,
-    clientY: number,
-    shelter: Shelter,
-    grabOffsetFt: { x: number; y: number },
-  ): { x: number; y: number } | null {
-    if (!mapRef.current) return null;
-    const rect = mapRef.current.getBoundingClientRect();
-    const rawTopLeftX = (clientX - rect.left) / zoom - grabOffsetFt.x;
-    const rawTopLeftY = (clientY - rect.top) / zoom - grabOffsetFt.y;
-    const snappedX = snapToGrid(rawTopLeftX);
-    const snappedY = snapToGrid(rawTopLeftY);
-    const { widthFt, heightFt } = getShelterSizeFt(shelter);
-    const maxX = Math.max(0, CAMP_WIDTH_FT - widthFt);
-    const maxY = Math.max(0, CAMP_HEIGHT_FT - heightFt);
-    return {
-      x: Math.max(0, Math.min(snappedX, maxX)),
-      y: Math.max(0, Math.min(snappedY, maxY)),
-    };
-  }
-
-  /** Update tooltip position via DOM ref (avoids per-pixel re-renders) */
-  function updateTooltip(clientX: number, clientY: number, pos: { x: number; y: number } | null) {
-    if (!tooltipRef.current || !viewportRef.current) return;
-    if (!pos) {
-      tooltipRef.current.style.display = "none";
-      return;
-    }
-    const vpRect = viewportRef.current.getBoundingClientRect();
-    tooltipRef.current.style.display = "block";
-    tooltipRef.current.style.left = `${clientX - vpRect.left + 16}px`;
-    tooltipRef.current.style.top = `${clientY - vpRect.top - 8}px`;
-    tooltipRef.current.textContent = `${pos.x}', ${pos.y}'`;
-  }
-
-  // --- Pointer event handlers ---
-
-  /** Start dragging from sidebar */
-  function handleSidebarPointerDown(e: React.PointerEvent, shelter: Shelter) {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    // Capture on the VIEWPORT (the element that owns onPointerMove/onPointerUp),
-    // not on this sidebar element. This guarantees pointerup fires even when
-    // the user releases outside the viewport (otherwise dragState would get
-    // stuck). Capturing on the sidebar element instead would redirect events
-    // away from the viewport — see commit history for the round-3 fix.
-    viewportRef.current?.setPointerCapture(e.pointerId);
-    const { widthFt, heightFt } = getShelterSizeFt(shelter);
-    setDragState({
-      shelter,
-      grabOffsetFt: { x: widthFt / 2, y: heightFt / 2 },
-      currentPosFt: null,
-      hasCollision: false,
-      source: "sidebar",
-    });
-  }
-
-  /** Start dragging a placed shelter on the grid */
-  function handlePlacedPointerDown(e: React.PointerEvent, shelter: Shelter) {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation(); // Prevent pan
-    // Capture on viewport (same reason as sidebar) so pointerup outside the
-    // viewport still hits the viewport's handler and clears drag state.
-    viewportRef.current?.setPointerCapture(e.pointerId);
-
-    if (!mapRef.current) return;
-    const gridRect = mapRef.current.getBoundingClientRect();
-    const shelterX = (shelter.map_x ?? 0) * zoom + gridRect.left;
-    const shelterY = (shelter.map_y ?? 0) * zoom + gridRect.top;
-    const grabOffsetFt = {
-      x: (e.clientX - shelterX) / zoom,
-      y: (e.clientY - shelterY) / zoom,
-    };
-
-    setDragState({
-      shelter,
-      grabOffsetFt,
-      currentPosFt: { x: shelter.map_x ?? 0, y: shelter.map_y ?? 0 },
-      hasCollision: false,
-      source: "grid",
-    });
-  }
-
-  /** Pointer move — update snap position and collision */
-  function handlePointerMove(e: React.PointerEvent) {
-    // Handle pan
-    if (isPanning) {
-      updatePan(e.clientX, e.clientY);
-      return;
-    }
-
-    if (!dragState) return;
-    const pos = computeSnappedPosition(e.clientX, e.clientY, dragState.shelter, dragState.grabOffsetFt);
-    const hasCollision = pos ? checkCollision(pos, dragState.shelter) : false;
-    setDragState((prev) => (prev ? { ...prev, currentPosFt: pos, hasCollision } : null));
-    updateTooltip(e.clientX, e.clientY, pos);
-  }
-
-  /** Pointer up — commit drop or cancel */
-  async function handlePointerUp(_e: React.PointerEvent) {
-    // End pan
-    if (isPanning) {
-      endPan();
-      return;
-    }
-
-    if (!dragState) return;
-    const { shelter, currentPosFt, hasCollision } = dragState;
-    updateTooltip(0, 0, null);
-    setDragState(null);
-
-    if (!currentPosFt || hasCollision) return;
-
-    setActionError(null);
-    setIsPending(true);
-    try {
-      const result = await updateShelterPlacement(shelter.id, currentPosFt.x, currentPosFt.y);
-      if (result.success) {
-        router.refresh();
-      } else {
-        setActionError(result.error ?? "Failed to update placement");
-      }
-    } catch {
-      setActionError("Failed to update placement");
-    } finally {
-      setIsPending(false);
-    }
-  }
-
-  /** Grid background pointer down — start pan */
-  function handleGridPointerDown(e: React.PointerEvent) {
-    if (e.button !== 0 || dragState) return;
-    e.preventDefault();
-    startPan(e.clientX, e.clientY);
-  }
-
-  /** Escape key cancels drag */
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && dragState) {
-        setDragState(null);
-        if (tooltipRef.current) {
-          tooltipRef.current.style.display = "none";
-        }
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [dragState]);
-
-  async function handleClearPlacement(shelterId: string) {
-    setActionError(null);
-    setIsPending(true);
-    try {
-      const result = await clearShelterPlacement(shelterId);
-      if (result.success) {
-        router.refresh();
-      } else {
-        setActionError(result.error ?? "Failed to clear placement");
-      }
-    } catch {
-      setActionError("Failed to clear placement");
-    } finally {
-      setIsPending(false);
-    }
-  }
 
   function handlePrint() {
     window.print();
   }
 
-  const viewportWidth = viewportRef.current?.clientWidth ?? 800;
-  const viewportHeight = viewportRef.current?.clientHeight ?? 600;
+  // Read the viewport's actual size at click time rather than capturing it during render,
+  // when viewportRef.current may still be null on the very first render.
+  function zoomBy(delta: number) {
+    const viewportWidth = viewportRef.current?.clientWidth ?? 800;
+    const viewportHeight = viewportRef.current?.clientHeight ?? 600;
+    zoomTo(zoom + delta, viewportWidth, viewportHeight);
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -281,88 +70,20 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
         </div>
       )}
       <div className="flex gap-6">
-        {/* Sidebar: Unplaced Shelters */}
-        <div className="w-64 shrink-0 print:hidden">
-          <div className="card bg-base-100 shadow">
-            <div className="card-body p-4">
-              <h3 className="font-semibold">Unplaced Shelters</h3>
-              <p className="mb-2 text-base-content/60 text-xs">Drag shelters onto the map</p>
-              <div className="max-h-96 space-y-2 overflow-y-auto">
-                {unplacedShelters.map((shelter) => {
-                  const size = getShelterSize(shelter);
-                  return (
-                    <div
-                      key={shelter.id}
-                      onPointerDown={(e) => handleSidebarPointerDown(e, shelter)}
-                      className={`cursor-move select-none rounded border p-2 hover:border-primary ${size.colorFaint} ${size.borderFaint} touch-none`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <Move className="h-4 w-4 text-base-content/60" />
-                        <div className="text-sm">
-                          <div className="truncate font-medium">{shelter.name || shelter.owner_name}</div>
-                          <div className="text-base-content/60 text-xs">
-                            {shelter.shelter_type.toUpperCase()}
-                            {shelter.rv_length_ft && ` (${shelter.rv_length_ft}')`}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-                {unplacedShelters.length === 0 && (
-                  <p className="py-4 text-center text-base-content/60 text-sm">All shelters placed!</p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Legend */}
-          <div className="card mt-4 border bg-base-100">
-            <div className="card-body p-4">
-              <h3 className="font-semibold">Legend</h3>
-              <div className="space-y-1">
-                {Object.entries(SHELTER_SIZES).map(([type, { color }]) => (
-                  <div key={type} className="flex items-center gap-2 text-sm">
-                    <div className={`h-4 w-4 rounded ${color}`} />
-                    <span className="capitalize">{type}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
+        <ShelterSidebar
+          unplacedShelters={unplacedShelters}
+          getShelterSize={getShelterSize}
+          onShelterPointerDown={handleSidebarPointerDown}
+        />
 
         {/* Map Area */}
         <div className="flex-1">
-          {/* Controls */}
-          <div className="mb-4 flex items-center gap-4 print:hidden">
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => zoomTo(zoom - 0.5, viewportWidth, viewportHeight)}
-                aria-label="Zoom out"
-              >
-                <ZoomOut className="h-4 w-4" aria-hidden="true" />
-              </Button>
-              <span className="w-16 text-center text-sm">{zoom}x</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => zoomTo(zoom + 0.5, viewportWidth, viewportHeight)}
-                aria-label="Zoom in"
-              >
-                <ZoomIn className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-            <Button variant="outline" size="sm" onClick={handlePrint} aria-label="Print map">
-              <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
-              Print Map
-            </Button>
-            <div className="text-base-content/60 text-sm">
-              {CAMP_WIDTH_FT}' x {CAMP_HEIGHT_FT}' | Grid: {GRID_SIZE_FT}' squares
-            </div>
-          </div>
+          <ShelterMapControls
+            zoom={zoom}
+            onZoomOut={() => zoomBy(-0.5)}
+            onZoomIn={() => zoomBy(0.5)}
+            onPrint={handlePrint}
+          />
 
           {/* Viewport → Pan layer → Grid */}
           <div
@@ -372,10 +93,7 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
             onWheel={handleWheel}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            onPointerCancel={() => {
-              setDragState(null);
-              endPan();
-            }}
+            onPointerCancel={handlePointerCancel}
           >
             {/* Coordinate tooltip */}
             <div
