@@ -3,11 +3,11 @@ import { discountCodes, feeTiers, pricingWindows } from "@playa-os/db/schema";
 import { getDefaultOrgId } from "@playa-os/portal-auth/context";
 import { and, eq, gte, lte } from "drizzle-orm";
 
-import { updateUserFees } from "./fee-assignment-updater";
+import { applyUserFeeAssignment, updateUserFees } from "./fee-assignment-updater";
 import type { CalculatedMemberFees } from "./fee-calculator-types";
 import { calculateDiscountAmount, isDiscountCurrentlyValid, selectFeeTierName } from "./fee-calculator-utils";
 
-export { updateUserFees };
+export { applyUserFeeAssignment, updateUserFees };
 export async function calculateMemberFees(
   _memberId: string,
   shelterType: string | null,

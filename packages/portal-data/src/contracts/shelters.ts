@@ -49,6 +49,28 @@ export function isRvType(type: ShelterType): boolean {
 }
 
 /**
+ * Profile that receives the RV addon fee assignment for a shelter.
+ * Matches onboarding (`rvDuesPayerUserId ?? ownerUserId`).
+ */
+export function resolveRvAddonFeePayerUserId(
+  ownerUserId: string | null,
+  rvDuesPayerUserId: string | null,
+): string | null {
+  return rvDuesPayerUserId ?? ownerUserId;
+}
+
+/**
+ * When shelter ownership transfers, migrate the RV addon fee only if the
+ * departing owner was the effective payer — not when a third party pays dues.
+ */
+export function shouldMigrateRvAddonFeeOnOwnershipTransfer(
+  oldOwnerUserId: string,
+  rvDuesPayerUserId: string | null,
+): boolean {
+  return rvDuesPayerUserId == null || rvDuesPayerUserId === oldOwnerUserId;
+}
+
+/**
  * Shelter types that typically need power
  */
 export const POWERED_SHELTER_TYPES: ShelterType[] = ["rv", "shiftpod", "trailer"];
