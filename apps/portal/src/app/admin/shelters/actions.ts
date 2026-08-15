@@ -71,10 +71,21 @@ export async function removeShelterAssignment(assignmentId: string) {
   );
 }
 
-export async function adminAssignToShelter(shelterId: string, userId: string) {
+/**
+ * @param force Bypass the capacity check. The caller must have already shown the admin
+ * the capacity warning (see the ValidationError thrown below) and gotten explicit
+ * confirmation before retrying with force: true — this function does not prompt.
+ */
+export async function adminAssignToShelter(shelterId: string, userId: string, force = false) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+
+      const shelter = await dbAdmin.query.shelters.findFirst({
+        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+        columns: { maxOccupants: true },
+      });
+      if (!shelter) throw new NotFoundError("Shelter");
 
       const existing = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(
@@ -86,6 +97,23 @@ export async function adminAssignToShelter(shelterId: string, userId: string) {
       });
 
       if (existing) throw new ConflictError("Member is already assigned to this shelter");
+
+      if (!force) {
+        // Matches the occupancy definition used by the member-facing join/invite routes
+        // (api/member/shelter/join, api/member/shelter/invite): every assignment row
+        // counts, not just confirmed ones, so admin-assign enforces the same capacity
+        // members already can't exceed.
+        const occupantAssignments = await dbAdmin.query.shelterAssignments.findMany({
+          where: and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)),
+          columns: { id: true },
+        });
+        const maxOccupants = shelter.maxOccupants ?? 1;
+        if (occupantAssignments.length >= maxOccupants) {
+          throw new ValidationError(
+            `This shelter is at capacity (${occupantAssignments.length}/${maxOccupants}). Call again with force to assign anyway.`,
+          );
+        }
+      }
 
       await dbAdmin.insert(shelterAssignments).values({
         shelterId,
@@ -101,7 +129,7 @@ export async function adminAssignToShelter(shelterId: string, userId: string) {
       } catch {
         // fire-and-forget
       }
-      track(userId, EVENTS.MEMBER_ASSIGNED_TO_SHELTER, { shelterId }).catch(() => undefined);
+      track(userId, EVENTS.MEMBER_ASSIGNED_TO_SHELTER, { shelterId, force }).catch(() => undefined);
     },
     { action: "adminAssignToShelter" },
   );
