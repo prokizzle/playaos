@@ -13,9 +13,11 @@ import {
   type ShelterAssignmentStatus,
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
+import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 export async function approveShelterAssignment(assignmentId: string) {
@@ -196,7 +198,7 @@ export async function updateShelter(
 
       const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { shelterType: true },
+        columns: { shelterType: true, rvAmperage: true },
       });
 
       if (!shelter) throw new NotFoundError("Shelter");
@@ -249,7 +251,30 @@ export async function updateShelter(
         }
       }
 
+      // RV amperage drives an addon fee tier (see member/shelter/actions.ts's updateShelter for
+      // the equivalent member-initiated path). The admin edit path lacked this sync entirely —
+      // an admin correcting a member's amperage never updated their fee tier. Unlike the
+      // fire-and-forget analytics call above, a failed sync here leaves billing silently wrong,
+      // so it's reported back to the caller instead of swallowed.
+      let feeSyncMessage: string | undefined;
+      const newAmperage = data.rv_amperage;
+      const amperageChanged = newAmperage != null && newAmperage !== shelter.rvAmperage;
+      if (isRvType(shelter.shelterType as ShelterType) && amperageChanged && ownerShelter?.ownerUserId) {
+        try {
+          const fees = await calculateMemberFees(ownerShelter.ownerUserId, "rv", newAmperage, null, undefined, {
+            orgId,
+          });
+          await updateMemberFees(ownerShelter.ownerUserId, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
+          invalidate.adminMemberDetail(ownerShelter.ownerUserId);
+          feeSyncMessage = "RV amperage fee synced.";
+        } catch (e) {
+          logError(e, { action: "updateShelter.feeSync", extra: { shelterId, ownerUserId: ownerShelter.ownerUserId } });
+          feeSyncMessage = "Shelter saved, but the RV amperage fee failed to sync — check the member's fee tier.";
+        }
+      }
+
       invalidate.adminShelters();
+      return { feeSyncMessage };
     },
     { action: "updateShelter" },
   );
