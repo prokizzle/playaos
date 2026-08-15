@@ -227,6 +227,71 @@ export async function updateShelter(
   );
 }
 
+/**
+ * Transfer shelter ownership to a different confirmed member of the shelter.
+ * Updates both `shelters.ownerUserId` (the authoritative pointer) and the
+ * `is_owner` flag on the relevant `shelter_assignments` rows, which several
+ * other queries read directly (e.g. sheets export, member shelter page).
+ */
+export async function transferShelterOwnership(shelterId: string, newOwnerUserId: string) {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
+
+      const shelter = await dbAdmin.query.shelters.findFirst({
+        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+        columns: { id: true, ownerUserId: true },
+      });
+      if (!shelter) throw new NotFoundError("Shelter");
+
+      if (shelter.ownerUserId === newOwnerUserId) {
+        throw new ValidationError("This member is already the shelter owner");
+      }
+
+      const newOwnerAssignment = await dbAdmin.query.shelterAssignments.findFirst({
+        where: and(
+          eq(shelterAssignments.shelterId, shelterId),
+          eq(shelterAssignments.userId, newOwnerUserId),
+          eq(shelterAssignments.orgId, orgId),
+          eq(shelterAssignments.status, "confirmed"),
+        ),
+        columns: { id: true },
+      });
+      if (!newOwnerAssignment) {
+        throw new ValidationError("New owner must be a confirmed member of this shelter");
+      }
+
+      await dbAdmin.transaction(async (tx) => {
+        await tx
+          .update(shelters)
+          .set({ ownerUserId: newOwnerUserId })
+          .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+
+        await tx
+          .update(shelterAssignments)
+          .set({ isOwner: false })
+          .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
+
+        await tx
+          .update(shelterAssignments)
+          .set({ isOwner: true })
+          .where(
+            and(
+              eq(shelterAssignments.shelterId, shelterId),
+              eq(shelterAssignments.userId, newOwnerUserId),
+              eq(shelterAssignments.orgId, orgId),
+            ),
+          );
+      });
+
+      invalidate.adminShelters();
+      invalidate.adminMemberDetail(newOwnerUserId);
+      if (shelter.ownerUserId) invalidate.adminMemberDetail(shelter.ownerUserId);
+    },
+    { action: "transferShelterOwnership" },
+  );
+}
+
 export async function adminDeleteShelter(shelterId: string) {
   return withErrorHandling(
     async () => {
