@@ -16,6 +16,7 @@ import {
   updateProfileStatus,
 } from "../actions";
 import { RoleBadge, StatusBadge } from "../member-status";
+import { AdminMemberShelterPanel } from "./admin-member-shelter-panel";
 import { AdminProfileEditor } from "./admin-profile-editor";
 import { MemberAddOnsPanel } from "./member-add-ons-panel";
 import { ProfileEditHistory } from "./profile-edit-history";
@@ -67,6 +68,8 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
       />
 
       <MemberAddOnsPanel memberId={id} orgId={orgId} />
+
+      <AdminMemberShelterPanel memberId={id} orgId={orgId} />
 
       <ProfileEditHistory logs={editLogs} />
     </div>
