@@ -10,10 +10,16 @@ import {
   assertValidShelterUpdate,
   isDimensionedType,
   isRvType,
+  resolveRvAddonFeePayerUserId,
   type ShelterAssignmentStatus,
   type ShelterType,
+  shouldMigrateRvAddonFeeOnOwnershipTransfer,
 } from "@playa-os/portal-data/contracts/shelters";
-import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
+import {
+  applyUserFeeAssignment,
+  calculateMemberFees,
+  updateMemberFees,
+} from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -241,7 +247,7 @@ export async function updateShelter(
 
       const ownerShelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { ownerUserId: true },
+        columns: { ownerUserId: true, rvDuesPayerUserId: true },
       });
       if (ownerShelter?.ownerUserId) {
         try {
@@ -251,24 +257,30 @@ export async function updateShelter(
         }
       }
 
-      // RV amperage drives an addon fee tier (see member/shelter/actions.ts's updateShelter for
-      // the equivalent member-initiated path). The admin edit path lacked this sync entirely —
-      // an admin correcting a member's amperage never updated their fee tier. Unlike the
-      // fire-and-forget analytics call above, a failed sync here leaves billing silently wrong,
-      // so it's reported back to the caller instead of swallowed.
+      // RV amperage drives an addon fee tier (see member/onboarding/actions.ts for the dues-payer
+      // rule). The admin edit path lacked this sync entirely — an admin correcting a member's
+      // amperage never updated their fee tier. Unlike the fire-and-forget analytics call above, a
+      // failed sync here leaves billing silently wrong, so it's reported back to the caller.
       let feeSyncMessage: string | undefined;
       const newAmperage = data.rv_amperage;
       const amperageChanged = newAmperage != null && newAmperage !== shelter.rvAmperage;
-      if (isRvType(shelter.shelterType as ShelterType) && amperageChanged && ownerShelter?.ownerUserId) {
+      const feePayerUserId = resolveRvAddonFeePayerUserId(
+        ownerShelter?.ownerUserId ?? null,
+        ownerShelter?.rvDuesPayerUserId ?? null,
+      );
+      if (isRvType(shelter.shelterType as ShelterType) && amperageChanged && feePayerUserId) {
         try {
-          const fees = await calculateMemberFees(ownerShelter.ownerUserId, "rv", newAmperage, null, undefined, {
+          const fees = await calculateMemberFees(feePayerUserId, "rv", newAmperage, null, undefined, {
             orgId,
           });
-          await updateMemberFees(ownerShelter.ownerUserId, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
-          invalidate.adminMemberDetail(ownerShelter.ownerUserId);
+          await updateMemberFees(feePayerUserId, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
+          invalidate.adminMemberDetail(feePayerUserId);
           feeSyncMessage = "RV amperage fee synced.";
         } catch (e) {
-          logError(e, { action: "updateShelter.feeSync", extra: { shelterId, ownerUserId: ownerShelter.ownerUserId } });
+          logError(e, {
+            action: "updateShelter.feeSync",
+            extra: { shelterId, feePayerUserId, ownerUserId: ownerShelter?.ownerUserId },
+          });
           feeSyncMessage = "Shelter saved, but the RV amperage fee failed to sync — check the member's fee tier.";
         }
       }
@@ -293,13 +305,25 @@ export async function transferShelterOwnership(shelterId: string, newOwnerUserId
 
       const shelter = await dbAdmin.query.shelters.findFirst({
         where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { id: true, ownerUserId: true },
+        columns: {
+          id: true,
+          ownerUserId: true,
+          shelterType: true,
+          rvAmperage: true,
+          rvDuesPayerUserId: true,
+        },
       });
       if (!shelter) throw new NotFoundError("Shelter");
 
       if (shelter.ownerUserId === newOwnerUserId) {
         throw new ValidationError("This member is already the shelter owner");
       }
+
+      const oldOwnerUserId = shelter.ownerUserId;
+      const migrateRvAddonFee =
+        oldOwnerUserId != null &&
+        isRvType(shelter.shelterType as ShelterType) &&
+        shouldMigrateRvAddonFeeOnOwnershipTransfer(oldOwnerUserId, shelter.rvDuesPayerUserId);
 
       const newOwnerAssignment = await dbAdmin.query.shelterAssignments.findFirst({
         where: and(
@@ -314,10 +338,26 @@ export async function transferShelterOwnership(shelterId: string, newOwnerUserId
         throw new ValidationError("New owner must be a confirmed member of this shelter");
       }
 
+      const year = new Date().getFullYear();
+
+      // Computed outside the transaction (read-only), applied inside it so the new owner's
+      // fee assignment and the old owner's fee removal commit or roll back together.
+      const newOwnerFees =
+        migrateRvAddonFee && shelter.rvAmperage
+          ? await calculateMemberFees(newOwnerUserId, shelter.shelterType, shelter.rvAmperage, null, undefined, {
+              orgId,
+            })
+          : null;
+
       await dbAdmin.transaction(async (tx) => {
+        const shelterUpdates: Partial<typeof shelters.$inferInsert> = { ownerUserId: newOwnerUserId };
+        if (newOwnerFees && shelter.rvDuesPayerUserId === oldOwnerUserId) {
+          shelterUpdates.rvDuesPayerUserId = null;
+        }
+
         await tx
           .update(shelters)
-          .set({ ownerUserId: newOwnerUserId })
+          .set(shelterUpdates)
           .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
         await tx
@@ -335,11 +375,35 @@ export async function transferShelterOwnership(shelterId: string, newOwnerUserId
               eq(shelterAssignments.orgId, orgId),
             ),
           );
+
+        if (newOwnerFees) {
+          await applyUserFeeAssignment(
+            tx,
+            newOwnerUserId,
+            newOwnerFees.feeTierId,
+            newOwnerFees.discountCodeId,
+            "addon",
+            orgId,
+          );
+        }
+
+        if (newOwnerFees && oldOwnerUserId) {
+          await tx
+            .delete(feeAssignments)
+            .where(
+              and(
+                eq(feeAssignments.userId, oldOwnerUserId),
+                eq(feeAssignments.feeType, "addon"),
+                eq(feeAssignments.year, year),
+                eq(feeAssignments.orgId, orgId),
+              ),
+            );
+        }
       });
 
       invalidate.adminShelters();
       invalidate.adminMemberDetail(newOwnerUserId);
-      if (shelter.ownerUserId) invalidate.adminMemberDetail(shelter.ownerUserId);
+      if (oldOwnerUserId) invalidate.adminMemberDetail(oldOwnerUserId);
     },
     { action: "transferShelterOwnership" },
   );
