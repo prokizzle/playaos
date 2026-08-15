@@ -50,6 +50,9 @@ vi.mock("@playa-os/portal-data/contracts/shelters", () => ({
   assertValidShelterUpdate: vi.fn(),
   isDimensionedType: (type: string) => type === "shiftpod" || type === "hexayurt" || type === "other",
   isRvType: (type: string) => type === "rv" || type === "trailer",
+  resolveRvAddonFeePayerUserId: (ownerUserId: string | null, rvDuesPayerUserId: string | null) =>
+    rvDuesPayerUserId ?? ownerUserId,
+  shouldMigrateRvAddonFeeOnOwnershipTransfer: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
@@ -95,7 +98,7 @@ describe("updateShelter — RV amperage fee sync", () => {
   it("syncs the fee and reports success when amperage changes on an RV shelter", async () => {
     mockSheltersFindFirst
       .mockResolvedValueOnce({ shelterType: "rv" })
-      .mockResolvedValueOnce({ ownerUserId: "owner-1" });
+      .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
 
     const result = await updateShelter("shelter-1", { rv_amperage: 50 });
 
@@ -105,10 +108,23 @@ describe("updateShelter — RV amperage fee sync", () => {
     expect(mockInvalidate.adminMemberDetail).toHaveBeenCalledWith("owner-1");
   });
 
+  it("syncs the RV addon fee to rv_dues_payer_user_id when it differs from the owner", async () => {
+    mockSheltersFindFirst
+      .mockResolvedValueOnce({ shelterType: "rv" })
+      .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: "payer-2" });
+
+    const result = await updateShelter("shelter-1", { rv_amperage: 50 });
+
+    expect(result).toEqual({ success: true, data: { feeSyncMessage: "RV amperage fee synced." } });
+    expect(mockCalculateMemberFees).toHaveBeenCalledWith("payer-2", "rv", 50, null, undefined, { orgId: "org-1" });
+    expect(mockUpdateMemberFees).toHaveBeenCalledWith("payer-2", "tier-50amp", null, "addon", { orgId: "org-1" });
+    expect(mockInvalidate.adminMemberDetail).toHaveBeenCalledWith("payer-2");
+  });
+
   it("reports a failure message but still succeeds overall when the fee sync throws", async () => {
     mockSheltersFindFirst
       .mockResolvedValueOnce({ shelterType: "rv" })
-      .mockResolvedValueOnce({ ownerUserId: "owner-1" });
+      .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
     mockCalculateMemberFees.mockRejectedValue(new Error("fee tier lookup failed"));
 
     const result = await updateShelter("shelter-1", { rv_amperage: 50 });
@@ -124,7 +140,7 @@ describe("updateShelter — RV amperage fee sync", () => {
   it("skips the fee sync entirely for a non-RV shelter type", async () => {
     mockSheltersFindFirst
       .mockResolvedValueOnce({ shelterType: "tent" })
-      .mockResolvedValueOnce({ ownerUserId: "owner-1" });
+      .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
 
     const result = await updateShelter("shelter-1", { name: "New name" });
 
@@ -135,7 +151,7 @@ describe("updateShelter — RV amperage fee sync", () => {
   it("skips the fee sync when amperage is not part of the update", async () => {
     mockSheltersFindFirst
       .mockResolvedValueOnce({ shelterType: "rv" })
-      .mockResolvedValueOnce({ ownerUserId: "owner-1" });
+      .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
 
     const result = await updateShelter("shelter-1", { name: "New name" });
 
@@ -146,7 +162,7 @@ describe("updateShelter — RV amperage fee sync", () => {
   it("skips the fee sync when the submitted amperage matches the shelter's current amperage", async () => {
     mockSheltersFindFirst
       .mockResolvedValueOnce({ shelterType: "rv", rvAmperage: 50 })
-      .mockResolvedValueOnce({ ownerUserId: "owner-1" });
+      .mockResolvedValueOnce({ ownerUserId: "owner-1", rvDuesPayerUserId: null });
 
     const result = await updateShelter("shelter-1", { name: "New name", rv_amperage: 50 });
 
@@ -155,7 +171,9 @@ describe("updateShelter — RV amperage fee sync", () => {
   });
 
   it("skips the fee sync when the shelter has no owner", async () => {
-    mockSheltersFindFirst.mockResolvedValueOnce({ shelterType: "rv" }).mockResolvedValueOnce({ ownerUserId: null });
+    mockSheltersFindFirst
+      .mockResolvedValueOnce({ shelterType: "rv" })
+      .mockResolvedValueOnce({ ownerUserId: null, rvDuesPayerUserId: null });
 
     const result = await updateShelter("shelter-1", { rv_amperage: 50 });
 
