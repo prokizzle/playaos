@@ -139,6 +139,7 @@ vi.mock("../contracts/application-profile-sync", () => ({
   assertApplicationProfileSync: vi.fn(),
 }));
 
+import { InterviewConfirmationEmail } from "../email/templates/interview-confirmation";
 import { createInterviewBooking } from "./booking";
 
 describe("createInterviewBooking", () => {
@@ -146,6 +147,26 @@ describe("createInterviewBooking", () => {
     vi.clearAllMocks();
     mockApplicationUpdates.length = 0;
     mockProfileUpdates.length = 0;
+  });
+
+  it("passes org-scoped campName into InterviewConfirmationEmail (PLA-1101)", async () => {
+    await createInterviewBooking({
+      applicationId: "app-1",
+      orgId: "org-1",
+      bookingLinkId: "link-1",
+      interviewerId: INTERVIEWER_ROW_ID,
+      candidateName: "Applicant",
+      candidateEmail: "applicant@example.com",
+      candidateTimezone: "America/Los_Angeles",
+      startsAt: new Date("2026-08-20T15:00:00.000Z"),
+      endsAt: new Date("2026-08-20T15:30:00.000Z"),
+    });
+
+    expect(InterviewConfirmationEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        campName: "Test Camp",
+      }),
+    );
   });
 
   it("writes assignedInterviewerId as the interviewer's profile id, not interviewers.id (PLA-479)", async () => {
