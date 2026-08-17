@@ -1,0 +1,139 @@
+import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { listChecklistItems, listOnboardingProgress } from "@playa-os/db";
+
+import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
+import { requireApiScope } from "../../middleware/api-key-auth";
+import { withApiKey } from "../../middleware/with-api-key";
+import { rateLimit429 } from "./shared/rate-limit-response";
+
+const ChecklistCategorySchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    sortOrder: z.number().int().nullable(),
+  })
+  .openapi("OnboardingChecklistCategory");
+
+const ChecklistItemSchema = z
+  .object({
+    id: z.string(),
+    orgId: z.string(),
+    name: z.string(),
+    notes: z.string().nullable(),
+    firstTimerOnly: z.boolean().nullable(),
+    sortOrder: z.number().int().nullable(),
+    category: ChecklistCategorySchema.nullable(),
+  })
+  .openapi("OnboardingChecklistItem");
+
+const OnboardingProgressSchema = z
+  .object({
+    id: z.string(),
+    orgId: z.string(),
+    userId: z.string(),
+    itemId: z.string(),
+    year: z.number().int(),
+    completed: z.boolean().nullable(),
+  })
+  .openapi("OnboardingProgress");
+
+const ChecklistItemListResponseSchema = paginatedResponse(ChecklistItemSchema, "OnboardingChecklistListResponse");
+const OnboardingProgressListResponseSchema = paginatedResponse(
+  OnboardingProgressSchema,
+  "OnboardingProgressListResponse",
+);
+
+const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("OnboardingError");
+
+const checklistRoute = createRoute({
+  method: "get",
+  path: "/onboarding/checklist",
+  tags: ["Onboarding"],
+  summary: "List onboarding checklist items",
+  description: "Returns the camp's member onboarding checklist. Requires the onboarding:read scope.",
+  security: [{ apiKey: [] }],
+  request: { query: z.object({ ...paginationQuery }) },
+  responses: {
+    200: {
+      content: { "application/json": { schema: ChecklistItemListResponseSchema } },
+      description: "List of checklist items",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const progressRoute = createRoute({
+  method: "get",
+  path: "/onboarding/progress",
+  tags: ["Onboarding"],
+  summary: "List member onboarding progress",
+  description: "Returns per-member checklist completion. Requires the onboarding:read scope.",
+  security: [{ apiKey: [] }],
+  request: {
+    query: z.object({
+      userId: z.string().uuid().optional().openapi({ description: "Filter to a single member" }),
+      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      ...paginationQuery,
+    }),
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: OnboardingProgressListResponseSchema } },
+      description: "List of progress rows",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+export const onboardingRouter = new OpenAPIHono();
+
+onboardingRouter.use("*", ...withApiKey());
+
+onboardingRouter.openapi(checklistRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "onboarding:read");
+  const { limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  const rows = await listChecklistItems(orgId, { limit: limit + 1, offset });
+  const page = paginate(rows, limit, offset);
+  return c.json(
+    {
+      data: page.data.map((row) => ({
+        id: row.id,
+        orgId: row.orgId,
+        name: row.name,
+        notes: row.notes,
+        firstTimerOnly: row.firstTimerOnly,
+        sortOrder: row.sortOrder,
+        category: row.checklistCategory,
+      })),
+      nextCursor: page.nextCursor,
+    },
+    200,
+  );
+});
+
+onboardingRouter.openapi(progressRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "onboarding:read");
+  const { userId, year, limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  const rows = await listOnboardingProgress(orgId, { userId, year, limit: limit + 1, offset });
+  const page = paginate(rows, limit, offset);
+  return c.json(
+    {
+      data: page.data.map((row) => ({
+        id: row.id,
+        orgId: row.orgId,
+        userId: row.userId,
+        itemId: row.itemId,
+        year: row.year,
+        completed: row.completed,
+      })),
+      nextCursor: page.nextCursor,
+    },
+    200,
+  );
+});
