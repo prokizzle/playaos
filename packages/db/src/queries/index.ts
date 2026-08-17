@@ -3,6 +3,7 @@
 export * from "./accounts";
 export * from "./admin-teams";
 export * from "./applications";
+export * from "./audit";
 export * from "./bikes";
 export * from "./bm";
 export * from "./bm-sync-health";
@@ -11,6 +12,7 @@ export * from "./camp-marketplace";
 export * from "./camp-years";
 export * from "./checkins";
 export * from "./contacts";
+export * from "./dashboard";
 export * from "./documents";
 export * from "./finance-summary";
 export * from "./inventory";

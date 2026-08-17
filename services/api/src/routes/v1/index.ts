@@ -3,6 +3,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 
 import { accountsRouter } from "./accounts";
 import { applicationsRouter } from "./applications";
+import { auditRouter } from "./audit";
 import { bikesRouter } from "./bikes";
 import { bookkeepingRouter } from "./bookkeeping";
 import { budgetRouter } from "./budget";
@@ -10,6 +11,7 @@ import { checkinsRouter } from "./checkins";
 import { contactsRouter } from "./contacts";
 import { documentsRouter } from "./documents";
 import { duesRouter } from "./dues";
+import { exportRouter } from "./export";
 import { inventoryRouter } from "./inventory";
 import { kitchenRouter } from "./kitchen";
 import { logisticsRouter } from "./logistics";
@@ -21,6 +23,7 @@ import { orgRouter } from "./org";
 import { paymentsRouter } from "./payments";
 import { realtimeRouter } from "./realtime";
 import { referralsRouter } from "./referrals";
+import { reportsRouter } from "./reports";
 import { scholarshipsRouter } from "./scholarships";
 import { sheltersRouter } from "./shelters";
 import { shiftsRouter } from "./shifts";
@@ -72,6 +75,9 @@ v1Router.route("/", ticketsRouter);
 v1Router.route("/", scholarshipsRouter);
 v1Router.route("/", meetingsRouter);
 v1Router.route("/", onboardingRouter);
+v1Router.route("/", auditRouter);
+v1Router.route("/", reportsRouter);
+v1Router.route("/", exportRouter);
 // Mounted last — see note above (avoids /members/{id} shadowing literal /members/* routes).
 v1Router.route("/", membersRouter);
 

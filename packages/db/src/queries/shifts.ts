@@ -70,7 +70,7 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
     with: {
       shiftType: { columns: { id: true, name: true, description: true } },
       shiftSignups: {
-        columns: { id: true, userId: true, status: true, role: true },
+        columns: { id: true, userId: true, status: true, role: true, canceledAt: true, waitlistedAt: true },
       },
     },
     // Secondary sort on id keeps offset pagination deterministic when dates tie.

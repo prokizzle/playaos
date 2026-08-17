@@ -110,7 +110,9 @@ describe("listShifts", () => {
         where: expect.anything(),
         with: expect.objectContaining({
           shiftType: expect.anything(),
-          shiftSignups: expect.anything(),
+          shiftSignups: expect.objectContaining({
+            columns: expect.objectContaining({ canceledAt: true, waitlistedAt: true }),
+          }),
         }),
         orderBy: expect.anything(),
       }),

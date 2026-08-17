@@ -1,5 +1,25 @@
 # Changelog
 
+## [PLA-1109: REST routes for export, reports, audit] - 2026-08-17
+
+Added `/api/v1/export/{members,shifts}`, `/api/v1/reports/dashboard`, and
+`/api/v1/audit/{application-logs,email-logs,webhook-logs}` — closes the PLAYAAI-11
+gap for export, reports, and audit. Settings already live on `GET /org` (`org:read`);
+dashboard metrics are `/reports/dashboard` (`reports:read`). New scopes: `audit:read`,
+`reports:read`, `export:read`.
+
+### Added
+
+- `packages/db/src/queries/{audit,dashboard}.ts`
+- `services/api/src/routes/v1/{audit,reports,export}.ts`
+- matching scopes in `API_KEY_SCOPES`
+
+### Updated
+
+- `services/api/src/routes/v1/index.ts` — mounted the three new routers
+- `services/api/src/routes/v1/__tests__/wiring.test.ts` — added them to the guard list
+- `context/intent/feature-public-api-and-embeds.md` — PLA-1109 acceptance
+
 ## [PLA-1108: Drive is not exposed on the public REST API] - 2026-08-17
 
 Documents/content already had `/api/v1/documents`. Drive is **not** added: portal Drive
