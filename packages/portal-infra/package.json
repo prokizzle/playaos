@@ -100,12 +100,12 @@
   "dependencies": {
     "@playa-os/auth": "workspace:*",
     "@playa-os/db": "workspace:*",
-    "@sentry/nextjs": "^10.69.0",
-    "@supabase/supabase-js": "^2.112.2",
+    "@sentry/nextjs": "^10.70.0",
+    "@supabase/supabase-js": "^2.112.3",
     "drizzle-orm": "^0.45.2",
     "next-axiom": "^1.10.0",
     "server-only": "^0.0.1",
-    "stripe": "^22.4.0",
+    "stripe": "^22.5.0",
     "svix": "^1.99.1"
   },
   "peerDependencies": {
