@@ -44,3 +44,16 @@ export function isRateLimitError(error: unknown): boolean {
   if (e.code === "over_request_rate_limit" || e.code === "over_email_send_rate_limit") return true;
   return typeof e.message === "string" && /rate.?limit|too many/i.test(e.message);
 }
+
+/**
+ * Sign-up / password-update rejections for a weak or previously-used password.
+ * Expected user input — not an application fault (PLA-1091).
+ */
+export function isWeakOrReusedPasswordError(error: unknown): boolean {
+  const e = asAuthError(error);
+  if (!e) return false;
+  if (e.code === "weak_password" || e.code === "same_password") return true;
+  return (
+    typeof e.message === "string" && /weak password|password.*leaked|previously used|same password/i.test(e.message)
+  );
+}
