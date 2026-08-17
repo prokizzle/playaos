@@ -41,7 +41,7 @@ export async function getYearFinancialSummary(orgId: string, year: number): Prom
         totalOutstanding: sql<string>`coalesce(sum(case when ${vendorPayments.status} in ('pending', 'overdue') then ${vendorPayments.amount} else 0 end), 0)`,
       })
       .from(vendors)
-      .leftJoin(vendorPayments, eq(vendors.id, vendorPayments.vendorId))
+      .leftJoin(vendorPayments, and(eq(vendors.id, vendorPayments.vendorId), eq(vendorPayments.orgId, orgId)))
       .where(and(eq(vendors.year, year), eq(vendors.orgId, orgId)))
       .then((r) => r[0]),
 
@@ -100,7 +100,7 @@ export async function getYearFinancialSummaries(orgId: string, years: number[]):
         totalOutstanding: sql<string>`coalesce(sum(case when ${vendorPayments.status} in ('pending', 'overdue') then ${vendorPayments.amount} else 0 end), 0)`,
       })
       .from(vendors)
-      .leftJoin(vendorPayments, eq(vendors.id, vendorPayments.vendorId))
+      .leftJoin(vendorPayments, and(eq(vendors.id, vendorPayments.vendorId), eq(vendorPayments.orgId, orgId)))
       .where(and(inArray(vendors.year, years), eq(vendors.orgId, orgId)))
       .groupBy(vendors.year),
 

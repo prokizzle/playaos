@@ -24,6 +24,7 @@ automate the parts specific to them.
 - [ ] The interface is documented and versioned for outside developers
 - [x] Anonymous embed application submit refuses established profiles (role must be applicant with a submittable status) (PLA-1075)
 - [x] Kitchen menu/schedule + camp inventory exposed via `/api/v1` (PLA-1104)
+- [x] Budget line items + year financial rollup exposed via `/api/v1` (PLA-1105)
 
 ## Related
 

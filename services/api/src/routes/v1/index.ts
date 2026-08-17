@@ -4,6 +4,8 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { accountsRouter } from "./accounts";
 import { applicationsRouter } from "./applications";
 import { bikesRouter } from "./bikes";
+import { bookkeepingRouter } from "./bookkeeping";
+import { budgetRouter } from "./budget";
 import { contactsRouter } from "./contacts";
 import { documentsRouter } from "./documents";
 import { duesRouter } from "./dues";
@@ -36,6 +38,8 @@ v1Router.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {
 // swallow those paths and fail uuid validation.
 v1Router.route("/", accountsRouter);
 v1Router.route("/", applicationsRouter);
+v1Router.route("/", budgetRouter);
+v1Router.route("/", bookkeepingRouter);
 v1Router.route("/", contactsRouter);
 v1Router.route("/", duesRouter);
 v1Router.route("/", shiftsRouter);
