@@ -21,8 +21,17 @@ const {
 }));
 
 const schemaMock = vi.hoisted(() => ({
-  feeAssignments: Symbol("feeAssignments"),
-  discountsApplied: Symbol("discountsApplied"),
+  feeAssignments: {
+    userId: "feeAssignments.userId",
+    feeType: "feeAssignments.feeType",
+    year: "feeAssignments.year",
+  },
+  discountsApplied: {
+    id: "discountsApplied.id",
+    userId: "discountsApplied.userId",
+    year: "discountsApplied.year",
+    discountCodeId: "discountsApplied.discountCodeId",
+  },
 }));
 
 vi.mock("@playa-os/db/schema", () => schemaMock);
@@ -44,7 +53,7 @@ const DISCOUNT_ID = "discount-1";
 
 function createTx() {
   return {
-    insert: vi.fn((table: symbol) => {
+    insert: vi.fn((table: unknown) => {
       if (table === schemaMock.feeAssignments) {
         return {
           values: (values: unknown) => {
@@ -108,7 +117,7 @@ describe("applyUserFeeAssignment", () => {
     );
     expect(mockFeeOnConflictDoUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        target: expect.any(Array),
+        target: [schemaMock.feeAssignments.userId, schemaMock.feeAssignments.feeType, schemaMock.feeAssignments.year],
         set: expect.objectContaining({ feeTierId: FEE_TIER_ID }),
       }),
     );
@@ -130,6 +139,13 @@ describe("applyUserFeeAssignment", () => {
         year: 2026,
       }),
     );
+    expect(mockDiscountOnConflictDoNothing).toHaveBeenCalledWith({
+      target: [
+        schemaMock.discountsApplied.userId,
+        schemaMock.discountsApplied.year,
+        schemaMock.discountsApplied.discountCodeId,
+      ],
+    });
     expect(mockTxExecute).toHaveBeenCalledOnce();
   });
 
