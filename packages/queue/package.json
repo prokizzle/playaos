@@ -18,7 +18,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.112.2",
+    "@supabase/supabase-js": "^2.112.3",
     "server-only": "^0.0.1",
     "zod": "^4.4.3"
   },
