@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 const ROUTERS = [
   "accounts",
   "applications",
+  "audit",
   "bikes",
   "bookkeeping",
   "budget",
@@ -26,6 +27,7 @@ const ROUTERS = [
   "contacts",
   "documents",
   "dues",
+  "export",
   "inventory",
   "kitchen",
   "logistics",
@@ -37,6 +39,7 @@ const ROUTERS = [
   "payments",
   "realtime",
   "referrals",
+  "reports",
   "scholarships",
   "shelters",
   "shifts",

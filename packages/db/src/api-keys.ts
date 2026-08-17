@@ -40,6 +40,9 @@ export const API_KEY_SCOPES = [
   "scholarships:read",
   "meetings:read",
   "onboarding:read",
+  "audit:read",
+  "reports:read",
+  "export:read",
 ] as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
