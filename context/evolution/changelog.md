@@ -1,5 +1,24 @@
 # Changelog
 
+## [PLA-1104: REST routes for kitchen + inventory] - 2026-08-15
+
+Added `/api/v1/kitchen/menu-items` (list/get, with ingredients) and `/api/v1/inventory/items`
+(list/get, with storage location) to the public REST API — closes the kitchen/inventory gap
+blocking ai-toolkit camp-logistics parity (PLAYAAI-5; packing list was already covered).
+New scopes: `kitchen:read`, `inventory:read`. Read-only, matching the acceptance criteria.
+
+### Added
+
+- `packages/db/src/queries/kitchen.ts` — `listMenuItems()` / `getMenuItemById()`
+- `packages/db/src/queries/inventory.ts` — `listInventoryItems()` / `getInventoryItemById()`
+- `services/api/src/routes/v1/{kitchen,inventory}.ts` — OpenAPI-documented routes, `withApiKey()`-wired
+- `kitchen:read` / `inventory:read` in `API_KEY_SCOPES` (`packages/db/src/api-keys.ts`)
+
+### Updated
+
+- `services/api/src/routes/v1/index.ts` — mounted the two new routers
+- `services/api/src/routes/v1/__tests__/wiring.test.ts` — added both routers to the guard list
+
 ## [PLA-1127: drop profiles.admin_title, finish PLA-88 cutover] - 2026-08-14
 
 `profiles.admin_title` (free-text, self-edited on the member's own profile) is gone —

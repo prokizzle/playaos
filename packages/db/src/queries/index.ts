@@ -10,6 +10,8 @@ export * from "./camp-marketplace";
 export * from "./camp-years";
 export * from "./contacts";
 export * from "./documents";
+export * from "./inventory";
+export * from "./kitchen";
 export * from "./marketplace-moderation";
 export * from "./member-tags";
 export * from "./notifications";

@@ -7,6 +7,8 @@ import { bikesRouter } from "./bikes";
 import { contactsRouter } from "./contacts";
 import { documentsRouter } from "./documents";
 import { duesRouter } from "./dues";
+import { inventoryRouter } from "./inventory";
+import { kitchenRouter } from "./kitchen";
 import { membersRouter } from "./members";
 import { notificationsRouter } from "./notifications";
 import { orgRouter } from "./org";
@@ -46,6 +48,8 @@ v1Router.route("/", realtimeRouter);
 v1Router.route("/", bikesRouter);
 v1Router.route("/", referralsRouter);
 v1Router.route("/", sheltersRouter);
+v1Router.route("/", kitchenRouter);
+v1Router.route("/", inventoryRouter);
 // Mounted last — see note above (avoids /members/{id} shadowing literal /members/* routes).
 v1Router.route("/", membersRouter);
 

@@ -23,6 +23,8 @@ const ROUTERS = [
   "contacts",
   "documents",
   "dues",
+  "inventory",
+  "kitchen",
   "members",
   "notifications",
   "org",
