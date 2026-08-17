@@ -33,6 +33,8 @@ export const API_KEY_SCOPES = [
   "tasks:read",
   "checkins:read",
   "checkins:write",
+  "logistics:read",
+  "vehicle-passes:read",
 ] as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
