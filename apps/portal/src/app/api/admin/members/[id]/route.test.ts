@@ -9,15 +9,8 @@ const mockUpdate = vi.fn();
 const mockDelete = vi.fn();
 const mockGetCampYear = vi.fn();
 const mockGetYearsAttended = vi.fn();
-// Admin-teams label lookup (getAdminTeamNamesByProfile) goes through dbAdmin.select — no
-// team assignments needed for these tests, so it always resolves to an empty join result.
-const mockSelectChain = {
-  from: () => mockSelectChain,
-  innerJoin: () => mockSelectChain,
-  where: () => mockSelectChain,
-  orderBy: () => Promise.resolve([]),
-};
-const mockSelect = vi.fn(() => mockSelectChain);
+const mockUpsertCampYear = vi.fn();
+const mockGetAdminTeamNamesByProfile = vi.fn();
 
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -33,8 +26,9 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
     }),
 }));
 
+const mockCaptureException = vi.fn();
 vi.mock("@sentry/nextjs", () => ({
-  captureException: vi.fn(),
+  captureException: mockCaptureException,
   addBreadcrumb: vi.fn(),
 }));
 
@@ -45,13 +39,23 @@ vi.mock("@playa-os/db/client", () => ({
     },
     update: (...args: unknown[]) => mockUpdate(...args),
     delete: (...args: unknown[]) => mockDelete(...args),
-    select: (...args: unknown[]) => mockSelect(...args),
   },
+}));
+
+// getAdminTeamNamesByProfile/formatAdminTeamLabel (packages/db/src/queries/admin-teams.ts) import
+// dbAdmin via a relative "../client" path within @playa-os/db, not the "@playa-os/db/client"
+// specifier mocked above — that alias mock doesn't intercept the internal relative import, so
+// without mocking this module directly the real createDb() runs and throws on a missing
+// DATABASE_URL in the test environment.
+vi.mock("@playa-os/db/queries", () => ({
+  getAdminTeamNamesByProfile: (...args: unknown[]) => mockGetAdminTeamNamesByProfile(...args),
+  formatAdminTeamLabel: (names: string[] | undefined) => (names && names.length > 0 ? names.join(", ") : null),
 }));
 
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   getCampYear: (...args: unknown[]) => mockGetCampYear(...args),
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
+  upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
 }));
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
@@ -158,7 +162,10 @@ const sampleCampYear = {
 // =============================================================================
 
 describe("GET /api/admin/members/:id", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetAdminTeamNamesByProfile.mockResolvedValue(new Map());
+  });
 
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
@@ -236,8 +243,8 @@ describe("GET /api/admin/members/:id", () => {
     mockGetYearsAttended.mockResolvedValue([2024, 2025]);
 
     const res = await GET(makeRequest("GET"), { params: promiseParams });
-    expect(res.status).toBe(200);
     const body = await res.json();
+    expect(res.status).toBe(200);
     expect(body.id).toBe(MEMBER_ID);
     expect(body.firstName).toBe("Test");
     expect(body.playaName).toBe("Waffles");
@@ -512,6 +519,74 @@ describe("PATCH /api/admin/members/:id", () => {
       playaName: null,
       bio: "Updated bio",
     });
+  });
+
+  it("sets bike interest for a member", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+    mockUpsertCampYear.mockResolvedValue(undefined);
+
+    const res = await PATCH(
+      makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: true, bikeTypePreference: "ebike" }),
+      { params: promiseParams },
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.action).toBe("set_bike_interest");
+    expect(body.wantsBikeRental).toBe(true);
+    expect(body.bikeTypePreference).toBe("ebike");
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(MEMBER_ID, 2026, "org-1", {
+      wantsBikeRental: true,
+      bikeTypePreference: "ebike",
+    });
+  });
+
+  it("clears bike type preference when a member declines bike rental", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+    mockUpsertCampYear.mockResolvedValue(undefined);
+
+    const res = await PATCH(makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: false }), {
+      params: promiseParams,
+    });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.wantsBikeRental).toBe(false);
+    expect(body.bikeTypePreference).toBeNull();
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(MEMBER_ID, 2026, "org-1", {
+      wantsBikeRental: false,
+      bikeTypePreference: null,
+    });
+  });
+
+  it("normalizes bikeTypePreference to null when declining, even if the caller sends one", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+    mockUpsertCampYear.mockResolvedValue(undefined);
+
+    const res = await PATCH(
+      makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: false, bikeTypePreference: "ebike" }),
+      { params: promiseParams },
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.bikeTypePreference).toBeNull();
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(MEMBER_ID, 2026, "org-1", {
+      wantsBikeRental: false,
+      bikeTypePreference: null,
+    });
+  });
+
+  it("returns 400 for set_bike_interest with an invalid bikeTypePreference", async () => {
+    mockAdminAuth();
+    const res = await PATCH(
+      makeRequest("PATCH", { action: "set_bike_interest", wantsBikeRental: true, bikeTypePreference: "moped" }),
+      { params: promiseParams },
+    );
+    expect(res.status).toBe(400);
   });
 
   it("updates admin roles", async () => {
