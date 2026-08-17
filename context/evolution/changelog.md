@@ -1,5 +1,23 @@
 # Changelog
 
+## [PLA-1108: Drive is not exposed on the public REST API] - 2026-08-17
+
+Documents/content already had `/api/v1/documents`. Drive is **not** added: portal Drive
+is a per-admin personal Google OAuth connection, API keys have no user identity, and the
+org Google connection is camp-calendar only (ADR-027). Documented in OpenAPI `info` + a
+Drive tag so PLAYAAI-7 can treat this as a closed gap rather than a missing route.
+
+### Added
+
+- OpenAPI Drive tag + info-description note (`services/api/src/routes/v1/index.ts`)
+- Spec guard `services/api/src/routes/v1/__tests__/openapi-drive.test.ts`
+- Anti-pattern `context/knowledge/anti-patterns/personal-oauth-via-org-api-key.md`
+
+### Updated
+
+- `context/intent/feature-public-api-and-embeds.md` — PLA-1108 acceptance
+- `apps/docs/openapi.json` — exported description/tag
+
 ## [PLA-1105: REST routes for budget + bookkeeping] - 2026-08-16
 
 Added `/api/v1/budget/items` (list/get) and `/api/v1/bookkeeping/summary` (dues revenue,

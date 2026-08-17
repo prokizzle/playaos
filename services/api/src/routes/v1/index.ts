@@ -60,13 +60,29 @@ v1Router.route("/", membersRouter);
 // OpenAPI document metadata — single source of truth shared by the live
 // `/openapi.json` route and scripts/export-openapi.ts so the two never drift.
 export const openApiDocConfig = {
-  openapi: "3.0.0",
+  openapi: "3.0.0" as const,
   info: {
     title: "PlayaOS API",
     version: "1.0.0",
-    description: "REST API for PlayaOS — authenticate with an API key (pk_live_*) via Bearer token.",
+    description:
+      "REST API for PlayaOS — authenticate with an API key (pk_live_*) via Bearer token. " +
+      "Camp documents (the content editor) are under Documents. Google Drive is not available: " +
+      "Drive access is bound to a specific admin's personal Google account, and API keys " +
+      "identify a camp, not a person. The org-level Google connection is camp-calendar only.",
   },
-} as const;
+  // Mutable array: Hono's OpenAPIObjectConfig types `tags` as TagObject[], not readonly.
+  tags: [
+    {
+      name: "Drive",
+      description:
+        "Not exposed. Google Drive in the portal is a per-admin personal OAuth connection " +
+        "(drive.readonly / drive.file on that admin's account). Org API keys resolve " +
+        "{orgId, scopes, keyId} with no user identity, so there is no safe token to use. " +
+        "The org Google connection requests calendar scopes only (ADR-027). Use Documents " +
+        "for camp-owned content. An org-level Drive connection would be a separate product decision.",
+    },
+  ],
+};
 
 // OpenAPI spec + Swagger UI
 v1Router.doc("/openapi.json", openApiDocConfig);
