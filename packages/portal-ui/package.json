@@ -45,7 +45,7 @@
     "@tanstack/table-core": "^9.1.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
-    "lucide-react": "^1.30.0",
+    "lucide-react": "^1.31.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "tailwind-merge": "^3.6.0"
