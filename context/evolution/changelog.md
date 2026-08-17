@@ -36,6 +36,25 @@ Read-only.
 - `services/api/src/routes/v1/index.ts` — mounted the two new routers
 - `services/api/src/routes/v1/__tests__/wiring.test.ts` — added them to the guard list
 
+## [PLA-1106: REST routes for vendors, tickets, scholarships, meetings] - 2026-08-16
+
+Added `/api/v1/vendors`, `/api/v1/tickets`, `/api/v1/scholarships`, `/api/v1/meetings`,
+and `/api/v1/onboarding/{checklist,progress}` to the public REST API — closes the
+PLAYAAI-10 gap for vendors, tickets, scholarships, meetings, and onboarding.
+New scopes: `vendors:read`, `tickets:read`, `scholarships:read`, `meetings:read`,
+`onboarding:read`. Read-only.
+
+### Added
+
+- `packages/db/src/queries/{vendors,tickets,scholarships,meetings,onboarding}.ts`
+- `services/api/src/routes/v1/{vendors,tickets,scholarships,meetings,onboarding}.ts`
+- matching scopes in `API_KEY_SCOPES`
+
+### Updated
+
+- `services/api/src/routes/v1/index.ts` — mounted the five new routers
+- `services/api/src/routes/v1/__tests__/wiring.test.ts` — added them to the guard list
+
 ## [PLA-1105: REST routes for budget + bookkeeping] - 2026-08-16
 
 Added `/api/v1/budget/items` (list/get) and `/api/v1/bookkeeping/summary` (dues revenue,
