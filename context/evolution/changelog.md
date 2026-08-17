@@ -39,6 +39,24 @@ covered). New scopes: `budget:read`, `bookkeeping:read`.
 - `services/api/src/routes/v1/index.ts` — mounted the two new routers
 - `services/api/src/routes/v1/__tests__/wiring.test.ts` — added both routers to the guard list
 
+## [PLA-1103: REST routes for camp tasks + check-in] - 2026-08-15
+
+Added `/api/v1/tasks` (list/get) and `/api/v1/checkins` (list/check-in/check-out) to the
+public REST API, closing the last gap blocking ai-toolkit scheduling parity (PLAYAAI-4).
+New scopes: `tasks:read`, `checkins:read`, `checkins:write`.
+
+### Added
+
+- `packages/db/src/queries/tasks.ts` — `listTasks()` / `getTaskById()`
+- `packages/db/src/queries/checkins.ts` — `listCheckins()` / `checkInMember()` / `checkOutMember()`
+- `services/api/src/routes/v1/{tasks,checkins}.ts` — OpenAPI-documented routes, `withApiKey()`-wired
+- `tasks:read` / `checkins:read` / `checkins:write` in `API_KEY_SCOPES` (`packages/db/src/api-keys.ts`)
+
+### Updated
+
+- `services/api/src/routes/v1/index.ts` — mounted the two new routers
+- `services/api/src/routes/v1/__tests__/wiring.test.ts` — added both routers to the guard list
+
 ## [PLA-1104: REST routes for kitchen + inventory] - 2026-08-15
 
 Added `/api/v1/kitchen/menu-items` (list/get, with ingredients) and `/api/v1/inventory/items`
