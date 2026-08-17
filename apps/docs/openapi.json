@@ -3,8 +3,14 @@
   "info": {
     "title": "PlayaOS API",
     "version": "1.0.0",
-    "description": "REST API for PlayaOS \u2014 authenticate with an API key (pk_live_*) via Bearer token."
+    "description": "REST API for PlayaOS — authenticate with an API key (pk_live_*) via Bearer token. Camp documents (the content editor) are under Documents. Google Drive is not available: Drive access is bound to a specific admin's personal Google account, and API keys identify a camp, not a person. The org-level Google connection is camp-calendar only."
   },
+  "tags": [
+    {
+      "name": "Drive",
+      "description": "Not exposed. Google Drive in the portal is a per-admin personal OAuth connection (drive.readonly / drive.file on that admin's account). Org API keys resolve {orgId, scopes, keyId} with no user identity, so there is no safe token to use. The org Google connection requests calendar scopes only (ADR-027). Use Documents for camp-owned content. An org-level Drive connection would be a separate product decision."
+    }
+  ],
   "servers": [
     {
       "url": "https://api.playaos.app/api/v1",
