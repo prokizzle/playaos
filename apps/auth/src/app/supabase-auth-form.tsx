@@ -12,7 +12,12 @@ import { siApple, siGoogle } from "simple-icons";
 import { SocialIcon } from "@/components/social-icon";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
-import { isCaptchaError, isInvalidCredentialsError, isRateLimitError } from "@/lib/supabase-auth-errors";
+import {
+  isCaptchaError,
+  isInvalidCredentialsError,
+  isRateLimitError,
+  isWeakOrReusedPasswordError,
+} from "@/lib/supabase-auth-errors";
 
 interface SupabaseAuthFormProps {
   title: string;
@@ -179,7 +184,14 @@ export function SupabaseAuthForm({
     });
     setIsSubmitting(false);
     if (signUpError) {
-      Sentry.captureException(signUpError, { tags: { area: "auth", flow: "sign-up" } });
+      if (isWeakOrReusedPasswordError(signUpError) || isRateLimitError(signUpError) || isCaptchaError(signUpError)) {
+        Sentry.captureMessage("sign-up rejected (expected)", {
+          level: "warning",
+          tags: { area: "auth", flow: "sign-up", code: signUpError.code ?? "unknown" },
+        });
+      } else {
+        Sentry.captureException(signUpError, { tags: { area: "auth", flow: "sign-up" } });
+      }
       setError(signUpError.message);
       resetCaptcha();
       return;
