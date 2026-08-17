@@ -18,6 +18,24 @@ Drive tag so PLAYAAI-7 can treat this as a closed gap rather than a missing rout
 - `context/intent/feature-public-api-and-embeds.md` — PLA-1108 acceptance
 - `apps/docs/openapi.json` — exported description/tag
 
+## [PLA-1107: REST routes for logistics + vehicle passes] - 2026-08-16
+
+Added `/api/v1/logistics/summary`, `/api/v1/logistics/headcount`, `/api/v1/logistics/unsure-dates`,
+and `/api/v1/vehicle-passes` (list/get) to the public REST API — closes the remaining PLAYAAI-9
+gap (shelters/bikes already had routes). New scopes: `logistics:read`, `vehicle-passes:read`.
+Read-only.
+
+### Added
+
+- `packages/db/src/queries/logistics.ts` — `getLogisticsSummary()` / `listDailyHeadcount()` / `listUnsureDateMembers()`
+- `packages/db/src/queries/vehicle-passes.ts` — `listVehiclePasses()` / `getVehiclePassById()`
+- `services/api/src/routes/v1/{logistics,vehicle-passes}.ts`
+
+### Updated
+
+- `services/api/src/routes/v1/index.ts` — mounted the two new routers
+- `services/api/src/routes/v1/__tests__/wiring.test.ts` — added them to the guard list
+
 ## [PLA-1105: REST routes for budget + bookkeeping] - 2026-08-16
 
 Added `/api/v1/budget/items` (list/get) and `/api/v1/bookkeeping/summary` (dues revenue,
