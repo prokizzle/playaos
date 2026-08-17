@@ -22,6 +22,7 @@ const ROUTERS = [
   "bikes",
   "bookkeeping",
   "budget",
+  "checkins",
   "contacts",
   "documents",
   "dues",
@@ -35,6 +36,7 @@ const ROUTERS = [
   "referrals",
   "shelters",
   "shifts",
+  "tasks",
 ] as const;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 

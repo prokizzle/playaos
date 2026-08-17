@@ -6,6 +6,7 @@ import { applicationsRouter } from "./applications";
 import { bikesRouter } from "./bikes";
 import { bookkeepingRouter } from "./bookkeeping";
 import { budgetRouter } from "./budget";
+import { checkinsRouter } from "./checkins";
 import { contactsRouter } from "./contacts";
 import { documentsRouter } from "./documents";
 import { duesRouter } from "./dues";
@@ -20,6 +21,7 @@ import { referralsRouter } from "./referrals";
 import { sheltersRouter } from "./shelters";
 import { shiftsRouter } from "./shifts";
 import { tagsRouter } from "./tags";
+import { tasksRouter } from "./tasks";
 
 export const v1Router = new OpenAPIHono();
 
@@ -54,6 +56,8 @@ v1Router.route("/", referralsRouter);
 v1Router.route("/", sheltersRouter);
 v1Router.route("/", kitchenRouter);
 v1Router.route("/", inventoryRouter);
+v1Router.route("/", tasksRouter);
+v1Router.route("/", checkinsRouter);
 // Mounted last — see note above (avoids /members/{id} shadowing literal /members/* routes).
 v1Router.route("/", membersRouter);
 
