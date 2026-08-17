@@ -1,5 +1,26 @@
 # Changelog
 
+## [PLA-1105: REST routes for budget + bookkeeping] - 2026-08-16
+
+Added `/api/v1/budget/items` (list/get) and `/api/v1/bookkeeping/summary` (dues revenue,
+budget, vendor spend, member count rollup for a camp year) to the public REST API —
+closes the finance gap blocking ai-toolkit parity (PLAYAAI-3; dues/payments were already
+covered). New scopes: `budget:read`, `bookkeeping:read`.
+
+### Added
+
+- `packages/db/src/queries/budget.ts` — `listBudgetItems()` / `getBudgetItemById()`
+- `packages/db/src/queries/finance-summary.ts` — `getYearFinanceSummary()`, a `@playa-os/db`
+  port of `portal-data`'s `getYearFinancialSummary` (services/api routes go through
+  `@playa-os/db`, not `portal-data` — see CLAUDE.md)
+- `services/api/src/routes/v1/{budget,bookkeeping}.ts` — OpenAPI-documented routes, `withApiKey()`-wired
+- `budget:read` / `bookkeeping:read` in `API_KEY_SCOPES` (`packages/db/src/api-keys.ts`)
+
+### Updated
+
+- `services/api/src/routes/v1/index.ts` — mounted the two new routers
+- `services/api/src/routes/v1/__tests__/wiring.test.ts` — added both routers to the guard list
+
 ## [PLA-1104: REST routes for kitchen + inventory] - 2026-08-15
 
 Added `/api/v1/kitchen/menu-items` (list/get, with ingredients) and `/api/v1/inventory/items`
