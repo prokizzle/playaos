@@ -5,7 +5,7 @@ import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/q
 import { applications, profiles, shiftSignups } from "@playa-os/db/schema";
 import { isAdminRole } from "@playa-os/portal-data/contracts";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
-import { getCampYear, getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
+import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
@@ -37,11 +37,18 @@ const updateAdminRolesSchema = z.object({
   adminRoles: z.array(z.string()),
 });
 
+const setBikeInterestSchema = z.object({
+  action: z.literal("set_bike_interest"),
+  wantsBikeRental: z.boolean(),
+  bikeTypePreference: z.enum(["ebike", "pedal"]).optional().nullable(),
+});
+
 const actionSchema = z.discriminatedUnion("action", [
   updateRoleSchema,
   updateStatusSchema,
   editProfileSchema,
   updateAdminRolesSchema,
+  setBikeInterestSchema,
 ]);
 
 /**
@@ -225,6 +232,24 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           .where(and(eq(profiles.id, id), eq(profiles.orgId, orgId)));
 
         return apiSuccess({ success: true, action: "update_admin_roles", adminRoles: action.adminRoles });
+      }
+
+      case "set_bike_interest": {
+        // A declined bike rental can't carry a type preference — normalize server-side so
+        // this holds regardless of what a direct caller sends.
+        const bikeTypePreference = action.wantsBikeRental ? (action.bikeTypePreference ?? null) : null;
+        const currentYear = await getActiveCampYear(orgId);
+        await upsertCampYear(id, currentYear, orgId, {
+          wantsBikeRental: action.wantsBikeRental,
+          bikeTypePreference,
+        });
+
+        return apiSuccess({
+          success: true,
+          action: "set_bike_interest",
+          wantsBikeRental: action.wantsBikeRental,
+          bikeTypePreference,
+        });
       }
     }
   } catch (err) {

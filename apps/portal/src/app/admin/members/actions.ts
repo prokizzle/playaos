@@ -338,6 +338,29 @@ export async function updateAdminRoles(profileId: string, adminRoles: string[]) 
   );
 }
 
+export async function setBikeInterest(
+  profileId: string,
+  wantsBikeRental: boolean,
+  bikeTypePreference: "ebike" | "pedal" | null,
+) {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
+
+      const currentYear = await getActiveCampYear(orgId);
+      // A declined bike rental can't carry a type preference — normalize server-side so this
+      // holds regardless of what a direct caller sends.
+      await upsertCampYear(profileId, currentYear, orgId, {
+        wantsBikeRental,
+        bikeTypePreference: wantsBikeRental ? bikeTypePreference : null,
+      });
+
+      invalidate.adminMemberDetail(profileId);
+    },
+    { action: "setBikeInterest" },
+  );
+}
+
 export async function inviteUser(formData: FormData) {
   return withErrorHandling(
     async () => {

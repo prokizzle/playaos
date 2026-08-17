@@ -21,6 +21,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: {
     adminProfiles: vi.fn(),
     memberProfile: vi.fn(),
+    adminMemberDetail: vi.fn(),
   },
 }));
 
@@ -193,6 +194,7 @@ import {
   getProfileEditHistory,
   getProfiles,
   inviteUser,
+  setBikeInterest,
   updateAdminRoles,
   updateProfile,
   updateProfileFull,
@@ -661,6 +663,41 @@ describe("updateAdminRoles", () => {
 
     expect(result.success).toBe(true);
     expect(invalidate.adminProfiles).toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// setBikeInterest
+// ---------------------------------------------------------------------------
+describe("setBikeInterest", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupOrgContext();
+  });
+
+  it("upserts the camp year row for the active year and invalidates the member detail cache", async () => {
+    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
+
+    const result = await setBikeInterest("profile-1", true, "ebike");
+
+    expect(result.success).toBe(true);
+    expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2026, "org-1", {
+      wantsBikeRental: true,
+      bikeTypePreference: "ebike",
+    });
+    expect(invalidate.adminMemberDetail).toHaveBeenCalledWith("profile-1");
+  });
+
+  it("normalizes bikeTypePreference to null when declining, even if the caller passes one", async () => {
+    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2026);
+
+    const result = await setBikeInterest("profile-1", false, "ebike");
+
+    expect(result.success).toBe(true);
+    expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2026, "org-1", {
+      wantsBikeRental: false,
+      bikeTypePreference: null,
+    });
   });
 });
 
