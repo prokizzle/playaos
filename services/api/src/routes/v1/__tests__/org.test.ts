@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const validateApiKeyMock = vi.fn();
+const getOrgConfigMock = vi.fn();
+
+vi.mock("@playa-os/db", async () => {
+  const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
+  return {
+    ...actual,
+    validateApiKey: validateApiKeyMock,
+    checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getOrgConfig: getOrgConfigMock,
+  };
+});
+
+const { orgRouter } = await import("../org");
+const { errorHandler } = await import("../../../middleware/error-handler");
+
+orgRouter.onError(errorHandler);
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  validateApiKeyMock.mockResolvedValue({
+    orgId: ORG,
+    keyId: "22222222-2222-2222-2222-222222222222",
+    scopes: ["org:read"],
+    plan: "free",
+  });
+});
+
+describe("GET /org (PLA-1109 settings confirm)", () => {
+  it("returns camp settings and features on org:read — no extra settings route", async () => {
+    getOrgConfigMock.mockResolvedValueOnce({
+      id: ORG,
+      name: "Camp Example",
+      slug: "example",
+      preset: "burning-man",
+      customDomain: null,
+      settings: { timezone: "America/Los_Angeles" },
+      features: { packing: true },
+      plan: "pro",
+      logoUrl: null,
+    });
+    const res = await orgRouter.request("/org", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { settings: { timezone: string }; features: { packing: boolean } };
+    expect(body.settings.timezone).toBe("America/Los_Angeles");
+    expect(body.features.packing).toBe(true);
+    expect(getOrgConfigMock).toHaveBeenCalledWith(ORG);
+  });
+
+  it("returns 403 when the key lacks org:read", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    const res = await orgRouter.request("/org", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(getOrgConfigMock).not.toHaveBeenCalled();
+  });
+});
