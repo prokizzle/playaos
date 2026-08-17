@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const validateApiKeyMock = vi.fn();
+const listMeetingsMock = vi.fn();
+const getMeetingByIdMock = vi.fn();
+
+vi.mock("@playa-os/db", async () => {
+  const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
+  return {
+    ...actual,
+    validateApiKey: validateApiKeyMock,
+    checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    listMeetings: listMeetingsMock,
+    getMeetingById: getMeetingByIdMock,
+  };
+});
+
+const { meetingsRouter } = await import("../meetings");
+const { errorHandler } = await import("../../../middleware/error-handler");
+
+meetingsRouter.onError(errorHandler);
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const MEETING_ID = "33333333-3333-4333-8333-333333333333";
+const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+
+function meetingRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: MEETING_ID,
+    orgId: ORG,
+    year: 2026,
+    title: "Kickoff",
+    description: null,
+    isMandatory: false,
+    targetGroup: "all_members",
+    isActive: true,
+    meetingDateOptions: [{ id: "opt-1", startsAt: "2026-06-01T18:00:00.000Z", endsAt: null, location: "Zoom" }],
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  validateApiKeyMock.mockResolvedValue({
+    orgId: ORG,
+    keyId: "22222222-2222-2222-2222-222222222222",
+    scopes: ["meetings:read"],
+    plan: "free",
+  });
+});
+
+describe("GET /meetings", () => {
+  it("lists meetings with date options", async () => {
+    listMeetingsMock.mockResolvedValueOnce([meetingRow()]);
+    const res = await meetingsRouter.request("/meetings?year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<{ dateOptions: Array<{ location: string }> }> };
+    expect(body.data[0].dateOptions[0].location).toBe("Zoom");
+    expect(listMeetingsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2026, limit: 51, offset: 0 }));
+  });
+
+  it("returns 403 when the key lacks meetings:read", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    const res = await meetingsRouter.request("/meetings", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /meetings/:id", () => {
+  it("returns a meeting with date options", async () => {
+    getMeetingByIdMock.mockResolvedValueOnce(meetingRow());
+    const res = await meetingsRouter.request(`/meetings/${MEETING_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { id: string; orgId: string; dateOptions: Array<{ location: string }> };
+    expect(body.id).toBe(MEETING_ID);
+    expect(body.orgId).toBe(ORG);
+    expect(body.dateOptions[0].location).toBe("Zoom");
+    expect(getMeetingByIdMock).toHaveBeenCalledWith(MEETING_ID, ORG);
+  });
+
+  it("returns 404 when the meeting isn't in the org", async () => {
+    getMeetingByIdMock.mockResolvedValueOnce(undefined);
+    const res = await meetingsRouter.request(`/meetings/${MEETING_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+  });
+});

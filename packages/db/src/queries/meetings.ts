@@ -1,0 +1,48 @@
+import { and, eq, type SQL } from "drizzle-orm";
+
+import { dbAdmin } from "../client";
+import { meetingDateOptions, meetings } from "../schema/meetings";
+
+type MeetingFilters = {
+  /** Filter by camp year. */
+  year?: number;
+  /** Max rows to return (pagination). */
+  limit?: number;
+  /** Rows to skip (pagination). */
+  offset?: number;
+};
+
+const dateOptionColumns = { id: true, startsAt: true, endsAt: true, location: true } as const;
+
+/** List meetings (with date options), scoped to org. */
+export async function listMeetings(orgId: string, filters: MeetingFilters = {}) {
+  const conditions: SQL[] = [eq(meetings.orgId, orgId), eq(meetings.isActive, true)];
+
+  if (filters.year !== undefined) conditions.push(eq(meetings.year, filters.year));
+
+  return dbAdmin.query.meetings.findMany({
+    where: and(...conditions),
+    with: {
+      meetingDateOptions: {
+        where: eq(meetingDateOptions.orgId, orgId),
+        columns: dateOptionColumns,
+      },
+    },
+    orderBy: [meetings.year, meetings.id],
+    limit: filters.limit,
+    offset: filters.offset,
+  });
+}
+
+/** Get a single meeting by ID, including date options, scoped to org. */
+export async function getMeetingById(id: string, orgId: string) {
+  return dbAdmin.query.meetings.findFirst({
+    where: and(eq(meetings.id, id), eq(meetings.orgId, orgId), eq(meetings.isActive, true)),
+    with: {
+      meetingDateOptions: {
+        where: eq(meetingDateOptions.orgId, orgId),
+        columns: dateOptionColumns,
+      },
+    },
+  });
+}
