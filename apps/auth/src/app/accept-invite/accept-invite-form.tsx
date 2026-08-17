@@ -5,6 +5,7 @@ import { type FormEvent, useState } from "react";
 import * as Sentry from "@sentry/nextjs";
 
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+import { isWeakOrReusedPasswordError } from "@/lib/supabase-auth-errors";
 
 import { completeInviteAcceptance } from "./actions";
 
@@ -33,7 +34,14 @@ export function AcceptInviteForm({ email }: { email: string }) {
       const supabase = createBrowserSupabaseClient();
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) {
-        Sentry.captureException(updateError, { tags: { area: "auth", flow: "accept-invite" } });
+        if (isWeakOrReusedPasswordError(updateError)) {
+          Sentry.captureMessage("accept-invite password rejected (expected)", {
+            level: "warning",
+            tags: { area: "auth", flow: "accept-invite", code: updateError.code ?? "unknown" },
+          });
+        } else {
+          Sentry.captureException(updateError, { tags: { area: "auth", flow: "accept-invite" } });
+        }
         setError(updateError.message);
         return;
       }

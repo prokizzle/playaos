@@ -24,11 +24,12 @@ const signInWithOtp = vi.fn();
 const verifyOtp = vi.fn();
 const signInWithOAuth = vi.fn();
 const signInWithPassword = vi.fn();
+const signUp = vi.fn();
 const getSession = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
 
 vi.mock("@/lib/supabase/browser", () => ({
   createBrowserSupabaseClient: () => ({
-    auth: { signInWithOtp, verifyOtp, getSession, signInWithPassword, signInWithOAuth },
+    auth: { signInWithOtp, verifyOtp, getSession, signInWithPassword, signInWithOAuth, signUp },
   }),
 }));
 
@@ -350,6 +351,36 @@ describe("SupabaseAuthForm password sign-in", () => {
       "password sign-in rejected (expected)",
       expect.objectContaining({
         tags: expect.objectContaining({ code: "over_request_rate_limit" }),
+      }),
+    );
+  });
+});
+
+describe("SupabaseAuthForm sign-up", () => {
+  beforeEach(() => {
+    signUp.mockReset();
+    vi.mocked(captureException).mockReset();
+    vi.mocked(captureMessage).mockReset();
+    delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  });
+
+  it("warns instead of paging Sentry on a weak or reused password", async () => {
+    signUp.mockResolvedValue({
+      data: { session: null },
+      error: { code: "weak_password", message: "Password is known to be weak and easy to guess", status: 422 },
+    });
+    render(<SupabaseAuthForm {...baseProps} defaultView="sign-up" />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@camp.org" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/known to be weak/i);
+    expect(captureException).not.toHaveBeenCalled();
+    expect(captureMessage).toHaveBeenCalledWith(
+      "sign-up rejected (expected)",
+      expect.objectContaining({
+        level: "warning",
+        tags: expect.objectContaining({ area: "auth", flow: "sign-up", code: "weak_password" }),
       }),
     );
   });
