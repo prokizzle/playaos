@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { adminNavSections } from "./admin-nav-data";
+import { adminCommandPaletteItems, adminNavSections } from "./admin-nav-data";
 
 describe("adminNavSections", () => {
   const items = adminNavSections.flatMap((s) => s.items);
@@ -15,6 +15,14 @@ describe("adminNavSections", () => {
   it("has no duplicate hrefs", () => {
     const hrefs = items.map((i) => i.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
+  it("lists Photos under Members with exact match so nested photo routes stay exclusive", () => {
+    const members = adminNavSections.find((s) => s.title === "Members");
+    const photos = members?.items.find((i) => i.href === "/admin/photos");
+    expect(photos?.label).toBe("Photos");
+    expect(photos?.exact).toBe(true);
+    expect(adminCommandPaletteItems().some((i) => i.href === "/admin/photos" && i.label === "Photos")).toBe(true);
   });
 
   it("gates finance/sensitive routes with requiredRoles", () => {
