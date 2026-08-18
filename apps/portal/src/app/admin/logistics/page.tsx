@@ -20,6 +20,22 @@ import { Card, StatCard } from "@playaos/ui-kit";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { CalendarX, Home, KeyRound, Ticket, Truck, Users, Wrench } from "lucide-react";
 
+import { CollapsibleSection } from "@/components/dashboard/collapsible-section";
+import { StickySectionIndex } from "@/components/dashboard/sticky-section-index";
+
+function overcrowdedShelterCount(
+  summaries: { shelters: { occupantCount: number | null; maxOccupants: number | null }[] }[],
+): number {
+  return summaries.reduce(
+    (count, summary) =>
+      count +
+      summary.shelters.filter(
+        (shelter) => shelter.maxOccupants != null && (shelter.occupantCount ?? 0) > shelter.maxOccupants,
+      ).length,
+    0,
+  );
+}
+
 export default async function LogisticsPage() {
   // V2: admin entry-gate (was requireOrgContext).
   const { orgId } = await requireAdminContext();
@@ -131,6 +147,8 @@ export default async function LogisticsPage() {
   const sapAssigned = sapAssignedResult[0]?.count ?? 0;
   const sapRemaining = Math.max(sapAllocated - sapAssigned, 0);
   const ticketGapCount = ticketGapResult[0]?.count ?? 0;
+  const overviewAlerts = unsureDateCount + ticketGapCount;
+  const shelterAlerts = overcrowdedShelterCount(shelterTypeSummaries);
 
   return (
     <div className="space-y-6">
@@ -139,71 +157,84 @@ export default async function LogisticsPage() {
         <p className="text-base-content/60">Headcounts and logistics queries for planning</p>
       </div>
 
+      <StickySectionIndex
+        sections={[
+          { id: "overview", label: "Overview", alertCount: overviewAlerts },
+          { id: "census", label: "Daily census" },
+          { id: "rv", label: "RV amperage" },
+          { id: "shelters", label: "Shelters", alertCount: shelterAlerts },
+          { id: "shirts", label: "T-shirts" },
+          { id: "dietary", label: "Dietary" },
+        ]}
+      />
+
       {/* Summary Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-        <StatCard
-          icon={Wrench}
-          label="Build Week"
-          value={String(buildWeek?.sapCount ?? 0)}
-          sub={`${buildWeek?.confirmedBuildWeek ?? 0} confirmed`}
-        />
-        <Link href="/admin/sap" className="block transition-transform hover:-translate-y-0.5">
+      <section id="overview" className="scroll-mt-36">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
           <StatCard
-            icon={KeyRound}
-            label="SAPs"
-            value={`${sapAssigned} / ${sapAllocated}`}
-            sub={`${sapRemaining} remaining`}
+            icon={Wrench}
+            label="Build Week"
+            value={String(buildWeek?.sapCount ?? 0)}
+            sub={`${buildWeek?.confirmedBuildWeek ?? 0} confirmed`}
+          />
+          <Link href="/admin/sap" className="block transition-transform hover:-translate-y-0.5">
+            <StatCard
+              icon={KeyRound}
+              label="SAPs"
+              value={`${sapAssigned} / ${sapAllocated}`}
+              sub={`${sapRemaining} remaining`}
+              variant="info"
+            />
+          </Link>
+          <StatCard
+            icon={Truck}
+            label="Strike Crew"
+            value={String(strikeCrew?.strikeCrewCount ?? 0)}
+            sub="Available for strike"
+          />
+          <StatCard
+            icon={Home}
+            label="Shelters"
+            value={String(shelterTypeSummaries.reduce((sum, s) => sum + s.shelterCount, 0))}
+            sub={`${shelterTypeSummaries.reduce((sum, s) => sum + s.occupantCount, 0)} people housed`}
+            variant="success"
+          />
+          <StatCard
+            icon={Users}
+            label="Peak Attendance"
+            value={String(
+              Math.max(
+                ...(dailyHeadcountData.map((d) => d.totalPresent ?? 0).length > 0
+                  ? dailyHeadcountData.map((d) => d.totalPresent ?? 0)
+                  : [0]),
+              ),
+            )}
+            sub="Max daily headcount"
             variant="info"
           />
-        </Link>
-        <StatCard
-          icon={Truck}
-          label="Strike Crew"
-          value={String(strikeCrew?.strikeCrewCount ?? 0)}
-          sub="Available for strike"
-        />
-        <StatCard
-          icon={Home}
-          label="Shelters"
-          value={String(shelterTypeSummaries.reduce((sum, s) => sum + s.shelterCount, 0))}
-          sub={`${shelterTypeSummaries.reduce((sum, s) => sum + s.occupantCount, 0)} people housed`}
-          variant="success"
-        />
-        <StatCard
-          icon={Users}
-          label="Peak Attendance"
-          value={String(
-            Math.max(
-              ...(dailyHeadcountData.map((d) => d.totalPresent ?? 0).length > 0
-                ? dailyHeadcountData.map((d) => d.totalPresent ?? 0)
-                : [0]),
-            ),
-          )}
-          sub="Max daily headcount"
-          variant="info"
-        />
-        <Link href="/admin/logistics/unsure-dates" className="block transition-transform hover:-translate-y-0.5">
-          <StatCard
-            icon={CalendarX}
-            label="Unsure Dates"
-            value={String(unsureDateCount)}
-            sub="Members need to confirm travel"
-            variant="warning"
-          />
-        </Link>
-        <Link href="/admin/tickets" className="block transition-transform hover:-translate-y-0.5">
-          <StatCard
-            icon={Ticket}
-            label="Ticket Gap"
-            value={String(ticketGapCount)}
-            sub="Members still need a ticket"
-            variant="warning"
-          />
-        </Link>
-      </div>
+          <Link href="/admin/logistics/unsure-dates" className="block transition-transform hover:-translate-y-0.5">
+            <StatCard
+              icon={CalendarX}
+              label="Unsure Dates"
+              value={String(unsureDateCount)}
+              sub="Members need to confirm travel"
+              variant="warning"
+            />
+          </Link>
+          <Link href="/admin/tickets" className="block transition-transform hover:-translate-y-0.5">
+            <StatCard
+              icon={Ticket}
+              label="Ticket Gap"
+              value={String(ticketGapCount)}
+              sub="Members still need a ticket"
+              variant="warning"
+            />
+          </Link>
+        </div>
+      </section>
 
       {/* Daily Headcount Table */}
-      <Card title="Daily Census & Dietary Breakdown" noPadding>
+      <CollapsibleSection id="census" title="Daily Census & Dietary Breakdown" noPadding>
         <div className="overflow-x-auto">
           <table className="table-sm table">
             <thead>
@@ -270,11 +301,11 @@ export default async function LogisticsPage() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </CollapsibleSection>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* RV Amperage */}
-        <Card title="RV Amperage Totals">
+        <CollapsibleSection id="rv" title="RV Amperage Totals">
           <div className="space-y-3">
             {rvAmperage.map((rv) => (
               <div key={rv.amperage} className="flex items-center justify-between rounded-lg bg-base-200 p-3">
@@ -287,10 +318,10 @@ export default async function LogisticsPage() {
             ))}
             {rvAmperage.length === 0 && <p className="text-base-content/60">No RVs registered</p>}
           </div>
-        </Card>
+        </CollapsibleSection>
 
         {/* Shelter Types */}
-        <Card title="Shelter Distribution" noPadding>
+        <CollapsibleSection id="shelters" title="Shelter Distribution" alertCount={shelterAlerts} noPadding>
           <div className="space-y-2 p-4">
             {shelterTypeSummaries.map((summary) => (
               <div key={summary.type} className="collapse-arrow collapse border border-base-300 bg-base-200">
@@ -326,10 +357,10 @@ export default async function LogisticsPage() {
             ))}
             {shelterTypeSummaries.length === 0 && <p className="text-base-content/60">No shelters registered</p>}
           </div>
-        </Card>
+        </CollapsibleSection>
 
         {/* T-Shirt Sizes */}
-        <Card title="T-Shirt Order">
+        <CollapsibleSection id="shirts" title="T-Shirt Order">
           <div className="grid grid-cols-2 gap-2">
             {tshirtSizes.map((size) => (
               <div key={size.size} className="flex items-center justify-between rounded bg-base-200 p-2">
@@ -339,10 +370,10 @@ export default async function LogisticsPage() {
             ))}
             {tshirtSizes.length === 0 && <p className="col-span-2 text-base-content/60">No sizes recorded</p>}
           </div>
-        </Card>
+        </CollapsibleSection>
 
         {/* Meal Planning Summary */}
-        <Card title="Dietary Summary">
+        <CollapsibleSection id="dietary" title="Dietary Summary">
           <div className="space-y-2">
             <div className="flex justify-between">
               <span>Peak Vegans:</span>
@@ -395,7 +426,7 @@ export default async function LogisticsPage() {
               </span>
             </div>
           </div>
-        </Card>
+        </CollapsibleSection>
       </div>
     </div>
   );
