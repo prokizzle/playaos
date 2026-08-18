@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 
 import { publicRateLimit } from "../../middleware/public-rate-limit";
+import { publicCamps } from "./camps";
 import { publicDirectory } from "./directory";
 import { publicMarketplace } from "./marketplace";
 import { publicPacking } from "./packing";
@@ -40,3 +41,6 @@ publicRouter.route("/directory", publicDirectory);
 
 // Public marketplace browse + search (M4).
 publicRouter.route("/marketplace", publicMarketplace);
+
+// Caller's own camp memberships (PLA-1111).
+publicRouter.route("/camps", publicCamps);

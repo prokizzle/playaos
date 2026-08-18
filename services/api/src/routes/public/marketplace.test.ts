@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/db", () => ({
+  listListingsByOwner: vi.fn(async () => [{ id: "mine-1", title: "My bike", status: "active" }]),
   listPublicListings: vi.fn(async () => [
     {
       id: "l1",
@@ -50,6 +51,7 @@ import {
   getListingOwnerId,
   getListingReplyTarget,
   getPublicListingById,
+  listListingsByOwner,
   listPublicListings,
 } from "@playa-os/db";
 import { enqueue, isQueueEnabled } from "@playa-os/queue";
@@ -106,6 +108,15 @@ describe("public marketplace endpoint", () => {
       createdAt: null,
     });
     vi.mocked(getListingImages).mockResolvedValue([{ storagePath: "marketplace/u/l/x", position: 1 }]);
+  });
+
+  it("GET /mine requires auth and lists the caller's listings (PLA-1111)", async () => {
+    unauthed();
+    expect((await publicMarketplace.request("/mine")).status).toBe(401);
+    authed();
+    const res = await publicMarketplace.request("/mine", { headers: { Authorization: "Bearer pk_user_x" } });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(listListingsByOwner)).toHaveBeenCalledWith(USER_ID);
   });
 
   it("GET /listings lists active listings anonymously", async () => {

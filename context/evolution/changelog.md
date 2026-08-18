@@ -1,5 +1,28 @@
 # Changelog
 
+## [PLA-1111–1117: Finish Developer Platform API/SDK gaps] - 2026-08-18
+
+Closed the remaining REST + api-client + MCP gaps on PlayaOS Developer Platform:
+public gift-layer routes for my listings / BM camps / stats / similar / my camps /
+packing sources and status; `/api/v1/groups`; client methods for contacts,
+notifications, payments list, accounts, documents, shelters, bikes, tags, and
+groups; org-key MCP list/get/create tools for tags, groups, documents, shelters,
+and bikes.
+
+Review follow-up: `playaos_get_bike` takes UUID `id` (not overloaded `bikeId`);
+`MemberGroup` matches the OpenAPI group summary; `groups.get` is typed as a roster;
+packing `POST /items/status` 400s as `Invalid payload`; `/camps/mine` omits
+`isPlatformAdmin`; `GET /groups/{id}` 404s when the group is missing.
+
+### Added
+
+- `GET /api/public/marketplace/mine`, `/playa/camps`, `/playa/stats`,
+  `/playa/similar/{camps,events}`, `/camps/mine`
+- packing `GET /sources`, `POST /sources/join|leave`, `GET /mine`, `POST /items/status`
+- `GET/POST /api/v1/groups` and `GET /api/v1/groups/{id}`
+- `@playaos/api-client` namespaces: contacts, notifications, accounts, documents,
+  shelters, bikes, tags, groups; `payments.list`
+
 ## [PLA-156: Subtle motion on dashboard, cards, modals, toasts, buttons] - 2026-08-18
 
 Named CSS motion variants (`staggerContainer`, `staggerItem`, `cardHover`, `scaleIn`,

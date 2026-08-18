@@ -9,7 +9,15 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/server";
-import { getDuesStatus, getProfileById, updateApplicationStatus } from "@playa-os/db";
+import {
+  createBike,
+  createDocument,
+  createMemberTag,
+  createShelter,
+  getDuesStatus,
+  getProfileById,
+  updateApplicationStatus,
+} from "@playa-os/db";
 import { z } from "zod";
 
 import { withScope } from "../auth.js";
@@ -190,6 +198,134 @@ export function registerWriteTools(server: McpServer): void {
 
           return response.json() as Promise<{ sentCount: number; failedCount: number; recipients: unknown[] }>;
         }),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_create_tag",
+    {
+      title: "Create a member tag",
+      annotations: CREATES,
+      description: "Create a member tag for the camp.",
+      inputSchema: {
+        name: z.string().min(1),
+        description: z.string().optional(),
+        color: z.string().optional(),
+      },
+    },
+    async (input) =>
+      safeHandler(async () =>
+        withScope("members:write", async (ctx) => ({
+          tag: await createMemberTag(ctx.orgId, {
+            name: input.name,
+            description: input.description ?? null,
+            color: input.color ?? null,
+          }),
+        })),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_create_group",
+    {
+      title: "Create a member group",
+      annotations: CREATES,
+      description: "Create a member group and designate a leader.",
+      inputSchema: {
+        name: z.string().min(1),
+        leaderProfileId: z.string().uuid(),
+      },
+    },
+    async (input) =>
+      safeHandler(async () =>
+        withScope("members:write", async (ctx) => {
+          const { createGroupWithLeader } = await import("@playa-os/portal-data/queries/member-groups-admin");
+          return {
+            group: await createGroupWithLeader({
+              orgId: ctx.orgId,
+              name: input.name,
+              leaderProfileId: input.leaderProfileId,
+            }),
+          };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_create_document",
+    {
+      title: "Create a camp document",
+      annotations: CREATES,
+      description: "Create a camp document (content editor).",
+      inputSchema: {
+        name: z.string().min(1),
+        documentType: z.enum(["required", "resource", "waiver", "culture_contract", "policy", "guide", "announcement"]),
+        year: z.number().int(),
+        description: z.string().optional(),
+      },
+    },
+    async (input) =>
+      safeHandler(async () =>
+        withScope("documents:write", async (ctx) => ({
+          document: await createDocument({
+            orgId: ctx.orgId,
+            name: input.name,
+            documentType: input.documentType,
+            year: input.year,
+            description: input.description ?? null,
+          }),
+        })),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_create_shelter",
+    {
+      title: "Create a shelter",
+      annotations: CREATES,
+      description: "Create a shelter owned by a member.",
+      inputSchema: {
+        ownerUserId: z.string().uuid(),
+        shelterType: z.enum(["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"]),
+        year: z.number().int(),
+        name: z.string().optional(),
+      },
+    },
+    async (input) =>
+      safeHandler(async () =>
+        withScope("members:write", async (ctx) => ({
+          shelter: await createShelter(ctx.orgId, {
+            ownerUserId: input.ownerUserId,
+            shelterType: input.shelterType,
+            year: input.year,
+            name: input.name ?? null,
+          }),
+        })),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_create_bike",
+    {
+      title: "Add a bike to the fleet",
+      annotations: CREATES,
+      description: "Create a camp-owned bike inventory row.",
+      inputSchema: {
+        bikeId: z.string().min(1).describe("Human-readable bike identifier (e.g. BIKE-001), not the row UUID"),
+        typeId: z.string().uuid(),
+        notes: z.string().optional(),
+      },
+    },
+    async (input) =>
+      safeHandler(async () =>
+        withScope("members:write", async (ctx) => ({
+          bike: await createBike({
+            orgId: ctx.orgId,
+            bikeId: input.bikeId,
+            typeId: input.typeId,
+            notes: input.notes ?? null,
+          }),
+        })),
       ),
   );
 }

@@ -10,6 +10,7 @@ import {
   getPublicListingById,
   LISTING_FLAG_REASONS,
   type ListingReplyTarget,
+  listListingsByOwner,
   listPublicListings,
 } from "@playa-os/db";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -129,6 +130,12 @@ publicMarketplace.get("/listings", async (c) => {
     offset: Number.isFinite(offset) ? offset : undefined,
   });
   return c.json({ listings });
+});
+
+publicMarketplace.get("/mine", async (c) => {
+  const auth = await getPublicAccount(c.req.header("Authorization"));
+  if (auth.account === null) return c.json({ error: auth.error }, auth.status);
+  return c.json({ listings: await listListingsByOwner(auth.account.supabaseUserId) });
 });
 
 publicMarketplace.get("/listings/:id/images", async (c) => {

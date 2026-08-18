@@ -1,5 +1,6 @@
 import { type ApiClientError, parseError } from "./error.js";
 import type {
+  Account,
   AnnouncementSendPayload,
   AnnouncementSendResponse,
   Application,
@@ -12,11 +13,14 @@ import type {
   ApplicationStatus,
   ApplicationTransitionPayload,
   ApplicationTransitionResponse,
+  Bike,
   BookingToken,
   BookSlotInput,
   BookSlotResponse,
   CalendarStatus,
+  CampDocument,
   CommitmentsListResponse,
+  Contact,
   CreateBookingTokenInput,
   DuesCreatePayload,
   DuesCreateResponse,
@@ -28,19 +32,25 @@ import type {
   MemberCreatePayload,
   MemberCreateResponse,
   MemberDeactivateResponse,
+  MemberGroup,
+  MemberGroupRosterRow,
   MemberRole,
+  MemberTag,
   MemberUpdatePayload,
   MemberUpdateResponse,
+  NotificationLog,
   OrgConfig,
   OrgUpdatePayload,
   OrgUpdateResponse,
   Paginated,
   PaginationParams,
+  PaymentLedgerRow,
   PaymentPageResponse,
   RescheduleInput,
   SelectCalendarInput,
   SetAvailabilityInput,
   SetAvailabilityResponse,
+  Shelter,
   Shift,
   Waiver,
   WaiverSignPayload,
@@ -347,12 +357,95 @@ export class PlayaOSClient {
   };
 
   readonly payments = {
+    list: (
+      params?: {
+        type?: "dues" | "payment";
+        memberId?: string;
+        from?: string;
+        to?: string;
+        limit?: number;
+        offset?: number;
+      },
+      opts?: { signal?: AbortSignal },
+    ): Promise<PaymentLedgerRow[]> => request(buildUrl(this.baseUrl, "/payments", params), this.apiKey, opts?.signal),
+
     page: (
       memberId: string,
       duesCollectionId?: string,
       opts?: { signal?: AbortSignal },
     ): Promise<PaymentPageResponse> =>
       post(buildUrl(this.baseUrl, "/payments/page"), this.apiKey, { memberId, duesCollectionId }, opts?.signal),
+  };
+
+  readonly accounts = {
+    list: (params?: { limit?: number; offset?: number }, opts?: { signal?: AbortSignal }): Promise<Account[]> =>
+      request(buildUrl(this.baseUrl, "/accounts", params), this.apiKey, opts?.signal),
+  };
+
+  readonly contacts = {
+    list: (
+      params?: {
+        role?: MemberRole;
+        status?: string;
+        search?: string;
+        sort?: "name" | "email";
+        limit?: number;
+        offset?: number;
+      },
+      opts?: { signal?: AbortSignal },
+    ): Promise<Contact[]> => request(buildUrl(this.baseUrl, "/contacts", params), this.apiKey, opts?.signal),
+  };
+
+  readonly notifications = {
+    list: (
+      params?: { category?: string; status?: string; limit?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<NotificationLog[]> =>
+      request(buildUrl(this.baseUrl, "/notifications", params), this.apiKey, opts?.signal),
+  };
+
+  readonly documents = {
+    list: (params?: { type?: string; year?: number }, opts?: { signal?: AbortSignal }): Promise<CampDocument[]> =>
+      request(buildUrl(this.baseUrl, "/documents", params), this.apiKey, opts?.signal),
+
+    get: (id: string, opts?: { signal?: AbortSignal }): Promise<CampDocument> =>
+      request(buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
+  };
+
+  readonly shelters = {
+    list: (
+      params?: { ownerId?: string; shelterType?: string; year?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<Shelter[]> => request(buildUrl(this.baseUrl, "/shelters", params), this.apiKey, opts?.signal),
+
+    get: (id: string, opts?: { signal?: AbortSignal }): Promise<Shelter> =>
+      request(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
+  };
+
+  readonly bikes = {
+    list: (params?: { status?: string }, opts?: { signal?: AbortSignal }): Promise<Bike[]> =>
+      request(buildUrl(this.baseUrl, "/bikes", params), this.apiKey, opts?.signal),
+
+    get: (id: string, opts?: { signal?: AbortSignal }): Promise<Bike> =>
+      request(buildUrl(this.baseUrl, `/bikes/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
+  };
+
+  readonly tags = {
+    list: (opts?: { signal?: AbortSignal }): Promise<MemberTag[]> =>
+      request(buildUrl(this.baseUrl, "/tags"), this.apiKey, opts?.signal),
+  };
+
+  readonly groups = {
+    list: (opts?: { signal?: AbortSignal }): Promise<MemberGroup[]> =>
+      request(buildUrl(this.baseUrl, "/groups"), this.apiKey, opts?.signal),
+
+    get: (id: string, opts?: { signal?: AbortSignal }): Promise<MemberGroupRosterRow[]> =>
+      request(buildUrl(this.baseUrl, `/groups/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
+
+    create: (
+      payload: { name: string; leaderProfileId: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ id: string }> => post(buildUrl(this.baseUrl, "/groups"), this.apiKey, payload, opts?.signal),
   };
 
   // Admin write APIs (PLA-489). Each method requires `accessToken` — a Supabase

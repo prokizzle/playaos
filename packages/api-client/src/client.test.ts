@@ -93,6 +93,59 @@ describe("PlayaOSClient", () => {
     expect(vi.mocked(fetch).mock.calls[0]?.[0]).toContain(encodeURIComponent("a/b"));
   });
 
+  it("payments.list GETs the ledger (PLA-1115)", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+    await c.payments.list({ type: "payment", limit: 10 });
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("https://x/api/v1/payments?type=payment&limit=10");
+  });
+
+  it("accounts.list / contacts.list / notifications.list (PLA-1114/1115)", async () => {
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response(JSON.stringify([]), { status: 200 })));
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+    await c.accounts.list({ limit: 5 });
+    await c.contacts.list({ search: "dusty" });
+    await c.notifications.list({ category: "shift" });
+    const urls = vi.mocked(fetch).mock.calls.map((call) => call[0] as string);
+    expect(urls).toContain("https://x/api/v1/accounts?limit=5");
+    expect(urls.some((u) => u.includes("/contacts?search=dusty"))).toBe(true);
+    expect(urls.some((u) => u.includes("/notifications?category=shift"))).toBe(true);
+  });
+
+  it("documents / shelters / bikes list+get (PLA-1116/1117)", async () => {
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response(JSON.stringify({}), { status: 200 })));
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+    await c.documents.list({ year: 2026 });
+    await c.documents.get("d1");
+    await c.shelters.list({ year: 2026 });
+    await c.shelters.get("s1");
+    await c.bikes.list();
+    await c.bikes.get("b1");
+    const urls = vi.mocked(fetch).mock.calls.map((call) => call[0] as string);
+    expect(urls).toContain("https://x/api/v1/documents?year=2026");
+    expect(urls).toContain("https://x/api/v1/documents/d1");
+    expect(urls).toContain("https://x/api/v1/shelters?year=2026");
+    expect(urls).toContain("https://x/api/v1/shelters/s1");
+    expect(urls).toContain("https://x/api/v1/bikes");
+    expect(urls).toContain("https://x/api/v1/bikes/b1");
+  });
+
+  it("tags.list and groups list/get/create (PLA-1113)", async () => {
+    vi.mocked(fetch).mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ id: "g1" }), { status: 200 })),
+    );
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+    await c.tags.list();
+    await c.groups.list();
+    await c.groups.get("g1");
+    await c.groups.create({ name: "Kitchen", leaderProfileId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" });
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("https://x/api/v1/tags");
+    expect(vi.mocked(fetch).mock.calls[1]?.[0]).toBe("https://x/api/v1/groups");
+    expect(vi.mocked(fetch).mock.calls[2]?.[0]).toBe("https://x/api/v1/groups/g1");
+    expect(vi.mocked(fetch).mock.calls[3]?.[0]).toBe("https://x/api/v1/groups");
+    expect(vi.mocked(fetch).mock.calls[3]?.[1]).toMatchObject({ method: "POST" });
+  });
+
   it("payments.page POSTs body", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ url: "https://pay" }), { status: 200 }));
     const c = createClient({ baseUrl: "https://x", apiKey: "pk" });

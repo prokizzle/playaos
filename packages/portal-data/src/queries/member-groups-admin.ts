@@ -161,11 +161,11 @@ async function requireOrgProfile(profileId: string, orgId: string) {
 }
 
 /** Assert a group exists in this org. */
-async function requireOrgGroup(groupId: string, orgId: string) {
+export async function requireOrgGroup(groupId: string, orgId: string) {
   const group = await dbAdmin.query.memberGroups.findFirst({
     where: and(eq(memberGroups.id, groupId), eq(memberGroups.orgId, orgId)),
   });
-  if (!group) throw new NotFoundError("Group not found.");
+  if (!group) throw new NotFoundError("Group");
   return group;
 }
 

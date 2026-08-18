@@ -189,7 +189,7 @@ describe("renameGroup", () => {
 
   it("rejects a group from another org", async () => {
     mockGroupFindFirst.mockResolvedValue(undefined);
-    await expect(renameGroup("group-x", "org-1", "Name")).rejects.toThrow(/not found/i);
+    await expect(renameGroup("group-x", "org-1", "Name")).rejects.toThrow(/group/i);
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 });
