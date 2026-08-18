@@ -1,6 +1,23 @@
 import { gateway, generateText } from "ai";
 
+import { GATEWAY_PROVIDER_OPTIONS, servingProviderFromMetadata } from "./gateway";
+
+export { GATEWAY_PROVIDER_OPTIONS, REASONING_HONORING_PROVIDERS, servingProviderFromMetadata } from "./gateway";
+
 const model = gateway("anthropic/claude-sonnet-4.6");
+
+export async function generateGatewayText(input: { system: string; prompt: string }): Promise<{
+  text: string;
+  servingProvider: string | null;
+}> {
+  const { text, providerMetadata } = await generateText({
+    model,
+    providerOptions: GATEWAY_PROVIDER_OPTIONS,
+    system: input.system,
+    prompt: input.prompt,
+  });
+  return { text, servingProvider: servingProviderFromMetadata(providerMetadata) };
+}
 
 // Every PlayaOS org is a Burning Man theme camp — this is the product domain, not
 // per-org configuration (no `campType` column or setting exists to vary it).
@@ -18,8 +35,7 @@ export async function generateKitchenBriefing(data: {
     nut_allergies: number;
   };
 }): Promise<string> {
-  const { text } = await generateText({
-    model,
+  const { text } = await generateGatewayText({
     system: `You are a helpful kitchen operations assistant for a ${CAMP_TYPE}.
 Generate concise, actionable kitchen prep briefings that help the kitchen lead plan meals.
 Be friendly but direct. Use bullet points. Include specific numbers.`,
@@ -57,8 +73,7 @@ export async function generateShoppingList(data: {
   }[];
   budgetRemaining: number;
 }): Promise<string> {
-  const { text } = await generateText({
-    model,
+  const { text } = await generateGatewayText({
     system: `You are a helpful procurement assistant for a ${CAMP_TYPE}.
 Generate organized shopping lists that group items strategically for efficient purchasing.
 Be practical and budget-conscious. Prioritize essentials.`,
@@ -87,8 +102,7 @@ export async function generateShiftRecommendations(data: {
   preferences: { cookOrClean: string | null };
   availableShifts: { date: string; type: string; time: string; spotsLeft: number }[];
 }): Promise<string> {
-  const { text } = await generateText({
-    model,
+  const { text } = await generateGatewayText({
     system: `You are a helpful shift coordinator for a ${CAMP_TYPE}.
 Suggest shifts that match member availability and preferences.
 Be encouraging and make it easy to participate.`,

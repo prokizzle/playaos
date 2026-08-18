@@ -1,4 +1,5 @@
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { GATEWAY_PROVIDER_OPTIONS } from "@playa-os/portal-data/ai";
 import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { convertToModelMessages, gateway, stepCountIs, streamText, tool, type UIMessage } from "ai";
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
 
   const result = streamText({
     model: gateway("anthropic/claude-sonnet-4.6"),
+    providerOptions: GATEWAY_PROVIDER_OPTIONS,
     system: `${WAIVER_BUILDER_SYSTEM_PROMPT}${draftContext}`,
     messages,
     tools: {
