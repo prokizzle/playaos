@@ -99,8 +99,14 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 }));
 
 // Mock camp years helper
+const { mockGetCampYear, mockGetYearsAttended } = vi.hoisted(() => ({
+  mockGetCampYear: vi.fn().mockResolvedValue(null),
+  mockGetYearsAttended: vi.fn().mockResolvedValue([]),
+}));
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   upsertCampYear: vi.fn().mockResolvedValue(undefined),
+  getCampYear: (...args: unknown[]) => mockGetCampYear(...args),
+  getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
 }));
 
 // Mock active-year helper. Default to year 0 (a deterministic sentinel) so tests
@@ -1015,6 +1021,8 @@ describe("getProfileById", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupOrgContext();
+    mockGetCampYear.mockResolvedValue(null);
+    mockGetYearsAttended.mockResolvedValue([]);
   });
 
   it("returns profile when authenticated", async () => {
@@ -1027,7 +1035,15 @@ describe("getProfileById", () => {
 
     const result = await getProfileById("profile-1");
 
-    expect(result).toEqual(mockProfile);
+    expect(result).toEqual(
+      expect.objectContaining({
+        id: "profile-1",
+        name: "Jane Doe",
+        role: "member",
+        is_attending_this_year: false,
+        years_attended: [],
+      }),
+    );
   });
 
   it("returns null when profile not found", async () => {
@@ -1044,6 +1060,55 @@ describe("getProfileById", () => {
     const result = await getProfileById("profile-1");
 
     expect(result).toBeNull();
+  });
+
+  it("still returns the profile when camp-year lookup fails", async () => {
+    mockFindFirst.mockResolvedValue({ id: "profile-1", name: "Jane Doe", role: "member" });
+    mockGetCampYear.mockRejectedValueOnce(new Error("camp year timeout"));
+
+    const result = await getProfileById("profile-1");
+
+    expect(result).toEqual(
+      expect.objectContaining({ id: "profile-1", name: "Jane Doe", is_attending_this_year: false, years_attended: [] }),
+    );
+  });
+
+  it("still returns the profile when getActiveCampYear fails", async () => {
+    const { getActiveCampYear } = await import("@playa-os/portal-data/queries/active-year");
+    mockFindFirst.mockResolvedValue({ id: "profile-1", name: "Jane Doe", role: "member" });
+    vi.mocked(getActiveCampYear).mockRejectedValueOnce(new Error("active year timeout"));
+
+    const result = await getProfileById("profile-1");
+
+    expect(result).toEqual(
+      expect.objectContaining({ id: "profile-1", name: "Jane Doe", is_attending_this_year: false, years_attended: [] }),
+    );
+  });
+
+  it("maps camelCase camp-year keys so ProfileForm sees snake_case values", async () => {
+    const { profileToFormData } = await import("@/app/member/profile/profile-transforms");
+    mockFindFirst.mockResolvedValue({
+      id: "profile-1",
+      firstName: "Jane",
+      lastName: "Doe",
+      name: "Jane Doe",
+      role: "member",
+    });
+    mockGetCampYear.mockResolvedValueOnce({
+      wantsBikeRental: true,
+      arrivalDate: "2026-08-24",
+      bikeTypePreference: "pedal",
+    });
+
+    const result = await getProfileById("profile-1");
+    expect(result).not.toBeNull();
+    const formData = profileToFormData(result as Parameters<typeof profileToFormData>[0]);
+
+    expect(formData.wants_bike_rental).toBe(true);
+    expect(formData.arrival_date).toBe("2026-08-24");
+    expect(formData.bike_type_preference).toBe("pedal");
+    expect(result).not.toHaveProperty("wantsBikeRental");
+    expect(mockGetCampYear).toHaveBeenCalledWith("profile-1", 0, "org-1");
   });
 });
 

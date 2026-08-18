@@ -20,7 +20,7 @@ import {
   statusCountsAgainstMemberCap,
 } from "@playa-os/portal-data/gates/plan-limits";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
-import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import {
   adminReadOrFallback,
@@ -36,6 +36,7 @@ import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
 
 import type { ProfileFormData } from "@/app/member/profile/actions";
+import { mergeProfileWithCampYear } from "@/app/member/profile/profile-transforms";
 
 import { sendInviteToMember } from "./import-actions";
 
@@ -643,8 +644,19 @@ export async function getProfileById(profileId: string) {
       const profile = await dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
       });
+      if (!profile) return null;
 
-      return profile ?? null;
+      try {
+        const currentYear = await getActiveCampYear(orgId);
+        const [campYear, yearsAttended] = await Promise.all([
+          getCampYear(profileId, currentYear, orgId),
+          getYearsAttended(profileId, orgId),
+        ]);
+        return mergeProfileWithCampYear(profile, campYear, yearsAttended);
+      } catch (campYearError) {
+        logError(campYearError, { action: "getProfileById:campYear" });
+        return mergeProfileWithCampYear(profile, null, []);
+      }
     } catch (error) {
       logError(error, { action: "getProfileById" });
       return null;

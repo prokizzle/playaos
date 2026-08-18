@@ -1,7 +1,34 @@
 import { describe, expect, it } from "vitest";
 
 import { makeProfile } from "./profile-test-factory";
-import { profileToFormData, toggleDietaryRestriction } from "./profile-transforms";
+import { campYearToProfileFields, profileToFormData, toggleDietaryRestriction } from "./profile-transforms";
+
+describe("campYearToProfileFields", () => {
+  it("maps camelCase Drizzle keys to CampYearFields snake_case", () => {
+    expect(
+      campYearToProfileFields({
+        wantsBikeRental: true,
+        arrivalDate: "2026-08-24",
+        bikeTypePreference: "ebike",
+        transportMode: "burner_bus",
+        attendanceResponse: "attending",
+      }),
+    ).toEqual(
+      expect.objectContaining({
+        wants_bike_rental: true,
+        arrival_date: "2026-08-24",
+        bike_type_preference: "ebike",
+        transport_mode: "burner_bus",
+        attendance_response: "attending",
+      }),
+    );
+  });
+
+  it("returns an empty object when there is no camp-year row", () => {
+    expect(campYearToProfileFields(null)).toEqual({});
+    expect(campYearToProfileFields(undefined)).toEqual({});
+  });
+});
 
 describe("profileToFormData", () => {
   it("converts a minimal profile to form defaults", () => {
