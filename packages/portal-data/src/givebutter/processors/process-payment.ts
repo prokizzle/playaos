@@ -125,10 +125,11 @@ export async function processGivebutterPayment(
         .from(profiles)
         .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
 
-      if (!payer) return { success: false, error: PAYER_NOT_FOUND_ERROR };
+      // Public (non-member) payer: persist the payment with user_id null and
+      // skip dues/add-on side effects (PLA-1093).
+      const payerId = payer?.id ?? null;
 
-      const succeededValues = {
-        userId: payer.id,
+      const paymentFields = {
         amount: String(payload.data.amount),
         paymentMethod: payload.data.payment_method,
         paymentStatus: payload.data.status,
@@ -150,7 +151,7 @@ export async function processGivebutterPayment(
       if (!payment) {
         const inserted = await tx
           .insert(payments)
-          .values({ orgId, givebutterTransactionId: payload.data.id, ...succeededValues })
+          .values({ orgId, givebutterTransactionId: payload.data.id, userId: payerId, ...paymentFields })
           .onConflictDoNothing({ target: payments.givebutterTransactionId })
           .returning({ id: payments.id, orgId: payments.orgId, paymentStatus: payments.paymentStatus });
         payment = inserted[0] ?? (await findPayment());
@@ -161,10 +162,16 @@ export async function processGivebutterPayment(
 
       // A success event for an already-refunded payment is an out-of-order replay — do NOT
       // resurrect the payment, its dues, or its add-on purchases (tier rules read these).
-      if (payment.paymentStatus === "refunded") return { success: true, userId: payer.id, skipped: true };
+      if (payment.paymentStatus === "refunded") return { success: true, userId: payerId, skipped: true };
 
-      // Refresh the authoritative amount/status on an existing (non-refunded) row.
-      await tx.update(payments).set(succeededValues).where(eq(payments.id, payment.id));
+      // Refresh amount/status. Omit userId when the payer is unknown so a
+      // public-payer replay cannot unlink a previously matched member.
+      await tx
+        .update(payments)
+        .set(payerId !== null ? { userId: payerId, ...paymentFields } : paymentFields)
+        .where(eq(payments.id, payment.id));
+
+      if (!payerId) return { success: true, userId: null };
 
       const lineItems = transaction?.line_items ?? [];
 
@@ -190,7 +197,7 @@ export async function processGivebutterPayment(
                 price: String(item.price),
                 discount: String(item.discount),
                 total: String(item.total),
-                paidByUserId: payer.id,
+                paidByUserId: payerId,
               })
               .where(eq(duesPayments.id, record.id));
           }
@@ -204,8 +211,8 @@ export async function processGivebutterPayment(
           await tx.insert(duesPayments).values({
             orgId,
             paymentId: payment.id,
-            userId: payer.id,
-            paidByUserId: payer.id,
+            userId: payerId,
+            paidByUserId: payerId,
             description: item.description,
             itemType: item.subtype || item.type,
             price: String(item.price),
@@ -245,7 +252,7 @@ export async function processGivebutterPayment(
               .insert(memberAddOns)
               .values({
                 orgId,
-                memberId: payer.id,
+                memberId: payerId,
                 addOnId: addOn.id,
                 status: "purchased",
                 purchasedAt,
@@ -268,7 +275,7 @@ export async function processGivebutterPayment(
         }
       }
 
-      return { success: true, userId: payer.id };
+      return { success: true, userId: payerId };
     });
   } catch {
     // Never surface internal/DB error details to the caller.
