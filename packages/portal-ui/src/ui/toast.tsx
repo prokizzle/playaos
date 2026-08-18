@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 
+import { slideUp } from "@playaos/ui-kit";
 import { AlertCircle, CheckCircle, Info, X, XCircle } from "lucide-react";
 
 type ToastVariant = "error" | "warning" | "success" | "info";
@@ -52,7 +53,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           {toasts.map((t) => {
             const { className, Icon } = VARIANT_CONFIG[t.variant];
             return (
-              <div key={t.id} className={`alert ${className} shadow-lg`} role="alert">
+              <div key={t.id} className={`alert ${className} shadow-lg ${slideUp}`} role="alert">
                 <Icon className="h-5 w-5 shrink-0" />
                 <span className="text-sm">{t.message}</span>
                 <button
