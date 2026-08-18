@@ -29,7 +29,6 @@ interface Meeting {
   description: string | null;
   isMandatory: boolean;
   targetGroup: string;
-  createdAt: string;
   date_options: DateOption[];
 }
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { isValidElement, Suspense } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,6 +32,10 @@ vi.mock("@playaos/ui-kit", () => ({
 
 vi.mock("./meeting-card", () => ({ MeetingCard: () => null }));
 vi.mock("./meeting-form", () => ({ MeetingForm: () => null }));
+vi.mock("./meetings-dashboard", () => ({
+  MeetingsDashboard: () => null,
+  MeetingsDashboardFallback: () => null,
+}));
 
 const { default: AdminMeetingsPage } = await import("./page");
 
@@ -43,6 +48,24 @@ function collectText(node: unknown): string {
     return collectText(el.props?.children);
   }
   return "";
+}
+
+function elementTypeNames(node: unknown): string[] {
+  if (node == null || typeof node !== "object") return [];
+  if (Array.isArray(node)) return node.flatMap(elementTypeNames);
+  const el = node as { type?: { name?: string } | string; props?: { children?: unknown } };
+  const name = typeof el.type === "function" ? el.type.name : typeof el.type === "string" ? el.type : "";
+  return [name, ...elementTypeNames(el.props?.children)].filter(Boolean);
+}
+
+function hasElementType(node: unknown, type: unknown): boolean {
+  if (node == null) return false;
+  if (Array.isArray(node)) return node.some((child) => hasElementType(child, type));
+  if (isValidElement(node)) {
+    if (node.type === type) return true;
+    return hasElementType((node.props as { children?: unknown }).children, type);
+  }
+  return false;
 }
 
 describe("admin meetings page gates", () => {
@@ -68,5 +91,16 @@ describe("admin meetings page gates", () => {
     mockGetActiveYear.mockResolvedValueOnce(null);
     const tree = await AdminMeetingsPage();
     expect(collectText(tree)).toContain("No active camp year");
+  });
+
+  it("renders Create Meeting without waiting on the dashboard when a year is active", async () => {
+    mockGetActiveYear.mockResolvedValueOnce({ year: 2026 });
+    const tree = await AdminMeetingsPage();
+    const types = elementTypeNames(tree);
+    expect(types).toContain("MeetingForm");
+    expect(hasElementType(tree, Suspense)).toBe(true);
+    expect(types).toContain("MeetingsDashboard");
+    expect(collectText(tree)).toMatch(/Meetings\s+2026/);
+    expect(collectText(tree)).not.toContain("No active camp year");
   });
 });

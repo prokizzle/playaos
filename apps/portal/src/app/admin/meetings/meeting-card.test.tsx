@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -9,7 +12,6 @@ const meeting = {
   description: null,
   isMandatory: false,
   targetGroup: "all_members",
-  createdAt: "2026-01-01T00:00:00Z",
   date_options: [],
 };
 
