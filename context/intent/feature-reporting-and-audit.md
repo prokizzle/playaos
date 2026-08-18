@@ -18,6 +18,7 @@ questions that would otherwise become interpersonal disputes.
 ## Acceptance Criteria
 
 - [ ] Leadership can see current camp status at a glance
+- [ ] Long operational dashboards start collapsed, with a sticky in-page index and per-section alert counts
 - [ ] Reports are available across members, finance, labor, and logistics
 - [ ] Data can be exported for outside use
 - [ ] Significant changes are recorded with who made them
@@ -27,10 +28,12 @@ questions that would otherwise become interpersonal disputes.
 
 - [Project Intent](project-intent.md)
 - [Feature: Multi-Tenancy and Org Context](feature-multi-tenancy.md)
+- [Feature: Camp Logistics](feature-camp-logistics.md)
 - [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
 - [Pattern: CSS Motion Variants](../knowledge/patterns/css-motion-variants.md)
 - [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-08-18 (collapsed drill tables + sticky section index)
 - **Status**: Active (already implemented)
