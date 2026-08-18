@@ -53,7 +53,6 @@ vi.mock("../../contracts/dues", () => ({ PAYMENT_STATUSES: ["pending", "succeede
 import {
   INVALID_PAYLOAD_ERROR,
   INVALID_PAYMENT_STATUS_ERROR,
-  PAYER_NOT_FOUND_ERROR,
   PAYMENT_ORG_MISMATCH_ERROR,
   processGivebutterPayment,
 } from "./process-payment";
@@ -196,13 +195,33 @@ describe("processGivebutterPayment", () => {
     expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
   });
 
-  it("reports a missing payer without throwing (non-retryable)", async () => {
-    const { db, inserts } = createDbMock({ payer: undefined });
-    await expect(processGivebutterPayment({ db }, PAYMENT, "org-1")).resolves.toEqual({
-      success: false,
-      error: PAYER_NOT_FOUND_ERROR,
+  it("records a public-payer payment with userId null and skips member side effects", async () => {
+    const { db, inserts } = createDbMock({
+      payer: undefined,
+      insertedPayment: { id: "payment-anon", orgId: "org-1", paymentStatus: "succeeded" },
     });
-    expect(inserts.some((i) => i.table === schemaMock.payments)).toBe(false);
+    await expect(processGivebutterPayment({ db }, PAYMENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: null,
+    });
+    const paymentInsert = inserts.find((i) => i.table === schemaMock.payments);
+    expect(paymentInsert?.values).toEqual(expect.objectContaining({ userId: null, orgId: "org-1" }));
+    expect(inserts.some((i) => i.table === schemaMock.duesPayments)).toBe(false);
+    expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
+  });
+
+  it("does not overwrite an existing userId on a public-payer replay", async () => {
+    const { db, updates } = createDbMock({
+      payer: undefined,
+      existingPayment: { id: "payment-linked", orgId: "org-1", paymentStatus: "succeeded" },
+    });
+    await expect(processGivebutterPayment({ db }, PAYMENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: null,
+    });
+    const paymentUpdate = updates.find((u) => u.table === schemaMock.payments);
+    expect(paymentUpdate?.values).toBeDefined();
+    expect(paymentUpdate?.values).not.toHaveProperty("userId");
   });
 
   it("rejects an unrecognized payment status as non-retryable (no DB writes)", async () => {
