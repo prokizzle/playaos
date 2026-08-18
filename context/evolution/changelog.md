@@ -1,5 +1,21 @@
 # Changelog
 
+## [PLA-1071: Portal packing uses the composed list] - 2026-08-18
+
+Member and admin packing read `getResolvedPackingList` and write `packing_item_status`.
+Member notes live on that status row (not on item notes). Custom items become personal
+adds. The old member packing tables stay until a verified drop.
+Member packing PATCH takes `slug` in the JSON body and DELETE takes `?slug=`;
+status writes reject slugs that are not on the composed list.
+
+### Added
+- [Decision: Member packing notes live on packing_item_status](../decisions/022-packing-status-member-notes.md) → [ADR-080](../../docs/decisions/080-packing-status-member-notes.md)
+
+### Updated
+- [Feature: Camp Logistics](../intent/feature-camp-logistics.md)
+- [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
+
+
 ## [PLA-1032: Camp services are a real org-scoped table] - 2026-08-18
 
 Configurable camp services existed as a settings page over a table that was never

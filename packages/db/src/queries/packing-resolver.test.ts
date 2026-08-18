@@ -142,4 +142,14 @@ describe("resolvePackingList", () => {
     expect(out.find((i) => i.slug === "camp:1")?.sourceList).toBeUndefined();
     expect(out.find((i) => i.slug === "me:1")?.sourceList).toBeUndefined();
   });
+
+  it("attaches per-user member notes without replacing item notes", () => {
+    const out = resolvePackingList(
+      input({
+        memberNotesBySlug: new Map([["shelter-setup/rebar-caps", "Got mine in the red bin."]]),
+      }),
+    );
+    expect(out[0].notes).toBe("Cap exposed rebar.");
+    expect(out[0].memberNotes).toBe("Got mine in the red bin.");
+  });
 });

@@ -42,6 +42,11 @@ describe("packing_item_status", () => {
     const keys = uniqueConstraints.map((u) => u.columns.map((c) => c.name).join(","));
     expect(keys).toContain("supabase_user_id,slug,year");
   });
+
+  it("stores per-user member_notes separately from item notes", () => {
+    const columns = getTableConfig(packingItemStatus).columns.map((c) => c.name);
+    expect(columns).toContain("member_notes");
+  });
 });
 
 describe("packing_item_placements", () => {

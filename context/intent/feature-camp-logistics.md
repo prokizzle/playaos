@@ -10,6 +10,10 @@ where the camp agrees on what is needed and members claim items.
 
 Members track personal packing status as have / need / nope / packed / camp has (camp provides the
 item so they need not bring it). Progress treats “camp has” as ready alongside have and packed.
+Personal annotations on an item (member notes) are separate from the item’s own notes.
+
+The member packing page and admin packing list show the three-layer composed list (shared base,
+camp adds, personal adds), not a frozen per-camp copy alone.
 
 Camps can define named services (Kitchen, Bike Fleet, Ice) and attach shift types,
 inventory, and tasks to them. Kitchen remains a first-class planning page; a service
@@ -34,6 +38,8 @@ honest when gear is communal.
 - [ ] Vehicle passes can be tracked against camp allocation
 - [ ] Camps can maintain a shared packing list with member claims
 - [ ] Members can mark packing items as camp-provided (`camp has`) without implying personal ownership
+- [ ] Members can keep a personal note on an item without changing the shared item description
+- [ ] New camps see the shared packing base on the member packing page, not an empty camp copy
 - [ ] Camp-owned inventory can be tracked across years
 - [ ] Camps can define named services and link shift types, inventory items, and tasks to them
 
@@ -46,10 +52,11 @@ honest when gear is communal.
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
 - [Decision: Packing item placements](../decisions/017-packing-item-placements.md)
 - [Decision: Camp services are org-scoped](../decisions/021-camp-services.md)
+- [Decision: Member packing notes live on packing_item_status](../decisions/022-packing-status-member-notes.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 - Developer guide: [`docs/guides/mcp-packing-tools.md`](../../docs/guides/mcp-packing-tools.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-18 (camp services: org-scoped capability bundles)
+- **Updated**: 2026-08-18 (portal packing uses the composed list; member notes on status)
 - **Status**: Active (already implemented)
