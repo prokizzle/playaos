@@ -67,10 +67,15 @@ describe("registerWriteTools", () => {
     else delete process.env.PLAYAOS_API_KEY;
   });
 
-  it("registers all 4 write tools", () => {
+  it("registers org-key write tools", () => {
     const handlers = (server as unknown as { _registeredTools: Record<string, unknown> })._registeredTools;
     expect(Object.keys(handlers).sort()).toEqual([
       "playaos_collect_dues",
+      "playaos_create_bike",
+      "playaos_create_document",
+      "playaos_create_group",
+      "playaos_create_shelter",
+      "playaos_create_tag",
       "playaos_send_email",
       "playaos_signup_shift",
       "playaos_update_application",

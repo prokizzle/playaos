@@ -9,12 +9,19 @@
 
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
+  getBikeById,
+  getDocumentById,
   getDuesStatus,
   getOrgConfig,
   getProfileById,
+  getShelterById,
   listApplications,
+  listBikes,
+  listDocuments,
   listDuesPayments,
+  listMemberTags,
   listProfiles,
+  listShelters,
   listShifts,
 } from "@playa-os/db";
 import { z } from "zod";
@@ -178,6 +185,136 @@ export function registerReadTools(server: McpServer): void {
           const org = await getOrgConfig(ctx.orgId);
           if (!org) throw new Error("Organization not found");
           return { org };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_list_tags",
+    {
+      title: "List member tags",
+      annotations: READS,
+      description: "List member tags for the camp.",
+      inputSchema: {},
+    },
+    async () =>
+      safeHandler(async () => withScope("members:read", async (ctx) => ({ tags: await listMemberTags(ctx.orgId) }))),
+  );
+
+  server.registerTool(
+    "playaos_list_groups",
+    {
+      title: "List member groups",
+      annotations: READS,
+      description: "List member groups (households/crews) for the camp.",
+      inputSchema: {},
+    },
+    async () =>
+      safeHandler(async () =>
+        withScope("members:read", async (ctx) => {
+          const { listGroups } = await import("@playa-os/portal-data/queries/member-groups-admin");
+          return { groups: await listGroups(ctx.orgId) };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_list_documents",
+    {
+      title: "List camp documents",
+      annotations: READS,
+      description: "List camp documents, optionally filtered by year.",
+      inputSchema: { year: z.number().int().optional() },
+    },
+    async (input) =>
+      safeHandler(async () =>
+        withScope("documents:read", async (ctx) => ({
+          documents: await listDocuments(ctx.orgId, { year: input.year }),
+        })),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_get_document",
+    {
+      title: "Get a camp document",
+      annotations: READS,
+      description: "Get one camp document by ID.",
+      inputSchema: { documentId: z.string().uuid() },
+    },
+    async (input) =>
+      safeHandler(async () =>
+        withScope("documents:read", async (ctx) => {
+          const document = await getDocumentById(input.documentId, ctx.orgId);
+          if (!document) throw new Error("Document not found");
+          return { document };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_list_shelters",
+    {
+      title: "List shelters",
+      annotations: READS,
+      description: "List camp shelters, optionally filtered by year.",
+      inputSchema: { year: z.number().int().optional() },
+    },
+    async (input) =>
+      safeHandler(async () =>
+        withScope("members:read", async (ctx) => ({
+          shelters: await listShelters(ctx.orgId, { year: input.year }),
+        })),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_get_shelter",
+    {
+      title: "Get a shelter",
+      annotations: READS,
+      description: "Get one shelter by ID.",
+      inputSchema: { shelterId: z.string().uuid() },
+    },
+    async (input) =>
+      safeHandler(async () =>
+        withScope("members:read", async (ctx) => {
+          const shelter = await getShelterById(input.shelterId, ctx.orgId);
+          if (!shelter) throw new Error("Shelter not found");
+          return { shelter };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "playaos_list_bikes",
+    {
+      title: "List bikes",
+      annotations: READS,
+      description: "List the camp bike fleet.",
+      inputSchema: {},
+    },
+    async () =>
+      safeHandler(async () => withScope("members:read", async (ctx) => ({ bikes: await listBikes(ctx.orgId) }))),
+  );
+
+  server.registerTool(
+    "playaos_get_bike",
+    {
+      title: "Get a bike",
+      annotations: READS,
+      description:
+        "Get one bike by UUID (`id` from list/create). Not the human-readable `bikeId` label used on create.",
+      inputSchema: {
+        id: z.string().uuid().describe("Bike row UUID from list/create. Not the human-readable bikeId."),
+      },
+    },
+    async (input) =>
+      safeHandler(async () =>
+        withScope("members:read", async (ctx) => {
+          const bike = await getBikeById(input.id, ctx.orgId);
+          if (!bike) throw new Error("Bike not found");
+          return { bike };
         }),
       ),
   );

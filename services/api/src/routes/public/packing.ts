@@ -4,10 +4,17 @@ import {
   createPersonalItem,
   currentBmYear,
   deleteContainer,
+  getResolvedPackingList,
+  JOINABLE_PACKING_SOURCES,
+  joinPackingSource,
+  leavePackingSource,
   listContainersWithCounts,
   listPackingByPlacement,
   listPackingCatalogItems,
+  listPackingSources,
+  PACKING_ITEM_STATUSES,
   placePackingItem,
+  setPackingItemStatus,
   unpackPackingItem,
   updateContainer,
   voteOnCatalogItem,
@@ -242,5 +249,63 @@ publicPacking.delete("/placements", async (c) => {
 
   const ok = await unpackPackingItem(auth.account.supabaseUserId, parsed.data);
   if (!ok) return c.json({ error: "Placement not found" }, 404);
+  return c.json({ ok: true });
+});
+
+const joinableSourceSchema = z.enum(JOINABLE_PACKING_SOURCES);
+const packingStatusSchema = z.enum(PACKING_ITEM_STATUSES);
+
+publicPacking.get("/sources", async (c) => {
+  const auth = await getPublicAccount(c.req.header("Authorization"));
+  if (auth.account === null) return c.json({ error: auth.error }, auth.status);
+  return c.json({ sources: await listPackingSources(auth.account.supabaseUserId) });
+});
+
+publicPacking.post("/sources/join", async (c) => {
+  const auth = await getPublicAccount(c.req.header("Authorization"));
+  if (auth.account === null) return c.json({ error: auth.error }, auth.status);
+  const parsed = z.object({ source: joinableSourceSchema }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Invalid source", issues: parsed.error.issues }, 400);
+  await joinPackingSource(auth.account.supabaseUserId, parsed.data.source);
+  return c.json({ ok: true });
+});
+
+publicPacking.post("/sources/leave", async (c) => {
+  const auth = await getPublicAccount(c.req.header("Authorization"));
+  if (auth.account === null) return c.json({ error: auth.error }, auth.status);
+  const parsed = z.object({ source: joinableSourceSchema }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Invalid source", issues: parsed.error.issues }, 400);
+  await leavePackingSource(auth.account.supabaseUserId, parsed.data.source);
+  return c.json({ ok: true });
+});
+
+publicPacking.get("/mine", async (c) => {
+  const auth = await getPublicAccount(c.req.header("Authorization"));
+  if (auth.account === null) return c.json({ error: auth.error }, auth.status);
+  const yearRaw = c.req.query("year");
+  const year = yearRaw ? Number(yearRaw) : currentBmYear();
+  if (!Number.isInteger(year)) return c.json({ error: "Invalid year" }, 400);
+  const shelter = c.req.query("shelter") || undefined;
+  const items = await getResolvedPackingList({
+    supabaseUserId: auth.account.supabaseUserId,
+    year,
+    shelter,
+  });
+  return c.json({ items, year });
+});
+
+publicPacking.post("/items/status", async (c) => {
+  const auth = await getPublicAccount(c.req.header("Authorization"));
+  if (auth.account === null) return c.json({ error: auth.error }, auth.status);
+  const parsed = z
+    .object({
+      slug: z.string().min(1),
+      status: packingStatusSchema,
+      year: z.number().int().optional(),
+    })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Invalid payload", issues: parsed.error.issues }, 400);
+  const year = parsed.data.year ?? currentBmYear();
+  await setPackingItemStatus(auth.account.supabaseUserId, parsed.data.slug, year, parsed.data.status);
   return c.json({ ok: true });
 });

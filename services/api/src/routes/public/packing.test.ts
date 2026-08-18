@@ -23,6 +23,13 @@ vi.mock("@playa-os/db", () => ({
   listPackingByPlacement: vi.fn(async () => [{ slug: "water/bottle", containerId: null }]),
   placePackingItem: vi.fn(async () => undefined),
   unpackPackingItem: vi.fn(async () => true),
+  JOINABLE_PACKING_SOURCES: ["community"],
+  PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed", "camp_has"],
+  listPackingSources: vi.fn(async () => [{ source: "community", joined: false }]),
+  joinPackingSource: vi.fn(async () => undefined),
+  leavePackingSource: vi.fn(async () => undefined),
+  getResolvedPackingList: vi.fn(async () => [{ slug: "water/bottle", name: "Bottle" }]),
+  setPackingItemStatus: vi.fn(async () => undefined),
 }));
 
 vi.mock("../../lib/public-account-auth", () => ({ getPublicAccount: vi.fn() }));
@@ -31,10 +38,15 @@ import {
   createContainer,
   createPersonalItem,
   deleteContainer,
+  getResolvedPackingList,
+  joinPackingSource,
+  leavePackingSource,
   listContainersWithCounts,
   listPackingByPlacement,
   listPackingCatalogItems,
+  listPackingSources,
   placePackingItem,
+  setPackingItemStatus,
   unpackPackingItem,
   updateContainer,
   voteOnCatalogItem,
@@ -223,6 +235,53 @@ describe("public packing endpoint", () => {
     const res = await del("/placements", { slug: "water/bottle" });
     expect(res.status).toBe(200);
     expect(vi.mocked(unpackPackingItem)).toHaveBeenCalledWith(USER_ID, { slug: "water/bottle" });
+  });
+
+  it("GET /sources lists joinable packing sources (PLA-1112)", async () => {
+    authed();
+    const res = await publicPacking.request("/sources", { headers: { Authorization: "Bearer pk_user_x" } });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(listPackingSources)).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it("POST /sources/join and /leave require a joinable source", async () => {
+    authed();
+    const bad = await post("/sources/join", { source: "curated" });
+    expect(bad.status).toBe(400);
+    const join = await post("/sources/join", { source: "community" });
+    expect(join.status).toBe(200);
+    expect(vi.mocked(joinPackingSource)).toHaveBeenCalledWith(USER_ID, "community");
+    const leave = await post("/sources/leave", { source: "community" });
+    expect(leave.status).toBe(200);
+    expect(vi.mocked(leavePackingSource)).toHaveBeenCalledWith(USER_ID, "community");
+  });
+
+  it("GET /mine returns the resolved packing list", async () => {
+    authed();
+    const res = await publicPacking.request("/mine?year=2026&shelter=tent", {
+      headers: { Authorization: "Bearer pk_user_x" },
+    });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(getResolvedPackingList)).toHaveBeenCalledWith({
+      supabaseUserId: USER_ID,
+      year: 2026,
+      shelter: "tent",
+    });
+  });
+
+  it("POST /items/status sets have/need/nope/packed/camp_has", async () => {
+    authed();
+    const res = await post("/items/status", { slug: "water/bottle", status: "packed", year: 2026 });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(setPackingItemStatus)).toHaveBeenCalledWith(USER_ID, "water/bottle", 2026, "packed");
+  });
+
+  it("POST /items/status returns Invalid payload when body fails schema", async () => {
+    authed();
+    const res = await post("/items/status", { slug: "", status: "packed" });
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({ error: "Invalid payload" });
+    expect(vi.mocked(setPackingItemStatus)).not.toHaveBeenCalled();
   });
 
   it("GET /placements?filter=unpacked lists unpacked items", async () => {
