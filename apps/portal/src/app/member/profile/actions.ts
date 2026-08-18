@@ -1,5 +1,6 @@
 "use server";
 
+import { ELIGIBLE_REFERRER_ROLES } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
@@ -283,7 +284,11 @@ export async function searchMembers(query: string) {
   const { orgId, userId } = await requireOrgContext();
 
   const searchResults = await dbAdmin.query.profiles.findMany({
-    where: and(eq(profiles.orgId, orgId), inArray(profiles.status, ["active", "pending"]), ne(profiles.id, userId)),
+    where: and(
+      eq(profiles.orgId, orgId),
+      inArray(profiles.role, [...ELIGIBLE_REFERRER_ROLES]),
+      ne(profiles.id, userId),
+    ),
     columns: { id: true, name: true },
     limit: 5,
   });

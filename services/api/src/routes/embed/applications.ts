@@ -1,3 +1,4 @@
+import { findEligibleReferrerByCode } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { resolveCampKey } from "@playa-os/portal-infra/embed/camp-key";
@@ -117,12 +118,15 @@ embedApplications.post("/", async (c) => {
       }
     }
 
+    const referrer = data.referral_code ? await findEligibleReferrerByCode(orgId, data.referral_code) : null;
+
     const submittedAt = new Date().toISOString();
     const applicationData = {
       userId,
       orgId,
       year,
       status: "pending",
+      referredByUserId: referrer?.id ?? null,
       howHeard: data.how_heard ?? null,
       burningManBefore: data.burning_man_before === "yes" ? true : data.burning_man_before === "no" ? false : null,
       burningManExperience: data.burning_man_years || null,
