@@ -87,16 +87,88 @@
   themes: cupcake, lemonade, nord, forest, dracula, sunset, corporate, autumn;
 }
 
-/* Accessibility: honor the OS "reduce motion" preference. Entrance/exit
-   animations (tw-animate-css animate-in / animate-out) collapse to ~instant so
-   opted-out users land on the final state with no movement. Looping status
-   indicators (DaisyUI `loading`, `animate-spin`) are intentionally left alone —
-   a frozen spinner reads as broken, which is worse than a spinning one. */
+/* PLA-156: dashboard stagger. Portal does not import tokens.css, so the
+   keyframes live here (kit style.css ships the same rules for external consumers).
+   `:nth-child(An+B of .stagger-item)` ignores non-stagger siblings. */
+@keyframes playaos-stagger-item {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.stagger-container > .stagger-item {
+  animation: playaos-stagger-item 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.stagger-container > .stagger-item:nth-child(1 of .stagger-item) {
+  animation-delay: 0ms;
+}
+.stagger-container > .stagger-item:nth-child(2 of .stagger-item) {
+  animation-delay: 60ms;
+}
+.stagger-container > .stagger-item:nth-child(3 of .stagger-item) {
+  animation-delay: 120ms;
+}
+.stagger-container > .stagger-item:nth-child(4 of .stagger-item) {
+  animation-delay: 180ms;
+}
+.stagger-container > .stagger-item:nth-child(5 of .stagger-item) {
+  animation-delay: 240ms;
+}
+.stagger-container > .stagger-item:nth-child(6 of .stagger-item) {
+  animation-delay: 300ms;
+}
+.stagger-container > .stagger-item:nth-child(7 of .stagger-item) {
+  animation-delay: 360ms;
+}
+.stagger-container > .stagger-item:nth-child(8 of .stagger-item) {
+  animation-delay: 420ms;
+}
+.stagger-container > .stagger-item:nth-child(9 of .stagger-item) {
+  animation-delay: 480ms;
+}
+.stagger-container > .stagger-item:nth-child(n + 10 of .stagger-item) {
+  animation-delay: 540ms;
+}
+
+/* PLA-156 / ADR-039: DaisyUI native <dialog> enter. Do not wrap in motion. */
+.modal[open] .modal-box,
+.modal.modal-open .modal-box {
+  transition:
+    opacity 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@starting-style {
+  .modal[open] .modal-box,
+  .modal.modal-open .modal-box {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+/* Reduced-motion last so it wins the cascade over the stagger/modal rules above.
+   Modal enter is a transition, not an animation. */
 @media (prefers-reduced-motion: reduce) {
   .animate-in,
   .animate-out {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
+  }
+
+  .stagger-container > .stagger-item {
+    animation: none;
+  }
+
+  .modal[open] .modal-box,
+  .modal.modal-open .modal-box {
+    animation: none;
+    transition: none;
   }
 }
 

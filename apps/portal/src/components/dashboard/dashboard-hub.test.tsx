@@ -4,7 +4,11 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
+  default: ({ children, href, className }: { children: ReactNode; href: string; className?: string }) => (
+    <a href={href} className={className}>
+      {children}
+    </a>
+  ),
 }));
 
 import { DashboardHub, type DashboardHubStats } from "./dashboard-hub";
@@ -77,6 +81,14 @@ describe("DashboardHub", () => {
   it("renders exactly 9 tiles (catches an accidental metric drop)", () => {
     render(<DashboardHub stats={STATS} />);
     expect(screen.getAllByRole("link")).toHaveLength(9);
+  });
+
+  it("staggers tile entrance and lifts interactive tiles on hover", () => {
+    const { container } = render(<DashboardHub stats={STATS} />);
+    expect(container.firstElementChild).toHaveClass("stagger-container");
+    const firstTile = screen.getAllByRole("link")[0];
+    expect(firstTile).toHaveClass("stagger-item");
+    expect(firstTile.className).toContain("hover:-translate-y-0.5");
   });
 
   it("shows 'none upcoming' when there is no next-up date", () => {

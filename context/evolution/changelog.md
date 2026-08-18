@@ -1,5 +1,24 @@
 # Changelog
 
+## [PLA-156: Subtle motion on dashboard, cards, modals, toasts, buttons] - 2026-08-18
+
+Named CSS motion variants (`staggerContainer`, `staggerItem`, `cardHover`, `scaleIn`,
+`slideUp`, `buttonPress`) applied to admin/member dashboard stat tiles, directory and
+shift cards, DaisyUI modal enter, toasts, and primary buttons. CSS-first per ADR-039 —
+no `motion/react`. Feature intent unchanged (polish, not a new capability).
+
+### Added
+
+- `packages/ui-kit/src/motion/variants.ts`
+- `src/lib/motion/variants.ts` (ticket path, re-exports the kit)
+- `context/knowledge/patterns/css-motion-variants.md`
+
+### Updated
+
+- Admin `DashboardHub` + member status cards (stagger + card lift)
+- `DirectoryProfileCard`, available-shift rows, primary `Button`, toast enter
+- Portal + root globals: stagger keyframes, modal `@starting-style`, reduced-motion
+
 ## [PLA-1109: REST routes for export, reports, audit] - 2026-08-17
 
 Added `/api/v1/export/{members,shifts}`, `/api/v1/reports/dashboard`, and

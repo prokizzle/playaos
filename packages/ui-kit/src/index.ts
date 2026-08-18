@@ -94,6 +94,14 @@ export { InterviewScheduler } from "./interview-scheduler.js";
 // Utilities. Exporting `cn` here gives app-level shims a shared source for
 // class-name merging while package-internal helpers can stay local.
 export { cn } from "./lib/cn.js";
+export {
+  buttonPress,
+  cardHover,
+  scaleIn,
+  slideUp,
+  staggerContainer,
+  staggerItem,
+} from "./motion/variants.js";
 export type { PageHeaderProps } from "./page-header.js";
 export { PageHeader } from "./page-header.js";
 export type { PlanBadgeProps } from "./plan-badge.js";

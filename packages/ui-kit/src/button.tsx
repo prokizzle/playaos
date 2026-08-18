@@ -3,6 +3,7 @@ import { forwardRef } from "react";
 import { type ButtonProps, Button as DefaultButton } from "@playaos/ui-default";
 
 import { cn } from "./lib/cn.js";
+import { buttonPress } from "./motion/variants.js";
 
 export type { ButtonProps, ButtonSize, ButtonVariant } from "@playaos/ui-default";
 
@@ -19,7 +20,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 ) {
   const brandClass =
     variant === "primary"
-      ? "bg-[var(--playaos-color-primary)] hover:bg-[var(--playaos-color-primary-hover)] text-[var(--playaos-color-primary-foreground)] border-transparent"
+      ? cn(
+          "border-transparent bg-[var(--playaos-color-primary)] text-[var(--playaos-color-primary-foreground)] hover:bg-[var(--playaos-color-primary-hover)]",
+          buttonPress,
+        )
       : "";
   return <DefaultButton ref={ref} variant={variant} className={cn(brandClass, className)} {...rest} />;
 });
