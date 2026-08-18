@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button, Card, Checkbox, Field, Input, Select, Textarea } from "@playaos/ui-kit";
@@ -17,17 +17,20 @@ interface DateOption {
   location: string;
 }
 
-function newDateOption(overrides: Partial<DateOption> = {}): DateOption {
-  return { id: crypto.randomUUID(), starts_at: "", ends_at: "", location: "", ...overrides };
+function newDateOption(id: string, overrides: Partial<DateOption> = {}): DateOption {
+  return { id, starts_at: "", ends_at: "", location: "", ...overrides };
 }
 
 export function MeetingForm({ actions }: { actions: MeetingFormActions }) {
-  const [dateOptions, setDateOptions] = useState<DateOption[]>([newDateOption()]);
+  const idPrefix = useId();
+  const seq = useRef(0);
+  const [dateOptions, setDateOptions] = useState<DateOption[]>(() => [newDateOption(`${idPrefix}-0`)]);
   const [error, setError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   function addDateOption() {
-    setDateOptions([...dateOptions, newDateOption()]);
+    seq.current += 1;
+    setDateOptions([...dateOptions, newDateOption(`${idPrefix}-${seq.current}`)]);
   }
 
   function removeDateOption(index: number) {
@@ -55,7 +58,8 @@ export function MeetingForm({ actions }: { actions: MeetingFormActions }) {
 
     // Reset form
     formRef.current?.reset();
-    setDateOptions([newDateOption()]);
+    seq.current = 0;
+    setDateOptions([newDateOption(`${idPrefix}-0`)]);
   }
 
   return (
