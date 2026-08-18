@@ -62,6 +62,19 @@ describe("src/instrumentation-client beforeSend filters", () => {
     expect(beforeSend(event, undefined)).toBeNull();
   });
 
+  it("drops chrome-extension:// frames on a later chained exception", async () => {
+    const beforeSend = await getBeforeSend();
+    const event: SentryEvent = {
+      exception: {
+        values: [
+          { value: "Something went wrong" },
+          { value: "wrapped", stacktrace: { frames: [{ filename: "chrome-extension://abc/bg.js" }] } },
+        ],
+      },
+    };
+    expect(beforeSend(event, undefined)).toBeNull();
+  });
+
   it("drops events with moz-extension:// stack frames", async () => {
     const beforeSend = await getBeforeSend();
     const event: SentryEvent = {
@@ -112,6 +125,21 @@ describe("src/instrumentation-client beforeSend filters", () => {
           {
             value: "Some safari extension error",
             stacktrace: { frames: [{ filename: "safari-extension://xyz/content.js" }] },
+          },
+        ],
+      },
+    };
+    expect(beforeSend(event, undefined)).toBeNull();
+  });
+
+  it("drops Instagram/Facebook in-app-browser webkit.messageHandlers noise", async () => {
+    const beforeSend = await getBeforeSend();
+    const event: SentryEvent = {
+      exception: {
+        values: [
+          {
+            type: "TypeError",
+            value: "undefined is not an object (evaluating 'window.webkit.messageHandlers')",
           },
         ],
       },

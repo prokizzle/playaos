@@ -1,5 +1,25 @@
 # Changelog
 
+## [PLA-1065: Drop in-app-browser webkit.messageHandlers Sentry noise] - 2026-08-18
+
+Instagram/Facebook iOS in-app browsers throw
+`TypeError: undefined is not an object (evaluating 'window.webkit.messageHandlers')`.
+That is native-bridge script, not app code. The marketing client already had a `beforeSend` filter set; the portal client
+had none. Both now drop this pattern (and the portal gained the rest of the marketing
+filter set). Sentry MCP was unavailable in this environment, so both surfaces were
+updated rather than guessing which project the live events land on. Feature intent
+unchanged (observability, not a product capability).
+
+### Added
+
+- `webkit.messageHandlers` to the client `beforeSend` ignore list
+- Portal client `beforeSend` (ported from marketing)
+
+### Updated
+
+- `src/instrumentation-client.ts`
+- `apps/portal/sentry.client.config.ts`
+
 ## [PLA-1118: Collapse logistics drill tables and add sticky section index] - 2026-08-18
 
 The logistics dashboard (`/admin/logistics`) is now a short summary plus collapsed drill
