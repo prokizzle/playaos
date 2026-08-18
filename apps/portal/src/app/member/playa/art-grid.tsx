@@ -8,6 +8,7 @@ import { Button } from "@playaos/ui-kit";
 import { ExternalLink, MapPin, Palette, Search, User } from "lucide-react";
 
 import type { BmArt } from "./actions";
+import { usableArt } from "./playa-rows";
 
 interface ArtGridProps {
   art: BmArt[];
@@ -16,8 +17,10 @@ interface ArtGridProps {
 export function ArtGrid({ art }: ArtGridProps) {
   const [search, setSearch] = useState("");
 
+  const completeArt = usableArt(art);
+
   // Filter art
-  const filteredArt = art.filter((piece) => {
+  const filteredArt = completeArt.filter((piece) => {
     if (!search) return true;
     const searchLower = search.toLowerCase();
     return (
@@ -30,7 +33,7 @@ export function ArtGrid({ art }: ArtGridProps) {
   // Sort by name
   const sortedArt = [...filteredArt].sort((a, b) => a.name.localeCompare(b.name));
 
-  if (art.length === 0) {
+  if (completeArt.length === 0) {
     return (
       <div className="py-8 text-center text-base-content/60">
         <Palette className="mx-auto mb-2 h-12 w-12 opacity-50" />

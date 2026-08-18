@@ -6,6 +6,7 @@ import { Button } from "@playaos/ui-kit";
 import { Calendar, Clock, ExternalLink, MapPin, Search, Users } from "lucide-react";
 
 import type { BmEvent } from "./actions";
+import { usableEvents } from "./playa-rows";
 
 interface EventListProps {
   events: BmEvent[];
@@ -15,13 +16,15 @@ export function EventList({ events }: EventListProps) {
   const [search, setSearch] = useState("");
   const [selectedType, setSelectedType] = useState<string>("all");
 
+  const completeEvents = usableEvents(events);
+
   // Get unique event types
   const eventTypes = Array.from(
-    new Set(events.map((e) => e.eventType?.label).filter((label): label is string => !!label)),
+    new Set(completeEvents.map((e) => e.eventType?.label).filter((label): label is string => !!label)),
   );
 
   // Filter events
-  const filteredEvents = events.filter((event) => {
+  const filteredEvents = completeEvents.filter((event) => {
     const matchesSearch =
       !search ||
       event.title.toLowerCase().includes(search.toLowerCase()) ||
@@ -40,7 +43,7 @@ export function EventList({ events }: EventListProps) {
     return aTime.localeCompare(bTime);
   });
 
-  if (events.length === 0) {
+  if (completeEvents.length === 0) {
     return (
       <div className="py-8 text-center text-base-content/60">
         <Calendar className="mx-auto mb-2 h-12 w-12 opacity-50" />
