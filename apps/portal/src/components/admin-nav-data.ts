@@ -16,6 +16,7 @@ import {
   GraduationCap,
   HardDrive,
   Home,
+  Image,
   LayoutDashboard,
   Mail,
   Package,
@@ -55,6 +56,7 @@ export const adminNavSections: SidebarNavSection[] = [
       { href: "/admin/accounts", label: "Accounts", icon: UserCog, requiredRoles: ["membership"] },
       { href: "/admin/member-tags", label: "Member Tags", icon: Tag, requiredRoles: ["membership"] },
       { href: "/admin/member-groups", label: "Member Groups", icon: UsersRound, requiredRoles: ["membership"] },
+      { href: "/admin/photos", label: "Photos", icon: Image, requiredRoles: ["membership"], exact: true },
     ],
   },
   {
@@ -138,3 +140,8 @@ export const adminNavSections: SidebarNavSection[] = [
     items: [{ href: "/admin/settings", label: "Settings", icon: Settings }],
   },
 ];
+
+/** Flat list the admin command palette searches — same items as the sidebar. */
+export function adminCommandPaletteItems() {
+  return adminNavSections.flatMap((section) => section.items);
+}
