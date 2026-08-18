@@ -22,6 +22,40 @@ export interface LogisticsSummary {
 
 const CAMP_ROLES = ["member", "admin", "super_admin"] as const;
 
+type LogisticsSummaryParts = {
+  year: number;
+  buildWeek: { sapCount?: number | null; confirmedBuildWeek?: number | null } | null;
+  strikeCrew: { strikeCrewCount?: number | null } | null;
+  sapDay: { dayCount?: number | null; totalSlots?: number | null } | null | undefined;
+  sapAlloc: { totalAllocated?: number | null } | null;
+  sapAssigned: number;
+  dailyPresent: number[];
+  unsureDate: number;
+  ticketGap: number;
+  vehiclePassGap: number;
+};
+
+/** Pure rollup math for logistics dashboard metrics (SAP day vs total, peak headcount). */
+export function assembleLogisticsSummary(parts: LogisticsSummaryParts): LogisticsSummary {
+  const hasDayAllocations = (parts.sapDay?.dayCount ?? 0) > 0;
+  const sapAllocated = hasDayAllocations ? (parts.sapDay?.totalSlots ?? 0) : (parts.sapAlloc?.totalAllocated ?? 0);
+  const present = parts.dailyPresent;
+
+  return {
+    year: parts.year,
+    buildWeekCount: parts.buildWeek?.sapCount ?? 0,
+    confirmedBuildWeek: parts.buildWeek?.confirmedBuildWeek ?? 0,
+    strikeCrewCount: parts.strikeCrew?.strikeCrewCount ?? 0,
+    sapAllocated,
+    sapAssigned: parts.sapAssigned,
+    sapRemaining: Math.max(sapAllocated - parts.sapAssigned, 0),
+    peakAttendance: present.length > 0 ? Math.max(...present) : 0,
+    unsureDateCount: parts.unsureDate,
+    ticketGapCount: parts.ticketGap,
+    vehiclePassGapCount: parts.vehiclePassGap,
+  };
+}
+
 /** Dashboard rollup matching /admin/logistics.
  *  `year` scopes SAP, ticket/vehicle-pass gaps, and unsure-date counts.
  *  Build-week / strike / peak-attendance come from active-year views and ignore `year`. */
@@ -104,23 +138,18 @@ export async function getLogisticsSummary(orgId: string, year: number): Promise<
         .then((r) => r[0]?.value ?? 0),
     ]);
 
-  const hasDayAllocations = (sapDay?.dayCount ?? 0) > 0;
-  const sapAllocated = hasDayAllocations ? (sapDay?.totalSlots ?? 0) : (sapAlloc?.totalAllocated ?? 0);
-  const present = dailyRows.map((d) => d.totalPresent ?? 0);
-
-  return {
+  return assembleLogisticsSummary({
     year,
-    buildWeekCount: buildWeek?.sapCount ?? 0,
-    confirmedBuildWeek: buildWeek?.confirmedBuildWeek ?? 0,
-    strikeCrewCount: strikeCrew?.strikeCrewCount ?? 0,
-    sapAllocated,
+    buildWeek,
+    strikeCrew,
+    sapDay,
+    sapAlloc,
     sapAssigned,
-    sapRemaining: Math.max(sapAllocated - sapAssigned, 0),
-    peakAttendance: present.length > 0 ? Math.max(...present) : 0,
-    unsureDateCount: unsureDate,
-    ticketGapCount: ticketGap,
-    vehiclePassGapCount: vehiclePassGap,
-  };
+    dailyPresent: dailyRows.map((d) => d.totalPresent ?? 0),
+    unsureDate,
+    ticketGap,
+    vehiclePassGap,
+  });
 }
 
 type HeadcountFilters = {
