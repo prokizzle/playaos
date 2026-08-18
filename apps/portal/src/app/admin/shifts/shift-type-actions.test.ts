@@ -54,6 +54,40 @@ describe("createShiftType", () => {
 
     expect(mocks.invalidateAdminShifts).toHaveBeenCalled();
   });
+
+  it("stores service_id when the form includes a service from this org", async () => {
+    mocks.mockSelectWhere.mockResolvedValueOnce([{ id: "svc-1" }]);
+    const formData = new FormData();
+    formData.set("name", "Prep");
+    formData.set("description", "Kitchen prep");
+    formData.set("duration_hours", "2");
+    formData.set("service_id", "svc-1");
+
+    const result = await createShiftType(formData);
+
+    expect(result.success).toBe(true);
+    expect(mocks.mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Prep",
+        serviceId: "svc-1",
+        orgId: "org-1",
+      }),
+    );
+  });
+
+  it("rejects a service_id that does not belong to this org", async () => {
+    mocks.mockSelectWhere.mockResolvedValueOnce([]);
+    const formData = new FormData();
+    formData.set("name", "Prep");
+    formData.set("description", "Kitchen prep");
+    formData.set("duration_hours", "2");
+    formData.set("service_id", "svc-other-org");
+
+    const result = await createShiftType(formData);
+
+    expect(result.success).toBe(false);
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
+  });
 });
 
 describe("updateShiftType", () => {

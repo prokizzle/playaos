@@ -1,5 +1,19 @@
 # Changelog
 
+## [PLA-1032: Camp services are a real org-scoped table] - 2026-08-18
+
+Configurable camp services existed as a settings page over a table that was never
+migrated. `camp_services` is now org-scoped with SELECT-only RLS; shift types can
+be linked to a service. Feature intents updated (logistics + shifts).
+
+### Added
+- [Decision: Camp services are org-scoped](../decisions/021-camp-services.md) → [ADR-079](../../docs/decisions/079-camp-services-org-scoped.md)
+
+### Updated
+- [Feature: Camp Logistics](../intent/feature-camp-logistics.md)
+- [Feature: Shifts and Labor](../intent/feature-shifts-and-labor.md)
+
+
 ## [PLA-1079: Keep admin meetings usable if the list stream aborts] - 2026-08-18
 
 `/admin/meetings` with an active camp year could briefly show Create Meeting and

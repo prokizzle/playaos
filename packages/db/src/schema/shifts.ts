@@ -18,6 +18,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { campServices } from "./org-content";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -35,6 +36,7 @@ export const shiftTypes = pgTable(
     durationHours: numeric("duration_hours", { precision: 4, scale: 2 }).default("3"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     orgId: uuid("org_id").notNull(),
+    serviceId: uuid("service_id"),
   },
   (table) => [
     index("idx_shift_types_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
@@ -43,6 +45,12 @@ export const shiftTypes = pgTable(
       foreignColumns: [organizations.id],
       name: "shift_types_org_id_organizations_id_fk",
     }),
+    foreignKey({
+      columns: [table.orgId, table.serviceId],
+      foreignColumns: [campServices.orgId, campServices.id],
+      name: "shift_types_org_id_service_id_fkey",
+      // SQL: ON DELETE SET NULL (service_id) — Drizzle cannot name the column list.
+    }).onDelete("set null"),
     pgPolicy("shift_types_select_org", {
       as: "permissive",
       for: "select",

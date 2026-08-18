@@ -8,6 +8,9 @@ check-in during the event, and take headcounts.
 
 Camps also run meetings with RSVPs, and track tasks outside the shift structure.
 
+Administrators can attach a shift type to a camp service so labor is grouped the
+way the camp actually runs (Kitchen, Ice, Bike Fleet).
+
 ## Why
 
 A camp only functions if the labor is actually covered, and coverage gaps discovered on-site are
@@ -24,6 +27,7 @@ legible and reduces the resentment that builds when the same few people carry th
 - [ ] Administrators can see coverage gaps before the event
 - [ ] Attendance can be checked in during the event
 - [ ] Meetings can be scheduled with member RSVPs
+- [ ] Shift types can be linked to a camp-defined service
 
 ## Related
 
@@ -31,7 +35,7 @@ legible and reduces the resentment that builds when the same few people carry th
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
 - [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
 - [Pattern: Realtime Updates](../knowledge/patterns/realtime-updates.md)
+- [Decision: Camp services are org-scoped](../decisions/021-camp-services.md)
 
 ## Status
-- **Created**: 2026-07-29 (Phase: Intent)
-- **Status**: Active (already implemented)
+- **Updated**: 2026-08-18 (shift types can link to camp services)

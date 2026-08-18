@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getCampServices } from "@playa-os/portal-data/camp-services";
 import { Button, Card } from "@playaos/ui-kit";
@@ -9,12 +10,13 @@ import { Settings } from "lucide-react";
 import { createCampService, deleteCampService, updateCampService } from "./actions";
 import { ManageCampServicesClient } from "./manage-services-client";
 export default async function CampServicesSettingsPage() {
+  const { orgId } = await requireAdminContext();
   const hasAccess = await hasAdminRole("operations");
   if (!hasAccess) {
     redirect("/admin");
   }
 
-  const services = await getCampServices(false);
+  const services = await getCampServices(orgId, false);
 
   return (
     <div className="space-y-6">

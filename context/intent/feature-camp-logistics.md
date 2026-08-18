@@ -11,6 +11,10 @@ where the camp agrees on what is needed and members claim items.
 Members track personal packing status as have / need / nope / packed / camp has (camp provides the
 item so they need not bring it). Progress treats “camp has” as ready alongside have and packed.
 
+Camps can define named services (Kitchen, Bike Fleet, Ice) and attach shift types,
+inventory, and tasks to them. Kitchen remains a first-class planning page; a service
+is a label and capability bundle, not a new admin section by itself.
+
 ## Why
 
 Physical constraints are hard limits. A camp has a fixed footprint, a fixed number of vehicle
@@ -31,6 +35,7 @@ honest when gear is communal.
 - [ ] Camps can maintain a shared packing list with member claims
 - [ ] Members can mark packing items as camp-provided (`camp has`) without implying personal ownership
 - [ ] Camp-owned inventory can be tracked across years
+- [ ] Camps can define named services and link shift types, inventory items, and tasks to them
 
 ## Related
 
@@ -40,10 +45,11 @@ honest when gear is communal.
 - [Feature: AI Agent Access](feature-ai-agent-access.md)
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
 - [Decision: Packing item placements](../decisions/017-packing-item-placements.md)
+- [Decision: Camp services are org-scoped](../decisions/021-camp-services.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 - Developer guide: [`docs/guides/mcp-packing-tools.md`](../../docs/guides/mcp-packing-tools.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-18 (logistics dashboard: collapsed drill tables + sticky section index)
+- **Updated**: 2026-08-18 (camp services: org-scoped capability bundles)
 - **Status**: Active (already implemented)

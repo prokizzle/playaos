@@ -1,12 +1,13 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { campServices } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { invalidate } from "@playa-os/portal-infra/cache/invalidate";
 import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 export type CampServiceUpdate = {
   name?: string;
@@ -32,7 +33,7 @@ function slugFromName(name: string): string {
 export async function createCampService(formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireAdminContext();
+      const { orgId } = await requireAdminContext();
       if (!(await hasAdminRole("operations"))) {
         throw new ForbiddenError("Operations role required to manage camp services.");
       }
@@ -48,10 +49,19 @@ export async function createCampService(formData: FormData) {
       const has_planning = formData.get("has_planning") === "on";
       const has_tasks = formData.get("has_tasks") === "on";
 
-      await dbAdmin.execute(sql`
-        INSERT INTO camp_services (slug, name, description, sort_order, nav_label, has_shifts, has_inventory, has_planning, has_tasks, is_active)
-        VALUES (${slug}, ${name}, ${description}, ${sort_order}, ${nav_label}, ${has_shifts}, ${has_inventory}, ${has_planning}, ${has_tasks}, true)
-      `);
+      await dbAdmin.insert(campServices).values({
+        orgId,
+        slug,
+        name,
+        description,
+        sortOrder: Number.isFinite(sort_order) ? sort_order : 0,
+        navLabel: nav_label,
+        hasShifts: has_shifts,
+        hasInventory: has_inventory,
+        hasPlanning: has_planning,
+        hasTasks: has_tasks,
+        isActive: true,
+      });
       invalidate.settingsServices();
     },
     { action: "createCampService" },
@@ -61,29 +71,29 @@ export async function createCampService(formData: FormData) {
 export async function updateCampService(id: string, updates: CampServiceUpdate) {
   return withErrorHandling(
     async () => {
-      await requireAdminContext();
+      const { orgId } = await requireAdminContext();
       if (!(await hasAdminRole("operations"))) {
         throw new ForbiddenError("Operations role required to manage camp services.");
       }
-      // Build update using sql template to safely handle dynamic fields
-      const parts: ReturnType<typeof sql>[] = [];
 
-      if (updates.name !== undefined) parts.push(sql`name = ${updates.name}`);
-      if (updates.description !== undefined) parts.push(sql`description = ${updates.description}`);
-      if (updates.sort_order !== undefined) parts.push(sql`sort_order = ${updates.sort_order}`);
-      if (updates.is_active !== undefined) parts.push(sql`is_active = ${updates.is_active}`);
-      if (updates.has_shifts !== undefined) parts.push(sql`has_shifts = ${updates.has_shifts}`);
-      if (updates.has_inventory !== undefined) parts.push(sql`has_inventory = ${updates.has_inventory}`);
-      if (updates.has_planning !== undefined) parts.push(sql`has_planning = ${updates.has_planning}`);
-      if (updates.has_tasks !== undefined) parts.push(sql`has_tasks = ${updates.has_tasks}`);
-      if (updates.nav_label !== undefined) parts.push(sql`nav_label = ${updates.nav_label}`);
+      const updateValues = {
+        ...(updates.name !== undefined && { name: updates.name }),
+        ...(updates.description !== undefined && { description: updates.description }),
+        ...(updates.sort_order !== undefined && { sortOrder: updates.sort_order }),
+        ...(updates.is_active !== undefined && { isActive: updates.is_active }),
+        ...(updates.has_shifts !== undefined && { hasShifts: updates.has_shifts }),
+        ...(updates.has_inventory !== undefined && { hasInventory: updates.has_inventory }),
+        ...(updates.has_planning !== undefined && { hasPlanning: updates.has_planning }),
+        ...(updates.has_tasks !== undefined && { hasTasks: updates.has_tasks }),
+        ...(updates.nav_label !== undefined && { navLabel: updates.nav_label }),
+      };
 
-      if (parts.length === 0) return;
+      if (Object.keys(updateValues).length === 0) return;
 
-      // Join parts with commas using sql.join
-      const setClause = sql.join(parts, sql`, `);
-
-      await dbAdmin.execute(sql`UPDATE camp_services SET ${setClause}, updated_at = NOW() WHERE id = ${id}`);
+      await dbAdmin
+        .update(campServices)
+        .set(updateValues)
+        .where(and(eq(campServices.id, id), eq(campServices.orgId, orgId)));
       invalidate.settingsServices();
     },
     { action: "updateCampService" },
@@ -93,11 +103,11 @@ export async function updateCampService(id: string, updates: CampServiceUpdate) 
 export async function deleteCampService(id: string) {
   return withErrorHandling(
     async () => {
-      await requireAdminContext();
+      const { orgId } = await requireAdminContext();
       if (!(await hasAdminRole("operations"))) {
         throw new ForbiddenError("Operations role required to manage camp services.");
       }
-      await dbAdmin.execute(sql`DELETE FROM camp_services WHERE id = ${id}`);
+      await dbAdmin.delete(campServices).where(and(eq(campServices.id, id), eq(campServices.orgId, orgId)));
       invalidate.settingsServices();
     },
     { action: "deleteCampService" },
