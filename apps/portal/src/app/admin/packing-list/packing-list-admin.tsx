@@ -11,6 +11,7 @@ interface Category {
   id: string;
   name: string;
   sort_order: number;
+  editable: boolean;
 }
 
 interface Item {
@@ -20,6 +21,8 @@ interface Item {
   notes: string | null;
   sort_order: number;
   usage_count: number;
+  editable: boolean;
+  layer: "global" | "camp" | "personal";
 }
 
 interface PackingListAdminProps {
@@ -65,7 +68,7 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
   }
 
   async function handleDeleteCategory(categoryId: string) {
-    const itemCount = items.filter((i) => i.category_id === categoryId).length;
+    const itemCount = items.filter((i) => i.category_id === categoryId && i.editable).length;
     if (itemCount > 0) {
       alert(`Cannot delete category with ${itemCount} items. Delete items first.`);
       return;
@@ -213,35 +216,42 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                 <h3 className="card-title">
                   {category.name}
                   <span className="badge badge-ghost">{category.items.length} items</span>
+                  {!category.editable && <span className="badge badge-outline">Base</span>}
                 </h3>
                 <div className="flex gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowItemForm(showItemForm === category.id ? null : category.id)}
-                  >
-                    <Plus className="h-4 w-4" />
-                    Add Item
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setEditingCategory(category)}
-                    title="Edit category"
-                    aria-label={`Edit ${category.name}`}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-error"
-                    onClick={() => handleDeleteCategory(category.id)}
-                    title="Delete category"
-                    aria-label={`Delete ${category.name}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  {category.editable && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowItemForm(showItemForm === category.id ? null : category.id)}
+                    >
+                      <Plus className="h-4 w-4" />
+                      Add Item
+                    </Button>
+                  )}
+                  {category.editable && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setEditingCategory(category)}
+                        title="Edit category"
+                        aria-label={`Edit ${category.name}`}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-error"
+                        onClick={() => handleDeleteCategory(category.id)}
+                        title="Delete category"
+                        aria-label={`Delete ${category.name}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -340,33 +350,40 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                         </tr>
                       ) : (
                         <tr key={item.id}>
-                          <td className="font-medium">{item.name}</td>
+                          <td className="font-medium">
+                            {item.name}
+                            {item.layer === "global" && <span className="badge badge-ghost badge-sm ml-2">Base</span>}
+                          </td>
                           <td className="max-w-[200px] truncate text-base-content/70 text-xs">{item.notes || "-"}</td>
                           <td>
                             <span className="badge badge-ghost badge-sm">{item.usage_count}</span>
                           </td>
                           <td>
-                            <div className="flex gap-1">
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                onClick={() => setEditingItem(item)}
-                                title="Edit item"
-                                aria-label={`Edit ${item.name}`}
-                              >
-                                <Pencil className="h-3 w-3" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                className="text-error"
-                                onClick={() => handleDeleteItem(item.id, item.usage_count)}
-                                title="Delete item"
-                                aria-label={`Delete ${item.name}`}
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
-                            </div>
+                            {item.editable ? (
+                              <div className="flex gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  onClick={() => setEditingItem(item)}
+                                  title="Edit item"
+                                  aria-label={`Edit ${item.name}`}
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  className="text-error"
+                                  onClick={() => handleDeleteItem(item.id, item.usage_count)}
+                                  title="Delete item"
+                                  aria-label={`Delete ${item.name}`}
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-base-content/40 text-xs">Shared base</span>
+                            )}
                           </td>
                         </tr>
                       ),

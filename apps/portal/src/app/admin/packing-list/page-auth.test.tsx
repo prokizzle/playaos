@@ -2,10 +2,18 @@ import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockRequireOrgContext, mockSelect } = vi.hoisted(() => ({
+const {
+  mockRequireAdminContext,
+  mockRequireOrgContext,
+  mockSelect,
+  mockGetResolvedPackingList,
+  mockCountPackingStatusBySlug,
+} = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockRequireOrgContext: vi.fn(),
   mockSelect: vi.fn(),
+  mockGetResolvedPackingList: vi.fn(),
+  mockCountPackingStatusBySlug: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({
@@ -15,6 +23,16 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { select: mockSelect },
+}));
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: vi.fn().mockResolvedValue(2026),
+}));
+
+vi.mock("@playa-os/portal-data/queries/packing", () => ({
+  getResolvedPackingList: (...args: unknown[]) => mockGetResolvedPackingList(...args),
+  countPackingStatusBySlug: (...args: unknown[]) => mockCountPackingStatusBySlug(...args),
+  campItemIdFromSlug: (slug: string) => (slug.startsWith("camp:") ? slug.slice(5) : null),
 }));
 
 vi.mock("./packing-list-admin", () => ({
@@ -28,14 +46,10 @@ function makeQuery(result: unknown[]) {
     from: ReturnType<typeof vi.fn>;
     where: ReturnType<typeof vi.fn>;
     orderBy: ReturnType<typeof vi.fn>;
-    groupBy: ReturnType<typeof vi.fn>;
   };
   query.from = vi.fn().mockReturnValue(query);
   query.where = vi.fn().mockReturnValue(query);
-  query.orderBy = vi.fn().mockReturnValue(query);
-  query.groupBy = vi.fn().mockResolvedValue(result);
-  // page calls .orderBy() and awaits — keep that path resolving via the
-  // promise constructor (Promise.resolve(result)).
+  query.orderBy = vi.fn().mockResolvedValue(result);
   return query;
 }
 
@@ -45,6 +59,8 @@ describe("admin packing-list page", () => {
     mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
     mockRequireOrgContext.mockResolvedValue({ orgId: "org-1" });
     mockSelect.mockImplementation(() => makeQuery([]));
+    mockGetResolvedPackingList.mockResolvedValue([]);
+    mockCountPackingStatusBySlug.mockResolvedValue(new Map());
   });
 
   it("requires admin access (§V.V2)", async () => {
@@ -53,18 +69,12 @@ describe("admin packing-list page", () => {
     expect(mockRequireOrgContext).not.toHaveBeenCalled();
   });
 
-  it("scopes queries via .where() (§V.V1)", async () => {
+  it("scopes the camp-category query via .where() (§V.V1)", async () => {
     const q1 = makeQuery([]);
-    const q2 = makeQuery([]);
-    const q3 = makeQuery([]);
-    mockSelect.mockReturnValueOnce(q1).mockReturnValueOnce(q2).mockReturnValueOnce(q3);
+    mockSelect.mockReturnValueOnce(q1);
     await AdminPackingListPage();
-    // All three select chains must call .where() to enforce orgId scoping.
     expect(q1.where).toHaveBeenCalled();
-    expect(q2.where).toHaveBeenCalled();
-    expect(q3.where).toHaveBeenCalled();
-    // Third chain (usage counts) MUST aggregate in SQL via GROUP BY — locks
-    // against regression to row-by-row JS counting.
-    expect(q3.groupBy).toHaveBeenCalled();
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith({ orgId: "org-1", year: 2026 });
+    expect(mockCountPackingStatusBySlug).toHaveBeenCalledWith("org-1", 2026);
   });
 });

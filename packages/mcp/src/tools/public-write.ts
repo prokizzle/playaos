@@ -179,6 +179,7 @@ export function registerPublicWriteTools(server: McpServer): void {
                 sortOrder: 0,
                 layer: "personal",
                 status: null,
+                memberNotes: null,
               },
               year,
             );

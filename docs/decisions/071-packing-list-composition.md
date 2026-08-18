@@ -252,13 +252,11 @@ ungated public-SELECT policy was intentional here. Fixed by extending that audit
 - RLS on all three new tables is exercised by `pnpm test:rls`, not just the static
   audit, per ADR-061 — the static audit cannot distinguish a working policy from one
   keyed on a claim a browser session never sends.
-- The portal member page (`apps/portal/src/app/member/packing/`) and the marketing
-  dashboard organizer still read their own single layer directly rather than composing
-  through the resolver — this change kept them from breaking, it did not migrate them
-  onto the new composition. New camps therefore see an empty portal packing page (a
-  new org's camp layer starts empty, and neither portal page falls back to the base)
-  until that migration lands. That, plus the `member_packing_items` /
-  `member_custom_packing_items` retirement, is PLA-1071.
+- The portal member page (`apps/portal/src/app/member/packing/`) and admin packing list
+  now compose through `getResolvedPackingList` (PLA-1071). The marketing dashboard
+  organizer still reads the personal layer directly. New camps see the curated base on
+  the portal packing page. `member_packing_items` / `member_custom_packing_items` remain
+  until a verified drop.
 - **The camp-copy dedupe migration is deferred, not included in this change.** See
   Deviations above. `scripts/packing-dedupe-dry-run.ts` ships here so the follow-up PR
   can be gated on it; the migration that actually performs the dedupe/delete does not.
@@ -270,5 +268,4 @@ ungated public-SELECT policy was intentional here. Fixed by extending that audit
 - [ADR-036: Packing status model](036-packing-status-model.md)
 - [ADR-061: RLS reachable from the browser must key on `sub`](061-rls-for-browser-sessions-must-key-on-sub.md)
 - [ADR-063: Public reference tables are not tenant-scoped](063-public-reference-tables-not-tenant-scoped.md)
-- PLA-1071 (retire `member_packing_items` / `member_custom_packing_items`, migrate the
-  portal onto the composed reader)
+- PLA-1071 (portal member/admin packing now reads `packing_item_status` / `getResolvedPackingList`; `member_notes` lives on the status row — [ADR-080](080-packing-status-member-notes.md). Dropping the old tables is still a follow-up after production verify.)

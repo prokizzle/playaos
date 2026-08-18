@@ -1,36 +1,36 @@
 import type { NextRequest } from "next/server";
 
-import { dbAdmin } from "@playa-os/db/client";
-import {
-  memberCustomPackingItems,
-  memberPackingItems,
-  packingListCategories,
-  packingListItems,
-} from "@playa-os/db/schema";
+import { PACKING_ITEM_STATUSES } from "@playa-os/db/schema";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import {
+  createPersonalItem,
+  deletePersonalItem,
+  getResolvedPackingList,
+  isKnownPackingSlug,
+  personalItemIdFromSlug,
+  setPackingItemStatus,
+  toPortalPackingList,
+} from "@playa-os/portal-data/queries/packing";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 const addCustomItemSchema = z.object({
   name: z.string().min(1, "Name is required").max(200),
-  categoryId: z.string().uuid("Invalid category ID"),
+  category: z.string().min(1, "Category is required").max(200),
   notes: z.string().nullish(),
 });
 
-/**
- * Map legacy packing statuses: review → need. `camp_has` is first-class again
- * (ADR-073) — do not collapse it to have.
- */
-function normalizeStatus(status: string): string {
-  if (status === "review") return "need";
-  return status;
-}
+const updateStatusSchema = z.object({
+  slug: z.string().min(1).max(200),
+  status: z.enum(PACKING_ITEM_STATUSES),
+});
+
+const deleteSlugSchema = z.string().min(1).max(200);
 
 /**
  * GET /api/member/packing
- * Returns the merged packing list: default items (with member status) + custom items.
+ * Three-layer composed packing list for the authenticated member (ADR-071).
  */
 export async function GET(request: NextRequest) {
   const { user, error, status: authStatus } = await getAuthenticatedUser(request);
@@ -38,84 +38,20 @@ export async function GET(request: NextRequest) {
   if (error || !user) {
     return apiError(error || "Unauthorized", authStatus ?? 401);
   }
+  if (!user.supabaseUserId) {
+    return apiError("Unauthorized", 401);
+  }
 
   try {
-    const orgId = user.orgId;
-    const year = await getActiveCampYear(orgId);
-
-    // Fetch categories, default items, member progress, and custom items in parallel
-    const [categoriesData, itemsData, memberItemsData, customItemsData] = await Promise.all([
-      dbAdmin.query.packingListCategories.findMany({
-        columns: { id: true, name: true, sortOrder: true },
-        where: eq(packingListCategories.orgId, orgId),
-        orderBy: [asc(packingListCategories.sortOrder)],
-      }),
-      dbAdmin.query.packingListItems.findMany({
-        columns: { id: true, categoryId: true, name: true, notes: true, sortOrder: true },
-        where: eq(packingListItems.orgId, orgId),
-        orderBy: [asc(packingListItems.sortOrder)],
-      }),
-      dbAdmin.query.memberPackingItems.findMany({
-        columns: { itemId: true, status: true, memberNotes: true },
-        where: and(
-          eq(memberPackingItems.userId, user.id),
-          eq(memberPackingItems.year, year),
-          eq(memberPackingItems.orgId, orgId),
-        ),
-      }),
-      dbAdmin.query.memberCustomPackingItems.findMany({
-        columns: { id: true, categoryId: true, name: true, status: true, notes: true },
-        where: and(
-          eq(memberCustomPackingItems.userId, user.id),
-          eq(memberCustomPackingItems.year, year),
-          eq(memberCustomPackingItems.orgId, orgId),
-        ),
-      }),
-    ]);
-
-    // Build status map
-    const statusMap = new Map(
-      memberItemsData.map((mi) => [mi.itemId, { status: normalizeStatus(mi.status), notes: mi.memberNotes }]),
-    );
-
-    // Merge default items with status
-    const defaultItems = itemsData.map((item) => {
-      const memberData = statusMap.get(item.id);
-      return {
-        id: item.id,
-        categoryId: item.categoryId,
-        name: item.name,
-        notes: item.notes,
-        sortOrder: item.sortOrder ?? 0,
-        status: memberData?.status ?? "need",
-        memberNotes: memberData?.notes ?? null,
-        isCustom: false,
-      };
-    });
-
-    // Map custom items
-    const customItems = customItemsData.map((item) => ({
-      id: item.id,
-      categoryId: item.categoryId,
-      name: item.name,
-      notes: item.notes,
-      sortOrder: 999,
-      status: normalizeStatus(item.status),
-      memberNotes: null,
-      isCustom: true,
-    }));
-
-    const categories = categoriesData.map((c) => ({
-      id: c.id,
-      name: c.name,
-      sortOrder: c.sortOrder ?? 0,
-    }));
-
-    return apiSuccess({
-      categories,
-      items: [...defaultItems, ...customItems],
+    const year = await getActiveCampYear(user.orgId);
+    const resolved = await getResolvedPackingList({
+      supabaseUserId: user.supabaseUserId,
+      orgId: user.orgId,
       year,
     });
+    const { categories, items } = toPortalPackingList(resolved);
+
+    return apiSuccess({ categories, items, year });
   } catch (error) {
     logError(error, { action: "member/packing" });
     return apiError("Failed to fetch packing list", 500);
@@ -124,13 +60,16 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/member/packing
- * Adds a custom packing item for the authenticated member.
+ * Adds a personal packing item for the authenticated member.
  */
 export async function POST(request: NextRequest) {
   const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
     return apiError(error || "Unauthorized", authStatus ?? 401);
+  }
+  if (!user.supabaseUserId) {
+    return apiError("Unauthorized", 401);
   }
 
   try {
@@ -141,26 +80,87 @@ export async function POST(request: NextRequest) {
       return apiError(validated.error.issues[0].message, 400);
     }
 
-    const { name, categoryId, notes } = validated.data;
-    const orgId = user.orgId;
-    const year = await getActiveCampYear(orgId);
+    const { name, category, notes } = validated.data;
+    const { id } = await createPersonalItem(user.supabaseUserId, {
+      name: name.trim(),
+      category: category.trim(),
+      notes: notes ?? null,
+    });
 
-    const [inserted] = await dbAdmin
-      .insert(memberCustomPackingItems)
-      .values({
-        userId: user.id,
-        categoryId,
-        name: name.trim(),
-        status: "need",
-        notes: notes ?? null,
-        year,
-        orgId,
-      })
-      .returning({ id: memberCustomPackingItems.id });
-
-    return apiSuccess({ id: inserted.id, status: "need" }, 201);
+    return apiSuccess({ id: `me:${id}`, status: "need" }, 201);
   } catch (error) {
     logError(error, { action: "member/packing" });
     return apiError("Failed to add custom item", 500);
+  }
+}
+
+/**
+ * PATCH /api/member/packing
+ * Upserts packing status. Slug lives in the body so slashes never hit the path.
+ */
+export async function PATCH(request: NextRequest) {
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+
+  if (error || !user) {
+    return apiError(error || "Unauthorized", authStatus ?? 401);
+  }
+  if (!user.supabaseUserId) {
+    return apiError("Unauthorized", 401);
+  }
+
+  try {
+    const body = await request.json();
+    const validated = updateStatusSchema.safeParse(body);
+
+    if (!validated.success) {
+      return apiError(validated.error.issues[0].message, 400);
+    }
+
+    const { slug, status } = validated.data;
+    const year = await getActiveCampYear(user.orgId);
+    if (!(await isKnownPackingSlug({ supabaseUserId: user.supabaseUserId, orgId: user.orgId, year, slug }))) {
+      return apiError("Unknown packing item", 400);
+    }
+
+    await setPackingItemStatus(user.supabaseUserId, slug, year, status);
+    return apiSuccess({ id: slug, status });
+  } catch (error) {
+    logError(error, { action: "member/packing" });
+    return apiError("Failed to update packing item", 500);
+  }
+}
+
+/**
+ * DELETE /api/member/packing?slug=me:<uuid>
+ * Deletes a personal packing item. Slug is a query param so DELETE needs no body.
+ */
+export async function DELETE(request: NextRequest) {
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+
+  if (error || !user) {
+    return apiError(error || "Unauthorized", authStatus ?? 401);
+  }
+  if (!user.supabaseUserId) {
+    return apiError("Unauthorized", 401);
+  }
+
+  try {
+    const slug = new URL(request.url).searchParams.get("slug") ?? "";
+    const validated = deleteSlugSchema.safeParse(slug);
+
+    if (!validated.success) {
+      return apiError("slug is required", 400);
+    }
+
+    const itemId = personalItemIdFromSlug(validated.data);
+    if (!itemId) {
+      return apiError("Only personal items can be deleted", 400);
+    }
+
+    await deletePersonalItem(user.supabaseUserId, itemId);
+    return apiSuccess({ deleted: true });
+  } catch (error) {
+    logError(error, { action: "member/packing" });
+    return apiError("Failed to delete packing item", 500);
   }
 }
