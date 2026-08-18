@@ -141,7 +141,8 @@ describe("saveCampCalendar", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error).toContain("super admin");
+      expect(result.error).toBe("Only super admins can configure the camp calendar");
+      expect(result.code).toBe("FORBIDDEN");
     }
   });
 });
@@ -179,7 +180,8 @@ describe("getWritableCalendars", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error).toContain("super admin");
+      expect(result.error).toBe("Only super admins can configure the camp calendar");
+      expect(result.code).toBe("FORBIDDEN");
     }
   });
 });
@@ -204,5 +206,27 @@ describe("createAndSaveCampCalendar", () => {
         campGoogleCalendarName: "New Camp Calendar",
       }),
     );
+  });
+
+  it("rejects non-super-admin users", async () => {
+    const { requireAdminContext } = await import("@playa-os/portal-auth/context");
+    vi.mocked(requireAdminContext).mockResolvedValueOnce({
+      orgId: "org-1",
+      profileId: "user-1",
+      userId: "user-1",
+      clerkUserId: "clerk-1",
+      clerkOrgId: "clerk-org-1",
+      role: "admin",
+      email: "test@example.com",
+    } as Awaited<ReturnType<typeof requireAdminContext>>);
+
+    const result = await createAndSaveCampCalendar("Waffles 2026");
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toBe("Only super admins can configure the camp calendar");
+      expect(result.code).toBe("FORBIDDEN");
+    }
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 });
