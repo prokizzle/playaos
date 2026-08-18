@@ -1,5 +1,18 @@
 # Changelog
 
+## [PLA-1079: Keep admin meetings usable if the list stream aborts] - 2026-08-18
+
+`/admin/meetings` with an active camp year could briefly show Create Meeting and
+then swap to Next's "This page couldn’t load" (React: destination stream closed
+early). The create form now streams independently of stats/list queries; a list
+failure stays an inline error. Feature intent unchanged (meetings RSVPs already
+specified).
+
+### Updated
+
+- [Feature: Shifts and Labor](../intent/feature-shifts-and-labor.md) — unchanged (reliability, not a new capability)
+
+
 ## [PLA-1065: Drop in-app-browser webkit.messageHandlers Sentry noise] - 2026-08-18
 
 Instagram/Facebook iOS in-app browsers throw
