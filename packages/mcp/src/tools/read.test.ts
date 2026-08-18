@@ -8,6 +8,7 @@ const mockGetDuesStatus = vi.fn();
 const mockListApplications = vi.fn();
 const mockListShifts = vi.fn();
 const mockGetOrgConfig = vi.fn();
+const mockGetBikeById = vi.fn();
 
 vi.mock("@playa-os/db", () => ({
   validateApiKey: (raw: string) => mockValidate(raw),
@@ -18,6 +19,7 @@ vi.mock("@playa-os/db", () => ({
   listApplications: (...args: unknown[]) => mockListApplications(...args),
   listShifts: (...args: unknown[]) => mockListShifts(...args),
   getOrgConfig: (...args: unknown[]) => mockGetOrgConfig(...args),
+  getBikeById: (...args: unknown[]) => mockGetBikeById(...args),
   InvalidApiKeyError: class extends Error {
     constructor(msg = "Invalid") {
       super(msg);
@@ -66,6 +68,7 @@ describe("registerReadTools", () => {
     mockListApplications.mockReset();
     mockListShifts.mockReset();
     mockGetOrgConfig.mockReset();
+    mockGetBikeById.mockReset();
     server = new McpServer({ name: "test", version: "0.0.0" });
     registerReadTools(server);
   });
@@ -75,15 +78,23 @@ describe("registerReadTools", () => {
     else delete process.env.PLAYAOS_API_KEY;
   });
 
-  it("registers all 6 read tools", () => {
+  it("registers org-key read tools", () => {
     const handlers = (server as unknown as { _registeredTools: Record<string, unknown> })._registeredTools;
     expect(Object.keys(handlers).sort()).toEqual([
+      "playaos_get_bike",
+      "playaos_get_document",
       "playaos_get_member",
       "playaos_get_org",
+      "playaos_get_shelter",
       "playaos_list_applications",
+      "playaos_list_bikes",
+      "playaos_list_documents",
       "playaos_list_dues",
+      "playaos_list_groups",
       "playaos_list_members",
+      "playaos_list_shelters",
       "playaos_list_shifts",
+      "playaos_list_tags",
     ]);
   });
 
@@ -139,6 +150,18 @@ describe("registerReadTools", () => {
     const parsed = JSON.parse(result.content[0]!.text);
     expect(parsed.duesPayments).toEqual([{ id: "dp-1" }]);
     expect(parsed.status).toEqual([{ userId: "u-1", balance: "100" }]);
+  });
+
+  it("playaos_get_bike looks up by UUID id, not the human-readable bikeId", async () => {
+    mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+    mockGetBikeById.mockResolvedValueOnce({ id: "00000000-0000-0000-0000-0000000000b1", bikeId: "BIKE-001" });
+
+    const result = (await callTool(server, "playaos_get_bike", {
+      id: "00000000-0000-0000-0000-0000000000b1",
+    })) as { content: Array<{ text: string }>; isError?: boolean };
+
+    expect(result.isError).toBeUndefined();
+    expect(mockGetBikeById).toHaveBeenCalledWith("00000000-0000-0000-0000-0000000000b1", "org-1");
   });
 
   it("playaos_get_org returns error when org not found", async () => {

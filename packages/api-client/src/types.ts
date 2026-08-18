@@ -144,6 +144,99 @@ export interface PaymentPageResponse {
   modalSupported: boolean;
 }
 
+export interface Contact {
+  id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  role: string | null;
+  status: string | null;
+}
+
+export interface NotificationLog {
+  id: string;
+  orgId: string;
+  userIds: string[];
+  category: string;
+  title: string;
+  body: string;
+  data: Record<string, unknown> | null;
+  status: string | null;
+  sentAt: string | null;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface PaymentLedgerRow {
+  id: string;
+  memberId: string | null;
+  amount: string;
+  type: "dues" | "payment";
+  provider: "givebutter" | "crowded" | null;
+  status: string | null;
+  timestamp: string | null;
+}
+
+export interface Account {
+  id: string;
+  [key: string]: unknown;
+}
+
+export interface CampDocument {
+  id: string;
+  orgId: string;
+  name: string;
+  description: string | null;
+  documentType: string;
+  year: number;
+  publishedAt: string | null;
+}
+
+export interface Shelter {
+  id: string;
+  name: string | null;
+  shelterType: string;
+  year: number;
+  orgId: string;
+}
+
+export interface Bike {
+  id: string;
+  bikeId: string;
+  status: string;
+  orgId: string;
+}
+
+export interface MemberTag {
+  id: string;
+  name: string;
+  description: string | null;
+  color: string | null;
+  orgId: string;
+}
+
+export interface MemberGroup {
+  id: string;
+  name: string | null;
+  leaderProfileId: string | null;
+  leaderName: string | null;
+  leaderEmail: string | null;
+  memberCount: number;
+  createdAt: string | null;
+}
+
+export interface MemberGroupRosterRow {
+  membershipId: string;
+  profileId: string;
+  role: string;
+  status: string;
+  name: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  email: string | null;
+  profileStatus: string | null;
+}
+
 // Zod-free wire mirror of `applicationSchema` (./applications-schema.ts). This
 // interface keeps the root entrypoint free of zod imports and runtime validation;
 // consumers that need runtime validation import the schema from the

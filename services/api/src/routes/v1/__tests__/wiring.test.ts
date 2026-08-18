@@ -28,6 +28,7 @@ const ROUTERS = [
   "documents",
   "dues",
   "export",
+  "groups",
   "inventory",
   "kitchen",
   "logistics",

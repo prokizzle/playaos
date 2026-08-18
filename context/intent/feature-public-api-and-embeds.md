@@ -30,6 +30,9 @@ automate the parts specific to them.
 - [x] Camp tasks + member check-in/out exposed via `/api/v1` (PLA-1103)
 - [x] Logistics dashboard + vehicle-pass tracking exposed via `/api/v1` (PLA-1107)
 - [x] Export, reports, and audit log exposed via `/api/v1`; settings already on `GET /org` (PLA-1109)
+- [x] Public gift-layer routes for my listings, BM camps/stats/similar, my camps, packing sources/status (PLA-1111/1112)
+- [x] Member groups on `/api/v1`; tags already existed (PLA-1113)
+- [x] api-client + MCP coverage for contacts, notifications, payments list, accounts, documents, shelters, bikes (PLA-1114–1117)
 
 ## Related
 
