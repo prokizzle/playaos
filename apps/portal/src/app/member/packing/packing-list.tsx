@@ -18,6 +18,7 @@ interface PackingItem {
   category_id: string;
   name: string;
   notes: string | null;
+  memberNotes: string | null;
   sort_order: number;
   status: string;
   isCustom: boolean;
@@ -58,10 +59,10 @@ export function PackingList({ categories, items }: PackingListProps) {
   const progress =
     bringingTotal > 0 ? Math.round(((stats.packed + stats.have + stats.camp_has) / bringingTotal) * 100) : 0;
 
-  async function handleStatusChange(itemId: string, status: PackingStatus, isCustom: boolean) {
+  async function handleStatusChange(itemId: string, status: PackingStatus) {
     setPendingItems((prev) => new Set(prev).add(itemId));
     startTransition(async () => {
-      await updateItemStatus(itemId, status, isCustom);
+      await updateItemStatus(itemId, status);
       setPendingItems((prev) => {
         const next = new Set(prev);
         next.delete(itemId);
@@ -151,7 +152,7 @@ export function PackingList({ categories, items }: PackingListProps) {
               {/* Add Custom Item Form */}
               {showAddForm === category.id && (
                 <form action={handleAddCustomItem} className="mb-4 rounded border bg-base-200 p-3">
-                  <input type="hidden" name="categoryId" value={category.id} />
+                  <input type="hidden" name="category" value={category.name} />
                   <div className="grid grid-cols-1 gap-2">
                     <input
                       type="text"
@@ -203,6 +204,11 @@ export function PackingList({ categories, items }: PackingListProps) {
                     {item.notes && (
                       <p className="mt-1 line-clamp-2 text-base-content/60 text-xs leading-relaxed">{item.notes}</p>
                     )}
+                    {item.memberNotes && (
+                      <p className="mt-1 line-clamp-2 text-base-content/50 text-xs italic leading-relaxed">
+                        {item.memberNotes}
+                      </p>
+                    )}
 
                     {/* Status buttons — full row width */}
                     <div className="mt-2 flex flex-wrap gap-1">
@@ -213,7 +219,7 @@ export function PackingList({ categories, items }: PackingListProps) {
                           variant={item.status === opt.value ? opt.variant : "ghost"}
                           size="xs"
                           aria-pressed={item.status === opt.value}
-                          onClick={() => handleStatusChange(item.id, opt.value, item.isCustom)}
+                          onClick={() => handleStatusChange(item.id, opt.value)}
                           disabled={pendingItems.has(item.id)}
                         >
                           {opt.label}

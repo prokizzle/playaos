@@ -1,55 +1,36 @@
 "use server";
 
-import { dbAdmin } from "@playa-os/db/client";
-import { memberCustomPackingItems, memberPackingItems, type PackingItemStatusValue } from "@playa-os/db/schema";
+import { PACKING_ITEM_STATUSES, type PackingItemStatusValue } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import {
+  createPersonalItem,
+  deletePersonalItem,
+  isKnownPackingSlug,
+  personalItemIdFromSlug,
+  setPackingItemStatus,
+} from "@playa-os/portal-data/queries/packing";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq } from "drizzle-orm";
 
 export type PackingStatus = PackingItemStatusValue;
 
-export async function updateItemStatus(itemId: string, status: PackingStatus, isCustom = false) {
+export async function updateItemStatus(slug: string, status: PackingStatus) {
   return withErrorHandling(
     async () => {
-      const { profileId, orgId } = await requireOrgContext();
-      const year = await getActiveCampYear(orgId);
-
-      if (isCustom) {
-        // Update custom item
-        await dbAdmin
-          .update(memberCustomPackingItems)
-          .set({ status, updatedAt: new Date().toISOString() })
-          .where(
-            and(
-              eq(memberCustomPackingItems.id, itemId),
-              eq(memberCustomPackingItems.userId, profileId),
-              eq(memberCustomPackingItems.orgId, orgId),
-            ),
-          );
-      } else {
-        // Upsert member packing item status
-        await dbAdmin
-          .insert(memberPackingItems)
-          .values({
-            userId: profileId,
-            itemId,
-            status,
-            year,
-            updatedAt: new Date().toISOString(),
-            orgId,
-          })
-          .onConflictDoUpdate({
-            target: [memberPackingItems.userId, memberPackingItems.itemId, memberPackingItems.year],
-            set: { status, updatedAt: new Date().toISOString() },
-          });
+      if (!PACKING_ITEM_STATUSES.includes(status)) {
+        throw new ValidationError("Invalid packing status");
       }
-
+      const { supabaseUserId, profileId, orgId } = await requireOrgContext();
+      const year = await getActiveCampYear(orgId);
+      if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year, slug }))) {
+        throw new ValidationError("Unknown packing item");
+      }
+      await setPackingItemStatus(supabaseUserId, slug, year, status);
       invalidate.memberPacking();
-      track(profileId, EVENTS.PACKING_ITEM_UPDATED, { itemId, status, isCustom });
+      track(profileId, EVENTS.PACKING_ITEM_UPDATED, { itemId: slug, status });
     },
     { action: "updateItemStatus" },
   );
@@ -58,49 +39,38 @@ export async function updateItemStatus(itemId: string, status: PackingStatus, is
 export async function addCustomItem(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { profileId, orgId } = await requireOrgContext();
+      const { supabaseUserId, profileId } = await requireOrgContext();
 
       const name = formData.get("name") as string;
-      const categoryId = formData.get("categoryId") as string;
+      const category = formData.get("category") as string;
       const notes = (formData.get("notes") as string) || null;
-      const year = await getActiveCampYear(orgId);
 
       if (!name?.trim()) throw new ValidationError("Name is required");
+      if (!category?.trim()) throw new ValidationError("Category is required");
 
-      await dbAdmin.insert(memberCustomPackingItems).values({
-        userId: profileId,
-        categoryId,
+      await createPersonalItem(supabaseUserId, {
         name: name.trim(),
-        status: "need",
+        category: category.trim(),
         notes,
-        year,
-        orgId,
       });
 
       invalidate.memberPacking();
-      track(profileId, EVENTS.CUSTOM_PACKING_ITEM_ADDED, { categoryId });
+      track(profileId, EVENTS.CUSTOM_PACKING_ITEM_ADDED, { category });
     },
     { action: "addCustomItem" },
   );
 }
 
-export async function deleteCustomItem(itemId: string) {
+export async function deleteCustomItem(slug: string) {
   return withErrorHandling(
     async () => {
-      const { profileId, orgId } = await requireOrgContext();
+      const { supabaseUserId, profileId } = await requireOrgContext();
+      const id = personalItemIdFromSlug(slug);
+      if (!id) throw new ValidationError("Only personal items can be deleted");
 
-      await dbAdmin
-        .delete(memberCustomPackingItems)
-        .where(
-          and(
-            eq(memberCustomPackingItems.id, itemId),
-            eq(memberCustomPackingItems.userId, profileId),
-            eq(memberCustomPackingItems.orgId, orgId),
-          ),
-        );
-
+      await deletePersonalItem(supabaseUserId, id);
       invalidate.memberPacking();
-      track(profileId, EVENTS.CUSTOM_PACKING_ITEM_DELETED, { itemId });
+      track(profileId, EVENTS.CUSTOM_PACKING_ITEM_DELETED, { itemId: slug });
     },
     { action: "deleteCustomItem" },
   );

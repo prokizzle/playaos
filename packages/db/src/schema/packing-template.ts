@@ -165,6 +165,8 @@ export const packingItemStatus = pgTable(
     slug: text().notNull(),
     year: integer().notNull(),
     status: text().default("need").notNull(),
+    /** Per-user annotation. Distinct from item `notes` composed across layers (ADR-080). */
+    memberNotes: text("member_notes"),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
   (table) => [

@@ -65,12 +65,14 @@ import { eq, inArray, or } from "drizzle-orm";
 
 import { packingTemplateItems } from "../schema/packing-template";
 import {
+  campItemIdFromSlug,
   getPackingTemplate,
   getResolvedPackingList,
   hidePackingItem,
   joinPackingSource,
   leavePackingSource,
   listPackingSources,
+  personalItemIdFromSlug,
   setPackingItemStatus,
   toPackingItemCard,
   unhidePackingItem,
@@ -182,6 +184,7 @@ describe("toPackingItemCard", () => {
         sortOrder: 1,
         layer: "global",
         status: "need",
+        memberNotes: null,
       },
       2026,
     );
@@ -209,11 +212,21 @@ describe("toPackingItemCard", () => {
         sortOrder: 0,
         layer: "global",
         status: null,
+        memberNotes: null,
       },
       2026,
       { hidden: true },
     );
     expect(card.hidden).toBe(true);
     expect(card.actions).toEqual([]);
+  });
+});
+
+describe("synthetic packing slugs", () => {
+  it("extracts camp and personal ids and rejects base slugs", () => {
+    expect(campItemIdFromSlug("camp:abc")).toBe("abc");
+    expect(personalItemIdFromSlug("me:abc")).toBe("abc");
+    expect(campItemIdFromSlug("shelter-setup/rebar-caps")).toBeNull();
+    expect(personalItemIdFromSlug("shelter-setup/rebar-caps")).toBeNull();
   });
 });

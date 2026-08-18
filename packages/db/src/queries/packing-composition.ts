@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, or, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { packingListCategories, packingListItems, personalItems } from "../schema/packing";
@@ -13,6 +13,7 @@ import {
   packingTemplateItems,
   packingTemplateSourceJoinsUser,
 } from "../schema/packing-template";
+import { profiles } from "../schema/profiles";
 import { loadPlacementMap, type ResolvedItemWithPlacement, withPlacements } from "./packing-placement";
 import { type BaseItem, type LayerItem, type ResolvedItem, resolvePackingList } from "./packing-resolver";
 import { resolveShelterType } from "./shelter-preference";
@@ -262,12 +263,20 @@ export async function getResolvedPackingList(opts: {
   );
 
   const statusBySlug = new Map<string, string>();
+  const memberNotesBySlug = new Map<string, string | null>();
   if (opts.supabaseUserId) {
     const statusRows = await dbAdmin
-      .select({ slug: packingItemStatus.slug, status: packingItemStatus.status })
+      .select({
+        slug: packingItemStatus.slug,
+        status: packingItemStatus.status,
+        memberNotes: packingItemStatus.memberNotes,
+      })
       .from(packingItemStatus)
       .where(and(eq(packingItemStatus.supabaseUserId, opts.supabaseUserId), eq(packingItemStatus.year, opts.year)));
-    for (const row of statusRows) statusBySlug.set(row.slug, row.status);
+    for (const row of statusRows) {
+      statusBySlug.set(row.slug, row.status);
+      memberNotesBySlug.set(row.slug, row.memberNotes);
+    }
   }
 
   const resolved = resolvePackingList({
@@ -277,6 +286,7 @@ export async function getResolvedPackingList(opts: {
     hiddenByOrg,
     hiddenByUser,
     statusBySlug,
+    memberNotesBySlug,
     shelter,
   });
 
@@ -403,7 +413,7 @@ export async function getResolvedPackingItem(opts: {
       if (!join) return null;
     }
     const [st] = await dbAdmin
-      .select({ status: packingItemStatus.status })
+      .select({ status: packingItemStatus.status, memberNotes: packingItemStatus.memberNotes })
       .from(packingItemStatus)
       .where(
         and(
@@ -429,6 +439,7 @@ export async function getResolvedPackingItem(opts: {
       sourceList: base.sourceList,
       layer: "global",
       status: st?.status ?? null,
+      memberNotes: st?.memberNotes ?? null,
       containerId: placement?.containerId ?? null,
       containerName: placement?.containerName ?? null,
     };
@@ -463,7 +474,7 @@ async function personalItemWithStatus(
 ): Promise<ResolvedItemWithPlacement> {
   const personalSlug = row.overridesSlug ?? `me:${row.id}`;
   const [st] = await dbAdmin
-    .select({ status: packingItemStatus.status })
+    .select({ status: packingItemStatus.status, memberNotes: packingItemStatus.memberNotes })
     .from(packingItemStatus)
     .where(
       and(
@@ -491,7 +502,34 @@ async function personalItemWithStatus(
     sortOrder: layer.sortOrder,
     layer: row.overridesSlug ? "global" : "personal",
     status: st?.status ?? null,
+    memberNotes: st?.memberNotes ?? null,
     containerId: placement?.containerId ?? null,
     containerName: placement?.containerName ?? null,
   };
+}
+
+/** Camp-layer add slug → packing_list_items.id. */
+export function campItemIdFromSlug(slug: string): string | null {
+  return slug.startsWith("camp:") ? slug.slice("camp:".length) : null;
+}
+
+/** Personal-layer add slug → personal_items.id. */
+export function personalItemIdFromSlug(slug: string): string | null {
+  return slug.startsWith("me:") ? slug.slice("me:".length) : null;
+}
+
+/**
+ * How many members in this org have a packing_item_status row for each slug
+ * in `year`. Same idea as the old member_packing_items GROUP BY: a row exists
+ * only after the member set a status.
+ */
+export async function countPackingStatusBySlug(orgId: string, year: number): Promise<Map<string, number>> {
+  const rows = await dbAdmin
+    .select({ slug: packingItemStatus.slug, n: count() })
+    .from(packingItemStatus)
+    .innerJoin(profiles, and(eq(profiles.supabaseUserId, packingItemStatus.supabaseUserId), eq(profiles.orgId, orgId)))
+    .where(eq(packingItemStatus.year, year))
+    .groupBy(packingItemStatus.slug);
+
+  return new Map(rows.map((row) => [row.slug, Number(row.n)]));
 }

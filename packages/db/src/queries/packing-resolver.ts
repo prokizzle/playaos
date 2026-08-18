@@ -23,6 +23,8 @@ export interface LayerItem extends BaseItem {
 export interface ResolvedItem extends BaseItem {
   layer: PackingLayer;
   status: string | null;
+  /** Per-user annotation from packing_item_status. Distinct from item `notes`. */
+  memberNotes: string | null;
 }
 
 export interface ResolverInput {
@@ -32,6 +34,7 @@ export interface ResolverInput {
   hiddenByOrg: Set<string>;
   hiddenByUser: Set<string>;
   statusBySlug: Map<string, string>;
+  memberNotesBySlug?: Map<string, string | null>;
   /** Null means unknown — apply no shelter filter. */
   shelter: string | null;
 }
@@ -75,7 +78,12 @@ export function resolvePackingList(input: ResolverInput): ResolvedItem[] {
     if (input.hiddenByOrg.has(item.slug) || input.hiddenByUser.has(item.slug)) continue;
     const withCamp = applyOverride(item, campOverrides.get(item.slug));
     const resolved = applyOverride(withCamp, personalOverrides.get(item.slug));
-    out.push({ ...resolved, layer: "global", status: input.statusBySlug.get(item.slug) ?? null });
+    out.push({
+      ...resolved,
+      layer: "global",
+      status: input.statusBySlug.get(item.slug) ?? null,
+      memberNotes: input.memberNotesBySlug?.get(item.slug) ?? null,
+    });
   }
 
   for (const [items, layer] of [
@@ -85,7 +93,12 @@ export function resolvePackingList(input: ResolverInput): ResolvedItem[] {
     for (const item of items) {
       if (item.overridesSlug) continue; // already folded into its base item above
       if (input.hiddenByUser.has(item.slug)) continue;
-      out.push({ ...item, layer, status: input.statusBySlug.get(item.slug) ?? null });
+      out.push({
+        ...item,
+        layer,
+        status: input.statusBySlug.get(item.slug) ?? null,
+        memberNotes: input.memberNotesBySlug?.get(item.slug) ?? null,
+      });
     }
   }
 

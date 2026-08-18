@@ -20,6 +20,7 @@ Packing item status is `have | need | nope | packed | camp_has`. See
 - [ADR-036](../../docs/decisions/036-packing-status-model.md)
 - [ADR-071 packing composition](../../docs/decisions/071-packing-list-composition.md)
 - [ADR-073](../../docs/decisions/073-packing-status-camp-has.md)
+- [Decision: Member packing notes live on packing_item_status](./022-packing-status-member-notes.md)
 
 ## Status
 - **Created**: 2026-08-11 (Phase: Build)
