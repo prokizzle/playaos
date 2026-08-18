@@ -7,7 +7,7 @@ import { createCalendar, listCalendars } from "@playa-os/portal-data/google/cale
 import { resolveCampCalendarSelection } from "@playa-os/portal-data/google/camp-calendar";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { AuthError, adminReadOrFallback } from "@playa-os/portal-infra/errors";
+import { adminReadOrFallback, ForbiddenError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 
 export async function getCampCalendarConfig() {
@@ -27,7 +27,7 @@ export async function saveCampCalendar(calendarId: string, calendarName: string)
   return withErrorHandling(
     async () => {
       const { orgId, role } = await requireAdminContext();
-      if (role !== "super_admin") throw new AuthError("Only super admins can configure the camp calendar");
+      if (role !== "super_admin") throw new ForbiddenError("Only super admins can configure the camp calendar");
 
       await dbAdmin
         .insert(appConfig)
@@ -56,7 +56,7 @@ export async function createAndSaveCampCalendar(calendarName: string) {
   return withErrorHandling(
     async () => {
       const { orgId, userId, role } = await requireAdminContext();
-      if (role !== "super_admin") throw new AuthError("Only super admins can configure the camp calendar");
+      if (role !== "super_admin") throw new ForbiddenError("Only super admins can configure the camp calendar");
 
       const accessToken = await getValidGoogleAccessToken(userId);
       const calendar = await createCalendar(accessToken, calendarName);
@@ -89,7 +89,7 @@ export async function getWritableCalendars() {
   return withErrorHandling(
     async () => {
       const { userId, role } = await requireAdminContext();
-      if (role !== "super_admin") throw new AuthError("Only super admins can configure the camp calendar");
+      if (role !== "super_admin") throw new ForbiddenError("Only super admins can configure the camp calendar");
 
       const accessToken = await getValidGoogleAccessToken(userId);
       return listCalendars(accessToken);
