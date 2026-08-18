@@ -6,12 +6,8 @@ import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
-import {
-  type AttendanceResponse,
-  getCampYear,
-  getYearsAttended,
-  upsertCampYear,
-} from "@playa-os/portal-data/queries/camp-years";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -21,6 +17,7 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Profile } from "./profile.types";
+import { mergeProfileWithCampYear } from "./profile-transforms";
 
 const profileSchema = z.object({
   first_name: z.string().min(1, "First name is required"),
@@ -96,7 +93,7 @@ export async function updateProfile(data: ProfileFormData) {
         throw new ValidationError(validated.error.issues[0].message);
       }
 
-      const currentYear = new Date().getFullYear();
+      const currentYear = await getActiveCampYear(orgId);
 
       // Fetch old profile and camp year to detect logistics field changes
       const [oldProfile, oldCampYear] = await Promise.all([
@@ -253,7 +250,7 @@ export async function updateProfile(data: ProfileFormData) {
 export async function getProfile(): Promise<Profile | null> {
   const { orgId, userId } = await requireOrgContext();
 
-  const currentYear = new Date().getFullYear();
+  const currentYear = await getActiveCampYear(orgId);
   const [profile, campYear, yearsAttended] = await Promise.all([
     dbAdmin.query.profiles.findFirst({
       where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
@@ -263,16 +260,7 @@ export async function getProfile(): Promise<Profile | null> {
   ]);
 
   if (!profile) return null;
-  const attendanceResponse =
-    (campYear as { attendanceResponse?: AttendanceResponse | null } | null)?.attendanceResponse ?? null;
-  // Cast through unknown: Drizzle returns camelCase but Profile type uses snake_case (from Supabase types)
-  return {
-    ...profile,
-    ...campYear,
-    attendance_response: attendanceResponse,
-    is_attending_this_year: attendanceResponse === "attending",
-    years_attended: yearsAttended,
-  } as unknown as Profile;
+  return mergeProfileWithCampYear(profile, campYear, yearsAttended) as Profile;
 }
 
 // Alias for backward compatibility

@@ -63,7 +63,7 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
       </div>
 
       <AdminProfileEditor
-        member={profile as Record<string, unknown>}
+        member={profile as unknown as Record<string, unknown>}
         referrer={referrer}
         actions={{ updateProfileRole, updateProfileStatus, updateAdminRoles, updateProfileFull }}
       />
