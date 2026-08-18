@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { findEligibleReferrerByCode } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import {
@@ -188,10 +189,7 @@ export async function POST(request: NextRequest) {
     // Look up referral code if provided
     let referredByUserId: string | null = null;
     if (data.referralCode) {
-      const referrer = await dbAdmin.query.profiles.findFirst({
-        columns: { id: true },
-        where: and(eq(profiles.referralCode, data.referralCode), eq(profiles.orgId, orgId)),
-      });
+      const referrer = await findEligibleReferrerByCode(orgId, data.referralCode);
       referredByUserId = referrer?.id || null;
     }
 

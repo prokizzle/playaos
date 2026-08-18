@@ -66,6 +66,9 @@ const dbMock = vi.hoisted(() => {
   };
 });
 
+vi.mock("@playa-os/db", () => ({
+  findEligibleReferrerByCode: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: dbMock }));
 vi.mock("@playa-os/db/schema", () => dbMock.schema);
 vi.mock("@playa-os/portal-infra/embed/camp-key", () => ({
@@ -75,6 +78,7 @@ vi.mock("drizzle-orm", () => ({
   and: (...args: unknown[]) => ({ and: args }),
   eq: (...args: unknown[]) => ({ eq: args }),
   inArray: (...args: unknown[]) => ({ inArray: args }),
+  sql: (...args: unknown[]) => ({ sql: args }),
 }));
 
 import { embedApplications } from "../applications";

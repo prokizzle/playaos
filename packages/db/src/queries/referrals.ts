@@ -1,7 +1,14 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { profiles, referrals } from "../schema/schema";
+
+/** Roles that may confer a referral boost. Status is intentionally not gated (PLA-1102). */
+export const ELIGIBLE_REFERRER_ROLES = ["member", "admin", "super_admin"] as const;
+
+export function isEligibleReferrerRole(role: string | null | undefined): boolean {
+  return role != null && (ELIGIBLE_REFERRER_ROLES as readonly string[]).includes(role);
+}
 
 type ReferralInput = {
   referrerId: string;
@@ -24,18 +31,30 @@ export async function getReferralById(id: string, orgId: string) {
   });
 }
 
+/** Org-scoped code lookup that ignores applicant codes. */
+export async function findEligibleReferrerByCode(orgId: string, code: string) {
+  if (!code) return null;
+  return dbAdmin.query.profiles.findFirst({
+    columns: { id: true, role: true },
+    where: and(
+      eq(profiles.orgId, orgId),
+      eq(profiles.referralCode, code),
+      inArray(profiles.role, [...ELIGIBLE_REFERRER_ROLES]),
+    ),
+  });
+}
+
 /**
  * Create a referral in an org. Returns the inserted row, or null when the
- * referrer is not a profile in this org (guards against cross-tenant
- * referrer_id references — the API key's org must own the referrer).
+ * referrer is missing, cross-tenant, or not an eligible role (PLA-1102).
  */
 export async function createReferral(orgId: string, input: ReferralInput) {
   return dbAdmin.transaction(async (tx) => {
     const referrer = await tx.query.profiles.findFirst({
-      columns: { id: true },
+      columns: { id: true, role: true },
       where: and(eq(profiles.id, input.referrerId), eq(profiles.orgId, orgId)),
     });
-    if (!referrer) return null;
+    if (!referrer || !isEligibleReferrerRole(referrer.role)) return null;
 
     const [row] = await tx
       .insert(referrals)
