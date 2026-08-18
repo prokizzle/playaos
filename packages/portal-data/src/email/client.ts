@@ -1,6 +1,4 @@
-import { dbAdmin } from "@playa-os/db/client";
 import { PlanLimitError } from "@playa-os/db/plan-limit-error";
-import { emailLogs } from "@playa-os/db/schema";
 import type { EmailType } from "@playa-os/portal-data/contracts/emails";
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "@playa-os/portal-data/contracts/emails";
 import { logError, logInfo, logWarning } from "@playa-os/portal-infra/errors/logger";
@@ -8,6 +6,7 @@ import type { EmailQueuePayload } from "@playa-os/queue";
 import { enqueue, isQueueEnabled } from "@playa-os/queue";
 import { render } from "react-email";
 
+import { insertEmailLogWithRetry } from "./insert-email-log";
 import { getEmailProvider } from "./providers/resolve";
 import { enqueueEmailRetry } from "./retry-enqueue";
 import { isSuppressed } from "./suppression";
@@ -175,14 +174,19 @@ export async function sendEmail({
     // Log the email. result.id is the Resend/SMTP provider's message id — SES sets its own
     // ses_message_id via the queue-consumer path instead, so this only ever populates for
     // the direct (non-queued) send.
-    await dbAdmin.insert(emailLogs).values({
-      orgId,
-      userId: memberId,
-      emailType,
-      broadcastId,
-      subject,
-      providerMessageId: result?.id ?? null,
-    });
+    try {
+      await insertEmailLogWithRetry({
+        orgId,
+        userId: memberId,
+        emailType,
+        broadcastId,
+        subject,
+        providerMessageId: result?.id ?? null,
+      });
+    } catch (error) {
+      // Email already sent — do not fail the send or enqueue a retry.
+      logError(error, { action: "insertEmailLogWithRetry", extra: { emailType, orgId } });
+    }
 
     return { success: true, id: result?.id };
   } catch (error) {
