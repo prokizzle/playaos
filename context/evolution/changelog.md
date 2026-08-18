@@ -1,5 +1,24 @@
 # Changelog
 
+## [PLA-1118: Collapse logistics drill tables and add sticky section index] - 2026-08-18
+
+The logistics dashboard (`/admin/logistics`) is now a short summary plus collapsed drill
+tables. A sticky in-page index jumps to each section and shows alert counts (travel-date
+gaps + ticket gaps on Overview; overcrowded shelters on Shelters). Following an index
+link opens that section (including when the hash changes after load). Shelters with an
+unknown occupancy cap are not counted as overcrowded. The `/admin/dashboard` hub stays
+tile-only (PLA-229/302) — it no longer has inline drill tables to collapse.
+
+### Added
+
+- Collapsible drill sections (census, RV, shelters, t-shirts, dietary) closed by default
+- Sticky “On this page” index with per-section alert badges
+
+### Updated
+
+- [Feature: Reporting and Audit](../intent/feature-reporting-and-audit.md)
+- [Feature: Camp Logistics](../intent/feature-camp-logistics.md)
+
 ## [PLA-1111–1117: Finish Developer Platform API/SDK gaps] - 2026-08-18
 
 Closed the remaining REST + api-client + MCP gaps on PlayaOS Developer Platform:

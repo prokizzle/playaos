@@ -30,6 +30,7 @@ vi.mock("@playaos/ui-kit", () => ({
       {label} {value} {sub}
     </article>
   ),
+  cn: (...args: unknown[]) => args.filter(Boolean).join(" "),
 }));
 
 const { default: LogisticsPage } = await import("./page");
@@ -60,6 +61,21 @@ function queueSelects(results: unknown[][]) {
     index += 1;
     return makeQuery(result);
   });
+}
+
+function findByType(node: unknown, typeName: string): { props?: Record<string, unknown> } | null {
+  if (node == null || typeof node !== "object") return null;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findByType(child, typeName);
+      if (found) return found;
+    }
+    return null;
+  }
+  const el = node as { type?: { name?: string } | string; props?: { children?: unknown } };
+  const name = typeof el.type === "function" ? el.type.name : el.type;
+  if (name === typeName) return el;
+  return findByType(el.props?.children, typeName);
 }
 
 function collectText(node: unknown): string {
@@ -193,5 +209,89 @@ describe("admin logistics page gates", () => {
     expect(text).toContain("Occupants: Alice, Bob");
     expect(text).toContain("Camp Tent");
     expect(text).toContain("No occupants");
+  });
+
+  it("collapses drill tables by default and lists them in a sticky section index (PLA-1118)", async () => {
+    mockGetActiveYear.mockResolvedValueOnce({ year: 2037 });
+    queueSelects([[], [], [], [], [], [{ count: 4 }], [], [], [{ count: 2 }], [], []]);
+
+    const tree = await LogisticsPage();
+    const index = findByType(tree, "StickySectionIndex");
+    const census = findByType(tree, "CollapsibleSection");
+
+    expect(index?.props?.sections).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "overview", label: "Overview", alertCount: 6 }),
+        expect.objectContaining({ id: "census", label: "Daily census" }),
+        expect.objectContaining({ id: "shelters", label: "Shelters" }),
+      ]),
+    );
+    expect(census?.props).toEqual(expect.objectContaining({ id: "census", title: "Daily Census & Dietary Breakdown" }));
+  });
+
+  it("counts overcrowded shelters as the Shelters section alert", async () => {
+    mockGetActiveYear.mockResolvedValueOnce({ year: 2037 });
+    queueSelects([
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [
+        {
+          shelterId: "s-1",
+          shelterName: "Packed RV",
+          shelterType: "rv",
+          maxOccupants: 2,
+          ownerName: "Alice",
+          members: ["Alice", "Bob", "Cara"],
+          occupantCount: 3,
+        },
+      ],
+    ]);
+
+    const tree = await LogisticsPage();
+    const index = findByType(tree, "StickySectionIndex");
+    expect(index?.props?.sections).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: "shelters", alertCount: 1 })]),
+    );
+  });
+
+  it("does not count occupied shelters with unknown maxOccupants as overcrowded", async () => {
+    mockGetActiveYear.mockResolvedValueOnce({ year: 2037 });
+    queueSelects([
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [
+        {
+          shelterId: "s-1",
+          shelterName: "Unknown cap",
+          shelterType: "rv",
+          maxOccupants: null,
+          ownerName: "Alice",
+          members: ["Alice"],
+          occupantCount: 1,
+        },
+      ],
+    ]);
+
+    const tree = await LogisticsPage();
+    const index = findByType(tree, "StickySectionIndex");
+    expect(index?.props?.sections).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: "shelters", alertCount: 0 })]),
+    );
   });
 });

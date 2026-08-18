@@ -26,6 +26,7 @@ honest when gear is communal.
 - [ ] Members can register their shelter and RV details
 - [ ] Members can be grouped into shared shelters
 - [ ] Administrators can see the camp's total space and power requirements
+- [ ] Administrators can scan census, power, and shelter rollups from a sticky index without scrolling through every table
 - [ ] Vehicle passes can be tracked against camp allocation
 - [ ] Camps can maintain a shared packing list with member claims
 - [ ] Members can mark packing items as camp-provided (`camp has`) without implying personal ownership
@@ -34,6 +35,7 @@ honest when gear is communal.
 ## Related
 
 - [Project Intent](project-intent.md)
+- [Feature: Reporting and Audit](feature-reporting-and-audit.md)
 - [Feature: Member Groups](feature-member-groups.md)
 - [Feature: AI Agent Access](feature-ai-agent-access.md)
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
@@ -43,5 +45,5 @@ honest when gear is communal.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-11 (camp_has packing status — ADR-073)
+- **Updated**: 2026-08-18 (logistics dashboard: collapsed drill tables + sticky section index)
 - **Status**: Active (already implemented)
