@@ -1,7 +1,88 @@
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 
 import type { ProfileFormData } from "./actions";
-import type { Profile } from "./profile.types";
+import type { CampYearFields, Profile } from "./profile.types";
+
+/** Drizzle `member_camp_years` columns used by ProfileForm (camelCase). */
+export interface CampYearCamelRow {
+  arrivalDate?: string | null;
+  arrivalTime?: string | null;
+  departureDate?: string | null;
+  departureTime?: string | null;
+  attendanceResponse?: AttendanceResponse | string | null;
+  isBuildWeek?: boolean | null;
+  buildArrivalDate?: string | null;
+  isStrike?: boolean | null;
+  transportMode?: string | null;
+  burnerBusArrivalDate?: string | null;
+  burnerBusArrivalTime?: string | null;
+  burnerAirArrivalDate?: string | null;
+  burnerAirArrivalTime?: string | null;
+  burnerAirDepartureDate?: string | null;
+  burnerAirDepartureTime?: string | null;
+  privatePlaneArrivalDate?: string | null;
+  privatePlaneArrivalTime?: string | null;
+  privatePlaneDepartureDate?: string | null;
+  privatePlaneDepartureTime?: string | null;
+  departureTransportMode?: string | null;
+  burnerBusDepartureDate?: string | null;
+  burnerBusDepartureTime?: string | null;
+  containerService?: string | null;
+  containerItemCount?: number | null;
+  containerShippingNotes?: string | null;
+  wantsBikeRental?: boolean | null;
+  bikeTypePreference?: string | null;
+  cookOrCleanPreference?: string | null;
+}
+
+/** Map a Drizzle camp-year row onto the snake_case keys ProfileForm reads (PLA-1133). */
+export function campYearToProfileFields(row: CampYearCamelRow | null | undefined): CampYearFields {
+  if (!row) return {};
+  return {
+    arrival_date: row.arrivalDate,
+    arrival_time: row.arrivalTime,
+    departure_date: row.departureDate,
+    departure_time: row.departureTime,
+    attendance_response: (row.attendanceResponse as AttendanceResponse | null) ?? null,
+    is_build_week: row.isBuildWeek,
+    build_arrival_date: row.buildArrivalDate,
+    is_strike: row.isStrike,
+    transport_mode: row.transportMode,
+    burner_bus_arrival_date: row.burnerBusArrivalDate,
+    burner_bus_arrival_time: row.burnerBusArrivalTime,
+    burner_air_arrival_date: row.burnerAirArrivalDate,
+    burner_air_arrival_time: row.burnerAirArrivalTime,
+    burner_air_departure_date: row.burnerAirDepartureDate,
+    burner_air_departure_time: row.burnerAirDepartureTime,
+    private_plane_arrival_date: row.privatePlaneArrivalDate,
+    private_plane_arrival_time: row.privatePlaneArrivalTime,
+    private_plane_departure_date: row.privatePlaneDepartureDate,
+    private_plane_departure_time: row.privatePlaneDepartureTime,
+    departure_transport_mode: row.departureTransportMode,
+    burner_bus_departure_date: row.burnerBusDepartureDate,
+    burner_bus_departure_time: row.burnerBusDepartureTime,
+    container_service: row.containerService,
+    container_item_count: row.containerItemCount,
+    container_shipping_notes: row.containerShippingNotes,
+    wants_bike_rental: row.wantsBikeRental,
+    bike_type_preference: row.bikeTypePreference,
+    cook_or_clean_preference: row.cookOrCleanPreference,
+  };
+}
+
+export function mergeProfileWithCampYear<T extends object>(
+  profile: T,
+  campYear: CampYearCamelRow | null | undefined,
+  yearsAttended: number[] | null | undefined,
+): T & CampYearFields & { is_attending_this_year: boolean } {
+  const fields = campYearToProfileFields(campYear);
+  return {
+    ...profile,
+    ...fields,
+    is_attending_this_year: fields.attendance_response === "attending",
+    years_attended: yearsAttended ?? [],
+  };
+}
 
 export const dietaryOptions = [
   { id: "none", label: "No dietary restrictions or allergies" },

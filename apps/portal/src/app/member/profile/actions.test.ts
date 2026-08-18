@@ -49,6 +49,10 @@ vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
 }));
 
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: vi.fn().mockResolvedValue(2026),
+}));
+
 // Mock Supabase storage
 const mockUploadFile = vi.fn();
 const mockGetPublicUrl = vi.fn();
@@ -113,6 +117,7 @@ import {
   updateProfile,
   uploadPhoto,
 } from "./actions";
+import { profileToFormData } from "./profile-transforms";
 
 const DEFAULT_ORG_CONTEXT = {
   orgId: "org-1",
@@ -883,12 +888,37 @@ describe("getProfile", () => {
 
     expect(result).toEqual(
       expect.objectContaining({
-        arrivalDate: "2026-08-30",
+        arrival_date: "2026-08-30",
         attendance_response: null,
         is_attending_this_year: false,
         years_attended: [2023, 2024, 2025],
       }),
     );
+    expect(result).not.toHaveProperty("arrivalDate");
+  });
+
+  it("maps camelCase camp-year keys into profileToFormData snake_case fields", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "user-123",
+      firstName: "Jane",
+      lastName: "Doe",
+      name: "Jane Doe",
+    });
+    mockGetCampYear.mockResolvedValueOnce({
+      wantsBikeRental: true,
+      arrivalDate: "2026-08-24",
+      bikeTypePreference: "ebike",
+      attendanceResponse: "attending",
+    });
+
+    const profile = await getProfile();
+    expect(profile).not.toBeNull();
+    const formData = profileToFormData(profile!);
+
+    expect(formData.wants_bike_rental).toBe(true);
+    expect(formData.arrival_date).toBe("2026-08-24");
+    expect(formData.bike_type_preference).toBe("ebike");
+    expect(formData.attendance_response).toBe("attending");
   });
 });
 
