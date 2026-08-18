@@ -99,6 +99,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/packing-template-rls.integration.test.ts \
   src/__tests__/rls-select-only-writes.integration.test.ts \
   src/__tests__/rls-privilege-escalation.integration.test.ts \
+  src/__tests__/camp-services-rls.integration.test.ts \
   --pool=forks
 
 green "Runtime RLS suites passed."

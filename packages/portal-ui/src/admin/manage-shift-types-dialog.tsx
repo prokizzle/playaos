@@ -17,6 +17,7 @@ interface CampServiceOption {
   id: string;
   slug: string;
   name: string;
+  has_shifts?: boolean;
 }
 
 interface ManageShiftTypesDialogProps {
@@ -49,9 +50,11 @@ export function ManageShiftTypesDialog({
     name: string;
     description: string;
     duration_hours: number;
-  }>({ name: "", description: "", duration_hours: 2 });
+    service_id: string;
+  }>({ name: "", description: "", duration_hours: 2, service_id: "" });
   const [saving, setSaving] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
+  const linkableServices = campServices.filter((s) => s.has_shifts !== false);
 
   function openDialog() {
     setError(null);
@@ -66,6 +69,7 @@ export function ManageShiftTypesDialog({
       name: type.name,
       description: type.description || "",
       duration_hours: type.duration_hours,
+      service_id: type.service_id ?? "",
     });
     setError(null);
   }
@@ -78,6 +82,7 @@ export function ManageShiftTypesDialog({
       name: editForm.name,
       description: editForm.description,
       duration_hours: editForm.duration_hours,
+      service_id: editForm.service_id || null,
     });
     setSaving(false);
     if (result.error) {
@@ -160,6 +165,24 @@ export function ManageShiftTypesDialog({
                       onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
                     />
                   </label>
+                  {linkableServices.length > 0 && (
+                    <label className="fieldset mt-2" htmlFor="edit-shift-service">
+                      <span className="fieldset-legend text-xs">Service</span>
+                      <select
+                        id="edit-shift-service"
+                        className="select select-bordered select-sm w-full"
+                        value={editForm.service_id}
+                        onChange={(e) => setEditForm({ ...editForm, service_id: e.target.value })}
+                      >
+                        <option value="">None</option>
+                        {linkableServices.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <div className="mt-2 flex justify-end gap-2">
                     <Button type="button" variant="ghost" size="xs" onClick={() => setEditingId(null)}>
                       Cancel
@@ -231,6 +254,24 @@ export function ManageShiftTypesDialog({
                 <span className="fieldset-legend text-xs">Description</span>
                 <input name="description" className="input input-bordered input-sm w-full" />
               </label>
+              {linkableServices.length > 0 && (
+                <label className="fieldset mt-2" htmlFor="add-shift-service">
+                  <span className="fieldset-legend text-xs">Service</span>
+                  <select
+                    id="add-shift-service"
+                    name="service_id"
+                    className="select select-bordered select-sm w-full"
+                    defaultValue=""
+                  >
+                    <option value="">None</option>
+                    {linkableServices.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div className="mt-2 flex justify-end gap-2">
                 <Button type="button" variant="ghost" size="xs" onClick={() => setShowAddForm(false)}>
                   Cancel

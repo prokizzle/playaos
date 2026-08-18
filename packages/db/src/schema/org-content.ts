@@ -151,22 +151,41 @@ export const campKeys = pgTable(
   ],
 );
 
-export const campServices = pgTable("camp_services", {
-  id: uuid().defaultRandom().primaryKey().notNull(),
-  orgId: uuid("org_id"),
-  slug: text().notNull(),
-  name: text().notNull(),
-  description: text(),
-  sortOrder: integer("sort_order").default(0).notNull(),
-  isActive: boolean("is_active").default(true).notNull(),
-  hasShifts: boolean("has_shifts").default(false).notNull(),
-  hasInventory: boolean("has_inventory").default(false).notNull(),
-  hasPlanning: boolean("has_planning").default(false).notNull(),
-  hasTasks: boolean("has_tasks").default(false).notNull(),
-  navLabel: text("nav_label"),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-});
+export const campServices = pgTable(
+  "camp_services",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    slug: text().notNull(),
+    name: text().notNull(),
+    description: text(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    hasShifts: boolean("has_shifts").default(false).notNull(),
+    hasInventory: boolean("has_inventory").default(false).notNull(),
+    hasPlanning: boolean("has_planning").default(false).notNull(),
+    hasTasks: boolean("has_tasks").default(false).notNull(),
+    navLabel: text("nav_label"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_camp_services_org").using("btree", table.orgId.asc().nullsLast()),
+    unique("camp_services_org_id_slug_key").on(table.orgId, table.slug),
+    unique("camp_services_org_id_id_key").on(table.orgId, table.id),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "camp_services_org_id_fkey",
+    }).onDelete("cascade"),
+    pgPolicy("camp_services_select_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
 
 export const pageBlocks = pgTable(
   "page_blocks",

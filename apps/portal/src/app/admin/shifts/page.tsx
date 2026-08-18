@@ -9,7 +9,7 @@ import {
   shiftTypes,
 } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { type CampService, getCampServices } from "@playa-os/portal-data/camp-services";
+import { getCampServices } from "@playa-os/portal-data/camp-services";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getShiftRoles } from "@playa-os/portal-data/shifts/roles";
 import { getEventDateBounds } from "@playa-os/portal-data/shifts/utils";
@@ -74,7 +74,7 @@ interface SecondaryActionsProps {
     duration_hours: number;
     service_id?: string;
   }>;
-  campServices: CampService[];
+  campServices: Array<{ id: string; slug: string; name: string; has_shifts: boolean }>;
   onCreate: typeof createShiftType;
   onUpdate: typeof updateShiftType;
   onDelete: typeof deleteShiftType;
@@ -179,7 +179,7 @@ export default async function AdminShiftsPage({
     isLead: r.is_lead_role,
   }));
 
-  const campServices = await getCampServices(false);
+  const campServices = await getCampServices(orgId, false);
 
   const shiftTypesRaw = await dbAdmin
     .select({
@@ -187,6 +187,7 @@ export default async function AdminShiftsPage({
       name: shiftTypes.name,
       description: shiftTypes.description,
       durationHours: shiftTypes.durationHours,
+      serviceId: shiftTypes.serviceId,
     })
     .from(shiftTypes)
     .where(eq(shiftTypes.orgId, orgId))
@@ -197,7 +198,7 @@ export default async function AdminShiftsPage({
     name: t.name,
     description: t.description,
     duration_hours: t.durationHours ? Number(t.durationHours) : 2,
-    service_id: undefined,
+    service_id: t.serviceId ?? undefined,
   }));
 
   const shiftsData = await dbAdmin
@@ -288,7 +289,12 @@ export default async function AdminShiftsPage({
     shifts: transformedShifts,
     shiftRoles: shiftRolesForUI,
     shiftTypes: shiftTypesList,
-    campServices,
+    campServices: campServices.map((s) => ({
+      id: s.id,
+      slug: s.slug,
+      name: s.nav_label || s.name,
+      has_shifts: s.has_shifts && s.is_active,
+    })),
     onCreate: createShiftType,
     onUpdate: updateShiftType,
     onDelete: deleteShiftType,

@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { taskPhase, taskPriority, taskStatus, taskTeam } from "./enums";
+import { campServices } from "./org-content";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -51,6 +52,7 @@ export const tasks = pgTable(
     sortOrder: integer("sort_order").default(0),
     parentTaskId: uuid("parent_task_id"),
     orgId: uuid("org_id").notNull(),
+    serviceId: uuid("service_id"),
   },
   (table) => [
     index("idx_tasks_assignee").using("btree", table.assigneeId.asc().nullsLast().op("uuid_ops")),
@@ -80,6 +82,12 @@ export const tasks = pgTable(
       foreignColumns: [organizations.id],
       name: "tasks_org_id_organizations_id_fk",
     }),
+    foreignKey({
+      columns: [table.orgId, table.serviceId],
+      foreignColumns: [campServices.orgId, campServices.id],
+      name: "tasks_org_id_service_id_fkey",
+      // SQL: ON DELETE SET NULL (service_id) — Drizzle cannot name the column list.
+    }).onDelete("set null"),
     foreignKey({
       columns: [table.parentTaskId],
       foreignColumns: [table.id],
