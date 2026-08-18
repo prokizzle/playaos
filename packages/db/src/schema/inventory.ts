@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { inventoryCategory, inventoryCondition, inventoryUsageCategory } from "./enums";
+import { campServices } from "./org-content";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -73,6 +74,7 @@ export const inventoryItems = pgTable(
     auditedBy: uuid("audited_by"),
     orgId: uuid("org_id").notNull(),
     locationId: uuid("location_id").notNull(),
+    serviceId: uuid("service_id"),
   },
   (table) => [
     index("idx_inventory_condition").using("btree", table.conditionStatus.asc().nullsLast().op("enum_ops")),
@@ -101,6 +103,12 @@ export const inventoryItems = pgTable(
       foreignColumns: [inventoryLocations.orgId, inventoryLocations.id],
       name: "inventory_items_org_location_id_fkey",
     }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.orgId, table.serviceId],
+      foreignColumns: [campServices.orgId, campServices.id],
+      name: "inventory_items_org_id_service_id_fkey",
+      // SQL: ON DELETE SET NULL (service_id) — Drizzle cannot name the column list.
+    }).onDelete("set null"),
     pgPolicy("inventory_items_select_org", {
       as: "permissive",
       for: "select",

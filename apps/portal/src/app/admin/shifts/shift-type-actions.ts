@@ -1,12 +1,25 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { shifts, shiftTypes } from "@playa-os/db/schema";
+import { campServices, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq, sql } from "drizzle-orm";
+
+async function resolveServiceId(orgId: string, raw: string | null | undefined): Promise<string | null | undefined> {
+  if (raw === undefined) return undefined;
+  const serviceId = raw?.trim() ? raw.trim() : null;
+  if (!serviceId) return null;
+  const [row] = await dbAdmin
+    .select({ id: campServices.id })
+    .from(campServices)
+    .where(and(eq(campServices.id, serviceId), eq(campServices.orgId, orgId)))
+    .limit(1);
+  if (!row) throw new ValidationError("Service not found in this camp");
+  return serviceId;
+}
 
 export async function createShiftType(formData: FormData) {
   return withErrorHandling(
@@ -19,12 +32,14 @@ export async function createShiftType(formData: FormData) {
       if (!Number.isFinite(durationHours) || durationHours <= 0) {
         throw new ValidationError("Duration must be a positive number");
       }
+      const serviceId = await resolveServiceId(orgId, formData.get("service_id") as string | null);
 
       await dbAdmin.insert(shiftTypes).values({
         name,
         description,
         durationHours: String(durationHours),
         orgId,
+        serviceId: serviceId ?? null,
       });
 
       invalidate.adminShifts();
@@ -39,6 +54,7 @@ export async function updateShiftType(
     name?: string;
     description?: string;
     duration_hours?: number;
+    service_id?: string | null;
   },
 ) {
   return withErrorHandling(
@@ -51,10 +67,13 @@ export async function updateShiftType(
         }
       }
 
+      const serviceId = await resolveServiceId(orgId, updates.service_id);
+
       const updateValues = {
         ...(updates.name !== undefined && { name: updates.name }),
         ...(updates.description !== undefined && { description: updates.description }),
         ...(updates.duration_hours !== undefined && { durationHours: String(updates.duration_hours) }),
+        ...(serviceId !== undefined && { serviceId }),
       };
 
       if (Object.keys(updateValues).length === 0) {
