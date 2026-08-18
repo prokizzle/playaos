@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { StatCard } from "@playaos/ui-kit";
+import { cardHover, cn, StatCard, staggerContainer, staggerItem } from "@playaos/ui-kit";
 import { Calendar, CalendarDays, DollarSign, FileCheck, Hammer, Home, Mail, Users, Wrench } from "lucide-react";
 
 export interface DashboardHubStats {
@@ -94,12 +94,16 @@ export function DashboardHub({ stats }: { stats: DashboardHubStats }) {
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3", staggerContainer)}>
       {tiles.map((tile) => (
         <Link
           key={tile.label}
           href={tile.href}
-          className="block rounded-box transition-transform hover:scale-[1.01] focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+          className={cn(
+            "block rounded-box focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2",
+            staggerItem,
+            cardHover,
+          )}
         >
           <StatCard icon={tile.icon} label={tile.label} value={tile.value} sub={tile.sub} />
         </Link>

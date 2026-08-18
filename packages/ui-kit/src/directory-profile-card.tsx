@@ -2,6 +2,7 @@ import type { DirectoryProfileCardProps } from "@playaos/ui-default";
 import { DirectoryProfileCard as DefaultDirectoryProfileCard } from "@playaos/ui-default";
 
 import { cn } from "./lib/cn.js";
+import { cardHover } from "./motion/variants.js";
 
 export type { DirectoryProfileCardProps };
 
@@ -9,6 +10,7 @@ export function DirectoryProfileCard({ className, ...props }: DirectoryProfileCa
   return (
     <DefaultDirectoryProfileCard
       className={cn(
+        cardHover,
         "border-[var(--playaos-color-border)] shadow-[var(--playaos-shadow-md)]",
         "[&_h2]:text-[var(--playaos-color-foreground)]",
         "[&_h3]:text-[var(--playaos-color-muted-foreground)]",

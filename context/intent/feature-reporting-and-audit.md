@@ -28,6 +28,7 @@ questions that would otherwise become interpersonal disputes.
 - [Project Intent](project-intent.md)
 - [Feature: Multi-Tenancy and Org Context](feature-multi-tenancy.md)
 - [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
+- [Pattern: CSS Motion Variants](../knowledge/patterns/css-motion-variants.md)
 - [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md)
 
 ## Status

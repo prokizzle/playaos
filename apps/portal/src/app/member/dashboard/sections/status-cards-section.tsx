@@ -3,7 +3,7 @@ import Link from "next/link";
 import { dbAdmin } from "@playa-os/db/client";
 import { importantDates, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { StatCard } from "@playaos/ui-kit";
+import { cardHover, cn, StatCard, staggerContainer, staggerItem } from "@playaos/ui-kit";
 import { and, asc, eq, gte } from "drizzle-orm";
 import { Calendar, CalendarCheck, DollarSign, FileText } from "lucide-react";
 
@@ -67,8 +67,8 @@ export function StatusCardsSection() {
     const dateTitle = nextDate?.title ?? "";
 
     return (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Link href="/member/pay-dues">
+      <div className={cn("grid grid-cols-2 gap-3 lg:grid-cols-4", staggerContainer)}>
+        <Link href="/member/pay-dues" className={cn("block", staggerItem, cardHover)}>
           <StatCard
             icon={DollarSign}
             label="Dues"
@@ -77,11 +77,13 @@ export function StatusCardsSection() {
             variant={hasPaid ? "success" : "warning"}
           />
         </Link>
-        <Link href="/member/shifts">
+        <Link href="/member/shifts" className={cn("block", staggerItem, cardHover)}>
           <StatCard icon={Calendar} label="Shifts" value={String(upcomingShiftCount)} sub="upcoming" />
         </Link>
-        <StatCard icon={CalendarCheck} label="Next Up" value={dateStr} sub={dateTitle} />
-        <Link href="/member/documents">
+        <div className={staggerItem}>
+          <StatCard icon={CalendarCheck} label="Next Up" value={dateStr} sub={dateTitle} />
+        </div>
+        <Link href="/member/documents" className={cn("block", staggerItem, cardHover)}>
           <StatCard
             icon={FileText}
             label="Documents"

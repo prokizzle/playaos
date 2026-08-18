@@ -72,6 +72,53 @@
    0ms) keeps the animation machinery running so completion events still fire and
    final states apply — matching the app globals reduced-motion guard. Looping
    indicators should gate separately (see app globals). */
+/* PLA-156: staggered dashboard/list entrance. Delay stays in the 50–100ms band. */
+@keyframes playaos-stagger-item {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.stagger-container > .stagger-item {
+  animation: playaos-stagger-item var(--playaos-duration-enter) var(--playaos-ease-out) both;
+}
+
+.stagger-container > .stagger-item:nth-child(1 of .stagger-item) {
+  animation-delay: 0ms;
+}
+.stagger-container > .stagger-item:nth-child(2 of .stagger-item) {
+  animation-delay: 60ms;
+}
+.stagger-container > .stagger-item:nth-child(3 of .stagger-item) {
+  animation-delay: 120ms;
+}
+.stagger-container > .stagger-item:nth-child(4 of .stagger-item) {
+  animation-delay: 180ms;
+}
+.stagger-container > .stagger-item:nth-child(5 of .stagger-item) {
+  animation-delay: 240ms;
+}
+.stagger-container > .stagger-item:nth-child(6 of .stagger-item) {
+  animation-delay: 300ms;
+}
+.stagger-container > .stagger-item:nth-child(7 of .stagger-item) {
+  animation-delay: 360ms;
+}
+.stagger-container > .stagger-item:nth-child(8 of .stagger-item) {
+  animation-delay: 420ms;
+}
+.stagger-container > .stagger-item:nth-child(9 of .stagger-item) {
+  animation-delay: 480ms;
+}
+.stagger-container > .stagger-item:nth-child(n + 10 of .stagger-item) {
+  animation-delay: 540ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --playaos-transition-fast: 1ms;
@@ -79,5 +126,9 @@
     --playaos-transition-slow: 1ms;
     --playaos-duration-enter: 1ms;
     --playaos-duration-exit: 1ms;
+  }
+
+  .stagger-container > .stagger-item {
+    animation: none;
   }
 }

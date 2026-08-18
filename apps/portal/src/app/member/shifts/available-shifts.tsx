@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { Button, Card } from "@playaos/ui-kit";
+import { Button, Card, cardHover, cn } from "@playaos/ui-kit";
 
 export interface AvailableShift {
   id: string;
@@ -78,7 +78,10 @@ export function AvailableShifts({ shifts, actions }: AvailableShiftsProps) {
           {shifts.map((shift) => {
             const isBusy = pending && busyId === shift.id;
             return (
-              <div key={shift.id} className="flex items-center justify-between gap-4 rounded border p-4">
+              <div
+                key={shift.id}
+                className={cn("flex items-center justify-between gap-4 rounded border p-4", cardHover)}
+              >
                 <div>
                   <p className="font-medium text-lg">{shift.shiftTypeName}</p>
                   <p className="text-base-content/60">{formatDate(shift.shiftDate)}</p>

@@ -44,6 +44,7 @@ describe("ToastProvider", () => {
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.getByText("hello")).toBeInTheDocument();
+    expect(screen.getByRole("alert").className).toContain("slide-in-from-bottom-2");
 
     await act(async () => {
       vi.advanceTimersByTime(4000);
