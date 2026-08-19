@@ -34,7 +34,7 @@ try {
 ## Files Using This Pattern
 
 - `packages/queue/**` — the queue package
-- `services/workers/**` — consumers
+- `supabase/functions/process-queue/consumers/**` — the queue consumers
 - `apps/portal/src/lib/members/invite-email.ts` — enqueue helper
 
 ## Related
@@ -42,6 +42,7 @@ try {
 - [Decision: Email and Notification Providers](../../decisions/008-email-and-notifications.md)
 - [Feature: Communications](../../intent/feature-communications.md)
 - ADR: [045](../../../docs/decisions/045-queue-package-extraction.md)
+- ADR: [083](../../../docs/decisions/083-pg-cron-is-the-only-scheduled-job-path.md)
 
 ## Status
 - **Created**: 2026-07-29
