@@ -32,3 +32,61 @@ describe("withTransientDbRetry", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * The matcher runs against whatever the driver threw, and postgres-js does not always throw an
+ * Error — so the non-Error shapes matter as much as the message list itself.
+ */
+describe("isTransientDbConnectionError message extraction", () => {
+  it.each([
+    "db_connection_closed",
+    "failed to connect to database",
+    "connection terminated unexpectedly",
+    "connection closed",
+    "terminating connection",
+  ])("matches the %s fragment", (fragment) => {
+    expect(isTransientDbConnectionError(new Error(`Postgres: ${fragment.toUpperCase()} while querying`))).toBe(true);
+  });
+
+  it("reads message off a plain object, which the driver can throw instead of an Error", () => {
+    expect(isTransientDbConnectionError({ message: "connection terminated unexpectedly" })).toBe(true);
+  });
+
+  it("treats an object whose message is not a string as non-transient", () => {
+    expect(isTransientDbConnectionError({ message: { nested: "connection closed" } })).toBe(false);
+  });
+
+  it.each([null, undefined, "connection closed", 42])("treats the non-object %o as non-transient", (value) => {
+    // A bare string is deliberately NOT matched: only Error-like values carry a driver message,
+    // and matching loose strings would retry on unrelated throws.
+    expect(isTransientDbConnectionError(value)).toBe(false);
+  });
+});
+
+describe("withTransientDbRetry exhaustion", () => {
+  it("retries exactly once and surfaces the second failure", async () => {
+    const transient = new Error("connection terminated unexpectedly");
+    const run = vi.fn<() => Promise<string>>().mockRejectedValue(transient);
+
+    await expect(withTransientDbRetry(run)).rejects.toThrow("connection terminated unexpectedly");
+    // Two attempts total — the retry must not loop.
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not call run again when the first attempt succeeds", async () => {
+    const run = vi.fn<() => Promise<string>>().mockResolvedValue("ok");
+
+    await expect(withTransientDbRetry(run)).resolves.toBe("ok");
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("propagates a non-transient failure raised by the retry itself", async () => {
+    const run = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error("connection closed"))
+      .mockRejectedValueOnce(new Error('relation "profiles" does not exist'));
+
+    await expect(withTransientDbRetry(run)).rejects.toThrow('relation "profiles" does not exist');
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+});

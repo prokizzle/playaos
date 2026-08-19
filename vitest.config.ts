@@ -112,10 +112,18 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov", "json-summary"],
-      // Enforce an 80% floor on packages that already clear it. Expand the include
-      // list via PLA-211/212/213/918 once those surfaces can meet the same bar —
-      // monorepo-wide coverage is ~45% today and would keep CI permanently red.
-      include: ["packages/portal-infra/src/**", "packages/queue/src/**"],
+      // Enforce an 80% floor on packages that already clear it. Expand the include list as
+      // surfaces reach the bar — monorepo-wide coverage is ~57% (statements) today, so a
+      // blanket include would keep CI permanently red. Measured per-surface ranking and the
+      // next candidates (packages/ui at ~78% branches, packages/mcp at ~76%) are on PLA-918.
+      include: [
+        "packages/portal-infra/src/**",
+        "packages/queue/src/**",
+        // PLA-918: joined the gate once getDefaultOrgId and the transient-retry branches
+        // were covered — this is the auth gate, so it should not be allowed to regress.
+        "packages/portal-auth/src/**",
+        "packages/ui-kit/src/**",
+      ],
       exclude: [
         "node_modules/**",
         "src/test/**",

@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequirePortalAuth, mockFindFirst } = vi.hoisted(() => ({
+const { mockRequirePortalAuth, mockFindFirst, mockOrgFindMany } = vi.hoisted(() => ({
   mockRequirePortalAuth: vi.fn(),
   mockFindFirst: vi.fn(),
+  mockOrgFindMany: vi.fn(),
 }));
 
 vi.mock("./portal", () => ({
@@ -13,13 +14,14 @@ vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: {
       profiles: { findFirst: mockFindFirst },
+      organizations: { findMany: mockOrgFindMany },
     },
   },
 }));
 
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
-import { requireAdminContext, requireFullAdminContext, requireOrgContext } from "./context";
+import { getDefaultOrgId, requireAdminContext, requireFullAdminContext, requireOrgContext } from "./context";
 
 const BASE_CTX = {
   orgId: "org-1",
@@ -161,5 +163,59 @@ describe("requireFullAdminContext", () => {
     mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
     mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: true, status: "active" });
     await expect(requireFullAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+/**
+ * getDefaultOrgId backs public/unauthenticated paths (e.g. email logging) that still need an
+ * org to attribute a row to. In a multi-tenant deployment, quietly picking one would attribute
+ * another camp's data, so the ambiguous case must throw rather than guess.
+ */
+describe("getDefaultOrgId", () => {
+  const originalDefaultOrgId = process.env.DEFAULT_ORG_ID;
+
+  beforeEach(() => {
+    mockOrgFindMany.mockReset();
+    process.env.DEFAULT_ORG_ID = undefined;
+    delete process.env.DEFAULT_ORG_ID;
+  });
+
+  afterEach(() => {
+    if (originalDefaultOrgId === undefined) delete process.env.DEFAULT_ORG_ID;
+    else process.env.DEFAULT_ORG_ID = originalDefaultOrgId;
+  });
+
+  it("prefers the configured DEFAULT_ORG_ID without querying", async () => {
+    process.env.DEFAULT_ORG_ID = "org-from-env";
+
+    await expect(getDefaultOrgId()).resolves.toBe("org-from-env");
+    expect(mockOrgFindMany).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the only organization when the env var is unset", async () => {
+    mockOrgFindMany.mockResolvedValue([{ id: "org-only" }]);
+
+    await expect(getDefaultOrgId()).resolves.toBe("org-only");
+  });
+
+  it("refuses to guess when more than one organization exists", async () => {
+    mockOrgFindMany.mockResolvedValue([{ id: "org-1" }, { id: "org-2" }]);
+
+    await expect(getDefaultOrgId()).rejects.toThrow("DEFAULT_ORG_ID is required when multiple organizations exist");
+  });
+
+  it("reports a missing seed rather than returning undefined", async () => {
+    mockOrgFindMany.mockResolvedValue([]);
+
+    await expect(getDefaultOrgId()).rejects.toThrow("No organization found — run seed first");
+  });
+
+  it("asks for two rows so a second organization is detectable", async () => {
+    mockOrgFindMany.mockResolvedValue([{ id: "org-only" }]);
+
+    await getDefaultOrgId();
+
+    // limit: 1 would make the ambiguous case indistinguishable from the single-org case.
+    expect(mockOrgFindMany).toHaveBeenCalledWith(expect.objectContaining({ limit: 2 }));
   });
 });
