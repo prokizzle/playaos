@@ -38,7 +38,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminPayments: vi.fn() },
 }));
 
-vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn(), logInfo: vi.fn() }));
 
 vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   withErrorHandling: async (fn: () => Promise<unknown>) => {

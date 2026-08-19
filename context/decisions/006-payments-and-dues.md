@@ -35,7 +35,8 @@ which is deliberate but a known source of confusion when reading the code.
 
 - [Project Intent](../intent/project-intent.md)
 - [Feature: Dues and Payments](../intent/feature-dues-and-payments.md)
-- ADRs: [026](../../docs/decisions/026-givebutter-direct-integration.md), [040](../../docs/decisions/040-embed-dues-givebutter-wrap.md), [046](../../docs/decisions/046-stripe-billing-architecture.md), [053](../../docs/decisions/053-encrypt-integration-credentials-at-rest-vault.md)
+- [Decision: Givebutter is the ledger of record for refunds](./023-givebutter-refund-ledger.md)
+- ADRs: [026](../../docs/decisions/026-givebutter-direct-integration.md), [040](../../docs/decisions/040-embed-dues-givebutter-wrap.md), [046](../../docs/decisions/046-stripe-billing-architecture.md), [053](../../docs/decisions/053-encrypt-integration-credentials-at-rest-vault.md), [081](../../docs/decisions/081-givebutter-refund-ledger-of-record.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
