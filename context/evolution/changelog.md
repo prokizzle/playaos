@@ -1,5 +1,20 @@
 # Changelog
 
+## [PLA-1130: Verify Givebutter refunds before recording them locally] - 2026-08-18
+
+The portal refund dialog cannot write a local refund against a Givebutter
+payment unless Givebutter already shows a refunded line. Reconciliation
+detects the reverse mismatch (local refunded, Givebutter not) without
+auto-correcting.
+
+### Added
+- [Decision: Givebutter is the ledger of record for refunds](../decisions/023-givebutter-refund-ledger.md) → [ADR-081](../../docs/decisions/081-givebutter-refund-ledger-of-record.md)
+
+### Updated
+- [Feature: Dues and Payments](../intent/feature-dues-and-payments.md)
+- [Decision: Payments and Dues Approach](../decisions/006-payments-and-dues.md)
+
+
 ## [PLA-1071: Portal packing uses the composed list] - 2026-08-18
 
 Member and admin packing read `getResolvedPackingList` and write `packing_item_status`.

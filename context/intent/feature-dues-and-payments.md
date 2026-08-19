@@ -24,14 +24,17 @@ support quiet, dignified variation in what different members owe.
 - [x] Camps can grant scholarships or reduced rates to individuals
 - [x] Administrators can see collection status across the roster (tabbed dues page, attendance segments, type detail modal)
 - [x] Payment records are retained for reconciliation
+- [x] A Givebutter-originated payment cannot be recorded as refunded locally unless Givebutter shows that refund
 
 ## Related
 
 - [Project Intent](project-intent.md)
 - [Decision: Payments and Dues Approach](../decisions/006-payments-and-dues.md)
+- [Decision: Givebutter is the ledger of record for refunds](../decisions/023-givebutter-refund-ledger.md)
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-08-18 (Givebutter refunds must exist at the provider before the portal records them)
 - **Status**: Active (already implemented)
