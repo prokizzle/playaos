@@ -16,6 +16,13 @@ const itemSchema = z.object({
 });
 export const itemsSchema = z.object({ data: z.array(itemSchema) });
 
+const transactionLineSchema = z.object({
+  id: z.string().optional(),
+  amount: z.number().optional(),
+  refunded: z.boolean().optional(),
+  refunded_at: z.string().nullish(),
+});
+
 const transactionSchema = z.object({
   id: z.string(),
   amount: z.number(),
@@ -25,6 +32,8 @@ const transactionSchema = z.object({
   last_name: z.string().optional(),
   created_at: z.string(),
   campaign_id: z.string().optional(),
+  refunded: z.boolean().optional(),
+  transactions: z.array(transactionLineSchema).optional(),
 });
 export const transactionsSchema = z.object({ data: z.array(transactionSchema) });
 export const transactionResponseSchema = z.object({ data: transactionSchema });

@@ -1,6 +1,8 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { payments } from "@playa-os/db/schema";
 import { GivebutterClient } from "@playa-os/portal-data/givebutter/client";
+import { findRefundedLine } from "@playa-os/portal-data/givebutter/verify-refund";
+import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray } from "drizzle-orm";
 
 export interface ReconciliationResult {
@@ -8,6 +10,8 @@ export interface ReconciliationResult {
   matched: number;
   mismatched: Array<{ transactionId: string; givebutterAmount: number; localAmount: number }>;
   missing: Array<{ transactionId: string; amount: number }>;
+  /** Local rows marked refunded that Givebutter shows as not refunded (PLA-1130). */
+  refundMismatches: Array<{ paymentId: string; transactionId: string }>;
 }
 
 /** Max transactions fetched per reconciliation run. */
@@ -30,7 +34,7 @@ export async function reconcileTransactions(orgId: string, apiKey: string): Prom
   const response = await client.getTransactions({ limit: RECONCILE_PAGE_SIZE });
   const txns = response.data.filter((t) => Date.parse(t.created_at) >= cutoffMs);
 
-  const result: ReconciliationResult = { orgId, matched: 0, mismatched: [], missing: [] };
+  const result: ReconciliationResult = { orgId, matched: 0, mismatched: [], missing: [], refundMismatches: [] };
 
   if (txns.length === 0) return result;
 
@@ -40,7 +44,7 @@ export async function reconcileTransactions(orgId: string, apiKey: string): Prom
     // Scope to the org — a Givebutter transaction id must only ever match this
     // org's payment, never another tenant's.
     where: and(inArray(payments.givebutterTransactionId, transactionIds), eq(payments.orgId, orgId)),
-    columns: { amount: true, givebutterTransactionId: true },
+    columns: { id: true, amount: true, givebutterTransactionId: true, paymentStatus: true },
   });
 
   // Build lookup map by Givebutter transaction ID
@@ -59,6 +63,28 @@ export async function reconcileTransactions(orgId: string, apiKey: string): Prom
       });
     } else {
       result.matched++;
+    }
+
+    // Inverse of the refund enqueue path: a local row marked refunded whose
+    // Givebutter transaction shows no refund. Detection-only — do not auto-correct.
+    // Both `GET /v1/transactions` and `GET /v1/transactions/{id}` return the same resource,
+    // with `transactions` required and holding exactly one sub-transaction carrying `refunded`
+    // — the list endpoint is not a condensed form. The guard stays because our Zod schema
+    // types it optional: only a present, non-refunded array is evidence of a false refund.
+    if (Array.isArray(txn.transactions) && !findRefundedLine(txn) && local?.paymentStatus === "refunded") {
+      result.refundMismatches.push({ paymentId: local.id, transactionId: txn.id });
+      logWarning(
+        `Payment ${local.id} is marked refunded locally but Givebutter transaction ${txn.id} shows no refund`,
+        {
+          action: "reconcileTransactions.refundMismatch",
+          extra: {
+            paymentId: local.id,
+            transactionId: txn.id,
+            givebutterStatus: txn.status,
+            tag: "gb.transaction.false_refund",
+          },
+        },
+      );
     }
   }
 

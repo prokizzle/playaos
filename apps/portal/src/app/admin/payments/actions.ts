@@ -19,12 +19,15 @@ import {
   assertValidProfileTransition,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
+import { GivebutterClient } from "@playa-os/portal-data/givebutter/client";
+import { getGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentials";
+import { requireVerifiedGivebutterRefund } from "@playa-os/portal-data/givebutter/verify-refund";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { logError } from "@playa-os/portal-infra/errors/logger";
+import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -195,6 +198,43 @@ export async function recordRefund(formData: FormData) {
       if (!activeCampYear) throw new ValidationError("No active camp year");
       const ledgerYear = activeCampYear.year;
 
+      // Scope the pre-flight lookup to this member's dues, not just the org. The transaction
+      // below is what authoritatively decides refundability, but it runs after the Givebutter
+      // call — so an org-owned payment belonging to a *different* member would otherwise spend
+      // a Givebutter round-trip and could surface "issue the refund in Givebutter first"
+      // instead of the accurate "not refundable for this member". The verification stays
+      // outside the transaction on purpose: holding FOR UPDATE locks across a third-party
+      // HTTP call (with its 429 backoff) is worse than the extra read.
+      const [originalRow] = await dbAdmin
+        .select({ givebutterTransactionId: payments.givebutterTransactionId })
+        .from(payments)
+        .innerJoin(
+          duesPayments,
+          and(
+            eq(duesPayments.paymentId, payments.id),
+            eq(duesPayments.userId, memberId),
+            eq(duesPayments.year, ledgerYear),
+            eq(duesPayments.orgId, orgId),
+          ),
+        )
+        .where(and(eq(payments.id, originalPaymentId), eq(payments.orgId, orgId)))
+        .limit(1);
+
+      let paymentDate = new Date().toISOString();
+      if (originalRow?.givebutterTransactionId) {
+        const secrets = await getGivebutterSecrets(orgId);
+        const client = secrets?.apiKey ? new GivebutterClient(secrets.apiKey) : null;
+        const verified = await requireVerifiedGivebutterRefund(client, originalRow.givebutterTransactionId);
+        if (!verified.skipped) {
+          paymentDate = verified.refundedAt ?? paymentDate;
+        }
+      } else if (originalRow) {
+        logInfo("Recording refund for a payment with no Givebutter transaction id", {
+          action: "recordRefund",
+          extra: { paymentId: originalPaymentId, orgId },
+        });
+      }
+
       await dbAdmin.transaction(async (tx) => {
         // Verify member belongs to this org inside the transaction to avoid stale status
         const memberProfile = await tx.query.profiles.findFirst({
@@ -260,7 +300,7 @@ export async function recordRefund(formData: FormData) {
             amount: negativeAmount.toString(),
             paymentMethod: "refund",
             paymentStatus: "succeeded",
-            paymentDate: new Date().toISOString(),
+            paymentDate,
             rawWebhookData: {
               manual: true,
               refund: true,

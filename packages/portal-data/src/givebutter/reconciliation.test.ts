@@ -35,9 +35,11 @@ const constructedApiKeys = vi.hoisted((): string[] => []);
 
 const schemaMock = vi.hoisted(() => ({
   payments: {
+    id: "payments.id",
     amount: "payments.amount",
     givebutterTransactionId: "payments.givebutterTransactionId",
     orgId: "payments.orgId",
+    paymentStatus: "payments.paymentStatus",
   },
 }));
 
@@ -55,6 +57,9 @@ vi.mock("@playa-os/portal-data/givebutter/client", () => ({
     constructedApiKeys.push(apiKey);
     return givebutterClientMock;
   }),
+}));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
+  logWarning: vi.fn(),
 }));
 
 import { reconcileTransactions } from "./reconciliation";
@@ -86,9 +91,9 @@ describe("reconcileTransactions", () => {
       ],
     });
     dbMock.query.payments.findMany.mockResolvedValue([
-      { givebutterTransactionId: "txn-match", amount: "50.00" },
-      { givebutterTransactionId: "txn-rounding", amount: "100.009" },
-      { givebutterTransactionId: "txn-mismatch", amount: "76.25" },
+      { id: "pay-match", givebutterTransactionId: "txn-match", amount: "50.00", paymentStatus: "succeeded" },
+      { id: "pay-rounding", givebutterTransactionId: "txn-rounding", amount: "100.009", paymentStatus: "succeeded" },
+      { id: "pay-mismatch", givebutterTransactionId: "txn-mismatch", amount: "76.25", paymentStatus: "succeeded" },
     ]);
 
     await expect(reconcileTransactions("org-1", "gb-key")).resolves.toEqual({
@@ -96,6 +101,7 @@ describe("reconcileTransactions", () => {
       matched: 2,
       mismatched: [{ transactionId: "txn-mismatch", givebutterAmount: 75, localAmount: 76.25 }],
       missing: [{ transactionId: "txn-missing", amount: 20 }],
+      refundMismatches: [],
     });
 
     expect(constructedApiKeys).toEqual(["gb-key"]);
@@ -114,7 +120,7 @@ describe("reconcileTransactions", () => {
           { type: "eq", left: "payments.orgId", right: "org-1" },
         ],
       },
-      columns: { amount: true, givebutterTransactionId: true },
+      columns: { id: true, amount: true, givebutterTransactionId: true, paymentStatus: true },
     });
   });
 
@@ -136,6 +142,7 @@ describe("reconcileTransactions", () => {
       matched: 0,
       mismatched: [],
       missing: [{ transactionId: "txn-recent", amount: 40 }],
+      refundMismatches: [],
     });
 
     // Only the in-window id reaches the local payment lookup.
@@ -147,7 +154,7 @@ describe("reconcileTransactions", () => {
           { type: "eq", left: "payments.orgId", right: "org-1" },
         ],
       },
-      columns: { amount: true, givebutterTransactionId: true },
+      columns: { id: true, amount: true, givebutterTransactionId: true, paymentStatus: true },
     });
   });
 
@@ -161,6 +168,7 @@ describe("reconcileTransactions", () => {
       matched: 0,
       mismatched: [],
       missing: [],
+      refundMismatches: [],
     });
 
     expect(dbMock.query.payments.findMany).not.toHaveBeenCalled();
@@ -174,6 +182,7 @@ describe("reconcileTransactions", () => {
       matched: 0,
       mismatched: [],
       missing: [],
+      refundMismatches: [],
     });
 
     expect(dbMock.query.payments.findMany).not.toHaveBeenCalled();
@@ -197,5 +206,37 @@ describe("reconcileTransactions", () => {
         ]),
       );
     }
+  });
+
+  it("flags a local refunded row whose Givebutter transaction has line items and no refund", async () => {
+    givebutterClientMock.getTransactions.mockResolvedValue({
+      data: [
+        {
+          id: "txn-false",
+          amount: 1500,
+          status: "succeeded",
+          created_at: "2026-01-02T11:00:00.000Z",
+          transactions: [{ id: "line-0", amount: 1500, refunded: false }],
+        },
+      ],
+    });
+    dbMock.query.payments.findMany.mockResolvedValue([
+      { id: "pay-false", givebutterTransactionId: "txn-false", amount: "1500", paymentStatus: "refunded" },
+    ]);
+
+    const result = await reconcileTransactions("org-1", "gb-key");
+    expect(result.refundMismatches).toEqual([{ paymentId: "pay-false", transactionId: "txn-false" }]);
+  });
+
+  it("does not treat a response with no line items as a false refund", async () => {
+    givebutterClientMock.getTransactions.mockResolvedValue({
+      data: [{ id: "txn-1", amount: 50, status: "succeeded", created_at: "2026-01-02T11:00:00.000Z" }],
+    });
+    dbMock.query.payments.findMany.mockResolvedValue([
+      { id: "pay-1", givebutterTransactionId: "txn-1", amount: "50", paymentStatus: "refunded" },
+    ]);
+
+    const result = await reconcileTransactions("org-1", "gb-key");
+    expect(result.refundMismatches).toEqual([]);
   });
 });
