@@ -1,5 +1,26 @@
 # Changelog
 
+## [PLA-924: Audit RLS from a database snapshot] - 2026-08-19
+
+The RLS audit reads `supabase/rls-snapshot.json`, generated from the database, instead of
+regex-parsing migrations. The effective policy set is computed (a catalog-driven loop enables
+RLS, 80 `DROP POLICY` statements retract earlier `CREATE`s, publication membership is set
+outside migrations), so no parser could model it — and the old one had drifted: it saw 67 of
+144 RLS-enabled tables and passed regardless. A runtime check fails if the snapshot drifts
+from a freshly migrated database.
+
+Surfaced by the reconciliation: nine stale `KNOWN_MISSING_RLS` suppressions (all nine tables
+do have RLS), six intentional deny-all tables now recorded as such, and `email_logs` declared
+admin-only while governed by an org-wide policy (latent, unreachable today — PLA-1147).
+
+### Added
+- [Decision: RLS is audited from a database snapshot](../decisions/024-rls-snapshot-audit.md) → [ADR-082](../../docs/decisions/082-rls-audited-from-a-database-snapshot.md)
+
+### Updated
+- [Feature: Multi-Tenancy and Org Context](../intent/feature-multi-tenancy.md)
+- [Decision: Browser-Reachable RLS Keys on sub](../decisions/015-browser-session-rls.md)
+
+
 ## [PLA-1130: Verify Givebutter refunds before recording them locally] - 2026-08-18
 
 The portal refund dialog cannot write a local refund against a Givebutter

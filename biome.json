@@ -42,6 +42,7 @@
       "!out",
       "!supabase/templates",
       "!supabase/functions",
+      "!supabase/rls-snapshot.json",
       "!**/*.astro"
     ]
   },
