@@ -1,5 +1,21 @@
 # Changelog
 
+## [PLA-929: Remove the undeployed workers service] - 2026-08-19
+
+`services/workers` duplicated five scheduled jobs that pg_cron already runs as SQL functions,
+on identical schedules, and was never deployed — it described Lambda handlers on EventBridge
+while shipping a Railway Dockerfile running node-cron, with no deploy workflow and no start
+script. pg_cron is the path that runs: 7/7 daily runs each and 28/28 for the 6-hourly job in
+the week to 2026-08-19, no failures. Removed along with `railway.json` and the Railway deploy
+doc, plus the CI step that kept it compiling.
+
+### Added
+- [Decision: pg_cron SQL functions are the only scheduled-job path](../decisions/025-pg-cron-scheduled-jobs.md) → [ADR-083](../../docs/decisions/083-pg-cron-is-the-only-scheduled-job-path.md)
+
+### Updated
+- [Pattern: Background Queue Work](../knowledge/patterns/background-queue-work.md)
+
+
 ## [PLA-924: Audit RLS from a database snapshot] - 2026-08-19
 
 The RLS audit reads `supabase/rls-snapshot.json`, generated from the database, instead of
