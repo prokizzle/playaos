@@ -2,11 +2,15 @@
 #
 # Run the runtime RLS suites against a real local Postgres (PLA-982).
 #
-# These are the only tests that EVALUATE RLS policies rather than reading their SQL. The static
-# audit (packages/db/src/__tests__/rls-policy-audit.test.ts) runs in the normal unit-test job and
-# can verify a policy *mentions* an org/user guard, but it cannot tell a working policy from one
-# keyed on a JWT claim that browser sessions never send. Three such deny-all policies shipped
-# (PLA-977/978, ADR-061), which is why these exist.
+# These are the only tests that EVALUATE RLS policies rather than inspecting their definitions.
+# The static audit (packages/db/src/__tests__/rls-policy-audit.test.ts) runs in the normal
+# unit-test job against supabase/rls-snapshot.json — the real policy set, generated from the
+# database (ADR-082) — so it knows what exists, but it still cannot tell a working policy from
+# one keyed on a JWT claim that browser sessions never send. Three such deny-all policies
+# shipped (PLA-977/978, ADR-061), which is why these exist.
+#
+# This suite also fails when that snapshot has drifted from the migrations
+# (rls-snapshot-current.integration.test.ts); regenerate with `pnpm rls:snapshot`.
 #
 # They are NOT in CI: they need a Docker daemon, the self-hosted runner fleet has none, and the
 # GitHub-hosted alternative measured ~4,810 Actions minutes/month against a 3,000-minute
@@ -100,6 +104,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/rls-select-only-writes.integration.test.ts \
   src/__tests__/rls-privilege-escalation.integration.test.ts \
   src/__tests__/camp-services-rls.integration.test.ts \
+  src/__tests__/rls-snapshot-current.integration.test.ts \
   --pool=forks
 
 green "Runtime RLS suites passed."

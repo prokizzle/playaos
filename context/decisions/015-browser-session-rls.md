@@ -35,6 +35,8 @@ pre-push hook guard this class of defect; they are not in CI because runners lac
 
 ## Related
 
+- [Decision: RLS is Audited from a Database Snapshot](./024-rls-snapshot-audit.md)
+
 - [Project Intent](../intent/project-intent.md)
 - [Feature: Multi-Tenancy and Org Context](../intent/feature-multi-tenancy.md)
 - [Feature: Authentication and Access Control](../intent/feature-authentication.md)
