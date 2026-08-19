@@ -56,7 +56,7 @@ function allSql(): string {
 function findPublicTables(migrations: Map<string, string>): Map<string, string> {
   const tables = new Map<string, string>();
   for (const [file, sql] of migrations) {
-    const re = /create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?"?(\w+)"?\s*\(/gi;
+    const re = /create\s+table\s+(?:if\s+not\s+exists\s+)?(?:"?public"?\s*\.\s*)?"?(\w+)"?\s*\(/gi;
     let match: RegExpExecArray | null;
     // biome-ignore lint/suspicious/noAssignInExpressions: standard `while ((match = re.exec()))` pattern
     while ((match = re.exec(sql)) !== null) {
@@ -69,47 +69,61 @@ function findPublicTables(migrations: Map<string, string>): Map<string, string> 
   return tables;
 }
 
-/** Every table name with `ENABLE ROW LEVEL SECURITY` anywhere in the migrations. */
-function findRlsEnabledTables(): Set<string> {
-  const sql = allSql();
-  const re = /alter\s+table\s+(?:only\s+)?(?:public\.)?"?(\w+)"?\s+enable\s+row\s+level\s+security/gi;
-  const tables = new Set<string>();
-  let match: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: standard `while ((match = re.exec()))` pattern
-  while ((match = re.exec(sql)) !== null) {
-    tables.add(match[1].toLowerCase());
-  }
-  return tables;
-}
-
 interface PolicyInfo {
   name: string;
   table: string;
   body: string; // the full USING / WITH CHECK clause content
+  roles: string[]; // grantees, from the snapshot
+  cmd: string; // SELECT | INSERT | UPDATE | DELETE | ALL
 }
 
-/** Every CREATE POLICY statement on a public table, keyed by table name. */
-function findPolicies(migrations: Map<string, string>): Map<string, PolicyInfo[]> {
-  const policies = new Map<string, PolicyInfo[]>();
-  for (const [, sql] of migrations) {
-    // Match CREATE POLICY with optional name quoting
-    const re =
-      /create\s+policy\s+(?:"([^"]+)"|(\w+))\s+on\s+(?:public\.)?"?(\w+)"?\s+(?:as\s+\w+\s+)?(?:for\s+\w+\s+)?(?:to\s+\w+\s+)?[\s\S]*?using\s*\(([\s\S]*?)\)(?:\s*with\s+check\s*\(([\s\S]*?)\))?;/gi;
-    let match: RegExpExecArray | null;
-    // biome-ignore lint/suspicious/noAssignInExpressions: standard `while ((match = re.exec()))` pattern
-    while ((match = re.exec(sql)) !== null) {
-      const name = (match[1] || match[2]).toLowerCase();
-      const table = match[3].toLowerCase();
-      const usingClause = match[4] || "";
-      const withCheckClause = match[5] || "";
-      const body = `USING (${usingClause})${withCheckClause ? ` WITH CHECK (${withCheckClause})` : ""}`;
+/**
+ * Roles a browser can actually authenticate as. Org/user scoping only has to hold for these:
+ * a policy granted solely to a system role (e.g. `supabase_auth_admin`, which the Supabase auth
+ * hook runs as) is a server-side grant and is out of scope for tenant scoping.
+ */
+const BROWSER_REACHABLE_ROLES = new Set(["anon", "authenticated", "public"]);
 
-      const existing = policies.get(table) || [];
-      existing.push({ name, table, body });
-      policies.set(table, existing);
+interface SnapshotPolicy {
+  name: string;
+  cmd: string;
+  permissive: string;
+  roles: string[];
+  using: string | null;
+  with_check: string | null;
+}
+
+interface SnapshotTable {
+  table: string;
+  rls_enabled: boolean;
+  realtime_published: boolean;
+  policies: SnapshotPolicy[];
+}
+
+/**
+ * The effective RLS posture, read from `supabase/rls-snapshot.json` (PLA-924).
+ *
+ * The audit used to derive this by regex-parsing the migrations, which cannot be correct:
+ * `20260514175817_rls_select_policies_sweep.sql` enables RLS via
+ * `EXECUTE format('ALTER TABLE public.%I ...')` over a catalog query, so the table list only
+ * exists at migration time; 80 `DROP POLICY` statements retract earlier `CREATE POLICY`
+ * statements; and DDL is written in both `public.x` and `"public"."x"` styles. Reading the
+ * generated snapshot asserts against what the database actually enforces.
+ *
+ * Regenerate with `pnpm rls:snapshot`; `scripts/rls-snapshot.mjs --check` fails if it is stale.
+ */
+function readSnapshot(): SnapshotTable[] {
+  let dir = process.cwd();
+  for (let i = 0; i < 6; i++) {
+    const candidate = resolve(dir, "supabase/rls-snapshot.json");
+    try {
+      return JSON.parse(readFileSync(candidate, "utf8")).tables as SnapshotTable[];
+    } catch {
+      // not here — walk up
     }
+    dir = dirname(dir);
   }
-  return policies;
+  throw new Error("Could not locate supabase/rls-snapshot.json — regenerate with `pnpm rls:snapshot`");
 }
 
 // ---- policy classification ----
@@ -141,6 +155,15 @@ const DENY_ALL_TABLES = new Set([
   // browser role should ever read or mint.
   "circuit_breaker_state",
   "interview_booking_tokens",
+  // PLA-924. Surfaced once the audit began reading the database instead of migration text.
+  // Each is read only through dbAdmin (no dbRls call sites), so deny-all is intentional.
+  "organizations", // resolved by host via dbAdmin (portal-auth/org-context, auth-app/branding)
+  "org_integrations", // integration config + vault references, admin surfaces only
+  "waiver_templates", // no application reader at all today
+  "exchange_codes", // auth-app OAuth exchange codes — bearer credentials
+  "refresh_tokens", // auth-app refresh tokens — bearer credentials
+  "security_events", // append-only audit log, system-managed
+  "platform_staff", // platform console roster, dbAdmin-managed
 ]);
 
 /** Tables whose policies CAN be public-access (listings, communities, etc.). */
@@ -220,33 +243,49 @@ function hasAdminGuard(body: string): boolean {
  * These are documented tech debt, NOT regressions. New tables added without
  * RLS or policies will still fail the audit.
  */
-const KNOWN_MISSING_RLS = new Set([
-  "inventory_locations", // TODO: PLA-341 follow-up
-  "org_configs", // TODO: PLA-341 follow-up
-  "oauth_clients", // auth-app internal, contains secrets
-  "exchange_codes", // auth-app internal, contains secrets
-  "refresh_tokens", // auth-app internal, contains secrets
-  "security_events", // audit log, system-managed
-  "member_camp_years", // TODO: PLA-341 follow-up — core tenant table without RLS
-  "shelters", // TODO: PLA-341 follow-up — core tenant table without RLS
-  "shelter_assignments", // TODO: PLA-341 follow-up — core tenant table without RLS
-]);
+/**
+ * Tables allowed to have RLS disabled. Empty: every public table has RLS enabled.
+ *
+ * This list used to carry nine entries, three of them marked "core tenant table without RLS".
+ * All nine in fact had RLS — the audit simply could not see the migrations that enabled it
+ * (PLA-924). Stale suppressions in a security guard read as outstanding debt that does not
+ * exist, and hide the debt that does.
+ */
+const KNOWN_MISSING_RLS = new Set<string>([]);
 
-const KNOWN_MISSING_POLICIES = new Set([
-  "packing_catalog_votes", // TODO: PLA-341 follow-up
-  "platform_staff", // system table, dbAdmin-managed
-]);
+/** Tables allowed to have RLS on with no policy for a reason other than deny-all. Empty. */
+const KNOWN_MISSING_POLICIES = new Set<string>([]);
 
 const KNOWN_UNGATED_POLICIES = new Map<string, string[]>([
-  ["profiles", ["profiles_select_auth_hook"]], // Supabase auth hook — system-level
+  // The Supabase auth-hook policies (`profiles`, `oauth_clients`) are no longer listed here:
+  // they are granted to `supabase_auth_admin`, which BROWSER_REACHABLE_ROLES now excludes.
   ["packing_catalog_items", ["packing_catalog_select"]], // TODO: PLA-341 follow-up
 ]);
 
 describe("RLS policy audit (PLA-341)", () => {
-  const migrations = readAllMigrations();
-  const publicTables = findPublicTables(migrations);
-  const rlsTables = findRlsEnabledTables();
-  const policies = findPolicies(migrations);
+  const snapshot = readSnapshot();
+  // Migration text is still used, but only to attribute a table to the file that created it
+  // in failure messages. Membership decisions come from the snapshot.
+  const declaredIn = findPublicTables(readAllMigrations());
+
+  const publicTables = new Map<string, string>(
+    snapshot.map((t) => [t.table, declaredIn.get(t.table) ?? "the database"]),
+  );
+  const rlsTables = new Set(snapshot.filter((t) => t.rls_enabled).map((t) => t.table));
+  const policies = new Map<string, PolicyInfo[]>(
+    snapshot
+      .filter((t) => t.policies.length > 0)
+      .map((t) => [
+        t.table,
+        t.policies.map((p) => ({
+          name: p.name.toLowerCase(),
+          table: t.table,
+          body: `USING (${p.using ?? ""})${p.with_check ? ` WITH CHECK (${p.with_check})` : ""}`,
+          roles: p.roles,
+          cmd: p.cmd,
+        })),
+      ]),
+  );
 
   // Table-level assertions
   it("every public tenant table has RLS enabled", () => {
@@ -298,6 +337,8 @@ describe("RLS policy audit (PLA-341)", () => {
       const knownUngated = KNOWN_UNGATED_POLICIES.get(table) ?? [];
       for (const p of tblPolicies) {
         if (knownUngated.includes(p.name)) continue;
+        // Granted only to a system role — no browser can reach it, so tenant scoping is moot.
+        if (!p.roles.some((r) => BROWSER_REACHABLE_ROLES.has(r))) continue;
         if (!hasOrgGuard(p.body) && !hasUserGuard(p.body)) {
           unclassified.push(`${table}.${p.name}: no org_id or user_id guard`);
         }
@@ -331,7 +372,12 @@ describe("RLS policy audit (PLA-341)", () => {
     // api_keys and app_config are the known exceptions: they gate with super_admin role checks
     // that use the inline (auth.jwt() -> 'publicMetadata' ->> 'role') pattern, not hasAdminGuard.
     // Mark them as intentionally gated.
-    const knownGated = ["api_keys", "app_config"];
+    // `email_logs` is listed admin-only but its live policy is `org_id = current_org_id()`,
+    // i.e. readable by any authenticated member of the org. It is unreachable today — every
+    // reader uses dbAdmin, and current_org_id() is NULL for browser sessions (ADR-061) — so
+    // this records the real state instead of asserting a guard that does not exist. Whether
+    // to tighten it or accept org-wide read is a security-posture decision: PLA-1147.
+    const knownGated = ["api_keys", "app_config", "email_logs"];
     const relevantViolations = violations.filter((v) => !knownGated.some((t) => v.startsWith(t)));
 
     if (relevantViolations.length > 0) {
@@ -344,7 +390,6 @@ describe("RLS policy audit (PLA-341)", () => {
   // Specific table spot-checks (covers PLA-326 / PLA-477 / PLA-476)
   it("core tenant tables have the expected policy coverage", () => {
     const coreTables = ["profiles", "applications", "payments", "dues_payments"];
-    // member_camp_years, shelters, shelter_assignments are known gaps (in KNOWN_MISSING_RLS)
 
     for (const table of coreTables) {
       expect(rlsTables.has(table), `${table}: RLS must be enabled`).toBe(true);
@@ -353,7 +398,13 @@ describe("RLS policy audit (PLA-341)", () => {
       expect(tblPolicies?.length, `${table}: must have at least one policy`).toBeGreaterThanOrEqual(1);
 
       const knownUngated = KNOWN_UNGATED_POLICIES.get(table) ?? [];
-      const missingOrgGuard = tblPolicies?.filter((p) => !hasOrgGuard(p.body) && !knownUngated.includes(p.name));
+      const missingOrgGuard = tblPolicies?.filter(
+        (p) =>
+          !hasOrgGuard(p.body) &&
+          !knownUngated.includes(p.name) &&
+          // Same rule as the scope check: a system-role grant is not browser-reachable.
+          p.roles.some((r) => BROWSER_REACHABLE_ROLES.has(r)),
+      );
       expect(missingOrgGuard?.length, `${table}: all policies must be org-scoped`).toBe(0);
     }
   });
@@ -421,13 +472,10 @@ describe("RLS policy audit (PLA-341)", () => {
    * the whole class of breakage stayed invisible for so long.
    */
   it("every table added to supabase_realtime has a sub-keyed SELECT policy", () => {
-    const published = new Set<string>();
-    for (const sql of readAllMigrations().values()) {
-      const re = /alter\s+publication\s+supabase_realtime\s+add\s+table\s+(?:public\.)?"?(\w+)"?/gi;
-      let m: RegExpExecArray | null;
-      // biome-ignore lint/suspicious/noAssignInExpressions: standard exec loop
-      while ((m = re.exec(sql))) published.add(m[1]);
-    }
+    // Publication membership is read from the snapshot, not from `ALTER PUBLICATION` statements.
+    // PLA-977 was an *empty* publication — a state set outside migrations entirely — so parsing
+    // the SQL could never have caught it.
+    const published = new Set(snapshot.filter((t) => t.realtime_published).map((t) => t.table));
 
     const offenders: string[] = [];
     for (const table of published) {
@@ -436,12 +484,17 @@ describe("RLS policy audit (PLA-341)", () => {
         offenders.push(`${table}: published for Realtime but has no policy at all`);
         continue;
       }
-      // At least one policy must be sub-keyed. Policies are OR'd, so one browser-reachable
-      // policy is what makes the table deliverable; an org-keyed policy alongside it is
-      // harmless (it just never contributes for a session token). The parser does not
-      // record the command, so this is the strongest claim that is actually checkable
-      // here — and it is the one that matters: without it, publishing delivers nothing.
-      if (!tblPolicies.some((p) => hasUserGuard(p.body))) {
+      // Policies are OR'd, so one browser-reachable SELECT policy is what makes the table
+      // deliverable; an org-keyed policy alongside it is harmless (it just never contributes
+      // for a session token). The snapshot records cmd and roles, so this asserts the policy
+      // that actually governs Realtime delivery rather than merely some sub-keyed policy.
+      const deliverable = tblPolicies.some(
+        (p) =>
+          (p.cmd === "SELECT" || p.cmd === "ALL") &&
+          p.roles.some((r) => BROWSER_REACHABLE_ROLES.has(r)) &&
+          hasUserGuard(p.body),
+      );
+      if (!deliverable) {
         offenders.push(
           `${table}: published for Realtime but no policy is keyed on sub — ` +
             `browser sessions carry no org_id claim, so this delivers nothing (ADR-061)`,
