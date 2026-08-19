@@ -1,5 +1,9 @@
 # 049 — SES delivery-event ingestion via SNS→SQS
 
+> **⚠️ `services/workers` was removed by [ADR-083](083-pg-cron-is-the-only-scheduled-job-path.md).**
+> References below to that service describe the state at the time of writing. It duplicated
+> scheduled jobs that pg_cron already ran as SQL functions and was never deployed.
+
 - **Status:** Accepted
 - **Date:** 2026-07-02
 - **Context:** PLA-798 (repurposed), PLA-799 (delivery analytics), PLA-739 (email observability)

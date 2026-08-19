@@ -17,7 +17,7 @@ pnpm workspace with three package groups:
 |-----------|----------|---------|
 | `apps/` | `auth`, `docs`, `platform`, `portal`, `status` | Deployable Next.js apps — `apps/portal` is the live camp portal |
 | `packages/` | `api-client`, `auth`, `casl`, `db`, `embed-sdk`, `mcp`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `react`, `sdk`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
-| `services/` | `ai`, `api`, `workers` | Backend services |
+| `services/` | `ai`, `api` | Backend services |
 
 If you see `apps/marketing/` or `packages/auth-ui/` in your working tree, they are **untracked build leftovers** from earlier work — zero files in git, absent from a clean checkout. Ignore them; don't add to them.
 
@@ -68,7 +68,7 @@ Full agent instructions: **[.cursor/rules/socraticode.mdc](./.cursor/rules/socra
 
 **Fix everything, not just what changed.** When lint, type checks, or tests fail — even in files unrelated to the current PR — fix them. No "not my problem" attitude. The codebase should always be in a fully passing state.
 
-**Build affected Next.js apps locally before opening a PR.** `pnpm test` + `tsc` + `biome` aren't enough — they don't catch RSC boundary errors, missing `"use client"` directives, or client-bundle bloat. Vercel uses Turbopack which is stricter than the dev-server compiler, and `playa-os-portal`/`-platform`/`-api` Vercel previews are disabled (cost). CI Build *does* now run platform, portal, auth-app, playa-os apex, api, workers and ai builds on every PR (via `.github/workflows/ci.yml`, fixed in #186), so the PR-check safety net works again — but it costs ~3 minutes of CI time per push. Catch failures locally first to spare the round trip:
+**Build affected Next.js apps locally before opening a PR.** `pnpm test` + `tsc` + `biome` aren't enough — they don't catch RSC boundary errors, missing `"use client"` directives, or client-bundle bloat. Vercel uses Turbopack which is stricter than the dev-server compiler, and `playa-os-portal`/`-platform`/`-api` Vercel previews are disabled (cost). CI Build *does* now run platform, portal, auth-app, playa-os apex, api and ai builds on every PR (via `.github/workflows/ci.yml`, fixed in #186), so the PR-check safety net works again — but it costs ~3 minutes of CI time per push. Catch failures locally first to spare the round trip:
 
 | Touched | Run |
 |---|---|

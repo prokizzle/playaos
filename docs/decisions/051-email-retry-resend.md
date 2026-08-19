@@ -1,5 +1,9 @@
 # 51. Email retry re-send: store rendered HTML on `email_retries`
 
+> **⚠️ `services/workers` was removed by [ADR-083](083-pg-cron-is-the-only-scheduled-job-path.md).**
+> References below to that service describe the state at the time of writing. It duplicated
+> scheduled jobs that pg_cron already ran as SQL functions and was never deployed.
+
 Date: 2026-07-09
 
 ## Status

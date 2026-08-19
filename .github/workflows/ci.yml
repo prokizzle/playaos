@@ -345,8 +345,5 @@ jobs:
         # before deploy.
         run: pnpm --filter @playa-os/api run build
 
-      - name: Build Workers Service
-        run: pnpm --filter @playa-os/workers exec tsc
-
       - name: Build AI Service
         run: pnpm --filter @playa-os/ai exec tsc
