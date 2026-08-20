@@ -312,11 +312,16 @@ export async function deleteScholarship(scholarshipId: string) {
       });
       if (!existing) throw new NotFoundError("scholarship", scholarshipId);
 
-      await dbAdmin.delete(scholarships).where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)));
-
+      // Deactivate before deleting, not after. The discount code is what actually applies
+      // at checkout, so if deactivation fails once the row is already gone, a live promo
+      // code is stranded with nothing behind it and the UI reports a clean delete.
+      // Failing the other way round is recoverable and visible: the scholarship is still
+      // listed, its code is inert, and the admin can retry.
       if (existing.discountCodeId) {
         await deactivateDiscountCode(existing.discountCodeId, orgId);
       }
+
+      await dbAdmin.delete(scholarships).where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)));
 
       invalidateScholarshipCaches();
     },
