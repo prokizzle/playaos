@@ -92,6 +92,6 @@ describe("workspace typecheck coverage (PLA-1022)", () => {
     // stays a deliberate, reviewed list rather than an accident. apps/docs is
     // Mintlify — MDX only, no tsconfig, nothing to type-check.
     const exempt = packages.filter((p) => !p.hasTsconfig).map((p) => p.name);
-    expect(exempt).toEqual(["@playaos/docs"]);
+    expect(exempt).toEqual(["@playa-os/docs"]);
   });
 });
