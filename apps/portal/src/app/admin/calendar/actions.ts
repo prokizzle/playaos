@@ -12,6 +12,24 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { addDays } from "date-fns";
 import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
 
+/**
+ * Parse a date-only column value ("YYYY-MM-DD") as a local date.
+ *
+ * `new Date("2026-08-20")` is parsed as UTC midnight, so every local accessor on it —
+ * getDate(), getMonth() — reads the *previous* day anywhere west of Greenwich. That
+ * matters because createCampEvent formats all-day events with local Y/M/D (deliberately;
+ * Google wants the calendar's local date, not the UTC one). Mixing a UTC-parsed value
+ * with a local-read formatter puts every birthday and travel event one day early.
+ *
+ * Production runs UTC so this is latent there, but it is wrong for any runtime west of
+ * UTC — including a developer machine anywhere in the Americas.
+ */
+function parseDateOnly(value: string): Date {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return new Date(value);
+  return new Date(year, month - 1, day);
+}
+
 export async function getCalendars() {
   return withErrorHandling(
     async () => {
@@ -116,7 +134,7 @@ export async function syncBirthdays(calendarId: string) {
 
       for (const member of members) {
         const displayName = member.name ?? `${member.firstName ?? ""} ${member.lastName ?? ""}`.trim();
-        const birthday = new Date(member.birthday as string);
+        const birthday = parseDateOnly(member.birthday as string);
         const eventDate = new Date(year, birthday.getMonth(), birthday.getDate());
 
         await createCampEvent(accessToken, calendarId, {
@@ -176,20 +194,22 @@ export async function syncTravelDates(calendarId: string) {
         const displayName = profile.name ?? `${profile.firstName ?? ""} ${profile.lastName ?? ""}`.trim();
 
         if (cy.arrivalDate) {
+          const arrival = parseDateOnly(cy.arrivalDate);
           await createCampEvent(accessToken, calendarId, {
             summary: `🚗 ${displayName} arrives`,
-            start: new Date(cy.arrivalDate),
-            end: addDays(new Date(cy.arrivalDate), 1),
+            start: arrival,
+            end: addDays(arrival, 1),
             allDay: true,
           });
           created++;
         }
 
         if (cy.departureDate) {
+          const departure = parseDateOnly(cy.departureDate);
           await createCampEvent(accessToken, calendarId, {
             summary: `👋 ${displayName} departs`,
-            start: new Date(cy.departureDate),
-            end: addDays(new Date(cy.departureDate), 1),
+            start: departure,
+            end: addDays(departure, 1),
             allDay: true,
           });
           created++;
