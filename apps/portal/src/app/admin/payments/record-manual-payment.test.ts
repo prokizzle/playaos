@@ -54,12 +54,12 @@ const h = vi.hoisted(() => {
 const schema = vi.hoisted(
   () =>
     new Proxy({} as Record<string, unknown>, {
-      get: (target, prop: string) => {
+      get: (target, prop: string | symbol) => {
         if (typeof prop !== "string" || prop === "__esModule") return undefined;
         if (!target[prop]) {
           target[prop] = new Proxy(
             { __table: prop },
-            { get: (_t, col: string) => (col === "__table" ? prop : `${prop}.${String(col)}`) },
+            { get: (_t, col: string | symbol) => (col === "__table" ? prop : `${prop}.${String(col)}`) },
           );
         }
         return target[prop];
