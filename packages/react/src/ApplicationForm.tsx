@@ -16,10 +16,12 @@ import {
 } from "./application-form/form-state.js";
 import { ApplicationFormSteps } from "./application-form/steps.js";
 import type { ApplicationFormProps } from "./application-form/types.js";
+import { applicationFormCss } from "./application-form-css.js";
 import { useApplicationSubmit } from "./hooks/use-application-submit.js";
 import { useCommitments } from "./hooks/use-commitments.js";
+import { injectStyle } from "./inject-style.js";
 
-import "./application-form.css";
+injectStyle(applicationFormCss, "playaos-application-form-styles");
 
 export type { ApplicationFormProps, ApplicationFormTheme } from "./application-form/types.js";
 

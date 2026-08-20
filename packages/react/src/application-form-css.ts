@@ -1,9 +1,27 @@
+/**
+ * Scoped styles for <ApplicationForm>, held as a module rather than a .css file.
+ *
+ * Why not a stylesheet: `@playaos/react` is a drop-in — consumers import the component
+ * and get styles, with no CSS import and no Tailwind config (PLA-483). tsup delivered
+ * that with `injectStyle`; tsdown has no equivalent, and rolldown's built-in CSS
+ * handling cannot be bypassed by a `loader` mapping, a `?raw` query, or a `pre` plugin
+ * (all three tried). Its `css: { inject: true }` emits a separate dist/style.css and
+ * leaves `import "./style.css"` in the output, which throws `Unknown file extension
+ * ".css"` under plain Node ESM and silently drops styles for any consumer whose
+ * bundler is not configured for CSS.
+ *
+ * Holding the CSS as a string takes the bundler's CSS pipeline out of the contract:
+ * this builds identically under any bundler and needs no loader config. Everything
+ * stays namespaced under .playaos-af and theming is still via --paf-* custom
+ * properties, exactly as before.
+ */
+export const applicationFormCss = `
 /*
  * Scoped styles for <ApplicationForm> (PLA-483).
  * Everything is namespaced under .playaos-af so the SDK never collides with the
  * host app's styles and needs no Tailwind/DaisyUI config in the consumer.
  * Theming is done through CSS custom properties — override any --paf-* token via
- * the `theme` prop (mapped to inline style on the root) or your own CSS.
+ * the \`theme\` prop (mapped to inline style on the root) or your own CSS.
  */
 .playaos-af {
   --paf-primary: #b5402b;
@@ -196,3 +214,4 @@
   margin: 0;
   color: var(--paf-muted);
 }
+`;
