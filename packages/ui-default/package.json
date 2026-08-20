@@ -16,8 +16,8 @@
   },
   "files": ["dist", "tailwind.preset.js", "README.md"],
   "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
+    "build": "tsdown",
+    "dev": "tsdown --watch",
     "typecheck": "tsc --noEmit"
   },
   "keywords": ["playaos", "react", "tailwind", "ui"],
@@ -28,11 +28,11 @@
     "react": ">=19.0.0"
   },
   "devDependencies": {
-    "@tanstack/table-core": "^9.1.0",
     "@playaos/ui": "workspace:*",
+    "@tanstack/table-core": "^9.1.0",
     "@types/react": "^19.2.18",
-    "tsup": "^8.5.1",
-    "typescript": "^6.0.3"
+    "tsdown": "^0.22.14",
+    "typescript": "^7.0.2"
   },
   "dependencies": {
     "clsx": "^2.1.1",

@@ -27,7 +27,10 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          # Matches ci.yml's NODE_VERSION. This job runs `pnpm run build`, which builds the
+          # workspace packages with tsdown, and tsdown requires ^22.18.0 || >=24.11.0 — on the
+          # previous Node 20 the nightly run would have started failing at the build step.
+          node-version: "24"
           cache: "pnpm"
 
       - name: Install dependencies

@@ -32,8 +32,8 @@
     }
   },
   "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
+    "build": "tsdown",
+    "dev": "tsdown --watch",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -42,6 +42,6 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "tsup": "^8.5.1"
+    "tsdown": "^0.22.14"
   }
 }

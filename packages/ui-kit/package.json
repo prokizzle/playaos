@@ -1,7 +1,7 @@
 {
   "name": "@playaos/ui-kit",
   "version": "0.1.0",
-  "description": "PlayaOS branded components — fully themed, ships precompiled CSS",
+  "description": "PlayaOS branded components \u2014 fully themed, ships precompiled CSS",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -16,8 +16,8 @@
   },
   "files": ["dist", "style.css", "README.md"],
   "scripts": {
-    "build": "tsup && pnpm style:build",
-    "dev": "tsup --watch",
+    "build": "tsdown && pnpm style:build",
+    "dev": "tsdown --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "style:build": "tailwindcss -i src/styles.css -o style.css --minify"
@@ -38,8 +38,8 @@
     "@vitejs/plugin-react": "^6.0.5",
     "daisyui": "^5.7.16",
     "tailwindcss": "^4.3.3",
-    "tsup": "^8.5.1",
-    "typescript": "^6.0.3",
+    "tsdown": "^0.22.14",
+    "typescript": "^7.0.2",
     "vitest": "^4.1.10"
   },
   "dependencies": {
