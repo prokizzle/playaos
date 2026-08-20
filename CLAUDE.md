@@ -23,10 +23,12 @@ If you see `apps/marketing/` or `packages/auth-ui/` in your working tree, they a
 
 The root `src/` hosts the **marketing/public** site (`playaos.app`) plus shared libs. `src/app/` contains only `(marketing)/*`, `(dashboard)/dashboard/*`, `(app)/(public)/{privacy,terms,support,unsubscribed}`, and `api/draft-mode` — everything else moved out. The **portal was extracted to `apps/portal`** (T66/T67, PR #491) and the **platform console to `apps/platform`**. **Portal admin/member work happens in `apps/portal`, NOT root `src/components`** — much of `src/components/{admin,dashboard,member,shelters,…}` is now dead/removed; verify a root component is still imported by a live route before touching it. `apps/auth` (pnpm package `@playa-os/auth-app`) is the Supabase-Auth sign-in app.
 
-**Namespace gotcha:** the hyphen split is **not** "UI vs database" — check the package's own `name` field before importing.
+**Namespace rule:** the hyphen encodes **publishability**, not domain. `@playaos/*` (no hyphen) is publishable to npm; `@playa-os/*` (hyphen) is internal-only (`private: true`). Every workspace package follows it, and `src/__tests__/package-namespace-convention.test.ts` fails the build if a new one does not.
 
-- `@playaos/*` (no hyphen): `api-client`, `embed-sdk`, `mcp`, `react`, `sdk`, `ui`, `ui-default`, `ui-kit`, and `apps/docs`
-- `@playa-os/*` (hyphen): `auth`, `casl`, `db`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `shared`, plus every app and service (`@playa-os/portal`, `@playa-os/auth-app`, `@playa-os/api`, …)
+So the question to ask is "is this package published?", not "is this UI or data?" — `api-client`, `mcp` and `sdk` are all no-hyphen despite not being UI.
+
+- `@playaos/*` (no hyphen): `api-client`, `embed-sdk`, `mcp`, `react`, `sdk`, `ui`, `ui-default`, `ui-kit`
+- `@playa-os/*` (hyphen): `auth`, `casl`, `db`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `shared`, plus every app and service (`@playa-os/portal`, `@playa-os/auth-app`, `@playa-os/api`, `@playa-os/docs`, …)
 
 Note `@playaos/api-client` is the **no-hyphen** form — it is a common mis-import.
 
