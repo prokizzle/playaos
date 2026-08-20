@@ -16,8 +16,8 @@
   },
   "files": ["dist", "README.md"],
   "scripts": {
-    "build": "rm -rf dist && tsup",
-    "dev": "rm -rf dist && tsup --watch",
+    "build": "rm -rf dist && tsdown",
+    "dev": "rm -rf dist && tsdown --watch",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -48,12 +48,12 @@
     "@modelcontextprotocol/server": "^2.0.0",
     "@playa-os/casl": "workspace:*",
     "@playa-os/db": "workspace:*",
+    "@playa-os/portal-data": "workspace:*",
     "@playa-os/shared": "workspace:*",
-    "tsup": "^8.5.1",
-    "typescript": "^6.0.3",
+    "tsdown": "^0.22.14",
+    "typescript": "^7.0.2",
     "vitest": "^4.1.10",
-    "zod": "^4.4.3",
-    "@playa-os/portal-data": "workspace:*"
+    "zod": "^4.4.3"
   },
   "homepage": "https://playaos.app",
   "author": "PlayaOS",

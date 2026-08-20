@@ -178,7 +178,7 @@
     }
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsdown",
     "clean": "rm -rf dist",
     "db:pull": "drizzle-kit pull",
     "db:generate": "drizzle-kit generate",
@@ -194,7 +194,7 @@
   "devDependencies": {
     "dotenv": "^17.2.3",
     "drizzle-kit": "^0.31.10",
-    "tsup": "^8.5.1",
-    "typescript": "^6.0.3"
+    "tsdown": "^0.22.14",
+    "typescript": "^7.0.2"
   }
 }
