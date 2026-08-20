@@ -72,7 +72,6 @@ export async function syncMembersToContacts() {
     async () => {
       const user = await requireOrgContext();
       const { orgId } = await requireAdminContext();
-      const accessToken = await getValidGoogleAccessToken(user.profileId);
 
       // V3: derive year from the camp's active year, not the server clock.
       const activeYear = await getActiveYear(orgId);
@@ -101,6 +100,11 @@ export async function syncMembersToContacts() {
       if (members.length === 0) {
         return { created: 0, skipped: 0, errors: 0, total: 0 } satisfies SyncResult;
       }
+
+      // Resolved here rather than at the top: all three early returns above do no Google
+      // work, and fetching a token first made them fail with an auth error for an admin
+      // who has not connected Google — instead of reporting the nothing-to-do they are.
+      const accessToken = await getValidGoogleAccessToken(user.profileId);
 
       const groupResourceName = await findOrCreateContactGroup(accessToken, CONTACT_GROUP_NAME);
 
