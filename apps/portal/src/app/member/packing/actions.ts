@@ -55,7 +55,7 @@ export async function addCustomItem(formData: FormData) {
       });
 
       invalidate.memberPacking();
-      track(profileId, EVENTS.CUSTOM_PACKING_ITEM_ADDED, { category });
+      track(profileId, EVENTS.CUSTOM_PACKING_ITEM_ADDED, { category: category.trim() });
     },
     { action: "addCustomItem" },
   );
