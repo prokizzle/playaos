@@ -401,6 +401,30 @@ describe("updateScholarshipStatus", () => {
     expect(h.mockSyncDiscountCodeUsage).not.toHaveBeenCalled();
   });
 
+  it("deactivates the discount code before updating the scholarship status", async () => {
+    let deactivatedFirst = false;
+    h.mockDeactivateDiscountCode.mockImplementation(async () => {
+      deactivatedFirst = h.state.updates.length === 0;
+    });
+
+    await updateScholarshipStatus("sch-1", "expired");
+
+    expect(h.mockDeactivateDiscountCode).toHaveBeenCalledWith("code-1", "org-1");
+    expect(deactivatedFirst, "the code must be deactivated before the status is updated").toBe(true);
+    // The ordering assertion above must not pass vacuously if the DB write is
+    // skipped entirely — the status update has to actually land.
+    expect(h.state.updates).toHaveLength(1);
+  });
+
+  it("keeps the scholarship status when the code cannot be deactivated", async () => {
+    h.mockDeactivateDiscountCode.mockRejectedValue(new Error("givebutter unreachable"));
+
+    const result = await updateScholarshipStatus("sch-1", "expired");
+
+    expect(result.success).toBe(false);
+    expect(h.state.updates).toHaveLength(0);
+  });
+
   it("stamps usedAt only when marking used", async () => {
     await updateScholarshipStatus("sch-1", "used");
     expect((h.state.updates[0]?.values as { usedAt?: string | null })?.usedAt).toEqual(expect.any(String));
