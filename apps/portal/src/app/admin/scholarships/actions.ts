@@ -214,6 +214,18 @@ export async function updateScholarshipStatus(scholarshipId: string, status: "as
 
       const usedAt = status === "used" ? new Date().toISOString() : null;
 
+      // Side effects before the status write, not after — same ordering as
+      // deleteScholarship. The discount code is what applies at checkout; if
+      // deactivation fails once the row already reads expired/used, a live promo
+      // code is stranded while the UI looks correct.
+      if (existing.discountCodeId) {
+        if (status === "used") {
+          await syncDiscountCodeUsage(existing.discountCodeId, existing.userId, existing.year, orgId);
+        } else if (status === "expired") {
+          await deactivateDiscountCode(existing.discountCodeId, orgId);
+        }
+      }
+
       const [scholarship] = await dbAdmin
         .update(scholarships)
         .set({ status, usedAt })
@@ -223,14 +235,11 @@ export async function updateScholarshipStatus(scholarshipId: string, status: "as
 
       if (!scholarship) throw new NotFoundError("scholarship", scholarshipId);
 
-      if (existing.discountCodeId) {
-        if (status === "used") {
-          await syncDiscountCodeUsage(existing.discountCodeId, existing.userId, existing.year, orgId);
-        } else if (status === "expired") {
-          await deactivateDiscountCode(existing.discountCodeId, orgId);
-        } else if (status === "assigned") {
-          await reactivateDiscountCode(existing.discountCodeId, orgId);
-        }
+      // Reactivation runs only after the write lands — a live code must never
+      // outlive an expired/used row, so a failed UPDATE cannot strand an active
+      // code against a stale status (the mirror image of deactivation above).
+      if (existing.discountCodeId && status === "assigned") {
+        await reactivateDiscountCode(existing.discountCodeId, orgId);
       }
 
       invalidateScholarshipCaches();
