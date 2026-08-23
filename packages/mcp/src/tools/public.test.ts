@@ -229,7 +229,7 @@ describe("public MCP tools", () => {
     expect(r.note).toBe("nothing published yet");
   });
 
-  it("every public tool drives a ChatGPT widget (resource + outputTemplate meta + structuredContent)", async () => {
+  it("no public list/search tool drives a ChatGPT widget — a list of rows is not a widget", async () => {
     mockListBmEvents.mockResolvedValue(page([]));
     mockListBmArt.mockResolvedValue(page([]));
     mockListBmCamps.mockResolvedValue(page([]));
@@ -237,21 +237,21 @@ describe("public MCP tools", () => {
     mockListListings.mockResolvedValue([]);
     mockGetPackingTemplate.mockResolvedValue([]);
 
-    const resources = (server as unknown as { _registeredResources: Record<string, unknown> })._registeredResources;
-    const widgets: Array<[string, string]> = [
-      ["playaos_list_events", "ui://widget/playa-events.html"],
-      ["playaos_list_art", "ui://widget/playa-art.html"],
-      ["playaos_get_packing_template", "ui://widget/playa-packing.html"],
-      ["playaos_list_camp_directory", "ui://widget/playa-directory.html"],
-      ["playaos_search_listings", "ui://widget/playa-listings.html"],
-      ["playaos_list_bm_camps", "ui://widget/bm-camps.html"],
+    const listTools = [
+      "playaos_list_events",
+      "playaos_list_art",
+      "playaos_get_packing_template",
+      "playaos_list_camp_directory",
+      "playaos_search_listings",
+      "playaos_list_bm_camps",
     ];
 
-    for (const [tool, uri] of widgets) {
-      expect(resources[uri]).toBeDefined();
+    for (const tool of listTools) {
       const result = await callTool(server, tool);
-      expect(result._meta?.["openai/outputTemplate"]).toBe(uri);
-      expect(result.structuredContent).toBeDefined();
+      expect(result.isError, tool).toBeFalsy();
+      expect(result._meta?.["openai/outputTemplate"], tool).toBeUndefined();
+      expect(result._meta?.ui, tool).toBeUndefined();
+      expect(result.structuredContent, tool).toBeUndefined();
     }
   });
 

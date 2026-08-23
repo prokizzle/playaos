@@ -2,10 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   ALL_WIDGETS,
-  artWidget,
   callHostTool,
-  directoryWidget,
-  eventsWidget,
   mcpAppTemplateUri,
   packingItemWidget,
   registerWidgetResource,
@@ -71,7 +68,7 @@ describe("callHostTool", () => {
 describe("mcpAppTemplateUri", () => {
   it("derives the portable twin from the ChatGPT template URI", () => {
     expect(mcpAppTemplateUri(base)).toBe("ui://widget/t.mcp-app.html");
-    expect(mcpAppTemplateUri(eventsWidget)).toBe("ui://widget/playa-events.mcp-app.html");
+    expect(mcpAppTemplateUri(packingItemWidget)).toBe("ui://widget/playa-packing-item.mcp-app.html");
   });
 
   it("never collides with the ChatGPT URI", () => {
@@ -114,28 +111,28 @@ describe("registerWidgetResource", () => {
   }
 
   it("registers the same HTML twice, once per host family", async () => {
-    const calls = captureRegistrations(eventsWidget);
+    const calls = captureRegistrations(packingItemWidget);
     expect(calls).toHaveLength(2);
 
     const [skybridgeReg, mcpAppReg] = calls;
     const skybridge = { ...skybridgeReg, ...(await served(skybridgeReg)) };
     const mcpApp = { ...mcpAppReg, ...(await served(mcpAppReg)) };
 
-    expect(skybridge.uri).toBe(eventsWidget.templateUri);
+    expect(skybridge.uri).toBe(packingItemWidget.templateUri);
     expect(skybridge.declaredMime).toBe("text/html+skybridge");
     expect(skybridge.mimeType).toBe("text/html+skybridge");
 
-    expect(mcpApp.uri).toBe("ui://widget/playa-events.mcp-app.html");
+    expect(mcpApp.uri).toBe("ui://widget/playa-packing-item.mcp-app.html");
     expect(mcpApp.declaredMime).toBe("text/html;profile=mcp-app");
     expect(mcpApp.mimeType).toBe("text/html;profile=mcp-app");
 
     // Identical HTML is the whole point — one widget, two wrappers.
     expect(mcpApp.text).toBe(skybridge.text);
-    expect(skybridge.text).toBe(eventsWidget.html);
+    expect(skybridge.text).toBe(packingItemWidget.html);
   });
 
   it("gives the two resources distinct names so neither overwrites the other", () => {
-    const calls = captureRegistrations(eventsWidget);
+    const calls = captureRegistrations(packingItemWidget);
     expect(new Set(calls.map((c) => c.name)).size).toBe(2);
   });
 
@@ -175,43 +172,6 @@ describe("widgetResourceMeta", () => {
       const meta = widgetResourceMeta(w) as { ui: { prefersBorder: boolean } };
       expect(meta.ui.prefersBorder, w.toolName).toBe(true);
     }
-  });
-
-  it("declares the (env-derived) Supabase storage origin for camp logos on the directory widget", () => {
-    const meta = widgetResourceMeta(directoryWidget) as { "openai/widgetCSP": { resource_domains: string[] } };
-    const domains = meta["openai/widgetCSP"].resource_domains;
-    // First is a clean env-derived Supabase origin (not a hardcoded literal).
-    expect(domains[0]).toMatch(/^https?:\/\/[^/]+$/);
-    // Vercel Blob is the other allowed org-image host (site-images.ts).
-    expect(domains).toContain("https://*.public.blob.vercel-storage.com");
-  });
-
-  it("declares the Burning Man asset host for art thumbnails on both CSP surfaces (PLA-1012)", () => {
-    const meta = widgetResourceMeta(artWidget) as {
-      ui: { csp: { resourceDomains: string[] } };
-      "openai/widgetCSP": { resource_domains: string[] };
-    };
-    // Both surfaces read the same `resourceDomains` field, so asserting each
-    // separately is what proves a regression in `widgetResourceMeta` can't
-    // silently drop one host family's CSP.
-    expect(meta.ui.csp.resourceDomains).toEqual(["https://burningman.widen.net"]);
-    expect(meta["openai/widgetCSP"].resource_domains).toEqual(["https://burningman.widen.net"]);
-  });
-
-  it("keeps unapproved art thumbnail hosts out of the allowlist", () => {
-    const domains = artWidget.resourceDomains ?? [];
-    // A wildcard would re-open the hole this issue closed: any host under the
-    // pattern would load without anyone deciding to trust it.
-    for (const d of domains) expect(d).not.toContain("*");
-    // Every entry is a bare https origin, so a host that is not listed —
-    // including a future CDN the ingest silently switches to — is not permitted.
-    // `new URL(d).origin === d` rather than a regex: it also rejects a trailing
-    // path, query or fragment, which a character-class pattern lets through.
-    for (const d of domains) {
-      expect(new URL(d).origin, d).toBe(d);
-      expect(new URL(d).protocol, d).toBe("https:");
-    }
-    expect(domains).not.toContain("https://evil.example.com");
   });
 });
 
@@ -595,7 +555,7 @@ function runWidgetScript(
   html: string,
   {
     mangleName = false,
-    toolOutput = { events: [{ title: "Sunrise Set" }], total: 1 } as unknown,
+    toolOutput = { kind: "packing_item", name: "Sunrise Tent", category: "Shelter", actions: [] } as unknown,
     portable = false,
   } = {},
 ) {
@@ -661,10 +621,10 @@ describe("widgetHtml embeds the dual-mode bridge", () => {
   });
 
   it("actually renders when executed, rather than merely containing the right strings", () => {
-    expect(runWidgetScript(eventsWidget.html).root.innerHTML).toContain("Sunrise Set");
+    expect(runWidgetScript(packingItemWidget.html).root.innerHTML).toContain("Sunrise Tent");
   });
 
-  it("executes in every registered widget, including bm camps and packing item", () => {
+  it("executes in every registered widget", () => {
     // The shell is shared but each widget injects its own renderFn, so a per-widget identifier
     // collision with `bootstrap`/`update`/`esc` would break only that one. An empty payload is
     // enough: the failure this guards against happens at the bootstrap call, before render, and
@@ -678,11 +638,11 @@ describe("widgetHtml embeds the dual-mode bridge", () => {
     // The production failure: the emitted script declared `function e(...)` and called
     // `widgetBootstrap(...)`, so every widget threw "widgetBootstrap is not defined" —
     // green locally, dead in prod. The call site must not depend on that name.
-    expect(runWidgetScript(eventsWidget.html, { mangleName: true }).root.innerHTML).toContain("Sunrise Set");
+    expect(runWidgetScript(packingItemWidget.html, { mangleName: true }).root.innerHTML).toContain("Sunrise Tent");
   });
 
   it("drives the portable postMessage path through the real inlined HTML", () => {
-    const { root, posted, emit, parent } = runWidgetScript(eventsWidget.html, { portable: true });
+    const { root, posted, emit, parent } = runWidgetScript(packingItemWidget.html, { portable: true });
     expect(posted[0]).toMatchObject({ method: "ui/initialize", jsonrpc: "2.0" });
     emit("message", { source: parent, data: { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2026-01-26" } } });
     emit("message", {
@@ -690,16 +650,18 @@ describe("widgetHtml embeds the dual-mode bridge", () => {
       data: {
         jsonrpc: "2.0",
         method: "ui/notifications/tool-result",
-        params: { structuredContent: { events: [{ title: "Portable Sunrise" }], total: 1 } },
+        params: {
+          structuredContent: { kind: "packing_item", name: "Portable Tent", category: "Shelter", actions: [] },
+        },
       },
     });
-    expect(root.innerHTML).toContain("Portable Sunrise");
+    expect(root.innerHTML).toContain("Portable Tent");
   });
 
   it("HTML-escapes payload fields so injected tags never become live markup", () => {
     const xss = "<img src=x onerror=alert(1)>\"'&";
-    const { root } = runWidgetScript(eventsWidget.html, {
-      toolOutput: { events: [{ title: xss, description: xss }], total: 1 },
+    const { root } = runWidgetScript(packingItemWidget.html, {
+      toolOutput: { kind: "packing_item", name: xss, category: xss, actions: [] },
     });
     // Escaped entities may appear; raw angle-bracket tags must not.
     expect(root.innerHTML).not.toMatch(/<img\b/i);

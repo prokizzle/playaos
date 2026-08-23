@@ -27,38 +27,25 @@ import {
 } from "@playa-os/db";
 import { z } from "zod";
 
-import { safeWidgetHandler, sanitizeError } from "../tool-helpers.js";
+import { safeHandler, sanitizeError } from "../tool-helpers.js";
 import { toolError } from "../tool-results.js";
 import { READS } from "./annotations.js";
 import { fetchResource, searchResources } from "./public-search.js";
 import { requiredAccountToolMeta } from "./security.js";
-import {
-  ALL_WIDGETS,
-  artWidget,
-  bmCampsWidget,
-  directoryWidget,
-  eventsWidget,
-  listingsWidget,
-  packingWidget,
-  registerWidgetResource,
-  widgetToolMeta,
-} from "./widgets.js";
+import { ALL_WIDGETS, registerWidgetResource } from "./widgets.js";
 
 // Cap list responses so a single tool call doesn't dump thousands of rows into
 // an AI client's context (the BM API returns ~2k events / ~300 art).
 const RESULT_LIMIT = 50;
 
 export function registerPublicTools(server: McpServer): void {
-  // Widget HTML resources consumed by the tools below. Driven off ALL_WIDGETS so
-  // a new widget cannot be registered here yet missed by the per-widget tests —
-  // which is how bmCampsWidget ended up untested.
+  // Widget HTML resources consumed by the interactive packing-item tools in
+  // public-read.ts / public-write.ts. None of the list/search tools below
+  // carry widget `_meta` — a scrollable list of rows renders no better as a
+  // ChatGPT widget than as tool JSON. `ALL_WIDGETS` is the single source of
+  // truth so a new widget cannot be registered without this loop picking it up.
   for (const widget of ALL_WIDGETS) registerWidgetResource(server, widget);
-  const eventsMeta = widgetToolMeta(eventsWidget);
-  const artMeta = widgetToolMeta(artWidget);
-  const packingMeta = widgetToolMeta(packingWidget);
-  const directoryMeta = widgetToolMeta(directoryWidget);
-  const listingsMeta = widgetToolMeta(listingsWidget);
-  const bmCampsMeta = widgetToolMeta(bmCampsWidget);
+  const publicMeta = requiredAccountToolMeta();
 
   // ─── playaos_list_events ──────────────────────────────────────────
   server.registerTool(
@@ -80,10 +67,10 @@ export function registerPublicTools(server: McpServer): void {
         startHourTo: z.number().int().min(0).max(23).optional(),
         limit: z.number().int().min(1).max(RESULT_LIMIT).optional(),
       },
-      _meta: eventsMeta,
+      _meta: publicMeta,
     },
     async (input) => {
-      // Validate outside safeWidgetHandler: its catch sanitizes to a generic
+      // Validate outside safeHandler: its catch sanitizes to a generic
       // "Internal error", which would hide the correction the agent needs.
       if ((input.startHourFrom === undefined) !== (input.startHourTo === undefined)) {
         return toolError("startHourFrom and startHourTo must be provided together");
@@ -91,7 +78,7 @@ export function registerPublicTools(server: McpServer): void {
       if (input.startHourFrom !== undefined && input.startHourFrom === input.startHourTo) {
         return toolError("startHourFrom and startHourTo must differ — [x, x) is an empty window");
       }
-      return safeWidgetHandler(eventsMeta, async () => {
+      return safeHandler(async () => {
         const year = input.year ?? currentBmYear();
         const { items, total, availability } = await listBmEvents({
           year,
@@ -124,10 +111,10 @@ export function registerPublicTools(server: McpServer): void {
         query: z.string().optional(),
         year: z.number().int().optional(),
       },
-      _meta: artMeta,
+      _meta: publicMeta,
     },
     async (input) =>
-      safeWidgetHandler(artMeta, async () => {
+      safeHandler(async () => {
         const year = input.year ?? currentBmYear();
         const { items, total, availability } = await listBmArt({ year, query: input.query, limit: RESULT_LIMIT });
         return { art: items, total, year, note: describeAvailability(availability, "art", year) };
@@ -150,10 +137,10 @@ export function registerPublicTools(server: McpServer): void {
         year: z.number().int().optional(),
         accepting_campers: z.boolean().optional(),
       },
-      _meta: bmCampsMeta,
+      _meta: publicMeta,
     },
     async (input) =>
-      safeWidgetHandler(bmCampsMeta, async () => {
+      safeHandler(async () => {
         const year = input.year ?? currentBmYear();
         const { items, total, availability } = await listBmCamps({
           year,
@@ -180,10 +167,10 @@ export function registerPublicTools(server: McpServer): void {
         year: z.number().int().optional(),
         limit: z.number().int().min(1).max(25).optional(),
       },
-      _meta: bmCampsMeta,
+      _meta: publicMeta,
     },
     async (input) =>
-      safeWidgetHandler(bmCampsMeta, async () => {
+      safeHandler(async () => {
         const year = input.year ?? currentBmYear();
         const { items, availability } = await listSimilarBmCamps({
           year,
@@ -212,10 +199,10 @@ export function registerPublicTools(server: McpServer): void {
         year: z.number().int().optional(),
         limit: z.number().int().min(1).max(25).optional(),
       },
-      _meta: eventsMeta,
+      _meta: publicMeta,
     },
     async (input) =>
-      safeWidgetHandler(eventsMeta, async () => {
+      safeHandler(async () => {
         const year = input.year ?? currentBmYear();
         const { items, availability } = await listSimilarBmEvents({
           year,
@@ -250,10 +237,10 @@ export function registerPublicTools(server: McpServer): void {
       inputSchema: {
         shelter: z.enum(SHELTER_TYPES).optional(),
       },
-      _meta: packingMeta,
+      _meta: publicMeta,
     },
     async (input) =>
-      safeWidgetHandler(packingMeta, async () => {
+      safeHandler(async () => {
         const items = await getPackingTemplate(input.shelter ?? null);
         return { categories: groupByCategory(items), shelter: input.shelter ?? null };
       }),
@@ -271,10 +258,10 @@ export function registerPublicTools(server: McpServer): void {
         community: z.string().optional(),
         query: z.string().optional(),
       },
-      _meta: directoryMeta,
+      _meta: publicMeta,
     },
     async (input) =>
-      safeWidgetHandler(directoryMeta, async () => {
+      safeHandler(async () => {
         const camps = await listPublicCamps({ communitySlug: input.community, query: input.query });
         return { camps: camps.slice(0, RESULT_LIMIT), total: camps.length };
       }),
@@ -292,10 +279,10 @@ export function registerPublicTools(server: McpServer): void {
         query: z.string().optional(),
         category: z.string().optional(),
       },
-      _meta: listingsMeta,
+      _meta: publicMeta,
     },
     async (input) =>
-      safeWidgetHandler(listingsMeta, async () => ({
+      safeHandler(async () => ({
         listings: await listPublicListings({ query: input.query, category: input.category, limit: RESULT_LIMIT }),
       })),
   );
@@ -337,9 +324,8 @@ export function registerPublicTools(server: McpServer): void {
   );
 
   // ─── search / fetch (ChatGPT Deep Research) ───────────────────────
-  // Deep Research requires these EXACT tool names + result shapes. Unlike the
-  // gift-layer tools above, these are plain structured data (no widget meta):
-  // the `{results}` / `{id,title,text,url,metadata}` object is returned as
+  // Deep Research requires these EXACT tool names + result shapes: the
+  // `{results}` / `{id,title,text,url,metadata}` object is returned as
   // `structuredContent` AND a JSON text block. Errors sanitize the same way.
 
   server.registerTool(
@@ -387,7 +373,7 @@ export function registerPublicTools(server: McpServer): void {
   );
 }
 
-/** The widget renders categories, so regroup the flat resolved list for it. */
+/** Regroup the flat resolved packing-template list by category for the response. */
 function groupByCategory(
   items: ResolvedItem[],
 ): Array<{ name: string; items: Array<{ name: string; notes: string | null }> }> {
