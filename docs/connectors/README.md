@@ -14,7 +14,7 @@ clients. They all point at the same stateless MCP server:
 | Connector | Status | Docs |
 |-----------|--------|------|
 | Claude (claude.ai / Desktop / Code) | Ready (add by URL); **tools only — no widget cards** | [`claude.md`](./claude.md) + [`playaos-public.connector.json`](./playaos-public.connector.json) |
-| ChatGPT app (OpenAI Apps SDK) | Ready (add by URL, dev mode); **rich widgets** | [`chatgpt.md`](./chatgpt.md) + [`playaos-public.chatgpt-app.json`](./playaos-public.chatgpt-app.json) |
+| ChatGPT app (OpenAI Apps SDK) | Ready (add by URL, dev mode); **one interactive card** (packing item) | [`chatgpt.md`](./chatgpt.md) + [`playaos-public.chatgpt-app.json`](./playaos-public.chatgpt-app.json) |
 
 Widget MIME / host matrix (skybridge vs MCP Apps): see [Widget host support](./chatgpt.md#widget-host-support).
 

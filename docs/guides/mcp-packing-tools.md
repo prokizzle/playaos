@@ -134,10 +134,11 @@ Pick a returned `slug`, then show or mutate one card:
 }
 ```
 
-Do not render the full personal packing list as a ChatGPT widget. The multi-item
-packing widget belongs to the public curated template; personal triage is
-intentionally one item at a time to keep model output, iframe state, and
-write-back actions small.
+Do not render the full personal packing list as a ChatGPT widget. Neither the
+public curated template nor a personal list gets a multi-item widget — a
+scrollable list renders no better as a card than as tool JSON. Personal triage
+is intentionally one item at a time (`playaos_show_packing_item`) to keep
+model output, iframe state, and write-back actions small.
 
 ## Widget architecture
 

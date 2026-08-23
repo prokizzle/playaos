@@ -20,6 +20,10 @@ export { registerPublicReadTools } from "./tools/public-read.js";
 export { registerPublicWriteTools } from "./tools/public-write.js";
 // OAuth scopes advertised by the hosted account-required MCP.
 export { MCP_OAUTH_SCOPES } from "./tools/security.js";
+// Re-exported so a transport host's protocol tests can register a synthetic widget and prove
+// `_meta` (including CSP `resourceDomains`) survives real JSON-RPC/SSE serialization —
+// independent of which shipped widget, if any, currently declares resourceDomains.
+export { registerWidgetResource, type WidgetDef } from "./tools/widgets.js";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json") as { version: string };
