@@ -21,21 +21,6 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { requiredAccountToolMeta } from "./security.js";
 
 /**
- * Origin of the Supabase project — where Storage serves `getPublicUrl` assets
- * (e.g. camp logos). Derived from env so preview/local/alternate projects work;
- * falls back to the prod host when unset.
- */
-function supabaseAssetOrigin(): string {
-  const raw =
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "https://exampleprojectrefaaa.supabase.co";
-  try {
-    return new URL(raw).origin;
-  } catch {
-    return "https://exampleprojectrefaaa.supabase.co";
-  }
-}
-
-/**
  * ChatGPT (and skybridge-detecting aggregators) key widget rendering off this
  * exact type. It is what `openai/outputTemplate` points at.
  */
@@ -418,13 +403,6 @@ function widgetHtml(title: string, body: string, renderFn: string): string {
   .meta { color: #888; font-size: 12px; margin-top: 2px; }
   .desc { margin-top: 4px; }
   .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); margin-left: 6px; }
-  .count { color: #888; font-size: 12px; margin-bottom: 8px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-  .card { padding-bottom: 8px; }
-  .thumb { width: 100%; height: 110px; object-fit: cover; border-radius: 8px; display: block; margin-bottom: 4px; }
-  .logo { width: 18px; height: 18px; border-radius: 4px; vertical-align: middle; margin-right: 6px; object-fit: cover; }
-  .list { margin: 4px 0 0; padding-left: 18px; }
-  .list li { margin: 2px 0; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .actions button {
     font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px;
@@ -459,158 +437,6 @@ function widgetHtml(title: string, body: string, renderFn: string): string {
 </body>
 </html>`;
 }
-
-const eventsRender = `
-function render(data){
-  var events = (data && data.events) || [];
-  var total = data && typeof data.total === "number" ? data.total : events.length;
-  var root = document.getElementById("root");
-  // An empty list means either "not published yet" or "our sync broke"; the tool
-  // sends a note that says which. Rendering a bare "No events found." here would
-  // throw that distinction away, which is the bug this widget existed to show.
-  if (!events.length){
-    root.innerHTML = '<div class="empty">' + esc((data && data.note) || "No events found.") + '</div>';
-    return;
-  }
-  var head = '<div class="count">Showing ' + events.length + ' of ' + total + ' events</div>';
-  root.innerHTML = head + events.map(function(e){
-    var type = e.eventType && e.eventType.label ? '<span class="badge">' + esc(e.eventType.label) + '</span>' : '';
-    // hostedByCampName is the joined bm_camps.name. The old field was the raw
-    // hosted_by_camp uid, which rendered as an opaque identifier (PLA-992).
-    var camp = e.hostedByCampName ? '<div class="meta">Hosted by ' + esc(e.hostedByCampName) + '</div>' : '';
-    var at = e.locatedAtArtName ? '<div class="meta">At: ' + esc(e.locatedAtArtName) + '</div>'
-           : (e.otherLocation ? '<div class="meta">At: ' + esc(e.otherLocation) + '</div>' : '');
-    var desc = e.description ? '<div class="desc">' + esc(e.description) + '</div>' : '';
-    return '<div class="item"><div class="title">' + esc(e.title) + type + '</div>' + camp + at + desc + '</div>';
-  }).join("");
-}`;
-
-export const eventsWidget: WidgetDef = {
-  toolName: "playaos_list_events",
-  templateUri: "ui://widget/playa-events.html",
-  title: "Burning Man events",
-  description: "A scrollable list of Burning Man playa events.",
-  invoking: "Finding events…",
-  invoked: "Events loaded",
-  html: widgetHtml("Burning Man events", '<div class="empty">Loading events…</div>', eventsRender),
-};
-
-const artRender = `
-function render(data){
-  var art = (data && data.art) || [];
-  var total = data && typeof data.total === "number" ? data.total : art.length;
-  var root = document.getElementById("root");
-  if (!art.length){
-    root.innerHTML = '<div class="empty">' + esc((data && data.note) || "No art found.") + '</div>';
-    return;
-  }
-  var head = '<div class="count">Showing ' + art.length + ' of ' + total + ' installations</div>';
-  root.innerHTML = head + '<div class="grid">' + art.map(function(a){
-    var thumb = a.images && a.images[0] && a.images[0].thumbnail_url
-      ? '<img class="thumb" loading="lazy" decoding="async" src="' + esc(a.images[0].thumbnail_url) + '" alt="' + esc(a.name) + '" />' : '';
-    var by = a.artist ? '<div class="meta">' + esc(a.artist) + (a.hometown ? ' · ' + esc(a.hometown) : '') + '</div>' : '';
-    var loc = a.locationString ? '<div class="meta">' + esc(a.locationString) + '</div>' : '';
-    return '<div class="card">' + thumb + '<div class="title">' + esc(a.name) + '</div>' + by + loc + '</div>';
-  }).join("") + '</div>';
-}`;
-
-export const artWidget: WidgetDef = {
-  toolName: "playaos_list_art",
-  templateUri: "ui://widget/playa-art.html",
-  title: "Burning Man art",
-  description: "A gallery of Burning Man art installations.",
-  invoking: "Finding art…",
-  invoked: "Art loaded",
-  html: widgetHtml("Burning Man art", '<div class="empty">Loading art…</div>', artRender),
-  // Burning Man serves art imagery from its Widen DAM. Sampled from the ingested
-  // `bm_art` rows rather than a live API call: all 323 art images for 2026 carry
-  // an `https://burningman.widen.net/...` thumbnail, with no second host.
-  // Single literal, no wildcard — a new host must be added deliberately.
-  resourceDomains: ["https://burningman.widen.net"],
-};
-
-const directoryRender = `
-function render(data){
-  var camps = (data && data.camps) || [];
-  var total = data && typeof data.total === "number" ? data.total : camps.length;
-  var root = document.getElementById("root");
-  if (!camps.length){ root.innerHTML = '<div class="empty">No camps found.</div>'; return; }
-  var head = '<div class="count">Showing ' + camps.length + ' of ' + total + ' camps</div>';
-  root.innerHTML = head + camps.map(function(c){
-    var logo = c.logoUrl ? '<img class="logo" loading="lazy" decoding="async" src="' + esc(c.logoUrl) + '" alt="' + esc(c.name) + ' logo" />' : '';
-    var comm = c.community && c.community.name ? '<span class="badge">' + esc(c.community.name) + '</span>' : '';
-    var tag = c.tagline ? '<div class="meta">' + esc(c.tagline) + '</div>' : '';
-    var desc = c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '';
-    return '<div class="item"><div class="title">' + logo + esc(c.name) + comm + '</div>' + tag + desc + '</div>';
-  }).join("");
-}`;
-
-const bmCampsRender = `
-function render(data){
-  var camps = (data && data.camps) || [];
-  var total = data && typeof data.total === "number" ? data.total : camps.length;
-  var root = document.getElementById("root");
-  if (!camps.length){
-    root.innerHTML = '<div class="empty">' + esc((data && data.note) || "No camps found.") + '</div>';
-    return;
-  }
-  var head = '<div class="count">Showing ' + camps.length + ' of ' + total + ' registered camps</div>';
-  root.innerHTML = head + camps.map(function(c){
-    var where = c.locationString ? '<div class="meta">' + esc(c.locationString) + '</div>' : '';
-    var from = c.hometown ? '<div class="meta">From ' + esc(c.hometown) + '</div>' : '';
-    var open = c.acceptingCampers ? '<span class="badge">accepting campers</span>' : '';
-    var desc = c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '';
-    return '<div class="item"><div class="title">' + esc(c.name) + open + '</div>' + where + from + desc + '</div>';
-  }).join("");
-}`;
-
-export const bmCampsWidget: WidgetDef = {
-  toolName: "playaos_list_bm_camps",
-  templateUri: "ui://widget/bm-camps.html",
-  title: "Registered Burning Man camps",
-  description: "Theme camps registered with Black Rock City — not the PlayaOS camp directory.",
-  invoking: "Searching the BRC registry…",
-  invoked: "Camps loaded",
-  html: widgetHtml("Registered Burning Man camps", '<div class="empty">Loading camps…</div>', bmCampsRender),
-};
-
-export const directoryWidget: WidgetDef = {
-  toolName: "playaos_list_camp_directory",
-  templateUri: "ui://widget/playa-directory.html",
-  title: "Public camp directory",
-  description: "Cards for camps with a public PlayaOS profile.",
-  invoking: "Finding camps…",
-  invoked: "Camps loaded",
-  html: widgetHtml("Public camp directory", '<div class="empty">Loading camps…</div>', directoryRender),
-  // Camp logos come from either Supabase Storage (`getPublicUrl` → project host)
-  // or Vercel Blob — the two hosts allowed for org images (see
-  // `src/lib/branding/site-images.ts` ALLOWED_IMAGE_SUFFIXES).
-  resourceDomains: [supabaseAssetOrigin(), "https://*.public.blob.vercel-storage.com"],
-};
-
-const packingRender = `
-function render(data){
-  var cats = (data && data.categories) || [];
-  var root = document.getElementById("root");
-  if (!cats.length){ root.innerHTML = '<div class="empty">Packing list unavailable.</div>'; return; }
-  root.innerHTML = cats.map(function(cat){
-    var items = (cat.items || []).map(function(it){
-      var notes = it.notes ? ' <span class="meta">' + esc(it.notes) + '</span>' : '';
-      return '<li>' + esc(it.name) + notes + '</li>';
-    }).join("");
-    return '<div class="item"><div class="title">' + esc(cat.name) + '</div><ul class="list">' + items + '</ul></div>';
-  }).join("");
-}`;
-
-export const packingWidget: WidgetDef = {
-  toolName: "playaos_get_packing_template",
-  templateUri: "ui://widget/playa-packing.html",
-  title: "Burning Man packing list",
-  description: "The canonical Burning Man packing list, grouped by category.",
-  invoking: "Loading packing list…",
-  invoked: "Packing list loaded",
-  html: widgetHtml("Burning Man packing list", '<div class="empty">Loading packing list…</div>', packingRender),
-};
 
 /** Single packing-list item card — status / hide actions via callTool (interactive). */
 const packingItemRender = `
@@ -717,45 +543,14 @@ export const packingItemWidget: WidgetDef = {
   html: widgetHtml("Packing list item", '<div class="empty">Loading packing item…</div>', packingItemRender),
 };
 
-const listingsRender = `
-function render(data){
-  var items = (data && data.listings) || [];
-  var root = document.getElementById("root");
-  if (!items.length){ root.innerHTML = '<div class="empty">No listings found.</div>'; return; }
-  var head = '<div class="count">' + items.length + ' listings</div>';
-  root.innerHTML = head + items.map(function(it){
-    var price = (it.price != null) ? '<span class="badge">$' + esc(it.price) + '</span>' : '';
-    var cat = it.category ? '<span class="badge">' + esc(String(it.category).replace(/_/g, ' ')) + '</span>' : '';
-    var loc = it.location ? '<div class="meta">' + esc(it.location) + '</div>' : '';
-    var body = it.body ? '<div class="desc">' + esc(it.body) + '</div>' : '';
-    return '<div class="item"><div class="title">' + esc(it.title) + price + cat + '</div>' + loc + body + '</div>';
-  }).join("");
-}`;
-
-export const listingsWidget: WidgetDef = {
-  toolName: "playaos_search_listings",
-  templateUri: "ui://widget/playa-listings.html",
-  title: "Marketplace listings",
-  description: "Public PlayaOS marketplace listings (Burning Man classifieds).",
-  invoking: "Searching listings…",
-  invoked: "Listings loaded",
-  html: widgetHtml("Marketplace listings", '<div class="empty">Loading listings…</div>', listingsRender),
-};
-
 /**
  * Every widget the public server registers, in registration order.
  *
  * Single source of truth so a new widget cannot be added without picking up the
- * per-widget test loops: `bmCampsWidget` shipped in `e19a427c` and was silently
- * absent from both of them, which mattered because one of those loops exists to
- * catch the minification bug that killed every widget in production (`d33eafe4`).
+ * per-widget test loops. List-only tools (events, art, packing template, camp
+ * directory, marketplace listings, BM camp registry) do not get widgets — a
+ * scrollable list of items is no better as a card than as tool JSON. Only
+ * `packingItemWidget` stays: it drives interactive status/hide controls via
+ * `callTool`, which a plain list cannot do.
  */
-export const ALL_WIDGETS: readonly WidgetDef[] = [
-  eventsWidget,
-  artWidget,
-  packingWidget,
-  packingItemWidget,
-  directoryWidget,
-  listingsWidget,
-  bmCampsWidget,
-];
+export const ALL_WIDGETS: readonly WidgetDef[] = [packingItemWidget];

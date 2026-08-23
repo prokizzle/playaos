@@ -1,5 +1,29 @@
 # Changelog
 
+## [Restrict MCP widgets to interactive controls] - 2026-08-23
+
+Removed the six ChatGPT Apps SDK widgets that rendered a plain list (events, art, the
+packing template, the camp directory, marketplace listings, the BM camp registry) — a
+scrollable list of rows is no better as a card than as tool JSON, and `playaos_similar_camps`
+/`playaos_similar_events` reused those same list widgets for their compact cards too, so
+those lost widget `_meta` as well. All now return plain structured data via `safeHandler`,
+matching every other non-widget tool. Only `packingItemWidget` remains — it drives
+have/need/nope/packed/camp_has + hide actions via `callTool`, which a list cannot do.
+Widget infrastructure (`widgetHtml`, `widgetBootstrap`, dual-mime registration) is unchanged.
+
+### Updated
+
+- `packages/mcp/src/tools/widgets.ts` — `ALL_WIDGETS` now holds only `packingItemWidget`;
+  dropped `eventsWidget`/`artWidget`/`packingWidget`/`directoryWidget`/`listingsWidget`/
+  `bmCampsWidget` and the now-unused `supabaseAssetOrigin()` + dead shared CSS classes
+- `packages/mcp/src/tools/public.ts` — the six list/search tools (plus the two `similar_*`
+  tools) use `safeHandler` + `requiredAccountToolMeta()` instead of `safeWidgetHandler`
+- `docs/connectors/{chatgpt,claude,README}.md`, `reviewer-test-cases.md`,
+  `playaos-public.chatgpt-app.json`, `docs/guides/mcp-packing-tools.md` — widget claims
+  narrowed to the one surviving card
+
+---
+
 ## [PLA-929: Remove the undeployed workers service] - 2026-08-19
 
 `services/workers` duplicated five scheduled jobs that pg_cron already runs as SQL functions,

@@ -2,7 +2,7 @@
   "name": "PlayaOS",
   "slug": "playaos-public",
   "platform": "openai-apps-sdk",
-  "description": "Use a free PlayaOS account to browse Burning Man events, art installations, packing lists, the camp directory, and the marketplace with rich in-chat cards, then manage your own PlayaOS data and authorized camp operations.",
+  "description": "Use a free PlayaOS account to browse Burning Man events, art installations, packing lists, the camp directory, and the marketplace, then manage your own PlayaOS data and authorized camp operations with an interactive in-chat packing-item card.",
   "mcpEndpoint": "https://api.playaos.app/mcp",
   "transport": "streamable-http",
   "authentication": {
@@ -69,31 +69,31 @@
       "name": "playaos_list_events",
       "title": "List Burning Man events",
       "auth": "oauth|pk_user_",
-      "widget": "ui://widget/playa-events.html"
+      "widget": null
     },
     {
       "name": "playaos_list_art",
       "title": "List Burning Man art installations",
       "auth": "oauth|pk_user_",
-      "widget": "ui://widget/playa-art.html"
+      "widget": null
     },
     {
       "name": "playaos_get_packing_template",
       "title": "Get the Burning Man packing list",
       "auth": "oauth|pk_user_",
-      "widget": "ui://widget/playa-packing.html"
+      "widget": null
     },
     {
       "name": "playaos_list_camp_directory",
       "title": "List public camps",
       "auth": "oauth|pk_user_",
-      "widget": "ui://widget/playa-directory.html"
+      "widget": null
     },
     {
       "name": "playaos_search_listings",
       "title": "Search the marketplace",
       "auth": "oauth|pk_user_",
-      "widget": "ui://widget/playa-listings.html"
+      "widget": null
     },
     {
       "name": "playaos_playa_stats",

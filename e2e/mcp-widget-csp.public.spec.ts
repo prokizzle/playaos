@@ -3,9 +3,10 @@ import { expect, test } from "@playwright/test";
 /**
  * Proves the widget CSP is ENFORCEABLE, not merely declared (PLA-1042).
  *
- * `services/api/app/mcp/protocol.test.ts` proves the `resourceDomains` we publish survive the
- * JSON-RPC wire. It cannot prove a browser given that policy actually permits the thumbnails and
- * refuses everything else — jsdom does not implement CSP, so no vitest test can.
+ * `services/api/app/mcp/protocol.test.ts` proves `resourceDomains` survives the JSON-RPC wire
+ * (via a synthetic widget — no shipped widget currently declares any). It cannot prove a browser
+ * given that policy actually permits the thumbnails and refuses everything else — jsdom does not
+ * implement CSP, so no vitest test can.
  *
  * The failure this guards is silent by construction: a CSP that omits the real image host blocks
  * every thumbnail inside the host's sandboxed iframe, and the server sees nothing at all. The
@@ -22,7 +23,12 @@ import { expect, test } from "@playwright/test";
  * request before it reaches the network layer, so a blocked image's route handler never fires.
  */
 
-/** The host declared on `artWidget.resourceDomains` in `packages/mcp/src/tools/widgets.ts`. */
+/**
+ * A representative host a widget might declare via `WidgetDef.resourceDomains`
+ * (`packages/mcp/src/tools/widgets.ts`) — no shipped widget currently does. This spec proves the
+ * CSP mechanism is enforceable, independent of which widget (if any) declares a host at a given
+ * time, so the exact value here is arbitrary.
+ */
 const ALLOWED_HOST = "https://burningman.widen.net";
 const BLOCKED_HOST = "https://cdn.not-declared.example";
 

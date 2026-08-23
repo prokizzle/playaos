@@ -5,6 +5,8 @@ import {
   registerPublicReadTools,
   registerPublicTools,
   registerPublicWriteTools,
+  registerWidgetResource,
+  type WidgetDef,
 } from "@playaos/mcp";
 import { createMcpHandler } from "mcp-handler";
 import { describe, expect, it } from "vitest";
@@ -72,8 +74,13 @@ interface JsonRpcEnvelope {
  * body, even for a single response — so a test that did `await res.json()` would throw. Parsing
  * the frame is part of proving the real transport is in play.
  */
-async function rpc(method: string, params?: Record<string, unknown>, id = 1): Promise<JsonRpcEnvelope> {
-  const res = await handler(
+async function rpc(
+  method: string,
+  params?: Record<string, unknown>,
+  id = 1,
+  targetHandler = handler,
+): Promise<JsonRpcEnvelope> {
+  const res = await targetHandler(
     new Request("https://api.playaos.app/mcp", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
@@ -143,15 +150,29 @@ describe("MCP server over real JSON-RPC", () => {
       }
     });
 
-    it("carries widget CSP on both the portable and the ChatGPT surface", async () => {
-      const { result } = await rpc("resources/list");
+    it("carries widget CSP resourceDomains on both surfaces across real serialization (PLA-1012)", async () => {
+      // No shipped widget currently declares `resourceDomains` (only the interactive packing-item
+      // card remains, and it loads no external assets), so this proves the WIRE — not a specific
+      // product widget — still carries CSP through `_meta` intact. A synthetic widget on its own
+      // handler keeps this independent of which real widget, if any, needs external asset hosts.
+      const cspWidget: WidgetDef = {
+        toolName: "protocol_test_csp_widget",
+        templateUri: "ui://widget/protocol-test-csp.html",
+        title: "Protocol test CSP widget",
+        description: "Synthetic widget for wire-level CSP serialization coverage.",
+        invoking: "…",
+        invoked: "done",
+        html: "<!doctype html><html><body>test</body></html>",
+        resourceDomains: ["https://cdn.example.com"],
+      };
+      const cspHandler = createMcpHandler((server) => registerWidgetResource(server, cspWidget));
+
+      const { result } = await rpc("resources/list", undefined, 1, cspHandler);
       const resources = (result?.resources ?? []) as ResourceEntry[];
+      const widget = resources.find((r) => r.uri === cspWidget.templateUri);
+      expect(widget, "synthetic widget resource").toBeTruthy();
 
-      // The art widget loads external thumbnails, so it must declare resourceDomains (PLA-1012).
-      const art = resources.find((r) => r.uri === "ui://widget/playa-art.html");
-      expect(art, "art widget resource").toBeTruthy();
-
-      const meta = art?._meta as
+      const meta = widget?._meta as
         | {
             ui?: { csp?: { resourceDomains?: string[] } };
             "openai/widgetCSP"?: { resource_domains?: string[] };
@@ -162,7 +183,7 @@ describe("MCP server over real JSON-RPC", () => {
       // in memory but is dropped in transit blocks every image with no server-side symptom.
       const portable = meta?.ui?.csp?.resourceDomains;
       const chatgpt = meta?.["openai/widgetCSP"]?.resource_domains;
-      expect(portable, "_meta.ui.csp.resourceDomains").toEqual(["https://burningman.widen.net"]);
+      expect(portable, "_meta.ui.csp.resourceDomains").toEqual(["https://cdn.example.com"]);
       expect(chatgpt, '_meta["openai/widgetCSP"].resource_domains').toEqual(portable);
     });
   });
@@ -187,8 +208,8 @@ describe("MCP server over real JSON-RPC", () => {
     });
 
     it("serves byte-identical HTML to both host families", async () => {
-      const skybridgeUri = "ui://widget/playa-art.html";
-      const mcpAppUri = "ui://widget/playa-art.mcp-app.html";
+      const skybridgeUri = "ui://widget/playa-packing-item.html";
+      const mcpAppUri = "ui://widget/playa-packing-item.mcp-app.html";
 
       const [a, b] = await Promise.all([
         rpc("resources/read", { uri: skybridgeUri }, 3),

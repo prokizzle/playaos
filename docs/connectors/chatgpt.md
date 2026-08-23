@@ -15,8 +15,12 @@ Machine-readable app descriptor: [`playaos-public.chatgpt-app.json`](./playaos-p
 
 ## Widget host support
 
-Gift-layer tools that return a card register **two** HTML resources for the same
-markup (`packages/mcp/src/tools/widgets.ts`):
+Only tools with an interactive control get a widget — a scrollable list of rows
+(events, art, camps, listings, the packing template) renders no better as a card
+than as tool JSON, so those return plain structured data instead. The one widget
+left is `playaos_show_packing_item`'s single-item card (have/need/nope/packed/
+camp_has + hide), which registers **two** HTML resources for the same markup
+(`packages/mcp/src/tools/widgets.ts`):
 
 | MIME / URI shape | Who renders it |
 |------------------|----------------|
@@ -44,20 +48,20 @@ that don't run the OAuth flow.
 
 ## Tools
 
-**Public-data reads (account required)** — most render a rich Apps SDK widget;
-`playaos_playa_stats` is structured JSON for the model only (no card):
+**Public-data reads (account required)** — all plain structured JSON for the
+model; none render a card (see "Widget host support" above for why):
 
-| Tool | Purpose | Widget |
-|------|---------|--------|
-| `playaos_list_events` | List Burning Man events | `ui://widget/playa-events.html` |
-| `playaos_list_art` | List Burning Man art installations | `ui://widget/playa-art.html` |
-| `playaos_get_packing_template` | Get the canonical packing list | `ui://widget/playa-packing.html` |
-| `playaos_list_camp_directory` | List public camps | `ui://widget/playa-directory.html` |
-| `playaos_list_bm_camps` | List registered Burning Man camps | `ui://widget/bm-camps.html` |
-| `playaos_search_listings` | Search the public marketplace | `ui://widget/playa-listings.html` |
-| `playaos_similar_camps` | Camps similar to a camp uid | `ui://widget/bm-camps.html` |
-| `playaos_similar_events` | Events similar to an event uid | `ui://widget/playa-events.html` |
-| `playaos_playa_stats` | Playa aggregates (no card) | — |
+| Tool | Purpose |
+|------|---------|
+| `playaos_list_events` | List Burning Man events |
+| `playaos_list_art` | List Burning Man art installations |
+| `playaos_get_packing_template` | Get the canonical packing list |
+| `playaos_list_camp_directory` | List public camps |
+| `playaos_list_bm_camps` | List registered Burning Man camps |
+| `playaos_search_listings` | Search the public marketplace |
+| `playaos_similar_camps` | Camps similar to a camp uid |
+| `playaos_similar_events` | Events similar to an event uid |
+| `playaos_playa_stats` | Playa aggregates |
 
 **Personal and camp-scoped (require OAuth or a `pk_user_*` key):**
 
@@ -87,12 +91,12 @@ that don't run the OAuth flow.
 | `playaos_camp_shifts` | List a camp's shifts |
 | `playaos_approve_member` | Approve a pending application when your role permits it |
 
-The widgets are served by the endpoint — `registerPublicTools`
-(`packages/mcp/src/tools/public.ts`) registers each widget twice (skybridge + MCP Apps
-mime; see above) and binds tools via `_meta`: portable `ui.resourceUri` (`.mcp-app.html`)
-plus the OpenAI `openai/outputTemplate` alias (skybridge URI). Widgets that load external
-assets (directory logos, art thumbnails on `burningman.widen.net`) declare hosts in the
-resource CSP (`ui.csp.resourceDomains` + legacy `openai/widgetCSP.resource_domains`).
+The packing-item widget is served by the endpoint — `registerPublicTools`
+(`packages/mcp/src/tools/public.ts`) registers it twice (skybridge + MCP Apps
+mime; see above) and its tools bind via `_meta`: portable `ui.resourceUri` (`.mcp-app.html`)
+plus the OpenAI `openai/outputTemplate` alias (skybridge URI). A widget that loads external
+assets would declare hosts in the resource CSP (`ui.csp.resourceDomains` + legacy
+`openai/widgetCSP.resource_domains`) — nothing currently shipped needs it.
 
 ## Packing triage (ChatGPT widgets)
 
@@ -106,9 +110,10 @@ Refresh the connector in **Settings → Connectors** after deploy so new tools a
 
 ## Try it
 
-> "Show me Burning Man art installations." → renders the art gallery widget.
+> "Show me Burning Man art installations." → returns art results as structured data.
 >
-> "What should I pack for the playa?" → renders the packing-list widget.
+> "What should I pack for the playa?" → returns the packing list as structured data;
+> ask about one item and ChatGPT renders its interactive status card.
 
 ## Launch checklist (app-directory submission)
 
