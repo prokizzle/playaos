@@ -12,6 +12,8 @@ const mockListListings = vi.fn();
 const mockGetListingById = vi.fn();
 const mockGetCampBySlug = vi.fn();
 const mockGetPackingTemplate = vi.fn();
+const mockListSimilarBmCamps = vi.fn();
+const mockListSimilarBmEvents = vi.fn();
 
 /** Shape a `listBm*` result; `availability: ok` keeps the empty-state note out of the way. */
 function page(items: unknown[]) {
@@ -21,7 +23,45 @@ function page(items: unknown[]) {
 vi.mock("@playa-os/db", () => ({
   SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"],
   currentBmYear: () => 2026,
-  describeAvailability: (a: { state: string }) => (a.state === "ok" ? null : "nothing published yet"),
+  describeAvailability: (
+    availability: {
+      state: "ok" | "not_published" | "sync_failing" | "never_synced";
+      fallback?: { year: number; count: number } | null;
+    },
+    resource: "camp" | "art" | "event",
+    year: number,
+  ) => {
+    if (availability.state === "ok") return null;
+    const noun = resource === "camp" ? "camps" : resource === "art" ? "art installations" : "events";
+    const offer = availability.fallback
+      ? ` In ${availability.fallback.year} there were ${availability.fallback.count.toLocaleString("en-US")}.`
+      : "";
+    switch (availability.state) {
+      case "not_published":
+        return `No ${year} ${noun} have been published yet — Burning Man typically publishes these closer to the event.${offer}`;
+      case "sync_failing":
+        return `We could not refresh ${year} ${noun} from Burning Man on the last attempt, so this list may be incomplete.${offer}`;
+      case "never_synced":
+        return `We have not fetched ${year} ${noun} from Burning Man yet.${offer}`;
+    }
+  },
+  describeSimilarAvailability: (
+    availability: { state: "ok" | "seed_not_found" | "seed_not_embedded" | "no_neighbours" },
+    resource: "camp" | "event",
+    seedUid: string,
+    year: number,
+  ) => {
+    if (availability.state === "ok") return null;
+    const noun = resource === "camp" ? "camp" : "event";
+    switch (availability.state) {
+      case "seed_not_found":
+        return `No ${year} ${noun} matches uid ${seedUid}. Check the uid, or try a different year — the same ${noun} can recur across years under a different row.`;
+      case "seed_not_embedded":
+        return `That ${noun} has not been indexed for similarity yet, so we cannot compare it. Indexing runs hourly; try again shortly.`;
+      case "no_neighbours":
+        return `Nothing else in ${year} has been indexed for similarity yet, so there is nothing to compare against.`;
+    }
+  },
   listBmEvents: (...args: unknown[]) => mockListBmEvents(...args),
   bmPlayaStats: (...args: unknown[]) => mockBmPlayaStats(...args),
   listBmArt: (...args: unknown[]) => mockListBmArt(...args),
@@ -33,6 +73,8 @@ vi.mock("@playa-os/db", () => ({
   getPublicListingById: (...args: unknown[]) => mockGetListingById(...args),
   getPublicCampBySlug: (...args: unknown[]) => mockGetCampBySlug(...args),
   getPackingTemplate: (...args: unknown[]) => mockGetPackingTemplate(...args),
+  listSimilarBmCamps: (...args: unknown[]) => mockListSimilarBmCamps(...args),
+  listSimilarBmEvents: (...args: unknown[]) => mockListSimilarBmEvents(...args),
 }));
 
 import { registerPublicTools } from "./public";
@@ -226,7 +268,9 @@ describe("public MCP tools", () => {
     });
     const r = parse(await callTool(server, "playaos_list_events"));
     expect(r.events).toEqual([]);
-    expect(r.note).toBe("nothing published yet");
+    expect(r.note).toBe(
+      "No 2026 events have been published yet — Burning Man typically publishes these closer to the event.",
+    );
   });
 
   it("no public list/search tool drives a ChatGPT widget — a list of rows is not a widget", async () => {
@@ -237,6 +281,9 @@ describe("public MCP tools", () => {
     mockListListings.mockResolvedValue([]);
     mockGetPackingTemplate.mockResolvedValue([]);
 
+    mockListSimilarBmCamps.mockResolvedValue({ items: [], availability: { state: "ok" } });
+    mockListSimilarBmEvents.mockResolvedValue({ items: [], availability: { state: "ok" } });
+
     const listTools = [
       "playaos_list_events",
       "playaos_list_art",
@@ -244,10 +291,13 @@ describe("public MCP tools", () => {
       "playaos_list_camp_directory",
       "playaos_search_listings",
       "playaos_list_bm_camps",
+      "playaos_similar_camps",
+      "playaos_similar_events",
     ];
 
     for (const tool of listTools) {
-      const result = await callTool(server, tool);
+      const args = tool === "playaos_similar_camps" || tool === "playaos_similar_events" ? { uid: "seed-1" } : {};
+      const result = await callTool(server, tool, args);
       expect(result.isError, tool).toBeFalsy();
       expect(result._meta?.["openai/outputTemplate"], tool).toBeUndefined();
       expect(result._meta?.ui, tool).toBeUndefined();
@@ -305,6 +355,61 @@ describe("public MCP tools", () => {
     const r = parse(await callTool(server, "playaos_search_listings", { query: "bike", category: "for_sale" }));
     expect((r.listings as unknown[]).length).toBe(1);
     expect(mockListListings).toHaveBeenCalledWith({ query: "bike", category: "for_sale", limit: 50 });
+  });
+
+  it("playaos_similar_camps passes uid/year/limit through and returns compact cards", async () => {
+    mockListSimilarBmCamps.mockResolvedValue({
+      items: [{ uid: "c2", name: "Neighbor Camp", score: 0.91, why: "Both host sunrise yoga" }],
+      availability: { state: "ok" },
+    });
+
+    const r = parse(await callTool(server, "playaos_similar_camps", { uid: "c1", year: 2025, limit: 5 }));
+
+    expect(mockListSimilarBmCamps).toHaveBeenCalledWith({ year: 2025, seedUid: "c1", limit: 5 });
+    expect(r.camps).toEqual([{ uid: "c2", name: "Neighbor Camp", score: 0.91, why: "Both host sunrise yoga" }]);
+    expect(r.total).toBe(1);
+    expect(r.year).toBe(2025);
+    expect(r.note).toBeNull();
+  });
+
+  it("playaos_similar_events returns compact cards with camp/score/why projection", async () => {
+    mockListSimilarBmEvents.mockResolvedValue({
+      items: [
+        {
+          uid: "ev2",
+          title: "Sunrise Yoga",
+          hostedByCampName: "Neighbor Camp",
+          score: 0.88,
+          why: "Both host sunrise yoga",
+        },
+      ],
+      availability: { state: "ok" },
+    });
+
+    const r = parse(await callTool(server, "playaos_similar_events", { uid: "e1", year: 2025, limit: 5 }));
+
+    expect(mockListSimilarBmEvents).toHaveBeenCalledWith({ year: 2025, seedUid: "e1", limit: 5 });
+    expect(r.events).toEqual([
+      { uid: "ev2", title: "Sunrise Yoga", camp: "Neighbor Camp", score: 0.88, why: "Both host sunrise yoga" },
+    ]);
+    expect(r.total).toBe(1);
+    expect(r.year).toBe(2025);
+    expect(r.note).toBeNull();
+  });
+
+  it("playaos_similar_events surfaces a note when the seed has no neighbours", async () => {
+    mockListSimilarBmEvents.mockResolvedValue({
+      items: [],
+      availability: { state: "no_neighbours" },
+    });
+
+    const r = parse(await callTool(server, "playaos_similar_events", { uid: "e1" }));
+
+    expect(mockListSimilarBmEvents).toHaveBeenCalledWith({ year: 2026, seedUid: "e1", limit: 10 });
+    expect(r.events).toEqual([]);
+    expect(r.note).toBe(
+      "Nothing else in 2026 has been indexed for similarity yet, so there is nothing to compare against.",
+    );
   });
 });
 
