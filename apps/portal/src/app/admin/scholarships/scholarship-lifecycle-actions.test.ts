@@ -393,6 +393,28 @@ describe("updateScholarshipStatus", () => {
     expect(h.mockDeactivateDiscountCode).not.toHaveBeenCalled();
   });
 
+  it("syncs discount usage before updating the scholarship status", async () => {
+    let syncedFirst = false;
+    h.mockSyncDiscountCodeUsage.mockImplementation(async () => {
+      syncedFirst = h.state.updates.length === 0;
+    });
+
+    await updateScholarshipStatus("sch-1", "used");
+
+    expect(h.mockSyncDiscountCodeUsage).toHaveBeenCalledWith("code-1", "member-1", 2026, "org-1");
+    expect(syncedFirst, "usage must sync before the status is updated").toBe(true);
+    expect(h.state.updates).toHaveLength(1);
+  });
+
+  it("keeps the scholarship status when usage sync fails", async () => {
+    h.mockSyncDiscountCodeUsage.mockRejectedValue(new Error("givebutter unreachable"));
+
+    const result = await updateScholarshipStatus("sch-1", "used");
+
+    expect(result.success).toBe(false);
+    expect(h.state.updates).toHaveLength(0);
+  });
+
   it("deactivates the code when the scholarship expires", async () => {
     await updateScholarshipStatus("sch-1", "expired");
 
