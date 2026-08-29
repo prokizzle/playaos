@@ -29,6 +29,16 @@ export function MarketingCta() {
               Join the AI beta
             </Link>
           </div>
+          <p className="mt-6 text-[var(--playa-alkali)]/70 text-sm">
+            Building your camp's site yourself? The{" "}
+            <Link
+              href="/developers"
+              className="font-medium text-[var(--playa-ember)] underline-offset-2 hover:underline"
+            >
+              API, SDKs, and UI kit
+            </Link>{" "}
+            are part of the gift too.
+          </p>
         </div>
       </div>
     </section>
