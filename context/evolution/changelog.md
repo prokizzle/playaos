@@ -1,5 +1,28 @@
 # Changelog
 
+## [Marketing redesign: gift-first, dual audience; dashboard list layout] - 2026-08-29
+
+Rebuilt the marketing homepage around the gift framing with two equal-weight audiences:
+camps (invited to claim a free portal) and burners (free gift-layer tools plus the
+MCP/ChatGPT-app beta). Added a `/ai` marketing page describing the AI beta — what the
+connector can do, how to join from ChatGPT (developer mode), Claude (custom connector),
+and Claude Code, grounded in `docs/connectors/{chatgpt,claude}.md`. The public user
+dashboard moved from a card-tile grid to grouped list rows (Gift tools / Your camps /
+AI & developer), including a new row linking to `/ai`.
+
+### Updated
+
+- `src/app/(marketing)/page.tsx` — gift hero, "two doors" split (camps vs. burners),
+  free-tools grid linking `/packing` `/marketplace` `/events` `/art` `/directory`,
+  AI-beta spotlight with example prompts, gift-ethos band
+- `src/app/(marketing)/ai/page.tsx` — new AI beta page (capabilities, prompts,
+  three-step connect instructions for ChatGPT / Claude / Claude Code)
+- `src/components/marketing/marketing-cta.tsx` — dual CTA: free camp portal + AI beta
+- `src/components/marketing/marketing-header.tsx` — "AI Beta" nav link
+- `src/app/(dashboard)/dashboard/page.tsx` — sectioned list rows instead of tiles
+
+---
+
 ## [Restrict MCP widgets to interactive controls] - 2026-08-23
 
 Removed the six ChatGPT Apps SDK widgets that rendered a plain list (events, art, the

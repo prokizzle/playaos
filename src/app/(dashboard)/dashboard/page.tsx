@@ -1,7 +1,18 @@
 import Link from "next/link";
 
 import { listUserCamps } from "@playa-os/db";
-import { ExternalLink } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import {
+  ChevronRight,
+  ClipboardList,
+  ExternalLink,
+  KeyRound,
+  LayoutDashboard,
+  Plus,
+  Sparkles,
+  Store,
+  Tent,
+} from "lucide-react";
 
 import { requirePublicAccount } from "@/lib/dashboard/require-public-account";
 import { getCampPortalUrl, getMarketingAppUrl } from "@/lib/marketing/app-url";
@@ -12,23 +23,57 @@ export const metadata = {
   title: "Dashboard",
 };
 
-function DashboardCard({
-  title,
-  description,
-  children,
-}: {
+interface DashboardRowProps {
+  icon: LucideIcon;
   title: string;
   description: string;
-  children: React.ReactNode;
-}) {
+  href: string;
+  external?: boolean;
+}
+
+function DashboardRow({ icon: Icon, title, description, href, external }: DashboardRowProps) {
+  const content = (
+    <>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Icon className="h-5 w-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium text-base-content">{title}</span>
+        <span className="block truncate text-base-content/60 text-sm">{description}</span>
+      </span>
+      {external ? (
+        <ExternalLink className="h-4 w-4 shrink-0 text-base-content/40" />
+      ) : (
+        <ChevronRight className="h-4 w-4 shrink-0 text-base-content/40" />
+      )}
+    </>
+  );
+
+  const className = "flex items-center gap-4 px-4 py-3.5 transition hover:bg-base-200/60";
+
   return (
-    <div className="card bg-base-100 shadow-sm">
-      <div className="card-body gap-3">
-        <h2 className="card-title text-base">{title}</h2>
-        <p className="text-base-content/60 text-sm">{description}</p>
-        <div className="mt-1">{children}</div>
-      </div>
-    </div>
+    <li>
+      {external ? (
+        <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+          {content}
+        </a>
+      ) : (
+        <Link href={href} className={className}>
+          {content}
+        </Link>
+      )}
+    </li>
+  );
+}
+
+function DashboardSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="px-1 font-semibold text-base-content/50 text-sm uppercase tracking-wide">{title}</h2>
+      <ul className="mt-2 divide-y divide-base-300 overflow-hidden rounded-box border border-base-300 bg-base-100">
+        {children}
+      </ul>
+    </section>
   );
 }
 
@@ -40,76 +85,74 @@ export default async function DashboardHomePage() {
   const greetingName = account.firstName || account.email || "camper";
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto max-w-2xl space-y-8">
       <div>
         <h1 className="font-semibold text-2xl text-base-content">Welcome, {greetingName}</h1>
         <p className="mt-1 text-base-content/60">Your PlayaOS home — gift-layer tools, your camps, and more.</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <DashboardCard title="Marketplace" description="Your listings and replies from the community marketplace.">
-          <Link href="/dashboard/marketplace" className="btn btn-primary btn-sm">
-            My marketplace
-          </Link>
-        </DashboardCard>
+      <DashboardSection title="Gift tools">
+        <DashboardRow
+          icon={ClipboardList}
+          title="Packing list"
+          description="Crowdsourced essentials + your personal packing organizer."
+          href="/dashboard/packing"
+        />
+        <DashboardRow
+          icon={Store}
+          title="Marketplace"
+          description="Your listings and replies from the community marketplace."
+          href="/dashboard/marketplace"
+        />
+      </DashboardSection>
 
-        {camps.length > 0 ? (
-          <DashboardCard title="Your camps" description="Camps you belong to. Each opens its portal in a new tab.">
-            <ul className="space-y-2">
-              {camps.map((camp) => {
-                const portalUrl = getCampPortalUrl(camp.slug);
-                if (!portalUrl) return null;
-                return (
-                  <li key={camp.orgId}>
-                    <a
-                      href={portalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 font-medium text-primary text-sm hover:underline"
-                    >
-                      {camp.name}
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </DashboardCard>
-        ) : null}
-
+      <DashboardSection title="Your camps">
+        {camps.map((camp) => {
+          const portalUrl = getCampPortalUrl(camp.slug);
+          if (!portalUrl) return null;
+          return (
+            <DashboardRow
+              key={camp.orgId}
+              icon={Tent}
+              title={camp.name}
+              description="Open your camp's portal."
+              href={portalUrl}
+              external
+            />
+          );
+        })}
         {isPlatformAdmin ? (
-          <DashboardCard title="Platform console" description="Manage your organizations on the admin console.">
-            <a href={appUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm gap-1.5">
-              Open platform
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          </DashboardCard>
+          <DashboardRow
+            icon={LayoutDashboard}
+            title="Platform console"
+            description="Manage your organizations on the admin console."
+            href={appUrl}
+            external
+          />
         ) : null}
+        <DashboardRow
+          icon={Plus}
+          title="Create a camp"
+          description="Run a camp on PlayaOS — set it up in an afternoon, free."
+          href={`${appUrl}/orgs/new`}
+          external
+        />
+      </DashboardSection>
 
-        <DashboardCard title="Create a camp" description="Run a camp on PlayaOS — set it up in an afternoon.">
-          <a
-            href={`${appUrl}/orgs/new`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-outline btn-sm gap-1.5"
-          >
-            Create a camp
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        </DashboardCard>
-
-        <DashboardCard title="Packing list" description="Crowdsourced essentials + your personal packing organizer.">
-          <Link href="/dashboard/packing" className="btn btn-primary btn-sm">
-            Browse catalog
-          </Link>
-        </DashboardCard>
-
-        <DashboardCard title="Developer" description="Personal API & MCP keys for your CLI and agents.">
-          <Link href="/dashboard/developer" className="btn btn-primary btn-sm">
-            Manage keys
-          </Link>
-        </DashboardCard>
-      </div>
+      <DashboardSection title="AI & developer">
+        <DashboardRow
+          icon={Sparkles}
+          title="AI app beta"
+          description="Use PlayaOS from ChatGPT and Claude — how to connect."
+          href="/ai"
+        />
+        <DashboardRow
+          icon={KeyRound}
+          title="API & MCP keys"
+          description="Personal keys for your CLI and agents."
+          href="/dashboard/developer"
+        />
+      </DashboardSection>
     </div>
   );
 }
