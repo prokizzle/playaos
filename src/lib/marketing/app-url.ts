@@ -8,6 +8,14 @@ function getDefaultAppUrl(): string {
   return `https://app.${getBaseDomain()}`;
 }
 
+/**
+ * Marketing-site origin (playaos.app) for SEO metadata, sitemaps, and JSON-LD.
+ * Normalized: no trailing slash, so `${getMarketingSiteUrl()}/path` is safe.
+ */
+export function getMarketingSiteUrl(): string {
+  return (process.env.NEXT_PUBLIC_SITE_URL ?? "https://playaos.app").replace(/\/+$/, "");
+}
+
 /** App origin for marketing CTAs and block URL resolution. */
 export function getMarketingAppUrl(): string {
   const fromEnv = getAppUrl();

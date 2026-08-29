@@ -151,7 +151,7 @@ export default function MarketingHomePage() {
             <DoorCard
               eyebrow="For burners"
               title="Free tools, plus an AI beta"
-              body="No camp required. The packing list, marketplace, events, art, and camp directory are free for everyone — on the web today, and in beta inside ChatGPT and Claude, where your assistant can manage your packing list and search the playa for you."
+              body="No camp required. The packing list, marketplace, events, art, and camp directory are free for everyone — on the web today, and in beta inside ChatGPT, Claude, and agent harnesses like OpenClaw and Hermes, where your assistant can manage your packing list and search the playa for you."
               cta={{ label: "Join the AI beta", href: "/ai" }}
               secondary={{ label: "Browse the free tools", href: "#free-tools" }}
             />
@@ -302,6 +302,16 @@ export default function MarketingHomePage() {
                 </Link>
                 <p className="text-[var(--playa-night)]/60 text-sm">Free account, two-minute setup.</p>
               </div>
+              <p className="mt-4 text-[var(--playa-night)]/60 text-sm">
+                Running an agent harness?{" "}
+                <Link
+                  href="/agents"
+                  className="font-medium text-[var(--playa-burnt-text)] underline-offset-2 hover:underline"
+                >
+                  OpenClaw and Hermes setup
+                </Link>{" "}
+                &rarr;
+              </p>
             </div>
 
             <ul className="space-y-4" aria-label="Example prompts">

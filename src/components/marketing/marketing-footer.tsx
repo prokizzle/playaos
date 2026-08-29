@@ -34,6 +34,27 @@ export function MarketingFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/ai" className="text-[var(--playa-alkali)]/65 transition hover:text-[var(--playa-alkali)]">
+                  AI Beta
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/developers"
+                  className="text-[var(--playa-alkali)]/65 transition hover:text-[var(--playa-alkali)]"
+                >
+                  Developers
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/agents"
+                  className="text-[var(--playa-alkali)]/65 transition hover:text-[var(--playa-alkali)]"
+                >
+                  Agent Setup
+                </Link>
+              </li>
+              <li>
                 <Link
                   href="/pricing"
                   className="text-[var(--playa-alkali)]/65 transition hover:text-[var(--playa-alkali)]"

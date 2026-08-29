@@ -185,6 +185,19 @@ export default function AiBetaPage() {
                     </p>
                   </div>
                   <div>
+                    <h4 className="font-semibold text-[var(--playa-alkali)]">OpenClaw, Hermes &amp; agent harnesses</h4>
+                    <p className="mt-1">
+                      Agent harnesses connect over the same MCP endpoint, or via the open-source skill pack and CLI —{" "}
+                      <Link
+                        href="/agents"
+                        className="font-medium text-[var(--playa-ember)] underline-offset-2 hover:underline"
+                      >
+                        copyable setup prompts here
+                      </Link>
+                      .
+                    </p>
+                  </div>
+                  <div>
                     <h4 className="font-semibold text-[var(--playa-alkali)]">Claude Code &amp; other MCP clients</h4>
                     <pre className="mt-2 overflow-x-auto rounded-xl bg-[var(--playa-night-deep)] p-4 text-[var(--playa-alkali)]/85 text-xs">
                       <code>claude mcp add --transport http playaos-public {MCP_URL}</code>
