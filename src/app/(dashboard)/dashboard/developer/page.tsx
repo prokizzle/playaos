@@ -80,11 +80,19 @@ export default async function DeveloperPage() {
       <section className="card bg-base-100 shadow-sm">
         <div className="card-body gap-4">
           <h2 className="card-title text-base">
-            AI agent connection <span className="badge badge-ghost badge-sm align-middle">Coming soon</span>
+            AI agent connection <span className="badge badge-ghost badge-sm align-middle">Beta</span>
           </h2>
           <p className="text-base-content/60 text-sm">
-            Personal-token access to the public MCP server (marketplace, packing, and other gift-layer tools, scoped to
-            your account) is not live yet — keys you create here will activate once it ships. The config will look like:
+            Personal keys give AI agents access to the public MCP server (marketplace, packing, and other gift-layer
+            tools, scoped to your account). ChatGPT and Claude can also connect via OAuth — see the{" "}
+            <Link href="/ai" className="link">
+              AI beta
+            </Link>{" "}
+            and{" "}
+            <Link href="/agents" className="link">
+              agent setup
+            </Link>{" "}
+            guides. For clients that take a key, the config looks like:
           </p>
           <div className="mockup-code">
             <pre className="px-4 py-3 text-xs">

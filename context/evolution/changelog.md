@@ -1,5 +1,32 @@
 # Changelog
 
+## [Marketing: /agents page for OpenClaw/Hermes, llms.txt served, AI SEO] - 2026-08-29
+
+Added the agent-harness surface to the marketing site and made the four gifts
+discoverable to AI systems. New `/agents` page (grounded in ADR-072): MCP-first
+setup for OpenClaw and Hermes with copyable per-harness prompts, the
+`playaos/ai-toolkit` GitHub repo (skill pack + `@playaos/cli`) as the non-MCP
+path, and a setup FAQ with `FAQPage` JSON-LD. Homepage and `/ai` now mention
+the harnesses. `llms.txt` gained a "Four Gifts" section (hosted portal, burner
+tools, MCP beta, build-your-own) with canonical URLs, and is now served at
+`playaos.app/llms.txt` via a force-static route. AI SEO fixes: sitemap
+rebuilt on the marketing origin (`NEXT_PUBLIC_SITE_URL`; it previously listed
+platform-console routes on the wrong host) covering all marketing pages,
+robots.txt host/sitemap corrected the same way, Organization + WebSite JSON-LD
+in the marketing layout, and footer links to `/ai`, `/developers`, `/agents`.
+
+### Updated
+
+- `src/app/(marketing)/agents/page.tsx` — new agent-harness setup page
+- `src/app/(marketing)/{page,ai/page}.tsx` — OpenClaw/Hermes mentions + links
+- `src/app/llms.txt/route.ts` — serves repo-root `llms.txt` (build-time read)
+- `llms.txt` — "The Four Gifts" section for agent discoverability
+- `src/app/{sitemap,robots}.ts` — marketing-origin base, full page coverage
+- `src/app/(marketing)/layout.tsx` — Organization/WebSite JSON-LD
+- `src/components/marketing/marketing-footer.tsx` — AI Beta/Developers/Agents links
+
+---
+
 ## [Marketing: third gift for builders — /developers page and homepage door] - 2026-08-29
 
 Added the builders' gift to the marketing site: camps can build a fully custom portal
