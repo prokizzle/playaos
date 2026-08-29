@@ -4,6 +4,7 @@ import { Bricolage_Grotesque } from "next/font/google";
 
 import { MarketingFooter } from "@/components/marketing/marketing-footer";
 import { MarketingHeader } from "@/components/marketing/marketing-header";
+import { getMarketingSiteUrl } from "@/lib/marketing/app-url";
 
 import "./marketing.css";
 
@@ -15,9 +16,39 @@ const bricolage = Bricolage_Grotesque({
   variable: "--font-bricolage",
 });
 
+const SITE_URL = getMarketingSiteUrl();
+
+// Organization + WebSite JSON-LD for entity recognition by search and answer
+// engines (see docs/ai-visibility-audit.md). Rendered once for every
+// marketing page.
+const SITE_JSONLD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      name: "PlayaOS",
+      url: SITE_URL,
+      logo: `${SITE_URL}/icon-512.png`,
+      description:
+        "PlayaOS is a free camp operating system for Burning Man theme camps: a hosted camp portal, free playa tools for burners, AI assistant access over MCP, and an API, SDKs, and UI kit for building custom camp portals.",
+      sameAs: ["https://github.com/playaos/ai-toolkit", "https://docs.playaos.app"],
+    },
+    {
+      "@type": "WebSite",
+      name: "PlayaOS",
+      url: SITE_URL,
+    },
+  ],
+};
+
 export default function MarketingLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <div className={`${bricolage.variable} playa flex min-h-screen flex-col`}>
+      <script
+        type="application/ld+json"
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: static JSON-LD built from local constants
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_JSONLD) }}
+      />
       <MarketingHeader />
       <main className="flex-1">{children}</main>
       <MarketingFooter />
