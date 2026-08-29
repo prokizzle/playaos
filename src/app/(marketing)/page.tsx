@@ -9,7 +9,7 @@ import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
   "A gift to the burner community",
-  "PlayaOS gives every theme camp a free portal and every burner free playa tools — packing list, marketplace, events, art, and a camp directory — plus an AI beta that brings it all into ChatGPT and Claude.",
+  "PlayaOS gives every theme camp a free portal, every burner free playa tools plus an AI beta for ChatGPT and Claude, and every builder an API, SDKs, and UI kit to build a custom camp portal on hosted infrastructure.",
 );
 
 interface FreeTool {
@@ -69,7 +69,7 @@ function DoorCard({
   title: string;
   body: string;
   cta: { label: string; href: string; external?: boolean };
-  secondary: { label: string; href: string };
+  secondary: { label: string; href: string; external?: boolean };
 }) {
   const ctaClass =
     "inline-flex items-center justify-center rounded-full bg-[var(--playa-ember)] px-6 py-3 font-semibold text-[var(--playa-night)] transition hover:bg-[var(--playa-glow)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-ember)] focus-visible:outline-offset-2";
@@ -88,12 +88,23 @@ function DoorCard({
             {cta.label}
           </Link>
         )}
-        <Link
-          href={secondary.href}
-          className="font-medium text-[var(--playa-alkali)]/80 text-sm underline-offset-4 transition hover:text-[var(--playa-alkali)] hover:underline"
-        >
-          {secondary.label} &rarr;
-        </Link>
+        {secondary.external ? (
+          <a
+            href={secondary.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-[var(--playa-alkali)]/80 text-sm underline-offset-4 transition hover:text-[var(--playa-alkali)] hover:underline"
+          >
+            {secondary.label} &rarr;
+          </a>
+        ) : (
+          <Link
+            href={secondary.href}
+            className="font-medium text-[var(--playa-alkali)]/80 text-sm underline-offset-4 transition hover:text-[var(--playa-alkali)] hover:underline"
+          >
+            {secondary.label} &rarr;
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -111,25 +122,25 @@ export default function MarketingHomePage() {
             PlayaOS is a <span className="playa-ink-ember">gift</span> to the playa.
           </>
         }
-        subtitle="A free portal for every theme camp. Free playa tools for every burner. And an AI beta that brings it all into ChatGPT and Claude. No tiers, no member caps, nothing held back."
+        subtitle="A free portal for every theme camp. Free playa tools — and an AI beta for ChatGPT and Claude — for every burner. And the full API, SDKs, and UI kit for camps that would rather build their own. No tiers, no member caps, nothing held back."
         primaryCta={{ label: "Get your camp's free portal", href: loginUrl }}
         secondaryCta={{ label: "Join the AI app beta", href: "/ai" }}
       />
 
-      {/* Two doors: camps and burners, equal weight */}
+      {/* Three doors: camps, burners, and builders, equal weight */}
       <section className="playa-band-night px-4 py-20 lg:px-8 lg:py-28">
         <div className="mx-auto max-w-6xl">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="playa-display font-semibold text-3xl text-[var(--playa-alkali)] sm:text-4xl">
-              Two ways to take the gift
+              Three ways to take the gift
             </h2>
             <p className="mt-4 text-[var(--playa-alkali)]/75 text-lg">
-              Whether you run a camp of three hundred or you're packing for your first burn, there's a door for you —
-              and neither one costs anything.
+              Run a camp of three hundred, pack for your first burn, or build your own portal from scratch — there's a
+              door for you, and none of them costs anything.
             </p>
           </div>
 
-          <div className="mt-14 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="mt-14 grid grid-cols-1 gap-6 lg:grid-cols-3">
             <DoorCard
               eyebrow="For camps"
               title="Run your camp on a free portal"
@@ -143,6 +154,13 @@ export default function MarketingHomePage() {
               body="No camp required. The packing list, marketplace, events, art, and camp directory are free for everyone — on the web today, and in beta inside ChatGPT and Claude, where your assistant can manage your packing list and search the playa for you."
               cta={{ label: "Join the AI beta", href: "/ai" }}
               secondary={{ label: "Browse the free tools", href: "#free-tools" }}
+            />
+            <DoorCard
+              eyebrow="For builders"
+              title="Build your own portal on our rails"
+              body="Rather build — or vibe-code — your camp's site yourself? Take the typed API, SDKs, UI kit, and embeddable widgets; we run the servers and manage the database. Your custom portal, your domain, our infrastructure. Point an AI coding agent at our docs and go."
+              cta={{ label: "Start building", href: "/developers" }}
+              secondary={{ label: "Read the developer docs", href: "https://docs.playaos.app", external: true }}
             />
           </div>
         </div>
@@ -310,8 +328,9 @@ export default function MarketingHomePage() {
       <section className="playa-band-night px-4 py-20 lg:px-8 lg:py-24">
         <div className="mx-auto max-w-2xl text-center">
           <p className="playa-display text-[var(--playa-alkali)]/85 text-xl leading-relaxed sm:text-2xl">
-            Black Rock City runs on gifts, and this is ours: the portal, the tools, and the data, given freely. The
-            hours you save go back into your camp and your art — not into admin, and not into a subscription.
+            Black Rock City runs on gifts, and this is ours: the portal, the tools, the data, and the platform to build
+            on, given freely. The hours you save go back into your camp and your art — not into admin, and not into a
+            subscription.
           </p>
         </div>
       </section>

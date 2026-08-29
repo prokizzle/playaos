@@ -1,5 +1,27 @@
 # Changelog
 
+## [Marketing: third gift for builders — /developers page and homepage door] - 2026-08-29
+
+Added the builders' gift to the marketing site: camps can build a fully custom portal
+on PlayaOS rails (typed REST API, `@playaos/{api-client,sdk,react,ui-kit,embed-sdk}`,
+hosted infrastructure and database) without using the hosted portal. New `/developers` page
+grounded in `apps/docs` (external-camps quickstart, embed widgets, authentication)
+with a copyable kickoff prompt that points AI coding agents at docs.playaos.app and
+the SDK packages. Homepage "two doors" became three (camps / burners / builders);
+header nav gained "Developers"; the shared CTA links the builder gift.
+
+### Updated
+
+- `src/app/(marketing)/developers/page.tsx` — new builders page (stack grid, AI-agent
+  kickoff prompt with copy button, three-step start)
+- `src/components/marketing/copy-button.tsx` — new client copy-to-clipboard button
+- `src/app/(marketing)/page.tsx` — third DoorCard, three-column doors grid, hero and
+  ethos copy include the platform gift
+- `src/components/marketing/marketing-header.tsx` — "Developers" nav link
+- `src/components/marketing/marketing-cta.tsx` — builders line under the dual CTA
+
+---
+
 ## [Marketing redesign: gift-first, dual audience; dashboard list layout] - 2026-08-29
 
 Rebuilt the marketing homepage around the gift framing with two equal-weight audiences:
