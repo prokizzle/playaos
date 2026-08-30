@@ -7,8 +7,10 @@ import { track } from "@playa-os/portal-data/analytics";
 import { sendBrevoEvent } from "@playa-os/portal-data/analytics/destinations/brevo";
 import { sendEmail } from "@playa-os/portal-data/email/client";
 import { hasCampaignsIntegration } from "@playa-os/portal-data/email/providers/campaigns";
+import { ApplicationStatusEmail } from "@playa-os/portal-data/email/templates/application-status";
 import { sendPush } from "@playa-os/portal-data/notifications/push";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 
 import { approveApplication, markInterviewComplete, rejectApplication, waitlistApplication } from "./actions";
 import {
@@ -104,13 +106,16 @@ describe("approveApplication", () => {
   });
 
   it("syncs the approved member to Crowded before sending the payment email", async () => {
-    drizzleSelectQueue.push([
-      {
-        financialProvider: "crowded",
-        crowdedChapterId: "chapter-1",
-        crowdedStatus: "active",
-      },
-    ]);
+    drizzleSelectQueue.push(
+      [
+        {
+          financialProvider: "crowded",
+          crowdedChapterId: "chapter-1",
+          crowdedStatus: "active",
+        },
+      ],
+      [{ crowdedContactId: "crowded-contact-1" }],
+    );
 
     const callOrder: string[] = [];
     mockCrowdedSync.mockImplementation(async () => {
@@ -128,6 +133,50 @@ describe("approveApplication", () => {
       profileIds: ["user-1"],
     });
     expect(callOrder).toEqual(["crowded_sync", "approval_email"]);
+  });
+
+  it("withholds the payment link when Crowded contact sync did not link crowded_contact_id", async () => {
+    drizzleSelectQueue.push(
+      [
+        {
+          financialProvider: "crowded",
+          crowdedChapterId: "chapter-1",
+          crowdedStatus: "active",
+        },
+      ],
+      [{ crowdedContactId: null }],
+    );
+
+    await approveApplication("app-1");
+
+    expect(logWarning).toHaveBeenCalledWith(
+      "Crowded contact sync incomplete — withholding payment link from approval email",
+      expect.objectContaining({
+        action: "approval.crowded_sync_pending",
+        extra: expect.objectContaining({ profileId: "user-1", orgId: "org-1", applicationId: "app-1" }),
+      }),
+    );
+    const emailProps = vi.mocked(ApplicationStatusEmail).mock.calls.at(-1)?.[0] as { paymentLink?: string };
+    expect(emailProps?.paymentLink).toBeUndefined();
+  });
+
+  it("still sends the approval email (without payment link) when the readiness check throws", async () => {
+    // The org lookup rejects — the approval is already committed by this point, so the
+    // action must fall back to the no-payment-link email rather than crash.
+    drizzleSelectQueue.push(new Error("db timeout"));
+
+    await approveApplication("app-1");
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        action: "approval.crowded_sync_verify",
+        extra: expect.objectContaining({ profileId: "user-1", orgId: "org-1" }),
+      }),
+    );
+    expect(sendEmail).toHaveBeenCalled();
+    const emailProps = vi.mocked(ApplicationStatusEmail).mock.calls.at(-1)?.[0] as { paymentLink?: string };
+    expect(emailProps?.paymentLink).toBeUndefined();
   });
 });
 
