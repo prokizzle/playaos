@@ -9,6 +9,8 @@
 #   1. Create the release pipeline in Linear (Settings → Releases) and copy its access key.
 #   2. Add it as the LINEAR_ACCESS_KEY repository secret
 #      (Settings → Secrets and variables → Actions → New repository secret).
+#   3. Enable this workflow with a LINEAR_RELEASE_ENABLED=true repository variable
+#      after the Linear workspace has release management available.
 #
 # Docs: https://github.com/linear/linear-release-action
 name: Linear Release
@@ -28,8 +30,9 @@ permissions:
 jobs:
   linear-release:
     runs-on: self-hosted
-    # Skip on forks: the secret is unavailable there and the job would fail.
-    if: github.repository == 'feeling-mindful/playa-os'
+    # Skip on forks and by default: the release API is a paid Linear feature and fails
+    # hard when the workspace cannot access it.
+    if: github.repository == 'feeling-mindful/playa-os' && vars.LINEAR_RELEASE_ENABLED == 'true'
     steps:
       - uses: actions/checkout@v7
         with:

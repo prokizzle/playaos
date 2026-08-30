@@ -1,5 +1,18 @@
 # Changelog
 
+## [CI: Linear release gated by repository variable] - 2026-08-30
+
+Gated the Linear Release workflow behind `LINEAR_RELEASE_ENABLED=true` because
+the Linear release sync API fails when the workspace lacks release management.
+Product feature intents are unchanged; this is a CI-only workflow behavior fix.
+
+### Updated
+
+- `.github/workflows/linear-release.yml` — skip the paid Linear release sync by
+  default unless the repository variable explicitly enables it
+
+---
+
 ## [Marketing: /agents page for OpenClaw/Hermes, llms.txt served, AI SEO] - 2026-08-29
 
 Added the agent-harness surface to the marketing site and made the four gifts
