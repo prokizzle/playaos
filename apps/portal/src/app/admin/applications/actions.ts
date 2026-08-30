@@ -352,7 +352,14 @@ export async function approveApplication(applicationId: string) {
   // approved member to Crowded before emailing a payment link — otherwise a fast payer can
   // trigger collect.payment.succeeded while crowded_contact_id is still null, the webhook
   // acks CONTACT_NOT_FOUND_ERROR as non-retryable, and the payment/add-on credit is lost.
-  {
+  // syncMembersToContacts swallows batch API failures (sets crowded_sync_pending), so verify
+  // crowded_contact_id before including the payment link in the approval email.
+  // The whole readiness check runs after the approval has committed, so it must never
+  // throw: a transient DB failure here would crash the action and skip the approval
+  // email entirely. On any failure, fall back to the no-payment-link email — the
+  // crowded_sync_pending retry path covers the sync.
+  let crowdedPaymentReady = true;
+  try {
     const [org] = await dbAdmin.select().from(organizations).where(eq(organizations.id, orgId));
     if (org?.financialProvider === "crowded" && org.crowdedChapterId && org.crowdedStatus === "active") {
       try {
@@ -360,12 +367,29 @@ export async function approveApplication(applicationId: string) {
       } catch (err) {
         logError(err, { action: "approval.crowded_sync", extra: { profileId: txResult.userId, orgId } });
       }
+
+      const [syncedProfile] = await dbAdmin
+        .select({ crowdedContactId: profiles.crowdedContactId })
+        .from(profiles)
+        .where(and(eq(profiles.id, txResult.userId), eq(profiles.orgId, orgId)));
+
+      if (!syncedProfile?.crowdedContactId) {
+        crowdedPaymentReady = false;
+        logWarning("Crowded contact sync incomplete — withholding payment link from approval email", {
+          action: "approval.crowded_sync_pending",
+          extra: { profileId: txResult.userId, orgId, applicationId },
+        });
+      }
     }
+  } catch (err) {
+    crowdedPaymentReady = false;
+    logError(err, { action: "approval.crowded_sync_verify", extra: { profileId: txResult.userId, orgId } });
   }
 
   if (txResult.profileEmail) {
     const campName = await getOrgName(orgId);
     const firstName = txResult.profileName?.split(" ")[0] || "Camper";
+    const paymentExtras = crowdedPaymentReady ? { paymentLink: memberPayDuesLink } : undefined;
     await sendApplicantStatusEmail({
       to: txResult.profileEmail,
       memberId: txResult.userId,
@@ -373,10 +397,10 @@ export async function approveApplication(applicationId: string) {
       firstName,
       status: "approved",
       templateId: "application_status_approved",
-      templateVars: { firstName, paymentLink: memberPayDuesLink },
+      templateVars: crowdedPaymentReady ? { firstName, paymentLink: memberPayDuesLink } : { firstName },
       defaultSubject: `WELCOME HOME! You're officially invited to ${campName}! 🎉`,
       emailType: "application_approved",
-      extras: { paymentLink: memberPayDuesLink },
+      extras: paymentExtras,
     });
 
     sendPush({
