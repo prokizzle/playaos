@@ -164,7 +164,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   }),
 }));
 
-export const drizzleSelectQueue: unknown[][] = [];
+export const drizzleSelectQueue: (unknown[] | Error)[] = [];
 export const drizzleExecuteQueue: unknown[] = [];
 export const drizzleFindFirstQueue: unknown[] = [];
 export const drizzleFindManyQueue: unknown[] = [];
@@ -216,7 +216,14 @@ vi.mock("@playa-os/db/client", () => {
   // biome-ignore lint/suspicious/noExplicitAny: Drizzle transaction type is complex
   const mockDb: Record<string, any> = {
     transaction: vi.fn(async (fn: (tx: Record<string, unknown>) => Promise<unknown>) => fn(mockDb)),
-    select: vi.fn(() => createDrizzleChain(() => drizzleSelectQueue.shift() ?? [])),
+    select: vi.fn(() =>
+      createDrizzleChain(() => {
+        // Push an Error onto the queue to make that select reject (transient DB failure).
+        const next = drizzleSelectQueue.shift() ?? [];
+        if (next instanceof Error) throw next;
+        return next;
+      }),
+    ),
     insert: vi.fn(() => createDrizzleChain(() => [])),
     update: vi.fn(() => createDrizzleChain(() => [])),
     delete: vi.fn(() => createDrizzleChain(() => [])),
