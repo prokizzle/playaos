@@ -135,6 +135,27 @@ describe("approveApplication", () => {
     expect(callOrder).toEqual(["crowded_sync", "approval_email"]);
   });
 
+  it("includes the payment link when Crowded contact sync linked crowded_contact_id", async () => {
+    drizzleSelectQueue.push(
+      [
+        {
+          financialProvider: "crowded",
+          crowdedChapterId: "chapter-1",
+          crowdedStatus: "active",
+        },
+      ],
+      [{ crowdedContactId: "crowded-contact-1" }],
+    );
+
+    await approveApplication("app-1");
+
+    const emailProps = vi.mocked(ApplicationStatusEmail).mock.calls.at(-1)?.[0] as {
+      paymentLink?: string;
+    };
+    expect(emailProps?.paymentLink).toBe("https://test-camp.playaos.app/member/pay-dues");
+    expect(sendEmail).toHaveBeenCalled();
+  });
+
   it("withholds the payment link when Crowded contact sync did not link crowded_contact_id", async () => {
     drizzleSelectQueue.push(
       [
