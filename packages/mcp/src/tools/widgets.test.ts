@@ -23,6 +23,12 @@ const base: WidgetDef = {
   html: "<html></html>",
 };
 
+describe("ALL_WIDGETS registration policy", () => {
+  it("only ships the interactive packing-item widget — list tools stay JSON-only", () => {
+    expect(ALL_WIDGETS).toEqual([packingItemWidget]);
+  });
+});
+
 describe("widgetToolMeta", () => {
   // The two surfaces deliberately point at DIFFERENT resources: each host family
   // only accepts one mimeType, so each is sent to the twin carrying its own.
