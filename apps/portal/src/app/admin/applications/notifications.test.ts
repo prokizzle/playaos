@@ -111,6 +111,55 @@ describe("sendApplicantStatusEmail", () => {
     expect(templateArgs.classifiedsUrl).toBe("https://classifieds.example.com");
   });
 
+  it("forwards paymentLink and interviewLink extras into the template when provided", async () => {
+    await sendApplicantStatusEmail({
+      to: "member@example.com",
+      memberId: "member-1",
+      orgId: "org-1",
+      firstName: "Sam",
+      status: "approved",
+      templateId: "application_approved",
+      templateVars: { firstName: "Sam", paymentLink: "https://camp.example/member/pay-dues" },
+      defaultSubject: "You're approved!",
+      emailType: "application_approved",
+      extras: {
+        paymentLink: "https://camp.example/member/pay-dues",
+        interviewLink: "https://cal.example/interview",
+        replyToSchedule: true,
+      },
+    });
+
+    const templateArgs = mockApplicationStatusEmail.mock.calls[0]?.[0] as {
+      paymentLink?: string;
+      interviewLink?: string;
+      replyToSchedule?: boolean;
+    };
+    expect(templateArgs.paymentLink).toBe("https://camp.example/member/pay-dues");
+    expect(templateArgs.interviewLink).toBe("https://cal.example/interview");
+    expect(templateArgs.replyToSchedule).toBe(true);
+  });
+
+  it("omits paymentLink from the template when extras are not passed", async () => {
+    await sendApplicantStatusEmail({
+      to: "member@example.com",
+      memberId: "member-1",
+      orgId: "org-1",
+      firstName: "Sam",
+      status: "approved",
+      templateId: "application_approved",
+      templateVars: { firstName: "Sam" },
+      defaultSubject: "You're approved!",
+      emailType: "application_approved",
+    });
+
+    const templateArgs = mockApplicationStatusEmail.mock.calls[0]?.[0] as {
+      paymentLink?: string;
+      interviewLink?: string;
+    };
+    expect(templateArgs.paymentLink).toBeUndefined();
+    expect(templateArgs.interviewLink).toBeUndefined();
+  });
+
   it("passes instagramHandle and classifiedsUrl as undefined when unset", async () => {
     await sendApplicantStatusEmail({
       to: "member@example.com",
