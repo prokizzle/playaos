@@ -76,6 +76,11 @@ describe("getCampPortalUrl", () => {
     vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "localhost:3200");
     expect(getCampPortalUrl("demo")).toBe("http://demo.localhost:3200");
   });
+
+  it("strips scheme and path when NEXT_PUBLIC_BASE_DOMAIN is a full URL", () => {
+    vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "https://playaos.app/extra/path");
+    expect(getCampPortalUrl("waffles")).toBe("https://waffles.playaos.app");
+  });
 });
 
 describe("getMarketingLoginUrl", () => {
@@ -98,5 +103,10 @@ describe("getMarketingLoginUrl", () => {
   it("uses http for localhost base domains (dev)", () => {
     vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "localhost:3200");
     expect(getMarketingLoginUrl()).toBe("http://auth.localhost:3200/login");
+  });
+
+  it("strips scheme and path when NEXT_PUBLIC_BASE_DOMAIN is a full URL", () => {
+    vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "https://playaos.app/extra/path");
+    expect(getMarketingLoginUrl()).toBe("https://auth.playaos.app/login");
   });
 });

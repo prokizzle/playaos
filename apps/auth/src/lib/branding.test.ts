@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   mockFindFirst: vi.fn(),
+  mockUnstableCache: vi.fn(<T extends (...args: unknown[]) => unknown>(fn: T) => fn),
 }));
 
 vi.mock("@playa-os/db", () => ({
@@ -22,14 +23,24 @@ vi.mock("drizzle-orm", () => ({
 }));
 
 vi.mock("next/cache", () => ({
-  unstable_cache: <T extends (...args: unknown[]) => unknown>(fn: T) => fn,
+  unstable_cache: mocks.mockUnstableCache,
 }));
 
 import { getBrandingForSlug } from "./branding";
 
+describe("branding cache wiring", () => {
+  it("registers org branding in unstable_cache at module load with a 60s TTL (PLA-1158)", () => {
+    expect(mocks.mockUnstableCache).toHaveBeenCalledWith(expect.any(Function), ["org_branding"], {
+      revalidate: 60,
+    });
+  });
+});
+
 describe("getBrandingForSlug", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.mockUnstableCache.mockClear();
+    mocks.mockUnstableCache.mockImplementation(<T extends (...args: unknown[]) => unknown>(fn: T) => fn);
   });
 
   it("returns null when the slug does not match an org", async () => {
