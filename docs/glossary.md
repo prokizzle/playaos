@@ -137,6 +137,7 @@ See [Shifts developer guide](guides/shifts.md) for workflow, API, and implementa
 | Term | Definition |
 |------|-----------|
 | **Resend** | Transactional email service. All API calls go through the rate-limited `enqueueResend()` queue. |
+| **Crowded** | Banking-enabled dues/payment provider. See [Crowded integration developer guide](guides/crowded-integration.md). |
 | **Givebutter Widget** | Embedded payment form from Givebutter, used for dues collection. |
 
 ---
@@ -162,4 +163,4 @@ When multiple words could describe the same thing, use the canonical term:
 
 ---
 
-*Last updated: 2026-07-13. Update this file when new domain concepts are introduced or terminology decisions are made.*
+*Last updated: 2026-08-31. Update this file when new domain concepts are introduced or terminology decisions are made.*
