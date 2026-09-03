@@ -1,5 +1,25 @@
 # Changelog
 
+## [Docs: Crowded integration guide] - 2026-08-31
+
+Documented the current Crowded integration across platform setup, approval-time
+contact sync, member-tagged payment URLs, SDK checkout behavior, dues intents,
+and batched payment webhooks. Runtime behavior is unchanged; this refresh
+captures existing codepaths that were previously scattered across source and an
+older design spec.
+
+### Updated
+
+- `docs/guides/crowded-integration.md` — new evergreen developer guide
+- `docs/glossary.md` — Crowded terminology and guide link
+- `context/intent/feature-dues-and-payments.md` — provider-neutral payment
+  wording and Crowded guide link
+- `context/intent/feature-membership-lifecycle.md` — accepted-member payment
+  guidance reflects provider readiness
+- `context/decisions/006-payments-and-dues.md` — current provider split
+
+---
+
 ## [CI: Linear release gated by repository variable] - 2026-08-30
 
 Gated the Linear Release workflow behind `LINEAR_RELEASE_ENABLED=true` because

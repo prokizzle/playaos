@@ -27,6 +27,7 @@ details is the only approach that scales.
 - [ ] Camps can define their own application and onboarding questions
 - [ ] Administrators can accept, reject, or waitlist applicants
 - [ ] Accepted members are guided through onboarding before being considered ready
+- [x] Accepted members receive payment guidance only when the configured payment path can identify them reliably
 - [ ] Members confirm attendance and refresh their details each camp year
 - [ ] Existing members can refer newcomers
 - [x] Anonymous apply cannot mutate established camp profiles (member/admin/super_admin or non-submittable status) via email alone (PLA-1075)
@@ -35,6 +36,7 @@ details is the only approach that scales.
 
 - [Project Intent](project-intent.md)
 - [Decision: Configurable Questionnaires](../decisions/005-configurable-questionnaires.md)
+- [Crowded integration developer guide](../../docs/guides/crowded-integration.md)
 - [Feature: Member Groups](feature-member-groups.md)
 - [Feature: Public API and Embeds](feature-public-api-and-embeds.md)
 - [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
@@ -42,4 +44,5 @@ details is the only approach that scales.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-08-31 (accepted-member payment guidance reflects provider readiness)
 - **Status**: Active (already implemented)
