@@ -199,6 +199,77 @@ describe("approveApplication", () => {
     const emailProps = vi.mocked(ApplicationStatusEmail).mock.calls.at(-1)?.[0] as { paymentLink?: string };
     expect(emailProps?.paymentLink).toBeUndefined();
   });
+
+  it("includes the payment link when Crowded sync throws but crowded_contact_id was already linked", async () => {
+    drizzleSelectQueue.push(
+      [
+        {
+          financialProvider: "crowded",
+          crowdedChapterId: "chapter-1",
+          crowdedStatus: "active",
+        },
+      ],
+      [{ crowdedContactId: "crowded-contact-1" }],
+    );
+    mockCrowdedSync.mockRejectedValueOnce(new Error("Crowded API unavailable"));
+
+    await approveApplication("app-1");
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        action: "approval.crowded_sync",
+        extra: expect.objectContaining({ profileId: "user-1", orgId: "org-1" }),
+      }),
+    );
+    const emailProps = vi.mocked(ApplicationStatusEmail).mock.calls.at(-1)?.[0] as { paymentLink?: string };
+    expect(emailProps?.paymentLink).toBe("https://test-camp.playaos.app/member/pay-dues");
+    expect(sendEmail).toHaveBeenCalled();
+  });
+
+  it("withholds the payment link when Crowded sync throws and crowded_contact_id is still null", async () => {
+    drizzleSelectQueue.push(
+      [
+        {
+          financialProvider: "crowded",
+          crowdedChapterId: "chapter-1",
+          crowdedStatus: "active",
+        },
+      ],
+      [{ crowdedContactId: null }],
+    );
+    mockCrowdedSync.mockRejectedValueOnce(new Error("Crowded API unavailable"));
+
+    await approveApplication("app-1");
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "approval.crowded_sync" }),
+    );
+    expect(logWarning).toHaveBeenCalledWith(
+      "Crowded contact sync incomplete — withholding payment link from approval email",
+      expect.objectContaining({ action: "approval.crowded_sync_pending" }),
+    );
+    const emailProps = vi.mocked(ApplicationStatusEmail).mock.calls.at(-1)?.[0] as { paymentLink?: string };
+    expect(emailProps?.paymentLink).toBeUndefined();
+    expect(sendEmail).toHaveBeenCalled();
+  });
+
+  it("skips Crowded sync when crowdedStatus is not active", async () => {
+    drizzleSelectQueue.push([
+      {
+        financialProvider: "crowded",
+        crowdedChapterId: "chapter-1",
+        crowdedStatus: "pending",
+      },
+    ]);
+
+    await approveApplication("app-1");
+
+    expect(mockCrowdedSync).not.toHaveBeenCalled();
+    const emailProps = vi.mocked(ApplicationStatusEmail).mock.calls.at(-1)?.[0] as { paymentLink?: string };
+    expect(emailProps?.paymentLink).toBe("https://test-camp.playaos.app/member/pay-dues");
+  });
 });
 
 describe("rejectApplication", () => {
