@@ -132,6 +132,22 @@ describe("public MCP tools", () => {
     expect(mockListBmEvents).not.toHaveBeenCalled();
   });
 
+  it("rejects half an hour-window (to without from)", async () => {
+    mockListBmEvents.mockResolvedValue({ items: [], total: 0, availability: { state: "ok" } });
+    const r = await callTool(makeServer(), "playaos_list_events", { startHourTo: 2 });
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toMatch(/startHourFrom and startHourTo must be provided together/i);
+    expect(mockListBmEvents).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty hour-window when from equals to", async () => {
+    mockListBmEvents.mockResolvedValue({ items: [], total: 0, availability: { state: "ok" } });
+    const r = await callTool(makeServer(), "playaos_list_events", { startHourFrom: 22, startHourTo: 22 });
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toMatch(/must differ/i);
+    expect(mockListBmEvents).not.toHaveBeenCalled();
+  });
+
   it("playaos_playa_stats returns aggregates + note, no widget meta", async () => {
     mockBmPlayaStats.mockResolvedValue({
       year: 2026,
