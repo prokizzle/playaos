@@ -11,7 +11,9 @@ export function verifyResendWebhook(
   secret: string,
 ): unknown | null {
   try {
-    return new Webhook(secret).verify(payload, headers);
+    // svix 2.x verify() returns undefined; it no longer parses/returns the body.
+    new Webhook(secret).verify(payload, headers);
+    return JSON.parse(payload) as unknown;
   } catch {
     return null;
   }
