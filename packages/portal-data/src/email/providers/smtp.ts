@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 
 import type { EmailProvider, SendEmailParams, SendEmailResult } from "./types";
 
@@ -12,7 +12,7 @@ export interface SmtpCredentials {
 
 export class SmtpProvider implements EmailProvider {
   readonly name = "smtp";
-  private transport: nodemailer.Transporter;
+  private transport: Transporter;
 
   constructor(creds: SmtpCredentials) {
     this.transport = nodemailer.createTransport({
