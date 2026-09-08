@@ -17,7 +17,7 @@
       "environmentVariables": [
         {
           "name": "PLAYAOS_API_KEY",
-          "description": "API key from Admin → Settings → Developer (super admins only). Scoped per key.",
+          "description": "API key from the platform org Developer → API Keys page (owners and super admins only). Scoped per key.",
           "isRequired": true,
           "isSecret": true
         },
