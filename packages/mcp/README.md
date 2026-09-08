@@ -1,6 +1,6 @@
 # @playaos/mcp
 
-Model Context Protocol (MCP) server for [PlayaOS](https://playaos.app) — lets AI agents manage camp data via natural language.
+Model Context Protocol (MCP) server for [PlayaOS](https://playaos.app) — lets AI agents manage camp data and query public playa reference data via natural language.
 
 ## Installation
 
@@ -15,6 +15,16 @@ npm install -g @playaos/mcp
 ```
 
 ## Configuration
+
+There are two supported entrypoints:
+
+| Entrypoint | Transport | Auth | Tool surface |
+|------------|-----------|------|--------------|
+| `npx -y @playaos/mcp` | stdio | Per-camp `pk_live_*` API key | Camp-admin tools and resources for one org |
+| `https://api.playaos.app/mcp` | streamable HTTP | PlayaOS account OAuth (`openid profile email`) | Account-gated public-data tools only |
+
+Use the npm stdio server when an agent needs to act against a specific camp with a scoped API key.
+Use the hosted server when an MCP client needs the public PlayaOS/Burning Man gift-layer tools.
 
 ### Claude Desktop
 
@@ -39,10 +49,24 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `PLAYAOS_API_KEY` | Yes | API key from Admin → Settings → Developer |
+| `PLAYAOS_API_KEY` | Yes | API key from the platform org **Developer → API Keys** page |
 | `PLAYAOS_API_URL` | Yes | Your camp's PlayaOS URL (e.g. `https://wafflecamp.playaos.app`) |
 
-Generate API keys at **Admin → Settings → Developer** (super admins only).
+Generate API keys in the PlayaOS platform console under the org's **Developer → API Keys** page
+(owners and super admins only). Keys are shown once on creation; store them before closing the
+success message.
+
+### Hosted public MCP
+
+The registry remote points at `https://api.playaos.app/mcp`. That hosted transport is
+OAuth-protected, so clients discover auth from the `401` + `WWW-Authenticate` response and the
+protected-resource metadata at `https://api.playaos.app/.well-known/oauth-protected-resource/mcp`.
+Supabase OAuth currently issues the standard `openid`, `profile`, and `email` scopes; the server
+maps a verified account token to its internal public-tool capability.
+
+The hosted public server deliberately does **not** register the private camp-admin tools or
+resources. In code, `createServer({ publicOnly: true })` registers only `registerPublicTools()`;
+the default `createServer()` registers the private tools/resources used by the npm stdio server.
 
 ## API Key Scopes
 
@@ -63,7 +87,32 @@ Each API key is granted one or more scopes. Tools and resources that require a s
 
 ## Tools
 
+### Hosted public-data tools
+
+These tools are available on the hosted `/mcp` transport after account OAuth. They expose public
+reference data and do not require a camp API key.
+
+| Tool | Description |
+|------|-------------|
+| `playaos_list_events` | List official Burning Man events with optional full-text, type, day, and playa-local hour-window filters |
+| `playaos_playa_stats` | Return aggregate event/camp/art counts, event type labels, start-hour counts, and top host camps |
+| `playaos_list_art` | Search official Burning Man art installations |
+| `playaos_list_bm_camps` | Search the official Burning Man theme-camp registry |
+| `playaos_similar_camps` | Find semantically similar Burning Man camps by `uid` |
+| `playaos_similar_events` | Find semantically similar Burning Man events by `uid` |
+| `playaos_get_packing_template` | Return the curated Burning Man packing list, optionally narrowed by shelter type |
+| `playaos_list_camp_directory` | Browse public PlayaOS camp profiles |
+| `playaos_search_listings` | Search public marketplace listings |
+| `search` / `fetch` | ChatGPT Deep Research search/fetch pair over public PlayaOS data |
+
+List/search tools cap responses at 50 rows and surface a `note` when Burning Man data for a year
+has not been published or synced yet. Public list/search tools return plain JSON; they do not carry
+ChatGPT widget `_meta`. Interactive widgets are registered separately for the personal-account
+packing tools.
+
 ### Read tools
+
+These tools are available on the npm stdio server and require the scoped `PLAYAOS_API_KEY`.
 
 | Tool | Scope | Description |
 |------|-------|-------------|

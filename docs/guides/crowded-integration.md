@@ -89,11 +89,16 @@ approval email is sent:
 4. Include the member pay-dues link in the approval email only when the contact
    id exists.
 
-If the sync call or verification query fails, the approval still succeeds and
-the approval email is still sent, but without the payment link. This avoids a
-race where a fast payer reaches Crowded checkout before the contact id exists:
-the webhook resolves by contact id, and contact-not-found is acked as
-non-retryable.
+If the sync call fails, the action logs `approval.crowded_sync` and still
+re-reads the profile. A pre-existing `crowdedContactId` is enough to include the
+payment link; a missing contact id logs `approval.crowded_sync_pending` and
+sends the approval email without the link. If the readiness verification query
+itself fails, the action logs `approval.crowded_sync_verify` and also sends the
+no-payment-link email.
+
+This avoids a race where a fast payer reaches Crowded checkout before the
+contact id exists: the webhook resolves by contact id, and contact-not-found is
+acked as non-retryable.
 
 ## Payment-page API and SDK flow
 
