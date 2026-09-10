@@ -36,6 +36,7 @@ automate the parts specific to them.
 
 ## Related
 
+- [Decision: Member Token Alongside Org Key](../decisions/028-api-member-token-alongside-org-key.md)
 - [Project Intent](project-intent.md)
 - [Decision: API Paradigm](../decisions/010-api-paradigm.md)
 - [Decision: Waffles Consumes the Public API](../decisions/027-waffles-consumes-the-public-api.md)

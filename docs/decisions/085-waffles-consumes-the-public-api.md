@@ -56,7 +56,7 @@ This needs a design before Phase 2 starts: how the acting member is carried from
 
 ## Notes
 
-This supersedes ADR-084 in full. ADR-084's rejected alternatives remain rejected for the same reasons — re-skinning `apps/portal` (Nick's look-and-feel veto) and publishing `@playa-os/*` (namespace rule) — but its *chosen* option is replaced by this one.
+This supersedes ADR-084 in full. ADR-084's rejected alternatives remain rejected for the same reasons — re-skinning `apps/portal` (Waffles' look and feel is a hard requirement of the migration) and publishing `@playa-os/*` (namespace rule) — but its *chosen* option is replaced by this one.
 
 The mobile app (PLA-1174) was always on `@playaos/api-client`; this puts the web app on the same footing, which removes the split ADR-084 created between the two.
 

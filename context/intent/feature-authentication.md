@@ -31,6 +31,7 @@ delegate administration without handing over everything.
 
 ## Related
 
+- [Decision: Member Token Alongside Org Key](../decisions/028-api-member-token-alongside-org-key.md)
 - [Project Intent](project-intent.md)
 - [Decision: Authentication Provider](../decisions/004-authentication.md)
 - [Decision: Multi-Tenancy Model](../decisions/003-multi-tenancy-model.md)
