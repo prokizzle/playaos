@@ -42,6 +42,7 @@ const getRoute = createRoute({
 
 export const orgRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): org settings — no member token.
 orgRouter.use("*", ...withApiKey());
 
 orgRouter.openapi(getRoute, async (c) => {

@@ -28,6 +28,7 @@ delegate administration without handing over everything.
 - [x] Admin member directory server actions require full admin (`role` admin|super_admin); granting or demoting admin-conferring roles requires super_admin (PLA-1057). Org-wide action inventory remains PLA-1070.
 - [x] Browser roles cannot DML SELECT-only tables that app code writes via the privileged client (PLA-1056)
 - [x] Members cannot escalate privilege by updating their own `profiles` row via PostgREST (role / admin_roles / is_developer / status / id) — PLA-1058 / ADR-075
+- [x] An API caller acting for a member presents that member's own session token alongside the camp key; the API resolves the person itself and never trusts a caller-asserted member id (PLA-1193/1195)
 
 ## Related
 

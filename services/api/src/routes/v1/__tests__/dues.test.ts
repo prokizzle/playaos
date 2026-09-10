@@ -11,19 +11,30 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     getDuesStatus: getDuesStatusMock,
   };
 });
 
+// Member token (PLA-1195): route the JWT verify + profile lookup through the
+// shared helpers so `asMember()` / `asAdmin()` can prime them per test.
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
 const { duesRouter } = await import("../dues");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 const { decodeCursor, encodeCursor } = await import("../../../lib/cursor");
 
 duesRouter.onError(errorHandler);
 
 const ORG_ID = "11111111-1111-1111-1111-111111111111";
 const USER_ID = "55555555-5555-4555-8555-555555555555";
-const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+// Existing tests call as a camp admin (org key + admin member token); the
+// org-key-only and non-admin cases live in the "member scoping" block below.
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const AUTH_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 
 function duesRow(overrides: Record<string, unknown> = {}) {
   return {
@@ -39,6 +50,7 @@ function duesRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -107,5 +119,33 @@ describe("GET /dues", () => {
     });
     const res = await duesRouter.request("/dues", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("member scoping (PLA-1195)", () => {
+  it("returns 401 with an org key but no member token — the unscoped call fails, it does not over-fetch", async () => {
+    const res = await duesRouter.request("/dues", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(getDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("pins a non-admin member to their own userId even when none is requested", async () => {
+    getDuesStatusMock.mockResolvedValue([]);
+    await duesRouter.request("/dues", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(getDuesStatusMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ userId: SELF_PROFILE_ID }));
+  });
+
+  it("returns 403 when a non-admin member asks for someone else's dues", async () => {
+    const res = await duesRouter.request(`/dues?userId=${OTHER_PROFILE_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(403);
+    expect(getDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("lets an admin list the whole camp (no userId filter)", async () => {
+    getDuesStatusMock.mockResolvedValue([]);
+    await duesRouter.request("/dues", { headers: AUTH_HEADER });
+    expect(getDuesStatusMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ userId: undefined }));
   });
 });

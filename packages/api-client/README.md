@@ -83,6 +83,25 @@ Required scopes per endpoint:
 | `shifts.list` | `shifts:read` |
 | `org.get` | `org:read` |
 
+## Member-scoped calls
+
+An API key acts as **the camp**, not as a person. Endpoints that return one member's own data — their dues, payments, application, shelter, tickets, onboarding progress, notifications, shift signup — also require the acting member's PlayaOS session JWT, sent as `X-PlayaOS-Member-Token`. Without it those endpoints return `401`; with it, a non-admin member is pinned to their own records (asking for someone else's is `403`, or `404` for a row id), while an `admin`/`super_admin` member may name any member or list the whole camp.
+
+Hold one org key server-side and derive a per-member client from it:
+
+```typescript
+const shared = createClient({ baseUrl: "https://api.playaos.app", apiKey: process.env.PLAYAOS_API_KEY! });
+
+// `session.access_token` is the signed-in user's Supabase JWT from auth.playaos.app
+const me = shared.withMember(session.access_token);
+
+const profile = await me.members.get("me");           // who am I in this camp (profile id, role, contact)
+const myDues = await me.dues.list({ year: 2026 });    // pinned to the signed-in member
+const page = await me.payments.page();                // memberId defaults to the signed-in member
+```
+
+Org-level endpoints (`org.get`, `shifts.list`, `documents.list`, `contacts.list`, …) do not require the member token, so the derived client works for both — but a token that is sent must still verify: an expired or invalid one is a `401` on any `/api/v1` route that installs the member middleware, org-level or not. Refresh the session before deriving the client.
+
 ## Error handling
 
 ```typescript

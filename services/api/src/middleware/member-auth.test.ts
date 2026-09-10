@@ -12,7 +12,15 @@ vi.mock("@playa-os/auth", () => ({ verifySupabaseJwt: mockVerifySupabaseJwt }));
 vi.mock("@playa-os/db", () => ({ getMemberProfileForSupabaseUser: mockGetMemberProfile }));
 
 import { errorHandler } from "./error-handler";
-import { getMember, MEMBER_TOKEN_HEADER, memberAuth, requireMember } from "./member-auth";
+import {
+  canAccessMemberRow,
+  getMember,
+  MEMBER_TOKEN_HEADER,
+  memberAuth,
+  requireMember,
+  resolveMemberTarget,
+  scopeToMember,
+} from "./member-auth";
 
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 const SUB = "11111111-1111-4111-8111-111111111111";
@@ -147,5 +155,102 @@ describe("requireMember", () => {
     const body = (await res.json()) as { code: string; error: string };
     expect(body.code).toBe("AUTH_REQUIRED");
     expect(body.error).toContain(MEMBER_TOKEN_HEADER);
+  });
+});
+
+describe("scopeToMember / canAccessMemberRow (PLA-1195)", () => {
+  const OTHER = "44444444-4444-4444-8444-444444444444";
+
+  function scopedApp() {
+    const app = buildApp();
+    // Echo what a handler would use as its filter.
+    app.get("/scope", (c) => c.json({ scoped: scopeToMember(c, c.req.query("id")) ?? null }));
+    app.get("/row/:owner", (c) => c.json({ ok: canAccessMemberRow(requireMember(c), c.req.param("owner")) }));
+    return app;
+  }
+
+  function primed(role: string) {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims() });
+    mockGetMemberProfile.mockResolvedValue({ id: PROFILE_ID, role, status: "active" });
+  }
+
+  it("throws 401 when no member token was presented", async () => {
+    const res = await scopedApp().request("/scope");
+    expect(res.status).toBe(401);
+  });
+
+  it("pins a non-admin to their own profile id, with or without a requested id", async () => {
+    primed("member");
+    expect(await (await scopedApp().request("/scope", withToken("jwt"))).json()).toEqual({ scoped: PROFILE_ID });
+    expect(await (await scopedApp().request(`/scope?id=${PROFILE_ID}`, withToken("jwt"))).json()).toEqual({
+      scoped: PROFILE_ID,
+    });
+  });
+
+  it("returns 403 when a non-admin names someone else", async () => {
+    primed("applicant");
+    const res = await scopedApp().request(`/scope?id=${OTHER}`, withToken("jwt"));
+    expect(res.status).toBe(403);
+  });
+
+  it.each(["admin", "super_admin"])("lets a %s name anyone, or nobody (whole camp)", async (role) => {
+    primed(role);
+    expect(await (await scopedApp().request(`/scope?id=${OTHER}`, withToken("jwt"))).json()).toEqual({ scoped: OTHER });
+    expect(await (await scopedApp().request("/scope", withToken("jwt"))).json()).toEqual({ scoped: null });
+  });
+
+  it("canAccessMemberRow: own row only for members, every row for admins", async () => {
+    primed("member");
+    expect(await (await scopedApp().request(`/row/${PROFILE_ID}`, withToken("jwt"))).json()).toEqual({ ok: true });
+    expect(await (await scopedApp().request(`/row/${OTHER}`, withToken("jwt"))).json()).toEqual({ ok: false });
+    primed("admin");
+    expect(await (await scopedApp().request(`/row/${OTHER}`, withToken("jwt"))).json()).toEqual({ ok: true });
+  });
+});
+
+describe("resolveMemberTarget (PLA-1195)", () => {
+  const OTHER = "44444444-4444-4444-8444-444444444444";
+
+  function targetApp() {
+    const app = buildApp();
+    app.get("/target", (c) => c.json({ target: resolveMemberTarget(c, c.req.query("id")) }));
+    return app;
+  }
+
+  function primed(role: string) {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims() });
+    mockGetMemberProfile.mockResolvedValue({ id: PROFILE_ID, role, status: "active" });
+  }
+
+  it('resolves "me" to the acting member for any role', async () => {
+    primed("member");
+    expect(await (await targetApp().request("/target?id=me", withToken("jwt"))).json()).toEqual({ target: PROFILE_ID });
+    primed("admin");
+    expect(await (await targetApp().request("/target?id=me", withToken("jwt"))).json()).toEqual({ target: PROFILE_ID });
+  });
+
+  it("defaults an omitted id to the acting member for a non-admin", async () => {
+    primed("applicant");
+    expect(await (await targetApp().request("/target", withToken("jwt"))).json()).toEqual({ target: PROFILE_ID });
+  });
+
+  it("returns 400 when an admin omits the id — there is no whole-camp target", async () => {
+    primed("admin");
+    const res = await targetApp().request("/target", withToken("jwt"));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { code: string }).code).toBe("VALIDATION");
+  });
+
+  it("returns 403 when a non-admin names someone else, and honours an admin's id", async () => {
+    primed("member");
+    expect((await targetApp().request(`/target?id=${OTHER}`, withToken("jwt"))).status).toBe(403);
+    primed("super_admin");
+    expect(await (await targetApp().request(`/target?id=${OTHER}`, withToken("jwt"))).json()).toEqual({
+      target: OTHER,
+    });
+  });
+
+  it("returns 401 without a member token", async () => {
+    expect((await targetApp().request("/target?id=me")).status).toBe(401);
   });
 });

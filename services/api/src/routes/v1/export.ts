@@ -90,6 +90,7 @@ const shiftsExportRoute = createRoute({
 
 export const exportRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): exports are an admin surface — the key acts as the camp, no member token.
 exportRouter.use("*", ...withApiKey());
 
 exportRouter.openapi(membersExportRoute, async (c) => {

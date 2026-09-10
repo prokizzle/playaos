@@ -19,6 +19,7 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listShelters: listSheltersMock,
     getShelterById: getShelterByIdMock,
     createShelter: createShelterMock,
@@ -30,8 +31,15 @@ vi.mock("@playa-os/db", async () => {
   };
 });
 
+// Member token (PLA-1195): route the JWT verify + profile lookup through the
+// shared helpers so `asMember()` / `asAdmin()` can prime them per test.
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
 const { sheltersRouter } = await import("../shelters");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 
 sheltersRouter.onError(errorHandler);
 
@@ -40,7 +48,10 @@ const SHELTER_ID = "33333333-3333-4333-8333-333333333333";
 const MEMBER_ID = "44444444-4444-4444-8444-444444444444";
 const ASSIGNMENT_ID = "55555555-5555-4555-8555-555555555555";
 
-const AUTH_HEADER = { Authorization: "Bearer pk_live_test", "Content-Type": "application/json" };
+// Existing tests call as a camp admin (org key + admin member token); the
+// org-key-only and non-admin cases live in the "member scoping" block below.
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const AUTH_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER, "Content-Type": "application/json" };
 
 function shelterRow(overrides: Record<string, unknown> = {}) {
   return {
@@ -81,6 +92,7 @@ function assignmentRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -314,5 +326,88 @@ describe("PATCH /members/:memberId/shelter", () => {
       body: JSON.stringify({ status: "declined" }),
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("member scoping (PLA-1195)", () => {
+  it("GET /shelters stays org-level: an org key alone is enough", async () => {
+    listSheltersMock.mockResolvedValueOnce([]);
+    const res = await sheltersRouter.request("/shelters", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+  });
+
+  it.each([
+    ["POST", `/shelters/${SHELTER_ID}/assign`, JSON.stringify({ memberId: MEMBER_ID })],
+    ["GET", `/members/${MEMBER_ID}/shelter`, undefined],
+    ["PATCH", `/members/${MEMBER_ID}/shelter`, JSON.stringify({ shelterId: SHELTER_ID, status: "confirmed" })],
+  ])("%s %s returns 401 with an org key but no member token", async (method, path, body) => {
+    const res = await sheltersRouter.request(path, {
+      method,
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body,
+    });
+    expect(res.status).toBe(401);
+    expect(assignMemberToShelterMock).not.toHaveBeenCalled();
+    expect(getShelterAssignmentMock).not.toHaveBeenCalled();
+    expect(updateMemberShelterStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 when a non-admin member assigns someone else", async () => {
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: OTHER_PROFILE_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(assignMemberToShelterMock).not.toHaveBeenCalled();
+  });
+
+  it("reads a non-admin member's own assignment, and 403s for someone else's", async () => {
+    getShelterAssignmentMock.mockResolvedValueOnce(assignmentRow({ userId: SELF_PROFILE_ID }));
+    const own = await sheltersRouter.request(`/members/${SELF_PROFILE_ID}/shelter`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(own.status).toBe(200);
+    expect(getShelterAssignmentMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG_ID);
+
+    const other = await sheltersRouter.request(`/members/${OTHER_PROFILE_ID}/shelter`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(other.status).toBe(403);
+    expect(getShelterAssignmentMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('"me" and omitted memberId on shelter endpoints (PLA-1195)', () => {
+  it("GET /members/me/shelter resolves to the acting member", async () => {
+    getShelterAssignmentMock.mockResolvedValueOnce(assignmentRow({ userId: SELF_PROFILE_ID }));
+    const res = await sheltersRouter.request("/members/me/shelter", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(res.status).toBe(200);
+    expect(getShelterAssignmentMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG_ID);
+  });
+
+  it("assigns the acting member when memberId is omitted, 400 for an admin", async () => {
+    assignMemberToShelterMock.mockResolvedValue({
+      conflict: false,
+      notFound: false,
+      memberNotFound: false,
+      assignment: assignmentRow({ userId: SELF_PROFILE_ID }),
+    });
+    const self = await sheltersRouter.request(`/shelters/${SHELTER_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(self.status).toBe(201);
+    expect(assignMemberToShelterMock).toHaveBeenCalledWith(ORG_ID, SHELTER_ID, SELF_PROFILE_ID);
+
+    asAdmin();
+    const admin = await sheltersRouter.request(`/shelters/${SHELTER_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({}),
+    });
+    expect(admin.status).toBe(400);
+    expect(assignMemberToShelterMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -11,8 +11,9 @@ export const listApplicationsRoute = createRoute({
   path: "/applications",
   tags: ["Applications"],
   summary: "List camp applications",
-  description: "List applications with optional status and year filters. Includes profile info and custom fields.",
-  security: [{ apiKey: [] }],
+  description:
+    "List applications with optional status and year filters. Includes profile info and custom fields. Requires a member token; applicants and members see only their own application, admins the whole camp.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       status: z.enum(APPLICATION_STATUSES).optional().openapi({ description: "Filter by status" }),
@@ -33,16 +34,18 @@ export const listApplicationsRoute = createRoute({
 
 export const getApplicationRoute = createRoute({
   method: "get",
-  path: "/applications/:id",
+  path: "/applications/{id}",
   tags: ["Applications"],
   summary: "Get a single application",
-  security: [{ apiKey: [] }],
+  description: "Requires a member token; non-admins can only fetch their own application (others 404).",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
   },
   responses: {
     200: { content: { "application/json": { schema: ApplicationSchema } }, description: "Application" },
     401: { content: { "application/json": { schema: ApplicationErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ApplicationErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ApplicationErrorSchema } }, description: "Not found" },
   },
 });

@@ -40,6 +40,8 @@ const client = createClient({
   embedBaseUrl?: string;
   /** API key in the format pk_live_* */
   apiKey: string;
+  /** Optional: the acting member's PlayaOS session JWT, sent as X-PlayaOS-Member-Token */
+  memberToken?: string;
 });
 ```
 
@@ -49,6 +51,23 @@ Use it when your deployment splits route families across hosts, for example:
 
 - `baseUrl = "https://api.playaos.app"` for `/api/v1/*`
 - `embedBaseUrl = "https://embed.example.com"` for `/api/embed/v1/*`
+
+## Member-scoped calls
+
+An API key identifies the **camp**, not a person. Endpoints that return one member's own data (dues, payments, application, shelter assignment, tickets, vehicle passes, scholarships, onboarding progress, check-ins, referrals, notifications, shift signup, the full `members.get` profile) additionally require the acting member's session JWT and return `401` without it. See [Authentication → Member tokens](/authentication#member-tokens).
+
+Keep one org key on your server and derive a per-member client per request:
+
+```typescript
+const shared = createClient({ baseUrl: "https://api.playaos.app", apiKey: process.env.PLAYAOS_API_KEY! });
+const me = shared.withMember(session.access_token);
+
+await me.members.get("me");      // who am I in this camp — profile id, role, contact
+await me.dues.list();            // only the signed-in member's rows
+await me.payments.page();        // memberId defaults to the signed-in member
+```
+
+A non-admin member is pinned to their own records; an `admin` / `super_admin` member may pass any member id or list the whole camp.
 
 ## Members
 

@@ -17,6 +17,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "API key in the format pk_live_*"
+      },
+      "memberToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-PlayaOS-Member-Token",
+        "description": "Supabase session JWT of the acting member. Required by member-scoped endpoints; pairs with the org API key."
       }
     },
     "schemas": {
@@ -673,7 +679,7 @@
           "memberId": {
             "type": "string",
             "format": "uuid",
-            "description": "Member profile ID (uuid) to assign"
+            "description": "Member profile ID (uuid) to assign (defaults to the acting member; required for admin callers)"
           },
           "role": {
             "type": "string",
@@ -692,8 +698,7 @@
             ],
             "description": "Signup role (defaults to volunteer)"
           }
-        },
-        "required": ["memberId"]
+        }
       },
       "ShiftRoster": {
         "type": "object",
@@ -761,6 +766,98 @@
           }
         },
         "required": ["error", "code"]
+      },
+      "MemberGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "leaderProfileId": {
+            "type": "string",
+            "nullable": true
+          },
+          "leaderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "leaderEmail": {
+            "type": "string",
+            "nullable": true
+          },
+          "memberCount": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "name", "leaderProfileId", "leaderName", "leaderEmail", "memberCount", "createdAt"]
+      },
+      "MemberGroupError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": ["error", "code"]
+      },
+      "MemberGroupRosterRow": {
+        "type": "object",
+        "properties": {
+          "membershipId": {
+            "type": "string"
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "profileStatus": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "membershipId",
+          "profileId",
+          "role",
+          "status",
+          "name",
+          "firstName",
+          "lastName",
+          "email",
+          "profileStatus"
+        ]
       },
       "Document": {
         "type": "object",
@@ -1889,7 +1986,7 @@
           "memberId": {
             "type": "string",
             "format": "uuid",
-            "description": "Member profile ID (uuid) to check in"
+            "description": "Member profile ID (uuid) to check in (defaults to the acting member; required for admin callers)"
           },
           "type": {
             "type": "string",
@@ -1900,8 +1997,7 @@
             "type": "string",
             "description": "Free-text notes"
           }
-        },
-        "required": ["memberId"]
+        }
       },
       "LogisticsSummary": {
         "type": "object",
@@ -3271,10 +3367,11 @@
       "get": {
         "tags": ["Applications"],
         "summary": "List camp applications",
-        "description": "List applications with optional status and year filters. Includes profile info and custom fields.",
+        "description": "List applications with optional status and year filters. Includes profile info and custom fields. Requires a member token; applicants and members see only their own application, admins the whole camp.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -3378,13 +3475,15 @@
         }
       }
     },
-    "/applications/:id": {
+    "/applications/{id}": {
       "get": {
         "tags": ["Applications"],
         "summary": "Get a single application",
+        "description": "Requires a member token; non-admins can only fetch their own application (others 404).",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -3411,6 +3510,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -3830,10 +3939,11 @@
       "get": {
         "tags": ["Dues"],
         "summary": "List dues payment status",
-        "description": "Returns per-member, per-year dues rows with owed/paid/balance amounts.",
+        "description": "Returns per-member, per-year dues rows with owed/paid/balance amounts. Requires a member token; members see only their own rows, admins may filter by any member or none.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -4522,10 +4632,11 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Assign a member to a shift",
-        "description": "Admin-only. Manually assigns a member to a shift (force_assigned signup). Requires the shifts:write scope.",
+        "description": "Requires the shifts:write scope and a member token. An admin force-assigns any member (recorded as force_assigned). A non-admin member may only name themselves, and that is a regular self-signup: it must be a published, not-yet-started shift inside their attendance window with a free slot, and is never recorded as force_assigned.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -4570,6 +4681,16 @@
                     }
                   },
                   "required": ["id", "shiftId", "memberId"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Self-signup rejected (shift started, or outside the member's attendance window), or an admin omitted memberId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
                 }
               }
             }
@@ -5056,20 +5177,30 @@
       "get": {
         "tags": ["Tags"],
         "summary": "Get a member's tags",
+        "description": "Requires a member token; a member may read only their own tags (use the id \"me\"), an admin anyone's.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "format": "uuid",
-              "description": "Member profile ID (uuid)"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "enum": ["me"]
+                }
+              ],
+              "description": "Member profile ID (uuid), or 'me' for the acting member"
             },
             "required": true,
-            "description": "Member profile ID (uuid)",
+            "description": "Member profile ID (uuid), or 'me' for the acting member",
             "name": "memberId",
             "in": "path"
           }
@@ -5222,6 +5353,251 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TagError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups": {
+      "get": {
+        "tags": ["Groups"],
+        "summary": "List member groups",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Groups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemberGroup"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Groups"],
+        "summary": "Create a member group with a leader",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Group name"
+                  },
+                  "leaderProfileId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Leader profile ID"
+                  }
+                },
+                "required": ["name", "leaderProfileId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Member already in a group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{id}": {
+      "get": {
+        "tags": ["Groups"],
+        "summary": "Get a group's roster",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Group ID"
+            },
+            "required": true,
+            "description": "Group ID",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Roster",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemberGroupRosterRow"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Group not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGroupError"
                 }
               }
             }
@@ -5886,10 +6262,11 @@
       "get": {
         "tags": ["Notifications"],
         "summary": "List notification log entries",
-        "description": "List notification log entries, optionally filtered by category and/or status. Newest first.",
+        "description": "List notification log entries, optionally filtered by category, status and/or recipient. Newest first. Requires a member token; members see only entries addressed to them, admins may filter by any recipient or none.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -5913,6 +6290,17 @@
             "required": false,
             "description": "Filter by status",
             "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only entries addressed to this member profile ID (admins only; members are pinned to self)"
+            },
+            "required": false,
+            "description": "Only entries addressed to this member profile ID (admins only; members are pinned to self)",
+            "name": "recipientId",
             "in": "query"
           },
           {
@@ -6076,7 +6464,8 @@
         "summary": "Get a notification log entry by ID",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -6152,7 +6541,8 @@
         "summary": "Get a pre-identified payment page URL for a member",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "requestBody": {
@@ -6165,15 +6555,14 @@
                   "memberId": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "Profile ID of the member to pre-identify"
+                    "description": "Profile ID of the member to pre-identify (defaults to the acting member; required for admin callers)"
                   },
                   "duesCollectionId": {
                     "type": "string",
                     "format": "uuid",
                     "description": "Scope to a specific dues collection"
                   }
-                },
-                "required": ["memberId"]
+                }
               }
             }
           }
@@ -6185,6 +6574,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaymentPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Admin caller omitted memberId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentsError"
                 }
               }
             }
@@ -6246,10 +6645,11 @@
       "get": {
         "tags": ["Payments"],
         "summary": "List the consolidated payment ledger",
-        "description": "Read-only ledger of payments for the camp, newest first. Filter by type (dues|payment), member, and an effective-timestamp range. The effective timestamp is the payment date, falling back to the created date when unset.",
+        "description": "Read-only ledger of payments for the camp, newest first. Filter by type (dues|payment), member, and an effective-timestamp range. The effective timestamp is the payment date, falling back to the created date when unset. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -6375,7 +6775,8 @@
         "summary": "Get a single payment",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -6783,7 +7184,8 @@
         "description": "Marks the bike as rented and assigns it to a member. Advances the member's reserved rental of this type to checked_out, or creates a checked_out rental. Returns 409 if the bike is not available.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -6808,10 +7210,9 @@
                   "memberId": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "Member profile id"
+                    "description": "Member profile id (defaults to the acting member; required for admin callers)"
                   }
-                },
-                "required": ["memberId"]
+                }
               }
             }
           }
@@ -6832,6 +7233,16 @@
                     }
                   },
                   "required": ["rentalId", "bike"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Admin caller omitted memberId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
                 }
               }
             }
@@ -6896,7 +7307,8 @@
         "description": "Creates a pending bike rental (queue entry) for the member and bike type. Returns 409 if the member already has an active rental.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "requestBody": {
@@ -6908,7 +7320,7 @@
                   "memberId": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "Member profile id"
+                    "description": "Member profile id (defaults to the acting member; required for admin callers)"
                   },
                   "typeId": {
                     "type": "string",
@@ -6921,7 +7333,7 @@
                     "description": "Camp year (defaults to current year)"
                   }
                 },
-                "required": ["memberId", "typeId"]
+                "required": ["typeId"]
               }
             }
           }
@@ -6939,6 +7351,16 @@
                     }
                   },
                   "required": ["rentalId"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Admin caller omitted memberId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
                 }
               }
             }
@@ -7000,10 +7422,11 @@
       "get": {
         "tags": ["Bikes"],
         "summary": "Get a member's current bike/rental status",
-        "description": "Returns the member's active (non-terminal) bike rentals with the assigned bike and type.",
+        "description": "Returns the member's active (non-terminal) bike rentals with the assigned bike and type. Requires a member token; a non-admin member may omit memberId (or pass their own), an admin must name the member.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -7011,10 +7434,10 @@
             "schema": {
               "type": "string",
               "format": "uuid",
-              "description": "Member profile id"
+              "description": "Member profile id (defaults to the acting member; required for admin callers)"
             },
-            "required": true,
-            "description": "Member profile id",
+            "required": false,
+            "description": "Member profile id (defaults to the acting member; required for admin callers)",
             "name": "memberId",
             "in": "query"
           }
@@ -7029,6 +7452,16 @@
                   "items": {
                     "$ref": "#/components/schemas/MemberBikeRental"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Admin caller omitted memberId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
                 }
               }
             }
@@ -7080,10 +7513,11 @@
       "post": {
         "tags": ["Referrals"],
         "summary": "Create a member referral",
-        "description": "A member refers a prospective member by email. API-key auth is org-scoped, so the referring member is passed as memberId in the body.",
+        "description": "A member refers a prospective member by email. Requires a member token; memberId defaults to the caller and must be their own profile unless the caller is an admin.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "requestBody": {
@@ -7095,7 +7529,7 @@
                   "memberId": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "Referring member profile id"
+                    "description": "Referring member profile id (defaults to the acting member; required for admin callers)"
                   },
                   "referredEmail": {
                     "type": "string",
@@ -7108,7 +7542,7 @@
                     "description": "Optional name of the referred prospect"
                   }
                 },
-                "required": ["memberId", "referredEmail"]
+                "required": ["referredEmail"]
               }
             }
           }
@@ -7181,10 +7615,11 @@
       "get": {
         "tags": ["Referrals"],
         "summary": "List referrals",
-        "description": "Returns all referrals for the org, newest first.",
+        "description": "Newest first. Requires a member token; a non-admin member sees only the referrals they made, an admin sees every referral in the org.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "responses": {
@@ -7240,7 +7675,8 @@
         "summary": "Get a referral",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -7743,7 +8179,8 @@
         "description": "Mirrors the portal admin assignment: one assignment per (shelter, member); 409 on duplicate.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -7765,10 +8202,10 @@
                 "properties": {
                   "memberId": {
                     "type": "string",
-                    "format": "uuid"
+                    "format": "uuid",
+                    "description": "Member profile id (defaults to the acting member; required for admin callers)"
                   }
-                },
-                "required": ["memberId"]
+                }
               }
             }
           }
@@ -7780,6 +8217,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShelterAssignment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Admin caller omitted memberId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
                 }
               }
             }
@@ -7834,16 +8281,27 @@
         "description": "Returns the named member's current shelter assignment, or 404 if they have none.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "enum": ["me"]
+                }
+              ],
+              "description": "Member profile ID (uuid), or 'me' for the acting member"
             },
             "required": true,
+            "description": "Member profile ID (uuid), or 'me' for the acting member",
             "name": "memberId",
             "in": "path"
           }
@@ -7897,16 +8355,27 @@
         "description": "Updates the status of one of the member's shelter assignments. A member can hold multiple assignments, so the target is identified by shelterId.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "enum": ["me"]
+                }
+              ],
+              "description": "Member profile ID (uuid), or 'me' for the acting member"
             },
             "required": true,
+            "description": "Member profile ID (uuid), or 'me' for the acting member",
             "name": "memberId",
             "in": "path"
           }
@@ -8567,10 +9036,11 @@
       "get": {
         "tags": ["Checkins"],
         "summary": "List check-in log entries",
-        "description": "Returns check-in/out status. Requires the checkins:read scope.",
+        "description": "Returns check-in/out status. Requires the checkins:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -8669,7 +9139,8 @@
         "description": "Requires the checkins:write scope.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "requestBody": {
@@ -8689,6 +9160,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Checkin"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Admin caller omitted memberId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinError"
                 }
               }
             }
@@ -8753,7 +9234,8 @@
         "description": "Requires the checkins:write scope.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -9073,10 +9555,11 @@
       "get": {
         "tags": ["Vehicle Passes"],
         "summary": "List member vehicle pass statuses",
-        "description": "Returns vehicle-pass tracking rows per member/year. Requires the vehicle-passes:read scope.",
+        "description": "Returns vehicle-pass tracking rows per member/year. Requires the vehicle-passes:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -9188,7 +9671,8 @@
         "description": "Requires the vehicle-passes:read scope.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -9451,10 +9935,11 @@
       "get": {
         "tags": ["Tickets"],
         "summary": "List member ticket statuses",
-        "description": "Returns Burning Man ticket tracking rows per member/year. Requires the tickets:read scope.",
+        "description": "Returns Burning Man ticket tracking rows per member/year. Requires the tickets:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -9566,7 +10051,8 @@
         "description": "Requires the tickets:read scope.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -9640,10 +10126,11 @@
       "get": {
         "tags": ["Scholarships"],
         "summary": "List scholarships",
-        "description": "Returns assigned/used/expired scholarships. Requires the scholarships:read scope.",
+        "description": "Returns assigned/used/expired scholarships. Requires the scholarships:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -9755,7 +10242,8 @@
         "description": "Requires the scholarships:read scope.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -10075,10 +10563,11 @@
       "get": {
         "tags": ["Onboarding"],
         "summary": "List member onboarding progress",
-        "description": "Returns per-member checklist completion. Requires the onboarding:read scope.",
+        "description": "Returns per-member checklist completion. Requires the onboarding:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
@@ -10885,20 +11374,30 @@
       "get": {
         "tags": ["Members"],
         "summary": "Get a member by ID",
+        "description": "Full profile including phone and emergency contact. Requires a member token; members may fetch only themselves (use the id \"me\"), admins anyone in the camp.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "format": "uuid",
-              "description": "Member profile ID (uuid)"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "enum": ["me"]
+                }
+              ],
+              "description": "Member profile ID (uuid), or 'me' for the acting member"
             },
             "required": true,
-            "description": "Member profile ID (uuid)",
+            "description": "Member profile ID (uuid), or 'me' for the acting member",
             "name": "id",
             "in": "path"
           }

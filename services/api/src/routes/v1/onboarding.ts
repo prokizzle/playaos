@@ -3,7 +3,8 @@ import { listChecklistItems, listOnboardingProgress } from "@playa-os/db";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { scopeToMember } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const ChecklistCategorySchema = z
@@ -69,8 +70,9 @@ const progressRoute = createRoute({
   path: "/onboarding/progress",
   tags: ["Onboarding"],
   summary: "List member onboarding progress",
-  description: "Returns per-member checklist completion. Requires the onboarding:read scope.",
-  security: [{ apiKey: [] }],
+  description:
+    "Returns per-member checklist completion. Requires the onboarding:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       userId: z.string().uuid().optional().openapi({ description: "Filter to a single member" }),
@@ -91,7 +93,8 @@ const progressRoute = createRoute({
 
 export const onboardingRouter = new OpenAPIHono();
 
-onboardingRouter.use("*", ...withApiKey());
+// GET /onboarding/checklist (the camp's item list) stays org-level; /progress is member-scoped.
+onboardingRouter.use("*", ...withApiKeyAndMember());
 
 onboardingRouter.openapi(checklistRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:read");
@@ -120,7 +123,13 @@ onboardingRouter.openapi(progressRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:read");
   const { userId, year, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
-  const rows = await listOnboardingProgress(orgId, { userId, year, limit: limit + 1, offset });
+  // Member-scoped (PLA-1195): non-admins are pinned to their own progress rows.
+  const rows = await listOnboardingProgress(orgId, {
+    userId: scopeToMember(c, userId),
+    year,
+    limit: limit + 1,
+    offset,
+  });
   const page = paginate(rows, limit, offset);
   return c.json(
     {

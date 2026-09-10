@@ -67,6 +67,29 @@ interface ClientOptions {
   embedBaseUrl?: string;
   /** API key in the format pk_live_* */
   apiKey: string;
+  /**
+   * Supabase session JWT of the acting member, sent as `X-PlayaOS-Member-Token`
+   * on every /api/v1 call (PLA-1195). Member-scoped endpoints (a member's own
+   * dues, payments, application, shelter, shifts signup, …) require it and
+   * return 401 without it. Org-level endpoints do not require it, but a token
+   * that is sent must still verify — an expired or invalid one is a 401 on any
+   * /api/v1 route that installs the member middleware. Prefer
+   * `client.withMember(token)` to derive a per-request client from a shared
+   * server-side one rather than constructing a client per user.
+   */
+  memberToken?: string;
+}
+
+/** Credentials for /api/v1: the org key names the org, the member token names the person. */
+interface V1Auth {
+  apiKey: string;
+  memberToken?: string;
+}
+
+function v1Headers(auth: V1Auth): Record<string, string> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${auth.apiKey}` };
+  if (auth.memberToken) headers["X-PlayaOS-Member-Token"] = auth.memberToken;
+  return headers;
 }
 
 function buildUrl(base: string, path: string, params?: Record<string, string | number | boolean | undefined>): string {
@@ -113,19 +136,19 @@ async function getEmbedAuthed<T>(
   return res.json() as Promise<T>;
 }
 
-async function request<T>(url: string, apiKey: string, signal?: AbortSignal): Promise<T> {
+async function request<T>(url: string, auth: V1Auth, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${apiKey}` },
+    headers: v1Headers(auth),
     signal,
   });
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
 }
 
-async function post<T>(url: string, apiKey: string, body: unknown, signal?: AbortSignal): Promise<T> {
+async function post<T>(url: string, auth: V1Auth, body: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
     method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    headers: { ...v1Headers(auth), "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
@@ -215,21 +238,46 @@ export class PlayaOSClient {
   private readonly baseUrl: string;
   private readonly embedBaseUrl: string;
   private readonly apiKey: string;
+  private readonly memberToken: string | undefined;
 
   constructor(opts: ClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
     this.embedBaseUrl = (opts.embedBaseUrl ?? opts.baseUrl).replace(/\/+$/, "");
     this.apiKey = opts.apiKey;
+    this.memberToken = opts.memberToken;
+  }
+
+  /** Credentials for /api/v1 calls; the embed surface uses `apiKey` alone as the camp key. */
+  private get auth(): V1Auth {
+    return { apiKey: this.apiKey, memberToken: this.memberToken };
+  }
+
+  /**
+   * Derive a client that acts as one member (PLA-1195): same host and org key,
+   * plus the member's Supabase session JWT on every /api/v1 call. Use this in a
+   * server that holds one org key and serves many signed-in members.
+   */
+  withMember(memberToken: string): PlayaOSClient {
+    return new PlayaOSClient({
+      baseUrl: this.baseUrl,
+      embedBaseUrl: this.embedBaseUrl,
+      apiKey: this.apiKey,
+      memberToken,
+    });
   }
 
   readonly members = {
     list: (
       params?: { role?: MemberRole; status?: string } & PaginationParams,
       opts?: { signal?: AbortSignal },
-    ): Promise<Paginated<Member>> => request(buildUrl(this.baseUrl, "/members", params), this.apiKey, opts?.signal),
+    ): Promise<Paginated<Member>> => request(buildUrl(this.baseUrl, "/members", params), this.auth, opts?.signal),
 
+    /**
+     * Full profile (phone, emergency contact). Requires a member token; pass
+     * `"me"` for the acting member — non-admins may fetch only themselves.
+     */
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<Member> =>
-      request(buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}`), this.auth, opts?.signal),
 
     /** Member-self profile update (PLA-700). Requires camp key + member Bearer token. */
     selfUpdate: (
@@ -273,7 +321,7 @@ export class PlayaOSClient {
       params?: { status?: ApplicationStatus; year?: number } & PaginationParams,
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<Application>> =>
-      request(buildUrl(this.baseUrl, "/applications", params), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, "/applications", params), this.auth, opts?.signal),
 
     // Anonymous external-camp submission against POST /api/embed/v1/applications
     // (PLA-481). Uses the X-Camp-Key header rather than Bearer auth. Pass
@@ -327,7 +375,7 @@ export class PlayaOSClient {
     list: (
       params?: { userId?: string; year?: number; paymentStatus?: "unpaid" | "partial" | "paid" } & PaginationParams,
       opts?: { signal?: AbortSignal },
-    ): Promise<Paginated<DuesStatus>> => request(buildUrl(this.baseUrl, "/dues", params), this.apiKey, opts?.signal),
+    ): Promise<Paginated<DuesStatus>> => request(buildUrl(this.baseUrl, "/dues", params), this.auth, opts?.signal),
   };
 
   readonly shifts = {
@@ -340,12 +388,12 @@ export class PlayaOSClient {
         openOnly?: boolean;
       } & PaginationParams,
       opts?: { signal?: AbortSignal },
-    ): Promise<Paginated<Shift>> => request(buildUrl(this.baseUrl, "/shifts", params), this.apiKey, opts?.signal),
+    ): Promise<Paginated<Shift>> => request(buildUrl(this.baseUrl, "/shifts", params), this.auth, opts?.signal),
   };
 
   readonly org = {
     get: (opts?: { signal?: AbortSignal }): Promise<OrgConfig> =>
-      request(buildUrl(this.baseUrl, "/org"), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, "/org"), this.auth, opts?.signal),
   };
 
   // Public embed surface: active commitment definitions for the org's current
@@ -367,19 +415,20 @@ export class PlayaOSClient {
         offset?: number;
       },
       opts?: { signal?: AbortSignal },
-    ): Promise<PaymentLedgerRow[]> => request(buildUrl(this.baseUrl, "/payments", params), this.apiKey, opts?.signal),
+    ): Promise<PaymentLedgerRow[]> => request(buildUrl(this.baseUrl, "/payments", params), this.auth, opts?.signal),
 
+    /** Requires a member token. `memberId` may be omitted by a non-admin (defaults to themselves); admins must pass it. */
     page: (
-      memberId: string,
+      memberId?: string,
       duesCollectionId?: string,
       opts?: { signal?: AbortSignal },
     ): Promise<PaymentPageResponse> =>
-      post(buildUrl(this.baseUrl, "/payments/page"), this.apiKey, { memberId, duesCollectionId }, opts?.signal),
+      post(buildUrl(this.baseUrl, "/payments/page"), this.auth, { memberId, duesCollectionId }, opts?.signal),
   };
 
   readonly accounts = {
     list: (params?: { limit?: number; offset?: number }, opts?: { signal?: AbortSignal }): Promise<Account[]> =>
-      request(buildUrl(this.baseUrl, "/accounts", params), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, "/accounts", params), this.auth, opts?.signal),
   };
 
   readonly contacts = {
@@ -393,59 +442,58 @@ export class PlayaOSClient {
         offset?: number;
       },
       opts?: { signal?: AbortSignal },
-    ): Promise<Contact[]> => request(buildUrl(this.baseUrl, "/contacts", params), this.apiKey, opts?.signal),
+    ): Promise<Contact[]> => request(buildUrl(this.baseUrl, "/contacts", params), this.auth, opts?.signal),
   };
 
   readonly notifications = {
     list: (
-      params?: { category?: string; status?: string; limit?: number },
+      params?: { category?: string; status?: string; recipientId?: string; limit?: number },
       opts?: { signal?: AbortSignal },
-    ): Promise<NotificationLog[]> =>
-      request(buildUrl(this.baseUrl, "/notifications", params), this.apiKey, opts?.signal),
+    ): Promise<NotificationLog[]> => request(buildUrl(this.baseUrl, "/notifications", params), this.auth, opts?.signal),
   };
 
   readonly documents = {
     list: (params?: { type?: string; year?: number }, opts?: { signal?: AbortSignal }): Promise<CampDocument[]> =>
-      request(buildUrl(this.baseUrl, "/documents", params), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, "/documents", params), this.auth, opts?.signal),
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<CampDocument> =>
-      request(buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}`), this.auth, opts?.signal),
   };
 
   readonly shelters = {
     list: (
       params?: { ownerId?: string; shelterType?: string; year?: number },
       opts?: { signal?: AbortSignal },
-    ): Promise<Shelter[]> => request(buildUrl(this.baseUrl, "/shelters", params), this.apiKey, opts?.signal),
+    ): Promise<Shelter[]> => request(buildUrl(this.baseUrl, "/shelters", params), this.auth, opts?.signal),
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<Shelter> =>
-      request(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}`), this.auth, opts?.signal),
   };
 
   readonly bikes = {
     list: (params?: { status?: string }, opts?: { signal?: AbortSignal }): Promise<Bike[]> =>
-      request(buildUrl(this.baseUrl, "/bikes", params), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, "/bikes", params), this.auth, opts?.signal),
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<Bike> =>
-      request(buildUrl(this.baseUrl, `/bikes/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, `/bikes/${encodeURIComponent(id)}`), this.auth, opts?.signal),
   };
 
   readonly tags = {
     list: (opts?: { signal?: AbortSignal }): Promise<MemberTag[]> =>
-      request(buildUrl(this.baseUrl, "/tags"), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, "/tags"), this.auth, opts?.signal),
   };
 
   readonly groups = {
     list: (opts?: { signal?: AbortSignal }): Promise<MemberGroup[]> =>
-      request(buildUrl(this.baseUrl, "/groups"), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, "/groups"), this.auth, opts?.signal),
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<MemberGroupRosterRow[]> =>
-      request(buildUrl(this.baseUrl, `/groups/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
+      request(buildUrl(this.baseUrl, `/groups/${encodeURIComponent(id)}`), this.auth, opts?.signal),
 
     create: (
       payload: { name: string; leaderProfileId: string },
       opts?: { signal?: AbortSignal },
-    ): Promise<{ id: string }> => post(buildUrl(this.baseUrl, "/groups"), this.apiKey, payload, opts?.signal),
+    ): Promise<{ id: string }> => post(buildUrl(this.baseUrl, "/groups"), this.auth, payload, opts?.signal),
   };
 
   // Admin write APIs (PLA-489). Each method requires `accessToken` — a Supabase

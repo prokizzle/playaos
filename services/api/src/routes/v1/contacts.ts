@@ -62,6 +62,7 @@ const listRoute = createRoute({
 
 export const contactsRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): the camp directory is camp-visible — no member token.
 contactsRouter.use("*", ...withApiKey());
 
 contactsRouter.openapi(listRoute, async (c) => {

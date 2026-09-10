@@ -54,6 +54,7 @@ const dashboardRoute = createRoute({
 
 export const reportsRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): reports are an admin surface — the key acts as the camp, no member token.
 reportsRouter.use("*", ...withApiKey());
 
 reportsRouter.openapi(dashboardRoute, async (c) => {

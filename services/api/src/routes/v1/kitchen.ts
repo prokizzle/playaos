@@ -91,6 +91,7 @@ const getRoute = createRoute({
 
 export const kitchenRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): menu and schedule are camp-visible — no member token.
 kitchenRouter.use("*", ...withApiKey());
 
 function serializeMenuItem(row: NonNullable<Awaited<ReturnType<typeof getMenuItemById>>>) {

@@ -19,6 +19,8 @@ export type ApplicationStatus =
 type ApplicationFilters = {
   status?: ApplicationStatus | ApplicationStatus[];
   year?: number;
+  /** Only this applicant's rows (PLA-1195). */
+  userId?: string;
   virginBurner?: boolean;
   hasReferral?: boolean;
   search?: string;
@@ -88,6 +90,9 @@ export async function listApplications(orgId: string, filters: ApplicationFilter
   }
   if (filters.year) {
     conditions.push(eq(applications.year, filters.year));
+  }
+  if (filters.userId !== undefined) {
+    conditions.push(eq(applications.userId, filters.userId));
   }
   if (filters.virginBurner !== undefined) {
     conditions.push(eq(applications.burningManBefore, !filters.virginBurner));

@@ -103,6 +103,7 @@ const createRouteDef = createRoute({
 
 export const groupsRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): households/crews are camp-visible — no member token.
 groupsRouter.use("*", ...withApiKey());
 
 groupsRouter.openapi(listRoute, async (c) => {

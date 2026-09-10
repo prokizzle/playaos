@@ -10,21 +10,33 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listChecklistItems: listChecklistItemsMock,
     listOnboardingProgress: listOnboardingProgressMock,
   };
 });
 
+// Member token (PLA-1195): route the JWT verify + profile lookup through the
+// shared helpers so `asMember()` / `asAdmin()` can prime them per test.
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
 const { onboardingRouter } = await import("../onboarding");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 
 onboardingRouter.onError(errorHandler);
 
 const ORG = "11111111-1111-4111-8111-111111111111";
-const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+// Existing tests call as a camp admin (org key + admin member token); the
+// org-key-only and non-admin cases live in the "member scoping" block below.
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const AUTH_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -80,5 +92,33 @@ describe("GET /onboarding/progress", () => {
     validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
     const res = await onboardingRouter.request("/onboarding/progress", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("member scoping (PLA-1195)", () => {
+  it("GET /onboarding/checklist stays org-level: an org key alone is enough", async () => {
+    listChecklistItemsMock.mockResolvedValueOnce([]);
+    const res = await onboardingRouter.request("/onboarding/checklist", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+  });
+
+  it("GET /onboarding/progress returns 401 with an org key but no member token", async () => {
+    const res = await onboardingRouter.request("/onboarding/progress", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(listOnboardingProgressMock).not.toHaveBeenCalled();
+  });
+
+  it("pins a non-admin member's progress to their own rows", async () => {
+    listOnboardingProgressMock.mockResolvedValue([]);
+    await onboardingRouter.request("/onboarding/progress", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(listOnboardingProgressMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ userId: SELF_PROFILE_ID }));
+  });
+
+  it("returns 403 when a non-admin member asks for someone else's progress", async () => {
+    const res = await onboardingRouter.request(`/onboarding/progress?userId=${OTHER_PROFILE_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(403);
+    expect(listOnboardingProgressMock).not.toHaveBeenCalled();
   });
 });

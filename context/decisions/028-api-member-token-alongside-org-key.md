@@ -23,6 +23,18 @@ that reason and is now marked as such.
 
 See [ADR-086](../../docs/decisions/086-api-member-token-alongside-org-key.md).
 
+## Outcomes
+
+- **2026-09-10 (PLA-1195):** the member-facing routes adopted it. Per-member reads and writes
+  across members, applications, dues, payments, tickets, vehicle passes, scholarships,
+  onboarding progress, check-ins, shelter assignment, bikes, tags, shift signup, referrals and
+  notifications now 401 on an org key alone; a non-admin member is pinned to their own
+  `profileId` (`scopeToMember`), an admin may name anyone. Org-level routers stay on the key
+  alone with a note saying why. `GET /notifications` gained the `recipientId` filter that made
+  it scopeable. `@playaos/api-client` 0.13.0 carries the token (`withMember`). Breaking for
+  org-key-only callers of those endpoints; measured zero external consumers before shipping.
+  Route table in the ADR's Outcomes.
+
 ## Related
 
 - [Decision: Waffles Consumes the Public API](027-waffles-consumes-the-public-api.md)

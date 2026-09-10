@@ -14,21 +14,32 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listNotifications: listNotificationsMock,
     getNotificationById: getNotificationByIdMock,
     createNotification: createNotificationMock,
   };
 });
 
+// Member token (PLA-1195): route the JWT verify + profile lookup through the
+// shared helpers so `asMember()` / `asAdmin()` can prime them per test.
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
 const { notificationsRouter } = await import("../notifications");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 const { InvalidNotificationRecipientError } = await import("@playa-os/db");
 
 notificationsRouter.onError(errorHandler);
 
 const ORG_ID = "11111111-1111-1111-1111-111111111111";
 const OTHER_ORG_ID = "33333333-3333-3333-3333-333333333333";
-const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+// Existing tests call as a camp admin (org key + admin member token); the
+// org-key-only and non-admin cases live in the "member scoping" block below.
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const AUTH_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 
 // A single notification-log row, as the query helpers return it (object).
 const ROW = {
@@ -47,6 +58,7 @@ const ROW = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  asAdmin();
   // Default: a fully-scoped key for ORG_ID.
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
@@ -198,5 +210,69 @@ describe("GET /notifications/:id", () => {
     getNotificationByIdMock.mockResolvedValue(undefined);
     const res = await notificationsRouter.request(`/notifications/${ROW.id}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("member scoping (PLA-1195)", () => {
+  it("POST /notifications stays org-level: an org key alone is enough", async () => {
+    createNotificationMock.mockResolvedValueOnce(ROW);
+    const res = await notificationsRouter.request("/notifications", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body: JSON.stringify({ userIds: ROW.userIds, category: "x", title: "t", body: "b" }),
+    });
+    expect(res.status).toBe(201);
+  });
+
+  it.each(["/notifications", `/notifications/${ROW.id}`])(
+    "GET %s returns 401 with an org key but no member token",
+    async (path) => {
+      const res = await notificationsRouter.request(path, { headers: ORG_KEY_ONLY });
+      expect(res.status).toBe(401);
+      expect(listNotificationsMock).not.toHaveBeenCalled();
+      expect(getNotificationByIdMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("pins a non-admin member's list to entries addressed to them", async () => {
+    listNotificationsMock.mockResolvedValue([]);
+    await notificationsRouter.request("/notifications", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(listNotificationsMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ recipientId: SELF_PROFILE_ID }),
+    );
+  });
+
+  it("returns 403 when a non-admin member filters by another recipient", async () => {
+    const res = await notificationsRouter.request(`/notifications?recipientId=${OTHER_PROFILE_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(403);
+    expect(listNotificationsMock).not.toHaveBeenCalled();
+  });
+
+  it("lets an admin filter by any recipient, or none", async () => {
+    listNotificationsMock.mockResolvedValue([]);
+    await notificationsRouter.request(`/notifications?recipientId=${OTHER_PROFILE_ID}`, { headers: AUTH_HEADER });
+    expect(listNotificationsMock).toHaveBeenLastCalledWith(
+      ORG_ID,
+      expect.objectContaining({ recipientId: OTHER_PROFILE_ID }),
+    );
+    await notificationsRouter.request("/notifications", { headers: AUTH_HEADER });
+    expect(listNotificationsMock).toHaveBeenLastCalledWith(ORG_ID, expect.objectContaining({ recipientId: undefined }));
+  });
+
+  it("returns 404 for an entry a non-admin member is not a recipient of, 200 when they are", async () => {
+    getNotificationByIdMock.mockResolvedValueOnce({ ...ROW, userIds: [OTHER_PROFILE_ID] });
+    const foreign = await notificationsRouter.request(`/notifications/${ROW.id}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(foreign.status).toBe(404);
+
+    getNotificationByIdMock.mockResolvedValueOnce({ ...ROW, userIds: [OTHER_PROFILE_ID, SELF_PROFILE_ID] });
+    const own = await notificationsRouter.request(`/notifications/${ROW.id}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(own.status).toBe(200);
   });
 });

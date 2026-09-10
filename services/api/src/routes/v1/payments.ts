@@ -10,7 +10,8 @@ import {
 import { eq } from "drizzle-orm";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { canAccessMemberRow, requireMember, resolveMemberTarget, scopeToMember } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 // NOTE: there is no dedicated `payments:read` scope in API_KEY_SCOPES, so the
@@ -37,8 +38,8 @@ const ledgerRoute = createRoute({
   tags: ["Payments"],
   summary: "List the consolidated payment ledger",
   description:
-    "Read-only ledger of payments for the camp, newest first. Filter by type (dues|payment), member, and an effective-timestamp range. The effective timestamp is the payment date, falling back to the created date when unset.",
-  security: [{ apiKey: [] }],
+    "Read-only ledger of payments for the camp, newest first. Filter by type (dues|payment), member, and an effective-timestamp range. The effective timestamp is the payment date, falling back to the created date when unset. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       type: z.enum(["dues", "payment"]).optional().openapi({ description: "Filter by ledger type" }),
@@ -70,7 +71,7 @@ const getPaymentRoute = createRoute({
   path: "/payments/{id}",
   tags: ["Payments"],
   summary: "Get a single payment",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Payment id (uuid)" }) }),
   },
@@ -96,14 +97,17 @@ const paymentPageRoute = createRoute({
   path: "/payments/page",
   tags: ["Payments"],
   summary: "Get a pre-identified payment page URL for a member",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: {
       required: true,
       content: {
         "application/json": {
           schema: z.object({
-            memberId: z.string().uuid().openapi({ description: "Profile ID of the member to pre-identify" }),
+            memberId: z.string().uuid().optional().openapi({
+              description:
+                "Profile ID of the member to pre-identify (defaults to the acting member; required for admin callers)",
+            }),
             duesCollectionId: z
               .string()
               .uuid()
@@ -119,6 +123,7 @@ const paymentPageRoute = createRoute({
       content: { "application/json": { schema: PaymentPageResponseSchema } },
       description: "Payment page URL with member identifier embedded",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Admin caller omitted memberId" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found" },
@@ -129,7 +134,7 @@ const paymentPageRoute = createRoute({
 
 export const paymentsRouter = new OpenAPIHono();
 
-paymentsRouter.use("*", ...withApiKey());
+paymentsRouter.use("*", ...withApiKeyAndMember());
 
 function buildCrowdedPaymentUrl(baseUrl: string, memberId: string): string {
   const url = new URL(baseUrl);
@@ -146,7 +151,8 @@ function buildGivebutterPaymentUrl(baseUrl: string, memberId: string): string {
 
 paymentsRouter.openapi(paymentPageRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const { memberId } = c.req.valid("json");
+  // Member-scoped (PLA-1195): a member may only request their own payment page.
+  const memberId = resolveMemberTarget(c, c.req.valid("json").memberId);
 
   const org = await dbAdmin.query.organizations.findFirst({
     columns: { financialProvider: true },
@@ -208,15 +214,17 @@ function serializePayment(p: NonNullable<PaymentRow>) {
 paymentsRouter.openapi(ledgerRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { type, memberId, from, to, limit, offset } = c.req.valid("query");
-  const rows = await listPaymentLedger(orgId, { type, memberId, from, to, limit, offset });
+  // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
+  const rows = await listPaymentLedger(orgId, { type, memberId: scopeToMember(c, memberId), from, to, limit, offset });
   return c.json(rows.map(serializePayment), 200);
 });
 
 paymentsRouter.openapi(getPaymentRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { id } = c.req.valid("param");
+  const member = requireMember(c);
   const payment = await getPaymentById(id, orgId);
-  if (!payment) {
+  if (!payment || !canAccessMemberRow(member, payment.userId)) {
     return c.json({ error: "Payment not found", code: "NOT_FOUND" }, 404);
   }
   return c.json(serializePayment(payment), 200);

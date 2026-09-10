@@ -3,7 +3,8 @@ import { getProfileById, listProfiles } from "@playa-os/db";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { resolveMemberTarget } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { presentMember, presentMemberSummary } from "./member-presenter";
 import { MemberSchema, MembersErrorSchema } from "./members-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -43,9 +44,17 @@ const getRoute = createRoute({
   path: "/members/{id}",
   tags: ["Members"],
   summary: "Get a member by ID",
-  security: [{ apiKey: [] }],
+  description:
+    'Full profile including phone and emergency contact. Requires a member token; members may fetch only themselves (use the id "me"), admins anyone in the camp.',
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
-    params: z.object({ id: z.string().uuid().openapi({ description: "Member profile ID (uuid)" }) }),
+    params: z.object({
+      id: z
+        .string()
+        .uuid()
+        .or(z.literal("me"))
+        .openapi({ description: "Member profile ID (uuid), or 'me' for the acting member" }),
+    }),
   },
   responses: {
     200: {
@@ -61,7 +70,8 @@ const getRoute = createRoute({
 
 export const membersRouter = new OpenAPIHono();
 
-membersRouter.use("*", ...withApiKey());
+// GET /members (directory summary) stays org-level; GET /members/{id} is member-scoped.
+membersRouter.use("*", ...withApiKeyAndMember());
 
 membersRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
@@ -75,7 +85,8 @@ membersRouter.openapi(listRoute, async (c) => {
 membersRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { id } = c.req.valid("param");
-  const m = await getProfileById(id, orgId);
+  // Member-scoped (PLA-1195): the full profile carries private contact fields.
+  const m = await getProfileById(resolveMemberTarget(c, id), orgId);
   if (!m) {
     return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
   }

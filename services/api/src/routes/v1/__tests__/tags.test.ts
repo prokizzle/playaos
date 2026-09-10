@@ -26,6 +26,7 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listMemberTags: listMemberTagsMock,
     createMemberTag: createMemberTagMock,
     updateMemberTag: updateMemberTagMock,
@@ -35,8 +36,15 @@ vi.mock("@playa-os/db", async () => {
   };
 });
 
+// Member token (PLA-1195): route the JWT verify + profile lookup through the
+// shared helpers so `asMember()` / `asAdmin()` can prime them per test.
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
 const { tagsRouter } = await import("../tags");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 const { InvalidMemberError, InvalidMemberTagError } = await import("@playa-os/db");
 
 // Mirror app-level error handling so middleware-thrown errors (Forbidden,
@@ -49,7 +57,10 @@ const ORG_ID = "11111111-1111-4111-8111-111111111111";
 const KEY_ID = "22222222-2222-4222-8222-222222222222";
 const TAG_ID = "33333333-3333-4333-8333-333333333333";
 const MEMBER_ID = "44444444-4444-4444-8444-444444444444";
-const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+// Existing tests call as a camp admin (org key + admin member token); the
+// org-key-only and non-admin cases live in the "member scoping" block below.
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const AUTH_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 const JSON_HEADER = { ...AUTH_HEADER, "Content-Type": "application/json" };
 
 function tagRow(overrides: Record<string, unknown> = {}) {
@@ -65,6 +76,7 @@ function tagRow(overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  asAdmin();
   validateApiKeyMock.mockReset();
   listMemberTagsMock.mockReset();
   createMemberTagMock.mockReset();
@@ -293,5 +305,52 @@ describe("PUT /members/:memberId/tags", () => {
     });
     expect(res.status).toBe(403);
     expect(setMemberTagsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("member scoping (PLA-1195)", () => {
+  it("GET /tags and PUT /members/:memberId/tags stay org-level: an org key alone is enough", async () => {
+    listMemberTagsMock.mockResolvedValue([]);
+    const list = await tagsRouter.request("/tags", { headers: ORG_KEY_ONLY });
+    expect(list.status).toBe(200);
+
+    setMemberTagsMock.mockResolvedValue(undefined);
+    getMemberTagsMock.mockResolvedValue([]);
+    const put = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, {
+      method: "PUT",
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body: JSON.stringify({ tagIds: [TAG_ID] }),
+    });
+    expect(put.status).toBe(200);
+  });
+
+  it("GET /members/:memberId/tags returns 401 with an org key but no member token", async () => {
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(getMemberTagsMock).not.toHaveBeenCalled();
+  });
+
+  it("reads a non-admin member's own tags, and 403s for someone else's", async () => {
+    getMemberTagsMock.mockResolvedValue([]);
+    const own = await tagsRouter.request(`/members/${SELF_PROFILE_ID}/tags`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(own.status).toBe(200);
+    expect(getMemberTagsMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG_ID);
+
+    const other = await tagsRouter.request(`/members/${OTHER_PROFILE_ID}/tags`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(other.status).toBe(403);
+    expect(getMemberTagsMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("GET /members/me/tags (PLA-1195)", () => {
+  it("resolves to the acting member", async () => {
+    getMemberTagsMock.mockResolvedValue([tagRow()]);
+    const res = await tagsRouter.request("/members/me/tags", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(res.status).toBe(200);
+    expect(getMemberTagsMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG_ID);
   });
 });

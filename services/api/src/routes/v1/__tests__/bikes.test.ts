@@ -18,6 +18,7 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listBikes: listBikesMock,
     getBikeById: getBikeByIdMock,
     createBike: createBikeMock,
@@ -29,9 +30,16 @@ vi.mock("@playa-os/db", async () => {
   };
 });
 
+// Member token (PLA-1195): route the JWT verify + profile lookup through the
+// shared helpers so `asMember()` / `asAdmin()` can prime them per test.
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
 const { bikesRouter } = await import("../bikes");
 const { BikeConflictError, BikeNotFoundError, DuplicateBikeIdError } = await import("@playa-os/db");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 
 bikesRouter.onError(errorHandler);
 
@@ -39,7 +47,10 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const BIKE_ID = "33333333-3333-4333-8333-333333333333";
 const MEMBER_ID = "44444444-4444-4444-8444-444444444444";
 const TYPE_ID = "55555555-5555-4555-8555-555555555555";
-const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+// Existing tests call as a camp admin (org key + admin member token); the
+// org-key-only and non-admin cases live in the "member scoping" block below.
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const AUTH_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 const JSON_HEADER = { ...AUTH_HEADER, "Content-Type": "application/json" };
 
 function bikeRow(overrides: Record<string, unknown> = {}) {
@@ -63,6 +74,7 @@ function bikeRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  asAdmin();
   // Default: a fully-scoped key. Individual tests override to restrict.
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
@@ -303,5 +315,93 @@ describe("GET /members/bikes/status", () => {
     const res = await bikesRouter.request(`/members/bikes/status?memberId=${MEMBER_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(404);
     expect(getMemberBikeStatusMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("member scoping (PLA-1195)", () => {
+  it("GET /bikes stays org-level: an org key alone is enough", async () => {
+    listBikesMock.mockResolvedValueOnce([]);
+    const res = await bikesRouter.request("/bikes", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+  });
+
+  it.each([
+    ["POST", `/bikes/${BIKE_ID}/assign`, JSON.stringify({ memberId: MEMBER_ID })],
+    ["POST", "/members/bikes/interest", JSON.stringify({ memberId: MEMBER_ID, typeId: TYPE_ID })],
+    ["GET", `/members/bikes/status?memberId=${MEMBER_ID}`, undefined],
+  ])("%s %s returns 401 with an org key but no member token", async (method, path, body) => {
+    const res = await bikesRouter.request(path, {
+      method,
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body,
+    });
+    expect(res.status).toBe(401);
+    expect(assignBikeMock).not.toHaveBeenCalled();
+    expect(registerBikeInterestMock).not.toHaveBeenCalled();
+    expect(getMemberBikeStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 when a non-admin member registers interest for someone else", async () => {
+    const res = await bikesRouter.request("/members/bikes/interest", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: OTHER_PROFILE_ID, typeId: TYPE_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(registerBikeInterestMock).not.toHaveBeenCalled();
+  });
+
+  it("defaults a non-admin member's rental status to themselves when memberId is omitted", async () => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG });
+    getMemberBikeStatusMock.mockResolvedValueOnce([]);
+    const res = await bikesRouter.request("/members/bikes/status", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(res.status).toBe(200);
+    expect(getMemberBikeStatusMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID);
+  });
+
+  it("returns 400 when an admin omits memberId (there is no 'whole camp' status)", async () => {
+    const res = await bikesRouter.request("/members/bikes/status", { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(getMemberBikeStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("reads a non-admin member's own rental status, and 403s for someone else's", async () => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG });
+    getMemberBikeStatusMock.mockResolvedValueOnce([]);
+    const own = await bikesRouter.request(`/members/bikes/status?memberId=${SELF_PROFILE_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(own.status).toBe(200);
+    expect(getMemberBikeStatusMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID);
+
+    const other = await bikesRouter.request(`/members/bikes/status?memberId=${OTHER_PROFILE_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(other.status).toBe(403);
+    expect(getMemberBikeStatusMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("omitted memberId on member-target endpoints (PLA-1195)", () => {
+  it("registers interest for the acting member when memberId is omitted", async () => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG });
+    registerBikeInterestMock.mockResolvedValueOnce({ rentalId: "rental-9" });
+    const res = await bikesRouter.request("/members/bikes/interest", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ typeId: TYPE_ID }),
+    });
+    expect(res.status).toBe(201);
+    expect(registerBikeInterestMock).toHaveBeenCalledWith(expect.objectContaining({ memberId: SELF_PROFILE_ID }));
+  });
+
+  it("returns 400 when an admin omits memberId on assign", async () => {
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}/assign`, {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(400);
+    expect(assignBikeMock).not.toHaveBeenCalled();
   });
 });

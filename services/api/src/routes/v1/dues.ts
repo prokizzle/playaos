@@ -3,7 +3,8 @@ import { getDuesStatus } from "@playa-os/db";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { scopeToMember } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const DuesStatusSchema = z
@@ -26,8 +27,9 @@ const listRoute = createRoute({
   path: "/dues",
   tags: ["Dues"],
   summary: "List dues payment status",
-  description: "Returns per-member, per-year dues rows with owed/paid/balance amounts.",
-  security: [{ apiKey: [] }],
+  description:
+    "Returns per-member, per-year dues rows with owed/paid/balance amounts. Requires a member token; members see only their own rows, admins may filter by any member or none.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       userId: z.string().uuid().optional().openapi({ description: "Filter to a single member" }),
@@ -52,12 +54,19 @@ const listRoute = createRoute({
 
 export const duesRouter = new OpenAPIHono();
 
-duesRouter.use("*", ...withApiKey());
+duesRouter.use("*", ...withApiKeyAndMember());
 
 duesRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "dues:read");
   const { userId, year, paymentStatus, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
-  const rows = await getDuesStatus(orgId, { userId, year, paymentStatus, limit: limit + 1, offset });
+  // Member-scoped (PLA-1195): a non-admin caller is pinned to their own profile id.
+  const rows = await getDuesStatus(orgId, {
+    userId: scopeToMember(c, userId),
+    year,
+    paymentStatus,
+    limit: limit + 1,
+    offset,
+  });
   return c.json(paginate(rows, limit, offset), 200);
 });
