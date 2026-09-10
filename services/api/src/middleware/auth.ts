@@ -17,6 +17,13 @@ export interface AuthUser {
  *
  * Validates Supabase Bearer token from Authorization header.
  * Extracts user info from Supabase custom org claims.
+ *
+ * NOT WIRED ANYWHERE, and not usable for browser sessions: it requires the
+ * `org_id` / `profile_id` / `profile_role` claims that the custom access-token
+ * hook only injects for OAuth-client tokens. A plain login-session JWT is
+ * rejected with `missing_org_claims`. For the "org key + acting member" path
+ * see `member-auth.ts` (PLA-1193), which takes the org from the API key and
+ * resolves the profile by (orgId, sub) instead of reading it off the token.
  */
 export function authMiddleware(): MiddlewareHandler {
   return async (c: Context, next) => {

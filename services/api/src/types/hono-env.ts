@@ -11,9 +11,16 @@
 
 import type { ApiKeyContext } from "@playa-os/db";
 
+import type { MemberContext } from "../middleware/member-auth";
+
 declare module "hono" {
   interface ContextVariableMap {
     requestId: string;
     apiKey: ApiKeyContext;
+    // Optional on purpose: memberAuth() only sets this when X-PlayaOS-Member-Token
+    // is present, and routers on plain withApiKey() never run it at all. Typing
+    // it as always-present would let handlers read it directly and get undefined
+    // at runtime; optional forces them through getMember()/requireMember().
+    member?: MemberContext;
   }
 }

@@ -1,5 +1,41 @@
 # Changelog
 
+## [Member-scoped auth on /api/v1: org key + member token] - 2026-09-10
+
+Decided and built how a member-scoped `/api/v1` call identifies the acting
+person when the caller (waffles-admin) authenticates with an org API key. The
+key names the org; the member's own Supabase session JWT, sent in
+`X-PlayaOS-Member-Token`, names the person; the API resolves the profile by
+`(orgId, sub)` — the portal's `requireOrgContext()` resolution. Handlers call
+`requireMember(c)`, which fails closed.
+
+The design was forced by a finding: a login-session JWT carries no org claims
+(the custom access-token hook only enriches OAuth-client tokens), so nothing can
+read the org off the member's token — and the existing, unwired
+`authMiddleware` in `services/api` would 401 every real session for that reason.
+
+Additive. The existing 32 routers and `withApiKey()` are untouched; member-facing
+routes migrate to `withApiKeyAndMember()` + `requireMember` per domain.
+
+### Added
+
+- `docs/decisions/086-api-member-token-alongside-org-key.md` — ADR
+- `context/decisions/028-api-member-token-alongside-org-key.md` — mesh index entry
+- `services/api/src/middleware/member-auth.ts` (+ test) — `memberAuth()`,
+  `getMember()`, `requireMember()`, `MEMBER_TOKEN_HEADER`
+- `getMemberProfileForSupabaseUser()` in `@playa-os/db` (+ test)
+- `withApiKeyAndMember()` in `services/api/src/middleware/with-api-key.ts`
+- `memberToken` OpenAPI security scheme on `/api/v1`
+
+### Updated
+
+- `services/api/src/middleware/auth.ts` — comment marking `authMiddleware` as
+  unwired and unusable for session tokens
+- `context/intent/feature-authentication.md`, `feature-public-api-and-embeds.md`
+  — link the decision
+
+---
+
 ## [Correction: Waffles consumes the public API, not the internal packages] - 2026-09-10
 
 ADR-084 (written earlier the same day) recorded waffles-admin importing
@@ -66,6 +102,11 @@ and dispatched in the same tick.
 ---
 
 ## [Waffles tenant merge: Phase 0 schema diff and tenancy decision] - 2026-09-10
+
+> **Superseded (same day):** the tenancy decision recorded here — internal
+> workspace packages, not the API — was wrong and is reversed by the
+> "Correction: Waffles consumes the public API" entry above / ADR-085. The
+> schema/RLS diff below still stands.
 
 Recorded the stance that waffles-admin joins PlayaOS as a first-party tenant
 consuming the internal workspace packages, not as a `pk_live_*` API consumer,

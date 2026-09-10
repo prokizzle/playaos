@@ -57,6 +57,26 @@ export async function getProfileIdBySupabaseUser(supabaseUserId: string, orgId: 
 }
 
 /**
+ * Resolve the member profile (`profiles.id`, role, status) for a Supabase auth
+ * user within a given org. Returns `null` when the user has no profile in that
+ * org.
+ *
+ * This is the `(orgId, supabaseUserId)` resolution the portal's
+ * `requireOrgContext()` performs, exposed for the API's member-token path
+ * (PLA-1193): the org comes from the validated `pk_live_*` key and the person
+ * from a verified Supabase JWT `sub`. A login-session JWT carries no org claims
+ * (the custom access-token hook only enriches OAuth-client tokens), so the
+ * join has to happen here rather than being read off the token.
+ */
+export async function getMemberProfileForSupabaseUser(supabaseUserId: string, orgId: string) {
+  const profile = await dbAdmin.query.profiles.findFirst({
+    columns: { id: true, role: true, status: true },
+    where: and(eq(profiles.supabaseUserId, supabaseUserId), eq(profiles.orgId, orgId)),
+  });
+  return profile ?? null;
+}
+
+/**
  * WHERE condition for "this profile row belongs to this Supabase user in this org"
  * — the profile-in-org authorization predicate shared by the tRPC context and the
  * embed member/admin auth helpers. Centralized so the three-part rule

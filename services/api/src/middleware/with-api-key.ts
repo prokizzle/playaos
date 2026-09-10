@@ -1,6 +1,7 @@
 import type { MiddlewareHandler } from "hono";
 
 import { apiKeyAuth } from "./api-key-auth";
+import { memberAuth } from "./member-auth";
 import { rateLimitByPlan } from "./rate-limit";
 
 /**
@@ -16,4 +17,15 @@ import { rateLimitByPlan } from "./rate-limit";
  */
 export function withApiKey(): MiddlewareHandler[] {
   return [apiKeyAuth(), rateLimitByPlan()];
+}
+
+/**
+ * withApiKey() plus memberAuth(): for routers that serve per-member data and
+ * must be able to scope to the signed-in person (PLA-1193). memberAuth runs
+ * last because it reads the org resolved by apiKeyAuth. Presence of the member
+ * token is optional at the middleware; enforcement is `requireMember(c)` in the
+ * handler, so a router can mix org-level and member-scoped endpoints.
+ */
+export function withApiKeyAndMember(): MiddlewareHandler[] {
+  return [apiKeyAuth(), rateLimitByPlan(), memberAuth()];
 }
