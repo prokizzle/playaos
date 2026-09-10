@@ -1,8 +1,14 @@
 # ADR-084: Waffles is a first-party tenant, not an API-key consumer
 
-**Status**: Accepted
+**Status**: Superseded by [ADR-085](085-waffles-consumes-the-public-api.md)
 **Date**: 2026-09-10
 **Context**: PLA-1179, in the "Waffles-admin → PlayaOS Services Migration" project. waffles-admin is a separate Next.js app on its own Supabase project (`exampleprojectrefbbb`), reaching Supabase through `supabase-js`/PostgREST. It is the app PlayaOS was ported from, and it is the only camp running a full production season on pre-PlayaOS code.
+
+> **Superseded 2026-09-10.** This ADR recorded waffles-admin importing `@playa-os/portal-data` and
+> `@playa-os/db` directly, and rejected the `/api/v1` route. That is not the plan: waffles-admin gets
+> **no direct Supabase connection** and reaches PlayaOS entirely over the published API. See
+> [ADR-085](085-waffles-consumes-the-public-api.md). The tenant-merge framing below still holds —
+> Waffles rows live as `org_id = <waffles>` in the canonical database — but the access path does not.
 
 ## Decision
 
