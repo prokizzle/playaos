@@ -16,10 +16,12 @@ type ReferralInput = {
   referredName?: string | null;
 };
 
-/** List all referrals for an org, newest first. */
-export async function listReferrals(orgId: string) {
+/** List referrals for an org, newest first; optionally only one member's (PLA-1195). */
+export async function listReferrals(orgId: string, filters: { referrerId?: string } = {}) {
+  const conditions = [eq(referrals.orgId, orgId)];
+  if (filters.referrerId !== undefined) conditions.push(eq(referrals.referrerId, filters.referrerId));
   return dbAdmin.query.referrals.findMany({
-    where: eq(referrals.orgId, orgId),
+    where: and(...conditions),
     orderBy: desc(referrals.createdAt),
   });
 }

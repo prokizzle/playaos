@@ -123,6 +123,7 @@ const unsureDatesRoute = createRoute({
 
 export const logisticsRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): admin dashboard rollups — the key acts as the camp, no member token.
 logisticsRouter.use("*", ...withApiKey());
 
 logisticsRouter.openapi(summaryRoute, async (c) => {

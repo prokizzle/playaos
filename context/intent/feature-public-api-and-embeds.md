@@ -33,6 +33,8 @@ automate the parts specific to them.
 - [x] Public gift-layer routes for my listings, BM camps/stats/similar, my camps, packing sources/status (PLA-1111/1112)
 - [x] Member groups on `/api/v1`; tags already existed (PLA-1113)
 - [x] api-client + MCP coverage for contacts, notifications, payments list, accounts, documents, shelters, bikes (PLA-1114–1117)
+- [x] A member-facing app cannot over-fetch: endpoints that return one member's own data require that member's token and fail with 401 without it; non-admin members are pinned to their own records, admins see the camp (PLA-1195)
+- [x] Notifications can be listed per recipient (PLA-1195)
 
 ## Related
 

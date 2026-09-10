@@ -11,7 +11,8 @@ import {
 } from "@playa-os/db";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { resolveMemberTarget } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const TagSchema = z
@@ -114,9 +115,16 @@ const getMemberTagsRoute = createRoute({
   path: "/members/{memberId}/tags",
   tags: ["Tags"],
   summary: "Get a member's tags",
-  security: [{ apiKey: [] }],
+  description: 'Requires a member token; a member may read only their own tags (use the id "me"), an admin anyone\'s.',
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
-    params: z.object({ memberId: z.string().uuid().openapi({ description: "Member profile ID (uuid)" }) }),
+    params: z.object({
+      memberId: z
+        .string()
+        .uuid()
+        .or(z.literal("me"))
+        .openapi({ description: "Member profile ID (uuid), or 'me' for the acting member" }),
+    }),
   },
   responses: {
     200: { content: { "application/json": { schema: z.array(TagSchema) } }, description: "Member's assigned tags" },
@@ -157,7 +165,9 @@ const setMemberTagsRoute = createRoute({
 
 export const tagsRouter = new OpenAPIHono();
 
-tagsRouter.use("*", ...withApiKey());
+// Tag CRUD and PUT /members/{memberId}/tags are admin labelling and stay org-level;
+// GET /members/{memberId}/tags is member-scoped.
+tagsRouter.use("*", ...withApiKeyAndMember());
 
 tagsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
@@ -239,7 +249,8 @@ tagsRouter.openapi(deleteTagRoute, async (c) => {
 
 tagsRouter.openapi(getMemberTagsRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const { memberId } = c.req.valid("param");
+  // Member-scoped (PLA-1195): a member may only read their own tags.
+  const memberId = resolveMemberTarget(c, c.req.valid("param").memberId);
   const rows = await getMemberTags(memberId, orgId);
   return c.json(
     rows.map((t) => ({

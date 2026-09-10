@@ -8,6 +8,7 @@ import { bulkInviteRoute, listRoute } from "./accounts-routes";
 
 export const accountsRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): account management is an admin surface — the key acts as the camp, no member token.
 accountsRouter.use("*", ...withApiKey());
 
 accountsRouter.openapi(listRoute, async (c) => {

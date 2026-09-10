@@ -11,6 +11,7 @@ export { PUBLIC_CHANNELS } from "./realtime-channels";
 
 export const realtimeRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): channel/stream metadata, not per-member data — no member token.
 realtimeRouter.use("*", ...withApiKey());
 
 realtimeRouter.openapi(realtimeRoute, async (c) => {

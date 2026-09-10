@@ -93,6 +93,7 @@ const getRoute = createRoute({
 
 export const tasksRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): camp tasks are camp-visible — no member token.
 tasksRouter.use("*", ...withApiKey());
 
 /** Map a `tasks` row to the `TaskSchema` response body. */

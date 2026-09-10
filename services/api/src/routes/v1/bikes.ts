@@ -14,7 +14,8 @@ import {
 } from "@playa-os/db";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { resolveMemberTarget } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 // NOTE: there are no dedicated `bikes:read` / `bikes:write` scopes in
@@ -153,13 +154,17 @@ const assignRoute = createRoute({
   summary: "Assign a bike to a member",
   description:
     "Marks the bike as rented and assigns it to a member. Advances the member's reserved rental of this type to checked_out, or creates a checked_out rental. Returns 409 if the bike is not available.",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Bike id" }) }),
     body: {
       content: {
         "application/json": {
-          schema: z.object({ memberId: z.string().uuid().openapi({ description: "Member profile id" }) }),
+          schema: z.object({
+            memberId: z.string().uuid().optional().openapi({
+              description: "Member profile id (defaults to the acting member; required for admin callers)",
+            }),
+          }),
         },
       },
     },
@@ -169,6 +174,7 @@ const assignRoute = createRoute({
       content: { "application/json": { schema: z.object({ rentalId: z.string(), bike: BikeSchema }) } },
       description: "Bike assigned",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Admin caller omitted memberId" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Bike not found" },
     409: { content: { "application/json": { schema: ErrorSchema } }, description: "Bike not available" },
     ...errorResponses,
@@ -182,13 +188,15 @@ const interestRoute = createRoute({
   summary: "Register a member's bike interest",
   description:
     "Creates a pending bike rental (queue entry) for the member and bike type. Returns 409 if the member already has an active rental.",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: {
       content: {
         "application/json": {
           schema: z.object({
-            memberId: z.string().uuid().openapi({ description: "Member profile id" }),
+            memberId: z.string().uuid().optional().openapi({
+              description: "Member profile id (defaults to the acting member; required for admin callers)",
+            }),
             typeId: z.string().uuid().openapi({ description: "Bike type id" }),
             year: z.coerce.number().int().optional().openapi({ description: "Camp year (defaults to current year)" }),
           }),
@@ -197,6 +205,7 @@ const interestRoute = createRoute({
     },
   },
   responses: {
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Admin caller omitted memberId" },
     201: {
       content: { "application/json": { schema: z.object({ rentalId: z.string() }) } },
       description: "Interest registered",
@@ -218,16 +227,24 @@ const statusRoute = createRoute({
   path: "/members/bikes/status",
   tags: ["Bikes"],
   summary: "Get a member's current bike/rental status",
-  description: "Returns the member's active (non-terminal) bike rentals with the assigned bike and type.",
-  security: [{ apiKey: [] }],
+  description:
+    "Returns the member's active (non-terminal) bike rentals with the assigned bike and type. Requires a member token; a non-admin member may omit memberId (or pass their own), an admin must name the member.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
-    query: z.object({ memberId: z.string().uuid().openapi({ description: "Member profile id" }) }),
+    query: z.object({
+      memberId: z
+        .string()
+        .uuid()
+        .optional()
+        .openapi({ description: "Member profile id (defaults to the acting member; required for admin callers)" }),
+    }),
   },
   responses: {
     200: {
       content: { "application/json": { schema: z.array(MemberRentalSchema) } },
       description: "Member rental status",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Admin caller omitted memberId" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found" },
     ...errorResponses,
   },
@@ -235,7 +252,8 @@ const statusRoute = createRoute({
 
 export const bikesRouter = new OpenAPIHono();
 
-bikesRouter.use("*", ...withApiKey());
+// Fleet CRUD stays org-level; assign / interest / status act on a member and are member-scoped.
+bikesRouter.use("*", ...withApiKeyAndMember());
 
 bikesRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
@@ -288,7 +306,8 @@ bikesRouter.openapi(updateBikeRoute, async (c) => {
 bikesRouter.openapi(assignRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const { id } = c.req.valid("param");
-  const { memberId } = c.req.valid("json");
+  // Member-scoped (PLA-1195): a member may only take a bike for themselves.
+  const memberId = resolveMemberTarget(c, c.req.valid("json").memberId);
   // Validate the member belongs to this org before linking rentals /
   // currentRenterId to the profile (PLA-764).
   const member = await getProfileById(memberId, orgId);
@@ -307,7 +326,9 @@ bikesRouter.openapi(assignRoute, async (c) => {
 
 bikesRouter.openapi(interestRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
-  const { memberId, typeId, year } = c.req.valid("json");
+  const { typeId, year } = c.req.valid("json");
+  // Member-scoped (PLA-1195): a member may only register their own interest.
+  const memberId = resolveMemberTarget(c, c.req.valid("json").memberId);
   // Validate the member belongs to this org before creating a rental that
   // FK-references the profile (PLA-764).
   const member = await getProfileById(memberId, orgId);
@@ -330,7 +351,9 @@ bikesRouter.openapi(interestRoute, async (c) => {
 
 bikesRouter.openapi(statusRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const { memberId } = c.req.valid("query");
+  // Member-scoped (PLA-1195): a member may only read their own rental status,
+  // and gets it by default; an admin has to say whose status they want.
+  const memberId = resolveMemberTarget(c, c.req.valid("query").memberId);
   // Only expose rental status for members in the key's org (PLA-764).
   const member = await getProfileById(memberId, orgId);
   if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);

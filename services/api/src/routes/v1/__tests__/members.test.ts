@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Mock @playa-os/db before importing the router so apiKeyAuth and the profile
+// lookups use our stubs instead of the real DB.
+const validateApiKeyMock = vi.fn();
+const listProfilesMock = vi.fn();
+const getProfileByIdMock = vi.fn();
+
+vi.mock("@playa-os/db", async () => {
+  const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
+  return {
+    ...actual,
+    validateApiKey: validateApiKeyMock,
+    checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
+    listProfiles: listProfilesMock,
+    getProfileById: getProfileByIdMock,
+  };
+});
+
+// Member token (PLA-1195): route the JWT verify through the shared helpers so
+// `asMember()` / `asAdmin()` can prime it per test.
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
+const { membersRouter } = await import("../members");
+const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
+
+membersRouter.onError(errorHandler);
+
+const ORG_ID = "11111111-1111-4111-8111-111111111111";
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const ADMIN_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
+
+function profileRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: SELF_PROFILE_ID,
+    firstName: "Ada",
+    lastName: "Lovelace",
+    name: "Ada Lovelace",
+    email: "ada@example.com",
+    phone: "+15555550100",
+    role: "member",
+    status: "active",
+    orgId: ORG_ID,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    emergencyContactName: "Byron",
+    emergencyContactRelationship: "father",
+    emergencyContactPhone: "+15555550101",
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  asAdmin();
+  validateApiKeyMock.mockResolvedValue({
+    orgId: ORG_ID,
+    keyId: "22222222-2222-4222-8222-222222222222",
+    scopes: ["members:read"],
+    plan: "free",
+  });
+});
+
+describe("GET /members", () => {
+  it("stays org-level: an org key alone lists the directory summary", async () => {
+    listProfilesMock.mockResolvedValue([profileRow()]);
+    const res = await membersRouter.request("/members", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<Record<string, unknown>> };
+    expect(body.data[0].id).toBe(SELF_PROFILE_ID);
+    // The summary omits the private contact fields.
+    expect(body.data[0]).not.toHaveProperty("phone");
+    expect(body.data[0]).not.toHaveProperty("emergencyContactPhone");
+  });
+});
+
+describe("GET /members/:id (member scoping, PLA-1195)", () => {
+  it("returns 401 with an org key but no member token", async () => {
+    const res = await membersRouter.request(`/members/${SELF_PROFILE_ID}`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(getProfileByIdMock).not.toHaveBeenCalled();
+  });
+
+  it("returns a non-admin member's own full profile", async () => {
+    getProfileByIdMock.mockResolvedValue(profileRow());
+    const res = await membersRouter.request(`/members/${SELF_PROFILE_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.phone).toBe("+15555550100");
+    expect(body.emergencyContactPhone).toBe("+15555550101");
+    expect(getProfileByIdMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG_ID);
+  });
+
+  it("returns 403 when a non-admin member fetches someone else's profile", async () => {
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(403);
+    expect(getProfileByIdMock).not.toHaveBeenCalled();
+  });
+
+  it("lets an admin fetch anyone in the camp", async () => {
+    getProfileByIdMock.mockResolvedValue(profileRow({ id: OTHER_PROFILE_ID }));
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}`, { headers: ADMIN_HEADER });
+    expect(res.status).toBe(200);
+    expect(getProfileByIdMock).toHaveBeenCalledWith(OTHER_PROFILE_ID, ORG_ID);
+  });
+
+  it("returns 404 when the profile is not in the key's org", async () => {
+    getProfileByIdMock.mockResolvedValue(undefined);
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}`, { headers: ADMIN_HEADER });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("GET /members/me (PLA-1195)", () => {
+  it("resolves to the acting member's own full profile, for members and admins alike", async () => {
+    getProfileByIdMock.mockResolvedValue(profileRow());
+    const asMemberRes = await membersRouter.request("/members/me", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(asMemberRes.status).toBe(200);
+    expect(getProfileByIdMock).toHaveBeenLastCalledWith(SELF_PROFILE_ID, ORG_ID);
+
+    asAdmin();
+    const asAdminRes = await membersRouter.request("/members/me", { headers: ADMIN_HEADER });
+    expect(asAdminRes.status).toBe(200);
+    expect(getProfileByIdMock).toHaveBeenLastCalledWith(SELF_PROFILE_ID, ORG_ID);
+  });
+
+  it("returns 401 without a member token", async () => {
+    const res = await membersRouter.request("/members/me", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+  });
+});

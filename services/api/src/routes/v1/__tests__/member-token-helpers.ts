@@ -1,0 +1,49 @@
+import { vi } from "vitest";
+
+/**
+ * Shared member-token test plumbing for the v1 route suites (PLA-1195).
+ *
+ * Route tests mock `@playa-os/auth` and `@playa-os/db`; the two mocks below are
+ * what those factories hand to `memberAuth()`. `asMember()` primes both so a
+ * request carrying `X-PlayaOS-Member-Token` resolves to a profile with the
+ * given role, and returns the header to spread into the request.
+ *
+ * Wire-up in a test file (the factories are hoisted, so they import this
+ * module lazily):
+ *
+ *   vi.mock("@playa-os/auth", async () => ({
+ *     verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+ *   }));
+ *   // and inside the @playa-os/db factory:
+ *   getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
+ */
+export const verifySupabaseJwtMock = vi.fn();
+export const getMemberProfileForSupabaseUserMock = vi.fn();
+
+export const MEMBER_TOKEN_HEADER = "X-PlayaOS-Member-Token";
+/** The acting member's Supabase user id (`sub`). */
+export const SELF_SUB = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+/** The acting member's profile id in the key's org. */
+export const SELF_PROFILE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+/** Some other member of the same org. */
+export const OTHER_PROFILE_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+export type MemberRole = "super_admin" | "admin" | "member" | "applicant";
+
+/**
+ * Prime the member mocks for a caller with `role` and return the header to
+ * send. `profileId` defaults to SELF_PROFILE_ID.
+ */
+export function asMember(role: MemberRole = "member", profileId: string = SELF_PROFILE_ID) {
+  verifySupabaseJwtMock.mockResolvedValue({
+    ok: true,
+    claims: { sub: SELF_SUB, aud: "authenticated", role: "authenticated", email: "member@example.com" },
+  });
+  getMemberProfileForSupabaseUserMock.mockResolvedValue({ id: profileId, role, status: "active" });
+  return { [MEMBER_TOKEN_HEADER]: "member-jwt" };
+}
+
+export const asAdmin = () => asMember("admin");
+
+/** The member-token header alone (mocks must be primed via `asMember`/`asAdmin`). */
+export const MEMBER_HEADER = { [MEMBER_TOKEN_HEADER]: "member-jwt" } as const;

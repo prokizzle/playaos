@@ -66,7 +66,35 @@ A browser session carries `sub` and nothing tenant-scoped — structurally so, s
 - **Every member-facing route must migrate to `requireMember`.** The middleware is additive; routes that keep `withApiKey()` and an optional filter are exactly as exposed as before. Tracked as its own ticket; PLA-1189 swaps domains onto it as they move.
 - **`GET /notifications` has no recipient filter at all** (PLA-1194), so even with a resolved member there is nothing to scope by on that endpoint until it gains one.
 - **No dev fallback.** Local API development against member-scoped endpoints needs the Supabase JWT config set; `auth.ts`'s decode-without-verifying convenience is deliberately not replicated for a scoping credential.
-- Endpoints still take explicit ids (`/members/{id}`); a `me` alias that reads `requireMember(c).profileId` is optional sugar, not required for correctness.
+- ~~Endpoints still take explicit ids (`/members/{id}`); a `me` alias that reads `requireMember(c).profileId` is optional sugar, not required for correctness.~~ Shipped in PLA-1195 (see Outcomes): `me` and an omitted `memberId` both resolve to the acting member.
+
+## Outcomes
+
+**2026-09-10 — routes migrated (PLA-1195).** The "Every member-facing route must migrate" risk above is closed. The rule applied, per endpoint: *does it return or act on one member's private record, and could a member-facing app call it?* If yes, it is member-scoped; if it is an admin or camp-wide surface, it stays on the org key alone so machine paths keep working.
+
+Member-scoped (`withApiKeyAndMember()` + `scopeToMember` / `canAccessMemberRow`; **401** with an org key alone):
+
+| Domain | Endpoints |
+|---|---|
+| Members | `GET /members/{id}` (the full profile carries phone + emergency contact; `GET /members` directory summary stays org-level) |
+| Applications | `GET /applications`, `GET /applications/{id}` |
+| Dues | `GET /dues` |
+| Payments | `GET /payments`, `GET /payments/{id}`, `POST /payments/page` |
+| Tickets / vehicle passes / scholarships | list + get |
+| Onboarding | `GET /onboarding/progress` (`/checklist` stays org-level) |
+| Check-ins | list, `POST /checkins`, `POST /checkins/{id}/checkout` |
+| Shelters | `POST /shelters/{id}/assign`, `GET`/`PATCH /members/{memberId}/shelter` (shelter CRUD stays org-level) |
+| Bikes | `POST /bikes/{id}/assign`, `POST /members/bikes/interest`, `GET /members/bikes/status` (fleet CRUD stays org-level) |
+| Tags | `GET /members/{memberId}/tags` (tag CRUD and `PUT /members/{memberId}/tags` are admin labelling, org-level) |
+| Shifts | `POST /shifts/{id}/assign` (schedule + shift CRUD stay org-level). A non-admin caller runs the portal's guarded self-signup path, never the force-assign helper — the row is a regular signup |
+| Referrals | all three |
+| Notifications | `GET /notifications` (new `recipientId` filter), `GET /notifications/{id}` (`POST` stays org-level) |
+
+Single-member endpoints (`/members/{id}`, the `/members/{memberId}/…` routes, `POST /payments/page`, the assign / interest / check-in / referral bodies) resolve their target through `resolveMemberTarget`: the id `me` is the acting member for any role, a non-admin may omit the id (it defaults to them), and an admin who omits it gets 400 — so a member-facing app never has to learn its user's profile id out of band. `GET /members/me` is the "who am I" call.
+
+Scoping semantics, from `scopeToMember(c, requested)`: an `admin`/`super_admin` member's `requested` id is honoured as given, `undefined` meaning the whole camp; anyone else always gets their own `profileId`, and naming someone else is **403**. For get-by-row-id endpoints `canAccessMemberRow` returns **404** on a foreign row so ids are not an oracle. Every org-level router carries a one-line note saying why it stays on `withApiKey()`.
+
+**Breaking change on `/api/v1`.** The endpoints above no longer answer an org key alone. Measured before shipping: 3 active keys in one org, last used 2026-08-10, no external consumer — so this shipped without a deprecation window. `@playaos/api-client` 0.13.0 adds `memberToken` / `client.withMember(token)`; org-level calls are unaffected.
 
 ## Related
 

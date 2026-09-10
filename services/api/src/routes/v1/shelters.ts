@@ -11,7 +11,8 @@ import {
 } from "@playa-os/db";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { resolveMemberTarget } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 // shelter_type CHECK constraint (schema.ts ~3088).
@@ -224,17 +225,24 @@ const assignRoute = createRoute({
   tags: ["Shelters"],
   summary: "Assign a member to a shelter",
   description: "Mirrors the portal admin assignment: one assignment per (shelter, member); 409 on duplicate.",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
     body: {
       content: {
-        "application/json": { schema: z.object({ memberId: z.string().uuid() }) },
+        "application/json": {
+          schema: z.object({
+            memberId: z.string().uuid().optional().openapi({
+              description: "Member profile id (defaults to the acting member; required for admin callers)",
+            }),
+          }),
+        },
       },
     },
   },
   responses: {
     201: { content: { "application/json": { schema: AssignmentSchema } }, description: "Created assignment" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Admin caller omitted memberId" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shelter not found" },
@@ -248,8 +256,16 @@ const memberGetRoute = createRoute({
   tags: ["Shelters"],
   summary: "Get a member's shelter assignment",
   description: "Returns the named member's current shelter assignment, or 404 if they have none.",
-  security: [{ apiKey: [] }],
-  request: { params: z.object({ memberId: z.string().uuid() }) },
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({
+      memberId: z
+        .string()
+        .uuid()
+        .or(z.literal("me"))
+        .openapi({ description: "Member profile ID (uuid), or 'me' for the acting member" }),
+    }),
+  },
   responses: {
     200: { content: { "application/json": { schema: AssignmentSchema } }, description: "Member shelter assignment" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
@@ -265,9 +281,15 @@ const memberUpdateRoute = createRoute({
   summary: "Update a member's shelter assignment",
   description:
     "Updates the status of one of the member's shelter assignments. A member can hold multiple assignments, so the target is identified by shelterId.",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
-    params: z.object({ memberId: z.string().uuid() }),
+    params: z.object({
+      memberId: z
+        .string()
+        .uuid()
+        .or(z.literal("me"))
+        .openapi({ description: "Member profile ID (uuid), or 'me' for the acting member" }),
+    }),
     body: {
       content: {
         "application/json": {
@@ -289,7 +311,8 @@ const memberUpdateRoute = createRoute({
 
 export const sheltersRouter = new OpenAPIHono();
 
-sheltersRouter.use("*", ...withApiKey());
+// Shelter CRUD (the camp layout) stays org-level; the assignment endpoints are member-scoped.
+sheltersRouter.use("*", ...withApiKeyAndMember());
 
 // No dedicated shelters:* scope exists in API_KEY_SCOPES (packages/db/src/api-keys.ts),
 // so shelter endpoints reuse members:read / members:write per PLA-741.
@@ -335,7 +358,8 @@ sheltersRouter.openapi(updateRoute, async (c) => {
 sheltersRouter.openapi(assignRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const { id } = c.req.valid("param");
-  const { memberId } = c.req.valid("json");
+  // Member-scoped (PLA-1195): a member may only assign themselves.
+  const memberId = resolveMemberTarget(c, c.req.valid("json").memberId);
   const result = await assignMemberToShelter(orgId, id, memberId);
   if (result.notFound) {
     return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
@@ -351,7 +375,8 @@ sheltersRouter.openapi(assignRoute, async (c) => {
 
 sheltersRouter.openapi(memberGetRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const { memberId } = c.req.valid("param");
+  // Member-scoped (PLA-1195): a member may only read their own assignment.
+  const memberId = resolveMemberTarget(c, c.req.valid("param").memberId);
   const assignment = await getShelterAssignment(memberId, orgId);
   if (!assignment) {
     return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
@@ -361,7 +386,8 @@ sheltersRouter.openapi(memberGetRoute, async (c) => {
 
 sheltersRouter.openapi(memberUpdateRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
-  const { memberId } = c.req.valid("param");
+  // Member-scoped (PLA-1195): a member may only update their own assignment.
+  const memberId = resolveMemberTarget(c, c.req.valid("param").memberId);
   const { shelterId, status } = c.req.valid("json");
   const assignment = await updateMemberShelterStatus(orgId, memberId, shelterId, status);
   if (!assignment) {

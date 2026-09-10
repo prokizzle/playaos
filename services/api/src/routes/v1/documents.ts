@@ -244,6 +244,7 @@ const getMemberDocumentRoute = createRoute({
 
 export const documentsRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): camp documents (incl. the published set) are camp-visible — no member token.
 documentsRouter.use("*", ...withApiKey());
 
 documentsRouter.openapi(listRoute, async (c) => {

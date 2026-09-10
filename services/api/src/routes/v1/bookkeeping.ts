@@ -44,6 +44,7 @@ const summaryRoute = createRoute({
 
 export const bookkeepingRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): camp finances, not per-member data — no member token.
 bookkeepingRouter.use("*", ...withApiKey());
 
 bookkeepingRouter.openapi(summaryRoute, async (c) => {

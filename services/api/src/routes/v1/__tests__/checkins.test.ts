@@ -4,6 +4,7 @@ const validateApiKeyMock = vi.fn();
 const listCheckinsMock = vi.fn();
 const checkInMemberMock = vi.fn();
 const checkOutMemberMock = vi.fn();
+const getCheckinByIdMock = vi.fn();
 const getProfileByIdMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
@@ -12,6 +13,8 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
+    getCheckinById: getCheckinByIdMock,
     listCheckins: listCheckinsMock,
     checkInMember: checkInMemberMock,
     checkOutMember: checkOutMemberMock,
@@ -19,15 +22,25 @@ vi.mock("@playa-os/db", async () => {
   };
 });
 
+// Member token (PLA-1195): route the JWT verify + profile lookup through the
+// shared helpers so `asMember()` / `asAdmin()` can prime them per test.
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
 const { checkinsRouter } = await import("../checkins");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 
 checkinsRouter.onError(errorHandler);
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const CHECKIN_ID = "33333333-3333-4333-8333-333333333333";
 const MEMBER_ID = "44444444-4444-4444-8444-444444444444";
-const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+// Existing tests call as a camp admin (org key + admin member token); the
+// org-key-only and non-admin cases live in the "member scoping" block below.
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const AUTH_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 const JSON_HEADER = { ...AUTH_HEADER, "Content-Type": "application/json" };
 
 function checkinRow(overrides: Record<string, unknown> = {}) {
@@ -45,6 +58,7 @@ function checkinRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -52,6 +66,8 @@ beforeEach(() => {
     plan: "free",
   });
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG });
+  // Default: the check-in row exists and belongs to MEMBER_ID (ownership guard on checkout).
+  getCheckinByIdMock.mockResolvedValue(checkinRow());
 });
 
 describe("GET /checkins", () => {
@@ -130,5 +146,79 @@ describe("POST /checkins/:id/checkout", () => {
       headers: JSON_HEADER,
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("member scoping (PLA-1195)", () => {
+  it.each([
+    ["GET", "/checkins", undefined],
+    ["POST", "/checkins", JSON.stringify({ memberId: MEMBER_ID })],
+    ["POST", `/checkins/${CHECKIN_ID}/checkout`, undefined],
+  ])("%s %s returns 401 with an org key but no member token", async (method, path, body) => {
+    const res = await checkinsRouter.request(path, {
+      method,
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body,
+    });
+    expect(res.status).toBe(401);
+    expect(listCheckinsMock).not.toHaveBeenCalled();
+    expect(checkInMemberMock).not.toHaveBeenCalled();
+    expect(checkOutMemberMock).not.toHaveBeenCalled();
+  });
+
+  it("pins a non-admin member's list to their own rows", async () => {
+    listCheckinsMock.mockResolvedValue([]);
+    await checkinsRouter.request("/checkins", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(listCheckinsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ userId: SELF_PROFILE_ID }));
+  });
+
+  it("lets a non-admin member check themselves in, but not someone else", async () => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG });
+    checkInMemberMock.mockResolvedValueOnce(checkinRow({ userId: SELF_PROFILE_ID }));
+    const self = await checkinsRouter.request("/checkins", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: SELF_PROFILE_ID }),
+    });
+    expect(self.status).toBe(201);
+    expect(checkInMemberMock).toHaveBeenCalledWith(expect.objectContaining({ userId: SELF_PROFILE_ID }));
+
+    const other = await checkinsRouter.request("/checkins", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: OTHER_PROFILE_ID }),
+    });
+    expect(other.status).toBe(403);
+    expect(checkInMemberMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 404 and does not check out a row that belongs to someone else", async () => {
+    getCheckinByIdMock.mockResolvedValueOnce(checkinRow({ userId: OTHER_PROFILE_ID }));
+    const res = await checkinsRouter.request(`/checkins/${CHECKIN_ID}/checkout`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(404);
+    expect(checkOutMemberMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("omitted memberId on POST /checkins (PLA-1195)", () => {
+  it("checks in the acting member when memberId is omitted", async () => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG });
+    checkInMemberMock.mockResolvedValueOnce(checkinRow({ userId: SELF_PROFILE_ID }));
+    const res = await checkinsRouter.request("/checkins", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(201);
+    expect(checkInMemberMock).toHaveBeenCalledWith(expect.objectContaining({ userId: SELF_PROFILE_ID }));
+  });
+
+  it("returns 400 when an admin omits memberId", async () => {
+    const res = await checkinsRouter.request("/checkins", { method: "POST", headers: JSON_HEADER, body: "{}" });
+    expect(res.status).toBe(400);
+    expect(checkInMemberMock).not.toHaveBeenCalled();
   });
 });

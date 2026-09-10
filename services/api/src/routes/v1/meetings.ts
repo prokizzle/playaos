@@ -76,6 +76,7 @@ const getRoute = createRoute({
 
 export const meetingsRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): meetings are camp-visible — no member token.
 meetingsRouter.use("*", ...withApiKey());
 
 function serializeMeeting(row: NonNullable<Awaited<ReturnType<typeof getMeetingById>>>) {

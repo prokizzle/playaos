@@ -95,6 +95,7 @@ const getRoute = createRoute({
 
 export const inventoryRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): camp inventory, not per-member data — no member token.
 inventoryRouter.use("*", ...withApiKey());
 
 function serializeInventoryItem(row: NonNullable<Awaited<ReturnType<typeof getInventoryItemById>>>) {

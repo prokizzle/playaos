@@ -7,7 +7,8 @@ import {
 } from "@playa-os/db";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { isAdminMember, requireMember, scopeToMember } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const NotificationSchema = z
@@ -71,12 +72,16 @@ const listRoute = createRoute({
   path: "/notifications",
   tags: ["Notifications"],
   summary: "List notification log entries",
-  description: "List notification log entries, optionally filtered by category and/or status. Newest first.",
-  security: [{ apiKey: [] }],
+  description:
+    "List notification log entries, optionally filtered by category, status and/or recipient. Newest first. Requires a member token; members see only entries addressed to them, admins may filter by any recipient or none.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       category: z.string().min(1).optional().openapi({ description: "Filter by category" }),
       status: z.string().min(1).optional().openapi({ description: "Filter by status" }),
+      recipientId: z.string().uuid().optional().openapi({
+        description: "Only entries addressed to this member profile ID (admins only; members are pinned to self)",
+      }),
       limit: z.coerce.number().int().min(1).max(100).default(50).openapi({ description: "Max rows (default 50)" }),
       offset: z.coerce.number().int().min(0).default(0).openapi({ description: "Rows to skip (default 0)" }),
     }),
@@ -122,7 +127,7 @@ const getRoute = createRoute({
   path: "/notifications/{id}",
   tags: ["Notifications"],
   summary: "Get a notification log entry by ID",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Notification log entry ID (uuid)" }) }),
   },
@@ -140,12 +145,20 @@ const getRoute = createRoute({
 
 export const notificationsRouter = new OpenAPIHono();
 
-notificationsRouter.use("*", ...withApiKey());
+// POST /notifications (the camp sending) stays org-level; the reads are member-scoped.
+notificationsRouter.use("*", ...withApiKeyAndMember());
 
 notificationsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const { category, status, limit, offset } = c.req.valid("query");
-  const rows = await listNotifications(orgId, { category, status, limit, offset });
+  const { category, status, recipientId, limit, offset } = c.req.valid("query");
+  // Member-scoped (PLA-1195): non-admins only see entries addressed to them.
+  const rows = await listNotifications(orgId, {
+    category,
+    status,
+    recipientId: scopeToMember(c, recipientId),
+    limit,
+    offset,
+  });
   return c.json(rows.map(mapNotification), 200);
 });
 
@@ -166,8 +179,10 @@ notificationsRouter.openapi(createRouteDef, async (c) => {
 notificationsRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { id } = c.req.valid("param");
+  const member = requireMember(c);
   const row = await getNotificationById(id, orgId);
-  if (!row) {
+  // A notification has many recipients; a non-admin must be one of them.
+  if (!row || !(isAdminMember(member) || row.userIds.includes(member.profileId))) {
     return c.json({ error: "Notification not found", code: "NOT_FOUND" }, 404);
   }
   return c.json(mapNotification(row), 200);

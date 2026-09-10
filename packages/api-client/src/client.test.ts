@@ -159,6 +159,66 @@ describe("PlayaOSClient", () => {
     );
   });
 
+  describe("member token (PLA-1195)", () => {
+    it("sends X-PlayaOS-Member-Token alongside the org key when configured", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+      const c = createClient({ baseUrl: "https://x", apiKey: "pk_live_x", memberToken: "member-jwt" });
+      await c.dues.list();
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+        "https://x/api/v1/dues",
+        expect.objectContaining({
+          headers: { Authorization: "Bearer pk_live_x", "X-PlayaOS-Member-Token": "member-jwt" },
+        }),
+      );
+    });
+
+    it("withMember derives a per-member client without touching the shared one", async () => {
+      // A Response body is single-use, so hand each call its own.
+      vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({}), { status: 200 }));
+      const shared = createClient({ baseUrl: "https://x/", apiKey: "pk_live_x" });
+      const mine = shared.withMember("member-jwt");
+
+      await mine.payments.page("44444444-4444-4444-8444-444444444444");
+      expect(vi.mocked(fetch).mock.calls[0]?.[1]).toMatchObject({
+        method: "POST",
+        headers: {
+          Authorization: "Bearer pk_live_x",
+          "X-PlayaOS-Member-Token": "member-jwt",
+          "Content-Type": "application/json",
+        },
+      });
+
+      await shared.org.get();
+      // Exact headers object: the shared client must not have picked up the token.
+      expect(vi.mocked(fetch).mock.calls[1]?.[1]).toEqual(
+        expect.objectContaining({ headers: { Authorization: "Bearer pk_live_x" } }),
+      );
+    });
+
+    it("does not send the member token on embed (camp key) routes", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+      const c = createClient({ baseUrl: "https://x", apiKey: "pk_live_x", memberToken: "member-jwt" });
+      await c.commitments.list();
+      expect(vi.mocked(fetch).mock.calls[0]?.[1]).toEqual(
+        expect.objectContaining({ headers: { "X-Camp-Key": "pk_live_x" } }),
+      );
+    });
+
+    it("payments.page omits memberId from the body when not given (server defaults to the acting member)", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
+      const c = createClient({ baseUrl: "https://x", apiKey: "pk", memberToken: "member-jwt" });
+      await c.payments.page();
+      expect(vi.mocked(fetch).mock.calls[0]?.[1]).toEqual(expect.objectContaining({ body: "{}" }));
+    });
+
+    it("notifications.list forwards recipientId", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+      const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+      await c.notifications.list({ recipientId: "44444444-4444-4444-8444-444444444444" });
+      expect(vi.mocked(fetch).mock.calls[0]?.[0]).toContain("recipientId=44444444-4444-4444-8444-444444444444");
+    });
+  });
+
   it("PlayaOSClient is constructable via new", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
     const { PlayaOSClient } = await import("./client.js");
