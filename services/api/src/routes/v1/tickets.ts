@@ -4,7 +4,8 @@ import { getTicketById, listTickets } from "@playa-os/db";
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { canAccessMemberRow, requireMember, scopeToMember } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const TICKET_STATUSES = ["have_ticket", "need_ticket", "step_enrolled", "low_income_approved"] as const;
@@ -35,8 +36,9 @@ const listRoute = createRoute({
   path: "/tickets",
   tags: ["Tickets"],
   summary: "List member ticket statuses",
-  description: "Returns Burning Man ticket tracking rows per member/year. Requires the tickets:read scope.",
-  security: [{ apiKey: [] }],
+  description:
+    "Returns Burning Man ticket tracking rows per member/year. Requires the tickets:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
@@ -59,7 +61,7 @@ const getRoute = createRoute({
   tags: ["Tickets"],
   summary: "Get a ticket row",
   description: "Requires the tickets:read scope.",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: { params: ticketIdParam },
   responses: {
     200: { content: { "application/json": { schema: TicketSchema } }, description: "Ticket row" },
@@ -72,7 +74,7 @@ const getRoute = createRoute({
 
 export const ticketsRouter = new OpenAPIHono();
 
-ticketsRouter.use("*", ...withApiKey());
+ticketsRouter.use("*", ...withApiKeyAndMember());
 
 function serializeTicket(row: NonNullable<Awaited<ReturnType<typeof getTicketById>>>) {
   return {
@@ -91,7 +93,14 @@ ticketsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "tickets:read");
   const { year, ticketStatus, userId, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
-  const rows = await listTickets(orgId, { year, ticketStatus, userId, limit: limit + 1, offset });
+  // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
+  const rows = await listTickets(orgId, {
+    year,
+    ticketStatus,
+    userId: scopeToMember(c, userId),
+    limit: limit + 1,
+    offset,
+  });
   const page = paginate(rows, limit, offset);
   return c.json({ data: page.data.map(serializeTicket), nextCursor: page.nextCursor }, 200);
 });
@@ -99,7 +108,8 @@ ticketsRouter.openapi(listRoute, async (c) => {
 ticketsRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "tickets:read");
   const { id } = c.req.valid("param");
+  const member = requireMember(c);
   const ticket = await getTicketById(id, orgId);
-  if (!ticket) throw new NotFoundError("Ticket", id);
+  if (!ticket || !canAccessMemberRow(member, ticket.userId)) throw new NotFoundError("Ticket", id);
   return c.json(serializeTicket(ticket), 200);
 });

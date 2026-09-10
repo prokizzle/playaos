@@ -9,11 +9,19 @@ import {
   setShiftPublished,
   updateShift,
 } from "@playa-os/db";
+import { signUpMemberForShift } from "@playa-os/portal-data/shifts/signup-guards";
+import {
+  ConflictError as PortalConflictError,
+  ForbiddenError as PortalForbiddenError,
+  NotFoundError as PortalNotFoundError,
+  ValidationError as PortalValidationError,
+} from "@playa-os/portal-infra/errors";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { ConflictError, NotFoundError } from "../../lib/errors";
+import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { isAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 /** Shift signup roles permitted by the DB `shift_signups_role_check` constraint. */
@@ -95,7 +103,9 @@ const UpdateShiftSchema = z
 
 const AssignShiftSchema = z
   .object({
-    memberId: z.string().uuid().openapi({ description: "Member profile ID (uuid) to assign" }),
+    memberId: z.string().uuid().optional().openapi({
+      description: "Member profile ID (uuid) to assign (defaults to the acting member; required for admin callers)",
+    }),
     role: z.enum(SIGNUP_ROLES).optional().openapi({ description: "Signup role (defaults to volunteer)" }),
   })
   .openapi("AssignShift");
@@ -237,8 +247,8 @@ const assignRouteDef = createRoute({
   tags: ["Shifts"],
   summary: "Assign a member to a shift",
   description:
-    "Admin-only. Manually assigns a member to a shift (force_assigned signup). Requires the shifts:write scope.",
-  security: [{ apiKey: [] }],
+    "Requires the shifts:write scope and a member token. An admin force-assigns any member (recorded as force_assigned). A non-admin member may only name themselves, and that is a regular self-signup: it must be a published, not-yet-started shift inside their attendance window with a free slot, and is never recorded as force_assigned.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: shiftIdParam,
     body: { content: { "application/json": { schema: AssignShiftSchema } }, required: true },
@@ -249,6 +259,11 @@ const assignRouteDef = createRoute({
         "application/json": { schema: z.object({ id: z.string(), shiftId: z.string(), memberId: z.string() }) },
       },
       description: "Member assigned",
+    },
+    400: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description:
+        "Self-signup rejected (shift started, or outside the member's attendance window), or an admin omitted memberId",
     },
     ...errorResponses,
   },
@@ -270,7 +285,8 @@ const rosterRouteDef = createRoute({
 
 export const shiftsRouter = new OpenAPIHono();
 
-shiftsRouter.use("*", ...withApiKey());
+// The schedule and shift CRUD stay org-level; POST /shifts/{id}/assign acts on a member and is member-scoped.
+shiftsRouter.use("*", ...withApiKeyAndMember());
 
 shiftsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:read");
@@ -366,13 +382,47 @@ shiftsRouter.openapi(deleteRouteDef, async (c) => {
 shiftsRouter.openapi(assignRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:write");
   const { id } = c.req.valid("param");
-  const { memberId, role } = c.req.valid("json");
+  const { role } = c.req.valid("json");
+  const actor = requireMember(c);
+  // Member-scoped (PLA-1195): a member may only sign themselves up.
+  const memberId = resolveMemberTarget(c, c.req.valid("json").memberId);
   // Validate the member profile belongs to this org before writing a signup
   // row that FK-references it — a cross-org memberId would otherwise leak (PLA-764).
   const member = await getProfileById(memberId, orgId);
   if (!member) throw new NotFoundError("Member", memberId);
+
+  if (!isAdminMember(actor)) {
+    // A member signing themselves up is a regular signup, not an admin force-
+    // assignment: run the portal's guarded path (published, not started,
+    // attendance window, capacity) so the row is not stamped force_assigned.
+    try {
+      const { id: signupId } = await signUpMemberForShift({
+        orgId,
+        targetProfileId: memberId,
+        actorProfileId: actor.profileId,
+        shiftId: id,
+        role,
+      });
+      return c.json({ id: signupId, shiftId: id, memberId }, 201);
+    } catch (err) {
+      // portal-infra's error classes are not ApiError; map them onto ours,
+      // keeping the message — the guard may 404 the shift or the profile.
+      if (err instanceof PortalNotFoundError) throw new ApiError(err.message, "NOT_FOUND", 404);
+      if (err instanceof PortalConflictError) throw new ConflictError(err.message);
+      if (err instanceof PortalForbiddenError) throw new ForbiddenError(err.message);
+      if (err instanceof PortalValidationError) throw new ValidationError(err.message);
+      throw err;
+    }
+  }
+
   try {
-    const { id: signupId } = await assignMemberToShift({ orgId, shiftId: id, userId: memberId, role });
+    const { id: signupId } = await assignMemberToShift({
+      orgId,
+      shiftId: id,
+      userId: memberId,
+      assignedByUserId: actor.profileId,
+      role,
+    });
     return c.json({ id: signupId, shiftId: id, memberId }, 201);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to assign member";

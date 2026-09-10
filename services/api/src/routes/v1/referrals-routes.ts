@@ -9,14 +9,16 @@ export const createReferralRoute = createRoute({
   tags: ["Referrals"],
   summary: "Create a member referral",
   description:
-    "A member refers a prospective member by email. API-key auth is org-scoped, so the referring member is passed as memberId in the body.",
-  security: [{ apiKey: [] }],
+    "A member refers a prospective member by email. Requires a member token; memberId defaults to the caller and must be their own profile unless the caller is an admin.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: {
       content: {
         "application/json": {
           schema: z.object({
-            memberId: z.string().uuid().openapi({ description: "Referring member profile id" }),
+            memberId: z.string().uuid().optional().openapi({
+              description: "Referring member profile id (defaults to the acting member; required for admin callers)",
+            }),
             referredEmail: z.string().trim().email().openapi({ description: "Email of the referred prospect" }),
             referredName: z
               .string()
@@ -46,8 +48,9 @@ export const listReferralsRoute = createRoute({
   path: "/referrals",
   tags: ["Referrals"],
   summary: "List referrals",
-  description: "Returns all referrals for the org, newest first.",
-  security: [{ apiKey: [] }],
+  description:
+    "Newest first. Requires a member token; a non-admin member sees only the referrals they made, an admin sees every referral in the org.",
+  security: [{ apiKey: [], memberToken: [] }],
   responses: {
     200: { content: { "application/json": { schema: z.array(ReferralSchema) } }, description: "List of referrals" },
     401: { content: { "application/json": { schema: ReferralErrorSchema } }, description: "Unauthorized" },
@@ -61,7 +64,7 @@ export const getReferralRoute = createRoute({
   path: "/referrals/{id}",
   tags: ["Referrals"],
   summary: "Get a referral",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Referral id (uuid)" }) }),
   },

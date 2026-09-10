@@ -4,7 +4,8 @@ import { getScholarshipById, listScholarships } from "@playa-os/db";
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { canAccessMemberRow, requireMember, scopeToMember } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const SCHOLARSHIP_STATUSES = ["assigned", "used", "expired"] as const;
@@ -35,8 +36,9 @@ const listRoute = createRoute({
   path: "/scholarships",
   tags: ["Scholarships"],
   summary: "List scholarships",
-  description: "Returns assigned/used/expired scholarships. Requires the scholarships:read scope.",
-  security: [{ apiKey: [] }],
+  description:
+    "Returns assigned/used/expired scholarships. Requires the scholarships:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
@@ -62,7 +64,7 @@ const getRoute = createRoute({
   tags: ["Scholarships"],
   summary: "Get a scholarship",
   description: "Requires the scholarships:read scope.",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: { params: scholarshipIdParam },
   responses: {
     200: { content: { "application/json": { schema: ScholarshipSchema } }, description: "Scholarship" },
@@ -75,7 +77,7 @@ const getRoute = createRoute({
 
 export const scholarshipsRouter = new OpenAPIHono();
 
-scholarshipsRouter.use("*", ...withApiKey());
+scholarshipsRouter.use("*", ...withApiKeyAndMember());
 
 function serializeScholarship(row: NonNullable<Awaited<ReturnType<typeof getScholarshipById>>>) {
   return {
@@ -96,7 +98,14 @@ scholarshipsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:read");
   const { year, status, userId, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
-  const rows = await listScholarships(orgId, { year, status, userId, limit: limit + 1, offset });
+  // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
+  const rows = await listScholarships(orgId, {
+    year,
+    status,
+    userId: scopeToMember(c, userId),
+    limit: limit + 1,
+    offset,
+  });
   const page = paginate(rows, limit, offset);
   return c.json({ data: page.data.map(serializeScholarship), nextCursor: page.nextCursor }, 200);
 });
@@ -104,7 +113,8 @@ scholarshipsRouter.openapi(listRoute, async (c) => {
 scholarshipsRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:read");
   const { id } = c.req.valid("param");
+  const member = requireMember(c);
   const scholarship = await getScholarshipById(id, orgId);
-  if (!scholarship) throw new NotFoundError("Scholarship", id);
+  if (!scholarship || !canAccessMemberRow(member, scholarship.userId)) throw new NotFoundError("Scholarship", id);
   return c.json(serializeScholarship(scholarship), 200);
 });

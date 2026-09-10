@@ -8,6 +8,7 @@ const updateShiftMock = vi.fn();
 const setShiftPublishedMock = vi.fn();
 const deleteShiftMock = vi.fn();
 const assignMemberToShiftMock = vi.fn();
+const signUpMemberForShiftMock = vi.fn();
 const getShiftByIdMock = vi.fn();
 const listShiftsMock = vi.fn();
 const getProfileByIdMock = vi.fn();
@@ -18,6 +19,7 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listShifts: listShiftsMock,
     getShiftById: getShiftByIdMock,
     createShift: createShiftMock,
@@ -29,8 +31,20 @@ vi.mock("@playa-os/db", async () => {
   };
 });
 
+// A non-admin self-signup goes through the portal's guarded signup path, not
+// the admin force-assign helper.
+vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({ signUpMemberForShift: signUpMemberForShiftMock }));
+
+// Member token (PLA-1195): route the JWT verify + profile lookup through the
+// shared helpers so `asMember()` / `asAdmin()` can prime them per test.
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
 const { shiftsRouter } = await import("../shifts");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const PortalErrors = await import("@playa-os/portal-infra/errors");
+const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 const { encodeCursor, decodeCursor } = await import("../../../lib/cursor");
 
 shiftsRouter.onError(errorHandler);
@@ -41,7 +55,10 @@ const SHIFT_TYPE_ID = "44444444-4444-4444-8444-444444444444";
 const MEMBER_ID = "55555555-5555-4555-8555-555555555555";
 const SIGNUP_ID = "66666666-6666-6666-6666-666666666666";
 
-const AUTH_HEADER = { Authorization: "Bearer pk_live_test", "Content-Type": "application/json" };
+// Existing tests call as a camp admin (org key + admin member token); the
+// org-key-only and non-admin cases live in the "member scoping" block below.
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const AUTH_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER, "Content-Type": "application/json" };
 
 /** A full getShiftById-shaped row used by the serializer. */
 function shiftRow(overrides: Record<string, unknown> = {}) {
@@ -62,6 +79,7 @@ function shiftRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  asAdmin();
   // Default: a key with the write scope (which implies read access here).
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
@@ -222,8 +240,10 @@ describe("POST /shifts/:id/assign", () => {
       orgId: ORG_ID,
       shiftId: SHIFT_ID,
       userId: MEMBER_ID,
+      assignedByUserId: SELF_PROFILE_ID,
       role: "lead",
     });
+    expect(signUpMemberForShiftMock).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the shift is not in this org", async () => {
@@ -363,5 +383,106 @@ describe("GET /shifts (list)", () => {
     withScopes([]);
     const res = await shiftsRouter.request("/shifts", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("member scoping (PLA-1195)", () => {
+  it("GET /shifts stays org-level: an org key alone is enough", async () => {
+    listShiftsMock.mockResolvedValueOnce([]);
+    const res = await shiftsRouter.request("/shifts", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+  });
+
+  it("POST /shifts/:id/assign returns 401 with an org key but no member token", async () => {
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+    expect(res.status).toBe(401);
+    expect(assignMemberToShiftMock).not.toHaveBeenCalled();
+  });
+
+  it("lets a non-admin member sign themselves up as a regular signup (never force-assigned), but not someone else", async () => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
+    signUpMemberForShiftMock.mockResolvedValue({ id: SIGNUP_ID });
+    const self = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: SELF_PROFILE_ID, role: "lead" }),
+    });
+    expect(self.status).toBe(201);
+    expect(await self.json()).toEqual({ id: SIGNUP_ID, shiftId: SHIFT_ID, memberId: SELF_PROFILE_ID });
+    expect(signUpMemberForShiftMock).toHaveBeenCalledWith({
+      orgId: ORG_ID,
+      targetProfileId: SELF_PROFILE_ID,
+      actorProfileId: SELF_PROFILE_ID,
+      shiftId: SHIFT_ID,
+      role: "lead",
+    });
+    // The admin force-assign helper stamps forceAssigned=true; a self-signup must not use it.
+    expect(assignMemberToShiftMock).not.toHaveBeenCalled();
+
+    const other = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: OTHER_PROFILE_ID }),
+    });
+    expect(other.status).toBe(403);
+    expect(signUpMemberForShiftMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the guard's resource in a 404 (a profile that vanished mid-signup is not a missing shift)", async () => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
+    signUpMemberForShiftMock.mockRejectedValueOnce(new PortalErrors.NotFoundError("Profile"));
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: string }).error).toBe("Profile not found");
+  });
+
+  it.each([
+    ["NotFoundError", 404, new PortalErrors.NotFoundError("Shift")],
+    ["ConflictError", 409, new PortalErrors.ConflictError("Already signed up for this shift")],
+    ["ForbiddenError", 403, new PortalErrors.ForbiddenError("Only active members can sign up for shifts")],
+    ["ValidationError", 400, new PortalErrors.ValidationError("This shift has already started")],
+  ])("maps the self-signup guard's %s onto %i", async (_name, status, err) => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
+    signUpMemberForShiftMock.mockRejectedValueOnce(err);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: SELF_PROFILE_ID }),
+    });
+    expect(res.status).toBe(status);
+  });
+});
+
+describe("omitted memberId on POST /shifts/:id/assign (PLA-1195)", () => {
+  it("signs up the acting member when memberId is omitted", async () => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
+    signUpMemberForShiftMock.mockResolvedValue({ id: SIGNUP_ID });
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(201);
+    expect(signUpMemberForShiftMock).toHaveBeenCalledWith(
+      expect.objectContaining({ targetProfileId: SELF_PROFILE_ID }),
+    );
+  });
+
+  it("returns 400 when an admin omits memberId", async () => {
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(400);
+    expect(assignMemberToShiftMock).not.toHaveBeenCalled();
   });
 });

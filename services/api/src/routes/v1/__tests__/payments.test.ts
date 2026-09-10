@@ -21,21 +21,32 @@ vi.mock("@playa-os/db", async () => {
     },
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listPaymentLedger: listPaymentLedgerMock,
     getPaymentById: getPaymentByIdMock,
     getProfileById: getProfileByIdMock,
   };
 });
 
+// Member token (PLA-1195): route the JWT verify + profile lookup through the
+// shared helpers so `asMember()` / `asAdmin()` can prime them per test.
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
 const { paymentsRouter } = await import("../payments");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 
 paymentsRouter.onError(errorHandler);
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const PAYMENT_ID = "33333333-3333-4333-8333-333333333333";
 const MEMBER_ID = "44444444-4444-4444-8444-444444444444";
-const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+// Existing tests call as a camp admin (org key + admin member token); the
+// org-key-only and non-admin cases live in the "member scoping" block below.
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const AUTH_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 const ORIGINAL_GIVEBUTTER_PAGE_URL = process.env.GIVEBUTTER_PAGE_URL;
 const ORIGINAL_CROWDED_PAYMENT_URL = process.env.CROWDED_PAYMENT_URL;
 
@@ -74,6 +85,7 @@ function paymentRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  asAdmin();
   process.env.GIVEBUTTER_PAGE_URL = "https://pay.example/givebutter?campaign=dues";
   process.env.CROWDED_PAYMENT_URL = "https://pay.example/crowded";
   // Default: a read-capable key. Individual tests override to restrict.
@@ -329,5 +341,88 @@ describe("GET /payments/:id", () => {
     const res = await paymentsRouter.request(`/payments/${PAYMENT_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getPaymentByIdMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("member scoping (PLA-1195)", () => {
+  it.each([
+    ["GET", "/payments"],
+    ["GET", `/payments/${PAYMENT_ID}`],
+    ["POST", "/payments/page"],
+  ])("%s %s returns 401 with an org key but no member token", async (method, path) => {
+    const res = await paymentsRouter.request(path, {
+      method,
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body: method === "POST" ? JSON.stringify({ memberId: MEMBER_ID }) : undefined,
+    });
+    expect(res.status).toBe(401);
+    expect(listPaymentLedgerMock).not.toHaveBeenCalled();
+    expect(getPaymentByIdMock).not.toHaveBeenCalled();
+  });
+
+  it("pins a non-admin member's ledger to their own rows", async () => {
+    listPaymentLedgerMock.mockResolvedValue([]);
+    await paymentsRouter.request("/payments", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(listPaymentLedgerMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ memberId: SELF_PROFILE_ID }));
+  });
+
+  it("returns 403 when a non-admin member filters the ledger by someone else", async () => {
+    const res = await paymentsRouter.request(`/payments?memberId=${OTHER_PROFILE_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(403);
+    expect(listPaymentLedgerMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 (not the row) when a non-admin member fetches someone else's payment", async () => {
+    getPaymentByIdMock.mockResolvedValue(paymentRow({ userId: OTHER_PROFILE_ID }));
+    const res = await paymentsRouter.request(`/payments/${PAYMENT_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("returns a non-admin member's own payment", async () => {
+    getPaymentByIdMock.mockResolvedValue(paymentRow({ userId: SELF_PROFILE_ID }));
+    const res = await paymentsRouter.request(`/payments/${PAYMENT_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { memberId: string }).memberId).toBe(SELF_PROFILE_ID);
+  });
+
+  it("returns 403 when a non-admin member requests a payment page for someone else", async () => {
+    const res = await paymentsRouter.request("/payments/page", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: OTHER_PROFILE_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(getProfileByIdMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("omitted memberId on POST /payments/page (PLA-1195)", () => {
+  it("pre-identifies the acting member when memberId is omitted", async () => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG });
+    const res = await paymentsRouter.request("/payments/page", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(200);
+    expect(getProfileByIdMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG);
+    expect(new URL(((await res.json()) as { url: string }).url).searchParams.get("playaos_member")).toBe(
+      SELF_PROFILE_ID,
+    );
+  });
+
+  it("returns 400 when an admin omits memberId", async () => {
+    const res = await paymentsRouter.request("/payments/page", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(400);
   });
 });

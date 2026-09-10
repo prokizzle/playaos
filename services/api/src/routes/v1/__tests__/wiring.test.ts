@@ -1,5 +1,6 @@
 /**
- * Wiring guard: every v1 sub-router must apply `withApiKey()` so the
+ * Wiring guard: every v1 sub-router must apply `withApiKey()` (or its
+ * member-aware superset `withApiKeyAndMember()`, PLA-1195) so the
  * apiKeyAuth + rateLimitByPlan middleware pair runs together. A future
  * router copy-paste that uses bare `apiKeyAuth()` would silently exempt
  * itself from rate limiting — this test catches that at lint time.
@@ -53,12 +54,19 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 describe("v1 router wiring", () => {
   for (const name of ROUTERS) {
-    it(`${name} router applies withApiKey() (auth + rate limit together)`, () => {
+    it(`${name} router applies withApiKey() or withApiKeyAndMember() (auth + rate limit together)`, () => {
       const path = resolve(__dirname, `../${name}.ts`);
       const source = readFileSync(path, "utf8");
 
       expect(source).toContain("withApiKey");
-      expect(source).toMatch(/\.use\("\*",\s*\.\.\.withApiKey\(\)\)/);
+      expect(source).toMatch(/\.use\("\*",\s*\.\.\.withApiKey(AndMember)?\(\)\)/);
+
+      // A router that scopes to the acting member must run memberAuth(), which
+      // only withApiKeyAndMember() installs — otherwise requireMember() 401s
+      // every call (PLA-1195).
+      if (/\b(requireMember|scopeToMember|resolveMemberTarget|canAccessMemberRow)\(/.test(source)) {
+        expect(source).toMatch(/\.use\("\*",\s*\.\.\.withApiKeyAndMember\(\)\)/);
+      }
 
       // Belt-and-suspenders: if someone re-introduces a bare apiKeyAuth()
       // call inside any `.use("*", ...)` (including multi-arg variants like

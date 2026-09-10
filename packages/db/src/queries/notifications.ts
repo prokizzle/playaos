@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, arrayContains, desc, eq, inArray, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { notificationLog, profiles } from "../schema/schema";
@@ -8,6 +8,8 @@ type NotificationFilters = {
   category?: string;
   /** Filter by delivery status (e.g. "pending", "sent", "failed"). */
   status?: string;
+  /** Only entries addressed to this profile id (PLA-1195). */
+  recipientId?: string;
   /** Max rows to return (pagination). */
   limit?: number;
   /** Rows to skip (pagination). */
@@ -16,13 +18,14 @@ type NotificationFilters = {
 
 /**
  * List notification log entries for an org, newest first. Optionally filtered
- * by category and/or status, with limit/offset pagination.
+ * by category, status and/or recipient, with limit/offset pagination.
  */
 export async function listNotifications(orgId: string, filters: NotificationFilters = {}) {
   const conditions: SQL[] = [eq(notificationLog.orgId, orgId)];
 
   if (filters.category !== undefined) conditions.push(eq(notificationLog.category, filters.category));
   if (filters.status !== undefined) conditions.push(eq(notificationLog.status, filters.status));
+  if (filters.recipientId !== undefined) conditions.push(arrayContains(notificationLog.userIds, [filters.recipientId]));
 
   return dbAdmin.query.notificationLog.findMany({
     where: and(...conditions),

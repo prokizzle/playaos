@@ -4,7 +4,8 @@ import { getVehiclePassById, listVehiclePasses } from "@playa-os/db";
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { canAccessMemberRow, requireMember, scopeToMember } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const VEHICLE_PASS_STATUSES = ["need_pass", "have_pass"] as const;
@@ -32,8 +33,9 @@ const listRoute = createRoute({
   path: "/vehicle-passes",
   tags: ["Vehicle Passes"],
   summary: "List member vehicle pass statuses",
-  description: "Returns vehicle-pass tracking rows per member/year. Requires the vehicle-passes:read scope.",
-  security: [{ apiKey: [] }],
+  description:
+    "Returns vehicle-pass tracking rows per member/year. Requires the vehicle-passes:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
@@ -59,7 +61,7 @@ const getRoute = createRoute({
   tags: ["Vehicle Passes"],
   summary: "Get a vehicle pass row",
   description: "Requires the vehicle-passes:read scope.",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: { params: vehiclePassIdParam },
   responses: {
     200: { content: { "application/json": { schema: VehiclePassSchema } }, description: "Vehicle-pass row" },
@@ -72,7 +74,7 @@ const getRoute = createRoute({
 
 export const vehiclePassesRouter = new OpenAPIHono();
 
-vehiclePassesRouter.use("*", ...withApiKey());
+vehiclePassesRouter.use("*", ...withApiKeyAndMember());
 
 function serializeVehiclePass(row: NonNullable<Awaited<ReturnType<typeof getVehiclePassById>>>) {
   return {
@@ -88,7 +90,14 @@ vehiclePassesRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "vehicle-passes:read");
   const { year, vehiclePassStatus, userId, limit, cursor } = c.req.valid("query");
   const offset = decodeCursor(cursor);
-  const rows = await listVehiclePasses(orgId, { year, vehiclePassStatus, userId, limit: limit + 1, offset });
+  // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
+  const rows = await listVehiclePasses(orgId, {
+    year,
+    vehiclePassStatus,
+    userId: scopeToMember(c, userId),
+    limit: limit + 1,
+    offset,
+  });
   const page = paginate(rows, limit, offset);
   return c.json({ data: page.data.map(serializeVehiclePass), nextCursor: page.nextCursor }, 200);
 });
@@ -96,7 +105,8 @@ vehiclePassesRouter.openapi(listRoute, async (c) => {
 vehiclePassesRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "vehicle-passes:read");
   const { id } = c.req.valid("param");
+  const member = requireMember(c);
   const pass = await getVehiclePassById(id, orgId);
-  if (!pass) throw new NotFoundError("Vehicle pass", id);
+  if (!pass || !canAccessMemberRow(member, pass.userId)) throw new NotFoundError("Vehicle pass", id);
   return c.json(serializeVehiclePass(pass), 200);
 });

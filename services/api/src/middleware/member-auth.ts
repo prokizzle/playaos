@@ -3,7 +3,7 @@ import { getMemberProfileForSupabaseUser } from "@playa-os/db";
 import type { Role } from "@playa-os/shared/types";
 import type { Context, MiddlewareHandler } from "hono";
 
-import { ForbiddenError, UnauthenticatedError } from "../lib/errors";
+import { ForbiddenError, UnauthenticatedError, ValidationError } from "../lib/errors";
 import { getApiKey } from "./api-key-auth";
 
 /**
@@ -120,4 +120,63 @@ export function requireMember(c: Context): MemberContext {
     throw new UnauthenticatedError(`Member token required (${MEMBER_TOKEN_HEADER})`);
   }
   return member;
+}
+
+/** Admins act for the camp; everyone else acts only for themselves. */
+export function isAdminMember(member: MemberContext): boolean {
+  return member.role === "admin" || member.role === "super_admin";
+}
+
+/**
+ * Pin a member-scoped filter or target to the acting member (PLA-1195).
+ *
+ * - Admin / super_admin: `requested` is honoured as given — a foreign member
+ *   id, or `undefined` meaning the whole camp.
+ * - Everyone else: the result is always their own `profileId`. Omitting the id
+ *   scopes to self; naming anyone else is a 403.
+ *
+ * Handlers pass the caller-supplied id straight through and use the return
+ * value as the filter, so the member's own id drives the query rather than an
+ * id the caller asserted. Throws 401 when no member token was presented.
+ */
+export function scopeToMember(c: Context, requested: string): string;
+export function scopeToMember(c: Context, requested?: string): string | undefined;
+export function scopeToMember(c: Context, requested?: string): string | undefined {
+  const member = requireMember(c);
+  if (isAdminMember(member)) return requested;
+  if (requested !== undefined && requested !== member.profileId) {
+    throw new ForbiddenError("Members may only act on their own records");
+  }
+  return member.profileId;
+}
+
+/**
+ * Whether the acting member may see a row that belongs to `ownerId`. Admins
+ * see every row in the org; everyone else only their own. Handlers return 404
+ * (not 403) on a miss so a foreign row id is indistinguishable from a missing
+ * one.
+ */
+export function canAccessMemberRow(member: MemberContext, ownerId: string | null | undefined): boolean {
+  return isAdminMember(member) || (ownerId != null && ownerId === member.profileId);
+}
+
+/** Literal a caller may pass in place of their own profile id. */
+export const ME = "me";
+
+/**
+ * Resolve the single member an endpoint acts on from a body, path or query
+ * reference (PLA-1195):
+ * - `"me"` → the acting member, whatever their role.
+ * - omitted → the acting member for a non-admin; a 400 for an admin, because
+ *   a target endpoint has no "whole camp" reading.
+ * - an id → `scopeToMember` (admins may name anyone, others only themselves).
+ *
+ * Use this for endpoints that act on one member; `scopeToMember` for list
+ * filters, where an admin's omission means "everyone".
+ */
+export function resolveMemberTarget(c: Context, ref: string | undefined): string {
+  if (ref === ME) return requireMember(c).profileId;
+  const target = scopeToMember(c, ref);
+  if (!target) throw new ValidationError("memberId is required for admin callers");
+  return target;
 }

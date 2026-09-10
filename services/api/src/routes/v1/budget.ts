@@ -84,6 +84,7 @@ const getRoute = createRoute({
 
 export const budgetRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): camp finances, not per-member data — no member token.
 budgetRouter.use("*", ...withApiKey());
 
 function serializeBudgetItem(row: NonNullable<Awaited<ReturnType<typeof getBudgetItemById>>>) {

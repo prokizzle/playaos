@@ -142,6 +142,7 @@ const listWebhookLogsRoute = createRoute({
 
 export const auditRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): the audit log is an admin surface — the key acts as the camp, no member token.
 auditRouter.use("*", ...withApiKey());
 
 function serializeApplicationLog(row: NonNullable<Awaited<ReturnType<typeof getApplicationAuditLogById>>>) {

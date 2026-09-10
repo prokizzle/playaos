@@ -86,6 +86,7 @@ const getRoute = createRoute({
 
 export const vendorsRouter = new OpenAPIHono();
 
+// Org-level (ADR-086): vendors, not per-member data — no member token.
 vendorsRouter.use("*", ...withApiKey());
 
 function serializeVendor(row: NonNullable<Awaited<ReturnType<typeof getVendorById>>>) {

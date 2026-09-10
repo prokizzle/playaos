@@ -1,5 +1,56 @@
 # Changelog
 
+## [Member-facing /api/v1 routes fail closed without a member token] - 2026-09-10
+
+Adopted the ADR-086 member token across the routes that return or act on one
+member's own record (PLA-1195). With an org key alone those endpoints now return
+401 instead of the whole camp; with a member token a non-admin member is pinned
+to their own `profileId` and an admin may name any member or none. The rule
+applied per endpoint was "does it touch one member's private record, and could a
+member-facing app call it?" — admin and camp-wide surfaces stay on the org key
+so cron, webhooks and batch jobs keep working, each with a one-line note saying
+why.
+
+`GET /notifications` gained a `recipientId` filter (the PLA-1194 gap) so it can
+be scoped at all. `@playaos/api-client` 0.13.0 carries the token
+(`memberToken` option, `client.withMember(token)`), and the exported OpenAPI
+spec — stale since 2026-08-17 — was regenerated.
+
+**Breaking** for org-key-only callers of the migrated endpoints. Measured
+before shipping: 3 active keys in one org, last used a month ago, no external
+consumer.
+
+### Added
+
+- `scopeToMember()`, `canAccessMemberRow()`, `isAdminMember()`,
+  `resolveMemberTarget()` in `services/api/src/middleware/member-auth.ts`
+  (+ tests). Single-member endpoints accept the id `me`, and a non-admin may
+  omit `memberId` (defaults to themselves; an admin omitting it gets 400) —
+  `GET /members/me` is the "who am I" call a member-facing app needs
+- `recipientId` on `listNotifications`, `referrerId` on `listReferrals`,
+  `userId` on `listApplications` in `@playa-os/db`
+- `services/api/src/routes/v1/__tests__/member-token-helpers.ts`; new
+  `members.test.ts` and `applications.test.ts`; a "member scoping" block with
+  the org-key-only 401 case in every migrated router's test file
+- `memberToken` / `withMember()` in `@playaos/api-client`; "Member tokens"
+  sections in `apps/docs/authentication.mdx`, `apps/docs/sdks/api-client.mdx`
+  and the package README
+
+### Updated
+
+- 15 routers migrated to `withApiKeyAndMember()`; 17 org-level routers annotated
+- `POST /shifts/{id}/assign`: a non-admin self-signup now runs
+  `signUpMemberForShift` (guarded, regular signup) instead of the admin
+  force-assign helper, which had stamped it `force_assigned` (Copilot finding)
+- `docs/decisions/086-api-member-token-alongside-org-key.md` — Outcomes section
+  with the route table and the breaking-change note; mesh entry
+  `context/decisions/028-*` and both feature intents updated
+- `__tests__/wiring.test.ts` accepts `withApiKeyAndMember()` and requires it
+  wherever a router scopes to the member
+- `apps/docs/openapi.json` regenerated (`pnpm export-openapi`)
+
+---
+
 ## [Member-scoped auth on /api/v1: org key + member token] - 2026-09-10
 
 Decided and built how a member-scoped `/api/v1` call identifies the acting
