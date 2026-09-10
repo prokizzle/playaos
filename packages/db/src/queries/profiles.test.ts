@@ -39,6 +39,7 @@ import {
   countProfilesByRoleAndStatus,
   directoryDisplayName,
   getDirectoryMemberDetail,
+  getMemberProfileForSupabaseUser,
   getProfileByEmail,
   getProfileById,
   getProfileIdBySupabaseUser,
@@ -271,5 +272,37 @@ describe("getDirectoryMemberDetail", () => {
     const d = await getDirectoryMemberDetail("org-1", "nope");
     expect(d).toBeNull();
     expect(mockCampYearFindFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe("getMemberProfileForSupabaseUser", () => {
+  const supabaseUserId = "11111111-1111-4111-8111-111111111111";
+  const orgId = "22222222-2222-4222-8222-222222222222";
+
+  beforeEach(() => {
+    mockFindFirst.mockReset();
+  });
+
+  it("returns id, role and status for the user's profile in the org", async () => {
+    mockFindFirst.mockResolvedValue({ id: "profile-1", role: "member", status: "active" });
+
+    const result = await getMemberProfileForSupabaseUser(supabaseUserId, orgId);
+
+    expect(result).toEqual({ id: "profile-1", role: "member", status: "active" });
+    expect(mockFindFirst).toHaveBeenCalledTimes(1);
+    const arg = mockFindFirst.mock.calls[0][0] as { columns: Record<string, boolean>; where: SQL };
+    expect(arg.columns).toEqual({ id: true, role: true, status: true });
+    // The lookup must be scoped by BOTH the Supabase user and the org — a user
+    // can hold a profile in several orgs, and the org comes from the API key.
+    const { sql, params } = rendered(arg.where);
+    expect(sql).toContain("supabase_user_id");
+    expect(sql).toContain("org_id");
+    expect(params).toEqual([supabaseUserId, orgId]);
+  });
+
+  it("returns null when the user has no profile in that org", async () => {
+    mockFindFirst.mockResolvedValue(undefined);
+
+    await expect(getMemberProfileForSupabaseUser(supabaseUserId, orgId)).resolves.toBeNull();
   });
 });

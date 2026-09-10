@@ -43,6 +43,18 @@ v1Router.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {
   description: "API key in the format pk_live_*",
 });
 
+// Member token (PLA-1193): a Supabase session JWT identifying the acting
+// person, sent alongside the org key. The org key names the org, the token
+// names the member, and the API resolves the profile by (orgId, sub) — a
+// login-session JWT carries no org claims of its own.
+v1Router.openAPIRegistry.registerComponent("securitySchemes", "memberToken", {
+  type: "apiKey",
+  in: "header",
+  name: "X-PlayaOS-Member-Token",
+  description:
+    "Supabase session JWT of the acting member. Required by member-scoped endpoints; pairs with the org API key.",
+});
+
 // Mount domain routers.
 // membersRouter is mounted LAST so its `/members/{id}` param route does not
 // shadow literal `/members/<resource>` routes (e.g. /members/documents,
