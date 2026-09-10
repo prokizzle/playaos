@@ -1,5 +1,42 @@
 # Changelog
 
+## [Correction: Waffles consumes the public API, not the internal packages] - 2026-09-10
+
+ADR-084 (written earlier the same day) recorded waffles-admin importing
+`@playa-os/portal-data` and `@playa-os/db` directly and explicitly rejected the
+`/api/v1` route. That was taken from PLA-1179's description and is wrong. The
+actual plan is the inverse: waffles-admin gets **no direct Supabase connection**.
+
+waffles-admin stays its own repository and reaches PlayaOS only over published
+interfaces — REST `/api/v1` via the published `@playaos/api-client` with a
+server-side org API key, login delegated to `auth.playaos.app` with a redirect
+back, and the `waffles` token pack on the published `@playaos/ui*` kit. It
+imports no `@playa-os/*` package, so the namespace rule holds with no exception
+and there is no monorepo move.
+
+The tenant merge itself is unchanged: Waffles rows still land as
+`org_id = <waffles>` in the canonical database, so the Phase 0 schema/RLS diff
+and the Phase 3 data migration stand as written. Only the access path changes.
+
+Recorded a security consequence to design before Phase 2: an org key acts as the
+camp, not the member, so `/api/v1` cannot scope a response to the signed-in user.
+Per-member authorization becomes waffles-admin's responsibility and RLS cannot
+catch a mistake there.
+
+### Added
+
+- `docs/decisions/085-waffles-consumes-the-public-api.md` — supersedes ADR-084
+- `context/decisions/027-waffles-consumes-the-public-api.md` — mesh index entry
+
+### Updated
+
+- `docs/decisions/084-waffles-is-a-first-party-tenant.md` — marked superseded
+- `context/decisions/026-waffles-first-party-tenant.md` — marked superseded
+- `context/intent/feature-multi-tenancy.md`, `feature-public-api-and-embeds.md` —
+  repointed at the current decision
+
+---
+
 ## [Fix: gate the queue worker on pending work] - 2026-09-10
 
 `_invoke_queue_worker()` now returns early unless its pgmq queue has messages

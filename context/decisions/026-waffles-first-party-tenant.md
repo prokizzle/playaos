@@ -7,6 +7,10 @@ reaching it through `supabase-js`/PostgREST. Merging it into PlayaOS needs a sta
 talks to the platform — as an internal consumer of the workspace packages, or as an external API
 client like any third party.
 
+> **Superseded 2026-09-10** by [Decision 027](027-waffles-consumes-the-public-api.md) /
+> [ADR-085](../../docs/decisions/085-waffles-consumes-the-public-api.md): waffles-admin gets no
+> direct Supabase connection and consumes the published `/api/v1` instead of the internal packages.
+
 ## Decision
 
 waffles-admin becomes a first-party tenant: its rows live as `org_id = <waffles>` in the canonical
@@ -33,4 +37,4 @@ See [ADR-084](../../docs/decisions/084-waffles-is-a-first-party-tenant.md).
 
 ## Status
 - **Created**: 2026-09-10 (Phase: Build)
-- **Status**: Accepted
+- **Status**: Superseded by [Decision 027](027-waffles-consumes-the-public-api.md)
