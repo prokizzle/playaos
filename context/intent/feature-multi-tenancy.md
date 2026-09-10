@@ -29,6 +29,7 @@ inside a shared deployment rather than around it.
 - [Decision: Multi-Tenancy Model](../decisions/003-multi-tenancy-model.md)
 - [Decision: Browser-Reachable RLS Keys on sub](../decisions/015-browser-session-rls.md)
 - [Decision: RLS is Audited from a Database Snapshot](../decisions/024-rls-snapshot-audit.md)
+- [Decision: Waffles is a First-Party Tenant](../decisions/026-waffles-first-party-tenant.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 - [Pattern: RLS Dual Client](../knowledge/patterns/rls-dual-client.md)
 - [Anti-Pattern: Unscoped Tenant Query](../knowledge/anti-patterns/unscoped-tenant-query.md)
