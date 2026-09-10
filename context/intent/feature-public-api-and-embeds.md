@@ -38,7 +38,7 @@ automate the parts specific to them.
 
 - [Project Intent](project-intent.md)
 - [Decision: API Paradigm](../decisions/010-api-paradigm.md)
-- [Decision: Waffles is a First-Party Tenant](../decisions/026-waffles-first-party-tenant.md)
+- [Decision: Waffles Consumes the Public API](../decisions/027-waffles-consumes-the-public-api.md)
 - [Feature: Multi-Tenancy and Org Context](feature-multi-tenancy.md)
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
 - [Pattern: Zod Boundary Validation](../knowledge/patterns/zod-boundary-validation.md)
