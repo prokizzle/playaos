@@ -1,5 +1,64 @@
 # Changelog
 
+## [Fix: gate the queue worker on pending work] - 2026-09-10
+
+`_invoke_queue_worker()` now returns early unless its pgmq queue has messages
+readable now (`vt <= now()`). Eleven cron jobs call it on `* * * * *`, so it
+was firing ~15,840 HTTP requests a day — 11 queues × 1440 minutes — regardless
+of whether there was anything to process. Each one booted the `process-queue`
+Edge Function, which called `pgmq_read` back through PostgREST, so an idle
+queue still cost a function boot plus a database round trip every minute.
+
+Measured over 24h on the playa-os project: 11,013 function boot/shutdown
+cycles, with ~10% of polls already failing to read their own queue (534
+`upstream request timeout`, 520 `canceling statement due to statement timeout`)
+while Supavisor logged 88 `ECHECKOUTTIMEOUT` and Postgres logged 45
+`canceling authentication due to timeout` plus ~3,800 aborted TLS handshakes.
+The pooler errors were flat around the clock including the overnight traffic
+trough, which is what identified the load as cron-driven rather than
+user-driven — the user-visible login failures were collateral.
+
+Queue latency is unchanged: a message enqueued at T was previously picked up by
+the next minute's poll, and is now seen by the next minute's readiness check
+and dispatched in the same tick.
+
+### Added
+
+- `supabase/migrations/20260910040000_pla1158_gate_queue_worker_on_pending_work.sql`
+
+---
+
+## [Waffles tenant merge: Phase 0 schema diff and tenancy decision] - 2026-09-10
+
+Recorded the stance that waffles-admin joins PlayaOS as a first-party tenant
+consuming the internal workspace packages, not as a `pk_live_*` API consumer,
+and measured the actual schema/RLS gap between the two live databases.
+
+The diff shrinks the migration considerably: 73 of 102 Waffles tables already
+exist by name, 11 of the 29 Waffles-only tables are empty, `bm_occurrences`
+(15,149 rows, 93% of the Waffles-only volume) is regenerable derived data, and
+`user_profiles` turns out to be an email suppression list that maps onto the
+existing `suppressed_addresses`. All 7 shared enums are value-identical except
+`dues_type`, where PlayaOS is a strict superset — so no enum coercion is needed.
+
+Also recorded a **NO-GO** on the Phase 3 gate (PLA-1175): the playa-os Supavisor
+pooler is still emitting ~88 `ECHECKOUTTIMEOUT`/day 12 days after PLA-1158's fix
+deployed, and the migration would move Waffles onto that exact connection path.
+
+### Added
+
+- `docs/decisions/084-waffles-is-a-first-party-tenant.md` — ADR
+- `context/decisions/026-waffles-first-party-tenant.md` — mesh index entry
+- `docs/plans/waffles-tenant-schema-diff.md` — measured table/enum/RLS/grant diff
+
+### Updated
+
+- `context/intent/feature-multi-tenancy.md` — links the tenancy decision
+- `context/intent/feature-public-api-and-embeds.md` — clarifies that the
+  published SDK path serves mobile and third parties, not the Waffles web app
+
+---
+
 ## [Docs: Crowded integration guide] - 2026-08-31
 
 Documented the current Crowded integration across platform setup, approval-time
