@@ -1,5 +1,37 @@
 # Changelog
 
+## [Dependency security refresh for framework and docs tooling] - 2026-09-11
+
+Raised the workspace's dependency security floor without changing product
+behavior. The main runtime surfaces now resolve to patched versions of Next.js,
+Hono, Sharp, Sentry, and Tiptap, and the shared `pnpm.overrides` entries now
+pin their vulnerable transitive dependencies above the published advisory
+thresholds.
+
+`pnpm audit --audit-level moderate` dropped from 17 findings to 3. The only
+remaining advisories are inside the Mintlify/Puppeteer docs toolchain
+(`extract-zip` and `adm-zip`), where the npm advisory database currently lists
+no patched release; runtime and app-path vulnerabilities were cleared.
+
+### Updated
+
+- root, portal, platform, auth app, status app, API service, portal infra, and
+  SDK example package manifests to use patched framework/editor/observability
+  versions
+- root `pnpm.overrides` floors for `next`, `hono`, `sharp`, `qs`, `js-yaml`,
+  `fast-uri`, and the Tiptap package family
+- root dev tooling to include `unrun`, which `tsdown` now expects at build time
+  when loading package config files after a clean install
+- `apps/docs/package.json` to the latest available Mintlify release in this
+  update cycle
+
+### Notes
+
+- Feature intent files were intentionally unchanged because this was dependency
+  maintenance, not a user-facing capability change
+
+---
+
 ## [Member-facing /api/v1 routes fail closed without a member token] - 2026-09-10
 
 Adopted the ADR-086 member token across the routes that return or act on one
