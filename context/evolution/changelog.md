@@ -32,6 +32,84 @@ no patched release; runtime and app-path vulnerabilities were cleared.
 
 ---
 
+## [Measured what a camp-facing app can actually reach over the API] - 2026-09-10
+
+Audited waffles-admin's whole surface (66 admin pages, 31 member pages, 78 API
+routes, 278 server actions, 472 Supabase call sites) against everything PlayaOS
+publishes, and wrote the result up as
+[`docs/plans/waffles-api-coverage.md`](../../docs/plans/waffles-api-coverage.md).
+
+The ticket expected the answer to be "which domains are missing from `/api/v1`".
+It isn't: the domain axis is nearly solved. The finding is that there are **three
+surfaces, not one**. `/api/v1` is read-shaped (61 of 90 operations are GET), and
+the admin writes that look missing — member create/update, dues create/update,
+org settings, announcements, application transitions, interview scheduling —
+already exist on `/api/embed/v1/admin/*` under a different credential (an admin
+Supabase JWT rather than the org key). Givebutter looks like it belongs on that
+list, but its router is never mounted — see the defects below. The member writes
+sit on a third base path, `/api/embed/v1/*`, which is not one contract but four:
+`PUT /members/self` and shift signup/cancel take the camp key **plus a required
+Supabase JWT**; waiver sign takes an optional PlayaOS token; application submit
+is deliberately anonymous on the camp key alone; and `/schedule/{token}` booking
+uses a hashed token with no camp key. Six credential contracts across three base
+paths — a facade cannot infer the credential from the path, it needs a
+per-operation map.
+
+That contradicts ADR-054, which reserves the embed surface for cross-origin
+iframe widgets and makes `/api/v1` canonical for first-party consumers. A
+server-rendered app would have to hold two credentials and know per operation
+which surface owns it — the ambiguity that makes a facade leak. Recommendation
+recorded: promote the admin-write surface onto `/api/v1` behind the ADR-086
+member token, whose role check is the piece that was missing when those routes
+were built. Promoting the admin writes alone narrows the seam without closing
+it — the authenticated member writes (`PUT /members/self`, shift signup/cancel)
+have to move with them. Waiver sign, application submit and token booking are
+deliberately public and stay put: an applicant has no member token yet. So the
+target is one credential pair for every *authenticated* operation plus a named
+set of public flows, not one pair for everything.
+
+Thirteen gaps are specced with proposed endpoints, packing being the largest.
+Most are **reachability** gaps — the feature exists, but nothing serves it
+under the camp key + member token contract a camp app will hold. Five need real
+work behind the endpoint rather than a route promotion: G2 and G3 have no write
+implementation at all, G4's `generate-name` has no PlayaOS equivalent, G11 needs
+domain extraction, and G12's realtime channels are placeholders. That is
+narrower than "unexposed": G1's packing is already published on
+`/api/public/packing`, and several gaps have an app-local
+`apps/portal/src/app/api/member/*` route behind a portal session, all of it code
+to promote rather than code to write again. G4 is the mixed one: its shelter
+actions exist, but Waffles' `generate-name` has no PlayaOS equivalent and needs
+a port-or-drop call. Two gaps (G4's naming sub-operation, G7's five admin photo
+jobs) are deliberately left unspecced for the domain swap to settle. Nine rows have no PlayaOS
+implementation — eight with nothing behind them, plus Expo push, where the device API and schema
+exist and only the delivery worker is missing — four of which had no ticket; five more — summer camp, gates,
+event browsing, the pack organizer and the SheetDB export — turned out to be
+implemented but unpublished or only partly ported rather than missing.
+
+Measuring also turned up three live defects plus one parity gap, all on the embed surface: an admin
+Givebutter router that is never mounted (so its four handlers 404 through the
+SDK); `client.admin.applications.history()` with no handler behind it;
+`client.members.shifts.signup()` sending `PUT` to a route registered only for `POST`,
+which breaks member shift signup through `@playaos/api-client`; and four mounted
+operations with no `@playaos/api-client` wrapper (`GET /config`, `GET /directory`,
+`GET /directory/{memberId}`, `GET /dues/me`) — that last one is the parity gap
+rather than a defect, since `@playaos/embed-sdk` wraps all four and they are the
+widget reads it exists for. PLA-1199 carries three confirmed bugs.
+The embed surface has no wiring guard, which is how all four went unnoticed. The verb
+mismatch is the worrying one: a member-facing write path with no test in
+`packages/api-client` that would have caught it.
+
+### Added
+
+- `docs/plans/waffles-api-coverage.md` — the coverage inventory, gap specs and
+  the surface-split recommendation
+
+### Updated
+
+- `context/intent/feature-public-api-and-embeds.md` — reachability acceptance
+  criterion and a link to the inventory
+---
+
 ## [Member-facing /api/v1 routes fail closed without a member token] - 2026-09-10
 
 Adopted the ADR-086 member token across the routes that return or act on one

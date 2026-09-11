@@ -35,8 +35,11 @@ automate the parts specific to them.
 - [x] api-client + MCP coverage for contacts, notifications, payments list, accounts, documents, shelters, bikes (PLA-1114–1117)
 - [x] A member-facing app cannot over-fetch: endpoints that return one member's own data require that member's token and fail with 401 without it; non-admin members are pinned to their own records, admins see the camp (PLA-1195)
 - [x] Notifications can be listed per recipient (PLA-1195)
+- [ ] Every **authenticated** operation a camp-facing app needs is reachable over one published surface with one credential pair, with the deliberately public flows (waiver sign, anonymous application submit, token booking) named as exceptions rather than counted against it — measured 2026-09-10, the writes are split across three surfaces: reads and some writes on `/api/v1` (org key + member token), admin writes on `/api/embed/v1/admin/*` (admin Supabase JWT), and member writes on `/api/embed/v1/*`, which is itself four contracts (camp key + required Supabase JWT for self-update and shift signup/cancel, + optional PlayaOS token for waiver sign, camp key alone for anonymous application submit, hashed booking token for `/schedule/{token}`). Six credential contracts across three base paths. Closing this needs both write sets promoted, not just the admin half — with waiver sign, application submit and token booking deliberately staying public, since an applicant has no member token yet (PLA-1194 → PLA-1196)
 
 ## Related
+
+- [Waffles ↔ PlayaOS API coverage](../../docs/plans/waffles-api-coverage.md)
 
 - [Decision: Member Token Alongside Org Key](../decisions/028-api-member-token-alongside-org-key.md)
 - [Project Intent](project-intent.md)
