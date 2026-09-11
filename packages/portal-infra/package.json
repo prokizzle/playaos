@@ -100,7 +100,7 @@
   "dependencies": {
     "@playa-os/auth": "workspace:*",
     "@playa-os/db": "workspace:*",
-    "@sentry/nextjs": "^10.70.0",
+    "@sentry/nextjs": "^10.74.0",
     "@supabase/supabase-js": "^2.112.3",
     "drizzle-orm": "^0.45.2",
     "next-axiom": "^1.10.0",
