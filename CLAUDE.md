@@ -148,6 +148,8 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 
 ## Pull Requests
 
+**Never open a PR as a draft.** The review bots (Copilot, Seer) do not run on drafts, so drafting only delays the first review round — open every PR ready for review (`gh pr create` without `--draft`; if something did get opened as a draft, `gh pr ready <num>` immediately).
+
 Use `git push` + `gh pr create` for all PRs. Once CI is green and review threads are resolved, arm GitHub auto-merge:
 
 ```bash
