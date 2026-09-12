@@ -12,7 +12,7 @@ feature is **reachable over a published HTTP surface**. This is that column.
 | Side | Count |
 |---|---|
 | waffles-admin admin pages | 66 |
-| waffles-admin member pages | 31 |
+| waffles-admin member pages | 27 (was 31 — recounted per-route for the PLA-1176 freeze) |
 | waffles-admin API routes (`src/app/api`) | 78 |
 | waffles-admin exported server actions | 278 |
 | waffles-admin Supabase call sites (`createClient` / `createServiceClient`) | 472 |
@@ -164,7 +164,7 @@ post-merge).
 | `/member/shelter` (view) | `GET`/`PATCH /members/{id}/shelter` | Social flow is a gap — below |
 | `/member/documents` (view) | `GET /members/documents`, `/{id}` | Signing is a gap — below |
 | `/member/pay-dues`, `/member/payments` | `GET /dues`, `GET /payments`, `POST /payments/page` | |
-| `/member/profile` (view + self-update) | `GET /members/me`; `PUT /api/embed/v1/members/self` | |
+| `/member/profile` (view + self-update) | `GET /members/me` (the `{id}` param accepts the literal `me`, PLA-1195); `PUT /api/embed/v1/members/self` | |
 | `/member/directory`, `/[id]` | `GET /members`; `GET /api/embed/v1/directory`, `/{memberId}` | |
 | `/member/checklist` | `GET /onboarding/checklist`, `GET /onboarding/progress` | Read-only — completion write is a gap |
 | `/member/referrals` | `GET /referrals`, `POST /members/referrals` | Fully served on v1 |
@@ -279,4 +279,5 @@ member self-service half.
 - [ADR-085: waffles-admin consumes the public API](../decisions/085-waffles-consumes-the-public-api.md)
 - [ADR-086: member token alongside the org key](../decisions/086-api-member-token-alongside-org-key.md)
 - [ADR-054: REST is canonical, tRPC frozen](../decisions/054-api-paradigm-rest-canonical-trpc-frozen.md)
+- [Waffles ↔ PlayaOS feature freeze](waffles-feature-freeze.md) — the row-per-route list this audit's domain verdicts feed
 - [Waffles ↔ PlayaOS schema and RLS diff](waffles-tenant-schema-diff.md)
