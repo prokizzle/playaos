@@ -37,6 +37,8 @@ automate the parts specific to them.
 - [x] Notifications can be listed per recipient (PLA-1195)
 - [ ] Every **authenticated** operation a camp-facing app needs is reachable over one published surface with one credential pair, with the deliberately public flows (waiver sign, anonymous application submit, token booking) named as exceptions rather than counted against it — measured 2026-09-10, the writes are split across three surfaces: reads and some writes on `/api/v1` (org key + member token), admin writes on `/api/embed/v1/admin/*` (admin Supabase JWT), and member writes on `/api/embed/v1/*`, which is itself four contracts (camp key + required Supabase JWT for self-update and shift signup/cancel, + optional PlayaOS token for waiver sign, camp key alone for anonymous application submit, hashed booking token for `/schedule/{token}`). Six credential contracts across three base paths. Closing this needs both write sets promoted, not just the admin half — with waiver sign, application submit and token booking deliberately staying public, since an applicant has no member token yet (PLA-1194 → PLA-1196)
 
+- [x] Every waffles-admin route (194: 66 admin, 27 member, 78 api, 23 other) carries a `parity | gap | defer | drop` status, so later phases execute against a frozen list instead of re-deriving it (PLA-1176)
+
 ## Related
 
 - [Waffles ↔ PlayaOS API coverage](../../docs/plans/waffles-api-coverage.md)

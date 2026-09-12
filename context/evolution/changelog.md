@@ -1,5 +1,52 @@
 # Changelog
 
+## [Froze the Waffles route inventory, and it corrected the audit three times] - 2026-09-11
+
+PLA-1194 answered "which domains are reachable over the API". PLA-1176 asks a
+narrower question with a harder standard: **every route, with a status**, so
+Phases 1-6 execute against a frozen list instead of re-deriving one.
+`docs/plans/waffles-feature-freeze.md` carries all 194 rows — 66 admin pages, 27
+member pages, 78 API routes, 23 in the other page groups — enumerated with
+`git ls-tree -r origin/main` rather than by hand.
+
+Status vocabulary is the ticket's `parity | gap | defer | drop`, because that is
+what later phases key on. A second **Basis** column keeps the coverage audit's
+finer verdict (the `G1`-`G15` ids, "served", "partial") so the detail is not
+flattened into four buckets.
+
+Going route by route corrected the domain-level audit twice:
+
+- **`/admin/sap` is a gap, not parity.** Secure Access Pass allocation is fully
+  built in PlayaOS (`packages/db/src/schema/sap.ts`,
+  `apps/portal/src/app/admin/sap/`) with no `/api/v1` router. The audit never
+  listed it. Filed as **G14**.
+- **`/admin/contacts-sync` is a gap.** `apps/portal/src/app/admin/contacts-sync/`
+  exists; only `GET /contacts` is published. Filed as **G15**.
+The member-page count was also wrong (27, not 31).
+
+A third "correction" in the first draft was itself wrong and Copilot caught it: it
+claimed `GET /members/me` does not exist. It does — `services/api/src/routes/v1/members.ts`
+declares the `{id}` param as `.or(z.literal("me"))` and `resolveMemberTarget()` maps `me`
+to the acting member, both added in PLA-1195. Reverted before merge.
+
+PowerSync and Crowded, which the ticket asked to name as defer/drop rows, are
+**not present in waffles-admin at all** — `git grep -i` returns nothing for
+either at `cada2f3`. They are recorded as dropped with that evidence rather than
+left as open questions.
+
+The freeze also covers the non-portal groups the ticket's wording did not name
+(`(public)`, `(auth)`, `(marketing)`, `(embed)`, `(external)`, `oauth/consent`).
+The production switch in PLA-1172 has to keep the apply funnel and interview
+booking links alive, and neither had a row anywhere before this.
+
+### Added
+
+- `docs/plans/waffles-feature-freeze.md` — 194 rows, one per waffles-admin route
+
+### Fixed
+
+- `docs/plans/waffles-api-coverage.md` — member-page count 31 → 27
+
 ## [Dependency security refresh for framework and docs tooling] - 2026-09-11
 
 Raised the workspace's dependency security floor without changing product
