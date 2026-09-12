@@ -453,7 +453,30 @@ export interface ApplicationEvent {
   applicationId: string;
   actorId: string | null;
   actorName: string | null;
-  type: "status_change" | "note_added" | "tags_updated" | "score_set";
+  /**
+   * Mirrors `APPLICATION_AUDIT_ACTIONS` in `@playa-os/portal-data`, except that
+   * the server's `status_changed` is surfaced as `status_change` for backwards
+   * compatibility with the original embed shape. `tags_updated` and `score_set`
+   * predate that vocabulary and are kept so existing consumers still compile.
+   *
+   * Widening the server list without widening this union lets a value escape
+   * the declared type through the cast in `client.ts` — see PLA-1199.
+   */
+  type:
+    | "status_change"
+    | "note_added"
+    | "tags_updated"
+    | "score_set"
+    | "message_sent"
+    | "message_received"
+    | "approved"
+    | "rejected"
+    | "waitlisted"
+    | "interview_invite_sent"
+    | "interview_scheduled_manually"
+    | "interview_completed"
+    | "interviewer_assigned"
+    | "red_flag_added";
   timestamp: string;
   fromStatus?: string | null;
   toStatus?: string;

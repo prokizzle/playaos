@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createClient } from "./client.js";
 import { ApiClientError } from "./error.js";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 describe("PlayaOSClient", () => {
   beforeEach(() => {
@@ -548,5 +553,161 @@ describe("members.selfUpdate (PLA-700)", () => {
     expect((init.headers as Record<string, string>)["X-Camp-Key"]).toBe("pk");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt");
     expect(JSON.parse(init.body as string)).toEqual({ bio: "hello" });
+  });
+});
+
+describe("members.shifts (PLA-705)", () => {
+  // Regression guard for PLA-1199: signup shipped calling putEmbed against a
+  // route registered only for POST, so every SDK signup 404'd. Nothing here
+  // exercised it, which is why it survived to a coverage audit.
+  it("POSTs signup with camp-key + Bearer", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ signupId: "s1", waitlisted: false }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+    await c.members.shifts.signup({ shiftId: "sh1", role: "lead" }, { accessToken: "jwt" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/embed/v1/shifts/signup?camp_key=pk");
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>)["X-Camp-Key"]).toBe("pk");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt");
+    expect(JSON.parse(init.body as string)).toEqual({ shiftId: "sh1", role: "lead" });
+  });
+
+  it("DELETEs a signup by id", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ canceled: true, promotedSignupId: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+    await c.members.shifts.cancel("sg-1", { accessToken: "jwt" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/embed/v1/shifts/signups/sg-1?camp_key=pk");
+    expect(init.method).toBe("DELETE");
+  });
+});
+
+describe("admin.applications.history (deprecated compat, PLA-1199)", () => {
+  it("delegates to the canonical v1 audit endpoint with the org key", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: "al-1",
+              applicationId: "app-1",
+              actorUserId: "u-1",
+              action: "status_changed",
+              details: { to: "approved" },
+              createdAt: "2026-09-11T00:00:00Z",
+            },
+          ],
+          nextCursor: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+    const res = await c.admin.applications.history("app-1", { accessToken: "jwt.admin" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/audit/application-logs?applicationId=app-1&limit=100");
+    // The v1 request() helper issues GETs without an explicit method — same as
+    // every other v1 read in this client.
+    expect(init.method ?? "GET").toBe("GET");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer pk");
+    expect(res.events).toHaveLength(1);
+    expect(res.events[0]).toMatchObject({
+      id: "al-1",
+      applicationId: "app-1",
+      actorId: "u-1",
+      type: "status_change",
+      timestamp: "2026-09-11T00:00:00Z",
+      metadata: { to: "approved" },
+    });
+  });
+
+  // PLA-1199 review: the v1 endpoint caps `limit` at 100 and is cursor-paginated.
+  // Returning only the first page silently truncates the timeline of any
+  // application with more than 100 audit rows.
+  it("follows nextCursor so a >100-row timeline is not truncated", async () => {
+    const row = (id: string) => ({
+      id,
+      applicationId: "app-1",
+      actorUserId: null,
+      action: "note_added",
+      details: null,
+      createdAt: "2026-09-11T00:00:00Z",
+    });
+    const page = (data: unknown[], nextCursor: string | null) =>
+      new Response(JSON.stringify({ data, nextCursor }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(page([row("a")], "cur-2"))
+      .mockResolvedValueOnce(page([row("b")], "cur-3"))
+      .mockResolvedValueOnce(page([row("c")], null));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+    const res = await c.admin.applications.history("app-1", { accessToken: "jwt.admin" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[1][0]).toContain("cursor=cur-2");
+    expect(fetchMock.mock.calls[2][0]).toContain("cursor=cur-3");
+    expect(res.events.map((e) => e.id)).toEqual(["a", "b", "c"]);
+  });
+
+  // The cast in history() would otherwise let a server action escape the
+  // declared union without any compile-time complaint.
+  //
+  // Both sides are read from source rather than hand-copied: a hand-written
+  // expected list drifts silently the moment someone adds a server action, which
+  // is the exact failure this is meant to catch. `@playaos/api-client` is
+  // publishable and `@playa-os/portal-data` is internal, so it cannot import the
+  // contract — it reads it, the way `routes/embed/__tests__/wiring.test.ts` reads
+  // the router sources.
+  it("declares every server-side audit action in ApplicationEvent['type']", () => {
+    const read = (rel: string) => readFileSync(resolve(__dirname, rel), "utf8");
+
+    const serverBlock = read("../../portal-data/src/contracts/application-audit-actions.ts").match(
+      /APPLICATION_AUDIT_ACTIONS\s*=\s*\[([\s\S]*?)\]\s*as const/,
+    )?.[1];
+    const unionBlock = read("./types.ts").match(/export interface ApplicationEvent \{[\s\S]*?\btype:([\s\S]*?);/)?.[1];
+
+    expect(serverBlock, "APPLICATION_AUDIT_ACTIONS not found — did the contract move?").toBeTruthy();
+    expect(unionBlock, "ApplicationEvent['type'] not found — did the interface change shape?").toBeTruthy();
+
+    const literals = (block: string) => [...block.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+    const union = new Set(literals(unionBlock ?? ""));
+
+    // The server's `status_changed` is surfaced as `status_change`; every other
+    // action passes through history()'s mapper unchanged.
+    const missing = literals(serverBlock ?? "")
+      .map((a) => (a === "status_changed" ? "status_change" : a))
+      .filter((a) => !union.has(a));
+
+    expect(missing, "server audit actions absent from ApplicationEvent['type']").toEqual([]);
+
+    // Sanity-check the parse itself, so a regex that silently matches nothing
+    // cannot make this assertion vacuous.
+    expect(literals(serverBlock ?? "").length).toBeGreaterThan(10);
+    expect(union.has("status_change")).toBe(true);
   });
 });
