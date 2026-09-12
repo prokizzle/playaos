@@ -36,8 +36,8 @@ function write(level: LogLevel, line: object): void {
     return;
   }
 
-  const sink = level === "error" ? console.error : level === "warn" ? console.warn : console.log;
   // biome-ignore lint/suspicious/noConsole: the centralized structured-log sink (PLA-912)
+  const sink = level === "error" ? console.error : level === "warn" ? console.warn : console.log;
   sink(message);
 }
 

@@ -1,6 +1,69 @@
 # Changelog
 
-## [Froze the Waffles route inventory, and it corrected the audit three times] - 2026-09-11
+## [Embed surface and @playaos/api-client had drifted apart] - 2026-09-11
+
+The PLA-1194 coverage audit turned up four wiring defects between
+`services/api/src/routes/embed` and `@playaos/api-client` (PLA-1199). Three were
+live; the fourth turned out to be by design.
+
+`client.members.shifts.signup()` called `putEmbed`, sending `PUT
+/api/embed/v1/shifts/signup` at a route registered only for `POST` — member
+shift signup through the SDK could not work at all. That is the one that
+mattered: a member-facing write path, broken end to end, with nothing in
+`packages/api-client` exercising it. Fixed to `POST`, and the missing test now
+exists.
+
+`embedAdminGivebutter` was declared but never mounted, so its four handlers
+404'd and `/admin/settings/{givebutter,givebutter-widgets}` had no working
+endpoint. The router and its `portal-data` backing were complete, so it is now
+mounted rather than deleted.
+
+`client.admin.applications.history()` had no handler behind it. It was removed
+first, then restored `@deprecated` in review: deleting a method from a published
+package is a breaking change even when that method never worked. It now
+delegates to `GET /api/v1/audit/application-logs?applicationId=`, which returns
+the same timeline off the same `application_audit_logs` table on the canonical
+surface per ADR-054. `ApplicationEvent.type` widened additively to the audit
+action vocabulary (`status_changed` maps to `status_change`), and the
+`accessToken` argument is accepted but unused — the v1 surface authenticates
+with the org key under the `audit:read` scope.
+
+The fourth, four mounted reads with no `api-client` wrapper (`GET /config`,
+`/directory`, `/directory/{memberId}`, `/dues/me`), is left alone:
+`@playaos/embed-sdk` wraps all four and they are the widget-facing reads that
+SDK exists for.
+
+The root cause was the absent guard. `/api/v1` has had one since PLA-1195; the
+embed surface had none, which is how an unmounted router shipped unnoticed. The
+new `routes/embed/__tests__/wiring.test.ts` resolves each `app.route()` mount to
+its router, extracts that router's own verb registrations, parses every
+`buildEmbedUrl` call in `client.ts` back to a (verb, path) pair, and asserts
+both directions. It compares **verbs**, not just paths — a path-only check
+matches `/shifts/signup` on both sides and sees nothing wrong. Each of the three
+defects was re-introduced locally to confirm the guard fails on it.
+
+Also fixed in passing: `services/api/src/lib/logger.ts` had a `biome-ignore`
+sitting one line below the `console.*` ternary it was meant to suppress, so it
+silently covered the wrong line and three warnings leaked.
+
+### Added
+
+- `services/api/src/routes/embed/__tests__/wiring.test.ts` — mount + SDK/route
+  verb parity guard for the embed surface
+- `members.shifts` signup/cancel coverage in `packages/api-client/src/client.test.ts`
+
+### Fixed
+
+- `client.members.shifts.signup()` sends `POST`, not `PUT`
+- `embedAdminGivebutter` mounted at `/api/embed/v1/admin/givebutter`
+- `biome-ignore` placement in `services/api/src/lib/logger.ts`
+
+### Changed
+
+- `client.admin.applications.history()` is `@deprecated` and now delegates to
+  `GET /api/v1/audit/application-logs?applicationId=`; its embed handler never
+  existed
+## [Froze the Waffles route inventory, and it corrected the audit twice] - 2026-09-11
 
 PLA-1194 answered "which domains are reachable over the API". PLA-1176 asks a
 narrower question with a harder standard: **every route, with a status**, so
@@ -22,6 +85,7 @@ Going route by route corrected the domain-level audit twice:
   listed it. Filed as **G14**.
 - **`/admin/contacts-sync` is a gap.** `apps/portal/src/app/admin/contacts-sync/`
   exists; only `GET /contacts` is published. Filed as **G15**.
+
 The member-page count was also wrong (27, not 31).
 
 A third "correction" in the first draft was itself wrong and Copilot caught it: it
