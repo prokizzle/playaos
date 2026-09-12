@@ -7,6 +7,7 @@ import type {
   ApplicationAnnotations,
   ApplicationCreatePayload,
   ApplicationCreateResponse,
+  ApplicationEvent,
   ApplicationHistoryResponse,
   ApplicationNote,
   ApplicationScore,
@@ -303,7 +304,7 @@ export class PlayaOSClient {
         payload: { shiftId: string; role?: string },
         opts: { accessToken: string; signal?: AbortSignal },
       ): Promise<{ signupId: string; waitlisted: boolean }> =>
-        putEmbed(buildEmbedUrl(this.embedBaseUrl, "/shifts/signup"), this.apiKey, payload, opts),
+        postEmbed(buildEmbedUrl(this.embedBaseUrl, "/shifts/signup"), this.apiKey, payload, opts),
       cancel: (
         signupId: string,
         opts: { accessToken: string; signal?: AbortSignal },
@@ -501,15 +502,62 @@ export class PlayaOSClient {
   // from the JWT claims; these endpoints do not use the X-Camp-Key.
   readonly admin = {
     applications: {
-      /** Get application audit timeline (PLA-712). Requires admin Bearer token. */
-      history: (id: string, opts: { accessToken: string; signal?: AbortSignal }): Promise<ApplicationHistoryResponse> =>
-        adminEmbed(
-          "GET",
-          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}/history`),
-          opts.accessToken,
-          undefined,
-          opts.signal,
-        ),
+      /**
+       * Get application audit timeline (PLA-712). Requires admin Bearer token.
+       *
+       * @deprecated The embed handler for this method never existed — calls
+       * always 404'd (see PLA-1199). Retained as a compile-time compatibility
+       * surface for published-consumer code; delegates to the canonical
+       * `GET /api/v1/audit/application-logs?applicationId=` (ADR-054), which
+       * reads the same `application_audit_logs` table. The `accessToken`
+       * argument is accepted but unused — the v1 surface authenticates with
+       * the org API key (`audit:read` scope) instead of an admin JWT. Remove
+       * in the next major version.
+       */
+      history: async (
+        id: string,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<ApplicationHistoryResponse> => {
+        type AuditRow = {
+          id: string;
+          applicationId: string;
+          actorUserId: string | null;
+          action: string;
+          details: Record<string, unknown> | null;
+          createdAt: string | null;
+        };
+
+        // The old embed shape returned the whole timeline in one object, so the
+        // cursor has to be followed here — returning only the first 100 rows
+        // would silently truncate long-running applications.
+        const rows: AuditRow[] = [];
+        let cursor: string | null = null;
+        do {
+          const page: Paginated<AuditRow> = await request<Paginated<AuditRow>>(
+            buildUrl(this.baseUrl, "/audit/application-logs", {
+              applicationId: id,
+              limit: 100,
+              ...(cursor ? { cursor } : {}),
+            }),
+            this.auth,
+            opts?.signal,
+          );
+          rows.push(...page.data);
+          cursor = page.nextCursor;
+        } while (cursor);
+
+        return {
+          events: rows.map((row) => ({
+            id: row.id,
+            applicationId: row.applicationId,
+            actorId: row.actorUserId,
+            actorName: null,
+            type: (row.action === "status_changed" ? "status_change" : row.action) as ApplicationEvent["type"],
+            timestamp: row.createdAt ?? "",
+            metadata: row.details ?? undefined,
+          })),
+        };
+      },
       transition: (
         id: string,
         payload: ApplicationTransitionPayload,
