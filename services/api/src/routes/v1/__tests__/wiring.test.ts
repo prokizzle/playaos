@@ -38,6 +38,7 @@ const ROUTERS = [
   "notifications",
   "onboarding",
   "org",
+  "packing",
   "payments",
   "realtime",
   "referrals",
