@@ -38,6 +38,7 @@ See [ADR-086](../../docs/decisions/086-api-member-token-alongside-org-key.md).
 ## Related
 
 - [Decision: Waffles Consumes the Public API](027-waffles-consumes-the-public-api.md)
+- [Decision: Authenticated Writes Move to /api/v1](029-authenticated-writes-move-to-api-v1.md) — applies this token to the authenticated write surface
 - [Feature: Authentication](../intent/feature-authentication.md)
 - [Feature: Public API and Embeds](../intent/feature-public-api-and-embeds.md)
 - [Pattern: RLS Dual Client](../knowledge/patterns/rls-dual-client.md)

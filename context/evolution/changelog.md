@@ -1,5 +1,85 @@
 # Changelog
 
+## [Decided: the admin surface moves to /api/v1] - 2026-09-12
+
+The PLA-1194 audit found the ADR-054 boundary does not hold — the admin writes
+live on `/api/embed/v1/admin/*` behind an admin Supabase JWT, not on `/api/v1`.
+Nothing about them is an iframe widget. They landed there because when they were
+built nothing on `/api/v1` could carry a person; ADR-086 and PLA-1195 supplied
+that piece. [ADR-087](../../docs/decisions/087-authenticated-writes-move-to-api-v1.md)
+records the call (PLA-1196).
+
+**Decision: the whole `/api/embed/v1/admin/*` tree moves, reads included** —
+it is the admin-console surface, not a widget surface, and its reads
+(application annotations, Givebutter lists, interviewer availability, calendar
+status, booking-token lookup) are as authenticated as its writes. The three
+authenticated *member* writes on `/api/embed/v1/*` (`PUT /members/self`, shift
+signup, shift cancel) move with it; they already require a person's JWT, so they
+are the cheaper half of the same change.
+
+Four review rounds narrowed this. The first draft moved only `/admin/*` writes
+while claiming the embed surface would keep "iframe widgets and public flows,
+nothing else" — which left both the member writes and the admin reads behind and
+made the claim false. Scope now matches the claim.
+
+Embed keeps the widget reads and the public applicant flows, and the ADR now
+lists them per endpoint rather than describing them as a group — four review
+rounds went to that one paragraph, each correcting a different over-broad
+summary of it. The contracts genuinely differ: `/config` and `/commitments` are
+camp-key-only and public; `/directory`, `/directory/{memberId}` and `/dues/me`
+take a camp key **plus a Bearer token**, so they are authenticated and still
+stay, because they serve cross-origin iframes. So the target is not "one
+credential pair for every authenticated operation" — it is one pair for every
+camp-facing operation outside that table. Migrating by "authenticated ⇒ move"
+breaks the directory and dues widgets.
+
+Org key plus the member token, `requireMember(c).role` gating the admin
+operations, embed paths kept as deprecated aliases until waffles-admin cuts
+over.
+
+The ADR records that the audit's original cost estimate was wrong, because the
+cheap version is the one someone would otherwise inherit. "~20 route moves, the
+auth wrapper changes" missed two things found while reviewing PLA-1199. Neither
+authenticator can be re-pointed — the admin routes use
+`authenticateEmbedAdminRequest()` (which also carries the
+`profile_role ∈ {admin, super_admin}` gate) and the member writes use
+`authenticateEmbedRequest()`, but both demand `org_id`/`profile_id`/`profile_role`
+claims the member-token path does not use. And the two surfaces carry the
+person's JWT in *different headers*, so every caller has to move it from
+`Authorization` to `X-PlayaOS-Member-Token`. That makes it a client-visible
+migration with a compatibility window, not a refactor.
+
+It does not change the answer. (B) — blessing embed-admin as a second
+first-party seam — trades a one-time migration for a permanent ambiguity, and
+every future endpoint would inherit the same coin-flip about which surface owns
+it.
+
+Also written down because it is easy to read past: the target is one credential
+pair for every camp-facing operation *not* on ADR-087's retained-endpoints
+table. That table is the whole exception list, and it is not only public flows.
+Waiver sign, anonymous application submit and `/schedule/{token}` booking stay
+public — an applicant has no member token yet, by definition. `/config` and
+`/commitments` stay public reads. The `/directory` and `/dues/me` widgets stay
+on `/api/embed/v1` with camp key + Bearer, authenticated but retained, so the
+migration must not move them or change the headers they send.
+
+Scoped deliberately to the decision. The route moves, per-route non-admin 403
+tests, `@playaos/api-client` wrappers and OpenAPI regeneration are a separate
+ticket: PLA-1188 needs the answer, not the finished migration, and folding a
+client-visible auth change into a decision ticket is how a 5-point estimate
+becomes a 13-point one mid-flight.
+
+### Added
+
+- `docs/decisions/087-authenticated-writes-move-to-api-v1.md`
+- `context/decisions/029-authenticated-writes-move-to-api-v1.md`
+
+### Updated
+
+- `context/decisions/010-api-paradigm.md` — links the amendment
+- `context/decisions/028-api-member-token-alongside-org-key.md` — links the surface this token now covers
+- `context/intent/feature-public-api-and-embeds.md` — decision link
+
 ## [Embed surface and @playaos/api-client had drifted apart] - 2026-09-11
 
 The PLA-1194 coverage audit turned up four wiring defects between
@@ -177,7 +257,9 @@ it — the authenticated member writes (`PUT /members/self`, shift signup/cancel
 have to move with them. Waiver sign, application submit and token booking are
 deliberately public and stay put: an applicant has no member token yet. So the
 target is one credential pair for every *authenticated* operation plus a named
-set of public flows, not one pair for everything.
+set of public flows, not one pair for everything. *(Superseded by ADR-087: the
+exception list is its retained-endpoints table, which also keeps the
+authenticated `/directory` and `/dues/me` widgets on the embed surface.)*
 
 Thirteen gaps are specced with proposed endpoints, packing being the largest.
 Most are **reachability** gaps — the feature exists, but nothing serves it
