@@ -12,6 +12,17 @@ OpenAPI document, and serves first-party and external consumers alike. `/api/emb
 cross-origin iframe widgets. **tRPC is frozen** — no new procedures — and is retired router by
 router as each is proven consumerless.
 
+**Amended by ADR-087 ([029](029-authenticated-writes-move-to-api-v1.md)).** The embed boundary is
+narrower than "iframe widgets" suggests. The admin tree (`/api/embed/v1/admin/*`, reads included) and
+the authenticated member writes move to `/api/v1`. `/api/embed/v1` keeps only the endpoints in
+ADR-087's retained-endpoints table:
+
+- the public applicant flows: waiver sign, anonymous application submit, and `/schedule/{token}` booking
+- the public `/config` and `/commitments` reads
+- the authenticated `/directory` and `/dues/me` widget reads, on camp key + Bearer
+
+That table, not this paragraph, is the authoritative list.
+
 All three are thin adapters over `@playa-os/portal-data`.
 
 ## Rationale
@@ -38,7 +49,8 @@ PLA-937).
 - [Feature: Public API and Embeds](../intent/feature-public-api-and-embeds.md)
 - [Decision: Monorepo Architecture](002-monorepo-architecture.md)
 - [Pattern: Zod Boundary Validation](../knowledge/patterns/zod-boundary-validation.md)
-- ADRs: [041](../../docs/decisions/041-v1-cursor-pagination-envelope.md), [054](../../docs/decisions/054-api-paradigm-rest-canonical-trpc-frozen.md)
+- [Decision: Authenticated Writes Move to /api/v1](029-authenticated-writes-move-to-api-v1.md) — amends this boundary
+- ADRs: [041](../../docs/decisions/041-v1-cursor-pagination-envelope.md), [054](../../docs/decisions/054-api-paradigm-rest-canonical-trpc-frozen.md), [087](../../docs/decisions/087-authenticated-writes-move-to-api-v1.md)
 
 - [Pattern: Domain Logic in portal-data](../knowledge/patterns/domain-logic-in-portal-data.md)
 

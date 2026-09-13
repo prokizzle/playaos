@@ -95,6 +95,15 @@ widgets**. waffles-admin is neither an iframe nor a widget — it is a full serv
 it would have to call `/api/v1` with the org key for reads and `/api/embed/v1/admin/*` with an
 admin's JWT for writes, i.e. hold two credentials and know, per operation, which surface owns it.
 
+> **Superseded by [ADR-087](../decisions/087-authenticated-writes-move-to-api-v1.md) (PLA-1196).**
+> Option (A) was accepted, with a wider scope than costed below: the entire
+> `/api/embed/v1/admin/*` tree moves, reads included, plus the three member writes. The end state
+> is one credential pair for every camp-facing operation *not* on ADR-087's retained-endpoints
+> table, and that table is the authoritative exception list: it keeps the authenticated
+> `/directory` and `/dues/me` widgets on the embed surface, not only public flows. The migration is
+> PLA-1203. The options below are kept as the record of what was weighed; where they disagree with
+> ADR-087, ADR-087 wins.
+
 Two ways out, and this needs deciding before PLA-1188 builds the facade:
 
 - **(A) Promote the admin-write surface to `/api/v1`**, authenticated with the org key + the
@@ -119,15 +128,16 @@ Two ways out, and this needs deciding before PLA-1188 builds the facade:
   Waiver sign,
   application submit and `/schedule/{token}` booking are deliberately public and should **stay**
   as they are: an applicant has no member token yet, by definition. So the reachable end state is
-  *one credential pair for every authenticated operation*, plus a small, named set of public
-  flows — not one pair for literally everything. PLA-1196 should say that explicitly rather than
-  inherit it.
+  not one pair for literally everything. *(As decided, ADR-087 names the full exception list in
+  its retained-endpoints table, which also keeps the authenticated `/directory` and `/dues/me`
+  widgets on the embed surface. "Every authenticated operation" was too broad.)*
 - **(B) Bless the embed-admin surface as a second first-party seam** and document the rule. Cheaper
   now, but it makes ADR-054 false, and every future endpoint needs the same coin-flip.
 
 **Recommendation: (A).** (B) trades a week of route moves for a permanent ambiguity in the API
 contract, and the ambiguity is what makes a facade leak. Filed as **PLA-1196** rather than decided
-here, because it is an ADR-level call.
+here, because it is an ADR-level call. **Decided: (A), in ADR-087** — see the note at the top of
+this section for how the accepted scope differs from the estimate above.
 
 ## Coverage by domain
 
