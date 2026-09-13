@@ -21,7 +21,8 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, eq } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { PgDatabase } from "drizzle-orm/pg-core";
+import type { PostgresJsDatabase, PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 
 type AssignableRole = ProfileRole;
 
@@ -30,7 +31,8 @@ export type MemberWriteErrorCode = "validation" | "not_found" | "conflict" | "pl
 export type MemberWriteResult<T> = { ok: true; value: T } | { ok: false; code: MemberWriteErrorCode; error: string };
 
 export interface CreateMemberInput {
-  db: PostgresJsDatabase<DbSchema>;
+  /** The root client or a transaction; the profile insert runs on it. */
+  db: PgDatabase<PostgresJsQueryResultHKT, DbSchema>;
   orgId: string;
   actorProfileId: string;
   firstName: string;

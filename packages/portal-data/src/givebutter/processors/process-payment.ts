@@ -27,7 +27,9 @@ import { addOns, duesPayments, memberAddOns, payments, profiles } from "@playa-o
 import { and, eq, ne } from "drizzle-orm";
 
 import { PAYMENT_STATUSES } from "../../contracts/dues";
+import { matchByEmail } from "../../members/email-match";
 import { categorizeLineItem, determineDuesType, resolveTierDues } from "./dues-helpers";
+import { lockGivebutterTransaction, lockPaymentRow } from "./transaction-lock";
 
 /** Returned when the payer email matches no profile in the org — won't resolve on retry, so acked. */
 export const PAYER_NOT_FOUND_ERROR = "Profile not found for payer";
@@ -49,6 +51,12 @@ export interface PaymentResult {
   success: boolean;
   userId?: string | null;
   skipped?: boolean;
+  /**
+   * Set when the payer email matched more than one profile (exactly, or as Gmail
+   * dot-variants — PLA-1186). The payment is recorded unattributed, like a public payer,
+   * rather than credited to a guess; the receiver logs it for an admin to reconcile.
+   */
+  ambiguousPayer?: true;
   error?: string;
 }
 
@@ -118,16 +126,24 @@ export async function processGivebutterPayment(
     }
 
     return await db.transaction(async (tx) => {
+      // Serialize with any other delivery touching this transaction (PLA-1186).
+      await lockGivebutterTransaction(tx, payload.data.id);
+
       // Resolve the payer by org-scoped email (profiles is tenant-scoped; emails collide
-      // across orgs). A missing profile won't resolve on retry, so it is a reported no-op.
-      const [payer] = await tx
-        .select({ id: profiles.id })
-        .from(profiles)
-        .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
+      // across orgs). Gmail dot-variants resolve to the same member (PLA-1186).
+      const payerMatch = await matchByEmail(payload.data.email, profiles.email, (condition) =>
+        tx
+          .select({ id: profiles.id })
+          .from(profiles)
+          .where(and(condition, eq(profiles.orgId, orgId))),
+      );
 
       // Public (non-member) payer: persist the payment with user_id null and
-      // skip dues/add-on side effects (PLA-1093).
-      const payerId = payer?.id ?? null;
+      // skip dues/add-on side effects (PLA-1093). An ambiguous payer is recorded the
+      // same way — unattributed beats attributed to the wrong member.
+      const payerId = payerMatch.kind === "match" ? payerMatch.row.id : null;
+      const unattributed: Pick<PaymentResult, "ambiguousPayer"> =
+        payerMatch.kind === "ambiguous" ? { ambiguousPayer: true } : {};
 
       const paymentFields = {
         amount: String(payload.data.amount),
@@ -144,7 +160,7 @@ export async function processGivebutterPayment(
       const findPayment = () =>
         tx.query.payments.findFirst({
           where: (p, ops) => ops.eq(p.givebutterTransactionId, payload.data.id),
-          columns: { id: true, orgId: true, paymentStatus: true },
+          columns: { id: true, orgId: true },
         });
 
       let payment = await findPayment();
@@ -153,16 +169,24 @@ export async function processGivebutterPayment(
           .insert(payments)
           .values({ orgId, givebutterTransactionId: payload.data.id, userId: payerId, ...paymentFields })
           .onConflictDoNothing({ target: payments.givebutterTransactionId })
-          .returning({ id: payments.id, orgId: payments.orgId, paymentStatus: payments.paymentStatus });
+          .returning({ id: payments.id, orgId: payments.orgId });
         payment = inserted[0] ?? (await findPayment());
       }
 
       if (!payment) return { success: false, error: "Failed to find or create payment for transaction" };
       if (payment.orgId !== orgId) return { success: false, error: PAYMENT_ORG_MISMATCH_ERROR };
 
+      // Read the status under the row lock the refund RPC also takes. An unlocked read could
+      // miss a refund that commits before the update below, which would then write the payment
+      // back to succeeded and replay its dues.
+      const locked = await lockPaymentRow(tx, payment.id);
+      if (!locked) return { success: false, error: "Failed to find or create payment for transaction" };
+
       // A success event for an already-refunded payment is an out-of-order replay — do NOT
       // resurrect the payment, its dues, or its add-on purchases (tier rules read these).
-      if (payment.paymentStatus === "refunded") return { success: true, userId: payerId, skipped: true };
+      if (locked.paymentStatus === "refunded") {
+        return { success: true, userId: payerId, skipped: true, ...unattributed };
+      }
 
       // Refresh amount/status. Omit userId when the payer is unknown so a
       // public-payer replay cannot unlink a previously matched member.
@@ -171,7 +195,7 @@ export async function processGivebutterPayment(
         .set(payerId !== null ? { userId: payerId, ...paymentFields } : paymentFields)
         .where(eq(payments.id, payment.id));
 
-      if (!payerId) return { success: true, userId: null };
+      if (!payerId) return { success: true, userId: null, ...unattributed };
 
       const lineItems = transaction?.line_items ?? [];
 
