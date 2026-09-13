@@ -2698,6 +2698,191 @@
         },
         "required": ["id", "orgId", "userId", "itemId", "year", "completed"]
       },
+      "PackingListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackingItem"
+            }
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "required": ["items", "year"]
+      },
+      "PackingItem": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "shelters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "qty": {
+            "type": "number",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "nullable": true
+          },
+          "contested": {
+            "type": "string",
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "sourceList": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string",
+            "enum": ["global", "camp", "personal"]
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "memberNotes": {
+            "type": "string",
+            "nullable": true,
+            "description": "The member's own annotation, not the item's notes"
+          },
+          "containerId": {
+            "type": "string",
+            "nullable": true
+          },
+          "containerName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "slug",
+          "category",
+          "name",
+          "notes",
+          "shelters",
+          "qty",
+          "unit",
+          "source",
+          "contested",
+          "sortOrder",
+          "layer",
+          "status",
+          "memberNotes",
+          "containerId",
+          "containerName"
+        ]
+      },
+      "PackingError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": ["error", "code"]
+      },
+      "PackingOk": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [true]
+          }
+        },
+        "required": ["ok"]
+      },
+      "PackingPersonalItemListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackingPersonalItem"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "PackingPersonalItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "catalogItemId": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "qty": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "containerId": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "catalogItemId", "name", "category", "tags", "qty", "unit", "status", "containerId", "notes"]
+      },
+      "PackingPersonalItemCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"]
+      },
       "ApplicationAuditLogList": {
         "type": "object",
         "properties": {
@@ -10654,6 +10839,479 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/packing": {
+      "get": {
+        "tags": ["Packing"],
+        "summary": "Get the acting member's resolved packing list",
+        "description": "The curated base, the camp layer and the member's personal layer merged at read time (ADR-071), with hides, overrides and per-item status applied. Requires the members:read scope and a member token; the list is always the acting member's.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "description": "Camp year; defaults to the current BM year"
+            },
+            "required": false,
+            "description": "Camp year; defaults to the current BM year",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Shelter type filter; defaults to the member's own shelter preference"
+            },
+            "required": false,
+            "description": "Shelter type filter; defaults to the member's own shelter preference",
+            "name": "shelter",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolved list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/packing/items/status": {
+      "put": {
+        "tags": ["Packing"],
+        "summary": "Set the acting member's status for one packing item",
+        "description": "Writes `packing_item_status`, keyed on slug (ADR-071). The slug is in the body rather than the path because slugs are `${category}/${name}` and contain a `/`. Requires the members:write scope and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Item identity, e.g. shelter-setup/rebar-caps"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["have", "need", "nope", "packed", "camp_has"]
+                  },
+                  "year": {
+                    "type": "integer"
+                  },
+                  "shelter": {
+                    "type": "string",
+                    "description": "The shelter the list was read under, if GET /packing was called with one. Validation filters by shelter, so an override must be repeated here or a shelter-specific item is rejected."
+                  }
+                },
+                "required": ["slug", "status"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Status written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingOk"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Slug does not resolve in the caller's list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/packing/personal-items": {
+      "get": {
+        "tags": ["Packing"],
+        "summary": "List the acting member's personal packing items",
+        "description": "The personal layer only. Requires the members:read scope and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "containerId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Personal items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingPersonalItemListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Packing"],
+        "summary": "Add a personal packing item",
+        "description": "Requires the members:write scope and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "category": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "qty": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true
+                  },
+                  "unit": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "notes": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": ["name", "category"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingPersonalItemCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/packing/personal-items/{id}": {
+      "patch": {
+        "tags": ["Packing"],
+        "summary": "Toggle a personal item between need and have",
+        "description": "Flips the item between `need` and `have` — it does not set `packed`; use the item-status route for the full vocabulary. Ownership is enforced in the domain layer: an item belonging to another member is a no-op, reported here as 404 so an id cannot be used to probe for existence. Requires the members:write scope and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Toggled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingOk"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Packing"],
+        "summary": "Delete a personal packing item",
+        "description": "Ownership is enforced in the domain layer; another member's item is a no-op, reported as 404. Requires the members:write scope and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingOk"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
                 }
               }
             }

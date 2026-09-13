@@ -43,6 +43,9 @@ import type {
   OrgConfig,
   OrgUpdatePayload,
   OrgUpdateResponse,
+  PackingItemStatus,
+  PackingListResponse,
+  PackingPersonalItem,
   Paginated,
   PaginationParams,
   PaymentLedgerRow,
@@ -153,6 +156,25 @@ async function post<T>(url: string, auth: V1Auth, body: unknown, signal?: AbortS
     body: JSON.stringify(body),
     signal,
   });
+  if (!res.ok) throw await parseError(res);
+  return res.json() as Promise<T>;
+}
+
+/** v1 write helpers. `request`/`post` predate these; same auth, other verbs. */
+async function sendV1<T>(
+  method: "PUT" | "PATCH" | "DELETE",
+  url: string,
+  auth: V1Auth,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const headers: Record<string, string> = v1Headers(auth);
+  const init: RequestInit = { method, headers, signal };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, init);
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
 }
@@ -495,6 +517,70 @@ export class PlayaOSClient {
       payload: { name: string; leaderProfileId: string },
       opts?: { signal?: AbortSignal },
     ): Promise<{ id: string }> => post(buildUrl(this.baseUrl, "/groups"), this.auth, payload, opts?.signal),
+  };
+
+  /**
+   * Camp-scoped packing (PLA-1197). Every method is the acting member's own
+   * list — packing has no `memberId` to widen, so these require `memberToken`
+   * and 401 on an org key alone.
+   */
+  readonly packing = {
+    /** The resolved list: curated base + camp layer + personal layer (ADR-071). */
+    list: (
+      params?: { year?: number; shelter?: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<PackingListResponse> => request(buildUrl(this.baseUrl, "/packing", params), this.auth, opts?.signal),
+
+    /**
+     * Set the member's status for one item. The slug goes in the body, not the
+     * path: slugs are `${category}/${name}` and contain a `/`.
+     *
+     * Pass the same `shelter` the list was read under — validation filters by
+     * shelter, so an override omitted here rejects shelter-specific items.
+     */
+    setStatus: (
+      payload: { slug: string; status: PackingItemStatus; year?: number; shelter?: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ ok: true }> =>
+      sendV1("PUT", buildUrl(this.baseUrl, "/packing/items/status"), this.auth, payload, opts?.signal),
+
+    personalItems: {
+      list: (
+        params?: { containerId?: string },
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ items: PackingPersonalItem[] }> =>
+        request(buildUrl(this.baseUrl, "/packing/personal-items", params), this.auth, opts?.signal),
+
+      create: (
+        payload: { name: string; category: string; qty?: number; unit?: string | null; notes?: string | null },
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ id: string }> =>
+        post(buildUrl(this.baseUrl, "/packing/personal-items"), this.auth, payload, opts?.signal),
+
+      /**
+       * Flip the item between `need` and `have`. It does **not** set `packed` —
+       * use `setStatus` for the full vocabulary. 404 if the item is not the
+       * acting member's.
+       */
+      toggle: (id: string, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
+        sendV1(
+          "PATCH",
+          buildUrl(this.baseUrl, `/packing/personal-items/${encodeURIComponent(id)}`),
+          this.auth,
+          undefined,
+          opts?.signal,
+        ),
+
+      /** 404 if the item is not the acting member's. */
+      remove: (id: string, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
+        sendV1(
+          "DELETE",
+          buildUrl(this.baseUrl, `/packing/personal-items/${encodeURIComponent(id)}`),
+          this.auth,
+          undefined,
+          opts?.signal,
+        ),
+    },
   };
 
   // Admin write APIs (PLA-489). Each method requires `accessToken` — a Supabase
