@@ -768,3 +768,136 @@ describe("packing (PLA-1197)", () => {
     expect(fetchMock.mock.calls[1][1].method).toBe("DELETE");
   });
 });
+
+describe("bikeRentals (PLA-1180)", () => {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("catalog GETs with the delivery mode and the org key alone", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+    await c.bikeRentals.catalog({ delivery: "individual_pickup" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/bike-rentals/catalog?delivery=individual_pickup");
+    expect(init.method ?? "GET").toBe("GET");
+    expect(init.headers).toEqual({ Authorization: "Bearer pk" });
+  });
+
+  it("catalog omits delivery when not given (server defaults to camp_delivery)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+    await c.bikeRentals.catalog();
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/bike-rentals/catalog");
+  });
+
+  it("waiver GETs the agreement", async () => {
+    const waiver = { version: "2026-1", text: "Ride safe", checkboxes: ["I agree"] };
+    const fetchMock = vi.fn().mockResolvedValue(json(waiver));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+    const out = await c.bikeRentals.waiver();
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/bike-rentals/waiver");
+    expect(init.method ?? "GET").toBe("GET");
+    expect(out).toEqual(waiver);
+  });
+
+  it("reservations GETs with memberId and the member token", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" }).withMember("member-jwt");
+    await c.bikeRentals.reservations({ memberId: "44444444-4444-4444-8444-444444444444" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/bike-rentals/reservations?memberId=44444444-4444-4444-8444-444444444444");
+    expect(init.method ?? "GET").toBe("GET");
+    expect(init.headers).toEqual({ Authorization: "Bearer pk", "X-PlayaOS-Member-Token": "member-jwt" });
+  });
+
+  it("reservations omits memberId when not given (admins get the camp, others themselves)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk", memberToken: "member-jwt" });
+    await c.bikeRentals.reservations();
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/bike-rentals/reservations");
+  });
+
+  it("requestReservation POSTs the body with the member token", async () => {
+    const payload = {
+      model: "Cruiser",
+      firstName: "Ada",
+      lastName: "Lovelace",
+      phone: "555-123-4567",
+      billingStreet: "1 Playa Way",
+      billingCity: "Reno",
+      billingState: "NV",
+      billingPostalCode: "89501",
+      billingCountry: "US",
+      agreementConfirmed: true as const,
+    };
+    const fetchMock = vi.fn().mockResolvedValue(json({ requestId: "r1", status: "pending" }, 201));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" }).withMember("member-jwt");
+    const out = await c.bikeRentals.requestReservation(payload);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/bike-rentals/requests");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({
+      Authorization: "Bearer pk",
+      "X-PlayaOS-Member-Token": "member-jwt",
+      "Content-Type": "application/json",
+    });
+    expect(JSON.parse(init.body as string)).toEqual(payload);
+    expect(out).toEqual({ requestId: "r1", status: "pending" });
+  });
+
+  it("requestReservation surfaces a sold-out 409 as ApiClientError", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ error: "That bike is sold out", code: "CONFLICT" }, 409)));
+
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk", memberToken: "member-jwt" });
+    await expect(
+      c.bikeRentals.requestReservation({
+        model: "Cruiser",
+        firstName: "Ada",
+        lastName: "Lovelace",
+        phone: "5551234567",
+        billingStreet: "1 Playa Way",
+        billingCity: "Reno",
+        billingState: "NV",
+        billingPostalCode: "89501",
+        billingCountry: "US",
+        agreementConfirmed: true,
+      }),
+    ).rejects.toMatchObject({ name: "ApiClientError", status: 409, message: "That bike is sold out" });
+  });
+
+  it("interestedNotReserved GETs the unreserved list", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ year: 2026, items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+    const out = await c.bikeRentals.interestedNotReserved();
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/bike-rentals/interested-not-reserved");
+    expect(init.method ?? "GET").toBe("GET");
+    expect(out).toEqual({ year: 2026, items: [] });
+  });
+});

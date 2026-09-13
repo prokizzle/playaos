@@ -21,6 +21,7 @@ const ROUTERS = [
   "accounts",
   "applications",
   "audit",
+  "bike-rentals",
   "bikes",
   "bookkeeping",
   "budget",

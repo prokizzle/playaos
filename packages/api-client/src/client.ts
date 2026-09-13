@@ -15,6 +15,13 @@ import type {
   ApplicationTransitionPayload,
   ApplicationTransitionResponse,
   Bike,
+  BikeRentalCatalogResponse,
+  BikeRentalDeliveryMode,
+  BikeRentalInterestedNotReservedResponse,
+  BikeRentalRequestInput,
+  BikeRentalRequestResult,
+  BikeRentalReservationListResponse,
+  BikeRentalWaiver,
   BookingToken,
   BookSlotInput,
   BookSlotResponse,
@@ -499,6 +506,47 @@ export class PlayaOSClient {
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<Bike> =>
       request(buildUrl(this.baseUrl, `/bikes/${encodeURIComponent(id)}`), this.auth, opts?.signal),
+  };
+
+  /**
+   * DustJunkie bike rentals (PLA-1180), passed through to the vendor. A camp
+   * without the integration gets 403; a DustJunkie failure is a 502.
+   */
+  readonly bikeRentals = {
+    /** Bookable options with estimated totals for `delivery` (server default `camp_delivery`). Org key only. */
+    catalog: (
+      params?: { delivery?: BikeRentalDeliveryMode },
+      opts?: { signal?: AbortSignal },
+    ): Promise<BikeRentalCatalogResponse> =>
+      request(buildUrl(this.baseUrl, "/bike-rentals/catalog", params), this.auth, opts?.signal),
+
+    /** The rental agreement the member must accept before `requestReservation`. Org key only. */
+    waiver: (opts?: { signal?: AbortSignal }): Promise<BikeRentalWaiver> =>
+      request(buildUrl(this.baseUrl, "/bike-rentals/waiver"), this.auth, opts?.signal),
+
+    /**
+     * Requires a member token. Admins get the whole camp when `memberId` is
+     * omitted; any other role gets their own reservations and 403 naming someone else.
+     */
+    reservations: (
+      params?: { memberId?: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<BikeRentalReservationListResponse> =>
+      request(buildUrl(this.baseUrl, "/bike-rentals/reservations", params), this.auth, opts?.signal),
+
+    /**
+     * Requires a member token; always requests for the acting member. 409 when
+     * the model is sold out, 400 when it is unknown or no longer bookable.
+     */
+    requestReservation: (
+      payload: BikeRentalRequestInput,
+      opts?: { signal?: AbortSignal },
+    ): Promise<BikeRentalRequestResult> =>
+      post(buildUrl(this.baseUrl, "/bike-rentals/requests"), this.auth, payload, opts?.signal),
+
+    /** Members who said they want a bike but have no reservation, for the active camp year. Org key only. */
+    interestedNotReserved: (opts?: { signal?: AbortSignal }): Promise<BikeRentalInterestedNotReservedResponse> =>
+      request(buildUrl(this.baseUrl, "/bike-rentals/interested-not-reserved"), this.auth, opts?.signal),
   };
 
   readonly tags = {

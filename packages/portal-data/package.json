@@ -188,6 +188,10 @@
       "types": "./src/givebutter/*.ts",
       "default": "./src/givebutter/*.ts"
     },
+    "./dustjunkie/*": {
+      "types": "./src/dustjunkie/*.ts",
+      "default": "./src/dustjunkie/*.ts"
+    },
     "./waivers/*": {
       "types": "./src/waivers/*.ts",
       "default": "./src/waivers/*.ts"
