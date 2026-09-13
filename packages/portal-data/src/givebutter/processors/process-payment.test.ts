@@ -43,8 +43,15 @@ const drizzleMock = vi.hoisted(() => ({
   and: vi.fn((...conditions: Condition[]): Condition => ({ type: "and", conditions })),
   eq: vi.fn((left: unknown, right: unknown): Condition => ({ type: "eq", left, right })),
   ne: vi.fn((left: unknown, right: unknown): Condition => ({ type: "ne", left, right })),
-  sql: vi.fn(() => "SQL"),
+  sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({
+    type: "sql",
+    text: strings.join("?"),
+    values,
+  })),
 }));
+
+/** True for the Gmail dot-variant fallback query (email-match.ts), false for the exact one. */
+const isVariantQuery = (condition: unknown): boolean => JSON.stringify(condition).includes("split_part");
 
 vi.mock("@playa-os/db/schema", () => schemaMock);
 vi.mock("drizzle-orm", () => drizzleMock);
@@ -64,11 +71,16 @@ interface PaymentRow {
 }
 
 interface MockConfig {
+  /** Returned by the exact-email payer lookup. */
   payer?: { id: string };
+  /** Returned by the Gmail dot-variant fallback lookup. */
+  payerVariants?: { id: string }[];
   /** Returned by both the refund-path `select` and the normal-path `query.payments.findFirst`. */
   existingPayment?: PaymentRow;
   /** Returned by the normal-path insert when no payment exists yet. */
   insertedPayment?: PaymentRow;
+  /** Returned by the FOR UPDATE re-read; defaults to the found or inserted payment. */
+  lockedPayment?: PaymentRow;
   existingDues?: { id: string }[];
   addOnCandidates?: { id: string; externalRef: string | null }[];
 }
@@ -77,18 +89,34 @@ function createDbMock(config: MockConfig) {
   const inserts: { table: unknown; values: Record<string, unknown> }[] = [];
   const updates: { table: unknown; values: Record<string, unknown> }[] = [];
 
-  const selectRowsFor = (table: unknown): Record<string, unknown>[] => {
-    if (table === schemaMock.profiles) return config.payer ? [config.payer] : [];
-    if (table === schemaMock.payments) return config.existingPayment ? [config.existingPayment] : [];
+  const selectRowsFor = (table: unknown, condition: unknown): Record<string, unknown>[] => {
+    if (table === schemaMock.profiles) {
+      if (isVariantQuery(condition)) return config.payerVariants ?? [];
+      return config.payer ? [config.payer] : [];
+    }
+    if (table === schemaMock.payments) {
+      // The FOR UPDATE re-read (lockPaymentRow) sees the row as committed at lock time.
+      const row = config.lockedPayment ?? config.existingPayment ?? config.insertedPayment;
+      return row ? [row] : [];
+    }
     if (table === schemaMock.duesPayments) return config.existingDues ?? [];
     if (table === schemaMock.addOns) return config.addOnCandidates ?? [];
     if (table === schemaMock.feeTiers) return [];
     return [];
   };
 
-  // Awaitable rows that also support `.limit()` (resolveTierDues chains `.limit(1)`).
+  const rowLocks: string[] = [];
+
+  // Awaitable rows that also support `.limit()` (resolveTierDues chains `.limit(1)`) and
+  // `.for()` (lockPaymentRow chains `.for("update")`).
   const awaitableRows = (rows: Record<string, unknown>[]) =>
-    Object.assign(Promise.resolve(rows), { limit: () => Promise.resolve(rows) });
+    Object.assign(Promise.resolve(rows), {
+      limit: () => Promise.resolve(rows),
+      for: (mode: string) => {
+        rowLocks.push(mode);
+        return Promise.resolve(rows);
+      },
+    });
 
   const insertReturning = (table: unknown) => {
     const rows = table === schemaMock.payments && config.insertedPayment ? [config.insertedPayment] : [];
@@ -102,8 +130,10 @@ function createDbMock(config: MockConfig) {
 
   const builder = {
     select: vi.fn(() => ({
-      from: (table: unknown) => ({ where: () => awaitableRows(selectRowsFor(table)) }),
+      from: (table: unknown) => ({ where: (condition: unknown) => awaitableRows(selectRowsFor(table, condition)) }),
     })),
+    // pg_advisory_xact_lock (transaction-lock.ts); rows come back as a plain array.
+    execute: vi.fn(() => Promise.resolve([])),
     insert: vi.fn((table: unknown) => ({
       values: (values: Record<string, unknown>) => {
         inserts.push({ table, values });
@@ -126,7 +156,7 @@ function createDbMock(config: MockConfig) {
     transaction: vi.fn(async (cb: (tx: typeof builder) => Promise<unknown>) => cb(builder)),
   });
 
-  return { db: db as never, inserts, updates };
+  return { db: db as never, tx: builder, inserts, updates, rowLocks };
 }
 
 const PAYMENT = {
@@ -255,6 +285,103 @@ describe("processGivebutterPayment", () => {
     });
     // Never touches the other org's payment row.
     expect(updates.some((u) => u.table === schemaMock.payments)).toBe(false);
+  });
+
+  // PLA-1186: concurrent deliveries of one transaction must not both insert dues lines.
+  it("takes the per-transaction advisory lock before reading anything", async () => {
+    const { db, tx } = createDbMock({
+      payer: { id: "profile-1" },
+      insertedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+    });
+    await processGivebutterPayment({ db }, PAYMENT, "org-1");
+
+    expect(tx.execute).toHaveBeenCalledTimes(1);
+    expect(tx.execute.mock.invocationCallOrder[0]).toBeLessThan(tx.select.mock.invocationCallOrder[0] ?? 0);
+    expect(tx.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining("pg_advisory_xact_lock"),
+        values: ["givebutter-transaction:gb-txn-1"],
+      }),
+    );
+  });
+
+  it("replays an already-recorded transaction as updates, not duplicate dues lines", async () => {
+    const { db, inserts, updates } = createDbMock({
+      payer: { id: "profile-1" },
+      existingPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+      existingDues: [{ id: "dues-1" }],
+    });
+    await expect(processGivebutterPayment({ db }, PAYMENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-1",
+    });
+    expect(inserts.some((i) => i.table === schemaMock.payments)).toBe(false);
+    expect(inserts.some((i) => i.table === schemaMock.duesPayments)).toBe(false);
+    expect(updates.find((u) => u.table === schemaMock.duesPayments)?.values).toMatchObject({
+      paidByUserId: "profile-1",
+    });
+  });
+
+  // WAFW-462: a dotted Gmail address must credit the member, not fall through to a public payer.
+  it("credits a Gmail dot-variant payer to the existing member", async () => {
+    const { db, inserts } = createDbMock({
+      payer: undefined,
+      payerVariants: [{ id: "profile-real" }],
+      insertedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+    });
+    const dotted = { ...PAYMENT, data: { ...PAYMENT.data, email: "pat.payer@gmail.com" } };
+    await expect(processGivebutterPayment({ db }, dotted, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-real",
+    });
+    expect(inserts.find((i) => i.table === schemaMock.duesPayments)?.values).toMatchObject({ userId: "profile-real" });
+  });
+
+  it("does not apply the dot-insensitive fallback to non-Gmail addresses", async () => {
+    const { db } = createDbMock({
+      payer: undefined,
+      payerVariants: [{ id: "profile-other" }],
+      insertedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+    });
+    const dotted = { ...PAYMENT, data: { ...PAYMENT.data, email: "pat.payer@example.com" } };
+    await expect(processGivebutterPayment({ db }, dotted, "org-1")).resolves.toEqual({ success: true, userId: null });
+  });
+
+  it("records a payer matching several profiles unattributed, never guessing", async () => {
+    const { db, inserts } = createDbMock({
+      payer: undefined,
+      payerVariants: [{ id: "profile-a" }, { id: "profile-b" }],
+      insertedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+    });
+    const dotted = { ...PAYMENT, data: { ...PAYMENT.data, email: "pat.payer@gmail.com" } };
+    await expect(processGivebutterPayment({ db }, dotted, "org-1")).resolves.toEqual({
+      success: true,
+      userId: null,
+      ambiguousPayer: true,
+    });
+    expect(inserts.find((i) => i.table === schemaMock.payments)?.values).toMatchObject({ userId: null });
+    expect(inserts.some((i) => i.table === schemaMock.duesPayments)).toBe(false);
+    expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
+  });
+
+  // #1954 review: the refund RPC locks the payment row, so the status must be read under that
+  // lock. A refund committing after findPayment must not be overwritten back to succeeded.
+  it("re-reads the payment under a row lock and skips when a refund committed in between", async () => {
+    const { db, inserts, updates, rowLocks } = createDbMock({
+      payer: { id: "profile-1" },
+      existingPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+      lockedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "refunded" },
+      addOnCandidates: [{ id: "addon-1", externalRef: "Swag Pack 2026" }],
+    });
+    await expect(processGivebutterPayment({ db }, PAYMENT, "org-1")).resolves.toEqual({
+      success: true,
+      userId: "profile-1",
+      skipped: true,
+    });
+    expect(rowLocks).toEqual(["update"]);
+    expect(updates.some((u) => u.table === schemaMock.payments)).toBe(false);
+    expect(inserts.some((i) => i.table === schemaMock.duesPayments)).toBe(false);
+    expect(inserts.some((i) => i.table === schemaMock.memberAddOns)).toBe(false);
   });
 
   it("skips a success replay for an already-refunded payment (no resurrection)", async () => {

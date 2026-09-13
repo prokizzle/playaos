@@ -26,6 +26,9 @@ support quiet, dignified variation in what different members owe.
 - [x] Administrators can see collection status across the roster (tabbed dues page, attendance segments, type detail modal)
 - [x] Payment records are retained for reconciliation
 - [x] A Givebutter-originated payment cannot be recorded as refunded locally unless Givebutter shows that refund
+- [x] A Givebutter webhook delivered twice — concurrently or as a replay — records one payment and one set of dues lines (PLA-1186)
+- [x] A Gmail payer matches their member whatever dots the address carries, while `+tag` addresses stay distinct; an address matching several people is recorded unattributed and never used to create a member (PLA-1186, WAFW-462)
+- [x] A refund that arrives before its payment waits for the payment instead of dead-lettering (PLA-1186)
 
 ## Related
 
@@ -40,4 +43,5 @@ support quiet, dignified variation in what different members owe.
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-08-18 (Givebutter refunds must exist at the provider before the portal records them)
 - **Updated**: 2026-08-31 (provider-neutral payment language; Crowded guide linked)
+- **Updated**: 2026-09-12 (Givebutter webhooks idempotent under concurrent delivery; Gmail-canonical payer matching; refunds defer until their payment lands)
 - **Status**: Active (already implemented)

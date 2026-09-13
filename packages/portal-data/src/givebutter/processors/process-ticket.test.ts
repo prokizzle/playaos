@@ -17,7 +17,12 @@ type Condition = EqCondition | IsNullCondition | AndCondition;
 
 const schemaMock = vi.hoisted(() => ({
   profiles: { id: "profiles.id", email: "profiles.email", orgId: "profiles.orgId", status: "profiles.status" },
-  payments: { id: "payments.id", orgId: "payments.orgId", givebutterTransactionId: "payments.givebutterTransactionId" },
+  payments: {
+    id: "payments.id",
+    orgId: "payments.orgId",
+    givebutterTransactionId: "payments.givebutterTransactionId",
+    paymentStatus: "payments.paymentStatus",
+  },
   duesPayments: {
     id: "duesPayments.id",
     paymentId: "duesPayments.paymentId",
@@ -44,12 +49,20 @@ const drizzleMock = vi.hoisted(() => ({
   and: vi.fn((...conditions: Condition[]): Condition => ({ type: "and", conditions })),
   eq: vi.fn((left: unknown, right: unknown): Condition => ({ type: "eq", left, right })),
   isNull: vi.fn((left: unknown): Condition => ({ type: "isNull", left })),
+  sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({
+    type: "sql",
+    text: strings.join("?"),
+    values,
+  })),
 }));
+
+/** True for the Gmail dot-variant fallback query (email-match.ts), false for the exact one. */
+const isVariantQuery = (condition: unknown): boolean => JSON.stringify(condition).includes("split_part");
 
 vi.mock("@playa-os/db/schema", () => schemaMock);
 vi.mock("drizzle-orm", () => drizzleMock);
 
-import { PAYMENT_ORG_MISMATCH_ERROR, processGivebutterTicket } from "./process-ticket";
+import { ATTENDEE_AMBIGUOUS_ERROR, PAYMENT_ORG_MISMATCH_ERROR, processGivebutterTicket } from "./process-ticket";
 
 interface TableRow {
   id?: string;
@@ -57,9 +70,16 @@ interface TableRow {
 }
 
 interface MockConfig {
+  /** Returned by the exact-email attendee lookup. */
   attendee?: { id: string; status: string };
+  /** Returned by the Gmail dot-variant fallback lookup. */
+  attendeeVariants?: { id: string; status: string }[];
   payment?: { id: string; orgId: string };
   insertedPayment?: { id: string; orgId: string };
+  /** Returned by the FOR UPDATE re-read; defaults to the found or inserted payment. */
+  lockedPayment?: { id: string; orgId: string; paymentStatus: string };
+  /** Make the FOR UPDATE re-read return no row. */
+  lockedPaymentMissing?: boolean;
   feeTier?: { id: string };
   existingByTicket?: { id: string };
   claimed?: TableRow[];
@@ -81,8 +101,16 @@ function createDbMock(config: MockConfig) {
   const updates: { table: unknown; values: Record<string, unknown>; where: Condition }[] = [];
   const selects: { table: unknown; where: Condition }[] = [];
 
-  const selectRowsFor = (table: unknown): TableRow[] => {
-    if (table === schemaMock.profiles) return config.attendee ? [config.attendee] : [];
+  const selectRowsFor = (table: unknown, where: Condition): TableRow[] => {
+    if (table === schemaMock.profiles) {
+      if (isVariantQuery(where)) return config.attendeeVariants ?? [];
+      return config.attendee ? [config.attendee] : [];
+    }
+    if (table === schemaMock.payments) {
+      if (config.lockedPaymentMissing) return [];
+      const row = config.lockedPayment ?? config.payment ?? config.insertedPayment;
+      return row ? [row] : [];
+    }
     if (table === schemaMock.feeTiers) return config.feeTier ? [config.feeTier] : [];
     if (table === schemaMock.duesPayments) return config.existingByTicket ? [config.existingByTicket] : [];
     if (table === schemaMock.memberDuesStatus) return config.duesStatus ? [config.duesStatus] : [];
@@ -93,8 +121,16 @@ function createDbMock(config: MockConfig) {
   // Awaitable thenable that also supports `.limit()` (resolveTierDues chains `.limit(1)`).
   // Real Promises (awaitable) with the builder chain attached, so `await select().from().where()`
   // and `select().from().where().limit()` both work without defining a `then` property.
+  const rowLocks: string[] = [];
   const awaitableRows = (rows: TableRow[]) =>
-    Object.assign(Promise.resolve(rows), { limit: () => Promise.resolve(rows) });
+    Object.assign(Promise.resolve(rows), {
+      limit: () => Promise.resolve(rows),
+      // lockPaymentRow chains `.for("update")`.
+      for: (mode: string) => {
+        rowLocks.push(mode);
+        return Promise.resolve(rows);
+      },
+    });
 
   const tx = {
     query: {
@@ -106,10 +142,12 @@ function createDbMock(config: MockConfig) {
       from: (table: unknown) => ({
         where: (where: Condition) => {
           selects.push({ table, where });
-          return awaitableRows(selectRowsFor(table));
+          return awaitableRows(selectRowsFor(table, where));
         },
       }),
     })),
+    // pg_advisory_xact_lock (transaction-lock.ts); rows come back as a plain array.
+    execute: vi.fn(() => Promise.resolve([])),
     insert: vi.fn((table: unknown) => ({
       values: (values: Record<string, unknown>) => {
         inserts.push({ table, values });
@@ -135,7 +173,7 @@ function createDbMock(config: MockConfig) {
     transaction: vi.fn(async (callback: (txArg: typeof tx) => Promise<unknown>) => callback(tx)),
   };
 
-  return { db: db as never, inserts, updates, selects };
+  return { db: db as never, tx, inserts, updates, selects, rowLocks };
 }
 
 const TICKET = {
@@ -195,6 +233,39 @@ describe("processGivebutterTicket", () => {
     });
   });
 
+  // #1954 review: after linking an account whose existing profile email differs from the ticket,
+  // the receiver re-processes by profile id so the dues are not acked away as attendee-not-found.
+  it("records against a caller-resolved profile id without matching the ticket email", async () => {
+    const { db, inserts, selects } = createDbMock({
+      attendee: { id: "profile-linked", status: "active" },
+      payment: { id: "payment-1", orgId: "org-1" },
+      claimed: [],
+    });
+
+    await expect(
+      processGivebutterTicket({ db }, TICKET, "org-1", { attendeeProfileId: "profile-linked" }),
+    ).resolves.toMatchObject({ success: true, userId: "profile-linked" });
+
+    const profileLookup = selects.find((s) => s.table === schemaMock.profiles);
+    expectConditionIncludes(profileLookup?.where ?? { type: "and", conditions: [] }, "profiles.id", "profile-linked");
+    expectConditionIncludes(profileLookup?.where ?? { type: "and", conditions: [] }, "profiles.orgId", "org-1");
+    expect(flattenEqConditions(profileLookup?.where ?? { type: "and", conditions: [] })).not.toContainEqual(
+      expect.objectContaining({ left: "profiles.email" }),
+    );
+    expect(inserts.find((c) => c.table === schemaMock.duesPayments)?.values).toMatchObject({
+      userId: "profile-linked",
+    });
+  });
+
+  it("reports attendee-not-found when the caller-resolved profile is not in the org", async () => {
+    const { db, inserts } = createDbMock({ attendee: undefined, payment: { id: "payment-1", orgId: "org-1" } });
+
+    await expect(
+      processGivebutterTicket({ db }, TICKET, "org-1", { attendeeProfileId: "profile-elsewhere" }),
+    ).resolves.toEqual({ success: false, error: "Profile not found for attendee" });
+    expect(inserts).toHaveLength(0);
+  });
+
   it("returns an error and records nothing when the attendee is unknown", async () => {
     const { db, inserts, updates } = createDbMock({ attendee: undefined });
 
@@ -203,6 +274,70 @@ describe("processGivebutterTicket", () => {
       error: "Profile not found for attendee",
     });
 
+    expect(inserts).toHaveLength(0);
+    expect(updates).toHaveLength(0);
+  });
+
+  // PLA-1186: a ticket and its transaction, or two deliveries of either, must serialize.
+  it("takes the advisory lock on the ticket's transaction id before reading anything", async () => {
+    const { db, tx } = createDbMock({
+      attendee: { id: "profile-1", status: "active" },
+      payment: { id: "payment-1", orgId: "org-1" },
+      claimed: [{ id: "dues-1" }],
+    });
+    await processGivebutterTicket({ db }, TICKET, "org-1");
+
+    expect(tx.execute).toHaveBeenCalledTimes(1);
+    expect(tx.execute.mock.invocationCallOrder[0]).toBeLessThan(tx.select.mock.invocationCallOrder[0] ?? 0);
+    // Same key as the payment processor locks on, so ticket + transaction serialize too.
+    expect(tx.execute).toHaveBeenCalledWith(expect.objectContaining({ values: ["givebutter-transaction:txn-1"] }));
+  });
+
+  // WAFW-462: the dotted variant must record against the real member, not signal "unknown"
+  // (which would make the receiver create a phantom).
+  it("resolves a Gmail dot-variant attendee to the existing member", async () => {
+    const { db, inserts } = createDbMock({
+      attendee: undefined,
+      attendeeVariants: [{ id: "profile-real", status: "active" }],
+      payment: { id: "payment-1", orgId: "org-1" },
+      claimed: [],
+    });
+    const dotted = { ...TICKET, data: { ...TICKET.data, email: "at.tendee@gmail.com" } };
+    await expect(processGivebutterTicket({ db }, dotted, "org-1")).resolves.toMatchObject({
+      success: true,
+      userId: "profile-real",
+    });
+    expect(inserts.find((c) => c.table === schemaMock.duesPayments)?.values).toMatchObject({ userId: "profile-real" });
+  });
+
+  it("prefers an exact email match over dot-variants", async () => {
+    const { db } = createDbMock({
+      attendee: { id: "profile-exact", status: "active" },
+      attendeeVariants: [
+        { id: "profile-a", status: "active" },
+        { id: "profile-b", status: "active" },
+      ],
+      payment: { id: "payment-1", orgId: "org-1" },
+      claimed: [{ id: "dues-1" }],
+    });
+    const dotted = { ...TICKET, data: { ...TICKET.data, email: "at.tendee@gmail.com" } };
+    await expect(processGivebutterTicket({ db }, dotted, "org-1")).resolves.toMatchObject({ userId: "profile-exact" });
+  });
+
+  it("refuses an attendee email matching several profiles and writes nothing", async () => {
+    const { db, inserts, updates } = createDbMock({
+      attendee: undefined,
+      attendeeVariants: [
+        { id: "profile-a", status: "active" },
+        { id: "profile-b", status: "approved" },
+      ],
+      payment: { id: "payment-1", orgId: "org-1" },
+    });
+    const dotted = { ...TICKET, data: { ...TICKET.data, email: "at.tendee@gmail.com" } };
+    await expect(processGivebutterTicket({ db }, dotted, "org-1")).resolves.toEqual({
+      success: false,
+      error: ATTENDEE_AMBIGUOUS_ERROR,
+    });
     expect(inserts).toHaveLength(0);
     expect(updates).toHaveLength(0);
   });
@@ -220,6 +355,51 @@ describe("processGivebutterTicket", () => {
 
     expect(inserts).toHaveLength(0);
     expect(updates).toHaveLength(0);
+  });
+
+  // #1954 review: a refund that committed before this ticket must not leave a live dues line
+  // on a refunded payment. The status is read under the row lock the refund RPC also takes.
+  it("fails (retryable) without writing dues when the locked payment row is missing", async () => {
+    const { db, inserts, updates } = createDbMock({
+      attendee: { id: "profile-1", status: "active" },
+      payment: { id: "payment-1", orgId: "org-1" },
+      lockedPaymentMissing: true,
+      claimed: [],
+    });
+
+    await expect(processGivebutterTicket({ db }, TICKET, "org-1")).resolves.toEqual({
+      success: false,
+      error: "Failed to find or create payment for transaction",
+    });
+    expect(inserts.some((c) => c.table === schemaMock.duesPayments)).toBe(false);
+    expect(updates).toHaveLength(0);
+  });
+
+  it("records a new dues line as refunded when its payment was refunded first", async () => {
+    const { db, inserts, rowLocks } = createDbMock({
+      attendee: { id: "profile-1", status: "active" },
+      payment: { id: "payment-1", orgId: "org-1" },
+      lockedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "refunded" },
+      claimed: [],
+    });
+
+    await processGivebutterTicket({ db }, TICKET, "org-1");
+
+    expect(rowLocks).toEqual(["update"]);
+    expect(inserts.find((c) => c.table === schemaMock.duesPayments)?.values).toMatchObject({ refunded: true });
+  });
+
+  it("records a new dues line unrefunded when its payment is live", async () => {
+    const { db, inserts } = createDbMock({
+      attendee: { id: "profile-1", status: "active" },
+      payment: { id: "payment-1", orgId: "org-1" },
+      lockedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+      claimed: [],
+    });
+
+    await processGivebutterTicket({ db }, TICKET, "org-1");
+
+    expect(inserts.find((c) => c.table === schemaMock.duesPayments)?.values).toMatchObject({ refunded: false });
   });
 
   it("inserts a fresh dues line when no unlinked placeholder is claimed", async () => {

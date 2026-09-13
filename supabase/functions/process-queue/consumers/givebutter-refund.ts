@@ -3,6 +3,11 @@
  * Reads from givebutter_refund queue, applies refund to local payment records.
  */
 
+import { DeferredError } from "../deferral.ts";
+
+/** The RPC's `error` when no payment row exists yet for the transaction (20260621000000). */
+export const PAYMENT_NOT_FOUND_RPC_ERROR = "Payment not found for transaction";
+
 export async function processGivebutterRefundMessage(message: Record<string, unknown>): Promise<void> {
   const { transactionId, orgId } = message as { transactionId: string; orgId: string };
 
@@ -38,10 +43,17 @@ export async function processGivebutterRefundMessage(message: Record<string, unk
     throw new Error(`Refund RPC failed: ${res.status} ${body}`);
   }
 
-  // The RPC returns HTTP 200 with { success: false, error } for logical failures
-  // (e.g. payment not found — an orphan that hasn't landed yet). Throw rather than
-  // silently acking so pgmq redelivers/DLQs instead of dropping a real refund.
+  // The RPC returns HTTP 200 with { success: false, error } for logical failures.
+  // Throw rather than silently acking so pgmq redelivers/DLQs instead of dropping a real refund.
   const result = (await res.json().catch(() => null)) as { success?: boolean; error?: string } | null;
+  if (result?.success === false && result.error === PAYMENT_NOT_FOUND_RPC_ERROR) {
+    // A refund can arrive before the payment it reverses has been recorded — the
+    // transaction.succeeded webhook is still in flight or being retried (PLA-1186). That is
+    // a wait, not a failure: a plain throw spent one of five retries per minute and
+    // dead-lettered the refund within minutes. Defer instead; MAX_DEFERRALS still bounds
+    // a payment that never lands.
+    throw new DeferredError(`Refund for ${transactionId} waiting on its payment: ${result.error}`);
+  }
   if (!result?.success) {
     throw new Error(`Refund RPC returned failure: ${result?.error ?? "unknown error"}`);
   }

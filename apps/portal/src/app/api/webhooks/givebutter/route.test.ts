@@ -10,8 +10,10 @@ const mockProcessGivebutterPayment = vi.hoisted(() => vi.fn());
 const mockEnqueue = vi.hoisted(() => vi.fn());
 const mockEnqueueInviteEmail = vi.hoisted(() => vi.fn());
 const mockCreateMemberForOrg = vi.hoisted(() => vi.fn());
-const mockGetSupabaseUserIdByEmail = vi.hoisted(() => vi.fn());
 const mockProvisionMembership = vi.hoisted(() => vi.fn());
+const mockMatchGlobalAccountByEmail = vi.hoisted(() => vi.fn());
+// Account-resolution advisory lock (route.ts); rows come back as a plain array.
+const mockLockExecute = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -19,6 +21,8 @@ vi.mock("@playa-os/db/client", () => ({
       organizations: { findFirst: (...args: unknown[]) => mockOrgFindFirst(...args) },
       givebutterIntegrations: { findFirst: (...args: unknown[]) => mockIntegrationFindFirst(...args) },
     },
+    transaction: (callback: (tx: { execute: typeof mockLockExecute }) => Promise<unknown>) =>
+      callback({ execute: mockLockExecute }),
   },
 }));
 
@@ -34,15 +38,16 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 vi.mock("@playa-os/portal-data/givebutter/processors/process-ticket", () => ({
   processGivebutterTicket: (...args: unknown[]) => mockProcessGivebutterTicket(...args),
   ATTENDEE_NOT_FOUND_ERROR: "Profile not found for attendee",
+  ATTENDEE_AMBIGUOUS_ERROR: "Multiple profiles match attendee email",
   PAYMENT_ORG_MISMATCH_ERROR: "Payment belongs to a different org",
+}));
+
+vi.mock("@playa-os/portal-data/members/account-by-email", () => ({
+  matchGlobalAccountByEmail: (...args: unknown[]) => mockMatchGlobalAccountByEmail(...args),
 }));
 
 vi.mock("@playa-os/portal-data/members/admin", () => ({
   createMemberForOrg: (...args: unknown[]) => mockCreateMemberForOrg(...args),
-}));
-
-vi.mock("@playa-os/db/queries", () => ({
-  getSupabaseUserIdByEmail: (...args: unknown[]) => mockGetSupabaseUserIdByEmail(...args),
 }));
 
 vi.mock("@playa-os/portal-data/members/provision", () => ({
@@ -64,6 +69,8 @@ vi.mock("@playa-os/portal-data/givebutter/processors/process-payment", () => ({
 vi.mock("@playa-os/queue", () => ({
   enqueue: (...args: unknown[]) => mockEnqueue(...args),
 }));
+
+import { logWarning } from "@playa-os/portal-infra/errors/logger";
 
 import { POST } from "./route";
 
@@ -130,8 +137,9 @@ describe("POST /api/webhooks/givebutter", () => {
     mockEnqueue.mockResolvedValue({ msgId: 1 });
     mockEnqueueInviteEmail.mockResolvedValue(undefined);
     mockCreateMemberForOrg.mockResolvedValue({ ok: true, value: { profileId: "new-profile-1" } });
-    mockGetSupabaseUserIdByEmail.mockResolvedValue(null);
     mockProvisionMembership.mockResolvedValue({ profileId: "linked-profile-1" });
+    mockMatchGlobalAccountByEmail.mockResolvedValue({ kind: "none" });
+    mockLockExecute.mockResolvedValue([]);
   });
 
   it("verifies against the per-org webhook secret and accepts a valid signature", async () => {
@@ -202,13 +210,16 @@ describe("POST /api/webhooks/givebutter", () => {
       .mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" })
       .mockResolvedValueOnce({ success: true, userId: "linked-profile-1", category: "base_dues" });
     mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "conflict", error: "already exists" });
-    mockGetSupabaseUserIdByEmail.mockResolvedValueOnce("sb-existing-1");
+    // First resolution misses; after the conflict, re-resolution finds the exact account.
+    mockMatchGlobalAccountByEmail
+      .mockResolvedValueOnce({ kind: "none" })
+      .mockResolvedValueOnce({ kind: "match", row: { id: "sb-existing-1", email: "attendee@example.com" } });
     mockProvisionMembership.mockResolvedValueOnce({ profileId: "linked-profile-1" });
 
     const res = await POST(makeRequest(ticketBody));
 
     expect(res.status).toBe(200);
-    expect(mockGetSupabaseUserIdByEmail).toHaveBeenCalledWith(expect.anything(), "attendee@example.com");
+    expect(mockMatchGlobalAccountByEmail).toHaveBeenCalledTimes(2);
     expect(mockProvisionMembership).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -231,7 +242,9 @@ describe("POST /api/webhooks/givebutter", () => {
   it("returns 500 when linking an existing auth user fails so Givebutter retries", async () => {
     mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" });
     mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "conflict", error: "already exists" });
-    mockGetSupabaseUserIdByEmail.mockResolvedValueOnce("sb-existing-1");
+    mockMatchGlobalAccountByEmail
+      .mockResolvedValueOnce({ kind: "none" })
+      .mockResolvedValueOnce({ kind: "match", row: { id: "sb-existing-1", email: "attendee@example.com" } });
     mockProvisionMembership.mockRejectedValueOnce(new Error("connection reset"));
 
     const res = await POST(makeRequest(ticketBody));
@@ -244,7 +257,6 @@ describe("POST /api/webhooks/givebutter", () => {
   it("acks without inviting when conflict and no auth user exists for the email", async () => {
     mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" });
     mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "conflict", error: "already exists" });
-    mockGetSupabaseUserIdByEmail.mockResolvedValueOnce(null);
 
     const res = await POST(makeRequest(ticketBody));
 
@@ -252,6 +264,172 @@ describe("POST /api/webhooks/givebutter", () => {
     expect(mockProcessGivebutterTicket).toHaveBeenCalledTimes(1);
     expect(mockProvisionMembership).not.toHaveBeenCalled();
     expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  // #1954 review: a transient failure creating the member must be retried, not acked as not-found.
+  it("returns 500 when member auto-create fails internally so Givebutter retries", async () => {
+    mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" });
+    mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "internal", error: "Failed to create member" });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(500);
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+  });
+
+  // #1954 review: concurrent deliveries with different Gmail dot-variants of a new buyer must not
+  // both create an auth user. Both variants must contend for the same lock, taken before lookup.
+  it("locks account resolution on the canonical address before looking the account up", async () => {
+    const lockParams = async (email: string) => {
+      mockLockExecute.mockClear();
+      mockProcessGivebutterTicket
+        .mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" })
+        .mockResolvedValueOnce({ success: true, userId: "new-profile-1", category: "base_dues" });
+      await POST(makeRequest({ ...ticketBody, data: { ...ticketBody.data, email } }));
+      expect(mockLockExecute).toHaveBeenCalledTimes(1);
+      expect(mockLockExecute.mock.invocationCallOrder[0]).toBeLessThan(
+        mockMatchGlobalAccountByEmail.mock.invocationCallOrder.at(-1) ?? 0,
+      );
+      const [query] = mockLockExecute.mock.calls[0] ?? [];
+      return (query as { queryChunks: unknown[] }).queryChunks.filter((chunk) => typeof chunk === "string");
+    };
+
+    const dotted = await lockParams("at.ten.dee@gmail.com");
+    const plain = await lockParams("attendee@gmail.com");
+
+    expect(dotted).toContain("givebutter-account:attendee@gmail.com");
+    expect(plain).toEqual(dotted);
+  });
+
+  // #1954 review: the dbAdmin pool is capped at 3. The lock holder must not borrow a second
+  // connection, so every lock-scoped DB step runs on the lock transaction itself.
+  it("runs account lookup, member creation and linking on the lock transaction, not the pool", async () => {
+    mockProcessGivebutterTicket
+      .mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" })
+      .mockResolvedValueOnce({ success: true, userId: "new-profile-1", category: "base_dues" });
+
+    await POST(makeRequest(ticketBody));
+
+    const lockTx = expect.objectContaining({ execute: mockLockExecute });
+    expect(mockMatchGlobalAccountByEmail).toHaveBeenCalledWith(lockTx, "attendee@example.com");
+    expect(mockCreateMemberForOrg).toHaveBeenCalledWith(expect.objectContaining({ db: lockTx }));
+
+    mockProcessGivebutterTicket
+      .mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" })
+      .mockResolvedValueOnce({ success: true, userId: "linked-profile-1", category: "base_dues" });
+    mockMatchGlobalAccountByEmail.mockResolvedValueOnce({
+      kind: "match",
+      row: { id: "sb-real", email: "attendee@example.com" },
+    });
+
+    await POST(makeRequest(ticketBody));
+
+    expect(mockProvisionMembership).toHaveBeenCalledWith(
+      lockTx,
+      expect.objectContaining({ supabaseUserId: "sb-real" }),
+    );
+  });
+
+  // #1954 review: a linked membership can carry a different profile email than the ticket, so the
+  // dues re-process must target the resolved profile id rather than re-match on email.
+  it("re-processes the ticket against the resolved profile id after linking", async () => {
+    mockProcessGivebutterTicket
+      .mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" })
+      .mockResolvedValueOnce({ success: true, userId: "existing-profile-7", category: "base_dues" });
+    mockMatchGlobalAccountByEmail.mockResolvedValueOnce({
+      kind: "match",
+      row: { id: "sb-real", email: "attendee@example.com" },
+    });
+    // provisionMembership hit its conflict and returned the membership that already existed.
+    mockProvisionMembership.mockResolvedValueOnce({ profileId: "existing-profile-7" });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+    expect(mockProcessGivebutterTicket).toHaveBeenLastCalledWith(expect.anything(), ticketBody, "org-1", {
+      attendeeProfileId: "existing-profile-7",
+    });
+  });
+
+  it("does not take the account lock when the ticket matched an existing member", async () => {
+    await POST(makeRequest(ticketBody));
+
+    expect(mockLockExecute).not.toHaveBeenCalled();
+  });
+
+  it("still acks (200) when member auto-create is refused for a reason a retry cannot fix", async () => {
+    mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" });
+    mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "plan_limit", error: "Member limit reached" });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+  });
+
+  // PLA-1186 / WAFW-462: a Gmail dot-variant must link the real account, not mint a phantom.
+  it("links a Gmail dot-variant buyer to their existing account instead of creating one", async () => {
+    mockProcessGivebutterTicket
+      .mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" })
+      .mockResolvedValueOnce({ success: true, userId: "linked-profile-1", category: "base_dues" });
+    mockMatchGlobalAccountByEmail.mockResolvedValueOnce({
+      kind: "match",
+      row: { id: "sb-real", email: "attendee@gmail.com" },
+    });
+    const dotted = { ...ticketBody, data: { ...ticketBody.data, email: "at.tendee@gmail.com" } };
+
+    const res = await POST(makeRequest(dotted));
+
+    expect(res.status).toBe(200);
+    expect(mockMatchGlobalAccountByEmail).toHaveBeenCalledWith(expect.anything(), "at.tendee@gmail.com");
+    expect(mockCreateMemberForOrg).not.toHaveBeenCalled();
+    // Linked under the account's own address, so the profile matches the login.
+    expect(mockProvisionMembership).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ supabaseUserId: "sb-real", email: "attendee@gmail.com", orgId: "org-1" }),
+    );
+    expect(mockEnqueueInviteEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ profileId: "linked-profile-1", email: "attendee@gmail.com" }),
+    );
+    expect(mockProcessGivebutterTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it("acks without creating or linking when the buyer matches several accounts", async () => {
+    mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" });
+    mockMatchGlobalAccountByEmail.mockResolvedValueOnce({ kind: "ambiguous", candidates: 2 });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+    expect(mockCreateMemberForOrg).not.toHaveBeenCalled();
+    expect(mockProvisionMembership).not.toHaveBeenCalled();
+    expect(mockEnqueueInviteEmail).not.toHaveBeenCalled();
+    expect(mockProcessGivebutterTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it("acks (200) without creating a member when the processor finds several matching profiles", async () => {
+    mockProcessGivebutterTicket.mockResolvedValueOnce({
+      success: false,
+      error: "Multiple profiles match attendee email",
+    });
+
+    const res = await POST(makeRequest(ticketBody));
+
+    expect(res.status).toBe(200);
+    expect(mockMatchGlobalAccountByEmail).not.toHaveBeenCalled();
+    expect(mockCreateMemberForOrg).not.toHaveBeenCalled();
+  });
+
+  it("acks and logs a payment whose payer matched several profiles", async () => {
+    mockProcessGivebutterPayment.mockResolvedValueOnce({ success: true, userId: null, ambiguousPayer: true });
+
+    const res = await POST(makeRequest(paymentBody));
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(logWarning)).toHaveBeenCalledWith(
+      expect.stringContaining("several profiles"),
+      expect.objectContaining({ extra: expect.objectContaining({ transactionId: "gb-txn-1" }) }),
+    );
   });
 
   it("does not auto-create or invite when the ticket matched an existing member", async () => {
