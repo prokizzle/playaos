@@ -616,3 +616,102 @@ export interface PackingPersonalItem {
   containerId: string | null;
   notes: string | null;
 }
+
+// --- DustJunkie bike rentals (PLA-1180) --------------------------------------
+
+/** How the rental reaches the member. The server defaults to `camp_delivery`. */
+export type BikeRentalDeliveryMode = "individual_pickup" | "camp_delivery";
+
+export type BikeRentalFramePreference = "standard" | "step-through";
+
+export interface BikeRentalCatalogItem {
+  /** Customer-facing option label. Send it back as `model` when requesting a bike. */
+  model: string;
+  /** DustJunkie bike_type behind the option. */
+  bikeType: string;
+  framePreference: BikeRentalFramePreference;
+  /** Per-rental price. */
+  price: number;
+  /** Refundable security deposit for this bike type. */
+  deposit: number;
+  /** Transport fee for the requested delivery mode; 0 for pickup. */
+  transportFee: number;
+  /** Display estimate: price + deposit + transportFee. DustJunkie sets the amount it actually charges. */
+  estimatedTotal: number;
+  /** Bikes of this type tracked in the delivery pool, in any status. */
+  totalCount: number;
+  /** Bikes of this type ready to ride; 0 means sold out. */
+  ready: number;
+}
+
+export interface BikeRentalCatalogResponse {
+  items: BikeRentalCatalogItem[];
+}
+
+export interface BikeRentalWaiver {
+  /** Waiver version recorded with every request. */
+  version: string;
+  /** Full rental agreement and liability waiver. */
+  text: string;
+  /** Every box must be accepted to submit a request. */
+  checkboxes: string[];
+}
+
+/** Body of `POST /bike-rentals/requests`. The request is always for the acting member. */
+export interface BikeRentalRequestInput {
+  /** A `model` from `bikeRentals.catalog()`. */
+  model: string;
+  firstName: string;
+  lastName: string;
+  /** Must contain at least 10 digits. */
+  phone: string;
+  billingStreet: string;
+  billingCity: string;
+  billingState: string;
+  billingPostalCode: string;
+  billingCountry: string;
+  /** The member accepted the waiver and all of its checkboxes. */
+  agreementConfirmed: true;
+}
+
+export interface BikeRentalRequestResult {
+  /** DustJunkie's id for the pending request. */
+  requestId: string | null;
+  status: string | null;
+}
+
+export interface BikeRentalReservation {
+  id: string;
+  name: string;
+  email: string | null;
+  reservationType: string | null;
+  /** Bike description parsed from DustJunkie's notes. */
+  bikeSummary: string | null;
+  paymentAmount: number | null;
+  paymentStatus: string | null;
+  rentalStatus: string | null;
+  waiverStatus: string | null;
+  depositStatus: string | null;
+  deliveryType: string | null;
+  reservedAt: string | null;
+}
+
+export interface BikeRentalReservationListResponse {
+  items: BikeRentalReservation[];
+}
+
+export interface BikeRentalInterestedMember {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  bikeTypePreference: string | null;
+  arrivalDate: string | null;
+  /** No email on file, so no reservation can ever match. */
+  unmatchable: boolean;
+}
+
+export interface BikeRentalInterestedNotReservedResponse {
+  /** Active camp year; the calendar year when no camp year is active. */
+  year: number;
+  items: BikeRentalInterestedMember[];
+}

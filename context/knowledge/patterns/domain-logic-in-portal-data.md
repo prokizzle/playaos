@@ -47,6 +47,7 @@ if (result.value.created) await enqueueInviteEmail(dbAdmin, { /* … */ });
 - [Decision: Monorepo Architecture](../../decisions/002-monorepo-architecture.md)
 - [Decision: API Paradigm](../../decisions/010-api-paradigm.md)
 - [Pattern: Server Action Authorization](server-action-authorization.md)
+- [Pattern: Org Integration Tenant Flag](org-integration-tenant-flag.md) — how a camp-tenant integration in portal-data resolves its per-camp config and fails closed
 
 ## Status
 - **Created**: 2026-07-29

@@ -108,8 +108,8 @@ Zero policies with RLS on means deny-all for `anon` / `authenticated` (and there
 
 *Flagged for the migration:*
 
-- **`waiver_templates`** (has `org_id`) — the DustJunkie waiver flow (**PLA-1180**) reads this. If it is reached via `dbRls` it returns nothing. Confirm the access path or add a policy.
-- **`org_integrations`** (has `org_id`) — **PLA-1187** (SheetDB) and **PLA-1181** (Camp List) both plan to store Waffles org credentials here. Same question.
+- **`waiver_templates`** (has `org_id`). *Corrected 2026-09-13:* the DustJunkie waiver flow (**PLA-1180**) does **not** read this table. Its agreement text, checkboxes and version are hardcoded vendor constants, now served by `GET /api/v1/bike-rentals/waiver` ([ADR-088](../decisions/088-per-org-integration-config-without-credentials.md)). The table's own access question still stands: if it is reached via `dbRls` it returns nothing. Confirm the access path or add a policy.
+- **`org_integrations`** (has `org_id`) — **PLA-1187** (SheetDB) and **PLA-1181** (Camp List) both plan to store Waffles org credentials here. Same question. PLA-1180 answered it for DustJunkie: that row is read and written only through `dbAdmin`, carries a non-email `category` and no credentials ([ADR-088](../decisions/088-per-org-integration-config-without-credentials.md)). SheetDB and Camp List can reuse that row shape, adding Vault because they do hold secrets (ADR-053).
 
 These are not necessarily bugs — both are plausibly `dbAdmin`-only — but they are exactly the shape of the deny-all-policy class that shipped three times before (PLA-977/978, ADR-061). Verify with `buildSessionRlsToken` (which omits `org_id`, so `current_org_id()` fails closed) rather than assuming.
 

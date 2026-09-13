@@ -1,5 +1,126 @@
 # Changelog
 
+## [DustJunkie bike rentals ported onto PlayaOS] - 2026-09-13
+
+waffles-admin's DustJunkie bike rentals now live in PlayaOS (PLA-1180). The
+library moved into `@playa-os/portal-data`, and five `/api/v1/bike-rentals`
+routes front it:
+
+- the catalog;
+- the waiver;
+- a member's reservation request;
+- reservations;
+- members who want a bike but have not reserved one.
+
+PLA-1189 can now swap Waffles' call sites onto `@playaos/api-client` and delete
+its vendor-facing modules (client, pricing, reservation, reservations, waiver).
+Waffles keeps its presentation helpers (`bikeImageSrc`, `titleCase`, the
+`/public/bikes` assets), since no route returns an image or a display label.
+
+DustJunkie is an outside rental company, reached through reverse-engineered
+public endpoints with no authentication. It owns the inventory, the prices, the
+reservations and the payment. Waffles kept the camp's DustJunkie identity in env
+vars with Waffles values as `??` defaults, so a deployment missing them booked
+under Waffles, and a blank value got through anyway.
+
+**Most of the design work went into where the per-camp switch lives.**
+[ADR-088](../../docs/decisions/088-per-org-integration-config-without-credentials.md)
+puts it in one `org_integrations` row:
+
+- `provider 'dustjunkie'`;
+- `is_active` as the flag;
+- the four identifiers in `metadata`;
+- no credentials and no Vault.
+
+It is the first row in that table with no secret, and the first that is not an
+email provider. The second point matters. `getEmailProvider` picks the first
+active `transactional` row without checking `provider`, and `transactional` is
+the column default. A DustJunkie row written with the default would have
+shadowed Waffles' email provider. Its empty credentials would then have sent
+Waffles' mail through the SES fallback, and nothing would have errored. So the
+category is `bike_rentals`, always written explicitly. The obvious alternative,
+`organizations.features.BikeRentals`, was rejected because it is default-allow
+when the key is absent. That fails open for a vendor that files bookings under a
+camp name, and a flag cannot hold the identifiers anyway.
+
+The routes sit in their own namespace rather than on `/bikes`. The in-house
+fleet is uuid rows under a status CHECK. DustJunkie has vendor string ids,
+free-form statuses, and nothing stored locally. The first draft gave the reason
+as a future `/bikes/{id}` route collision. Review caught that this was false,
+since Hono matches routes in registration order, and the ADR now gives the real
+reason.
+
+Scoping follows ADR-086:
+
+- **Request:** self-only, and any camp profile can submit, applicants included.
+- **Reservations:** `scopeToMember`, the `GET /dues` rule. `admin` and
+  `super_admin` can see the whole camp, and everyone else sees their own rows.
+  The `operations` sub-role gets nothing extra.
+- **Member filtering:** runs inside portal-data. DustJunkie returns every renter
+  in the camp, and other renters' rows never reach the router.
+
+**Nothing is persisted, by decision.** Requests and waiver consent go straight
+to DustJunkie, which stays the record. That keeps phone numbers and billing
+addresses out of PlayaOS. The cost is no local consent trail, possible duplicate
+submits, and matching members to renters by email alone.
+
+An adversarial review of the plan changed the design in several places before
+the code settled:
+
+- **Attendance filter:** the interest list had dropped Waffles' `not_attending`
+  filter, so members who declined the camp would have shown up as "interested,
+  not reserved".
+- **Error mapping:** network failures and vendor schema mismatches would have
+  surfaced as 500s. Every vendor failure is now a typed `DustjunkieError`, mapped
+  to 502. Because the error handler skips Sentry for any `ApiError`, the 502 is
+  captured explicitly.
+- **Catalog `total`:** it was an inventory *count* whose name collided with the
+  checkout total. It is now `totalCount`, and each item also carries
+  `transportFee`, `estimatedTotal` and `framePreference`, so Waffles can delete
+  its pricing code.
+- **Member email:** falls back to the member token's auth email when the profile
+  has none (ADR-060).
+- **Name backfill:** tests for `""`, because PlayaOS names are `NOT NULL DEFAULT ''`.
+- **Interest year:** `getActiveCampYear` still falls back to the calendar year
+  when no camp year is active. This is documented rather than hidden.
+- **`bike-image` tests:** ported along with the other six lib test files.
+
+The Waffles swap has to absorb two contract changes. Sold out is **409** where
+Waffles returned 400. A vendor outage is a hard **502**, where Waffles degraded
+each page section on its own.
+
+Out of scope:
+
+- the `GET /bikes/{id}` client drift;
+- MCP tools;
+- portal UI;
+- member cancel (DustJunkie exposes none);
+- the booking-link email, which waits on v1 email send (G9);
+- the interest-survey semantics of `POST /members/bikes/interest`.
+
+### Added
+
+- `docs/decisions/088-per-org-integration-config-without-credentials.md`
+- `context/decisions/030-per-org-integration-config-without-credentials.md`
+- `context/knowledge/patterns/org-integration-tenant-flag.md`
+- `packages/portal-data/src/dustjunkie/*`: config, errors, client, schemas, pricing, format, bikes, bike-image, waiver, reservation, reservations, interest, service, and their tests
+- `services/api/src/routes/v1/bike-rentals.ts` and its route tests
+- `@playaos/api-client` `bikeRentals` namespace
+
+### Updated
+
+- `context/intent/feature-camp-logistics.md`: in-house fleet plus vendor rentals, acceptance criteria
+- `context/intent/feature-public-api-and-embeds.md`: bike-rentals resource
+- `context/intent/feature-multi-tenancy.md`: per-camp integration switch
+- `context/knowledge/patterns/domain-logic-in-portal-data.md`: links the new pattern
+- `docs/glossary.md`: **DustJunkie**, **Bike Rental Request**, and **Bike Rental** now covers both models
+
+### Fixed
+
+- `docs/plans/waffles-tenant-schema-diff.md`: the DustJunkie waiver is hardcoded vendor text and never read `waiver_templates`
+- `docs/plans/waffles-feature-freeze.md`: `/member/bikes` is DustJunkie, served by `/api/v1/bike-rentals`; `/member/bike-interest` is flagged for its survey-semantics mismatch
+- `docs/plans/waffles-api-coverage.md`: DustJunkie moved from Missing to Served
+
 ## [Givebutter webhooks made safe for the Waffles dual-run] - 2026-09-12
 
 PLA-1186 asked whether Givebutter webhooks are idempotent enough to run the

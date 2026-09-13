@@ -127,8 +127,8 @@ is corrected in the same commit.
 | Route | Status | Basis |
 |---|---|---|
 | `/member/account` | gap | account deletion/self-service — no v1 equivalent; see `(public)/account/delete` |
-| `/member/bike-interest` | parity | served: POST /members/bikes/interest, GET /members/bikes/status; cancel is G10 |
-| `/member/bikes` | parity | served: POST /members/bikes/interest, GET /members/bikes/status; cancel is G10 |
+| `/member/bike-interest` | parity | served: POST /members/bikes/interest, GET /members/bikes/status; cancel is G10. **Semantics differ (found in PLA-1180, not fixed there):** Waffles writes the survey fields `member_camp_years.wants_bike_rental` / `bike_type_preference`, but v1 POST /members/bikes/interest inserts an in-house `bike_rentals` row keyed by a `bike_types` uuid, and no v1 route writes the survey fields — a straight swap changes behaviour |
+| `/member/bikes` | parity | DustJunkie, not the in-house fleet — served by /api/v1/bike-rentals (PLA-1180): GET /bike-rentals/catalog, GET /bike-rentals/waiver, POST /bike-rentals/requests, GET /bike-rentals/reservations. DustJunkie exposes no cancel; in-house cancel is G10 |
 | `/member/checklist` | parity | read served: GET /onboarding/checklist, /progress; completion write is G3 |
 | `/member/dashboard` | parity | served: GET /reports/dashboard + member reads |
 | `/member/directory` | parity | served: GET /members; embed `/directory`, `/directory/{memberId}` |
