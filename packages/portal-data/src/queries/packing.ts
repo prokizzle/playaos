@@ -19,17 +19,28 @@ export {
   setPackingItemStatus,
 };
 
-/** True when `slug` is on the caller's composed packing list for that year. */
+/**
+ * True when `slug` is on the caller's composed packing list for that year.
+ *
+ * `shelter` must match whatever view produced the write. The resolver filters
+ * base items by shelter (`matchesShelter`), so validating without it resolves
+ * the caller's *assigned* shelter and would reject an item they can legitimately
+ * see under an explicit override — a yurt-only item is absent from a tent
+ * member's default list even while they are looking at the yurt view. Omit it
+ * only when the caller had no override either.
+ */
 export async function isKnownPackingSlug(opts: {
   supabaseUserId: string;
   orgId: string;
   year: number;
   slug: string;
+  shelter?: string | null;
 }): Promise<boolean> {
   const items = await getResolvedPackingList({
     supabaseUserId: opts.supabaseUserId,
     orgId: opts.orgId,
     year: opts.year,
+    shelter: opts.shelter ?? null,
   });
   return items.some((item) => item.slug === opts.slug);
 }

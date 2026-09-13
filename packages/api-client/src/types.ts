@@ -564,3 +564,55 @@ export interface SelectCalendarInput {
   calendarId: string;
   calendarName?: string;
 }
+
+// --- Camp-scoped packing (PLA-1197) ----------------------------------------
+
+/** Per-member status for one packing item. Mirrors `PACKING_ITEM_STATUSES`. */
+export type PackingItemStatus = "have" | "need" | "nope" | "packed" | "camp_has";
+
+/** Which layer a resolved row came from (ADR-071). */
+export type PackingLayer = "global" | "camp" | "personal";
+
+/**
+ * One row of the resolved list. Identity is `slug`, never a row uuid — the
+ * curated base is regenerated wholesale and uuids do not survive it (ADR-071).
+ */
+export interface PackingItem {
+  slug: string;
+  category: string;
+  name: string;
+  notes: string | null;
+  shelters: string[];
+  qty: number | null;
+  unit: string | null;
+  source: string | null;
+  contested: string | null;
+  sortOrder: number;
+  /** Base-layer rows only — which packing-template source this came from. */
+  sourceList?: string;
+  layer: PackingLayer;
+  status: string | null;
+  /** The member's own annotation. Distinct from the item's `notes`. */
+  memberNotes: string | null;
+  containerId: string | null;
+  containerName: string | null;
+}
+
+export interface PackingListResponse {
+  items: PackingItem[];
+  year: number;
+}
+
+/** A row in the member's personal layer. These are user-owned, so keyed by uuid. */
+export interface PackingPersonalItem {
+  id: string;
+  catalogItemId: string | null;
+  name: string;
+  category: string;
+  tags: string[];
+  qty: number;
+  unit: string | null;
+  status: string;
+  containerId: string | null;
+  notes: string | null;
+}

@@ -1,0 +1,270 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const validateApiKeyMock = vi.fn();
+const getResolvedPackingListMock = vi.fn();
+const setPackingItemStatusMock = vi.fn();
+const listPersonalItemsMock = vi.fn();
+const createPersonalItemMock = vi.fn();
+const togglePersonalItemStatusMock = vi.fn();
+const deletePersonalItemMock = vi.fn();
+const isKnownPackingSlugMock = vi.fn();
+
+vi.mock("@playa-os/portal-data/queries/packing", () => ({
+  isKnownPackingSlug: (...args: unknown[]) => isKnownPackingSlugMock(...args),
+}));
+
+vi.mock("@playa-os/db", async () => {
+  const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
+  return {
+    ...actual,
+    validateApiKey: validateApiKeyMock,
+    checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
+    getResolvedPackingList: getResolvedPackingListMock,
+    setPackingItemStatus: setPackingItemStatusMock,
+    listPersonalItems: listPersonalItemsMock,
+    createPersonalItem: createPersonalItemMock,
+    togglePersonalItemStatus: togglePersonalItemStatusMock,
+    deletePersonalItem: deletePersonalItemMock,
+  };
+});
+
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
+const { packingRouter } = await import("../packing");
+const { errorHandler } = await import("../../../middleware/error-handler");
+const { asMember, SELF_SUB } = await import("./member-token-helpers");
+
+packingRouter.onError(errorHandler);
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const ITEM_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const FOREIGN_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+function authed() {
+  return { ...ORG_KEY_ONLY, ...asMember() };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  asMember();
+  isKnownPackingSlugMock.mockResolvedValue(true);
+  validateApiKeyMock.mockResolvedValue({
+    orgId: ORG,
+    keyId: "22222222-2222-2222-2222-222222222222",
+    scopes: ["members:read", "members:write"],
+    plan: "free",
+  });
+});
+
+describe("GET /packing", () => {
+  it("returns the resolved list for the acting member", async () => {
+    getResolvedPackingListMock.mockResolvedValue([
+      {
+        slug: "shelter-setup/rebar-caps",
+        category: "Shelter Setup",
+        name: "Rebar caps",
+        notes: null,
+        shelters: ["tent"],
+        qty: 12,
+        unit: null,
+        source: null,
+        contested: null,
+        sortOrder: 1,
+        layer: "global",
+        status: "need",
+        memberNotes: null,
+        containerId: null,
+        containerName: null,
+      },
+    ]);
+
+    const res = await packingRouter.request("/packing?year=2026", { headers: authed() });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.year).toBe(2026);
+    expect(body.items[0].slug).toBe("shelter-setup/rebar-caps");
+    // The subject is always the token's own `sub` — there is no memberId to widen.
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(
+      expect.objectContaining({ supabaseUserId: SELF_SUB, orgId: ORG, year: 2026 }),
+    );
+  });
+
+  it("defaults year to the current BM year", async () => {
+    getResolvedPackingListMock.mockResolvedValue([]);
+    const res = await packingRouter.request("/packing", { headers: authed() });
+    expect(res.status).toBe(200);
+    const { currentBmYear } = await import("@playa-os/db");
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ year: currentBmYear() }));
+  });
+
+  it("401s on an org key alone (ADR-086 fails closed)", async () => {
+    const res = await packingRouter.request("/packing", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(getResolvedPackingListMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /packing/items/status", () => {
+  it("writes the status keyed on slug, taken from the body", async () => {
+    const res = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "water/1-5-gal-person-day", status: "packed", year: 2026 }),
+    });
+    expect(res.status).toBe(200);
+    // Slug carries a `/`; it must survive intact rather than being split by a path.
+    expect(setPackingItemStatusMock).toHaveBeenCalledWith(SELF_SUB, "water/1-5-gal-person-day", 2026, "packed");
+    // Validated against the caller's own org + year before the write.
+    expect(isKnownPackingSlugMock).toHaveBeenCalledWith({
+      supabaseUserId: SELF_SUB,
+      orgId: ORG,
+      year: 2026,
+      slug: "water/1-5-gal-person-day",
+      shelter: undefined,
+    });
+  });
+
+  // The resolver filters base items by shelter, so validating without the caller's
+  // override resolves their *assigned* shelter instead — a yurt-only item would be
+  // rejected for a tent-assigned member who is looking at the yurt list.
+  it("passes the shelter override through to validation", async () => {
+    const res = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "shelter-setup/yurt-poles", status: "have", year: 2026, shelter: "yurt" }),
+    });
+    expect(res.status).toBe(200);
+    expect(isKnownPackingSlugMock).toHaveBeenCalledWith(expect.objectContaining({ shelter: "yurt" }));
+  });
+
+  // setPackingItemStatus upserts any slug it is handed, with no FK and no org check.
+  // A synthetic `camp:<uuid>` slug from another camp would otherwise be writable by
+  // anyone holding a valid key for a different org.
+  it("400s on a slug that does not resolve in the caller's list, and does not write", async () => {
+    isKnownPackingSlugMock.mockResolvedValue(false);
+    const res = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "camp:99999999-9999-4999-8999-999999999999", status: "packed" }),
+    });
+    expect(res.status).toBe(400);
+    expect(setPackingItemStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a status outside the enum", async () => {
+    const res = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "water/x", status: "definitely-not-a-status" }),
+    });
+    expect(res.status).toBe(400);
+    expect(setPackingItemStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("401s on an org key alone", async () => {
+    const res = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "water/x", status: "packed" }),
+    });
+    expect(res.status).toBe(401);
+    expect(setPackingItemStatusMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("personal items", () => {
+  it("lists only the acting member's rows", async () => {
+    listPersonalItemsMock.mockResolvedValue([
+      {
+        id: ITEM_ID,
+        catalogItemId: null,
+        name: "Goggles",
+        category: "Dust",
+        tags: [],
+        qty: 1,
+        unit: null,
+        status: "need",
+        containerId: null,
+        notes: null,
+      },
+    ]);
+    const res = await packingRouter.request("/packing/personal-items", { headers: authed() });
+    expect(res.status).toBe(200);
+    expect((await res.json()).items[0].id).toBe(ITEM_ID);
+    expect(listPersonalItemsMock).toHaveBeenCalledWith(SELF_SUB, undefined);
+  });
+
+  it("creates and returns 201", async () => {
+    createPersonalItemMock.mockResolvedValue({ id: ITEM_ID });
+    const res = await packingRouter.request("/packing/personal-items", {
+      method: "POST",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Goggles", category: "Dust", qty: 2 }),
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: ITEM_ID });
+    expect(createPersonalItemMock).toHaveBeenCalledWith(
+      SELF_SUB,
+      expect.objectContaining({ name: "Goggles", category: "Dust", qty: 2 }),
+    );
+  });
+
+  // togglePersonalItemStatus flips need <-> have; it never sets "packed".
+  it("toggles an owned item between need and have", async () => {
+    listPersonalItemsMock.mockResolvedValue([{ id: ITEM_ID }]);
+    const res = await packingRouter.request(`/packing/personal-items/${ITEM_ID}`, {
+      method: "PATCH",
+      headers: authed(),
+    });
+    expect(res.status).toBe(200);
+    expect(togglePersonalItemStatusMock).toHaveBeenCalledWith(SELF_SUB, ITEM_ID);
+  });
+
+  it("deletes an owned item", async () => {
+    listPersonalItemsMock.mockResolvedValue([{ id: ITEM_ID }]);
+    const res = await packingRouter.request(`/packing/personal-items/${ITEM_ID}`, {
+      method: "DELETE",
+      headers: authed(),
+    });
+    expect(res.status).toBe(200);
+    expect(deletePersonalItemMock).toHaveBeenCalledWith(SELF_SUB, ITEM_ID);
+  });
+});
+
+describe("cross-member deny", () => {
+  // The domain helpers scope by supabaseUserId, so a foreign id matches nothing
+  // and no-ops. A 200 would report a write that never happened, so the route
+  // checks ownership and 404s — and 404 rather than 403 so an id cannot be used
+  // to probe for another member's rows.
+  it("404s toggling another member's item, and does not write", async () => {
+    listPersonalItemsMock.mockResolvedValue([{ id: ITEM_ID }]);
+    const res = await packingRouter.request(`/packing/personal-items/${FOREIGN_ID}`, {
+      method: "PATCH",
+      headers: authed(),
+    });
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain(FOREIGN_ID);
+    expect(togglePersonalItemStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("404s deleting another member's item, and does not write", async () => {
+    listPersonalItemsMock.mockResolvedValue([{ id: ITEM_ID }]);
+    const res = await packingRouter.request(`/packing/personal-items/${FOREIGN_ID}`, {
+      method: "DELETE",
+      headers: authed(),
+    });
+    expect(res.status).toBe(404);
+    expect(deletePersonalItemMock).not.toHaveBeenCalled();
+  });
+
+  it("an admin token is still scoped to itself — packing has no memberId to widen", async () => {
+    getResolvedPackingListMock.mockResolvedValue([]);
+    const res = await packingRouter.request("/packing", { headers: { ...ORG_KEY_ONLY, ...asMember("admin") } });
+    expect(res.status).toBe(200);
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ supabaseUserId: SELF_SUB }));
+  });
+});

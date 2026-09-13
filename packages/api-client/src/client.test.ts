@@ -711,3 +711,60 @@ describe("admin.applications.history (deprecated compat, PLA-1199)", () => {
     expect(union.has("status_change")).toBe(true);
   });
 });
+
+describe("packing (PLA-1197)", () => {
+  it("GETs the resolved list with the member token", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ items: [], year: 2026 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "jwt" });
+    await c.packing.list({ year: 2026 });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/packing?year=2026");
+    expect((init.headers as Record<string, string>)["X-PlayaOS-Member-Token"]).toBe("jwt");
+  });
+
+  it("PUTs the status with the slug in the body, not the path", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "jwt" });
+    await c.packing.setStatus({ slug: "shelter-setup/rebar-caps", status: "packed" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    // A slug carries a `/`. In the path it would read as two segments and 404.
+    expect(url).toBe("https://x/api/v1/packing/items/status");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body as string)).toEqual({ slug: "shelter-setup/rebar-caps", status: "packed" });
+  });
+
+  it("PATCHes and DELETEs personal items by id", async () => {
+    // A fresh Response per call: one shared instance has its body consumed by the
+    // first .json() and the second call throws "Body has already been read".
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "jwt" });
+    await c.packing.personalItems.toggle("item-1");
+    await c.packing.personalItems.remove("item-1");
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/packing/personal-items/item-1");
+    expect(fetchMock.mock.calls[0][1].method).toBe("PATCH");
+    expect(fetchMock.mock.calls[1][1].method).toBe("DELETE");
+  });
+});
