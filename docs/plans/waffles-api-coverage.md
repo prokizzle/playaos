@@ -155,7 +155,7 @@ post-merge).
 | `/admin/dues`, `/admin/payments` | `GET /dues`, `GET /payments`, `GET /payments/{id}`, `POST /payments/page`; `POST /api/embed/v1/admin/dues`, `PATCH /api/embed/v1/admin/dues/{id}` | Write half on embed |
 | `/admin/shifts` | `GET/POST /shifts`, `PATCH`/`DELETE /shifts/{id}`, publish, unpublish, assign, roster | Fully served on v1 |
 | `/admin/shelters` | `GET/POST /shelters`, `GET`/`PATCH /shelters/{id}`, assign | Fully served; `/admin/shelters/map` is presentation over the same data |
-| `/admin/bikes` | `GET/POST /bikes`, `PATCH /bikes/{id}`, assign | Fleet only — see DustJunkie gap |
+| `/admin/bikes` | `GET/POST /bikes`, `PATCH /bikes/{id}`, assign; `GET /bike-rentals/reservations`, `GET /bike-rentals/interested-not-reserved` | Fleet on `/bikes`; the DustJunkie reservations and interested-not-reserved sections on `/bike-rentals` (PLA-1180, ADR-088). The booking-link email stays in waffles-admin until v1 can send email (G9) |
 | `/admin/member-tags` | `GET/POST /tags`, `PATCH`/`DELETE /tags/{id}`, `GET`/`PUT /members/{id}/tags` | Fully served on v1 |
 | `/admin/contacts` | `GET /contacts` | |
 | `/admin/documents`, `/[id]` | `GET/POST /documents`, `PATCH`/`DELETE /documents/{id}`, publish | Fully served on v1 |
@@ -178,7 +178,8 @@ post-merge).
 | `/member/directory`, `/[id]` | `GET /members`; `GET /api/embed/v1/directory`, `/{memberId}` | |
 | `/member/checklist` | `GET /onboarding/checklist`, `GET /onboarding/progress` | Read-only — completion write is a gap |
 | `/member/referrals` | `GET /referrals`, `POST /members/referrals` | Fully served on v1 |
-| `/member/bike-interest`, `/member/bikes` | `POST /members/bikes/interest`, `GET /members/bikes/status` | Cancel is a gap |
+| `/member/bike-interest` | `POST /members/bikes/interest`, `GET /members/bikes/status` | In-house fleet. Cancel is a gap. **Semantics differ** (found in PLA-1180): Waffles writes the `member_camp_years` bike-survey fields, v1 inserts an in-house `bike_rentals` row — see the feature freeze |
+| `/member/bikes` | `GET /bike-rentals/catalog`, `GET /bike-rentals/waiver`, `POST /bike-rentals/requests`, `GET /bike-rentals/reservations` | DustJunkie, not the in-house fleet. Was **missing** at audit time; served by PLA-1180 (ADR-088). Tenant-flagged per camp; request and reservations need the member token. DustJunkie exposes no cancel |
 | `/member/meetings` | `GET /meetings` | `/member/important-dates` is **not** served — `GET /org` returns settings/features/branding, not the date rows; see G13 |
 | `/apply` (public) | `POST /api/embed/v1/applications`, `GET /api/embed/v1/commitments` (definitions only — no write), waiver sign | |
 
@@ -217,12 +218,13 @@ and needs a port-or-drop call; **G11** needs its domain logic extracted to porta
 
 ### Missing — no PlayaOS implementation (Phase 1 features, not API work)
 
-Nine rows. Eight have nothing behind them at all; the Expo push row is the exception — it is a
-missing delivery *slice* over a device API and schema that already exist.
+Eight rows. Seven have nothing behind them at all; the Expo push row is the exception — it is a
+missing delivery *slice* over a device API and schema that already exist. DustJunkie bike rentals
+(`src/lib/dustjunkie/*`, `/member/bikes`) were a ninth row at audit time; PLA-1180 ported them to
+`/api/v1/bike-rentals`, so they now sit under **Served**.
 
 | Feature | Waffles surface | Ticket |
 |---|---|---|
-| DustJunkie bike rentals | `src/lib/dustjunkie/*` (16 files), `/member/bikes` | PLA-1180 |
 | Rideshare | `/member/rideshare` + 7 API routes | PLA-1198 |
 | Event RSVP | `POST`/`DELETE /member/events/rsvp` | PLA-1198 — **browsing is not missing**, see Partial |
 | Member shopping / wanted-items | Waffles `/member/shopping` — members listing and finding gear | PLA-1198; the marketplace is the nearest analogue. **Not** the summer-camp shopping list (`packages/portal-data/src/contracts/summer-camp/shopping.ts`), which is event grocery procurement — produce, meat, dairy — and is a different feature under the same word |

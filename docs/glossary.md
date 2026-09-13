@@ -112,7 +112,9 @@ See [Shifts developer guide](guides/shifts.md) for workflow, API, and implementa
 |------|-----------|
 | **Inventory Item** | A physical camp asset (tools, kitchen gear, power equipment, decor). Tracked across years. |
 | **Inventory Location** | Where an item is stored: `container_b1`/`b2`/`b3`, `chilly`, `storage_unit`, `personal`, `onsite`, `offsite` |
-| **Bike Rental** | Camp bikes available for member checkout. Tracked via check-in/check-out log with waiver requirement. |
+| **Bike Rental** | A member gets a bike for the event. Two models exist, so say which one you mean. **In-house:** camp-owned bikes checked out to members, tracked via check-in/check-out log with a waiver requirement (the `/bikes` fleet). **Vendor:** a **Bike Rental Request** to **DustJunkie**, for camps that have it switched on. |
+| **DustJunkie** | An outside bike-rental company (Dust Junkie LLC) that some camps send members to. It owns the bikes, prices, reservations and payment. A camp opts in per camp. PlayaOS relays reservation requests and reads reservations back, but stores neither. Not the in-house fleet. |
+| **Bike Rental Request** | A member's request to rent a DustJunkie bike for themselves, sent after they accept DustJunkie's rental agreement and waiver. It stays pending until DustJunkie confirms availability and collects payment offline. Not stored in PlayaOS, and not the same thing as an in-house bike rental row. |
 
 ## Operations & Finance
 

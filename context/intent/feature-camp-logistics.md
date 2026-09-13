@@ -19,6 +19,20 @@ Camps can define named services (Kitchen, Bike Fleet, Ice) and attach shift type
 inventory, and tasks to them. Kitchen remains a first-class planning page; a service
 is a label and capability bundle, not a new admin section by itself.
 
+A camp can offer bike rentals in two ways, and may use both:
+
+- **In-house fleet:** bikes the camp owns and checks out to members.
+- **Vendor rentals:** members book from an outside bike-rental company the camp works with.
+  - Members browse the vendor's bookable bikes, with price, refundable deposit, delivery fee,
+    estimated total, and live availability.
+  - Before requesting a bike, a member reads and accepts the vendor's rental agreement and waiver.
+  - The vendor then confirms availability and collects payment offline.
+  - The vendor stays the record of the booking. PlayaOS passes the request on and reads
+    reservations back, but keeps no copy of either the request or the waiver acceptance.
+  - Administrators see the camp's vendor reservations, plus the members who want a bike this camp
+    year but have not reserved one.
+  - Vendor rentals are off for a camp until someone switches them on for that camp.
+
 ## Why
 
 Physical constraints are hard limits. A camp has a fixed footprint, a fixed number of vehicle
@@ -28,6 +42,14 @@ Packing is the other half: anything forgotten cannot be bought once you are on t
 who is bringing what, collaboratively and in advance, is the difference between a camp that
 functions and one that improvises. Distinguishing “I own it” from “camp provides it” keeps the list
 honest when gear is communal.
+
+Many camps do not own bikes. They send members to a rental company that owns the bikes, sets the
+prices, and takes the payment. Members should be able to book from inside their camp, without the
+camp re-keying requests, and administrators need to know who still has no bike before the event.
+
+The vendor owns the booking, so a second copy in PlayaOS would only be a record that can disagree
+with it. The reservation list is also what administrators chase people from. So when the vendor is
+down, the list has to say "unavailable". An empty list would look like nobody booked.
 
 ## Acceptance Criteria
 
@@ -42,6 +64,15 @@ honest when gear is communal.
 - [ ] New camps see the shared packing base on the member packing page, not an empty camp copy
 - [ ] Camp-owned inventory can be tracked across years
 - [ ] Camps can define named services and link shift types, inventory items, and tasks to them
+- [x] Vendor bike rentals can be switched on for one camp alone. A camp without them is refused, and never sees another camp's bikes or bookings (PLA-1180)
+- [x] The vendor's bookable bikes are served with price, deposit, delivery fee, estimated total, and how many are ready (PLA-1180)
+- [x] The vendor's rental agreement, waiver checkboxes and waiver version are served word for word, and a request is refused unless the member's acceptance of the agreement is asserted (PLA-1180)
+- [ ] Members browse vendor bikes and tick every waiver box in a camp UI before a request is sent (waits on a UI: the Waffles swap, PLA-1189, or the portal)
+- [x] Anyone with a profile in the camp, applicants included, can request a vendor bike for themselves. Nobody can request a bike or accept the waiver on someone else's behalf (PLA-1180)
+- [x] A sold-out bike, or one no longer offered, is refused before the request reaches the vendor (PLA-1180)
+- [x] Members see only their own vendor reservations. Camp administrators can see the whole camp's (PLA-1180)
+- [x] Administrators can list members who want a bike for the active camp year but have no vendor reservation, leaving out members who declined the camp (PLA-1180)
+- [x] When the vendor is down, the camp sees an explicit "unavailable" failure, not an empty list (PLA-1180)
 
 ## Related
 
@@ -49,14 +80,17 @@ honest when gear is communal.
 - [Feature: Reporting and Audit](feature-reporting-and-audit.md)
 - [Feature: Member Groups](feature-member-groups.md)
 - [Feature: AI Agent Access](feature-ai-agent-access.md)
+- [Feature: Public API and Embeds](feature-public-api-and-embeds.md)
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
 - [Decision: Packing item placements](../decisions/017-packing-item-placements.md)
 - [Decision: Camp services are org-scoped](../decisions/021-camp-services.md)
 - [Decision: Member packing notes live on packing_item_status](../decisions/022-packing-status-member-notes.md)
+- [Decision: Per-camp integration config without credentials](../decisions/030-per-org-integration-config-without-credentials.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
+- [Pattern: Org Integration Tenant Flag](../knowledge/patterns/org-integration-tenant-flag.md)
 - Developer guide: [`docs/guides/mcp-packing-tools.md`](../../docs/guides/mcp-packing-tools.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-18 (portal packing uses the composed list; member notes on status)
+- **Updated**: 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
 - **Status**: Active (already implemented)

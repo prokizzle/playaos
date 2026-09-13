@@ -8,6 +8,13 @@ its own members, settings, content, and data, reachable at its own web address.
 A person can belong to more than one camp, and their experience of each camp is separate — being an
 administrator of one camp grants nothing in another.
 
+A camp can also have outside integrations, such as a bike-rental vendor it works with, switched on
+for itself alone. The switch and the camp's identity at that vendor both belong to the camp:
+
+- A camp without the switch is refused. It never falls back to another camp's setup.
+- Turning one integration on never changes which provider handles anything else for the camp,
+  such as its email.
+
 ## Why
 
 Camps are independent organizations that happen to share software. A camp's roster, finances, and
@@ -22,6 +29,8 @@ inside a shared deployment rather than around it.
 - [ ] A member of one camp cannot see another camp's members, finances, or content
 - [ ] A person can hold separate memberships in multiple camps without them interacting
 - [ ] Camp administrators can only administer camps they belong to
+- [x] An outside integration is off for a camp until it is switched on for that camp, and no shared default identity exists for another camp to inherit (PLA-1180)
+- [x] Switching vendor bike rentals on for a camp does not change which provider sends that camp's email (PLA-1180). Other integrations get the same guarantee only by writing a non-email category by hand; the schema does not enforce it
 
 ## Related
 
@@ -30,7 +39,9 @@ inside a shared deployment rather than around it.
 - [Decision: Browser-Reachable RLS Keys on sub](../decisions/015-browser-session-rls.md)
 - [Decision: RLS is Audited from a Database Snapshot](../decisions/024-rls-snapshot-audit.md)
 - [Decision: Waffles Consumes the Public API](../decisions/027-waffles-consumes-the-public-api.md)
+- [Decision: Per-Camp Integration Config Without Credentials](../decisions/030-per-org-integration-config-without-credentials.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
+- [Pattern: Org Integration Tenant Flag](../knowledge/patterns/org-integration-tenant-flag.md)
 - [Pattern: RLS Dual Client](../knowledge/patterns/rls-dual-client.md)
 - [Anti-Pattern: Unscoped Tenant Query](../knowledge/anti-patterns/unscoped-tenant-query.md)
 - [Anti-Pattern: RLS Keyed on Missing Claim](../knowledge/anti-patterns/rls-keyed-on-missing-claim.md)

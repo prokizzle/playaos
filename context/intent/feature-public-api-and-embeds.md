@@ -39,6 +39,7 @@ automate the parts specific to them.
 - [x] Every operation `@playaos/api-client` exposes on the embed surface resolves to a mounted handler with a matching verb, enforced by a static guard rather than discovered in production (PLA-1199)
 
 - [x] Every waffles-admin route (194: 66 admin, 27 member, 78 api, 23 other) carries a `parity | gap | defer | drop` status, so later phases execute against a frozen list instead of re-deriving it (PLA-1176)
+- [x] A camp's vendor bike rentals are reachable over the versioned API as their own bike-rentals resource, separate from the in-house bike fleet, and the published client wraps them. That covers the catalog, the waiver, a member's reservation request, reservations, and members who want a bike but have none. A reservation request is only ever for the member making it. Reservations follow the member-token rule above: an admin sees the camp, a member sees their own. A camp without vendor rentals switched on is refused (PLA-1180)
 
 ## Related
 
@@ -46,6 +47,7 @@ automate the parts specific to them.
 
 - [Decision: Member Token Alongside Org Key](../decisions/028-api-member-token-alongside-org-key.md)
 - [Decision: Authenticated Writes Move to /api/v1](../decisions/029-authenticated-writes-move-to-api-v1.md)
+- [Decision: Per-Camp Integration Config Without Credentials](../decisions/030-per-org-integration-config-without-credentials.md)
 - [Project Intent](project-intent.md)
 - [Decision: API Paradigm](../decisions/010-api-paradigm.md)
 - [Decision: Waffles Consumes the Public API](../decisions/027-waffles-consumes-the-public-api.md)

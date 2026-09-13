@@ -1343,6 +1343,309 @@
           "bikeType"
         ]
       },
+      "BikeRentalCatalogResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BikeRentalCatalogItem"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "BikeRentalCatalogItem": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Customer-facing option label. Send it back as `model` when requesting a bike."
+          },
+          "bikeType": {
+            "type": "string",
+            "description": "DustJunkie bike_type behind the option"
+          },
+          "framePreference": {
+            "type": "string",
+            "enum": ["standard", "step-through"]
+          },
+          "price": {
+            "type": "number",
+            "description": "Per-rental price"
+          },
+          "deposit": {
+            "type": "number",
+            "description": "Refundable security deposit for this bike type"
+          },
+          "transportFee": {
+            "type": "number",
+            "description": "Transport fee for the requested delivery mode; 0 for pickup"
+          },
+          "estimatedTotal": {
+            "type": "number",
+            "description": "Display estimate: price + deposit + transportFee. DustJunkie sets the amount it actually charges."
+          },
+          "totalCount": {
+            "type": "integer",
+            "description": "Bikes of this type tracked in the delivery pool, in any status"
+          },
+          "ready": {
+            "type": "integer",
+            "description": "Bikes of this type ready to ride; 0 means sold out"
+          }
+        },
+        "required": [
+          "model",
+          "bikeType",
+          "framePreference",
+          "price",
+          "deposit",
+          "transportFee",
+          "estimatedTotal",
+          "totalCount",
+          "ready"
+        ]
+      },
+      "BikeRentalError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": ["error", "code"]
+      },
+      "BikeRentalWaiver": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "Waiver version recorded with every request"
+          },
+          "text": {
+            "type": "string",
+            "description": "Full rental agreement and liability waiver"
+          },
+          "checkboxes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every box must be accepted to submit a request"
+          }
+        },
+        "required": ["version", "text", "checkboxes"]
+      },
+      "BikeRentalRequestResult": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "nullable": true,
+            "description": "DustJunkie's id for the pending request"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["requestId", "status"]
+      },
+      "BikeRentalRequest": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "A `model` from GET /bike-rentals/catalog"
+          },
+          "firstName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "lastName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30,
+            "description": "Must contain at least 10 digits"
+          },
+          "billingStreet": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "billingCity": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "billingState": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "billingPostalCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "billingCountry": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "agreementConfirmed": {
+            "type": "boolean",
+            "enum": [true],
+            "description": "The member accepted the waiver and all of its checkboxes"
+          }
+        },
+        "required": [
+          "model",
+          "firstName",
+          "lastName",
+          "phone",
+          "billingStreet",
+          "billingCity",
+          "billingState",
+          "billingPostalCode",
+          "billingCountry",
+          "agreementConfirmed"
+        ]
+      },
+      "BikeRentalReservationListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BikeRentalReservation"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "BikeRentalReservation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "reservationType": {
+            "type": "string",
+            "nullable": true
+          },
+          "bikeSummary": {
+            "type": "string",
+            "nullable": true,
+            "description": "Bike description parsed from DustJunkie's notes"
+          },
+          "paymentAmount": {
+            "type": "number",
+            "nullable": true
+          },
+          "paymentStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "rentalStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "waiverStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "depositStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveryType": {
+            "type": "string",
+            "nullable": true
+          },
+          "reservedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "reservationType",
+          "bikeSummary",
+          "paymentAmount",
+          "paymentStatus",
+          "rentalStatus",
+          "waiverStatus",
+          "depositStatus",
+          "deliveryType",
+          "reservedAt"
+        ]
+      },
+      "BikeRentalInterestedNotReservedResponse": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BikeRentalInterestedMember"
+            }
+          }
+        },
+        "required": ["year", "items"]
+      },
+      "BikeRentalInterestedMember": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "bikeTypePreference": {
+            "type": "string",
+            "nullable": true
+          },
+          "arrivalDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "unmatchable": {
+            "type": "boolean",
+            "description": "No email on file, so no reservation can ever match"
+          }
+        },
+        "required": ["userId", "name", "email", "bikeTypePreference", "arrivalDate", "unmatchable"]
+      },
       "Referral": {
         "type": "object",
         "properties": {
@@ -7687,6 +7990,434 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bike-rentals/catalog": {
+      "get": {
+        "tags": ["Bike Rentals"],
+        "summary": "List the bookable DustJunkie bike catalog",
+        "description": "Live availability and pricing for the camp's DustJunkie booking options. Requires the members:read scope.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["individual_pickup", "camp_delivery"],
+              "description": "Delivery pool to count; defaults to camp_delivery"
+            },
+            "required": false,
+            "description": "Delivery pool to count; defaults to camp_delivery",
+            "name": "delivery",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catalog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalCatalogResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid delivery value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope, or DustJunkie bike rentals are not enabled for this camp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "DustJunkie is unavailable or returned an unexpected response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bike-rentals/waiver": {
+      "get": {
+        "tags": ["Bike Rentals"],
+        "summary": "Get the DustJunkie rental agreement and waiver",
+        "description": "The text and checkboxes a member must accept before requesting a bike, and the version recorded with the request. Requires the members:read scope.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Waiver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalWaiver"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope, or DustJunkie bike rentals are not enabled for this camp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bike-rentals/requests": {
+      "post": {
+        "tags": ["Bike Rentals"],
+        "summary": "Request a DustJunkie bike for the acting member",
+        "description": "Submits a camp-delivery reservation request to DustJunkie for the acting member, who must accept the waiver. Price, bike type and frame come from the live catalog. Nothing is stored in PlayaOS; DustJunkie reviews the request and arranges payment. Any camp profile may submit, applicants included. There is no memberId: a request is always for the member token's own profile. Requires the members:write scope and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BikeRentalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Request submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalRequestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid details, waiver not accepted, no email on file, or the model is no longer available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or no member token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope, or DustJunkie bike rentals are not enabled for this camp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member not found in this camp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That bike is sold out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "DustJunkie is unavailable or returned an unexpected response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bike-rentals/reservations": {
+      "get": {
+        "tags": ["Bike Rentals"],
+        "summary": "List DustJunkie reservations",
+        "description": "Newest first, matched to members by email. An admin may omit memberId for the whole camp or name any member; every other role gets only their own reservations and a 403 when naming someone else. Requires the members:read scope and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Member profile id. Omitted: the whole camp for admins, yourself for everyone else."
+            },
+            "required": false,
+            "description": "Member profile id. Omitted: the whole camp for admins, yourself for everyone else.",
+            "name": "memberId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reservations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalReservationListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed memberId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or no member token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope, or DustJunkie bike rentals are not enabled for this camp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member not found in this camp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another profile in this camp shares the member's email, so reservations cannot be attributed to one member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "DustJunkie is unavailable or returned an unexpected response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bike-rentals/interested-not-reserved": {
+      "get": {
+        "tags": ["Bike Rentals"],
+        "summary": "List members who want a bike but have no DustJunkie reservation",
+        "description": "For the camp's active camp year, or the current calendar year when no camp year is active. Declined members are excluded. Fails when either the interest data or the DustJunkie reservations cannot be read, rather than returning an incomplete list. Requires the members:read scope.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unreserved members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalInterestedNotReservedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope, or DustJunkie bike rentals are not enabled for this camp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The camp's bike-interest data could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "DustJunkie is unavailable or returned an unexpected response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeRentalError"
                 }
               }
             }
