@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { processGivebutterRefundMessage } from "./givebutter-refund";
+import { DeferredError } from "../deferral";
+import { PAYMENT_NOT_FOUND_RPC_ERROR, processGivebutterRefundMessage } from "./givebutter-refund";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const TXN = "txn_abc";
@@ -44,8 +45,32 @@ describe("processGivebutterRefundMessage", () => {
   });
 
   it("throws when the RPC returns 200 with { success: false } (fail closed)", async () => {
-    stubFetch({ status: 200, body: { success: false, error: "Payment not found" } });
-    await expect(processGivebutterRefundMessage({ transactionId: TXN, orgId: ORG })).rejects.toThrow(/Payment not found/);
+    stubFetch({ status: 200, body: { success: false, error: "Something else went wrong" } });
+    const failure = processGivebutterRefundMessage({ transactionId: TXN, orgId: ORG });
+    await expect(failure).rejects.toThrow(/Something else went wrong/);
+    await expect(failure).rejects.not.toBeInstanceOf(DeferredError);
+  });
+
+  // PLA-1186: a refund that lands before its payment must wait, not burn retries into the DLQ.
+  it("defers (not fails) when the payment has not been recorded yet", async () => {
+    stubFetch({ status: 200, body: { success: false, error: PAYMENT_NOT_FOUND_RPC_ERROR } });
+    await expect(processGivebutterRefundMessage({ transactionId: TXN, orgId: ORG })).rejects.toBeInstanceOf(
+      DeferredError,
+    );
+  });
+
+  // Guards the string contract with the RPC: if the SQL message changes, deferral silently stops.
+  // Reads whichever migration defines the function last, so a future redefinition is checked too.
+  it("matches the not-found message the refund RPC actually returns", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const dir = new URL("../../../migrations/", import.meta.url);
+    const definitions = readdirSync(dir)
+      .filter((name) => name.endsWith(".sql"))
+      .sort()
+      .map((name) => readFileSync(new URL(name, dir), "utf8"))
+      .filter((sql) => /create or replace function public\.apply_givebutter_refund/i.test(sql));
+    expect(definitions.length).toBeGreaterThan(0);
+    expect(definitions.at(-1)).toContain(`'error', '${PAYMENT_NOT_FOUND_RPC_ERROR}'`);
   });
 
   it("throws on invalid orgId before any fetch", async () => {

@@ -1,7 +1,8 @@
 import type { DbSchema } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { PgDatabase } from "drizzle-orm/pg-core";
+import type { PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 
 import crypto from "node:crypto";
 
@@ -28,7 +29,7 @@ export interface ProvisionMembershipInput {
  * year get no camp year (gates handle first-time setup).
  */
 export async function provisionMembership(
-  db: PostgresJsDatabase<DbSchema>,
+  db: PgDatabase<PostgresJsQueryResultHKT, DbSchema>,
   input: ProvisionMembershipInput,
 ): Promise<{ profileId: string }> {
   const profileId = crypto.randomUUID();

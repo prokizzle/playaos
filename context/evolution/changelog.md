@@ -1,5 +1,43 @@
 # Changelog
 
+## [Givebutter webhooks made safe for the Waffles dual-run] - 2026-09-12
+
+PLA-1186 asked whether Givebutter webhooks are idempotent enough to run the
+Waffles tenant on PlayaOS. Replayed one at a time, all three events already
+were: the payment is find-or-insert on its globally unique transaction id, a
+ticket's dues line keys on `givebutter_ticket_id`, and a success replay after a
+refund is skipped. Three real gaps remained.
+
+**Concurrent delivery.** `transaction.succeeded` looks for an existing dues line
+by payment and description, then inserts if absent. Two overlapping deliveries
+could both see "absent" and both insert. A unique key cannot fix it —
+`(payment_id, description)` has legitimate duplicates in production when one
+purchase carries two identical tickets. Both processors now take a
+transaction-scoped advisory lock on the Givebutter transaction id before reading
+anything, so the second delivery waits and then sees the first one's rows.
+Ticket and transaction events for one purchase share the key, so they serialize
+too. Refunds do not take that lock, so review caught a second race: a refund
+committing between the processor's status read and its update was overwritten
+back to succeeded. Both processors now read the payment status under a
+`FOR UPDATE` row lock, which `apply_givebutter_refund` also takes. A dues line a
+ticket adds after a refund is recorded refunded.
+
+**Gmail dot-variants (WAFW-462).** Payers matched on the exact address, so
+`first.last@gmail.com` paying for a `firstlast@gmail.com` account made the
+receiver create a second auth user and a phantom profile that held the dues
+while the real member showed unpaid. Matching is now exact first, then
+dot-insensitive for `gmail.com` / `googlemail.com` only. `+tag` stays
+significant, departing from the WAFW-462 proposal, because plus-addressing is
+used for deliberate separate identities. Before creating a member, the receiver
+looks the address up in `global_accounts` the same way and links the existing
+account. An address matching several people is never guessed: a ticket is acked
+and creates nothing, and a payment is recorded unattributed and logged.
+
+**Refund before payment.** The refund consumer threw a plain error when the
+payment row did not exist yet, spending one of five retries per minute and
+dead-lettering the refund within minutes. It now throws `DeferredError`, which
+waits without spending retries and is still bounded by `MAX_DEFERRALS`.
+
 ## [Decided: the admin surface moves to /api/v1] - 2026-09-12
 
 The PLA-1194 audit found the ADR-054 boundary does not hold — the admin writes

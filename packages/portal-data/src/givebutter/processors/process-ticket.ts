@@ -21,7 +21,9 @@ import type { dbAdmin as DbType } from "@playa-os/db/client";
 import { duesPayments, memberDuesStatus, payments, profiles } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 
+import { matchByEmail } from "../../members/email-match";
 import { categorizeLineItem, determineDuesType, resolveTierDues } from "./dues-helpers";
+import { lockGivebutterTransaction, lockPaymentRow } from "./transaction-lock";
 
 /**
  * Returned when the ticket email matches no profile in the org. The webhook receiver
@@ -31,6 +33,14 @@ import { categorizeLineItem, determineDuesType, resolveTierDues } from "./dues-h
 export const ATTENDEE_NOT_FOUND_ERROR = "Profile not found for attendee";
 
 /**
+ * Returned when more than one profile in the org matches the ticket email — exactly, or
+ * as Gmail dot-variants of each other (PLA-1186). Picking one could credit dues to the
+ * wrong person, so nothing is written; the receiver acks and must NOT create a member,
+ * which would add yet another variant.
+ */
+export const ATTENDEE_AMBIGUOUS_ERROR = "Multiple profiles match attendee email";
+
+/**
  * Returned when the (globally-unique) transaction id already maps to a payment owned by a
  * different org — a config anomaly that won't resolve on retry, so the receiver acks it.
  */
@@ -38,6 +48,17 @@ export const PAYMENT_ORG_MISMATCH_ERROR = "Payment belongs to a different org";
 
 export interface TicketDeps {
   db: typeof DbType;
+}
+
+export interface TicketOptions {
+  /**
+   * Record against this profile instead of resolving the attendee by email. The webhook
+   * receiver passes it after creating or linking the member: a linked membership can
+   * already exist with a different profile email, so re-matching on the ticket email
+   * would miss and the dues would be acked away as attendee-not-found (#1954 review).
+   * The profile must belong to `orgId`.
+   */
+  attendeeProfileId?: string;
 }
 
 export interface TicketResult {
@@ -68,23 +89,42 @@ export async function processGivebutterTicket(
   deps: TicketDeps,
   payload: GivebutterTicketPayload,
   orgId: string,
+  options: TicketOptions = {},
 ): Promise<TicketResult> {
   const { db } = deps;
 
   try {
     return await db.transaction(async (tx) => {
-      // 1. Resolve the ticket attendee within the org. profiles is tenant-scoped and
-      //    emails can collide across orgs, so the org filter is required.
-      const [attendee] = await tx
-        .select({ id: profiles.id, status: profiles.status })
-        .from(profiles)
-        .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
+      // 0. Serialize with any other delivery touching this transaction (PLA-1186).
+      await lockGivebutterTransaction(tx, payload.data.transaction_id);
 
-      if (!attendee) {
+      // 1. Resolve the ticket attendee within the org. profiles is tenant-scoped and
+      //    emails can collide across orgs, so the org filter is required. Gmail
+      //    dot-variants resolve to the same member (PLA-1186). A caller that already
+      //    resolved the member passes its profile id instead.
+      const { attendeeProfileId } = options;
+      const attendeeMatch = attendeeProfileId
+        ? await tx
+            .select({ id: profiles.id, status: profiles.status })
+            .from(profiles)
+            .where(and(eq(profiles.id, attendeeProfileId), eq(profiles.orgId, orgId)))
+            .then(([row]) => (row ? { kind: "match" as const, row } : { kind: "none" as const }))
+        : await matchByEmail(payload.data.email, profiles.email, (condition) =>
+            tx
+              .select({ id: profiles.id, status: profiles.status })
+              .from(profiles)
+              .where(and(condition, eq(profiles.orgId, orgId))),
+          );
+
+      if (attendeeMatch.kind === "ambiguous") {
+        return { success: false, error: ATTENDEE_AMBIGUOUS_ERROR };
+      }
+      if (attendeeMatch.kind === "none") {
         // The webhook receiver creates the member (auth user + profile) and retries on this
         // signal (PLA-530); the processor never creates a member inside the dues transaction.
         return { success: false, error: ATTENDEE_NOT_FOUND_ERROR };
       }
+      const attendee = attendeeMatch.row;
 
       // 2. Find-or-create the payment. transaction.succeeded usually arrives first and
       //    sets status="succeeded"; we must NOT overwrite it, so find first and insert
@@ -127,6 +167,17 @@ export async function processGivebutterTicket(
       if (payment.orgId !== orgId) {
         return { success: false, error: PAYMENT_ORG_MISMATCH_ERROR };
       }
+
+      // Hold the payment row lock the refund RPC also takes. Either a refund already
+      // committed, so a dues line created below must be born refunded, or the refund waits
+      // for this commit and then marks that line refunded with the rest.
+      const locked = await lockPaymentRow(tx, payment.id);
+      // The row was found or inserted in this transaction, so it should always be there. If it is
+      // not, fail and retry rather than guess "not refunded" — same guard as process-payment.ts.
+      if (!locked) {
+        return { success: false, error: "Failed to find or create payment for transaction" };
+      }
+      const paymentRefunded = locked.paymentStatus === "refunded";
 
       // 3. Record the dues line. Derive the year from the ticket timestamp, not the
       //    server clock — a delayed or retried webhook must write the correct dues-year.
@@ -186,6 +237,7 @@ export async function processGivebutterTicket(
               duesType,
               feeTierId: feeTierId ?? undefined,
               year,
+              refunded: paymentRefunded,
             })
             .onConflictDoNothing({ target: duesPayments.givebutterTicketId });
         }

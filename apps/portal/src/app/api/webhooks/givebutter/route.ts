@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { getSupabaseUserIdByEmail } from "@playa-os/db/queries";
 import { givebutterIntegrations, organizations } from "@playa-os/db/schema";
 import { resolveGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentials";
 import {
@@ -13,19 +12,23 @@ import {
   processGivebutterPayment,
 } from "@playa-os/portal-data/givebutter/processors/process-payment";
 import {
+  ATTENDEE_AMBIGUOUS_ERROR,
   ATTENDEE_NOT_FOUND_ERROR,
   type GivebutterTicketPayload,
   PAYMENT_ORG_MISMATCH_ERROR,
   processGivebutterTicket,
+  type TicketResult,
 } from "@playa-os/portal-data/givebutter/processors/process-ticket";
+import { matchGlobalAccountByEmail } from "@playa-os/portal-data/members/account-by-email";
 import { createMemberForOrg } from "@playa-os/portal-data/members/admin";
+import { canonicalEmail } from "@playa-os/portal-data/members/canonical-email";
 import { provisionMembership } from "@playa-os/portal-data/members/provision";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { verifyGivebutterSignature } from "@playa-os/portal-infra/webhooks/givebutter";
 import type { GivebutterRefundPayload } from "@playa-os/queue";
 import { enqueue } from "@playa-os/queue";
 import { orgOrigin } from "@playa-os/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { enqueueInviteEmail } from "@/lib/members/invite-email";
 
@@ -170,28 +173,131 @@ export async function POST(request: NextRequest) {
       // "invite_sent" does not count against the member plan cap, so a paid buyer is never
       // blocked. Member creation needs an external auth write, so it runs here, outside the
       // processor's dues transaction; then we re-process to record the dues line and send the invite.
-      const created = await createMemberForOrg({
-        db: dbAdmin,
-        orgId,
-        actorProfileId: "system:givebutter-webhook",
-        firstName: "",
-        lastName: "",
-        email: event.data.email,
-        role: "member",
-        status: "invite_sent",
-      });
+      const notFound = result;
 
-      const sendInviteAndReprocess = async (profileId: string) => {
+      // Resolve (link or create) the member under a lock on the canonical identity (#1954 review).
+      // Without it, two concurrent deliveries carrying different Gmail dot-variants of a brand-new
+      // buyer both see "none" and both create an auth user: Supabase's duplicate check is on the
+      // raw address, so an exact-address conflict cannot catch it. The key is the canonical address
+      // and is global, because auth users are.
+      //
+      // Every database step inside runs on `lockTx` itself. The pool is capped at 3 connections
+      // (packages/db/src/client.ts), so a lock holder that also borrowed a second connection could
+      // deadlock the pool under three concurrent new buyers. The invite and the dues re-process
+      // need their own connections, so they run after the lock commits; by then the new or linked
+      // profile is committed and a waiting delivery finds the account and takes the link path.
+      const resolution = await dbAdmin.transaction(
+        async (lockTx): Promise<{ profileId: string; email: string } | TicketResult> => {
+          await lockTx.execute(
+            sql`select pg_advisory_xact_lock(hashtext(${`givebutter-account:${canonicalEmail(event.data.email)}`}))`,
+          );
+
+          // PLA-826: link an existing Supabase auth user (multi-camp buyer with no profile in this
+          // org) instead of creating a duplicate.
+          const linkExistingAccount = async (supabaseUserId: string, email: string) => {
+            try {
+              const { profileId } = await provisionMembership(lockTx, {
+                supabaseUserId,
+                email,
+                firstName: "",
+                lastName: "",
+                role: "member",
+                status: "invite_sent",
+                orgId,
+              });
+              return { profileId, email };
+            } catch (provisionError) {
+              logWarning("Givebutter found an auth user but linking the profile failed", {
+                action: "webhook:givebutter",
+                extra: {
+                  host,
+                  orgId,
+                  supabaseUserId,
+                  error: provisionError instanceof Error ? provisionError.message : "unknown",
+                },
+              });
+              // Transient DB failures during linking must retry — don't ack as attendee-not-found.
+              return { success: false, error: "Failed to link Givebutter attendee to org" };
+            }
+          };
+
+          // PLA-1186: look for the auth account BEFORE creating one. createMemberForOrg keys on the
+          // exact address, so a Gmail dot-variant (first.last@ for a firstlast@ account) would mint
+          // a second auth user and a phantom profile that holds the dues while the real member shows
+          // unpaid (WAFW-462). The profile is linked under the account's own address.
+          const account = await matchGlobalAccountByEmail(lockTx, event.data.email);
+
+          if (account.kind === "ambiguous") {
+            // Several accounts share this identity. Guessing could hand one person's dues and camp
+            // access to another, and creating a member would add yet another variant — do neither.
+            logWarning("Givebutter ticket attendee matches several auth accounts; not linking or creating", {
+              action: "webhook:givebutter",
+              extra: { host, orgId, candidates: account.candidates },
+            });
+            return { success: false, error: ATTENDEE_AMBIGUOUS_ERROR };
+          }
+          if (account.kind === "match") {
+            return linkExistingAccount(account.row.id, account.row.email ?? event.data.email);
+          }
+
+          // "none" is authoritative, not a lag window: global_accounts is written by a synchronous
+          // AFTER INSERT OR UPDATE OF email trigger on auth.users (PLA-842), in the same transaction
+          // as the auth write, and existing users were backfilled. An existing account under any
+          // dot-variant of this address would already have matched above. The invite_sent member
+          // does not count against the plan cap, so createMemberForOrg runs no query off `lockTx`.
+          const created = await createMemberForOrg({
+            db: lockTx,
+            orgId,
+            actorProfileId: "system:givebutter-webhook",
+            firstName: "",
+            lastName: "",
+            email: event.data.email,
+            role: "member",
+            status: "invite_sent",
+          });
+
+          if (created.ok) return { profileId: created.value.profileId, email: event.data.email };
+
+          if (created.code === "conflict") {
+            // The auth user exists but did not resolve above (e.g. created outside the trigger's
+            // reach). Re-resolve on the same connection; link only an unambiguous account.
+            const retry = await matchGlobalAccountByEmail(lockTx, event.data.email);
+            if (retry.kind === "match") {
+              return linkExistingAccount(retry.row.id, retry.row.email ?? event.data.email);
+            }
+            if (retry.kind === "ambiguous") return { success: false, error: ATTENDEE_AMBIGUOUS_ERROR };
+            logWarning("Givebutter ticket attendee unknown and auth user lookup by email failed", {
+              action: "webhook:givebutter",
+              extra: { host, orgId, email: event.data.email },
+            });
+            return notFound;
+          }
+
+          logWarning("Givebutter ticket attendee unknown and member auto-create did not succeed", {
+            action: "webhook:givebutter",
+            extra: { host, orgId, code: created.code, error: created.error },
+          });
+          // `internal` is a transient Supabase or database failure: retry, or the ticket's dues are
+          // dropped for good. `validation` and `plan_limit` will not change on retry, so those stay
+          // acked as attendee-not-found.
+          if (created.code === "internal") {
+            return { success: false, error: "Failed to create Givebutter attendee member" };
+          }
+          return notFound;
+        },
+      );
+
+      if ("profileId" in resolution) {
         // The member profile now exists in this org — send the welcome/invite. The invite is about
         // account access, not this ticket's dues line, so it is intentionally sent on member
         // creation and NOT gated on the dues re-process below: best-effort (logged, never 500'd),
         // and a retry won't re-enter this branch (the member already exists), so exactly one invite
-        // goes out. Then record the dues line.
+        // goes out.
         try {
           await enqueueInviteEmail(dbAdmin, {
             orgId,
-            profileId,
-            email: event.data.email,
+            profileId: resolution.profileId,
+            email: resolution.email,
             name: null,
             // `subdomain` is the org's slug (the org was resolved by `slug === subdomain`);
             // the webhook host is the API host, so derive the camp origin from the slug.
@@ -203,56 +309,18 @@ export async function POST(request: NextRequest) {
             extra: {
               host,
               orgId,
-              profileId,
+              profileId: resolution.profileId,
               error: inviteError instanceof Error ? inviteError.message : "unknown",
             },
           });
         }
-        return processGivebutterTicket({ db: dbAdmin }, event, orgId);
-      };
-
-      if (created.ok) {
-        result = await sendInviteAndReprocess(created.value.profileId);
-      } else if (created.code === "conflict") {
-        // PLA-826: the email already has a Supabase auth user (multi-camp buyer with no profile in
-        // this org). Link the existing auth user instead of creating a duplicate.
-        const supabaseUserId = await getSupabaseUserIdByEmail(dbAdmin, event.data.email);
-        if (supabaseUserId) {
-          try {
-            const { profileId } = await provisionMembership(dbAdmin, {
-              supabaseUserId,
-              email: event.data.email,
-              firstName: "",
-              lastName: "",
-              role: "member",
-              status: "invite_sent",
-              orgId,
-            });
-            result = await sendInviteAndReprocess(profileId);
-          } catch (provisionError) {
-            logWarning("Givebutter conflict: found auth user but linking the profile failed", {
-              action: "webhook:givebutter",
-              extra: {
-                host,
-                orgId,
-                supabaseUserId,
-                error: provisionError instanceof Error ? provisionError.message : "unknown",
-              },
-            });
-            // Transient DB failures during linking must retry — don't ack as attendee-not-found.
-            result = { success: false, error: "Failed to link Givebutter attendee to org" };
-          }
-        } else {
-          logWarning("Givebutter ticket attendee unknown and auth user lookup by email failed", {
-            action: "webhook:givebutter",
-            extra: { host, orgId, email: event.data.email },
-          });
-        }
-      } else {
-        logWarning("Givebutter ticket attendee unknown and member auto-create did not succeed", {
-          action: "webhook:givebutter",
-          extra: { host, orgId, code: created.code, error: created.error },
+        // Record the dues line against the resolved profile, not by re-matching the ticket email:
+        // a linked membership can carry a different profile email (#1954 review).
+        result = await processGivebutterTicket({ db: dbAdmin }, event, orgId, {
+          attendeeProfileId: resolution.profileId,
         });
+      } else {
+        result = resolution;
       }
     }
 
@@ -261,9 +329,14 @@ export async function POST(request: NextRequest) {
         action: "webhook:givebutter",
         extra: { host, orgId, error: result.error },
       });
-      // Non-retryable anomalies are acked with 200: an unknown attendee we couldn't auto-create,
-      // or a cross-org transaction-id collision. Every other failure returns 500 so Givebutter retries.
-      if (result.error !== ATTENDEE_NOT_FOUND_ERROR && result.error !== PAYMENT_ORG_MISMATCH_ERROR) {
+      // Non-retryable anomalies are acked with 200: an unknown attendee we couldn't auto-create, an
+      // attendee email matching several people (PLA-1186), or a cross-org transaction-id collision.
+      // Every other failure returns 500 so Givebutter retries.
+      if (
+        result.error !== ATTENDEE_NOT_FOUND_ERROR &&
+        result.error !== ATTENDEE_AMBIGUOUS_ERROR &&
+        result.error !== PAYMENT_ORG_MISMATCH_ERROR
+      ) {
         return new Response(JSON.stringify({ error: "Processing failed" }), { status: 500 });
       }
     }
@@ -283,6 +356,12 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await processGivebutterPayment({ db: dbAdmin }, event, orgId);
+    if (result.ambiguousPayer) {
+      logWarning("Givebutter payer email matches several profiles; payment recorded unattributed", {
+        action: "webhook:givebutter",
+        extra: { host, orgId, transactionId: event.data.id },
+      });
+    }
     if (!result.success) {
       logWarning("Givebutter transaction.succeeded processing did not complete", {
         action: "webhook:givebutter",
