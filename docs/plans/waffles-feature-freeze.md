@@ -191,7 +191,7 @@ is corrected in the same commit.
 | `/api/cron/stale-bookings` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
 | `/api/cron/token-expiry` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
 | `/api/cron/webhook-alerts` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/mcp` | drop | playa-os ships its own MCP server over `@playa-os/db` |
+| `/api/mcp` | defer | camp packing and bins over OAuth; PlayaOS `/mcp` serves camp members, shifts and approval through a per-call `orgSlug` with membership and CASL checks, but has no camp packing or bins tools — PLA-1209 |
 | `/api/member/application` | parity | served: POST embed `/applications`, GET /applications |
 | `/api/member/bikes` | parity | served: POST /members/bikes/interest, GET /members/bikes/status |
 | `/api/member/bikes/[id]` | gap | G10 — member bike cancel |
@@ -255,7 +255,7 @@ Not named in PLA-1176's wording, but they are live Waffles surfaces and the prod
 | `/(marketing)/events` | drop | Sanity marketing site stays in waffles-admin (PLA-1171) |
 | `/(marketing)/gallery` | drop | Sanity marketing site stays in waffles-admin (PLA-1171) |
 | `/(marketing)/join` | drop | Sanity marketing site stays in waffles-admin (PLA-1171) |
-| `/oauth/consent` | defer | Camp List OAuth IdP — PLA-1181 |
+| `/oauth/consent` | drop | consent delegated to `auth.playaos.app` (ADR-085); its only live consumer is `/api/mcp` (PLA-1209). Camp List has not used it since 2026-04-06 and is decommissioned — PLA-1181 |
 | `/(public)/account/delete` | gap | account deletion — no v1 equivalent |
 | `/(public)/apply` | parity | served: POST embed `/applications`, GET `/commitments`, waiver sign |
 | `/(public)/apply/status` | parity | served: POST embed `/applications`, GET `/commitments`, waiver sign |

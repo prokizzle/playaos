@@ -13,6 +13,32 @@ against the actual contract.
 button, which goes through the same finance-gated, org-scoped `updateScholarshipStatus` path as
 Expire and Mark Used.
 
+## [Camp List reframed: decommissioned, not an OAuth provider] - 2026-09-13
+
+PLA-1181 asked to port waffles-admin's "Camp List OAuth provider" into portal-data. The source
+shows nothing to port:
+
+- Camp List used Waffles as its OAuth provider only from 2026-03-03 to 2026-04-06, then moved to
+  Clerk. It was decommissioned on 2026-06-29 and now redirects to the PlayaOS marketplace.
+- waffles-admin's `src/lib/camp-list` issues and validates no tokens and holds no secret. It inserts
+  the onboarding "space available" listing into a table nothing has read since 2026-03-10.
+- playa-os already deleted its copy in #1212.
+
+**What changed in the docs:**
+
+- ADR-088, context decision 030, the tenant-flag pattern and the tenant schema diff no longer name
+  Camp List as a Vault-backed `org_integrations` follow-on.
+- The API coverage and feature-freeze plans drop the "Camp List OAuth IdP" row and set
+  `/oauth/consent` to drop.
+- They also record a gap the old wording hid: Waffles' ChatGPT camp packing and bins tools have no
+  PlayaOS equivalent (PLA-1209). PlayaOS `/mcp` already serves other camp tools (camps, members,
+  shifts, approval) through a per-call `orgSlug` checked against membership and CASL; it has no camp
+  packing or bins tools.
+
+**Decided:** the onboarding listing is dropped, and the 7 Waffles `listings` rows, their child tables
+and the `listing-images` bucket are not migrated. Removing the Camp List code from waffles-admin is
+PLA-1210.
+
 ## [DustJunkie bike rentals ported onto PlayaOS] - 2026-09-13
 
 waffles-admin's DustJunkie bike rentals now live in PlayaOS (PLA-1180). The
