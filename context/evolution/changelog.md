@@ -39,6 +39,34 @@ shows nothing to port:
 and the `listing-images` bucket are not migrated. Removing the Camp List code from waffles-admin is
 PLA-1210.
 
+## [Application-audit and webhook-alert crons report per camp] - 2026-09-13
+
+`cron_application_audit()` and `cron_webhook_alerts()` now raise one warning per
+camp instead of one platform-wide count (PLA-1185). A global number said
+something was wrong but not where. The application audit names each camp that
+has `interview_scheduled` applications with no confirmed future booking. That
+check is also stricter than before, not just regrouped: a booking now counts only
+if it is recorded under the application's own org, where the old query accepted
+one from any org. Both booking insert paths write the application's org, so
+existing data should not trip it, but that is unverified against production. The
+webhook alert groups the last 6 hours of failures by camp and provider.
+
+Both are still log-only: `RAISE WARNING` into the Postgres log, with no email,
+queue message or HTTP call, and the pg_cron schedules are unchanged. Parity with
+Waffles stays reduced, since Waffles also sent a digest email and a Sentry
+event. PLA-1218 covers routing these warnings to someone who reads them.
+
+The functions now run with an empty `search_path` and schema-qualify every name.
+Both re-raise after logging, so a name that failed to resolve would fail the
+daily run; `pla1185-org-aware-cron-audits.integration.test.ts` executes both
+under `pnpm test:rls` to catch that. EXECUTE is also revoked from `anon` and
+`authenticated`, which the baseline schema had granted explicitly.
+
+Feature intents unchanged: this is operator-facing Postgres logging, with no
+user-facing capability. Both jobs stay on the pg_cron path set by
+[ADR-083](../../docs/decisions/083-pg-cron-is-the-only-scheduled-job-path.md)
+([decision 025](../decisions/025-pg-cron-scheduled-jobs.md)).
+
 ## [DustJunkie bike rentals ported onto PlayaOS] - 2026-09-13
 
 waffles-admin's DustJunkie bike rentals now live in PlayaOS (PLA-1180). The
