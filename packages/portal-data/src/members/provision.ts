@@ -69,16 +69,22 @@ export async function provisionMembership(
     resolvedId = existing.id;
   }
 
-  if (input.activeYear != null && isMemberTier(input.role, input.status)) {
+  if (shouldCreateMemberCampYear(input.role, input.status, input.activeYear)) {
     await db
       .insert(memberCampYears)
-      .values({ userId: resolvedId, year: input.activeYear, orgId: input.orgId })
+      .values({ userId: resolvedId, year: input.activeYear!, orgId: input.orgId })
       .onConflictDoNothing();
   }
 
   return { profileId: resolvedId };
 }
 
-function isMemberTier(role: string, status: string): boolean {
+/** Whether a camp-year row should be created alongside the profile insert. */
+export function shouldCreateMemberCampYear(
+  role: string,
+  status: string,
+  activeYear: number | null | undefined,
+): boolean {
+  if (activeYear == null) return false;
   return ["member", "admin", "super_admin"].includes(role) && ["active", "registered"].includes(status);
 }
