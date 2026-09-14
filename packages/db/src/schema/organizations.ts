@@ -27,6 +27,8 @@ export const organizations = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
     preset: text(),
     customDomain: text("custom_domain"),
+    /** Non-null only after Vercel verifies DNS/SSL for customDomain (ADR-090). */
+    customDomainVerifiedAt: timestamp("custom_domain_verified_at", { withTimezone: true, mode: "string" }),
     features: jsonb().default({}),
     plan: text().default("free"),
     planExpiresAt: timestamp("plan_expires_at", { withTimezone: true, mode: "string" }),
@@ -50,6 +52,11 @@ export const organizations = pgTable(
     authPrimaryColor: text("auth_primary_color"),
     authLegalCopy: text("auth_legal_copy"),
     authCustomDomain: text("auth_custom_domain"),
+    /** Non-null only after Vercel verifies DNS/SSL for authCustomDomain (ADR-090). */
+    authCustomDomainVerifiedAt: timestamp("auth_custom_domain_verified_at", {
+      withTimezone: true,
+      mode: "string",
+    }),
     authShowPoweredBy: boolean("auth_show_powered_by").default(true).notNull(),
     minMemberShifts: integer("min_member_shifts").default(0).notNull(),
     // PLA-851: public camp directory opt-in + browse grouping.

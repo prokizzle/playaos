@@ -7,11 +7,43 @@ import { CustomDomainForm } from "./custom-domain-form";
 
 describe("CustomDomainForm", () => {
   it("submits customDomain + authCustomDomain via the injected action", async () => {
-    const saveCustomDomain = vi.fn().mockResolvedValue({ success: true });
+    const saveCustomDomain = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        customDomain: "bar.example",
+        authCustomDomain: "auth.bar.example",
+        customDomainVerifiedAt: null,
+        authCustomDomainVerifiedAt: null,
+        dns: {
+          cname: { type: "CNAME", name: "bar", value: "cname.vercel-dns.com" },
+          apexHint: null,
+          vercelRecords: null,
+        },
+        authDns: {
+          cname: { type: "CNAME", name: "auth", value: "cname.vercel-dns.com" },
+          apexHint: null,
+          vercelRecords: null,
+        },
+        vercelConfigured: true,
+      },
+    });
+    const refreshCustomDomain = vi.fn().mockResolvedValue({ success: true });
     render(
       <CustomDomainForm
-        initialValues={{ customDomain: "foo.example", authCustomDomain: null }}
-        actions={{ saveCustomDomain }}
+        initialValues={{
+          customDomain: "foo.example",
+          authCustomDomain: null,
+          customDomainVerifiedAt: null,
+          authCustomDomainVerifiedAt: null,
+          dns: {
+            cname: { type: "CNAME", name: "foo", value: "cname.vercel-dns.com" },
+            apexHint: null,
+            vercelRecords: null,
+          },
+          authDns: null,
+          vercelConfigured: true,
+        }}
+        actions={{ saveCustomDomain, refreshCustomDomain }}
       />,
     );
     fireEvent.change(screen.getByRole("textbox", { name: /^custom domain/i }), {
