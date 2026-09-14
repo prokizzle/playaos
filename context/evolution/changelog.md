@@ -18,6 +18,79 @@ hosts are refused. Camp session bounce stays on `{slug}.{BASE_DOMAIN}` (Supabase
 `Domain=.{BASE_DOMAIN}`); verified custom hosts are for hosting + absolute allowlisting, not
 cookie-bearing bounce. Env `ALLOWED_REDIRECT_ORIGINS` remains a break-glass overlay (ADR-090).
 
+## [Scheduled jobs that need Node: ADR-089 and the Waffles cron mapping] - 2026-09-14
+
+PLA-1185 maps waffles-admin's 16 scheduled jobs onto PlayaOS: 12 Vercel Cron routes, three pg_cron
+jobs and a Givebutter queue consumer. ADR-083 allowed two ways to run scheduled work, a plpgsql
+function or a queue drained by the Edge `process-queue` function. Five of the six Node-path jobs
+need `@playa-os/portal-data`, a camp's own email provider, the AI SDK or a Givebutter API key, and
+neither SQL nor Edge can reach them. Google token health is the exception: an Edge function already
+works, and PLA-1216 moves it onto the Node path so it shares the run ledger, key, and arming
+contract rather than keeping a one-off Edge cron.
+
+**Decided (ADR-089, amending ADR-083).** pg_cron stays the only scheduler and gains a third path.
+`_invoke_scheduled_job()` reads a URL and a dedicated key from Vault and POSTs through pg_net to a
+key-guarded `services/api` route, `POST /api/internal/jobs/:job`, which runs a registered handler
+over portal-data. The contract:
+
+- its own key, never `queue_worker_key`, checked hashed and timing-safe (503 when unset, 401 on a
+  mismatch);
+- a run ledger with a lease, a watchdog that also catches a job that never ran, and Sentry on
+  failure;
+- nothing scheduled until a job's own arming step;
+- per-camp jobs run camps one at a time, each in its own try/catch, using the active camp year and
+  never `getDefaultOrgId` or env identity.
+
+`/api/internal/*` is machine-only and never a product surface. `/api/webhooks/db` and `/api/public`
+already sit outside `/api/v1`. ADR-089 also records the existing PLA-328 pg_net trigger, which reads
+GUCs and skips when they are unset, as prior art that does not meet ADR-069.
+
+**The mapping of record is in ADR-089:**
+
+- **Kept:** stale-bookings, draft-cleanup, email drain, the BM sync, the three Givebutter queue
+  consumers.
+- **Reduced to log-only until PLA-1218:** application-audit and webhook-alerts. Their per-camp
+  rewrite is PR #1957.
+- **Dropped:** Givebutter catalog sync and tier drift.
+- **Ported on the Node path:**
+  - email retry, armed by PLA-1211;
+  - reconciliation, PLA-1212 and a cutover blocker. It alerts once on unmatched transactions and
+    never creates payments;
+  - webhook-activity import, PLA-1213;
+  - reminders, PLA-1214;
+  - kitchen briefing, PLA-1215;
+  - token health, PLA-1216.
+- **Missing feature:** photo export, PLA-1217.
+- **Waffles' 12 routes** are each shimmed in the release that arms their counterpart or records their
+  drop, no earlier than the Phase 3 cutover, then deleted in Phase 6 (PLA-1219). Jobs that do not
+  block the cutover may lapse for Waffles until their tickets arm them.
+
+This PR changes docs only: nothing is scheduled and no code changes. The switched-off path lands in
+PLA-1185 PR 3. Feature intents are unchanged apart from new links, because no behaviour ships here.
+
+### Added
+
+- `docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md`
+- `context/decisions/031-node-scheduled-jobs-via-api.md`
+
+### Updated
+
+- `docs/decisions/083-pg-cron-is-the-only-scheduled-job-path.md`: amended by ADR-089 in three places
+  (Decision, Bad/Risks, Notes)
+- `docs/decisions/054-…`, `069-…`, `085-…`, `087-…`: link ADR-089
+- `context/decisions/025-pg-cron-scheduled-jobs.md`: amended by 031
+- `context/decisions/010-api-paradigm.md`, `context/intent/feature-communications.md`,
+  `context/intent/feature-dues-and-payments.md`: link 031
+- `context/knowledge/patterns/background-queue-work.md`: links 031 and ADR-089
+
+### Fixed
+
+- `docs/plans/waffles-feature-freeze.md`: the 12 `/api/cron/*` rows and `/admin/settings/cron` now
+  carry each route's real decision and ticket instead of a blanket "becomes pg_cron". Their status
+  stays `drop`, since Waffles stops owning each route after the cut, so the counts are unchanged.
+- `docs/plans/waffles-api-coverage.md`: Waffles has 12 cron routes, not 13
+- `docs/runbook.md`: the Vercel Cron and `CRON_SECRET` sections are marked superseded
+
 ## [Expired scholarships can be reactivated] - 2026-09-14
 
 The scholarship state machine now allows `expired → assigned`. Before, `expired` was terminal, so

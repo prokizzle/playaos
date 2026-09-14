@@ -1,8 +1,16 @@
 # ADR-083: pg_cron SQL functions are the only scheduled-job path
 
-**Status**: Accepted
+**Status**: Accepted; amended in part by [ADR-089](089-node-scheduled-jobs-invoked-by-pg-cron.md)
 **Date**: 2026-08-19
 **Context**: PLA-929. `services/workers` implemented five scheduled jobs in TypeScript that pg_cron already runs as SQL functions, on identical schedules. It was never deployed.
+
+> **⚠️ Amended in part by [ADR-089](089-node-scheduled-jobs-invoked-by-pg-cron.md).** pg_cron is still the only scheduler, and `services/workers` stays removed, but three statements below are **historical**:
+>
+> - **Decision:** "There is no Node service running scheduled jobs." A job that needs Node now runs its handler on `services/api` (`POST /api/internal/jobs/:job`), invoked from pg_cron through a Vault-backed invoker.
+> - **Bad / Risks:** "that path has to be rebuilt rather than revived." ADR-089 is that rebuild.
+> - **Notes:** the token-expiry re-enable path (set the Edge secrets, deploy the Edge function, reschedule it). When the calendar integration onboards its first admin, token health runs on the ADR-089 Node path instead (PLA-1216), and the Edge `cron-token-expiry` function is deleted rather than deployed.
+>
+> For current scheduled-job rules, follow ADR-089 for Node jobs and this ADR for SQL and queue jobs.
 
 ## Decision
 
@@ -41,3 +49,4 @@ Scheduled background work runs as a pg_cron job invoking a `SECURITY DEFINER` SQ
 
 - [ADR-049: SES delivery event ingestion](049-ses-delivery-event-ingestion.md)
 - [ADR-045: Queue package extraction](045-queue-package-extraction.md)
+- [ADR-089: Scheduled jobs that need Node run on services/api, invoked by pg_cron](089-node-scheduled-jobs-invoked-by-pg-cron.md) — amends this ADR's Decision (a job that needs Node runs its handler on `services/api`, still scheduled only by pg_cron), its Bad/Risks ("that path has to be rebuilt") and the token-expiry re-enable path in Notes

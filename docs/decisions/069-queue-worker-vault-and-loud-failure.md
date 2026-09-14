@@ -101,3 +101,7 @@ in #1616/#1656 had never been deployed. Deploys are manual
   `cron_bm_sync_alerts` (ADR/PLA-993), which correctly raised `never_run` hourly
   throughout the outage — into a log nobody read. Surfacing those alerts somewhere
   humans look is open work.
+
+## Related
+
+- [ADR-089: Scheduled jobs that need Node run on services/api, invoked by pg_cron](089-node-scheduled-jobs-invoked-by-pg-cron.md) — applies this Vault-backed, loud-failure invoker to a `services/api` route

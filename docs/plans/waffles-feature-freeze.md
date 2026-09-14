@@ -105,7 +105,7 @@ is corrected in the same commit.
 | `/admin/scholarships` | parity | read served: GET /scholarships(/{id}); writes G11 |
 | `/admin/settings` | gap | G8 — org settings writes |
 | `/admin/settings/contracts` | gap | G8 — org settings writes beyond PATCH embed-admin/org |
-| `/admin/settings/cron` | drop | crons become pg_cron on playa-os (ADR-083, PLA-1185) |
+| `/admin/settings/cron` | drop | `drop` because Waffles stops owning this page at the cut (see the legend); the PlayaOS portal settings page replaces it. Reminder toggles: Waffles switches seven reminder types on and off; PlayaOS has one toggle, which resolves the org through `getDefaultOrgId`. That throws when more than one org exists and `DEFAULT_ORG_ID` is unset, and otherwise pins every camp to one org's toggle. Per-camp, per-type toggles come with **PLA-1214** (ADR-089) |
 | `/admin/settings/dates` | gap | G8 — org settings writes beyond PATCH embed-admin/org |
 | `/admin/settings/fees` | gap | G8 — org settings writes beyond PATCH embed-admin/org |
 | `/admin/settings/givebutter` | gap | `embedAdminGivebutter` exists but is **not mounted** in the pinned snapshot, so its handlers 404. PLA-1199 (unmerged at freeze time) mounts it; re-verify and move to parity once that lands |
@@ -179,18 +179,18 @@ is corrected in the same commit.
 | `/api/booking/[slug]` | parity | served: embed `/schedule/{token}` booking routes |
 | `/api/booking/[slug]/[bookingId]/cancel` | parity | served: embed `/schedule/{token}` booking routes |
 | `/api/booking/[slug]/slots` | parity | served: embed `/schedule/{token}` booking routes |
-| `/api/cron/application-audit` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/draft-cleanup` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/email-retry` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/givebutter-catalog-sync` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/givebutter-tier-drift-check` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/givebutter-transaction-reconciliation` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/givebutter-webhook-activities` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/kitchen-briefing` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/reminders` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/stale-bookings` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/token-expiry` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
-| `/api/cron/webhook-alerts` | drop | becomes pg_cron on playa-os (ADR-083, PLA-1185) |
+| `/api/cron/application-audit` | drop | already pg_cron (`cron_application_audit()`), but **reduced: log-only until PLA-1218** — Waffles emailed admins a digest. Per-camp warnings: PR #1957 (ADR-089) |
+| `/api/cron/draft-cleanup` | drop | already pg_cron: `cron_draft_cleanup()` (ADR-083, ADR-089) |
+| `/api/cron/email-retry` | drop | executor `processDueRetries` exists, nothing schedules it; moves to the ADR-089 Node path (PLA-1185), armed by **PLA-1211**. Cutover blocker |
+| `/api/cron/givebutter-catalog-sync` | drop | no local catalog to sync; campaigns are read live (ADR-089) |
+| `/api/cron/givebutter-tier-drift-check` | drop | watched Waffles-only `givebutter_active_tier` and catalog sync age; the inactive-campaign check moves into PLA-1212 (ADR-089) |
+| `/api/cron/givebutter-transaction-reconciliation` | drop | port on the ADR-089 Node path — **PLA-1212**, cutover blocker. Alerts once on unmatched transactions and never creates payments |
+| `/api/cron/givebutter-webhook-activities` | drop | port on the ADR-089 Node path, with the replay-routing fix — **PLA-1213** |
+| `/api/cron/kitchen-briefing` | drop | port on the ADR-089 Node path, with a per-camp opt-in and recipient instead of `KITCHEN_LEAD_EMAIL` — **PLA-1215** |
+| `/api/cron/reminders` | drop | port on the ADR-089 Node path, with per-camp, per-type toggles — **PLA-1214** |
+| `/api/cron/stale-bookings` | drop | already pg_cron: `cron_stale_bookings()` (ADR-083, ADR-089) |
+| `/api/cron/token-expiry` | drop | unscheduled until the calendar integration has its first admin (ADR-083), then the ADR-089 Node path — **PLA-1216**, which decides whether Waffles' `admin_google_tokens` rows make it a cutover blocker |
+| `/api/cron/webhook-alerts` | drop | already pg_cron (`cron_webhook_alerts()`), but **reduced: log-only until PLA-1218** — Waffles raised one Sentry issue per provider. Per-camp, per-provider warnings: PR #1957 (ADR-089) |
 | `/api/mcp` | defer | camp packing and bins over OAuth; PlayaOS `/mcp` serves camp members, shifts and approval through a per-call `orgSlug` with membership and CASL checks, but has no camp packing or bins tools — PLA-1209 |
 | `/api/member/application` | parity | served: POST embed `/applications`, GET /applications |
 | `/api/member/bikes` | parity | served: POST /members/bikes/interest, GET /members/bikes/status |
@@ -297,3 +297,4 @@ PLA-1176 asks for these explicitly.
 - [Waffles ↔ PlayaOS API coverage](waffles-api-coverage.md)
 - [ADR-085: waffles-admin consumes the public API](../decisions/085-waffles-consumes-the-public-api.md)
 - [ADR-054: REST is canonical, tRPC frozen](../decisions/054-api-paradigm-rest-canonical-trpc-frozen.md)
+- [ADR-089: Scheduled jobs that need Node run on services/api, invoked by pg_cron](../decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md) — per-job mapping behind the `/api/cron/*` rows. Each Waffles cron route is shimmed in the release that arms its PlayaOS counterpart or records its drop, at the earliest the Phase 3 cutover, and deleted in Phase 6 (PLA-1219)

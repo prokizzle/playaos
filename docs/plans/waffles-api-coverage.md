@@ -252,7 +252,7 @@ published surface a camp app can reach.
 | Surface | Why |
 |---|---|
 | `webhooks/{givebutter,resend,ses}` | Move to playa-os as server-side endpoints (PLA-1185/1186); waffles-admin stops receiving them |
-| `cron/*` (13 routes) | Become pg_cron jobs on playa-os (ADR-083, PLA-1185) |
+| `cron/*` (12 routes) | Scheduled on playa-os by pg_cron; each route's counterpart, drop or ticket is in [ADR-089](../decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md) (PLA-1185) |
 | `sanity/*`, `/admin/studio` | Marketing CMS stays in waffles-admin (PLA-1171) |
 | `auth/*`, `login`, `oauth/consent` | Delegated to `auth.playaos.app` (ADR-085) |
 | `unsubscribe` | Email-provider surface, not app data |
