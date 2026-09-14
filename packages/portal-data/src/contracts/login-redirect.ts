@@ -139,36 +139,43 @@ function toOrigin(value: string): string | null {
 }
 
 /**
- * Allowed origins for external redirect. Built from NEXT_PUBLIC_APP_URL and optional
- * ALLOWED_REDIRECT_ORIGINS (comma-separated). Prevents open redirect.
+ * Static allowed origins for external redirect. Built from NEXT_PUBLIC_APP_URL and
+ * optional ALLOWED_REDIRECT_ORIGINS (comma-separated break-glass overlay).
+ *
+ * Verified org custom domains are **not** included here — pass them as
+ * `extraOrigins` to `isAllowedExternalRedirectUrl` (exact match only; ADR-090).
  *
  * Every entry is normalized to a parsed origin so comparisons against
  * `new URL(url).origin` are exact-match — a configured `https://example.com/app`
  * matches requests to `https://example.com`, not the literal string with `/app`.
  */
-function getAllowedExternalOrigins(): string[] {
+export function getAllowedExternalOrigins(): string[] {
   const appUrl = getCampBranding().appUrl;
-  const extra = process.env.ALLOWED_REDIRECT_ORIGINS
+  const envExtra = process.env.ALLOWED_REDIRECT_ORIGINS
     ? process.env.ALLOWED_REDIRECT_ORIGINS.split(",")
         .map((s) => s.trim())
         .filter(Boolean)
     : [];
   const fromApp = appUrl ? [appUrl, appUrl.replace(/^https:/, "http:")] : [];
-  return [...DEV_ORIGINS, ...fromApp, ...extra].map(toOrigin).filter((origin): origin is string => origin !== null);
+  return [...DEV_ORIGINS, ...fromApp, ...envExtra].map(toOrigin).filter((origin): origin is string => origin !== null);
+}
+
+function originAllowedWithHttpDowngrade(origin: string, allowedList: readonly string[]): boolean {
+  return allowedList.some((allowed) => origin === allowed || origin === allowed.replace(/^https:/, "http:"));
 }
 
 /**
  * Check if a URL is from an allowed origin for external redirect.
+ * `extraOrigins` (verified custom domains) match **exactly** — no HTTPS→HTTP downgrade.
+ * Static/env allowlist still permits http for local/dev overlays.
  */
-export function isAllowedExternalRedirectUrl(url: string): boolean {
+export function isAllowedExternalRedirectUrl(url: string, extraOrigins: readonly string[] = []): boolean {
   try {
     const u = new URL(url);
     const origin = u.origin;
-    return getAllowedExternalOrigins().some(
-      // Anchor the protocol replacement to the prefix — a plain `.replace("https", "http")`
-      // would also match `https` substrings inside the hostname.
-      (allowed) => origin === allowed || origin === allowed.replace(/^https:/, "http:"),
-    );
+    const exactExtra = extraOrigins.map(toOrigin).filter((o): o is string => o !== null);
+    if (exactExtra.includes(origin)) return true;
+    return originAllowedWithHttpDowngrade(origin, getAllowedExternalOrigins());
   } catch {
     return false;
   }
@@ -178,10 +185,13 @@ export function isAllowedExternalRedirectUrl(url: string): boolean {
  * Validate external redirect URL and return it, or null if invalid.
  * Use before redirecting to cookie-stored URL to avoid open redirect.
  */
-export function getValidExternalRedirectUrl(cookieHeader: string | null): string | null {
+export function getValidExternalRedirectUrl(
+  cookieHeader: string | null,
+  extraOrigins: readonly string[] = [],
+): string | null {
   const url = parseRedirectCookie(cookieHeader);
   if (!url) return null;
-  return isAllowedExternalRedirectUrl(url) ? url : null;
+  return isAllowedExternalRedirectUrl(url, extraOrigins) ? url : null;
 }
 
 /**

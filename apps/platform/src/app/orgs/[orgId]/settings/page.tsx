@@ -3,6 +3,7 @@ import { Card, PageHeader } from "@playaos/ui-kit";
 import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
 import {
+  refreshCustomDomain,
   removeBrandingImage,
   saveCustomDomain,
   saveSignInOptions,
@@ -12,7 +13,7 @@ import {
 } from "./actions";
 import { BrandingForm } from "./branding-form";
 import { CustomDomainForm } from "./custom-domain-form";
-import { getOrgSettings, getSignInOptions } from "./data";
+import { getCustomDomainState, getOrgSettings, getSignInOptions } from "./data";
 import { GeneralForm } from "./general-form";
 import { PlanCard } from "./plan-card";
 import { SignInToggles } from "./sign-in-toggles";
@@ -38,7 +39,11 @@ export default async function OrgSettingsPage({ params }: OrgSettingsProps) {
     );
   }
 
-  const [settings, signIn] = await Promise.all([getOrgSettings(orgId), getSignInOptions(orgId)]);
+  const [settings, signIn, domainState] = await Promise.all([
+    getOrgSettings(orgId),
+    getSignInOptions(orgId),
+    getCustomDomainState(orgId),
+  ]);
   if (!settings) {
     return (
       <div className="mx-auto max-w-2xl">
@@ -101,8 +106,19 @@ export default async function OrgSettingsPage({ params }: OrgSettingsProps) {
 
         <Card title="Custom Domain" className="shadow-sm">
           <CustomDomainForm
-            initialValues={{ customDomain: settings.customDomain, authCustomDomain: settings.authCustomDomain }}
-            actions={{ saveCustomDomain: saveCustomDomain.bind(null, orgId) }}
+            initialValues={{
+              customDomain: domainState.customDomain,
+              authCustomDomain: domainState.authCustomDomain,
+              customDomainVerifiedAt: domainState.customDomainVerifiedAt,
+              authCustomDomainVerifiedAt: domainState.authCustomDomainVerifiedAt,
+              dns: domainState.dns,
+              authDns: domainState.authDns,
+              vercelConfigured: domainState.vercelConfigured,
+            }}
+            actions={{
+              saveCustomDomain: saveCustomDomain.bind(null, orgId),
+              refreshCustomDomain: refreshCustomDomain.bind(null, orgId),
+            }}
           />
         </Card>
 

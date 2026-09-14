@@ -1,5 +1,14 @@
 # Changelog
 
+## [Verified custom domains unlock auth redirects] - 2026-09-14
+
+PLA-1221 (split from PLA-1178): when a plan-allowed org saves a custom domain in platform
+settings, PlayaOS attaches it to the portal Vercel project, shows DNS instructions, and only
+adds the origin to the auth redirect allowlist after Vercel reports DNS/SSL verified. Unverified
+hosts are refused. Camp session bounce stays on `{slug}.{BASE_DOMAIN}` (Supabase cookies are
+`Domain=.{BASE_DOMAIN}`); verified custom hosts are for hosting + absolute allowlisting, not
+cookie-bearing bounce. Env `ALLOWED_REDIRECT_ORIGINS` remains a break-glass overlay (ADR-090).
+
 ## [Expired scholarships can be reactivated] - 2026-09-14
 
 The scholarship state machine now allows `expired → assigned`. Before, `expired` was terminal, so

@@ -31,6 +31,7 @@ inside a shared deployment rather than around it.
 - [ ] Camp administrators can only administer camps they belong to
 - [x] An outside integration is off for a camp until it is switched on for that camp, and no shared default identity exists for another camp to inherit (PLA-1180)
 - [x] Switching vendor bike rentals on for a camp does not change which provider sends that camp's email (PLA-1180). Other integrations get the same guarantee only by writing a non-email category by hand; the schema does not enforce it
+- [x] A camp can attach its own domain; after DNS verification that host resolves to the camp and may be allowlisted for absolute auth redirects (session cookies remain on the base domain) (PLA-1221 / ADR-090)
 
 ## Related
 
@@ -40,6 +41,7 @@ inside a shared deployment rather than around it.
 - [Decision: RLS is Audited from a Database Snapshot](../decisions/024-rls-snapshot-audit.md)
 - [Decision: Waffles Consumes the Public API](../decisions/027-waffles-consumes-the-public-api.md)
 - [Decision: Per-Camp Integration Config Without Credentials](../decisions/030-per-org-integration-config-without-credentials.md)
+- [Decision: Verified Custom Domain Allowlist](../decisions/031-verified-custom-domain-vercel-allowlist.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 - [Pattern: Org Integration Tenant Flag](../knowledge/patterns/org-integration-tenant-flag.md)
 - [Pattern: RLS Dual Client](../knowledge/patterns/rls-dual-client.md)

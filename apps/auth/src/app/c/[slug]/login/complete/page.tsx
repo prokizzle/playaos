@@ -18,6 +18,7 @@ import {
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { type CompleteLoginResult, completeLogin } from "../actions";
+import { resolveCampBounceUrl } from "../resolve-bounce";
 
 const STORAGE_LOCK_NAME = `${STORED_LOGIN_PARAMS_STORAGE_KEY}:consume`;
 
@@ -141,12 +142,16 @@ export default function CompleteLoginPage() {
           console.warn("[auth-app]", "rejected unsafe returnTo:", params.returnTo);
         }
         const next = sanitized ?? "/";
-        // Cross-host bounce: session-mode users originated on `{slug}.{BASE_DOMAIN}`
-        // (their portal) and need to return there. Constructing the URL from
-        // `params.slug` + `NEXT_PUBLIC_BASE_DOMAIN` keeps the trust boundary tight
-        // — no user-supplied host is used. Port is stripped so `localhost:3200`
-        // doesn't produce a broken `https://camp.localhost:3200`.
-        const target = campHostUrl(params.slug, next);
+        // Cross-host bounce stays on `{slug}.{BASE_DOMAIN}` — cookies are
+        // Domain=.{BASE_DOMAIN}; a custom host would drop the session (ADR-090).
+        let target: string | null = null;
+        try {
+          target = (await resolveCampBounceUrl(params.slug, next)) ?? campHostUrl(params.slug, next);
+        } catch (err) {
+          // biome-ignore lint/suspicious/noConsole: client-side observability
+          console.warn("[auth-app]", "resolveCampBounceUrl failed; falling back to camp host", err);
+          target = campHostUrl(params.slug, next);
+        }
         if (target === null) {
           if (!sig.aborted) {
             clearStoredLoginParams();

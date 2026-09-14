@@ -7,6 +7,8 @@ const {
   updateOrgSettings,
   saveCustomDomain,
   saveSignInOptions,
+  refreshCustomDomainVerification,
+  getCustomDomainState,
 } = vi.hoisted(() => ({
   requirePlatformUser: vi.fn(),
   requireOrgAccess: vi.fn(),
@@ -14,6 +16,8 @@ const {
   updateOrgSettings: vi.fn(),
   saveCustomDomain: vi.fn(),
   saveSignInOptions: vi.fn(),
+  refreshCustomDomainVerification: vi.fn(),
+  getCustomDomainState: vi.fn(),
 }));
 
 const { uploadFile, getPublicUrl, deleteFile, extractStorageKey } = vi.hoisted(() => ({
@@ -24,11 +28,27 @@ const { uploadFile, getPublicUrl, deleteFile, extractStorageKey } = vi.hoisted((
 }));
 
 vi.mock("@/lib/platform-auth", () => ({ requirePlatformUser, requireOrgAccess }));
-vi.mock("./data", () => ({ getOrgSettings, updateOrgSettings, saveCustomDomain, saveSignInOptions }));
+vi.mock("./data", () => ({
+  getOrgSettings,
+  updateOrgSettings,
+  saveCustomDomain,
+  saveSignInOptions,
+  refreshCustomDomainVerification,
+  getCustomDomainState,
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/cache/invalidate", () => ({
+  invalidate: {
+    orgSettings: vi.fn(),
+    platformSession: vi.fn(),
+    moderationQueue: vi.fn(),
+    givebutterIntegrations: vi.fn(),
+  },
+}));
 vi.mock("@playa-os/portal-infra/storage", () => ({ uploadFile, getPublicUrl, deleteFile, extractStorageKey }));
 
 import {
+  refreshCustomDomain as refreshCustomDomainAction,
   removeBrandingImage,
   saveCustomDomain as saveCustomDomainAction,
   saveSignInOptions as saveSignInOptionsAction,
@@ -330,15 +350,32 @@ describe("updateBranding", () => {
 });
 
 describe("saveCustomDomain action", () => {
+  const emptyState = {
+    customDomain: null,
+    authCustomDomain: null,
+    customDomainVerifiedAt: null,
+    authCustomDomainVerifiedAt: null,
+    dns: null,
+    authDns: null,
+    vercelConfigured: false,
+  };
+
+  beforeEach(() => {
+    saveCustomDomain.mockResolvedValue({ state: emptyState });
+  });
+
   it("clears the domain to null for an empty string", async () => {
     const result = await saveCustomDomainAction(ORG, { customDomain: "", authCustomDomain: null });
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(saveCustomDomain).toHaveBeenCalledWith(ORG, null, null);
   });
 
   it("persists a valid host", async () => {
+    saveCustomDomain.mockResolvedValue({
+      state: { ...emptyState, customDomain: "camp.example.com", vercelConfigured: true },
+    });
     const result = await saveCustomDomainAction(ORG, { customDomain: "camp.example.com", authCustomDomain: null });
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(saveCustomDomain).toHaveBeenCalledWith(ORG, "camp.example.com", null);
   });
 
@@ -346,5 +383,28 @@ describe("saveCustomDomain action", () => {
     const result = await saveCustomDomainAction(ORG, { customDomain: "not a host", authCustomDomain: null });
     expect(result.success).toBe(false);
     expect(saveCustomDomain).not.toHaveBeenCalled();
+  });
+});
+
+describe("refreshCustomDomain action", () => {
+  it("returns refreshed state", async () => {
+    refreshCustomDomainVerification.mockResolvedValue({
+      customDomain: "camp.example.com",
+      authCustomDomain: null,
+      customDomainVerifiedAt: "2026-09-14T00:00:00.000Z",
+      authCustomDomainVerifiedAt: null,
+      dns: {
+        cname: { type: "CNAME", name: "camp", value: "cname.vercel-dns.com" },
+        apexHint: null,
+        vercelRecords: null,
+      },
+      authDns: null,
+      vercelConfigured: true,
+    });
+    const result = await refreshCustomDomainAction(ORG);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data?.customDomainVerifiedAt).toBe("2026-09-14T00:00:00.000Z");
+    }
   });
 });

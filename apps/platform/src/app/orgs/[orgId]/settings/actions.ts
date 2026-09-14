@@ -5,10 +5,14 @@ import { revalidatePath } from "next/cache";
 import { deleteFile, extractStorageKey, getPublicUrl, uploadFile } from "@playa-os/portal-infra/storage";
 import { z } from "zod";
 
+import { invalidate } from "@/lib/cache/invalidate";
 import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
 import {
+  getCustomDomainState,
   getOrgSettings,
+  type OrgCustomDomainState,
+  refreshCustomDomainVerification,
   saveCustomDomain as saveCustomDomainData,
   saveSignInOptions as saveSignInOptionsData,
   type UpdateOrgSettingsFields,
@@ -57,7 +61,9 @@ export interface SignInInput {
   passkeysEnabled: boolean;
 }
 
-export type ActionResult = { success: true } | { success: false; error: string };
+export type ActionResult =
+  | { success: true; warning?: string; data?: OrgCustomDomainState }
+  | { success: false; error: string };
 export type UploadResult = { success: true; data: { url: string } } | { success: false; error: string };
 
 const hexColor = z
@@ -253,7 +259,31 @@ export async function saveCustomDomain(orgId: string, input: CustomDomainInput):
     .object({ customDomain: z.union([z.literal(""), hostname]), authCustomDomain: hostname.nullable() })
     .safeParse(input);
   if (!parsed.success) return { success: false, error: firstIssue(parsed.error) };
-  return toResult(saveCustomDomainData(orgId, parsed.data.customDomain || null, parsed.data.authCustomDomain), orgId);
+  try {
+    const result = await saveCustomDomainData(orgId, parsed.data.customDomain || null, parsed.data.authCustomDomain);
+    invalidate.orgSettings(orgId);
+    return { success: true, warning: result.warning, data: result.state };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : "Request failed" };
+  }
+}
+
+export async function refreshCustomDomain(orgId: string): Promise<ActionResult> {
+  const gate = await authorize(orgId);
+  if (!gate.ok) return gate.result;
+  try {
+    const state = await refreshCustomDomainVerification(orgId);
+    invalidate.orgSettings(orgId);
+    return { success: true, data: state };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : "Request failed" };
+  }
+}
+
+export async function loadCustomDomainState(orgId: string): Promise<OrgCustomDomainState | null> {
+  const gate = await authorize(orgId);
+  if (!gate.ok) return null;
+  return getCustomDomainState(orgId);
 }
 
 export async function saveSignInOptions(orgId: string, input: SignInInput): Promise<ActionResult> {
