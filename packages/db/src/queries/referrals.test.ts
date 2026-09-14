@@ -1,6 +1,9 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFindFirst = vi.fn();
+const mockFindMany = vi.fn();
 const mockTxFindFirst = vi.fn();
 const mockInsert = vi.fn();
 const mockTransaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
@@ -11,12 +14,23 @@ const mockTransaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
 );
 vi.mock("../client", () => ({
   dbAdmin: {
-    query: { profiles: { findFirst: (...args: unknown[]) => mockFindFirst(...args) } },
+    query: {
+      profiles: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
+      referrals: { findMany: (...args: unknown[]) => mockFindMany(...args) },
+    },
     transaction: (...args: unknown[]) => mockTransaction(...args),
   },
 }));
 
-const { createReferral, findEligibleReferrerByCode, isEligibleReferrerRole } = await import("./referrals");
+const dialect = new PgDialect();
+function rendered(where: SQL): { sql: string; params: unknown[] } {
+  const query = dialect.sqlToQuery(where);
+  return { sql: query.sql, params: query.params };
+}
+
+const { createReferral, findEligibleReferrerByCode, isEligibleReferrerRole, listReferrals } = await import(
+  "./referrals"
+);
 
 describe("isEligibleReferrerRole", () => {
   it("allows member, admin, and super_admin regardless of status", () => {
@@ -49,6 +63,26 @@ describe("findEligibleReferrerByCode", () => {
   it("returns null for an empty code without querying", async () => {
     expect(await findEligibleReferrerByCode("org-1", "")).toBeNull();
     expect(mockFindFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe("listReferrals", () => {
+  beforeEach(() => {
+    mockFindMany.mockReset();
+    mockFindMany.mockResolvedValue([]);
+  });
+
+  it("scopes to orgId", async () => {
+    await listReferrals("org-1");
+    const call = mockFindMany.mock.calls[0]?.[0] as { where?: SQL };
+    expect(rendered(call.where!).params).toContain("org-1");
+  });
+
+  it("filters by referrerId when provided (PLA-1195)", async () => {
+    await listReferrals("org-1", { referrerId: "member-42" });
+    const call = mockFindMany.mock.calls[0]?.[0] as { where?: SQL };
+    const query = rendered(call.where!);
+    expect(query.params).toEqual(expect.arrayContaining(["org-1", "member-42"]));
   });
 });
 
