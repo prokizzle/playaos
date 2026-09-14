@@ -26,8 +26,12 @@ describe("Scholarship Status State Machine", () => {
       expect(isValidScholarshipTransition("used", "expired")).toBe(false);
     });
 
-    it("rejects transitions from terminal status: expired", () => {
-      expect(isValidScholarshipTransition("expired", "assigned")).toBe(false);
+    it("allows expired → assigned (reactivation)", () => {
+      expect(isValidScholarshipTransition("expired", "assigned")).toBe(true);
+    });
+
+    it("rejects expired → used", () => {
+      // A reactivated scholarship must pass back through assigned before it can be used.
       expect(isValidScholarshipTransition("expired", "used")).toBe(false);
     });
   });
@@ -123,9 +127,9 @@ describe("Scholarship Status State Machine", () => {
       }
     });
 
-    it("terminal statuses (used, expired) have no outgoing transitions", () => {
+    it("used is terminal; expired can only be reactivated to assigned", () => {
       expect(SCHOLARSHIP_TRANSITIONS.used).toEqual([]);
-      expect(SCHOLARSHIP_TRANSITIONS.expired).toEqual([]);
+      expect(SCHOLARSHIP_TRANSITIONS.expired).toEqual(["assigned"]);
     });
   });
 });

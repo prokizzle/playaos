@@ -10,6 +10,7 @@ import {
   deleteScholarshipFromForm,
   markScholarshipExpired,
   markScholarshipUsed,
+  reactivateScholarship,
   refreshScholarshipsFromGivebutter,
 } from "./actions";
 import { loadAdminScholarshipsData } from "./page-data";
@@ -238,6 +239,13 @@ export default async function AdminScholarshipsPage({ searchParams }: { searchPa
                               </Button>
                             </form>
                           </>
+                        )}
+                        {scholarship.status === "expired" && (
+                          <form action={reactivateScholarship.bind(null, scholarship.id)}>
+                            <Button variant="ghost" size="xs" className="text-info" type="submit">
+                              Reactivate
+                            </Button>
+                          </form>
                         )}
                         <form action={deleteScholarshipFromForm.bind(null, scholarship.id)}>
                           <Button variant="ghost" size="xs" className="text-error" type="submit">

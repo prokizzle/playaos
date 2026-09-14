@@ -258,6 +258,15 @@ export async function markScholarshipExpired(scholarshipId: string): Promise<voi
   }
 }
 
+export async function reactivateScholarship(scholarshipId: string): Promise<void> {
+  // Same gated path as expiring: finance role check, org scoping, and the discount code
+  // turns back on only after the status write lands.
+  const result = await updateScholarshipStatus(scholarshipId, "assigned");
+  if (!result.success) {
+    logError(result.error, { action: "reactivateScholarship" });
+  }
+}
+
 export async function markScholarshipUsed(scholarshipId: string): Promise<void> {
   const { orgId } = await requireFinanceAdminContext();
 
