@@ -43,6 +43,8 @@ try {
 - [Feature: Communications](../../intent/feature-communications.md)
 - ADR: [045](../../../docs/decisions/045-queue-package-extraction.md)
 - ADR: [083](../../../docs/decisions/083-pg-cron-is-the-only-scheduled-job-path.md)
+- ADR: [089](../../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md) — scheduled work that needs Node will run on a `services/api` route that pg_cron invokes, not on a queue (built switched off in PLA-1185 PR 3)
+- [Decision: Scheduled Jobs That Need Node Run on services/api](../../decisions/031-node-scheduled-jobs-via-api.md)
 
 ## Status
 - **Created**: 2026-07-29

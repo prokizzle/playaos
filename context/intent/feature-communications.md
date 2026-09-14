@@ -30,6 +30,7 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 - [Decision: Email and Notification Providers](../decisions/008-email-and-notifications.md)
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
 - [Pattern: Background Queue Work](../knowledge/patterns/background-queue-work.md)
+- [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)

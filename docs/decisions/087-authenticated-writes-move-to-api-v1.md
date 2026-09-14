@@ -157,5 +157,6 @@ applicant flows — nothing else.**
 - [ADR-054: REST v1 is canonical, tRPC is frozen](054-api-paradigm-rest-canonical-trpc-frozen.md) — amended here
 - [ADR-085: Waffles consumes the public API](085-waffles-consumes-the-public-api.md)
 - [ADR-086: member token alongside the org key](086-api-member-token-alongside-org-key.md)
+- [ADR-089: Scheduled jobs that need Node run on services/api, invoked by pg_cron](089-node-scheduled-jobs-invoked-by-pg-cron.md) — machine-only `/api/internal/*`, outside the surfaces counted here
 - [Waffles ↔ PlayaOS API coverage](../plans/waffles-api-coverage.md)
 - [Waffles ↔ PlayaOS feature freeze](../plans/waffles-feature-freeze.md)

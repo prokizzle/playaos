@@ -72,3 +72,7 @@ fully removed from `services/api`.**
 - If a future first-party-only, same-origin, high-frequency surface ever emerges where tRPC's
   batching/inference genuinely win, this decision can be revisited with a superseding ADR — but not
   on the current cross-origin, external-SDK-anchored topology.
+
+## Related
+
+- [ADR-089: Scheduled jobs that need Node run on services/api, invoked by pg_cron](089-node-scheduled-jobs-invoked-by-pg-cron.md) — machine-only `/api/internal/*` routes, never a product surface

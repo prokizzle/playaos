@@ -39,6 +39,7 @@ support quiet, dignified variation in what different members owe.
 - [Crowded integration developer guide](../../docs/guides/crowded-integration.md)
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
+- [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md) — Givebutter reconciliation and webhook-activity import will run on this path (PLA-1212, PLA-1213)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
