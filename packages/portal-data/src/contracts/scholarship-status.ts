@@ -7,7 +7,7 @@
  * Flow:
  *   assigned → used | expired
  *   used → []          (terminal)
- *   expired → []       (terminal)
+ *   expired → assigned (reactivation; the discount code turns back on after the status write)
  */
 
 import { ContractError, requires } from "./index";
@@ -24,7 +24,7 @@ export type ScholarshipStatus = (typeof SCHOLARSHIP_STATUSES)[number];
 export const SCHOLARSHIP_TRANSITIONS: Record<ScholarshipStatus, ScholarshipStatus[]> = {
   assigned: ["used", "expired"],
   used: [],
-  expired: [],
+  expired: ["assigned"],
 };
 
 /**

@@ -156,7 +156,7 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
-import { createScholarship, deleteScholarship, updateScholarshipStatus } from "./actions";
+import { createScholarship, deleteScholarship, reactivateScholarship, updateScholarshipStatus } from "./actions";
 
 function boundValues(condition: unknown, out: unknown[] = []): unknown[] {
   const c = condition as Condition | undefined;
@@ -367,8 +367,8 @@ describe("updateScholarshipStatus", () => {
   });
 
   it("refuses a transition out of a terminal status", async () => {
-    // "used" and "expired" are both terminal, so re-using an already-used scholarship
-    // must not re-run the discount-code sync.
+    // "used" is terminal, so re-using an already-used scholarship must not re-run the
+    // discount-code sync.
     h.state.existingScholarship = { ...(h.state.existingScholarship as object), status: "used" };
 
     const result = await updateScholarshipStatus("sch-1", "used");
@@ -463,6 +463,66 @@ describe("updateScholarshipStatus", () => {
 
     expect(result.success).toBe(true);
     expect(h.mockDeactivateDiscountCode).not.toHaveBeenCalled();
+  });
+
+  it("reactivates the discount code only after the status write when re-assigning", async () => {
+    h.state.existingScholarship = {
+      ...(h.state.existingScholarship as object),
+      status: "expired",
+    };
+    h.state.updatedScholarship = { id: "sch-1", status: "assigned" };
+
+    let reactivatedAfterWrite = false;
+    h.mockReactivateDiscountCode.mockImplementation(async () => {
+      reactivatedAfterWrite = h.state.updates.length > 0;
+    });
+
+    await updateScholarshipStatus("sch-1", "assigned");
+
+    expect(h.mockReactivateDiscountCode).toHaveBeenCalledWith("code-1", "org-1");
+    expect(reactivatedAfterWrite, "reactivation must run after the DB write lands").toBe(true);
+    expect(h.state.updates).toHaveLength(1);
+    expect(h.mockDeactivateDiscountCode).not.toHaveBeenCalled();
+    expect(h.mockSyncDiscountCodeUsage).not.toHaveBeenCalled();
+  });
+
+  it("does not reactivate when marking used or expired", async () => {
+    await updateScholarshipStatus("sch-1", "used");
+    expect(h.mockReactivateDiscountCode).not.toHaveBeenCalled();
+
+    h.state.updates.length = 0;
+    h.mockReactivateDiscountCode.mockClear();
+    await updateScholarshipStatus("sch-1", "expired");
+    expect(h.mockReactivateDiscountCode).not.toHaveBeenCalled();
+  });
+});
+
+describe("reactivateScholarship", () => {
+  beforeEach(() => {
+    h.state.existingScholarship = {
+      id: "sch-1",
+      userId: "member-1",
+      year: 2026,
+      discountCodeId: "code-1",
+      status: "expired",
+    };
+    h.state.updatedScholarship = { id: "sch-1", status: "assigned" };
+  });
+
+  it("moves an expired scholarship back to assigned and turns its code on", async () => {
+    await reactivateScholarship("sch-1");
+
+    expect((h.state.updates[0]?.values as { status?: string })?.status).toBe("assigned");
+    expect(h.mockReactivateDiscountCode).toHaveBeenCalledWith("code-1", "org-1");
+  });
+
+  it("refuses to reactivate a used scholarship", async () => {
+    h.state.existingScholarship = { ...(h.state.existingScholarship as object), status: "used" };
+
+    await reactivateScholarship("sch-1");
+
+    expect(h.state.updates).toHaveLength(0);
+    expect(h.mockReactivateDiscountCode).not.toHaveBeenCalled();
   });
 });
 
