@@ -74,6 +74,30 @@ describe("memberAuth", () => {
     expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
+  it("verifies the member JWT at most once when memberAuth is stacked (PLA-1207)", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims() });
+    mockGetMemberProfile.mockResolvedValue({
+      id: PROFILE_ID,
+      role: "member",
+      status: "active",
+    });
+    const app = new Hono();
+    app.onError(errorHandler);
+    app.use("*", async (c, next) => {
+      c.set("apiKey", apiKeyCtx);
+      await next();
+    });
+    app.use("*", memberAuth());
+    app.use("*", memberAuth());
+    app.use("*", memberAuth());
+    app.get("/me", (c) => c.json(requireMember(c)));
+
+    const res = await app.request("/me", withToken("good.jwt"));
+    expect(res.status).toBe(200);
+    expect(mockVerifySupabaseJwt).toHaveBeenCalledTimes(1);
+    expect(mockGetMemberProfile).toHaveBeenCalledTimes(1);
+  });
+
   it("treats a whitespace-only header as absent", async () => {
     const res = await buildApp().request("/org", withToken("   "));
     expect(res.status).toBe(200);

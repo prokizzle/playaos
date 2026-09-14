@@ -2,6 +2,7 @@ import { checkRateLimit } from "@playa-os/db";
 import type { Context, MiddlewareHandler } from "hono";
 
 import { TooManyRequestsError } from "../lib/errors";
+import "../types/hono-env";
 import { getApiKey } from "./api-key-auth";
 
 /**
@@ -13,8 +14,16 @@ import { getApiKey } from "./api-key-auth";
  */
 export function rateLimitByPlan(): MiddlewareHandler {
   return async (c: Context, next) => {
+    // PLA-1207: stacked v1 mounts would otherwise call checkRateLimit (and
+    // increment the counter) once per preceding router. Count at most once.
+    if (c.get("rateLimitApplied")) {
+      await next();
+      return;
+    }
+
     const apiKey = getApiKey(c);
     const decision = await checkRateLimit(apiKey.orgId, apiKey.plan);
+    c.set("rateLimitApplied", true);
 
     if (!decision.allowed) {
       // Emit limit headers on 429 too — clients need limit/remaining to
