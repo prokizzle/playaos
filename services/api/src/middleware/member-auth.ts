@@ -4,6 +4,7 @@ import type { Role } from "@playa-os/shared/types";
 import type { Context, MiddlewareHandler } from "hono";
 
 import { ForbiddenError, UnauthenticatedError, ValidationError } from "../lib/errors";
+import "../types/hono-env";
 import { getApiKey } from "./api-key-auth";
 
 /**
@@ -64,6 +65,13 @@ function isRole(value: string | null): value is Role {
  */
 export function memberAuth(): MiddlewareHandler {
   return async (c: Context, next) => {
+    // PLA-1207: stacked withApiKeyAndMember() mounts would re-verify the JWT
+    // once per preceding member-aware router. Skip when already resolved.
+    if (c.get("member")) {
+      await next();
+      return;
+    }
+
     const raw = c.req.header(MEMBER_TOKEN_HEADER)?.trim();
     if (!raw) {
       await next();

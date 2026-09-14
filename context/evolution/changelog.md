@@ -1,5 +1,14 @@
 # Changelog
 
+## [API v1 auth and rate limits run once per request] - 2026-09-14
+
+PLA-1207: every `/api/v1` domain router mounts at `/` with `.use("*", ...withApiKey*)`, so Hono
+ran each preceding router's `apiKeyAuth` + `rateLimitByPlan` (and `memberAuth` when present) for
+every request. A call to a late-mounted route could validate the API key and increment the plan
+counter dozens of times, so effective limits were a fraction of the published ones and varied by
+route. Middleware is now idempotent for the request: key validation, rate-limit counting, and
+member JWT resolution each happen at most once. Published plan limits apply as documented.
+
 ## [Verified custom domains unlock auth redirects] - 2026-09-14
 
 PLA-1221 (split from PLA-1178): when a plan-allowed org saves a custom domain in platform
