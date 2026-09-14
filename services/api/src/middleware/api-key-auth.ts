@@ -2,6 +2,7 @@ import { type ApiKeyContext, type ApiKeyScope, InvalidApiKeyError, validateApiKe
 import type { Context, MiddlewareHandler } from "hono";
 
 import { ForbiddenError, UnauthenticatedError } from "../lib/errors";
+import "../types/hono-env";
 
 export type { ApiKeyContext, ApiKeyScope };
 
@@ -12,6 +13,14 @@ export type { ApiKeyContext, ApiKeyScope };
  */
 export function apiKeyAuth(): MiddlewareHandler {
   return async (c: Context, next) => {
+    // PLA-1207: every v1 sub-router mounts at "/" with use("*", ...withApiKey()),
+    // so Hono runs this middleware once per preceding router. Skip the DB lookup
+    // when an earlier mount already resolved the key for this request.
+    if (c.get("apiKey")) {
+      await next();
+      return;
+    }
+
     const authHeader = c.req.header("Authorization");
     if (!authHeader?.startsWith("Bearer ")) {
       throw new UnauthenticatedError("Missing or invalid Authorization header");

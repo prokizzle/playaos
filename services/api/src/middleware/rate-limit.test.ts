@@ -67,4 +67,22 @@ describe("rateLimitByPlan", () => {
     await buildApp("camp").request("/ping");
     expect(mockCheckRateLimit).toHaveBeenCalledWith(ORG_ID, "camp");
   });
+
+  it("counts at most once when rateLimitByPlan is stacked (PLA-1207)", async () => {
+    mockCheckRateLimit.mockResolvedValue({ allowed: true, limit: 60, remaining: 59 });
+    const app = new Hono<{ Variables: { apiKey: ApiKeyContext; rateLimitApplied?: boolean } }>();
+    app.onError(errorHandler);
+    app.use("*", async (c, next) => {
+      c.set("apiKey", { orgId: ORG_ID, scopes: [], keyId: "key-1", plan: "free" });
+      await next();
+    });
+    app.use("*", rateLimitByPlan());
+    app.use("*", rateLimitByPlan());
+    app.use("*", rateLimitByPlan());
+    app.get("/ping", (c) => c.json({ ok: true }));
+
+    const res = await app.request("/ping");
+    expect(res.status).toBe(200);
+    expect(mockCheckRateLimit).toHaveBeenCalledTimes(1);
+  });
 });
