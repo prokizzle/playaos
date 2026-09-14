@@ -12,8 +12,8 @@ The lookup fails closed and has no default identity.
 
 ## When to Use
 
-- A camp-tenant integration that one camp may have and another may not (DustJunkie today; the
-  Camp List and SheetDB ports next).
+- A camp-tenant integration that one camp may have and another may not (DustJunkie today;
+  SheetDB next).
 - Identity that differs per camp and must never come from env.
 - When the integration **has a secret**, keep this row shape and add Vault on the same row
   (`credentials_vault_id`, ADR-053). The rules below still hold.

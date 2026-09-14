@@ -228,11 +228,11 @@ missing delivery *slice* over a device API and schema that already exist. DustJu
 | Rideshare | `/member/rideshare` + 7 API routes | PLA-1198 |
 | Event RSVP | `POST`/`DELETE /member/events/rsvp` | PLA-1198 — **browsing is not missing**, see Partial |
 | Member shopping / wanted-items | Waffles `/member/shopping` — members listing and finding gear | PLA-1198; the marketplace is the nearest analogue. **Not** the summer-camp shopping list (`packages/portal-data/src/contracts/summer-camp/shopping.ts`), which is event grocery procurement — produce, meat, dairy — and is a different feature under the same word |
-| Camp List OAuth IdP | `src/lib/camp-list` | PLA-1181 |
 | Expo push **delivery worker** — a missing *slice*, not a missing feature; the device API and push schema exist (see G5) | the send/worker half of `/member/devices` | PLA-1182 |
 | SMS phone verification | `src/lib/sms` | PLA-1198 |
 | Apple auth webhook | waffles edge function | PLA-1184 |
 | Burn-data sync | waffles edge function | PLA-1183 |
+| ChatGPT camp-packing MCP — replaces the Camp List row, which PLA-1181 found had nothing to port (Camp List is decommissioned) | `/api/mcp` (`waffles-camp-packing`) over the Waffles OAuth server. PlayaOS `/mcp` already exposes camp tools through a per-call `orgSlug` with membership and CASL checks (`playaos_my_camps`, `playaos_camp_members`, `playaos_camp_shifts`, `playaos_approve_member`; ADR-057/058), but none for camp packing or bins | PLA-1209 |
 
 ### Partial — implemented in PlayaOS, unreachable from a camp-facing app
 
@@ -255,7 +255,6 @@ published surface a camp app can reach.
 | `cron/*` (13 routes) | Become pg_cron jobs on playa-os (ADR-083, PLA-1185) |
 | `sanity/*`, `/admin/studio` | Marketing CMS stays in waffles-admin (PLA-1171) |
 | `auth/*`, `login`, `oauth/consent` | Delegated to `auth.playaos.app` (ADR-085) |
-| `mcp` | PlayaOS ships its own MCP server over `@playa-os/db` |
 | `unsubscribe` | Email-provider surface, not app data |
 
 ## What this means for the plan
