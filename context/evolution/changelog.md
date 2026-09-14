@@ -650,6 +650,20 @@ deployed, and the migration would move Waffles onto that exact connection path.
 
 ---
 
+## [Tests: platform and portal Supabase cookie options] - 2026-09-08
+
+Added regression tests for `getSupabaseCookieOptions` and env key helpers in the
+platform and portal apps. Cross-subdomain session cookies are load-bearing for
+auth; the platform variant parses URL-shaped base domains and gates the Secure
+flag on production vs `.local` HTTP e2e hosts.
+
+### Added
+
+- `apps/platform/src/lib/supabase-env.test.ts`
+- `apps/portal/src/lib/supabase-env.test.ts`
+
+---
+
 ## [Docs: Crowded integration guide] - 2026-08-31
 
 Documented the current Crowded integration across platform setup, approval-time
