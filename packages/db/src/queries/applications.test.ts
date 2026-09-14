@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockApplicationsFindFirst, mockApplicationsFindMany, mockUpdateReturning, mockSelect } = vi.hoisted(() => ({
@@ -42,6 +44,12 @@ import {
   listApplications,
   updateApplicationStatus,
 } from "./applications";
+
+const dialect = new PgDialect();
+function rendered(where: SQL): { sql: string; params: unknown[] } {
+  const query = dialect.sqlToQuery(where);
+  return { sql: query.sql, params: query.params };
+}
 
 describe("applications queries", () => {
   beforeEach(() => {
@@ -93,6 +101,13 @@ describe("applications queries", () => {
     it("filters by year", async () => {
       await listApplications("org-1", { year: 2026 });
       expect(mockApplicationsFindMany).toHaveBeenCalledOnce();
+    });
+
+    it("filters by userId when provided (PLA-1195)", async () => {
+      await listApplications("org-1", { userId: "applicant-7" });
+      const call = mockApplicationsFindMany.mock.calls[0]?.[0] as { where?: SQL };
+      const query = rendered(call.where!);
+      expect(query.params).toEqual(expect.arrayContaining(["org-1", "applicant-7"]));
     });
 
     it("filters virginBurner (maps to burningManBefore)", async () => {
