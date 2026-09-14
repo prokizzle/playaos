@@ -61,9 +61,11 @@ See [ADR-088](../../docs/decisions/088-per-org-integration-config-without-creden
 
 ## Outcomes
 
-- **2026-09-13 (PLA-1180):** decision recorded with the port. PLA-1181 (Camp List) and PLA-1187
-  (SheetDB) can reuse the row convention. They do carry secrets, so they add Vault on the same row
-  per ADR-053. Seeding the Waffles row waits on the Phase 3 tenant migration.
+- **2026-09-13 (PLA-1180):** decision recorded with the port. PLA-1187 (SheetDB) can reuse the row
+  convention. It carries a secret, so it adds Vault on the same row per ADR-053. Seeding the Waffles
+  row waits on the Phase 3 tenant migration.
+- **2026-09-13 (PLA-1181):** Camp List removed from the follow-ons. It holds no credential and needs
+  no row: the app is decommissioned, and waffles-admin's Camp List code only inserts a listing.
 
 ## Related
 

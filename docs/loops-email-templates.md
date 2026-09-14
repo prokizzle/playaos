@@ -253,7 +253,7 @@ The countdown is real! Burning Man starts in 30 days, and Waffles & House is rea
 □ Review your shift schedule
 □ Connect with campmates in our WhatsApp group
 □ Plan your transportation and rides
-□ Check out Camp List for last-minute supplies
+□ Check out the PlayaOS marketplace for last-minute supplies
 □ Review the Meownual one more time
 
 The energy is building. See you on the playa soon!

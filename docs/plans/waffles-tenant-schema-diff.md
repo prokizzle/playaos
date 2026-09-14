@@ -109,11 +109,11 @@ Zero policies with RLS on means deny-all for `anon` / `authenticated` (and there
 *Flagged for the migration:*
 
 - **`waiver_templates`** (has `org_id`). *Corrected 2026-09-13:* the DustJunkie waiver flow (**PLA-1180**) does **not** read this table. Its agreement text, checkboxes and version are hardcoded vendor constants, now served by `GET /api/v1/bike-rentals/waiver` ([ADR-088](../decisions/088-per-org-integration-config-without-credentials.md)). The table's own access question still stands: if it is reached via `dbRls` it returns nothing. Confirm the access path or add a policy.
-- **`org_integrations`** (has `org_id`) — **PLA-1187** (SheetDB) and **PLA-1181** (Camp List) both plan to store Waffles org credentials here. Same question. PLA-1180 answered it for DustJunkie: that row is read and written only through `dbAdmin`, carries a non-email `category` and no credentials ([ADR-088](../decisions/088-per-org-integration-config-without-credentials.md)). SheetDB and Camp List can reuse that row shape, adding Vault because they do hold secrets (ADR-053).
+- **`org_integrations`** (has `org_id`) — **PLA-1187** (SheetDB) plans to store Waffles org credentials here. Same question. PLA-1180 answered it for DustJunkie: that row is read and written only through `dbAdmin`, carries a non-email `category` and no credentials ([ADR-088](../decisions/088-per-org-integration-config-without-credentials.md)). SheetDB can reuse that row shape, adding Vault because it holds a secret (ADR-053). *Corrected 2026-09-13 (PLA-1181):* Camp List was listed here too. It holds no credential; the app is decommissioned.
 
 These are not necessarily bugs — both are plausibly `dbAdmin`-only — but they are exactly the shape of the deny-all-policy class that shipped three times before (PLA-977/978, ADR-061). Verify with `buildSessionRlsToken` (which omits `org_id`, so `current_org_id()` fails closed) rather than assuming.
 
-**Cross-org deny cases to write** for Waffles-tenant fixtures (admin, member, applicant), per the ticket AC — assert each returns zero rows when the token carries a different `org_id`: `profiles`, `applications`, `dues_payments`, `payments`, `shelter_assignments`, `shifts`, `documents`, `listings`, `bike_rentals`.
+**Cross-org deny cases to write** for Waffles-tenant fixtures (admin, member, applicant), per the ticket AC — assert each returns zero rows when the token carries a different `org_id`: `profiles`, `applications`, `dues_payments`, `payments`, `shelter_assignments`, `shifts`, `documents`, `bike_rentals`. *Corrected 2026-09-14 (PLA-1181):* `listings` is dropped from this list because Waffles listings are not migrated (see §5). Camp-scoped listings still need a cross-org deny case, written against synthetic camp listings rather than Waffles data; `packages/db/src/__tests__/listings-grants.integration.test.ts` covers only anon grants today.
 
 ## 4. Grants
 
@@ -142,6 +142,12 @@ Full Waffles tenant, exact counts:
 | `bike_rentals` | 1 | | `shift_signups` | 0 |
 
 **Implication for Phase 3 (PLA-1170).** The tenant is a few thousand rows, not millions. A full rehearsal should run in seconds, which makes the "two successful rehearsals with per-table row counts + checksums" AC cheap to satisfy and repeat. The risk in Phase 3 is **correctness of the ID map**, not volume or migration window. Size the ticket's effort accordingly — the hard part is auth-user mapping and FK integrity, not throughput.
+
+**`listings` is not migrated** (decided 2026-09-13, PLA-1181).
+
+- **What stays behind:** the 7 `listings` rows, their child tables (`listing_images`, `listing_replies`, `listing_flags`) and the `listing-images` storage bucket.
+- **Why:** they are Camp List leftovers. The onboarding wizard wrote them into a table nothing has read since 2026-03-10.
+- **Retention:** the PLA-1173 snapshot keeps them.
 
 ## Open questions for PLA-1176
 
