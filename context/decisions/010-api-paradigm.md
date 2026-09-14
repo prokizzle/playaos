@@ -50,6 +50,7 @@ PLA-937).
 - [Decision: Monorepo Architecture](002-monorepo-architecture.md)
 - [Pattern: Zod Boundary Validation](../knowledge/patterns/zod-boundary-validation.md)
 - [Decision: Authenticated Writes Move to /api/v1](029-authenticated-writes-move-to-api-v1.md) — amends this boundary
+- [Decision: Scheduled Jobs That Need Node Run on services/api](031-node-scheduled-jobs-via-api.md) — machine-only `/api/internal/*`, never a product surface
 - ADRs: [041](../../docs/decisions/041-v1-cursor-pagination-envelope.md), [054](../../docs/decisions/054-api-paradigm-rest-canonical-trpc-frozen.md), [087](../../docs/decisions/087-authenticated-writes-move-to-api-v1.md)
 
 - [Pattern: Domain Logic in portal-data](../knowledge/patterns/domain-logic-in-portal-data.md)

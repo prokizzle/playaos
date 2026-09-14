@@ -65,3 +65,4 @@ The mobile app (PLA-1174) was always on `@playaos/api-client`; this puts the web
 - [ADR-084: Waffles is a first-party tenant](084-waffles-is-a-first-party-tenant.md) (superseded by this)
 - [ADR-054: REST is canonical, tRPC frozen](054-api-paradigm-rest-canonical-trpc-frozen.md)
 - [Waffles ↔ PlayaOS schema and RLS diff](../plans/waffles-tenant-schema-diff.md)
+- [ADR-089: Scheduled jobs that need Node run on services/api, invoked by pg_cron](089-node-scheduled-jobs-invoked-by-pg-cron.md): maps Waffles' scheduled jobs onto PlayaOS for the cutover

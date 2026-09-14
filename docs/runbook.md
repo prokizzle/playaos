@@ -65,14 +65,24 @@ Quick reference for diagnosing and resolving common failures. Check Sentry first
 5. Check `QUEUE_ENABLED`: if email queueing is enabled, inspect the queue consumer path before debugging org-specific providers
 
 ### Retry pipeline for failed deliveries
+
+> **Partly superseded by [ADR-089](decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md) (PLA-1185).**
+>
+> - Nothing schedules the retry executor today: no `vercel.json` has a cron entry for `/api/cron/email-retry`, and PLA-1185 PR 3 deletes that portal route.
+> - Email retry moves to the pg_cron-invoked `services/api` job path, armed by PLA-1211.
+> - PR 3 removes advisory lock `90210` in favour of the run-ledger lease (route) and a per-row `in_progress` claim (rows) — see ADR-089 Risks.
+> - The bullets on `email_retries` state and retry timing still hold; the ones on `/api/cron/email-retry` and the advisory lock do not. PR 3 rewrites this section.
+
 - Retry state is stored in `email_retries`.
 - The cron only processes rows with status `pending`. `soft_bounced` rows are not auto-retried; use admin `retryEmail()` or `retryAllFailed()` to reset them to `pending` first. Admin retry actions do not requeue `dead` or `suppressed` rows.
 - Retry timing comes from `packages/portal-data/src/email/retry-config.ts`: 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours, then 24 hours, with +/-50% jitter.
-- `/api/cron/email-retry` calls `processDueRetries()` and returns `{ ok: true, retried: count }`.
-- The executor processes up to 50 due rows per run and uses Postgres advisory lock `90210` to avoid overlapping cron runs.
 - When retries are exhausted, rows move to `dead`.
+- **Historical (pre–PLA-1185 PR 3):** `/api/cron/email-retry` called `processDueRetries()` and used advisory lock `90210`. That route is unscheduled and is deleted in PR 3; do not use it for diagnosis. See the callout above and ADR-089.
 
 ### Retry cron not running
+
+> **Superseded by [ADR-089](decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md).** These steps target the portal `/api/cron/email-retry` route, which nothing schedules and which PLA-1185 PR 3 deletes. Do not use them to diagnose retries. The runbook for the scheduled-job path ships with PR 3.
+
 1. Verify the request includes `Authorization: Bearer <CRON_SECRET>` or `x-cron-secret: <CRON_SECRET>`.
 2. Call the endpoint manually against the portal host:
    ```bash
@@ -116,6 +126,17 @@ Quick reference for diagnosing and resolving common failures. Check Sentry first
 
 ## Cron Jobs
 
+> **Superseded by [ADR-089](decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md) (PLA-1185). Do not use this section to diagnose PlayaOS.**
+>
+> Apart from the Email Retry entry, it describes waffles-admin's Vercel Cron routes, and PlayaOS has none of them. PlayaOS runs no Vercel Cron (`"crons": []` in root `vercel.json`); the only `CRON_SECRET` readers are two unscheduled portal routes that PLA-1185 PR 3 deletes.
+>
+> PlayaOS scheduled jobs run on pg_cron ([ADR-083](decisions/083-pg-cron-is-the-only-scheduled-job-path.md), amended by ADR-089). ADR-089's mapping records what became of each route below. This section stays until PR 3 replaces it with the scheduled-job runbook.
+
+### Legacy (superseded)
+
+<details>
+<summary>Waffles-era Vercel Cron routes and the old email-retry route — historical reference only, superseded by ADR-089</summary>
+
 All cron jobs run on Vercel Cron. Check Vercel dashboard > Cron Jobs for execution history.
 
 ### Common cron auth pattern
@@ -157,6 +178,8 @@ Every cron route validates `Authorization: Bearer <CRON_SECRET>`. If `CRON_SECRE
 - Route comments document hourly intent; verify the actual schedule in Vercel because root `vercel.json` currently has no cron entries
 - **If not retrying**: Check `CRON_SECRET`, then due `email_retries.next_retry_at` rows, then Vercel logs for `[email-retry-executor]`
 - **If returning 0**: Another invocation may hold advisory lock `90210`, or no pending rows are due yet
+
+</details>
 
 ## Database (Supabase)
 
@@ -203,7 +226,8 @@ Every cron route validates `Authorization: Bearer <CRON_SECRET>`. If `CRON_SECRE
 ### Environment variables
 - All secrets must be set in Vercel dashboard > Settings > Environment Variables
 - After adding/changing env vars, redeploy for changes to take effect
-- Key env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `RESEND_API_KEY`, `GIVEBUTTER_WEBHOOK_SECRET`, `DOCUMENSO_WEBHOOK_SECRET`, `SENTRY_DSN`
+  - Key env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `GIVEBUTTER_WEBHOOK_SECRET`, `DOCUMENSO_WEBHOOK_SECRET`, `SENTRY_DSN`
+  - Legacy env vars: `CRON_SECRET`. Only the two unscheduled portal cron routes read it, and PLA-1185 PR 3 deletes them; scheduled jobs use a Vault-backed key instead. Leave it set until PR 3 has merged and deployed, then remove it from the Vercel projects. See [ADR-089](decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md).
 
 ## Quick Diagnostic Checklist
 
