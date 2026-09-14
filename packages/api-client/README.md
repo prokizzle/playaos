@@ -73,7 +73,9 @@ This is useful when a deployment splits API-key-authenticated routes and embed r
 
 Generate an API key in the PlayaOS platform console under your org's **Developer → API Keys** page. Keys use the format `pk_live_*` and are scoped to specific resources.
 
-Required scopes per endpoint:
+For the full `/api/v1` auth model, member-scoping rules, route conventions, and examples for packing and bike rentals, see [`docs/guides/public-api.md`](../../docs/guides/public-api.md). The live OpenAPI document remains the complete endpoint inventory.
+
+Common required scopes:
 
 | Endpoint | Scope |
 |----------|-------|
