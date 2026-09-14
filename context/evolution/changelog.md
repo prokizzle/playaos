@@ -1,5 +1,18 @@
 # Changelog
 
+## [Expired scholarships can be reactivated] - 2026-09-14
+
+The scholarship state machine now allows `expired → assigned`. Before, `expired` was terminal, so
+the reactivation branch in `updateScholarshipStatus` could never run: the only way to reach it was
+a test that mocked the transition validator. With the contract open, that branch is real, and the
+test that proves the discount code turns back on only after the status write lands now runs
+against the actual contract.
+
+`used` stays terminal, and `expired → used` is still refused: a reactivated scholarship has to be
+`assigned` before it can be used. Expired rows on `/admin/scholarships` now show a Reactivate
+button, which goes through the same finance-gated, org-scoped `updateScholarshipStatus` path as
+Expire and Mark Used.
+
 ## [DustJunkie bike rentals ported onto PlayaOS] - 2026-09-13
 
 waffles-admin's DustJunkie bike rentals now live in PlayaOS (PLA-1180). The

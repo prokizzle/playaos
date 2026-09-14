@@ -23,6 +23,7 @@ support quiet, dignified variation in what different members owe.
 - [x] Members can pay through the portal using the camp's configured provider
 - [x] Camps can configure dues amounts, tiers, discounts, and fees
 - [x] Camps can grant scholarships or reduced rates to individuals
+- [x] An administrator can reactivate an expired scholarship, and its discount code applies again only once the scholarship reads as assigned
 - [x] Administrators can see collection status across the roster (tabbed dues page, attendance segments, type detail modal)
 - [x] Payment records are retained for reconciliation
 - [x] A Givebutter-originated payment cannot be recorded as refunded locally unless Givebutter shows that refund
