@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { campHostUrl, marketingAppUrl, platformAppUrl } from "./host-url";
+import { campHostUrl, customDomainHostUrl, marketingAppUrl, platformAppUrl } from "./host-url";
 
 interface Case {
   name: string;
@@ -125,6 +125,19 @@ describe("host-url", () => {
     it("rejects a scheme-prefixed env", () => {
       vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "https://playaos.app");
       expect(marketingAppUrl()).toBeNull();
+    });
+  });
+
+  describe("customDomainHostUrl", () => {
+    it("builds https URLs for verified hostnames", () => {
+      expect(customDomainHostUrl("wafflecamp.com", "/member")).toBe("https://wafflecamp.com/member");
+      expect(customDomainHostUrl("WaffleCamp.com.", "/")).toBe("https://wafflecamp.com/");
+    });
+
+    it("rejects unsafe hostnames", () => {
+      expect(customDomainHostUrl("evil.com#", "/")).toBeNull();
+      expect(customDomainHostUrl("localhost", "/")).toBeNull();
+      expect(customDomainHostUrl("", "/")).toBeNull();
     });
   });
 });

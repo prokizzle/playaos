@@ -12,6 +12,7 @@ export * from "./camp-marketplace";
 export * from "./camp-years";
 export * from "./checkins";
 export * from "./contacts";
+export * from "./custom-domains";
 export * from "./dashboard";
 export * from "./documents";
 export * from "./finance-summary";

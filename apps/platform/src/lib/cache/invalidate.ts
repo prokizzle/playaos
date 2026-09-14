@@ -10,4 +10,7 @@ export const invalidate = {
   givebutterIntegrations(orgId: string) {
     revalidatePath(`/orgs/${orgId}/integrations`);
   },
+  orgSettings(orgId: string) {
+    revalidatePath(`/orgs/${orgId}/settings`);
+  },
 };

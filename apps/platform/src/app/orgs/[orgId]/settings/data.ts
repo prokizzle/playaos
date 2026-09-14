@@ -2,11 +2,20 @@ import "server-only";
 
 import { dbAdmin, organizations } from "@playa-os/db";
 import {
+  getOrgCustomDomainState,
+  type OrgCustomDomainState,
+  refreshOrgCustomDomainVerification,
+  type SaveOrgCustomDomainResult,
+  saveOrgCustomDomain,
+} from "@playa-os/portal-data/org/custom-domain";
+import {
   type AuthSignInSettings,
   getAuthSignInSettings,
   setAuthSignInSettings,
 } from "@playa-os/portal-data/settings/auth-sign-in";
 import { eq } from "drizzle-orm";
+
+export type { OrgCustomDomainState, SaveOrgCustomDomainResult };
 
 export interface OrgSettings {
   name: string;
@@ -20,6 +29,8 @@ export interface OrgSettings {
   planExpiresAt: string | null;
   customDomain: string | null;
   authCustomDomain: string | null;
+  customDomainVerifiedAt: string | null;
+  authCustomDomainVerifiedAt: string | null;
   authLogoUrl: string | null;
   authPrimaryColor: string | null;
   authLegalCopy: string | null;
@@ -56,6 +67,8 @@ export async function getOrgSettings(orgId: string): Promise<OrgSettings | null>
       planExpiresAt: organizations.planExpiresAt,
       customDomain: organizations.customDomain,
       authCustomDomain: organizations.authCustomDomain,
+      customDomainVerifiedAt: organizations.customDomainVerifiedAt,
+      authCustomDomainVerifiedAt: organizations.authCustomDomainVerifiedAt,
       authLogoUrl: organizations.authLogoUrl,
       authPrimaryColor: organizations.authPrimaryColor,
       authLegalCopy: organizations.authLegalCopy,
@@ -115,11 +128,16 @@ export async function saveCustomDomain(
   orgId: string,
   customDomain: string | null,
   authCustomDomain: string | null,
-): Promise<void> {
-  await dbAdmin
-    .update(organizations)
-    .set({ customDomain, authCustomDomain, updatedAt: new Date().toISOString() })
-    .where(eq(organizations.id, orgId));
+): Promise<SaveOrgCustomDomainResult> {
+  return saveOrgCustomDomain(orgId, { customDomain, authCustomDomain });
+}
+
+export async function getCustomDomainState(orgId: string): Promise<OrgCustomDomainState> {
+  return getOrgCustomDomainState(orgId);
+}
+
+export async function refreshCustomDomainVerification(orgId: string): Promise<OrgCustomDomainState> {
+  return refreshOrgCustomDomainVerification(orgId);
 }
 
 /** Sign-in provider toggles — reuse the portal-data helpers (composite-PK aware). */

@@ -156,6 +156,17 @@ describe("isAllowedExternalRedirectUrl — invalid URL", () => {
   });
 });
 
+describe("isAllowedExternalRedirectUrl — verified custom domains (ADR-090)", () => {
+  it("allows origins passed as extraOrigins and still rejects unverified hosts", () => {
+    expect(isAllowedExternalRedirectUrl("https://wafflecamp.com/member", ["https://wafflecamp.com"])).toBe(true);
+    expect(isAllowedExternalRedirectUrl("https://evil.com/x", ["https://wafflecamp.com"])).toBe(false);
+  });
+
+  it("does not HTTPS→HTTP downgrade verified extraOrigins", () => {
+    expect(isAllowedExternalRedirectUrl("http://wafflecamp.com/member", ["https://wafflecamp.com"])).toBe(false);
+  });
+});
+
 describe("getAllowedExternalOrigins — ALLOWED_REDIRECT_ORIGINS env", () => {
   it("includes extra origins from ALLOWED_REDIRECT_ORIGINS", () => {
     process.env.ALLOWED_REDIRECT_ORIGINS = "https://extra.example.com, https://other.example.com";

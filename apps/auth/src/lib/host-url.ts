@@ -25,6 +25,16 @@ function buildSubdomainUrl(prefix: string, path: string): string | null {
   return `https://${prefix}.${baseDomainNoPort}${path}`;
 }
 
+/** Absolute URL on a verified custom domain host (ADR-090). */
+export function customDomainHostUrl(hostname: string, path = "/"): string | null {
+  const host = hostname.trim().toLowerCase().replace(/\.$/, "");
+  if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(host)) {
+    return null;
+  }
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `https://${host}${normalizedPath}`;
+}
+
 /** Platform host URL (`app.{BASE_DOMAIN}{path}`). */
 export function platformAppUrl(path = "/"): string | null {
   return buildSubdomainUrl("app", path);
