@@ -97,6 +97,68 @@ PLA-1185 PR 3. Feature intents are unchanged apart from new links, because no be
   stays `drop`, since Waffles stops owning each route after the cut, so the counts are unchanged.
 - `docs/plans/waffles-api-coverage.md`: Waffles has 12 cron routes, not 13
 - `docs/runbook.md`: the Vercel Cron and `CRON_SECRET` sections are marked superseded
+## [Switched-off scheduled job path; email retries made safe for many camps] - 2026-09-14
+
+PLA-1185 adds the third pg_cron path from ADR-089, switched off. pg_cron would call
+`cron_email_retry()`, which goes through the Vault-backed `_invoke_scheduled_job()` and pg_net to a
+key-guarded `POST /api/internal/jobs/:job` on services/api, which runs the job in portal-data. Each
+run is recorded in `scheduled_job_runs`, whose `running` row is the per-job lease, and
+`cron_scheduled_job_alerts()` warns on failed, orphaned, never-run and stuck runs, stuck backlog and
+unreleased claims.
+
+**Nothing is scheduled.** The migration has no `cron.schedule`, no Vault rows are written, and the
+route answers 503 until `SCHEDULED_JOBS_KEY` is set. Arming is PLA-1211. The route's registry has a
+no-op `ping` job for the arming probe, so that probe sends no email. `_invoke_scheduled_job()` trims
+the Vault values and refuses an `api_base_url` that is not https.
+
+**The retry executor had to change first.** It was written for one camp, and a scheduled run would
+have covered every camp at once:
+
+- **From address:** retries were sent as env `EMAIL_FROM` or the hardcoded PlayaOS sender, even
+  through a camp's own SMTP or Resend account. They now go out as the camp, under
+  `settings.emailFromName` or else the camp name, quoted or RFC 2047-encoded as the header needs. A
+  camp's own SMTP server is used when its login is an email address, sending as that address. Every
+  other camp, Resend integrations included, sends through the managed SES sender under its own
+  name, because nothing records which senders those accounts have verified.
+- **Circuit breaker:** it was keyed only by recipient domain, so one camp's broken provider could
+  defer every camp's mail to, say, gmail.com. It is now keyed by camp and domain, and a per-camp run
+  half-opens only that camp's breakers.
+- **Overlapping runs:** the session advisory lock 90210 is gone. Lock and unlock ran as separate
+  pooled statements and could leak, which would silently stop retries. A row is now claimed
+  `pending → in_progress` before it is sent, so overlapping runs cannot send it twice, and a run's
+  final write applies only while it still holds the claim. A claim abandoned for 15 minutes is
+  released with the attempt counted and the normal backoff, so a crash loop ends at the attempt cap.
+  `cron_email_retry()` opens its gate for such a claim, so it is released even when nothing else is
+  due.
+- **Starvation and time limits:**
+  - An all-camps run goes round-robin by camp, at most 25 rows per camp.
+  - It starts rows for 30 seconds and caps each send at 20 seconds, so a run ends inside the route's
+    60-second limit.
+  - SMTP connect, greeting and socket timeouts are now 10, 10 and 20 seconds, down from
+    nodemailer's minutes. SES calls have 5- and 15-second connection and request timeouts.
+  - A failed sender lookup (a database or Vault error) puts the row back without spending an attempt
+    or counting against the breaker.
+  - A run is `partial` when due rows are left over, not when the clock ran out.
+- **Backlog:** the scheduled run sends only rows that became due in the last 24 hours
+  (`RETRY_AUTO_WINDOW_MS`), so an outage never sends months-late mail automatically. Older rows wait
+  for an admin Retry, and are reported until they have been due for 7 days. The per-camp path is
+  unchanged.
+
+**Browser roles:** six older cron `SECURITY DEFINER` functions (`_invoke_queue_worker`,
+`_invoke_ses_events`, `cron_stale_bookings`, `cron_draft_cleanup`, `cron_bm_sync_alerts`,
+`cron_bm_embedding_alerts`) were revoked only from `PUBLIC`, so the anon key could call them over
+RPC. EXECUTE is now revoked from `anon` and `authenticated`.
+
+**Sentry:** services/api now drops `Authorization`, `Cookie`, `x-camp-key` and
+`x-supabase-webhook-secret` from events before sending. Sentry's own scrubbing left request headers,
+including bearer API keys and the job key, on error events.
+
+**Removed:** `apps/portal/src/app/api/cron/email-retry` and `givebutter-catalog-sync`. Nothing
+scheduled them, the portal middleware blocked machine callers before `CRON_SECRET` was checked, and
+the catalog sync wrote nothing.
+
+**Not changed:** the first send in `sendEmail()` still uses env `EMAIL_FROM`. Only retries use the
+camp's sender.
 
 ## [Expired scholarships can be reactivated] - 2026-09-14
 

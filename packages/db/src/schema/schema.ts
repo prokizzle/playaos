@@ -95,6 +95,7 @@ export {
 export { profiles } from "./profiles";
 export { deviceTokens, notificationLog, pushLogs, pushQueue, pushSettings } from "./push";
 export { sapAllocations, sapAssignments, sapDayAllocations } from "./sap";
+export { scheduledJobRuns } from "./scheduled-jobs";
 export { shelterAssignments, shelters } from "./shelters";
 export { shiftSignups, shifts, shiftTypes } from "./shifts";
 export { shoppingItems } from "./shopping";

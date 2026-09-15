@@ -47,6 +47,7 @@ barrel that re-exports everything:
 | `@playa-os/db/schema/bm-sync` | `bmCamps`, `bmArt`, `bmEvents`, `bmSyncRuns`, `migrationIdMap` |
 | `@playa-os/db/schema/sap` | `sapAllocations`, `sapAssignments`, `sapDayAllocations` |
 | `@playa-os/db/schema/org-content` | `orgAbilities`, `orgContent`, `orgConfigs`, `campKeys`, `campServices`, `pageBlocks`, `appConfig`, `playaResources`, `checkinLog`, `referrals`, `accountMergeLogs`, `dismissedDuplicates`, `phoneVerifications`, `profileEditLogs`, `adminGoogleTokens`, `orgGoogleConnections` |
+| `@playa-os/db/schema/scheduled-jobs` | `scheduledJobRuns` (PLA-1185) |
 | `@playa-os/db/schema/views` | all `pgView` SQL views (PLA-913) |
 
 New code that only needs org/profile identity should import a tenancy subpath,

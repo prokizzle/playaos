@@ -15,7 +15,7 @@
 # They are NOT in CI: they need a Docker daemon, the self-hosted runner fleet has none, and the
 # GitHub-hosted alternative measured ~4,810 Actions minutes/month against a 3,000-minute
 # allowance. The .husky/pre-push hook runs this automatically when a push touches
-# supabase/migrations/ or packages/db/.
+# supabase/migrations/, packages/db/, supabase/config.toml or the email retry executor.
 #
 # Usage:
 #   pnpm test:rls              # start/reset the stack, run both suites
@@ -105,7 +105,13 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/rls-privilege-escalation.integration.test.ts \
   src/__tests__/camp-services-rls.integration.test.ts \
   src/__tests__/pla1185-org-aware-cron-audits.integration.test.ts \
+  src/__tests__/pla1185-scheduled-job-path.integration.test.ts \
   src/__tests__/rls-snapshot-current.integration.test.ts \
+  --pool=forks
+
+# PLA-1185: the email retry executor's claim, ranking and window SQL, run through dbAdmin.
+pnpm --filter @playa-os/portal-data exec vitest run \
+  src/email/retry-executor.integration.test.ts \
   --pool=forks
 
 green "Runtime RLS suites passed."
