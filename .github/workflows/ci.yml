@@ -14,44 +14,19 @@ env:
   PNPM_VERSION: "10.28.0"
 
 jobs:
-  # Optimize CI: two independent skip signals, both honored only on pull_request.
-  #   1. Graphite CI Optimizer — skips redundant jobs when a commit's tree is
-  #      already covered by a parent PR's run further up a stack. Token lives in
-  #      org secrets as GRAPHITE_TOKEN (rotate via the Graphite dashboard).
-  #   2. Docs-only — skips the heavy jobs when the PR changes only docs
-  #      (docs/** or *.md); such a change has nothing for lint/build/test to
-  #      verify. See ADR-056.
-  #
-  # Fail-safe defaults: both detection steps are `continue-on-error` and the job
-  # output falls back to `skip='false'` so ANY failure (missing token/gh, fork
-  # PR, action error, network blip, empty diff) causes downstream jobs to RUN —
-  # never silently skip and let an untested commit ride a "neutral" branch
-  # protection result onto main.
-  optimize_ci:
-    name: Optimize CI
+  # Explicit CI gate (ADR-056). No Graphite — stack dedup is gone with that tooling.
+  # On pull_request, detect docs-only changes (every file under docs/ or ending in
+  # .md). Downstream required jobs always run so GitHub branch protection sees a
+  # success, but they short-circuit when docs_only=true. Push to main never skips.
+  # Fail-safe: any detection error leaves docs_only unset → treated as false →
+  # full suite runs.
+  ci_gate:
+    name: CI gate
     runs-on: self-hosted
     timeout-minutes: 2
-    # Only honor a skip on pull_request events. On push to main the optimizer
-    # still runs (so downstream `needs: optimize_ci` resolves normally) but its
-    # skip is forced to 'false' — main's CI is the source of truth for branch
-    # protection and must never be skipped, even if the action reports the tree
-    # as covered by a stacked PR run.
     outputs:
-      skip: ${{ (github.event_name == 'pull_request' && (steps.check_skip.outputs.skip == 'true' || steps.docs_only.outputs.docs_only == 'true')) && 'true' || 'false' }}
+      docs_only: ${{ github.event_name == 'pull_request' && steps.docs_only.outputs.docs_only == 'true' && 'true' || 'false' }}
     steps:
-      - name: Graphite CI optimizer (stack dedup)
-        id: check_skip
-        continue-on-error: true
-        # Pinned to v0.0.10 (SHA) for supply-chain + reproducibility.
-        # Bump deliberately when reviewing a newer release.
-        uses: withgraphite/graphite-ci-action@402a89bc8aa6db18ae1f9c61953d001d5f9d828f
-        with:
-          graphite_token: ${{ secrets.GRAPHITE_TOKEN }}
-
-      # Skip the heavy jobs when the PR touches ONLY docs (docs/** or *.md).
-      # Content-based via the GitHub API (paginated, so a >100-file PR can't slip
-      # a code file past the check). Fail-safe: any error leaves docs_only unset,
-      # so `skip` falls back to 'false' and the full suite runs. See ADR-056.
       - name: Detect docs-only change
         id: docs_only
         if: github.event_name == 'pull_request'
@@ -61,13 +36,29 @@ jobs:
           PR_FILES_URL: ${{ github.event.pull_request.url }}/files
         run: |
           set -euo pipefail
-          files="$(gh api --paginate "$PR_FILES_URL" --jq '.[].filename')"
+          # The pull-request files REST endpoint stops at 3000 files. If we hit
+          # that cap, later paths are unknown — fail closed to full CI.
+          # --paginate emits one JSON array per page. Slurp before counting /
+          # listing so multi-page PRs stay a single integer and a flat file list.
+          files_json="$(gh api --paginate "$PR_FILES_URL")"
+          count="$(printf '%s' "$files_json" | jq -s 'map(length) | add // 0')"
+          if [ "$count" -ge 3000 ]; then
+            echo "PR files API returned ${count} paths (cap is 3000) — not docs-only"
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Include previous_filename so a rename into docs/*.md cannot hide a
+          # non-doc source path and bypass required checks.
+          files="$(printf '%s' "$files_json" | jq -s -r 'add // [] | .[] | .filename, (.previous_filename // empty)')"
           if [ -z "$files" ]; then
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # docs-only iff EVERY changed file is under docs/ or ends in .md
-          if printf '%s\n' "$files" | grep -qvE '^docs/|\.md$'; then
+          # docs-only iff EVERY changed path (new and previous) is under docs/ or ends in .md.
+          # Do not use grep -q here: with pipefail, early exit + SIGPIPE on a large list can
+          # flip the branch and mark a mixed PR docs-only.
+          non_docs="$(printf '%s\n' "$files" | grep -vE '^docs/|\.md$' || true)"
+          if [ -n "$non_docs" ]; then
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
           else
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
@@ -75,29 +66,39 @@ jobs:
 
   lint:
     name: Lint
-    needs: optimize_ci
-    if: needs.optimize_ci.outputs.skip == 'false'
+    needs: ci_gate
     runs-on: self-hosted
     timeout-minutes: 10
+    env:
+      DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
     steps:
+      - name: Docs-only short-circuit
+        if: env.DOCS_ONLY == 'true'
+        run: echo "Docs-only PR — Lint not required (required check reports success)."
+
       - name: Checkout
+        if: env.DOCS_ONLY != 'true'
         uses: actions/checkout@v7
 
       - name: Setup pnpm
+        if: env.DOCS_ONLY != 'true'
         uses: pnpm/action-setup@v6.1.0
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
+        if: env.DOCS_ONLY != 'true'
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
 
       - name: Install dependencies
+        if: env.DOCS_ONLY != 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Run Biome
+        if: env.DOCS_ONLY != 'true'
         run: npx biome check
 
       # J4 mitigation (PLA-490 threat model): the `_unsafe_skip_audience_check`
@@ -108,6 +109,7 @@ jobs:
       # frequently-triggered workflow (linear-release fires on every push to main, ~100/month)
       # burns them quietly — nothing fails, the bill just grows.
       - name: Guard runs-on is self-hosted
+        if: env.DOCS_ONLY != 'true'
         run: |
           set -euo pipefail
           # POSIX character classes, not `\s`: `\s` is a GNU/PCRE extension rather than POSIX
@@ -144,6 +146,7 @@ jobs:
           echo "Runners OK: publish-*.yml GitHub-hosted (OIDC), everything else self-hosted."
 
       - name: Guard _unsafe_skip_audience_check usage
+        if: env.DOCS_ONLY != 'true'
         run: |
           set -euo pipefail
           MATCHES=$(git grep -nE '_unsafe_skip_audience_check' -- \
@@ -169,6 +172,7 @@ jobs:
       # Test files are excluded: cache tests intentionally import @/lib/cache to
       # verify the shim chain.
       - name: Guard root-app @/ imports in extracted packages
+        if: env.DOCS_ONLY != 'true'
         run: |
           set -euo pipefail
           # Match `from "@/...`, `from '@/...`, `import "@/...`, `import '@/...`,
@@ -203,26 +207,35 @@ jobs:
 
   typecheck:
     name: Type Check
-    needs: optimize_ci
-    if: needs.optimize_ci.outputs.skip == 'false'
+    needs: ci_gate
     runs-on: self-hosted
     timeout-minutes: 10
+    env:
+      DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
     steps:
+      - name: Docs-only short-circuit
+        if: env.DOCS_ONLY == 'true'
+        run: echo "Docs-only PR — Type Check not required (required check reports success)."
+
       - name: Checkout
+        if: env.DOCS_ONLY != 'true'
         uses: actions/checkout@v7
 
       - name: Setup pnpm
+        if: env.DOCS_ONLY != 'true'
         uses: pnpm/action-setup@v6.1.0
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
+        if: env.DOCS_ONLY != 'true'
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
 
       - name: Install dependencies
+        if: env.DOCS_ONLY != 'true'
         run: pnpm install --frozen-lockfile
 
       # App/service consumers reference workspace packages via their built
@@ -230,6 +243,7 @@ jobs:
       # consumers but can't resolve `@playaos/api-client` etc. See
       # `transpilePackages` in next.config.mjs for the runtime side.
       - name: Build workspace packages
+        if: env.DOCS_ONLY != 'true'
         run: pnpm build:packages
 
       # `-r` over every workspace package, NOT a hand-maintained filter list.
@@ -249,67 +263,89 @@ jobs:
       #     takes no names, so it cannot be misspelled. See CLAUDE.md
       #     "Namespace gotcha".
       - name: Type check workspace packages
+        if: env.DOCS_ONLY != 'true'
         run: pnpm -r typecheck
 
       # Root src/ is playa-os (playaos.app apex) — marketing + camp-admin. It is
       # not a workspace package, so `-r` does not reach it.
       - name: Type check root app
+        if: env.DOCS_ONLY != 'true'
         run: pnpm exec tsc --noEmit
 
   test:
     name: Unit Tests
-    needs: optimize_ci
-    if: needs.optimize_ci.outputs.skip == 'false'
+    needs: ci_gate
     runs-on: self-hosted
     timeout-minutes: 20
+    env:
+      DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
     steps:
+      - name: Docs-only short-circuit
+        if: env.DOCS_ONLY == 'true'
+        run: echo "Docs-only PR — Unit Tests not required (required check reports success)."
+
       - name: Checkout
+        if: env.DOCS_ONLY != 'true'
         uses: actions/checkout@v7
 
       - name: Setup pnpm
+        if: env.DOCS_ONLY != 'true'
         uses: pnpm/action-setup@v6.1.0
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
+        if: env.DOCS_ONLY != 'true'
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
 
       - name: Install dependencies
+        if: env.DOCS_ONLY != 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Build workspace packages
+        if: env.DOCS_ONLY != 'true'
         run: pnpm build:packages
 
       # PLA-210: same suite as before, plus v8 coverage with the 80% floor from
       # vitest.config.ts. Thresholds fail the job when gated packages regress.
       - name: Run unit tests with coverage
+        if: env.DOCS_ONLY != 'true'
         run: pnpm test:coverage -- --pool=forks
 
   build:
     name: Build
-    needs: optimize_ci
-    if: needs.optimize_ci.outputs.skip == 'false'
+    needs: ci_gate
     runs-on: self-hosted
     timeout-minutes: 20
+    env:
+      DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
     steps:
+      - name: Docs-only short-circuit
+        if: env.DOCS_ONLY == 'true'
+        run: echo "Docs-only PR — Build not required (required check reports success)."
+
       - name: Checkout
+        if: env.DOCS_ONLY != 'true'
         uses: actions/checkout@v7
 
       - name: Setup pnpm
+        if: env.DOCS_ONLY != 'true'
         uses: pnpm/action-setup@v6.1.0
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
+        if: env.DOCS_ONLY != 'true'
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
 
       - name: Install dependencies
+        if: env.DOCS_ONLY != 'true'
         run: pnpm install --frozen-lockfile
 
       # Next.js app builds need workspace packages compiled first so consumers
@@ -317,27 +353,33 @@ jobs:
       # resolution). The apex build uses build:ci below to avoid rerunning the
       # root prebuild lifecycle after this shared package build.
       - name: Build workspace packages
+        if: env.DOCS_ONLY != 'true'
         run: pnpm build:packages
 
       - name: Build Platform (Next.js)
+        if: env.DOCS_ONLY != 'true'
         run: pnpm --filter @playa-os/platform run build
         env:
           NEXT_PUBLIC_APP_URL: https://app.playaos.app
 
       - name: Build Portal (Next.js)
+        if: env.DOCS_ONLY != 'true'
         run: pnpm --filter @playa-os/portal run build
         env:
           NEXT_PUBLIC_APP_URL: https://playaos.app
 
       - name: Build Auth-app (Next.js)
+        if: env.DOCS_ONLY != 'true'
         run: pnpm --filter @playa-os/auth-app run build
 
       - name: Build playa-os (Next.js — playaos.app apex)
+        if: env.DOCS_ONLY != 'true'
         run: pnpm run build:ci
         env:
           NEXT_PUBLIC_APP_URL: https://app.playaos.app
 
       - name: Build API Service
+        if: env.DOCS_ONLY != 'true'
         # services/api is a Next.js App Router shell hosting the Hono app
         # via app/[[...route]]/route.ts. `next build` is what Vercel runs in
         # prod — matching it locally/CI catches RSC boundary errors, bad
@@ -346,4 +388,5 @@ jobs:
         run: pnpm --filter @playa-os/api run build
 
       - name: Build AI Service
+        if: env.DOCS_ONLY != 'true'
         run: pnpm --filter @playa-os/ai exec tsc
