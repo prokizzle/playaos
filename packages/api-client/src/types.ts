@@ -617,6 +617,29 @@ export interface PackingPersonalItem {
   notes: string | null;
 }
 
+/**
+ * Camp packing-layer row (PLA-1204). Published identity is `slug`
+ * (`overrides_slug`, or `camp:<uuid>` when standalone) — not the row uuid alone.
+ */
+export interface PackingCampItem {
+  slug: string;
+  id: string;
+  categoryId: string;
+  categoryName: string;
+  name: string;
+  notes: string | null;
+  sortOrder: number;
+  overridesSlug: string | null;
+}
+
+export interface UpsertPackingCampItemInput {
+  slug: string;
+  name: string;
+  category: string;
+  notes?: string | null;
+  sortOrder?: number;
+}
+
 // --- DustJunkie bike rentals (PLA-1180) --------------------------------------
 
 /** How the rental reaches the member. The server defaults to `camp_delivery`. */

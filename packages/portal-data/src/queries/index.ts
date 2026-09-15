@@ -24,6 +24,7 @@ export * from "./member-groups-admin";
 export * from "./member-groups-edit";
 export * from "./member-groups-ingest";
 export * from "./packing";
+export * from "./packing-camp";
 export * from "./profiles";
 export * from "./shelters";
 export * from "./travel-dates";

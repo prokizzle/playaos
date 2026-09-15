@@ -8,9 +8,16 @@ const createPersonalItemMock = vi.fn();
 const togglePersonalItemStatusMock = vi.fn();
 const deletePersonalItemMock = vi.fn();
 const isKnownPackingSlugMock = vi.fn();
+const listPackingCampItemsMock = vi.fn();
+const upsertPackingCampItemMock = vi.fn();
 
 vi.mock("@playa-os/portal-data/queries/packing", () => ({
   isKnownPackingSlug: (...args: unknown[]) => isKnownPackingSlugMock(...args),
+}));
+
+vi.mock("@playa-os/portal-data/queries/packing-camp", () => ({
+  listPackingCampItems: (...args: unknown[]) => listPackingCampItemsMock(...args),
+  upsertPackingCampItem: (...args: unknown[]) => upsertPackingCampItemMock(...args),
 }));
 
 vi.mock("@playa-os/db", async () => {
@@ -35,7 +42,7 @@ vi.mock("@playa-os/auth", async () => ({
 
 const { packingRouter } = await import("../packing");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asMember, SELF_SUB } = await import("./member-token-helpers");
+const { asMember, asAdmin, SELF_SUB } = await import("./member-token-helpers");
 
 packingRouter.onError(errorHandler);
 
@@ -266,5 +273,76 @@ describe("cross-member deny", () => {
     const res = await packingRouter.request("/packing", { headers: { ...ORG_KEY_ONLY, ...asMember("admin") } });
     expect(res.status).toBe(200);
     expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ supabaseUserId: SELF_SUB }));
+  });
+});
+
+describe("GET /packing/camp-items (PLA-1204)", () => {
+  const campItem = {
+    slug: "shelter/rebar-caps",
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    categoryId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    categoryName: "Shelter",
+    name: "Rebar caps",
+    notes: null,
+    sortOrder: 0,
+    overridesSlug: "shelter/rebar-caps",
+  };
+
+  it("lists camp-layer items for an admin", async () => {
+    listPackingCampItemsMock.mockResolvedValue([campItem]);
+    const res = await packingRouter.request("/packing/camp-items", {
+      headers: { ...ORG_KEY_ONLY, ...asAdmin() },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ items: [campItem] });
+    expect(listPackingCampItemsMock).toHaveBeenCalledWith(ORG);
+  });
+
+  it("403s for a non-admin member", async () => {
+    const res = await packingRouter.request("/packing/camp-items", { headers: authed() });
+    expect(res.status).toBe(403);
+    expect(listPackingCampItemsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /packing/camp-items (PLA-1204)", () => {
+  const body = {
+    slug: "shelter/rebar-caps",
+    name: "Rebar caps",
+    category: "Shelter",
+    notes: "Buy orange",
+    sortOrder: 1,
+  };
+  const upserted = {
+    slug: "shelter/rebar-caps",
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    categoryId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    categoryName: "Shelter",
+    name: "Rebar caps",
+    notes: "Buy orange",
+    sortOrder: 1,
+    overridesSlug: "shelter/rebar-caps",
+  };
+
+  it("upserts for an admin", async () => {
+    upsertPackingCampItemMock.mockResolvedValue(upserted);
+    const res = await packingRouter.request("/packing/camp-items", {
+      method: "PUT",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(upserted);
+    expect(upsertPackingCampItemMock).toHaveBeenCalledWith(ORG, body);
+  });
+
+  it("403s for a non-admin member", async () => {
+    const res = await packingRouter.request("/packing/camp-items", {
+      method: "PUT",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(403);
+    expect(upsertPackingCampItemMock).not.toHaveBeenCalled();
   });
 });
