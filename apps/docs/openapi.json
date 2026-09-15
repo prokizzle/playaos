@@ -3177,6 +3177,53 @@
         },
         "required": ["id", "catalogItemId", "name", "category", "tags", "qty", "unit", "status", "containerId", "notes"]
       },
+
+      "PackingCampItemListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackingCampItem"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "PackingCampItem": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "overridesSlug": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["slug", "id", "categoryId", "categoryName", "name", "notes", "sortOrder", "overridesSlug"]
+      },
       "PackingPersonalItemCreated": {
         "type": "object",
         "properties": {
@@ -11823,6 +11870,179 @@
           },
           "403": {
             "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/packing/camp-items": {
+      "get": {
+        "tags": ["Packing"],
+        "summary": "List camp packing-layer items",
+        "description": "Admin-only. Returns the camp packing layer keyed by published slug (`overrides_slug`, or `camp:<uuid>` for standalone adds). Requires members:read, a member token, and admin/super_admin (ADR-087).",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Camp packing items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingCampItemListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["Packing"],
+        "summary": "Upsert a camp packing-layer item",
+        "description": "Admin-only. Upserts by slug: template slugs become overrides (`overrides_slug`, name must match the template); `camp:<uuid>` upserts a standalone camp row. Category must already exist (name match). Requires members:write, a member token, and admin/super_admin (ADR-087).",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "category": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "nullable": true
+                  },
+                  "sortOrder": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["slug", "name", "category"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Upserted camp packing item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingCampItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Category not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {

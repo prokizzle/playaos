@@ -50,6 +50,7 @@ import type {
   OrgConfig,
   OrgUpdatePayload,
   OrgUpdateResponse,
+  PackingCampItem,
   PackingItemStatus,
   PackingListResponse,
   PackingPersonalItem,
@@ -63,6 +64,7 @@ import type {
   SetAvailabilityResponse,
   Shelter,
   Shift,
+  UpsertPackingCampItemInput,
   Waiver,
   WaiverSignPayload,
   WaiverSignResponse,
@@ -628,6 +630,18 @@ export class PlayaOSClient {
           undefined,
           opts?.signal,
         ),
+    },
+
+    /**
+     * Camp packing layer (PLA-1204). Admin/super_admin only — non-admins get 403.
+     * Identity is the published slug (`overrides_slug` or `camp:<uuid>`).
+     */
+    campItems: {
+      list: (opts?: { signal?: AbortSignal }): Promise<{ items: PackingCampItem[] }> =>
+        request(buildUrl(this.baseUrl, "/packing/camp-items"), this.auth, opts?.signal),
+
+      upsert: (payload: UpsertPackingCampItemInput, opts?: { signal?: AbortSignal }): Promise<PackingCampItem> =>
+        sendV1("PUT", buildUrl(this.baseUrl, "/packing/camp-items"), this.auth, payload, opts?.signal),
     },
   };
 

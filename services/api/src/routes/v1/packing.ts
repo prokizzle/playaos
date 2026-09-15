@@ -10,29 +10,42 @@ import {
   togglePersonalItemStatus,
 } from "@playa-os/db";
 import { isKnownPackingSlug } from "@playa-os/portal-data/queries/packing";
+import { listPackingCampItems, upsertPackingCampItem } from "@playa-os/portal-data/queries/packing-camp";
+import {
+  ConflictError as PortalConflictError,
+  NotFoundError as PortalNotFoundError,
+  ValidationError as PortalValidationError,
+} from "@playa-os/portal-infra/errors";
 
-import { NotFoundError, ValidationError } from "../../lib/errors";
+import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { isAdminMember, requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
+function mapPortalError(err: unknown): never {
+  if (err instanceof PortalValidationError) throw new ValidationError(err.message, err.fields);
+  if (err instanceof PortalConflictError) throw new ConflictError(err.message);
+  if (err instanceof PortalNotFoundError) throw new ApiError(err.message, "NOT_FOUND", 404);
+  throw err;
+}
+
 /**
- * Camp-scoped packing (PLA-1197, gap G1).
+ * Camp-scoped packing (PLA-1197 member half + PLA-1204 admin camp layer).
  *
- * Adapters over the ADR-071 read-time resolver — the curated global base in
- * `packing_template_items`, the camp layer, and the member's personal layer,
- * merged by `getResolvedPackingList`. No org-scoped Drizzle here (ADR-054,
- * PLA-903).
+ * Member routes adapt the ADR-071 read-time resolver — curated base, camp
+ * layer, and personal layer via `getResolvedPackingList`. Camp-layer admin
+ * read/upsert goes through `portal-data` (`listPackingCampItems` /
+ * `upsertPackingCampItem`). No org-scoped Drizzle here (ADR-054, PLA-903).
  *
- * Every route is member-scoped: packing is one person's list, so the acting
- * member is always the subject and there is no `memberId` parameter to widen.
- * `requireMember()` fails closed, so an org key alone is a 401 (ADR-086).
+ * Member list/status/personal routes are self-scoped: the acting member is
+ * always the subject (`requireMember()` fails closed — org key alone → 401,
+ * ADR-086). Camp-items additionally require admin/super_admin (ADR-087).
  *
  * Identity for base/camp items is the **slug**, never the row uuid — the base is
  * regenerated wholesale and uuids do not survive it (ADR-071). Slugs are
- * `${category}/${name}` and therefore contain a `/`, so the status route takes
- * the slug in the **body**; as a path segment it would be unroutable.
+ * `${category}/${name}` (or `camp:<uuid>` for standalone camp adds) and may
+ * contain a `/`, so status / upsert take the slug in the **body**.
  */
 
 const ResolvedItemSchema = z
@@ -82,11 +95,80 @@ const PersonalItemListResponseSchema = z
 const OkSchema = z.object({ ok: z.literal(true) }).openapi("PackingOk");
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("PackingError");
 
+const PackingCampItemSchema = z
+  .object({
+    slug: z.string(),
+    id: z.string().uuid(),
+    categoryId: z.string().uuid(),
+    categoryName: z.string(),
+    name: z.string(),
+    notes: z.string().nullable(),
+    sortOrder: z.number().int(),
+    overridesSlug: z.string().nullable(),
+  })
+  .openapi("PackingCampItem");
+
+const PackingCampItemListResponseSchema = z
+  .object({ items: z.array(PackingCampItemSchema) })
+  .openapi("PackingCampItemListResponse");
+
 const memberAuthResponses = {
   401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
   403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
   429: rateLimit429(ErrorSchema),
 };
+
+const listCampItemsRoute = createRoute({
+  method: "get",
+  path: "/packing/camp-items",
+  tags: ["Packing"],
+  summary: "List camp packing-layer items",
+  description:
+    "Admin-only. Returns the camp packing layer keyed by published slug (`overrides_slug`, or `camp:<uuid>` for standalone adds). Requires members:read, a member token, and admin/super_admin (ADR-087).",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: {
+      content: { "application/json": { schema: PackingCampItemListResponseSchema } },
+      description: "Camp packing items",
+    },
+    ...memberAuthResponses,
+  },
+});
+
+const upsertCampItemRoute = createRoute({
+  method: "put",
+  path: "/packing/camp-items",
+  tags: ["Packing"],
+  summary: "Upsert a camp packing-layer item",
+  description:
+    "Admin-only. Upserts by slug: template slugs become overrides (`overrides_slug`, name must match the template); `camp:<uuid>` upserts a standalone camp row. Category must already exist (name match). Requires members:write, a member token, and admin/super_admin (ADR-087).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            slug: z.string().min(1).max(200),
+            name: z.string().min(1).max(200),
+            category: z.string().min(1).max(100),
+            notes: z.string().max(2000).nullable().optional(),
+            sortOrder: z.number().int().optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: PackingCampItemSchema } },
+      description: "Upserted camp packing item",
+    },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Category not found" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Conflict" },
+    ...memberAuthResponses,
+  },
+});
 
 const listRoute = createRoute({
   method: "get",
@@ -226,6 +308,30 @@ const deletePersonalRoute = createRoute({
 export const packingRouter = new OpenAPIHono();
 
 packingRouter.use("*", ...withApiKeyAndMember());
+
+packingRouter.openapi(listCampItemsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  const member = requireMember(c);
+  if (!isAdminMember(member)) throw new ForbiddenError("Admin role required");
+  try {
+    const items = await listPackingCampItems(orgId);
+    return c.json({ items }, 200);
+  } catch (err) {
+    mapPortalError(err);
+  }
+});
+
+packingRouter.openapi(upsertCampItemRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  if (!isAdminMember(member)) throw new ForbiddenError("Admin role required");
+  try {
+    const item = await upsertPackingCampItem(orgId, c.req.valid("json"));
+    return c.json(item, 200);
+  } catch (err) {
+    mapPortalError(err);
+  }
+});
 
 packingRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
