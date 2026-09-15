@@ -19,7 +19,9 @@ import { fileURLToPath } from "node:url";
 
 const ROUTERS = [
   "accounts",
+  "announcements",
   "applications",
+  "applications-admin",
   "audit",
   "bike-rentals",
   "bikes",
@@ -30,6 +32,7 @@ const ROUTERS = [
   "documents",
   "dues",
   "export",
+  "givebutter",
   "groups",
   "inventory",
   "kitchen",
@@ -44,6 +47,7 @@ const ROUTERS = [
   "realtime",
   "referrals",
   "reports",
+  "scheduling",
   "scholarships",
   "shelters",
   "shifts",
@@ -66,7 +70,7 @@ describe("v1 router wiring", () => {
       // A router that scopes to the acting member must run memberAuth(), which
       // only withApiKeyAndMember() installs — otherwise requireMember() 401s
       // every call (PLA-1195).
-      if (/\b(requireMember|scopeToMember|resolveMemberTarget|canAccessMemberRow)\(/.test(source)) {
+      if (/\b(requireMember|requireAdminMember|scopeToMember|resolveMemberTarget|canAccessMemberRow)\(/.test(source)) {
         expect(source).toMatch(/\.use\("\*",\s*\.\.\.withApiKeyAndMember\(\)\)/);
       }
 
