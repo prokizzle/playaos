@@ -120,6 +120,24 @@ const createBikeRoute = createRoute({
   },
 });
 
+const getBikeRoute = createRoute({
+  method: "get",
+  path: "/bikes/{id}",
+  tags: ["Bikes"],
+  summary: "Get a bike by ID",
+  description:
+    "Returns one fleet bike with its type and current renter. Uses the row UUID (`id` from list/create), not the human-readable `bikeId` label.",
+  security: [{ apiKey: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid().openapi({ description: "Bike row UUID" }) }),
+  },
+  responses: {
+    200: { content: { "application/json": { schema: BikeSchema } }, description: "Bike" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Bike not found" },
+    ...errorResponses,
+  },
+});
+
 const updateBikeRoute = createRoute({
   method: "patch",
   path: "/bikes/{id}",
@@ -284,6 +302,14 @@ bikesRouter.openapi(createBikeRoute, async (c) => {
   // client 404. Let it surface as a 500 via the error handler.
   if (!bike) throw new Error("Created bike could not be read back");
   return c.json(serializeBike(bike), 201);
+});
+
+bikesRouter.openapi(getBikeRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  const { id } = c.req.valid("param");
+  const bike = await getBikeById(id, orgId);
+  if (!bike) return c.json({ error: "Bike not found", code: "NOT_FOUND" }, 404);
+  return c.json(serializeBike(bike), 200);
 });
 
 bikesRouter.openapi(updateBikeRoute, async (c) => {

@@ -29,8 +29,9 @@ export async function listBikes(orgId: string, filters: ListBikesFilters = {}) {
     where: and(...conditions),
     orderBy: [asc(bikeInventory.bikeId)],
     with: {
-      bikeType: { columns: { id: true, name: true } },
-      profile_currentRenterId: { columns: { id: true, name: true } },
+      // FKs are single-column IDs; dbAdmin would otherwise join foreign-org rows.
+      bikeType: { columns: { id: true, name: true }, where: eq(bikeTypes.orgId, orgId) },
+      profile_currentRenterId: { columns: { id: true, name: true }, where: eq(profiles.orgId, orgId) },
     },
   });
 }
@@ -40,8 +41,8 @@ export async function getBikeById(id: string, orgId: string) {
   return dbAdmin.query.bikeInventory.findFirst({
     where: and(eq(bikeInventory.id, id), eq(bikeInventory.orgId, orgId)),
     with: {
-      bikeType: { columns: { id: true, name: true } },
-      profile_currentRenterId: { columns: { id: true, name: true } },
+      bikeType: { columns: { id: true, name: true }, where: eq(bikeTypes.orgId, orgId) },
+      profile_currentRenterId: { columns: { id: true, name: true }, where: eq(profiles.orgId, orgId) },
     },
   });
 }
