@@ -13,6 +13,9 @@ import { parseEmbedJsonBody } from "../parse-body";
  * src/app/api/embed/v1/admin/members/* — PLA-489). Mounted at /api/embed/v1/admin/
  * members. Bearer-only admin JWT (org + role from verified claims). CORS via the
  * global middleware in index.ts.
+ *
+ * @deprecated Prefer `/api/v1` POST/PATCH `/members` (org key + X-PlayaOS-Member-Token,
+ * ADR-087 / PLA-1203). This alias keeps the old Bearer-JWT auth until cutover.
  */
 const embedAdminMembers = new Hono();
 

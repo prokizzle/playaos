@@ -1,15 +1,80 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getProfileById, listProfiles } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import {
+  createMemberForOrg,
+  deactivateMemberForOrg,
+  type MemberWriteErrorCode,
+  updateMemberForOrg,
+} from "@playa-os/portal-data/members/admin";
+import { updateMemberSelf } from "@playa-os/portal-data/members/self-update";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
+import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { resolveMemberTarget } from "../../middleware/member-auth";
+import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { presentMember, presentMemberSummary } from "./member-presenter";
 import { MemberSchema, MembersErrorSchema } from "./members-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const MembersListResponseSchema = paginatedResponse(MemberSchema, "MembersListResponse");
+
+function throwMemberWriteError(code: MemberWriteErrorCode, error: string): never {
+  if (code === "validation") throw new ValidationError(error);
+  if (code === "not_found") throw new NotFoundError("Member");
+  if (code === "conflict") throw new ConflictError(error);
+  if (code === "plan_limit") throw new ApiError(error, "PLAN_LIMIT", 402);
+  throw new ApiError(error, "UNKNOWN", 500);
+}
+
+const CreateMemberBodySchema = z
+  .object({
+    firstName: z.string().min(1),
+    lastName: z.string().min(1),
+    email: z.string().email(),
+    phone: z.string().nullable().optional(),
+    role: z.enum(["member", "admin", "super_admin"]).optional(),
+    status: z.string().optional(),
+  })
+  .openapi("CreateMemberBody");
+
+const CreateMemberResponseSchema = z.object({ profileId: z.string().uuid() }).openapi("CreateMemberResponse");
+
+const PatchMemberBodySchema = z
+  .object({
+    firstName: z.string().min(1).optional(),
+    lastName: z.string().min(1).optional(),
+    phone: z.string().nullable().optional(),
+    status: z.literal("inactive").optional(),
+  })
+  .openapi("PatchMemberBody");
+
+const PatchMemberResponseSchema = z
+  .object({
+    profileId: z.string().uuid(),
+    status: z.string().optional(),
+  })
+  .openapi("PatchMemberResponse");
+
+const SelfUpdateBodySchema = z
+  .object({
+    bio: z.string().nullable().optional(),
+    playaName: z.string().nullable().optional(),
+    socialMedia: z.record(z.string(), z.unknown()).nullable().optional(),
+    showSocialsInDirectory: z.boolean().optional(),
+    phone: z.string().nullable().optional(),
+    emergencyContactName: z.string().nullable().optional(),
+    emergencyContactRelationship: z.string().nullable().optional(),
+    emergencyContactPhone: z.string().nullable().optional(),
+    profilePhotoPath: z.string().nullable().optional(),
+    yearJoined: z.number().int().nullable().optional(),
+  })
+  .strict()
+  .openapi("MemberSelfUpdateBody");
+
+const SelfUpdateResponseSchema = z.object({ profileId: z.string().uuid() }).openapi("MemberSelfUpdateResponse");
 
 const listRoute = createRoute({
   method: "get",
@@ -68,9 +133,70 @@ const getRoute = createRoute({
   },
 });
 
+const createRouteDef = createRoute({
+  method: "post",
+  path: "/members",
+  tags: ["Members"],
+  summary: "Create a camp member",
+  description:
+    "Admin-only. Creates a profile (and Supabase auth user when email is set). Requires members:write, a member token, and admin/super_admin (ADR-087 / PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: CreateMemberBodySchema } }, required: true } },
+  responses: {
+    201: { content: { "application/json": { schema: CreateMemberResponseSchema } }, description: "Created" },
+    400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    402: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Plan limit" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Forbidden" },
+    409: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Conflict" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
+const patchRouteDef = createRoute({
+  method: "patch",
+  path: "/members/{id}",
+  tags: ["Members"],
+  summary: "Update or deactivate a camp member",
+  description:
+    'Admin-only. Patch profile fields, or pass `status: "inactive"` to deactivate. Requires members:write, a member token, and admin/super_admin (ADR-087 / PLA-1203).',
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: { content: { "application/json": { schema: PatchMemberBodySchema } }, required: true },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: PatchMemberResponseSchema } }, description: "Updated" },
+    400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Not found" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
+const selfUpdateRoute = createRoute({
+  method: "put",
+  path: "/members/me",
+  tags: ["Members"],
+  summary: "Update the acting member's own profile",
+  description:
+    "Self-scoped profile fields (bio, playa name, emergency contact, …). The subject is always the member token — there is no path id. Requires members:write and a member token (PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: SelfUpdateBodySchema } }, required: true } },
+  responses: {
+    200: { content: { "application/json": { schema: SelfUpdateResponseSchema } }, description: "Updated" },
+    400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Not found" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
 export const membersRouter = new OpenAPIHono();
 
-// GET /members (directory summary) stays org-level; GET /members/{id} is member-scoped.
+// GET /members (directory summary) stays org-level; other routes are member-scoped.
 membersRouter.use("*", ...withApiKeyAndMember());
 
 membersRouter.openapi(listRoute, async (c) => {
@@ -82,6 +208,21 @@ membersRouter.openapi(listRoute, async (c) => {
   return c.json({ data: page.data.map(presentMemberSummary), nextCursor: page.nextCursor }, 200);
 });
 
+// Literal `/members/me` before `/members/{id}` so "me" is not treated as a uuid param.
+membersRouter.openapi(selfUpdateRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const payload = c.req.valid("json");
+  const result = await updateMemberSelf({
+    db: dbAdmin,
+    orgId,
+    profileId: member.profileId,
+    payload,
+  });
+  if (!result.ok) throwMemberWriteError(result.code, result.error);
+  return c.json({ profileId: result.value.profileId }, 200);
+});
+
 membersRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { id } = c.req.valid("param");
@@ -91,4 +232,61 @@ membersRouter.openapi(getRoute, async (c) => {
     return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
   }
   return c.json(presentMember(m), 200);
+});
+
+membersRouter.openapi(createRouteDef, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const actor = requireAdminMember(c);
+  const body = c.req.valid("json");
+  if (body.role === "super_admin" && actor.role !== "super_admin") {
+    throw new ForbiddenError("Only a super_admin can create another super_admin");
+  }
+  const result = await createMemberForOrg({
+    db: dbAdmin,
+    orgId,
+    actorProfileId: actor.profileId,
+    firstName: body.firstName,
+    lastName: body.lastName,
+    email: body.email,
+    phone: body.phone ?? null,
+    role: body.role,
+    status: body.status,
+  });
+  if (!result.ok) throwMemberWriteError(result.code, result.error);
+  return c.json({ profileId: result.value.profileId }, 201);
+});
+
+membersRouter.openapi(patchRouteDef, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const actor = requireAdminMember(c);
+  const { id } = c.req.valid("param");
+  const body = c.req.valid("json");
+
+  if (body.status === "inactive") {
+    const target = await getProfileById(id, orgId);
+    if (!target) throw new NotFoundError("Member", id);
+    if ((target.role === "admin" || target.role === "super_admin") && actor.role !== "super_admin") {
+      throw new ForbiddenError("Only a super_admin can deactivate an admin");
+    }
+    const result = await deactivateMemberForOrg({
+      db: dbAdmin,
+      orgId,
+      actorProfileId: actor.profileId,
+      profileId: id,
+    });
+    if (!result.ok) throwMemberWriteError(result.code, result.error);
+    return c.json({ profileId: result.value.profileId, status: result.value.status }, 200);
+  }
+
+  const result = await updateMemberForOrg({
+    db: dbAdmin,
+    orgId,
+    actorProfileId: actor.profileId,
+    profileId: id,
+    firstName: body.firstName,
+    lastName: body.lastName,
+    phone: body.phone,
+  });
+  if (!result.ok) throwMemberWriteError(result.code, result.error);
+  return c.json({ profileId: result.value.profileId }, 200);
 });

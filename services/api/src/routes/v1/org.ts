@@ -1,8 +1,12 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getOrgConfig } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import { updateOrg } from "@playa-os/portal-data/org/admin";
 
+import { ApiError, NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { requireAdminMember } from "../../middleware/require-admin-member";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const OrgSchema = z
@@ -20,6 +24,17 @@ const OrgSchema = z
   .openapi("Org");
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("OrgError");
+
+const UpdateOrgBody = z
+  .object({
+    name: z.string().min(1).optional(),
+    logoUrl: z.string().url().nullable().optional(),
+    tagline: z.string().nullable().optional(),
+    description: z.string().nullable().optional(),
+    settings: z.record(z.string(), z.unknown()).nullable().optional(),
+    features: z.record(z.string(), z.unknown()).nullable().optional(),
+  })
+  .openapi("UpdateOrgBody");
 
 const getRoute = createRoute({
   method: "get",
@@ -40,10 +55,28 @@ const getRoute = createRoute({
   },
 });
 
+const patchRoute = createRoute({
+  method: "patch",
+  path: "/org",
+  tags: ["Org"],
+  summary: "Update organization config",
+  description: "Admin-only. Requires members:write (no org:write scope) and a member token (ADR-087 / PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: UpdateOrgBody } }, required: true } },
+  responses: {
+    200: { content: { "application/json": { schema: z.unknown() } }, description: "Updated" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
 export const orgRouter = new OpenAPIHono();
 
-// Org-level (ADR-086): org settings — no member token.
-orgRouter.use("*", ...withApiKey());
+// withApiKeyAndMember: GET stays org-level (no member token required); PATCH
+// calls requireAdminMember which 401s without a token.
+orgRouter.use("*", ...withApiKeyAndMember());
 
 orgRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "org:read");
@@ -65,4 +98,16 @@ orgRouter.openapi(getRoute, async (c) => {
     },
     200,
   );
+});
+
+orgRouter.openapi(patchRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
+  try {
+    return c.json(await updateOrg(dbAdmin, orgId, c.req.valid("json")), 200);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to update organization";
+    if (message.includes("not found")) throw new NotFoundError("Organization");
+    throw new ApiError(message, "UNKNOWN", 500);
+  }
 });

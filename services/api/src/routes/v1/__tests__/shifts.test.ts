@@ -8,7 +8,7 @@ const updateShiftMock = vi.fn();
 const setShiftPublishedMock = vi.fn();
 const deleteShiftMock = vi.fn();
 const assignMemberToShiftMock = vi.fn();
-const signUpMemberForShiftMock = vi.fn();
+const signUpForShiftMock = vi.fn();
 const getShiftByIdMock = vi.fn();
 const listShiftsMock = vi.fn();
 const getProfileByIdMock = vi.fn();
@@ -31,9 +31,11 @@ vi.mock("@playa-os/db", async () => {
   };
 });
 
-// A non-admin self-signup goes through the portal's guarded signup path, not
-// the admin force-assign helper.
-vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({ signUpMemberForShift: signUpMemberForShiftMock }));
+// Non-admin self-signup uses embed-parity signUpForShift (waitlist when full).
+vi.mock("@playa-os/portal-data/shifts/signup", () => ({
+  signUpForShift: (...args: unknown[]) => signUpForShiftMock(...args),
+  cancelShiftSignup: vi.fn(),
+}));
 
 // Member token (PLA-1195): route the JWT verify + profile lookup through the
 // shared helpers so `asMember()` / `asAdmin()` can prime them per test.
@@ -43,7 +45,6 @@ vi.mock("@playa-os/auth", async () => ({
 
 const { shiftsRouter } = await import("../shifts");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const PortalErrors = await import("@playa-os/portal-infra/errors");
 const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
 const { encodeCursor, decodeCursor } = await import("../../../lib/cursor");
 
@@ -243,7 +244,7 @@ describe("POST /shifts/:id/assign", () => {
       assignedByUserId: SELF_PROFILE_ID,
       role: "lead",
     });
-    expect(signUpMemberForShiftMock).not.toHaveBeenCalled();
+    expect(signUpForShiftMock).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the shift is not in this org", async () => {
@@ -405,18 +406,23 @@ describe("member scoping (PLA-1195)", () => {
 
   it("lets a non-admin member sign themselves up as a regular signup (never force-assigned), but not someone else", async () => {
     getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
-    signUpMemberForShiftMock.mockResolvedValue({ id: SIGNUP_ID });
+    signUpForShiftMock.mockResolvedValue({ ok: true, value: { signupId: SIGNUP_ID, waitlisted: false } });
     const self = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
       method: "POST",
       headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
       body: JSON.stringify({ memberId: SELF_PROFILE_ID, role: "lead" }),
     });
     expect(self.status).toBe(201);
-    expect(await self.json()).toEqual({ id: SIGNUP_ID, shiftId: SHIFT_ID, memberId: SELF_PROFILE_ID });
-    expect(signUpMemberForShiftMock).toHaveBeenCalledWith({
+    expect(await self.json()).toEqual({
+      id: SIGNUP_ID,
+      shiftId: SHIFT_ID,
+      memberId: SELF_PROFILE_ID,
+      waitlisted: false,
+    });
+    expect(signUpForShiftMock).toHaveBeenCalledWith({
+      db: expect.anything(),
       orgId: ORG_ID,
-      targetProfileId: SELF_PROFILE_ID,
-      actorProfileId: SELF_PROFILE_ID,
+      userId: SELF_PROFILE_ID,
       shiftId: SHIFT_ID,
       role: "lead",
     });
@@ -429,29 +435,39 @@ describe("member scoping (PLA-1195)", () => {
       body: JSON.stringify({ memberId: OTHER_PROFILE_ID }),
     });
     expect(other.status).toBe(403);
-    expect(signUpMemberForShiftMock).toHaveBeenCalledTimes(1);
+    expect(signUpForShiftMock).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the guard's resource in a 404 (a profile that vanished mid-signup is not a missing shift)", async () => {
+  it("returns waitlisted:true with 200 when the shift is full", async () => {
     getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
-    signUpMemberForShiftMock.mockRejectedValueOnce(new PortalErrors.NotFoundError("Profile"));
+    signUpForShiftMock.mockResolvedValue({ ok: true, value: { signupId: SIGNUP_ID, waitlisted: true } });
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: SELF_PROFILE_ID }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ waitlisted: true, id: SIGNUP_ID });
+  });
+
+  it("maps signUpForShift shift_not_found onto 404", async () => {
+    getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
+    signUpForShiftMock.mockResolvedValue({ ok: false, code: "shift_not_found", error: "Shift not found" });
     const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
       method: "POST",
       headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(404);
-    expect(((await res.json()) as { error: string }).error).toBe("Profile not found");
   });
 
   it.each([
-    ["NotFoundError", 404, new PortalErrors.NotFoundError("Shift")],
-    ["ConflictError", 409, new PortalErrors.ConflictError("Already signed up for this shift")],
-    ["ForbiddenError", 403, new PortalErrors.ForbiddenError("Only active members can sign up for shifts")],
-    ["ValidationError", 400, new PortalErrors.ValidationError("This shift has already started")],
-  ])("maps the self-signup guard's %s onto %i", async (_name, status, err) => {
+    ["already_signed_up", 409],
+    ["already_started", 400],
+    ["not_published", 400],
+  ] as const)("maps signUpForShift %s onto %i", async (code, status) => {
     getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
-    signUpMemberForShiftMock.mockRejectedValueOnce(err);
+    signUpForShiftMock.mockResolvedValue({ ok: false, code, error: code });
     const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
       method: "POST",
       headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
@@ -464,16 +480,14 @@ describe("member scoping (PLA-1195)", () => {
 describe("omitted memberId on POST /shifts/:id/assign (PLA-1195)", () => {
   it("signs up the acting member when memberId is omitted", async () => {
     getProfileByIdMock.mockResolvedValue({ id: SELF_PROFILE_ID, orgId: ORG_ID });
-    signUpMemberForShiftMock.mockResolvedValue({ id: SIGNUP_ID });
+    signUpForShiftMock.mockResolvedValue({ ok: true, value: { signupId: SIGNUP_ID, waitlisted: false } });
     const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
       method: "POST",
       headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(201);
-    expect(signUpMemberForShiftMock).toHaveBeenCalledWith(
-      expect.objectContaining({ targetProfileId: SELF_PROFILE_ID }),
-    );
+    expect(signUpForShiftMock).toHaveBeenCalledWith(expect.objectContaining({ userId: SELF_PROFILE_ID }));
   });
 
   it("returns 400 when an admin omits memberId", async () => {

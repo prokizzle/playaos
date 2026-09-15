@@ -1,0 +1,229 @@
+import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { getProfileById } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import { addNote, getAnnotations, setScore, setTags } from "@playa-os/portal-data/applications/annotations";
+import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
+import { APPLICATION_STATUSES } from "@playa-os/portal-data/contracts/application-status";
+
+import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import { requireApiScope } from "../../middleware/api-key-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { rateLimit429 } from "./shared/rate-limit-response";
+
+const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("ApplicationsAdminError");
+
+const authResponses = {
+  401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+  403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+  429: rateLimit429(ErrorSchema),
+};
+
+function throwResultError(code: string, error: string): never {
+  if (code === "validation") throw new ValidationError(error);
+  if (code === "not_found") throw new NotFoundError("Application");
+  if (code === "capacity") throw new ConflictError(error);
+  throw new ApiError(error, "UNKNOWN", code === "internal" ? 500 : 400);
+}
+
+async function actorDisplayName(orgId: string, profileId: string, email: string | null): Promise<string> {
+  const profile = await getProfileById(profileId, orgId);
+  return profile?.name ?? email ?? "Admin";
+}
+
+const TransitionBody = z
+  .object({
+    to: z.enum(APPLICATION_STATUSES),
+    rejectionReason: z.string().optional(),
+    notify: z.boolean().optional(),
+  })
+  .openapi("ApplicationTransitionBody");
+
+const transitionRoute = createRoute({
+  method: "patch",
+  path: "/applications/{id}",
+  tags: ["Applications"],
+  summary: "Transition an application status",
+  description: "Admin-only. Requires applications:write and a member token (ADR-087 / PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: { content: { "application/json": { schema: TransitionBody } }, required: true },
+  },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({ applicationId: z.string().uuid(), status: z.string() }),
+        },
+      },
+      description: "Transitioned",
+    },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Conflict" },
+    ...authResponses,
+  },
+});
+
+const annotationsRoute = createRoute({
+  method: "get",
+  path: "/applications/{id}/annotations",
+  tags: ["Applications"],
+  summary: "Get application annotations",
+  description: "Admin-only. Requires applications:read and a member token (PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: { content: { "application/json": { schema: z.unknown() } }, description: "Annotations" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    ...authResponses,
+  },
+});
+
+const noteRoute = createRoute({
+  method: "post",
+  path: "/applications/{id}/notes",
+  tags: ["Applications"],
+  summary: "Add an application note",
+  description: "Admin-only. Requires applications:write and a member token (PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: { "application/json": { schema: z.object({ body: z.string().min(1) }).openapi("ApplicationNoteBody") } },
+      required: true,
+    },
+  },
+  responses: {
+    201: { content: { "application/json": { schema: z.unknown() } }, description: "Created" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    ...authResponses,
+  },
+});
+
+const tagsRoute = createRoute({
+  method: "put",
+  path: "/applications/{id}/tags",
+  tags: ["Applications"],
+  summary: "Set application tags",
+  description: "Admin-only. Requires applications:write and a member token (PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        "application/json": { schema: z.object({ tags: z.array(z.string()) }).openapi("ApplicationTagsBody") },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: z.unknown() } }, description: "Updated" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    ...authResponses,
+  },
+});
+
+const scoreRoute = createRoute({
+  method: "put",
+  path: "/applications/{id}/scores",
+  tags: ["Applications"],
+  summary: "Set application score",
+  description: "Admin-only. Requires applications:write and a member token (PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({ value: z.number().int().min(1).max(5) }).openapi("ApplicationScoreBody"),
+        },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: z.unknown() } }, description: "Updated" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    ...authResponses,
+  },
+});
+
+/**
+ * Admin application writes promoted from embed/admin (PLA-1203 / ADR-087).
+ * Mounted alongside the read-only applicationsRouter; both use withApiKeyAndMember.
+ */
+export const applicationsAdminRouter = new OpenAPIHono();
+
+applicationsAdminRouter.use("*", ...withApiKeyAndMember());
+
+applicationsAdminRouter.openapi(transitionRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:write");
+  const actor = requireAdminMember(c);
+  const { id } = c.req.valid("param");
+  const body = c.req.valid("json");
+  const result = await transitionApplicationForOrg({
+    db: dbAdmin,
+    orgId,
+    applicationId: id,
+    to: body.to,
+    actorProfileId: actor.profileId,
+    rejectionReason: body.rejectionReason,
+    notify: body.notify,
+  });
+  if (!result.ok) throwResultError(result.code, result.error);
+  return c.json({ applicationId: result.value.applicationId, status: result.value.status }, 200);
+});
+
+applicationsAdminRouter.openapi(annotationsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:read");
+  requireAdminMember(c);
+  const result = await getAnnotations({ db: dbAdmin, orgId, applicationId: c.req.valid("param").id });
+  if (!result.ok) throwResultError(result.code, result.error);
+  return c.json(result.value, 200);
+});
+
+applicationsAdminRouter.openapi(noteRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:write");
+  const actor = requireAdminMember(c);
+  const { id } = c.req.valid("param");
+  const { body } = c.req.valid("json");
+  const result = await addNote({
+    db: dbAdmin,
+    orgId,
+    applicationId: id,
+    authorId: actor.profileId,
+    authorName: await actorDisplayName(orgId, actor.profileId, actor.email),
+    body,
+  });
+  if (!result.ok) throwResultError(result.code, result.error);
+  return c.json(result.value, 201);
+});
+
+applicationsAdminRouter.openapi(tagsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:write");
+  requireAdminMember(c);
+  const { id } = c.req.valid("param");
+  const { tags } = c.req.valid("json");
+  const result = await setTags({ db: dbAdmin, orgId, applicationId: id, tags });
+  if (!result.ok) throwResultError(result.code, result.error);
+  return c.json(result.value, 200);
+});
+
+applicationsAdminRouter.openapi(scoreRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:write");
+  const actor = requireAdminMember(c);
+  const { id } = c.req.valid("param");
+  const { value } = c.req.valid("json");
+  const result = await setScore({
+    db: dbAdmin,
+    orgId,
+    applicationId: id,
+    adminId: actor.profileId,
+    adminName: await actorDisplayName(orgId, actor.profileId, actor.email),
+    value,
+  });
+  if (!result.ok) throwResultError(result.code, result.error);
+  return c.json(result.value, 200);
+});

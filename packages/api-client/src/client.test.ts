@@ -901,3 +901,91 @@ describe("bikeRentals (PLA-1180)", () => {
     expect(out).toEqual({ year: 2026, items: [] });
   });
 });
+
+describe("admin dual-path withMember (PLA-1203)", () => {
+  it("POSTs members.create to /api/v1 with org key + member token (no accessToken)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ profileId: "p1" }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" }).withMember("member-jwt");
+    await c.admin.members.create({
+      firstName: "Ada",
+      lastName: "Lovelace",
+      email: "ada@example.com",
+      role: "member",
+      status: "active",
+    });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/members");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({
+      Authorization: "Bearer pk",
+      "X-PlayaOS-Member-Token": "member-jwt",
+      "Content-Type": "application/json",
+    });
+  });
+
+  it("GETs scheduling availability on /api/v1 with member token", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ windows: [{ dayOfWeek: 1, startTime: "09:00", endTime: "10:00" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const id = "11111111-1111-4111-8111-111111111111";
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" }).withMember("member-jwt");
+    const out = await c.admin.scheduling.availability.get(id);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`https://x/api/v1/scheduling/availability/${id}`);
+    expect(init.method ?? "GET").toBe("GET");
+    expect(init.headers).toEqual({
+      Authorization: "Bearer pk",
+      "X-PlayaOS-Member-Token": "member-jwt",
+    });
+    expect(out.windows).toHaveLength(1);
+  });
+
+  it("PATCHes members.update on /api/v1 with member token", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ profileId: "p1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const id = "22222222-2222-4222-8222-222222222222";
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" }).withMember("member-jwt");
+    await c.admin.members.update(id, { firstName: "Ada" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`https://x/api/v1/members/${id}`);
+    expect(init.method).toBe("PATCH");
+    expect((init.headers as Record<string, string>)["X-PlayaOS-Member-Token"]).toBe("member-jwt");
+  });
+
+  it("maps waitlisted from v1 assign onto members.shifts.signup", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: "sg1", shiftId: "sh1", memberId: "m1", waitlisted: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" }).withMember("member-jwt");
+    const out = await c.members.shifts.signup({ shiftId: "sh1" }, { accessToken: "unused" });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/shifts/sh1/assign");
+    expect(out).toEqual({ signupId: "sg1", waitlisted: true });
+  });
+});

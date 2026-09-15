@@ -6,6 +6,15 @@ const validateApiKeyMock = vi.fn();
 const listProfilesMock = vi.fn();
 const getProfileByIdMock = vi.fn();
 
+const { createMemberForOrgMock, updateMemberForOrgMock, deactivateMemberForOrgMock, updateMemberSelfMock } = vi.hoisted(
+  () => ({
+    createMemberForOrgMock: vi.fn(),
+    updateMemberForOrgMock: vi.fn(),
+    deactivateMemberForOrgMock: vi.fn(),
+    updateMemberSelfMock: vi.fn(),
+  }),
+);
+
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
@@ -17,6 +26,20 @@ vi.mock("@playa-os/db", async () => {
     getProfileById: getProfileByIdMock,
   };
 });
+
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: {},
+}));
+
+vi.mock("@playa-os/portal-data/members/admin", () => ({
+  createMemberForOrg: createMemberForOrgMock,
+  updateMemberForOrg: updateMemberForOrgMock,
+  deactivateMemberForOrg: deactivateMemberForOrgMock,
+}));
+
+vi.mock("@playa-os/portal-data/members/self-update", () => ({
+  updateMemberSelf: updateMemberSelfMock,
+}));
 
 // Member token (PLA-1195): route the JWT verify through the shared helpers so
 // `asMember()` / `asAdmin()` can prime it per test.
@@ -134,5 +157,132 @@ describe("GET /members/me (PLA-1195)", () => {
   it("returns 401 without a member token", async () => {
     const res = await membersRouter.request("/members/me", { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(401);
+  });
+});
+
+describe("POST /members + PATCH /members/:id (admin writes, PLA-1203)", () => {
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "22222222-2222-4222-8222-222222222222",
+      scopes: ["members:read", "members:write"],
+      plan: "free",
+    });
+  });
+
+  it("returns 401 without a member token", async () => {
+    const res = await membersRouter.request("/members", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada@example.com",
+      }),
+    });
+    expect(res.status).toBe(401);
+    expect(createMemberForOrgMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 when a non-admin member tries to create", async () => {
+    const res = await membersRouter.request("/members", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada@example.com",
+      }),
+    });
+    expect(res.status).toBe(403);
+    expect(createMemberForOrgMock).not.toHaveBeenCalled();
+  });
+
+  it("creates a member for an admin", async () => {
+    createMemberForOrgMock.mockResolvedValue({ ok: true, value: { profileId: OTHER_PROFILE_ID } });
+    const res = await membersRouter.request("/members", {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada@example.com",
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { profileId: string };
+    expect(body.profileId).toBe(OTHER_PROFILE_ID);
+    expect(createMemberForOrgMock).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG_ID, actorProfileId: SELF_PROFILE_ID, email: "ada@example.com" }),
+    );
+  });
+
+  it("returns 403 when a non-admin patches another member", async () => {
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ firstName: "X" }),
+    });
+    expect(res.status).toBe(403);
+    expect(updateMemberForOrgMock).not.toHaveBeenCalled();
+  });
+
+  it("updates a member for an admin", async () => {
+    updateMemberForOrgMock.mockResolvedValue({ ok: true, value: { profileId: OTHER_PROFILE_ID } });
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}`, {
+      method: "PATCH",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ firstName: "Augusta" }),
+    });
+    expect(res.status).toBe(200);
+    expect(updateMemberForOrgMock).toHaveBeenCalled();
+  });
+
+  it("deactivates when status is inactive", async () => {
+    deactivateMemberForOrgMock.mockResolvedValue({
+      ok: true,
+      value: { profileId: OTHER_PROFILE_ID, status: "inactive" },
+    });
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}`, {
+      method: "PATCH",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "inactive" }),
+    });
+    expect(res.status).toBe(200);
+    expect(deactivateMemberForOrgMock).toHaveBeenCalled();
+    expect(updateMemberForOrgMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /members/me (self-update, PLA-1203)", () => {
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "22222222-2222-4222-8222-222222222222",
+      scopes: ["members:read", "members:write"],
+      plan: "free",
+    });
+  });
+
+  it("returns 401 without a member token", async () => {
+    const res = await membersRouter.request("/members/me", {
+      method: "PUT",
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body: JSON.stringify({ bio: "hi" }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it("updates the acting member", async () => {
+    updateMemberSelfMock.mockResolvedValue({ ok: true, value: { profileId: SELF_PROFILE_ID } });
+    const res = await membersRouter.request("/members/me", {
+      method: "PUT",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ bio: "hi" }),
+    });
+    expect(res.status).toBe(200);
+    expect(updateMemberSelfMock).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG_ID, profileId: SELF_PROFILE_ID, payload: { bio: "hi" } }),
+    );
   });
 });

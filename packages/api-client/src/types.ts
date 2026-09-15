@@ -499,6 +499,12 @@ export interface SetAvailabilityInput {
   windows: AvailabilityWindow[];
 }
 
+/** Response from GET /scheduling/availability/{id}. */
+export interface GetAvailabilityResponse {
+  windows: AvailabilityWindow[];
+}
+
+/** Response from PUT /scheduling/availability/{id}. */
 export interface SetAvailabilityResponse {
   windows: { count: number };
 }
