@@ -1,9 +1,14 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getDuesStatus } from "@playa-os/db";
+import { getDuesStatus, getProfileById } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import { ContractError } from "@playa-os/portal-data/contracts";
+import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
+import { ApiError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { scopeToMember } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -21,6 +26,13 @@ const DuesStatusSchema = z
 const DuesListResponseSchema = paginatedResponse(DuesStatusSchema, "DuesListResponse");
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("DuesError");
+
+function mapDuesWriteError(err: unknown, fallback: string): never {
+  if (err instanceof ContractError) throw new ValidationError(err.message);
+  const message = err instanceof Error ? err.message : fallback;
+  if (message.includes("not found")) throw new NotFoundError("Dues record");
+  throw new ApiError(message, "UNKNOWN", 500);
+}
 
 const listRoute = createRoute({
   method: "get",
@@ -52,6 +64,62 @@ const listRoute = createRoute({
   },
 });
 
+const CreateDuesBody = z
+  .object({
+    userId: z.string().uuid(),
+    amount: z.number().positive(),
+    paymentMethod: z.string().optional(),
+    duesCollectionId: z.string().uuid().optional(),
+  })
+  .openapi("CreateDuesBody");
+
+const UpdateDuesBody = z
+  .object({
+    amount: z.number().positive().optional(),
+    paymentStatus: z.string().optional(),
+    paymentMethod: z.string().optional(),
+  })
+  .openapi("UpdateDuesBody");
+
+const createRouteDef = createRoute({
+  method: "post",
+  path: "/dues",
+  tags: ["Dues"],
+  summary: "Create a manual dues record",
+  description: "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: CreateDuesBody } }, required: true } },
+  responses: {
+    201: { content: { "application/json": { schema: z.unknown() } }, description: "Created" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const patchRouteDef = createRoute({
+  method: "patch",
+  path: "/dues/{id}",
+  tags: ["Dues"],
+  summary: "Update a dues record",
+  description: "Admin-only. Requires dues:write and a member token (ADR-087 / PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: { content: { "application/json": { schema: UpdateDuesBody } }, required: true },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: z.unknown() } }, description: "Updated" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
 export const duesRouter = new OpenAPIHono();
 
 duesRouter.use("*", ...withApiKeyAndMember());
@@ -69,4 +137,35 @@ duesRouter.openapi(listRoute, async (c) => {
     offset,
   });
   return c.json(paginate(rows, limit, offset), 200);
+});
+
+duesRouter.openapi(createRouteDef, async (c) => {
+  const { orgId } = requireApiScope(c, "dues:write");
+  requireAdminMember(c);
+  const body = c.req.valid("json");
+  const member = await getProfileById(body.userId, orgId);
+  if (!member) throw new NotFoundError("Member", body.userId);
+  if (body.duesCollectionId) {
+    const duesCollectionId = body.duesCollectionId;
+    const collection = await dbAdmin.query.duesCollections.findFirst({
+      columns: { id: true },
+      where: (t, { and, eq }) => and(eq(t.id, duesCollectionId), eq(t.orgId, orgId)),
+    });
+    if (!collection) throw new NotFoundError("Dues collection", duesCollectionId);
+  }
+  try {
+    return c.json(await createDuesRecord(dbAdmin, orgId, body), 201);
+  } catch (err) {
+    mapDuesWriteError(err, "Failed to create dues record");
+  }
+});
+
+duesRouter.openapi(patchRouteDef, async (c) => {
+  const { orgId } = requireApiScope(c, "dues:write");
+  requireAdminMember(c);
+  try {
+    return c.json(await updateDuesRecord(dbAdmin, orgId, c.req.valid("param").id, c.req.valid("json")), 200);
+  } catch (err) {
+    mapDuesWriteError(err, "Failed to update dues record");
+  }
 });

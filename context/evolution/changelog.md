@@ -1,5 +1,15 @@
 # Changelog
 
+## [Embed-admin and member writes on /api/v1] - 2026-09-15
+
+PLA-1203 / ADR-087: promoted authenticated admin writes (members, applications
+transition/annotations, dues, org, announcements, givebutter, scheduling,
+calendar, booking-tokens) and member writes (`PUT /members/me`,
+`DELETE /shifts/signups/{id}`) onto `/api/v1` with org key +
+`X-PlayaOS-Member-Token` and `isAdminMember` where required. Embed aliases keep
+the old Bearer-JWT auth; `@playaos/api-client` dual-paths to v1 when
+`withMember()` is set.
+
 ## [Camp packing-layer /packing/camp-items on /api/v1] - 2026-09-14
 
 PLA-1204: moved camp packing-list category/item writes into `@playa-os/portal-data`,

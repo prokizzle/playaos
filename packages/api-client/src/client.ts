@@ -35,6 +35,7 @@ import type {
   DuesStatus,
   DuesUpdatePayload,
   DuesUpdateResponse,
+  GetAvailabilityResponse,
   GoogleCalendar,
   Member,
   MemberCreatePayload,
@@ -298,6 +299,42 @@ export class PlayaOSClient {
     });
   }
 
+  /**
+   * Admin dual-path (PLA-1203): when the client has a memberToken, call `/api/v1`
+   * (org key + X-PlayaOS-Member-Token). Otherwise keep the legacy embed-admin
+   * Bearer-JWT path so published consumers without withMember() still work.
+   */
+  private adminV1OrEmbed<T>(
+    method: "GET" | "POST" | "PATCH" | "PUT",
+    v1Path: string,
+    embedPath: string,
+    accessToken: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    if (this.memberToken) {
+      const url = buildUrl(this.baseUrl, v1Path);
+      if (method === "GET") return request(url, this.auth, signal);
+      if (method === "POST") return post(url, this.auth, body ?? {}, signal);
+      return sendV1(method, url, this.auth, body, signal);
+    }
+    return adminEmbed(method, buildEmbedUrl(this.embedBaseUrl, embedPath), accessToken, body, signal);
+  }
+
+  /** Resolve admin credential: memberToken clients skip accessToken; embed path requires it. */
+  private adminAccess(opts?: { accessToken?: string; signal?: AbortSignal }): {
+    accessToken: string;
+    signal?: AbortSignal;
+  } {
+    if (this.memberToken) {
+      return { accessToken: opts?.accessToken ?? "", signal: opts?.signal };
+    }
+    if (!opts?.accessToken) {
+      throw new Error("accessToken is required; call withMember(token) or pass { accessToken }");
+    }
+    return { accessToken: opts.accessToken, signal: opts.signal };
+  }
+
   readonly members = {
     list: (
       params?: { role?: MemberRole; status?: string } & PaginationParams,
@@ -311,7 +348,7 @@ export class PlayaOSClient {
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<Member> =>
       request(buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}`), this.auth, opts?.signal),
 
-    /** Member-self profile update (PLA-700). Requires camp key + member Bearer token. */
+    /** Member-self profile update (PLA-700 / PLA-1203). Prefers v1 when memberToken is set. */
     selfUpdate: (
       payload: {
         bio?: string | null;
@@ -327,24 +364,44 @@ export class PlayaOSClient {
       },
       opts: { accessToken: string; signal?: AbortSignal },
     ): Promise<{ profileId: string }> =>
-      putEmbed(buildEmbedUrl(this.embedBaseUrl, "/members/self"), this.apiKey, payload, opts),
+      this.memberToken
+        ? sendV1("PUT", buildUrl(this.baseUrl, "/members/me"), this.auth, payload, opts.signal)
+        : putEmbed(buildEmbedUrl(this.embedBaseUrl, "/members/self"), this.apiKey, payload, opts),
 
-    /** Member-self shift signup + cancel (PLA-705). Requires camp key + member Bearer. */
+    /** Member-self shift signup + cancel (PLA-705 / PLA-1203). Prefers v1 when memberToken is set. */
     shifts: {
-      signup: (
+      signup: async (
         payload: { shiftId: string; role?: string },
         opts: { accessToken: string; signal?: AbortSignal },
-      ): Promise<{ signupId: string; waitlisted: boolean }> =>
-        postEmbed(buildEmbedUrl(this.embedBaseUrl, "/shifts/signup"), this.apiKey, payload, opts),
+      ): Promise<{ signupId: string; waitlisted: boolean }> => {
+        if (this.memberToken) {
+          const assigned = await post<{ id: string; shiftId: string; memberId: string; waitlisted?: boolean }>(
+            buildUrl(this.baseUrl, `/shifts/${encodeURIComponent(payload.shiftId)}/assign`),
+            this.auth,
+            { role: payload.role },
+            opts.signal,
+          );
+          return { signupId: assigned.id, waitlisted: assigned.waitlisted ?? false };
+        }
+        return postEmbed(buildEmbedUrl(this.embedBaseUrl, "/shifts/signup"), this.apiKey, payload, opts);
+      },
       cancel: (
         signupId: string,
         opts: { accessToken: string; signal?: AbortSignal },
       ): Promise<{ canceled: boolean; promotedSignupId: string | null }> =>
-        deleteEmbed(
-          buildEmbedUrl(this.embedBaseUrl, `/shifts/signups/${encodeURIComponent(signupId)}`),
-          this.apiKey,
-          opts,
-        ),
+        this.memberToken
+          ? sendV1(
+              "DELETE",
+              buildUrl(this.baseUrl, `/shifts/signups/${encodeURIComponent(signupId)}`),
+              this.auth,
+              undefined,
+              opts.signal,
+            )
+          : deleteEmbed(
+              buildEmbedUrl(this.embedBaseUrl, `/shifts/signups/${encodeURIComponent(signupId)}`),
+              this.apiKey,
+              opts,
+            ),
     },
   };
 
@@ -664,7 +721,7 @@ export class PlayaOSClient {
        */
       history: async (
         id: string,
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<ApplicationHistoryResponse> => {
         type AuditRow = {
           id: string;
@@ -709,291 +766,331 @@ export class PlayaOSClient {
       transition: (
         id: string,
         payload: ApplicationTransitionPayload,
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<ApplicationTransitionResponse> =>
-        adminEmbed(
-          "PATCH",
-          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}`),
-          opts.accessToken,
-          payload,
-          opts.signal,
-        ),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed(
+            "PATCH",
+            `/applications/${encodeURIComponent(id)}`,
+            `/admin/applications/${encodeURIComponent(id)}`,
+            accessToken,
+            payload,
+            signal,
+          ))(this.adminAccess(opts)),
       getAnnotations: (
         id: string,
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<ApplicationAnnotations> =>
-        adminEmbed(
-          "GET",
-          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}/annotations`),
-          opts.accessToken,
-          undefined,
-          opts.signal,
-        ),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed(
+            "GET",
+            `/applications/${encodeURIComponent(id)}/annotations`,
+            `/admin/applications/${encodeURIComponent(id)}/annotations`,
+            accessToken,
+            undefined,
+            signal,
+          ))(this.adminAccess(opts)),
       addNote: (
         id: string,
         payload: { body: string },
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<ApplicationNote> =>
-        adminEmbed(
-          "POST",
-          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}/notes`),
-          opts.accessToken,
-          payload,
-          opts.signal,
-        ),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed(
+            "POST",
+            `/applications/${encodeURIComponent(id)}/notes`,
+            `/admin/applications/${encodeURIComponent(id)}/notes`,
+            accessToken,
+            payload,
+            signal,
+          ))(this.adminAccess(opts)),
       setTags: (
         id: string,
         payload: { tags: string[] },
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<string[]> =>
-        adminEmbed(
-          "PUT",
-          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}/tags`),
-          opts.accessToken,
-          payload,
-          opts.signal,
-        ),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed(
+            "PUT",
+            `/applications/${encodeURIComponent(id)}/tags`,
+            `/admin/applications/${encodeURIComponent(id)}/tags`,
+            accessToken,
+            payload,
+            signal,
+          ))(this.adminAccess(opts)),
       setScore: (
         id: string,
         payload: { value: number },
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<ApplicationScore> =>
-        adminEmbed(
-          "PUT",
-          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}/scores`),
-          opts.accessToken,
-          payload,
-          opts.signal,
-        ),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed(
+            "PUT",
+            `/applications/${encodeURIComponent(id)}/scores`,
+            `/admin/applications/${encodeURIComponent(id)}/scores`,
+            accessToken,
+            payload,
+            signal,
+          ))(this.adminAccess(opts)),
     },
     givebutter: {
       campaigns: {
-        list: (opts: { accessToken: string; signal?: AbortSignal }): Promise<unknown[]> =>
-          adminEmbed(
-            "GET",
-            buildEmbedUrl(this.embedBaseUrl, "/admin/givebutter/campaigns"),
-            opts.accessToken,
-            undefined,
-            opts.signal,
-          ),
-        discountCodes: {
-          list: (campaignId: number, opts: { accessToken: string; signal?: AbortSignal }): Promise<unknown[]> =>
-            adminEmbed(
+        list: (opts?: { accessToken?: string; signal?: AbortSignal }): Promise<unknown[]> =>
+          (({ accessToken, signal }) =>
+            this.adminV1OrEmbed(
               "GET",
-              buildEmbedUrl(this.embedBaseUrl, `/admin/givebutter/campaigns/${campaignId}/discount-codes`),
-              opts.accessToken,
+              "/givebutter/campaigns",
+              "/admin/givebutter/campaigns",
+              accessToken,
               undefined,
-              opts.signal,
-            ),
+              signal,
+            ))(this.adminAccess(opts)),
+        discountCodes: {
+          list: (campaignId: number, opts?: { accessToken?: string; signal?: AbortSignal }): Promise<unknown[]> =>
+            (({ accessToken, signal }) =>
+              this.adminV1OrEmbed(
+                "GET",
+                `/givebutter/campaigns/${campaignId}/discount-codes`,
+                `/admin/givebutter/campaigns/${campaignId}/discount-codes`,
+                accessToken,
+                undefined,
+                signal,
+              ))(this.adminAccess(opts)),
           create: (
             campaignId: number,
             payload: { code: string; value: number; type: "percent" | "fixed"; expirationDate?: string },
-            opts: { accessToken: string; signal?: AbortSignal },
+            opts?: { accessToken?: string; signal?: AbortSignal },
           ): Promise<unknown> =>
-            adminEmbed(
-              "POST",
-              buildEmbedUrl(this.embedBaseUrl, `/admin/givebutter/campaigns/${campaignId}/discount-codes`),
-              opts.accessToken,
-              payload,
-              opts.signal,
-            ),
+            (({ accessToken, signal }) =>
+              this.adminV1OrEmbed(
+                "POST",
+                `/givebutter/campaigns/${campaignId}/discount-codes`,
+                `/admin/givebutter/campaigns/${campaignId}/discount-codes`,
+                accessToken,
+                payload,
+                signal,
+              ))(this.adminAccess(opts)),
         },
         tickets: {
           create: (
             campaignId: number,
             payload: { name: string; price: number; totalQuantity?: number },
-            opts: { accessToken: string; signal?: AbortSignal },
+            opts?: { accessToken?: string; signal?: AbortSignal },
           ): Promise<unknown> =>
-            adminEmbed(
-              "POST",
-              buildEmbedUrl(this.embedBaseUrl, `/admin/givebutter/campaigns/${campaignId}/tickets`),
-              opts.accessToken,
-              payload,
-              opts.signal,
-            ),
+            (({ accessToken, signal }) =>
+              this.adminV1OrEmbed(
+                "POST",
+                `/givebutter/campaigns/${campaignId}/tickets`,
+                `/admin/givebutter/campaigns/${campaignId}/tickets`,
+                accessToken,
+                payload,
+                signal,
+              ))(this.adminAccess(opts)),
         },
       },
     },
     members: {
       create: (
         payload: MemberCreatePayload,
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<MemberCreateResponse> =>
-        adminEmbed("POST", buildEmbedUrl(this.embedBaseUrl, "/admin/members"), opts.accessToken, payload, opts.signal),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed("POST", "/members", "/admin/members", accessToken, payload, signal))(
+          this.adminAccess(opts),
+        ),
 
       update: (
         id: string,
         patch: MemberUpdatePayload,
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<MemberUpdateResponse> =>
-        adminEmbed(
-          "PATCH",
-          buildEmbedUrl(this.embedBaseUrl, `/admin/members/${encodeURIComponent(id)}`),
-          opts.accessToken,
-          patch,
-          opts.signal,
-        ),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed(
+            "PATCH",
+            `/members/${encodeURIComponent(id)}`,
+            `/admin/members/${encodeURIComponent(id)}`,
+            accessToken,
+            patch,
+            signal,
+          ))(this.adminAccess(opts)),
 
       deactivate: (
         id: string,
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<MemberDeactivateResponse> =>
-        adminEmbed(
-          "PATCH",
-          buildEmbedUrl(this.embedBaseUrl, `/admin/members/${encodeURIComponent(id)}`),
-          opts.accessToken,
-          { status: "inactive" },
-          opts.signal,
-        ),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed(
+            "PATCH",
+            `/members/${encodeURIComponent(id)}`,
+            `/admin/members/${encodeURIComponent(id)}`,
+            accessToken,
+            { status: "inactive" },
+            signal,
+          ))(this.adminAccess(opts)),
     },
     announcements: {
       /** Send an email blast to camp members (PLA-706). Requires admin Bearer token. */
       send: (
         payload: AnnouncementSendPayload,
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<AnnouncementSendResponse> =>
-        adminEmbed(
-          "POST",
-          buildEmbedUrl(this.embedBaseUrl, "/admin/announcements/send"),
-          opts.accessToken,
-          payload,
-          opts.signal,
-        ),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed(
+            "POST",
+            "/announcements/send",
+            "/admin/announcements/send",
+            accessToken,
+            payload,
+            signal,
+          ))(this.adminAccess(opts)),
     },
     dues: {
       /** Create a manual dues/payment record (PLA-708). Requires admin Bearer token. */
       create: (
         payload: DuesCreatePayload,
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<DuesCreateResponse> =>
-        adminEmbed("POST", buildEmbedUrl(this.embedBaseUrl, "/admin/dues"), opts.accessToken, payload, opts.signal),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed("POST", "/dues", "/admin/dues", accessToken, payload, signal))(this.adminAccess(opts)),
 
       /** Update a dues/payment record (PLA-708). Requires admin Bearer token. */
       update: (
         id: string,
         payload: DuesUpdatePayload,
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<DuesUpdateResponse> =>
-        adminEmbed(
-          "PATCH",
-          buildEmbedUrl(this.embedBaseUrl, `/admin/dues/${encodeURIComponent(id)}`),
-          opts.accessToken,
-          payload,
-          opts.signal,
-        ),
+        (({ accessToken, signal }) =>
+          this.adminV1OrEmbed(
+            "PATCH",
+            `/dues/${encodeURIComponent(id)}`,
+            `/admin/dues/${encodeURIComponent(id)}`,
+            accessToken,
+            payload,
+            signal,
+          ))(this.adminAccess(opts)),
     },
     org: {
       /** Update camp configuration settings (PLA-709). Requires admin Bearer token. */
       update: (
         payload: OrgUpdatePayload,
-        opts: { accessToken: string; signal?: AbortSignal },
+        opts?: { accessToken?: string; signal?: AbortSignal },
       ): Promise<OrgUpdateResponse> =>
-        adminEmbed("PATCH", buildEmbedUrl(this.embedBaseUrl, "/admin/org"), opts.accessToken, payload, opts.signal),
+        (({ accessToken, signal }) => this.adminV1OrEmbed("PATCH", "/org", "/admin/org", accessToken, payload, signal))(
+          this.adminAccess(opts),
+        ),
     },
     scheduling: {
       availability: {
         /** Get interview availability for an interviewer (PLA-713). Requires admin Bearer token. */
         get: (
           interviewerId: string,
-          opts: { accessToken: string; signal?: AbortSignal },
-        ): Promise<SetAvailabilityResponse> =>
-          adminEmbed(
-            "GET",
-            buildEmbedUrl(this.embedBaseUrl, `/admin/scheduling/availability/${encodeURIComponent(interviewerId)}`),
-            opts.accessToken,
-            undefined,
-            opts.signal,
-          ),
+          opts?: { accessToken?: string; signal?: AbortSignal },
+        ): Promise<GetAvailabilityResponse> =>
+          (({ accessToken, signal }) =>
+            this.adminV1OrEmbed(
+              "GET",
+              `/scheduling/availability/${encodeURIComponent(interviewerId)}`,
+              `/admin/scheduling/availability/${encodeURIComponent(interviewerId)}`,
+              accessToken,
+              undefined,
+              signal,
+            ))(this.adminAccess(opts)),
         /** Set interview availability for an interviewer (PLA-713). Requires admin Bearer token. */
         set: (
           interviewerId: string,
           payload: SetAvailabilityInput,
-          opts: { accessToken: string; signal?: AbortSignal },
+          opts?: { accessToken?: string; signal?: AbortSignal },
         ): Promise<SetAvailabilityResponse> =>
-          adminEmbed(
-            "PUT",
-            buildEmbedUrl(this.embedBaseUrl, `/admin/scheduling/availability/${encodeURIComponent(interviewerId)}`),
-            opts.accessToken,
-            payload,
-            opts.signal,
-          ),
+          (({ accessToken, signal }) =>
+            this.adminV1OrEmbed(
+              "PUT",
+              `/scheduling/availability/${encodeURIComponent(interviewerId)}`,
+              `/admin/scheduling/availability/${encodeURIComponent(interviewerId)}`,
+              accessToken,
+              payload,
+              signal,
+            ))(this.adminAccess(opts)),
       },
       calendar: {
         /** Get Google Calendar connection status for an interviewer (PLA-726). Requires admin Bearer. */
-        status: (interviewerId: string, opts: { accessToken: string; signal?: AbortSignal }): Promise<CalendarStatus> =>
-          adminEmbed(
-            "GET",
-            buildEmbedUrl(this.embedBaseUrl, `/admin/scheduling/calendar/${encodeURIComponent(interviewerId)}/status`),
-            opts.accessToken,
-            undefined,
-            opts.signal,
-          ),
+        status: (
+          interviewerId: string,
+          opts?: { accessToken?: string; signal?: AbortSignal },
+        ): Promise<CalendarStatus> =>
+          (({ accessToken, signal }) =>
+            this.adminV1OrEmbed(
+              "GET",
+              `/scheduling/calendar/${encodeURIComponent(interviewerId)}/status`,
+              `/admin/scheduling/calendar/${encodeURIComponent(interviewerId)}/status`,
+              accessToken,
+              undefined,
+              signal,
+            ))(this.adminAccess(opts)),
         /** List available Google Calendars (PLA-726). Requires admin Bearer. */
         listCalendars: (
           interviewerId: string,
-          opts: { accessToken: string; signal?: AbortSignal },
+          opts?: { accessToken?: string; signal?: AbortSignal },
         ): Promise<{ calendars: GoogleCalendar[] }> =>
-          adminEmbed(
-            "GET",
-            buildEmbedUrl(
-              this.embedBaseUrl,
+          (({ accessToken, signal }) =>
+            this.adminV1OrEmbed(
+              "GET",
+              `/scheduling/calendar/${encodeURIComponent(interviewerId)}/calendars`,
               `/admin/scheduling/calendar/${encodeURIComponent(interviewerId)}/calendars`,
-            ),
-            opts.accessToken,
-            undefined,
-            opts.signal,
-          ),
+              accessToken,
+              undefined,
+              signal,
+            ))(this.adminAccess(opts)),
         /** Select which Google Calendar to use (PLA-726). Requires admin Bearer. */
         select: (
           interviewerId: string,
           payload: SelectCalendarInput,
-          opts: { accessToken: string; signal?: AbortSignal },
+          opts?: { accessToken?: string; signal?: AbortSignal },
         ): Promise<{ calendarId: string }> =>
-          adminEmbed(
-            "PUT",
-            buildEmbedUrl(this.embedBaseUrl, `/admin/scheduling/calendar/${encodeURIComponent(interviewerId)}/select`),
-            opts.accessToken,
-            payload,
-            opts.signal,
-          ),
+          (({ accessToken, signal }) =>
+            this.adminV1OrEmbed(
+              "PUT",
+              `/scheduling/calendar/${encodeURIComponent(interviewerId)}/select`,
+              `/admin/scheduling/calendar/${encodeURIComponent(interviewerId)}/select`,
+              accessToken,
+              payload,
+              signal,
+            ))(this.adminAccess(opts)),
         /** Disconnect Google Calendar from interviewer (PLA-726). Requires admin Bearer. */
         disconnect: (
           interviewerId: string,
-          opts: { accessToken: string; signal?: AbortSignal },
+          opts?: { accessToken?: string; signal?: AbortSignal },
         ): Promise<{ disconnected: boolean }> =>
-          adminEmbed(
-            "POST",
-            buildEmbedUrl(
-              this.embedBaseUrl,
+          (({ accessToken, signal }) =>
+            this.adminV1OrEmbed(
+              "POST",
+              `/scheduling/calendar/${encodeURIComponent(interviewerId)}/disconnect`,
               `/admin/scheduling/calendar/${encodeURIComponent(interviewerId)}/disconnect`,
-            ),
-            opts.accessToken,
-            undefined,
-            opts.signal,
-          ),
+              accessToken,
+              undefined,
+              signal,
+            ))(this.adminAccess(opts)),
       },
       bookingTokens: {
         /** Create a booking token for an application's interview link (PLA-714). Requires admin Bearer token. */
         create: (
           payload: CreateBookingTokenInput,
-          opts: { accessToken: string; signal?: AbortSignal },
+          opts?: { accessToken?: string; signal?: AbortSignal },
         ): Promise<BookingToken> =>
-          adminEmbed(
-            "POST",
-            buildEmbedUrl(this.embedBaseUrl, "/admin/booking-tokens"),
-            opts.accessToken,
-            payload,
-            opts.signal,
+          (({ accessToken, signal }) =>
+            this.adminV1OrEmbed("POST", "/booking-tokens", "/admin/booking-tokens", accessToken, payload, signal))(
+            this.adminAccess(opts),
           ),
         /** Get an existing booking token for an application (PLA-714). Requires admin Bearer token. */
-        get: (applicationId: string, opts: { accessToken: string; signal?: AbortSignal }): Promise<BookingToken> =>
-          adminEmbed(
-            "GET",
-            buildEmbedUrl(this.embedBaseUrl, `/admin/booking-tokens/${encodeURIComponent(applicationId)}`),
-            opts.accessToken,
-            undefined,
-            opts.signal,
-          ),
+        get: (applicationId: string, opts?: { accessToken?: string; signal?: AbortSignal }): Promise<BookingToken> =>
+          (({ accessToken, signal }) =>
+            this.adminV1OrEmbed(
+              "GET",
+              `/booking-tokens/${encodeURIComponent(applicationId)}`,
+              `/admin/booking-tokens/${encodeURIComponent(applicationId)}`,
+              accessToken,
+              undefined,
+              signal,
+            ))(this.adminAccess(opts)),
       },
     },
   };

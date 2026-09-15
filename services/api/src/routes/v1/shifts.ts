@@ -9,13 +9,8 @@ import {
   setShiftPublished,
   updateShift,
 } from "@playa-os/db";
-import { signUpMemberForShift } from "@playa-os/portal-data/shifts/signup-guards";
-import {
-  ConflictError as PortalConflictError,
-  ForbiddenError as PortalForbiddenError,
-  NotFoundError as PortalNotFoundError,
-  ValidationError as PortalValidationError,
-} from "@playa-os/portal-infra/errors";
+import { dbAdmin } from "@playa-os/db/client";
+import { cancelShiftSignup, signUpForShift } from "@playa-os/portal-data/shifts/signup";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
@@ -247,24 +242,66 @@ const assignRouteDef = createRoute({
   tags: ["Shifts"],
   summary: "Assign a member to a shift",
   description:
-    "Requires the shifts:write scope and a member token. An admin force-assigns any member (recorded as force_assigned). A non-admin member may only name themselves, and that is a regular self-signup: it must be a published, not-yet-started shift inside their attendance window with a free slot, and is never recorded as force_assigned.",
+    "Requires the shifts:write scope and a member token. An admin force-assigns any member (recorded as force_assigned). A non-admin member may only name themselves; that path mirrors embed `/shifts/signup` (waitlists when full, never force_assigned).",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: shiftIdParam,
     body: { content: { "application/json": { schema: AssignShiftSchema } }, required: true },
   },
   responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            id: z.string(),
+            shiftId: z.string(),
+            memberId: z.string(),
+            waitlisted: z.boolean(),
+          }),
+        },
+      },
+      description: "Member waitlisted (shift at capacity)",
+    },
     201: {
       content: {
-        "application/json": { schema: z.object({ id: z.string(), shiftId: z.string(), memberId: z.string() }) },
+        "application/json": {
+          schema: z.object({
+            id: z.string(),
+            shiftId: z.string(),
+            memberId: z.string(),
+            waitlisted: z.boolean().optional(),
+          }),
+        },
       },
-      description: "Member assigned",
+      description: "Member assigned or signed up",
     },
     400: {
       content: { "application/json": { schema: ErrorSchema } },
-      description:
-        "Self-signup rejected (shift started, or outside the member's attendance window), or an admin omitted memberId",
+      description: "Self-signup rejected (shift started / unpublished), or an admin omitted memberId",
     },
+    ...errorResponses,
+  },
+});
+
+const cancelSignupRouteDef = createRoute({
+  method: "delete",
+  path: "/shifts/signups/{signupId}",
+  tags: ["Shifts"],
+  summary: "Cancel a shift signup",
+  description:
+    "Self-scoped cancel for the acting member's signup. Requires shifts:write and a member token (PLA-1203).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: z.object({ signupId: z.string().uuid() }) },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({ canceled: z.boolean(), promotedSignupId: z.string().nullable() }),
+        },
+      },
+      description: "Canceled",
+    },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Shift already started" },
     ...errorResponses,
   },
 });
@@ -392,27 +429,33 @@ shiftsRouter.openapi(assignRouteDef, async (c) => {
   if (!member) throw new NotFoundError("Member", memberId);
 
   if (!isAdminMember(actor)) {
-    // A member signing themselves up is a regular signup, not an admin force-
-    // assignment: run the portal's guarded path (published, not started,
-    // attendance window, capacity) so the row is not stamped force_assigned.
-    try {
-      const { id: signupId } = await signUpMemberForShift({
-        orgId,
-        targetProfileId: memberId,
-        actorProfileId: actor.profileId,
-        shiftId: id,
-        role,
-      });
-      return c.json({ id: signupId, shiftId: id, memberId }, 201);
-    } catch (err) {
-      // portal-infra's error classes are not ApiError; map them onto ours,
-      // keeping the message — the guard may 404 the shift or the profile.
-      if (err instanceof PortalNotFoundError) throw new ApiError(err.message, "NOT_FOUND", 404);
-      if (err instanceof PortalConflictError) throw new ConflictError(err.message);
-      if (err instanceof PortalForbiddenError) throw new ForbiddenError(err.message);
-      if (err instanceof PortalValidationError) throw new ValidationError(err.message);
-      throw err;
+    // Embed-parity self-signup (PLA-1203): waitlist when full, same gates as
+    // `/api/embed/v1/shifts/signup`. Portal/MCP keep `signUpMemberForShift`.
+    const result = await signUpForShift({
+      db: dbAdmin,
+      orgId,
+      userId: memberId,
+      shiftId: id,
+      role,
+    });
+    if (!result.ok) {
+      const status =
+        result.code === "already_started" || result.code === "not_published"
+          ? 400
+          : result.code === "already_signed_up"
+            ? 409
+            : result.code === "shift_not_found"
+              ? 404
+              : 500;
+      if (status === 500) throw new ApiError(result.error, "UNKNOWN", 500);
+      if (status === 404) throw new NotFoundError("Shift", id);
+      if (status === 409) throw new ConflictError(result.error);
+      throw new ValidationError(result.error);
     }
+    return c.json(
+      { id: result.value.signupId, shiftId: id, memberId, waitlisted: result.value.waitlisted },
+      result.value.waitlisted ? 200 : 201,
+    );
   }
 
   try {
@@ -448,4 +491,22 @@ shiftsRouter.openapi(rosterRouteDef, async (c) => {
     },
     200,
   );
+});
+
+shiftsRouter.openapi(cancelSignupRouteDef, async (c) => {
+  const { orgId } = requireApiScope(c, "shifts:write");
+  const member = requireMember(c);
+  const result = await cancelShiftSignup({
+    db: dbAdmin,
+    orgId,
+    userId: member.profileId,
+    signupId: c.req.valid("param").signupId,
+  });
+  if (!result.ok) {
+    if (result.code === "shift_already_started") throw new ValidationError(result.error);
+    if (result.code === "not_your_signup") throw new ForbiddenError(result.error);
+    if (result.code === "signup_not_found") throw new NotFoundError("Signup");
+    throw new ApiError(result.error, "UNKNOWN", 500);
+  }
+  return c.json(result.value, 200);
 });
