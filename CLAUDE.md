@@ -158,7 +158,7 @@ gh pr merge <num> --auto --squash
 
 Repo settings: `allow_auto_merge: true`; squash and rebase allowed, merge commits disabled. If every required check has already passed, `--auto` merges immediately.
 
-**Graphite is no longer used** (as of 2026-08-04). The old `merge-queue` label does nothing — don't add it, and ignore any `gt submit` / stacked-PR instructions left in older plan docs under `docs/superpowers/plans/`. The `withgraphite/graphite-ci-action` step still runs in `.github/workflows/{ci,lint-postgres-migrations}.yml` and is dead weight worth removing.
+**Graphite is no longer used** (as of 2026-08-04). The old `merge-queue` label does nothing — don't add it, and ignore any `gt submit` / stacked-PR instructions left in older plan docs under `docs/superpowers/plans/`. Docs-only CI short-circuit is owned in-repo (`ci_gate` in `.github/workflows/ci.yml`, ADR-056) — not a third-party optimizer.
 
 Auto-merge only waits on branch-protection **required** checks. Copilot's review is not one, and it can post findings minutes after CI greens — on a substantive PR, give it a chance to comment before arming.
 
