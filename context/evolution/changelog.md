@@ -1,5 +1,12 @@
 # Changelog
 
+## [CI gate replaces Graphite; docs-only checks still succeed] - 2026-09-14
+
+Removed `withgraphite/graphite-ci-action` from `ci.yml` and `lint-postgres-migrations.yml`.
+Docs-only PRs are detected by an explicit `ci_gate` job; required checks always run but
+short-circuit to success so GitHub auto-merge is not blocked by skipped/neutral statuses
+(ADR-056 amended).
+
 ## [API v1 auth and rate limits run once per request] - 2026-09-14
 
 PLA-1207: every `/api/v1` domain router mounts at `/` with `.use("*", ...withApiKey*)`, so Hono
