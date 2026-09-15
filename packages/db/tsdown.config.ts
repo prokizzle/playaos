@@ -38,6 +38,7 @@ export default defineConfig({
     "src/schema/payments.ts",
     "src/schema/push.ts",
     "src/schema/sap.ts",
+    "src/schema/scheduled-jobs.ts",
     "src/schema/tasks.ts",
     "src/schema/vendors.ts",
     "src/schema/webhooks-integrations.ts",

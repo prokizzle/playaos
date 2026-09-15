@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { getDomain, shouldCloseCircuit, shouldOpenCircuit } from "../circuit-breaker-policy";
+import { getCircuitKey, getDomain, shouldCloseCircuit, shouldOpenCircuit } from "../circuit-breaker-policy";
+
+describe("getCircuitKey", () => {
+  it("keys the breaker by camp and recipient domain, so camps never share one", () => {
+    expect(getCircuitKey("org-a", "Member@Gmail.com")).toBe("org-a:gmail.com");
+    expect(getCircuitKey("org-b", "other@gmail.com")).toBe("org-b:gmail.com");
+    expect(getCircuitKey("org-a", "x@gmail.com")).not.toBe(getCircuitKey("org-b", "x@gmail.com"));
+  });
+});
 
 describe("getDomain", () => {
   it("extracts and lowercases email domains", () => {

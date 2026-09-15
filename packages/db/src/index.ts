@@ -11,6 +11,7 @@ export * from "./plans";
 export * from "./queries";
 export * from "./rate-limits";
 export { buildPublicRlsToken, buildRlsToken, type RlsToken } from "./rls";
+export * from "./scheduled-job-runs";
 export * from "./schema/relations";
 export * from "./schema/schema";
 export * from "./schemas";

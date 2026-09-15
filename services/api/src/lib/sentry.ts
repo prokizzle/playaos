@@ -9,11 +9,41 @@
  * Sentry is marked `external` in tsup.config.ts because @sentry/node ships
  * native deps; let Vercel install it via npm rather than bundling it.
  */
+
+import type { Event } from "@sentry/node";
 import * as Sentry from "@sentry/node";
 
 import { logger } from "./logger";
 
 let initialized = false;
+
+/**
+ * Request headers that carry credentials: `Authorization` holds `/api/v1` API keys and the
+ * scheduled job key, and the other two are shared secrets. Sentry copies every request header onto
+ * an error event and removes only cookies and IP headers itself (`extractNormalizedRequestData` in
+ * @sentry/core), so these are dropped before an event is sent.
+ */
+const SENSITIVE_HEADERS = new Set(["authorization", "cookie", "x-camp-key", "x-supabase-webhook-secret"]);
+
+function headerEntries(headers: NonNullable<Event["request"]>["headers"]): [string, string][] {
+  if (!headers) return [];
+  // Sentry may pass headers as a plain object or as an array of [name, value] tuples.
+  if (Array.isArray(headers)) {
+    return headers.filter((entry): entry is [string, string] => Array.isArray(entry) && entry.length >= 2);
+  }
+  return Object.entries(headers).map(([name, value]) => [name, String(value)]);
+}
+
+/** `beforeSend` / `beforeSendTransaction`: removes credential headers from the event's request. */
+export function scrubSensitiveHeaders<T extends Event>(event: T): T {
+  const headers = event.request?.headers;
+  if (event.request && headers) {
+    event.request.headers = Object.fromEntries(
+      headerEntries(headers).filter(([name]) => !SENSITIVE_HEADERS.has(name.toLowerCase())),
+    );
+  }
+  return event;
+}
 
 // Resolve environment + release across deploy targets. Vercel injects
 // VERCEL_ENV/VERCEL_GIT_COMMIT_SHA; Railway/Docker/`pnpm start` don't, so
@@ -44,6 +74,8 @@ if (process.env.SENTRY_DSN) {
       tracesSampleRate: 0.1,
       release: resolveRelease(),
       environment: resolveEnvironment(),
+      beforeSend: scrubSensitiveHeaders,
+      beforeSendTransaction: scrubSensitiveHeaders,
     });
     initialized = true;
   } catch (err) {

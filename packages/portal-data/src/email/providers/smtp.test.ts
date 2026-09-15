@@ -14,9 +14,20 @@ vi.mock("react-dom/server", () => ({
   renderToStaticMarkup: vi.fn().mockReturnValue("<div>Hello</div>"),
 }));
 
-import { SmtpProvider } from "./smtp";
+import nodemailer from "nodemailer";
+
+import { SMTP_TIMEOUTS_MS, SmtpProvider } from "./smtp";
 
 describe("SmtpProvider", () => {
+  it("bounds connect, greeting and socket inactivity instead of nodemailer's minutes-long defaults", () => {
+    new SmtpProvider({ host: "smtp.example.com", port: 587, secure: false, user: "u", pass: "p" });
+
+    expect(nodemailer.createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({ connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 }),
+    );
+    expect(SMTP_TIMEOUTS_MS).toEqual({ connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
+  });
+
   it("sends email via SMTP transport", async () => {
     mockSendMail.mockResolvedValue({ messageId: "smtp-1" });
 

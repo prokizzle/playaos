@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockFindFirst } = vi.hoisted(() => ({
   mockFindFirst: vi.fn(),
@@ -55,8 +55,124 @@ vi.mock("nodemailer", () => ({
 
 import { decryptCredentials } from "@playa-os/portal-infra/crypto/integration";
 
-import { getEmailProvider } from "./resolve";
+import { getEmailProvider, getOrgEmailSender } from "./resolve";
 import { SesProvider } from "./ses";
+
+describe("getOrgEmailSender", () => {
+  const org = (over: Record<string, unknown> = {}) => ({
+    name: "BRC Pickleball Club",
+    contactEmail: "hello@brcpickle.org",
+    settings: {},
+    ...over,
+  });
+
+  beforeEach(() => {
+    process.env.EMAIL_FROM = "env@wrong.example";
+    process.env.EMAIL_FROM_NAME = "Env Name";
+  });
+
+  afterEach(() => {
+    delete process.env.EMAIL_FROM;
+    delete process.env.EMAIL_FROM_NAME;
+    mockFindFirst.mockReset();
+    mockOrgFindFirst.mockReset();
+  });
+
+  it("sends through the camp's SMTP server as the mailbox it logs in with, under the camp's configured name", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(org({ settings: { emailFromName: "Pickle Crew" } }));
+    mockFindFirst.mockResolvedValueOnce({ provider: "smtp", credentialsVaultId: "v1", credentials: null });
+    mockGetVaultSecret.mockResolvedValueOnce({
+      host: "smtp.brcpickle.org",
+      port: 587,
+      secure: false,
+      user: "mail@brcpickle.org",
+      pass: "p",
+    });
+
+    const sender = await getOrgEmailSender("org-1");
+
+    expect(sender.provider.name).toBe("smtp");
+    expect(sender.from).toBe("Pickle Crew <mail@brcpickle.org>");
+  });
+
+  it("quotes a camp name that a From header cannot carry bare", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(org({ name: "Camp (Oasis), BRC" }));
+    mockFindFirst.mockResolvedValueOnce({
+      provider: "smtp",
+      credentialsVaultId: null,
+      credentials: { host: "smtp.x", port: 587, secure: false, user: "mail@oasis.camp", pass: "p" },
+    });
+
+    await expect(getOrgEmailSender("org-1")).resolves.toMatchObject({
+      from: '"Camp (Oasis), BRC" <mail@oasis.camp>',
+    });
+  });
+
+  it("uses the managed SES sender, not the camp's server, when the SMTP login is a token rather than an address", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(org());
+    mockFindFirst.mockResolvedValueOnce({
+      provider: "smtp",
+      credentialsVaultId: null,
+      credentials: { host: "smtp.sendgrid.net", port: 587, secure: false, user: "apikey", pass: "p" },
+    });
+
+    const sender = await getOrgEmailSender("org-1");
+
+    expect(sender.provider).toBeInstanceOf(SesProvider);
+    expect(sender.provider).toMatchObject({ fromName: "BRC Pickleball Club" });
+    expect(sender.from).toBe("BRC Pickleball Club <info@playaos.app>");
+  });
+
+  it("never asks a camp's Resend account to send as its unverified contact email: uses the managed SES sender", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(org({ contactEmail: "organizers@example.org" }));
+    mockFindFirst.mockResolvedValueOnce({
+      provider: "resend",
+      credentialsVaultId: null,
+      credentials: { apiKey: "re_1" },
+    });
+
+    const sender = await getOrgEmailSender("org-1");
+
+    expect(sender.provider).toBeInstanceOf(SesProvider);
+    expect(sender.provider).toMatchObject({ fromName: "BRC Pickleball Club" });
+    expect(sender.from).toBe("BRC Pickleball Club <info@playaos.app>");
+  });
+
+  it("encodes a non-ASCII camp name for the managed SES sender", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(org({ name: "Café Oasis" }));
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    await expect(getOrgEmailSender("org-1")).resolves.toMatchObject({
+      from: `=?UTF-8?B?${Buffer.from("Café Oasis").toString("base64")}?= <info@playaos.app>`,
+    });
+  });
+
+  it("uses the managed SES sender under the camp's name when the camp has no integration", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(org());
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    const sender = await getOrgEmailSender("org-1");
+
+    expect(sender.provider).toBeInstanceOf(SesProvider);
+    expect(sender.provider).toMatchObject({ fromName: "BRC Pickleball Club" });
+    expect(sender.from).not.toMatch(/PlayaOS|Env Name|env@wrong/);
+  });
+
+  it("ignores a configured name with a line break and uses the camp name instead", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(org({ settings: { emailFromName: "Evil\r\nBcc: x@y.z" } }));
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    await expect(getOrgEmailSender("org-1")).resolves.toMatchObject({
+      from: "BRC Pickleball Club <info@playaos.app>",
+    });
+  });
+
+  it("throws when the camp does not exist rather than sending under a default identity", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(undefined);
+
+    await expect(getOrgEmailSender("missing")).rejects.toThrow("Organization not found");
+  });
+});
 
 describe("getEmailProvider", () => {
   it("returns platform provider when orgId is null and a platform row exists", async () => {

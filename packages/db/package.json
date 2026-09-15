@@ -64,6 +64,10 @@
       "types": "./src/schema/bm-sync.ts",
       "default": "./dist/schema/bm-sync.js"
     },
+    "./schema/scheduled-jobs": {
+      "types": "./src/schema/scheduled-jobs.ts",
+      "default": "./dist/schema/scheduled-jobs.js"
+    },
     "./schema/listings": {
       "types": "./src/schema/listings.ts",
       "default": "./dist/schema/listings.js"
