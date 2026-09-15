@@ -73,6 +73,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [x] Members see only their own vendor reservations. Camp administrators can see the whole camp's (PLA-1180)
 - [x] Administrators can list members who want a bike for the active camp year but have no vendor reservation, leaving out members who declined the camp (PLA-1180)
 - [x] When the vendor is down, the camp sees an explicit "unavailable" failure, not an empty list (PLA-1180)
+- [x] Camp packing-layer writes live in shared domain code; administrators can list and upsert camp packing items over the versioned API by slug, and non-admins are refused (PLA-1204)
 
 ## Related
 
@@ -92,5 +93,5 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
+- **Updated**: 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
 - **Status**: Active (already implemented)

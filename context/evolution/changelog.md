@@ -1,5 +1,11 @@
 # Changelog
 
+## [Camp packing-layer /packing/camp-items on /api/v1] - 2026-09-14
+
+PLA-1204: moved camp packing-list category/item writes into `@playa-os/portal-data`,
+rewired portal admin actions to call them, and exposed admin-only `GET`/`PUT
+/packing/camp-items` (slug identity, ADR-071) with api-client wrappers and OpenAPI.
+
 ## [Fleet bike GET by id on /api/v1] - 2026-09-14
 
 PLA-1206: `@playaos/api-client` `bikes.get` already requested `GET /api/v1/bikes/{id}`, but the

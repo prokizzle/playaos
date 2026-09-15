@@ -115,4 +115,19 @@ describe("v1 router wiring", () => {
     const client = readFileSync(resolve(__dirname, "../../../../../../packages/api-client/src/client.ts"), "utf8");
     expect(client).toMatch(/\/bikes\/\$\{encodeURIComponent\(id\)\}/);
   });
+
+  // PLA-1204: camp packing layer must stay wired to packing.campItems.* on the client.
+  it("registers GET/PUT /packing/camp-items for api-client packing.campItems (PLA-1204)", () => {
+    const packing = readFileSync(resolve(__dirname, "../packing.ts"), "utf8");
+    expect(packing).toMatch(
+      /const listCampItemsRoute = createRoute\(\{[\s\S]*?method:\s*"get"[\s\S]*?path:\s*"\/packing\/camp-items"/,
+    );
+    expect(packing).toMatch(
+      /const upsertCampItemRoute = createRoute\(\{[\s\S]*?method:\s*"put"[\s\S]*?path:\s*"\/packing\/camp-items"/,
+    );
+
+    const client = readFileSync(resolve(__dirname, "../../../../../../packages/api-client/src/client.ts"), "utf8");
+    expect(client).toMatch(/\/packing\/camp-items/);
+    expect(client).toMatch(/campItems:\s*\{/);
+  });
 });
