@@ -106,6 +106,36 @@ describe("GET /bikes", () => {
   });
 });
 
+describe("GET /bikes/:id (PLA-1206)", () => {
+  it("returns a bike scoped to the key's org", async () => {
+    getBikeByIdMock.mockResolvedValueOnce(bikeRow());
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect((await res.json()).id).toBe(BIKE_ID);
+    expect(getBikeByIdMock).toHaveBeenCalledWith(BIKE_ID, ORG);
+  });
+
+  it("returns 404 when the bike is not in the org", async () => {
+    getBikeByIdMock.mockResolvedValueOnce(undefined);
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+  });
+
+  it("allows a read-scoped-only key", async () => {
+    getBikeByIdMock.mockResolvedValueOnce(bikeRow());
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 403 when the key lacks members:read", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:write"], plan: "free" });
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(getBikeByIdMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /bikes", () => {
   it("creates a bike and returns 201", async () => {
     createBikeMock.mockResolvedValueOnce({ id: BIKE_ID });
@@ -322,6 +352,12 @@ describe("member scoping (PLA-1195)", () => {
   it("GET /bikes stays org-level: an org key alone is enough", async () => {
     listBikesMock.mockResolvedValueOnce([]);
     const res = await bikesRouter.request("/bikes", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+  });
+
+  it("GET /bikes/:id stays org-level: an org key alone is enough (PLA-1206)", async () => {
+    getBikeByIdMock.mockResolvedValueOnce(bikeRow());
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}`, { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(200);
   });
 

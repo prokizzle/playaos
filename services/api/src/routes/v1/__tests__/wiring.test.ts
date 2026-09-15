@@ -102,4 +102,17 @@ describe("v1 router wiring", () => {
       if (m.count > 0) expect(m.index).toBeLessThan(members.index);
     }
   });
+
+  // PLA-1206: api-client bikes.get called GET /bikes/{id} while only PATCH was registered.
+  // Full v1 SDK↔route parity (embed-style PLA-1199) is still open; pin this known drift.
+  it("registers GET /bikes/{id} for api-client bikes.get (PLA-1206)", () => {
+    const bikes = readFileSync(resolve(__dirname, "../bikes.ts"), "utf8");
+    // Anchor to getBikeRoute so method:get cannot match listRoute's GET /bikes.
+    expect(bikes).toMatch(
+      /const getBikeRoute = createRoute\(\{[\s\S]*?method:\s*"get"[\s\S]*?path:\s*"\/bikes\/\{id\}"/,
+    );
+
+    const client = readFileSync(resolve(__dirname, "../../../../../../packages/api-client/src/client.ts"), "utf8");
+    expect(client).toMatch(/\/bikes\/\$\{encodeURIComponent\(id\)\}/);
+  });
 });

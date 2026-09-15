@@ -1,5 +1,12 @@
 # Changelog
 
+## [Fleet bike GET by id on /api/v1] - 2026-09-14
+
+PLA-1206: `@playaos/api-client` `bikes.get` already requested `GET /api/v1/bikes/{id}`, but the
+router only registered list/create plus PATCH/assign. Added the org-scoped read (members:read,
+404 out of org), regenerated OpenAPI, and pinned the client↔route pair in the v1 wiring guard.
+Full v1 SDK↔route parity (embed-style PLA-1199) remains a follow-up.
+
 ## [CI gate replaces Graphite; docs-only checks still succeed] - 2026-09-14
 
 Removed `withgraphite/graphite-ci-action` from `ci.yml` and `lint-postgres-migrations.yml`.
