@@ -1,6 +1,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { circuitBreakerState } from "@playa-os/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 
 import { markCircuitHalfOpen, persistCircuitFailure, persistCircuitSuccess } from "./circuit-breaker-persistence";
 import {
@@ -77,11 +77,21 @@ export function recordFailure(domain: string): void {
   persistCircuitFailure(domain, c.state);
 }
 
-export async function tryHalfOpen(): Promise<void> {
+/**
+ * Move open breakers whose cooldown has passed to half_open. `keyPrefix` (`${orgId}:`, see
+ * `getCircuitKey`) limits this to one camp's breakers, so a per-camp run leaves other camps alone.
+ * Camp ids are uuids, so the prefix holds no LIKE wildcards.
+ */
+export async function tryHalfOpen(keyPrefix?: string): Promise<void> {
   const openDomains = await dbAdmin
     .select({ domain: circuitBreakerState.domain, lastFailureAt: circuitBreakerState.lastFailureAt })
     .from(circuitBreakerState)
-    .where(eq(circuitBreakerState.state, "open"));
+    .where(
+      and(
+        eq(circuitBreakerState.state, "open"),
+        keyPrefix ? like(circuitBreakerState.domain, `${keyPrefix}%`) : undefined,
+      ),
+    );
 
   for (const { domain, lastFailureAt } of openDomains) {
     const cached = cache.get(domain);

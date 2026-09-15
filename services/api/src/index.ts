@@ -25,6 +25,7 @@ import { embedSchedule } from "./routes/embed/schedule";
 import { embedShifts } from "./routes/embed/shifts";
 import { embedWaivers } from "./routes/embed/waivers";
 import { health } from "./routes/health";
+import { internalJobs } from "./routes/internal/jobs";
 import { publicRouter } from "./routes/public/index";
 import { status } from "./routes/status";
 import { v1Router } from "./routes/v1/index";
@@ -73,6 +74,11 @@ app.onError(errorHandler);
 app.route("/health", health);
 app.route("/status", status);
 app.route("/api/webhooks/db", webhookDb);
+
+// Machine-only scheduled jobs, invoked by pg_cron via pg_net (PLA-1185, ADR-089).
+// Outside /api/v1 so it never appears in OpenAPI or the SDK. Served through the
+// dedicated app/api/internal/jobs/[job] segment for its maxDuration.
+app.route("/api/internal/jobs", internalJobs);
 
 // REST API v1
 app.route("/api/v1", v1Router);

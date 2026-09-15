@@ -227,6 +227,8 @@ export const emailRetries = pgTable(
     orgId: uuid("org_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    /** Set while status is in_progress; finish/release match on it (not updated_at — moddatetime). */
+    claimToken: uuid("claim_token"),
   },
   (table) => [
     index("idx_email_retries_next_retry")

@@ -12,6 +12,9 @@ set -e
 #   supabase/migrations/   every policy + SECURITY DEFINER resolver is defined here
 #   packages/db/           the RLS client, the queries the suites import, the schema, the tests
 #   supabase/config.toml   the suites read the db port from it
+#   packages/portal-data/src/email/retry-executor*, circuit-breaker*
+#                          the email retry executor's claim, ranking and release SQL runs only in
+#                          retry-executor.integration.test.ts, which scripts/test-rls.sh runs (PLA-1185)
 #
 # Escape hatch (Docker down, offline, pushing a WIP branch):
 #   SKIP_RLS_TESTS=1 git push
@@ -58,10 +61,10 @@ if [ -z "$(printf '%s' "$changed" | tr -d '[:space:]')" ]; then
   exit 0
 fi
 
-if ! printf '%s\n' "$changed" | grep -qE '^supabase/migrations/|^packages/db/|^supabase/config\.toml$'; then
+if ! printf '%s\n' "$changed" | grep -qE '^supabase/migrations/|^packages/db/|^supabase/config\.toml$|^packages/portal-data/src/email/(retry-executor|circuit-breaker)'; then
   exit 0
 fi
 
-echo "pre-push: push touches migrations or packages/db — running runtime RLS suites."
+echo "pre-push: push touches migrations, packages/db or the email retry executor — running runtime RLS suites."
 echo "          (skip with SKIP_RLS_TESTS=1 git push)"
 sh scripts/test-rls.sh

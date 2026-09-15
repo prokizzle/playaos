@@ -235,6 +235,7 @@
     "@playa-os/portal-infra": "workspace:*",
     "@playa-os/queue": "workspace:*",
     "@playa-os/shared": "workspace:*",
+    "@smithy/node-http-handler": "4.11.3",
     "ai": "^7.0.66",
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",

@@ -2467,6 +2467,12 @@
       ]
     },
     {
+      "table": "scheduled_job_runs",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "scholarships",
       "rls_enabled": true,
       "realtime_published": false,

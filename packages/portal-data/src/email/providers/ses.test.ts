@@ -12,14 +12,29 @@ interface SesCommandInput {
   };
 }
 
-const { mockSend, mockClientConfigs } = vi.hoisted(() => ({
-  mockSend: vi.fn(),
-  mockClientConfigs: [] as Array<{ region?: string }>,
+const { mockSend, mockClientConfigs, MockNodeHttpHandler } = vi.hoisted(() => {
+  class MockNodeHttpHandler {
+    connectionTimeout: number;
+    requestTimeout: number;
+    constructor(opts: { connectionTimeout: number; requestTimeout: number }) {
+      this.connectionTimeout = opts.connectionTimeout;
+      this.requestTimeout = opts.requestTimeout;
+    }
+  }
+  return {
+    mockSend: vi.fn(),
+    mockClientConfigs: [] as Array<Record<string, unknown>>,
+    MockNodeHttpHandler,
+  };
+});
+
+vi.mock("@smithy/node-http-handler", () => ({
+  NodeHttpHandler: MockNodeHttpHandler,
 }));
 
 vi.mock("@aws-sdk/client-sesv2", () => ({
   SESv2Client: class MockSESv2Client {
-    constructor(config: { region?: string }) {
+    constructor(config: Record<string, unknown>) {
       mockClientConfigs.push(config);
     }
 
@@ -66,7 +81,11 @@ describe("SesProvider", () => {
     });
 
     expect(result).toEqual({ id: "ses-1" });
-    expect(mockClientConfigs).toEqual([{ region: "us-west-2" }]);
+    expect(mockClientConfigs).toHaveLength(1);
+    expect(mockClientConfigs[0]?.region).toBe("us-west-2");
+    expect(mockClientConfigs[0]?.requestHandler).toEqual(
+      expect.objectContaining({ connectionTimeout: 5_000, requestTimeout: 15_000 }),
+    );
     expect(getLastCommandInput()).toEqual({
       FromEmailAddress: "BRC Pickleball Club <info@playaos.app>",
       Destination: { ToAddresses: ["member@example.com"] },
@@ -77,6 +96,26 @@ describe("SesProvider", () => {
         },
       },
     });
+  });
+
+  it("quotes a sender name with special characters and encodes a non-ASCII one", async () => {
+    await new SesProvider({ fromName: "Camp (Oasis), BRC" }).sendEmail({
+      from: "ignored@example.com",
+      to: "member@example.com",
+      subject: "Hi",
+      html: "<p>Hi</p>",
+    });
+    expect(getLastCommandInput().FromEmailAddress).toBe('"Camp (Oasis), BRC" <info@playaos.app>');
+
+    await new SesProvider({ fromName: "Café Oasis" }).sendEmail({
+      from: "ignored@example.com",
+      to: "member@example.com",
+      subject: "Hi",
+      html: "<p>Hi</p>",
+    });
+    expect(getLastCommandInput().FromEmailAddress).toBe(
+      `=?UTF-8?B?${Buffer.from("Café Oasis").toString("base64")}?= <info@playaos.app>`,
+    );
   });
 
   it("renders React content and forwards replyTo when provided", async () => {

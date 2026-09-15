@@ -10,6 +10,18 @@ export interface SmtpCredentials {
   pass: string;
 }
 
+/**
+ * nodemailer's defaults are 2 min to connect and 10 min of socket inactivity, so a camp's slow or
+ * silent SMTP server could hold a send and its connection for minutes. These make nodemailer give
+ * up on such a server. Inactivity timeouts cannot bound a whole send, so the retry executor also
+ * caps each send at `RETRY_SEND_TIMEOUT_MS`.
+ */
+export const SMTP_TIMEOUTS_MS = {
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 20_000,
+} as const;
+
 export class SmtpProvider implements EmailProvider {
   readonly name = "smtp";
   private transport: Transporter;
@@ -20,6 +32,7 @@ export class SmtpProvider implements EmailProvider {
       port: creds.port,
       secure: creds.secure,
       auth: { user: creds.user, pass: creds.pass },
+      ...SMTP_TIMEOUTS_MS,
     });
   }
 

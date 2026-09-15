@@ -164,6 +164,9 @@ const DENY_ALL_TABLES = new Set([
   "refresh_tokens", // auth-app refresh tokens — bearer credentials
   "security_events", // append-only audit log, system-managed
   "platform_staff", // platform console roster, dbAdmin-managed
+  // PLA-1185. Scheduled-job run ledger: written by services/api through dbAdmin, read by
+  // cron_scheduled_job_alerts(). Exposes failure modes and whether the job key is configured.
+  "scheduled_job_runs",
 ]);
 
 /** Tables whose policies CAN be public-access (listings, communities, etc.). */
