@@ -126,6 +126,7 @@ describe("PlayaOSClient", () => {
     await c.shelters.get("s1");
     await c.bikes.list();
     await c.bikes.get("b1");
+    await c.bikes.cancelRental("r1");
     const urls = vi.mocked(fetch).mock.calls.map((call) => call[0] as string);
     expect(urls).toContain("https://x/api/v1/documents?year=2026");
     expect(urls).toContain("https://x/api/v1/documents/d1");
@@ -133,6 +134,8 @@ describe("PlayaOSClient", () => {
     expect(urls).toContain("https://x/api/v1/shelters/s1");
     expect(urls).toContain("https://x/api/v1/bikes");
     expect(urls).toContain("https://x/api/v1/bikes/b1");
+    expect(urls).toContain("https://x/api/v1/members/bikes/r1");
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[1]).toMatchObject({ method: "DELETE" });
   });
 
   it("tags.list and groups list/get/create (PLA-1113)", async () => {

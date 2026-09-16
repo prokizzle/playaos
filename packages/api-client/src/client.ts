@@ -565,6 +565,19 @@ export class PlayaOSClient {
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<Bike> =>
       request(buildUrl(this.baseUrl, `/bikes/${encodeURIComponent(id)}`), this.auth, opts?.signal),
+
+    /**
+     * Cancel an in-house fleet rental owned by the acting member (PLA-1232).
+     * Requires a member token. 404 when missing, not owned, or not cancellable.
+     */
+    cancelRental: (rentalId: string, opts?: { signal?: AbortSignal }): Promise<{ cancelled: true }> =>
+      sendV1(
+        "DELETE",
+        buildUrl(this.baseUrl, `/members/bikes/${encodeURIComponent(rentalId)}`),
+        this.auth,
+        undefined,
+        opts?.signal,
+      ),
   };
 
   /**

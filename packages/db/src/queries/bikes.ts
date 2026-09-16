@@ -1,4 +1,4 @@
-import { and, asc, eq, notInArray } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "../schema/schema";
@@ -219,7 +219,7 @@ export async function assignBike(input: {
     });
 
     if (reserved) {
-      await tx
+      const rentalUpdate = await tx
         .update(bikeRentals)
         .set({
           bikeId: input.bikeId,
@@ -228,7 +228,19 @@ export async function assignBike(input: {
           checkedOutBy: input.assignedByProfileId ?? null,
           updatedAt: new Date().toISOString(),
         })
-        .where(and(eq(bikeRentals.id, reserved.id), eq(bikeRentals.orgId, input.orgId)));
+        .where(
+          and(
+            eq(bikeRentals.id, reserved.id),
+            eq(bikeRentals.orgId, input.orgId),
+            // Concurrent cancel can flip reserved → cancelled between the read
+            // and this write; require reserved so we don't resurrect a cancel.
+            eq(bikeRentals.status, "reserved"),
+          ),
+        )
+        .returning({ id: bikeRentals.id });
+      if (rentalUpdate.length === 0) {
+        throw new BikeConflictError("Rental is no longer reserved for checkout");
+      }
       return { rentalId: reserved.id };
     }
 
@@ -339,4 +351,35 @@ export async function getMemberBikeStatus(orgId: string, memberId: string) {
       bikeType: { columns: { id: true, name: true } },
     },
   });
+}
+
+/** Statuses from which a member may cancel (matches portal-data `canCancelRental`). */
+const CANCELLABLE_RENTAL_STATUSES = ["pending_waiver", "pending_payment", "reserved"] as const;
+
+/**
+ * Cancel a member's in-house fleet rental. Owner + org scoped. The UPDATE
+ * itself requires a cancellable status so a concurrent checkout cannot be
+ * overwritten as cancelled. Throws {@link BikeNotFoundError} when the rental
+ * is missing, not owned, or not in a cancellable status (404 at the HTTP edge).
+ */
+export async function cancelBikeRental(input: {
+  orgId: string;
+  memberId: string;
+  rentalId: string;
+}): Promise<{ id: string }> {
+  const [updated] = await dbAdmin
+    .update(bikeRentals)
+    .set({ status: "cancelled", updatedAt: new Date().toISOString() })
+    .where(
+      and(
+        eq(bikeRentals.id, input.rentalId),
+        eq(bikeRentals.memberId, input.memberId),
+        eq(bikeRentals.orgId, input.orgId),
+        inArray(bikeRentals.status, [...CANCELLABLE_RENTAL_STATUSES]),
+      ),
+    )
+    .returning({ id: bikeRentals.id });
+
+  if (!updated) throw new BikeNotFoundError("Rental not found or cannot be cancelled");
+  return updated;
 }

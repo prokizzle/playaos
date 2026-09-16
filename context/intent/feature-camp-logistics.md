@@ -64,6 +64,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [ ] New camps see the shared packing base on the member packing page, not an empty camp copy
 - [ ] Camp-owned inventory can be tracked across years
 - [ ] Camps can define named services and link shift types, inventory items, and tasks to them
+- [x] Members can cancel their own in-house fleet rental before checkout (PLA-1232)
 - [x] Vendor bike rentals can be switched on for one camp alone. A camp without them is refused, and never sees another camp's bikes or bookings (PLA-1180)
 - [x] The vendor's bookable bikes are served with price, deposit, delivery fee, estimated total, and how many are ready (PLA-1180)
 - [x] The vendor's rental agreement, waiver checkboxes and waiver version are served word for word, and a request is refused unless the member's acceptance of the agreement is asserted (PLA-1180)
@@ -93,5 +94,5 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
+- **Updated**: 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
 - **Status**: Active (already implemented)

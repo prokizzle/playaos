@@ -10,6 +10,7 @@ const updateBikeMock = vi.fn();
 const assignBikeMock = vi.fn();
 const registerBikeInterestMock = vi.fn();
 const getMemberBikeStatusMock = vi.fn();
+const cancelBikeRentalMock = vi.fn();
 const getProfileByIdMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
@@ -26,6 +27,7 @@ vi.mock("@playa-os/db", async () => {
     assignBike: assignBikeMock,
     registerBikeInterest: registerBikeInterestMock,
     getMemberBikeStatus: getMemberBikeStatusMock,
+    cancelBikeRental: cancelBikeRentalMock,
     getProfileById: getProfileByIdMock,
   };
 });
@@ -439,5 +441,42 @@ describe("omitted memberId on member-target endpoints (PLA-1195)", () => {
     });
     expect(res.status).toBe(400);
     expect(assignBikeMock).not.toHaveBeenCalled();
+  });
+});
+
+const RENTAL_ID = "66666666-6666-4666-8666-666666666666";
+
+describe("DELETE /members/bikes/{rentalId} (PLA-1232)", () => {
+  it("cancels the acting member's rental", async () => {
+    cancelBikeRentalMock.mockResolvedValueOnce({ id: RENTAL_ID });
+    const res = await bikesRouter.request(`/members/bikes/${RENTAL_ID}`, {
+      method: "DELETE",
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ cancelled: true });
+    expect(cancelBikeRentalMock).toHaveBeenCalledWith({
+      orgId: ORG,
+      memberId: SELF_PROFILE_ID,
+      rentalId: RENTAL_ID,
+    });
+  });
+
+  it("401s without a member token", async () => {
+    const res = await bikesRouter.request(`/members/bikes/${RENTAL_ID}`, {
+      method: "DELETE",
+      headers: ORG_KEY_ONLY,
+    });
+    expect(res.status).toBe(401);
+    expect(cancelBikeRentalMock).not.toHaveBeenCalled();
+  });
+
+  it("404s when the rental is missing or not cancellable", async () => {
+    cancelBikeRentalMock.mockRejectedValueOnce(new BikeNotFoundError("Rental not found or cannot be cancelled"));
+    const res = await bikesRouter.request(`/members/bikes/${RENTAL_ID}`, {
+      method: "DELETE",
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(404);
   });
 });

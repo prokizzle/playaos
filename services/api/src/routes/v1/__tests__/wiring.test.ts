@@ -120,6 +120,18 @@ describe("v1 router wiring", () => {
     expect(client).toMatch(/\/bikes\/\$\{encodeURIComponent\(id\)\}/);
   });
 
+  // PLA-1232 / gap G10: member fleet rental cancel must stay wired to bikes.cancelRental.
+  it("registers DELETE /members/bikes/{rentalId} for api-client bikes.cancelRental (PLA-1232)", () => {
+    const bikes = readFileSync(resolve(__dirname, "../bikes.ts"), "utf8");
+    expect(bikes).toMatch(
+      /const cancelRentalRoute = createRoute\(\{[\s\S]*?method:\s*"delete"[\s\S]*?path:\s*"\/members\/bikes\/\{rentalId\}"/,
+    );
+
+    const client = readFileSync(resolve(__dirname, "../../../../../../packages/api-client/src/client.ts"), "utf8");
+    expect(client).toMatch(/\/members\/bikes\/\$\{encodeURIComponent\(rentalId\)\}/);
+    expect(client).toMatch(/cancelRental:/);
+  });
+
   // PLA-1204: camp packing layer must stay wired to packing.campItems.* on the client.
   it("registers GET/PUT /packing/camp-items for api-client packing.campItems (PLA-1204)", () => {
     const packing = readFileSync(resolve(__dirname, "../packing.ts"), "utf8");
