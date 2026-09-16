@@ -3,6 +3,7 @@ import {
   assignBike,
   BikeConflictError,
   BikeNotFoundError,
+  cancelBikeRental,
   createBike,
   DuplicateBikeIdError,
   getBikeById,
@@ -14,7 +15,7 @@ import {
 } from "@playa-os/db";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { resolveMemberTarget } from "../../middleware/member-auth";
+import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -268,6 +269,32 @@ const statusRoute = createRoute({
   },
 });
 
+const cancelRentalRoute = createRoute({
+  method: "delete",
+  path: "/members/bikes/{rentalId}",
+  tags: ["Bikes"],
+  summary: "Cancel the acting member's in-house bike rental",
+  description:
+    "Cancels a pending or reserved fleet rental owned by the acting member. Checked-out, returned, and already-cancelled rentals 404. Always the member token's own rental — there is no memberId to widen. Requires the members:write scope and a member token (PLA-1232, gap G10).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({
+      rentalId: z.string().uuid().openapi({ description: "bike_rentals.id" }),
+    }),
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ cancelled: z.literal(true) }) } },
+      description: "Cancelled",
+    },
+    404: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Rental not found, not owned, or not cancellable",
+    },
+    ...errorResponses,
+  },
+});
+
 export const bikesRouter = new OpenAPIHono();
 
 // Fleet CRUD stays org-level; assign / interest / status act on a member and are member-scoped.
@@ -400,6 +427,19 @@ bikesRouter.openapi(statusRoute, async (c) => {
     })),
     200,
   );
+});
+
+bikesRouter.openapi(cancelRentalRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const { profileId } = requireMember(c);
+  const { rentalId } = c.req.valid("param");
+  try {
+    await cancelBikeRental({ orgId, memberId: profileId, rentalId });
+    return c.json({ cancelled: true as const }, 200);
+  } catch (err) {
+    if (err instanceof BikeNotFoundError) return c.json({ error: err.message, code: "NOT_FOUND" }, 404);
+    throw err;
+  }
 });
 
 type BikeRow = Awaited<ReturnType<typeof listBikes>>[number];

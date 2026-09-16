@@ -1,10 +1,10 @@
 "use server";
 
+import { BikeNotFoundError, cancelBikeRental as cancelBikeRentalQuery } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
-import { assertValidRentalStatusTransition, type RentalStatus } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -86,18 +86,12 @@ export async function cancelBikeRental(rentalId: string) {
     async () => {
       const { orgId, userId } = await requireOrgContext();
 
-      const rental = await dbAdmin.query.bikeRentals.findFirst({
-        where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.memberId, userId), eq(bikeRentals.orgId, orgId)),
-        columns: { status: true },
-      });
-      if (!rental) throw new NotFoundError("Bike rental");
-
-      assertValidRentalStatusTransition(rental.status as RentalStatus, "cancelled");
-
-      await dbAdmin
-        .update(bikeRentals)
-        .set({ status: "cancelled" })
-        .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.memberId, userId), eq(bikeRentals.orgId, orgId)));
+      try {
+        await cancelBikeRentalQuery({ orgId, memberId: userId, rentalId });
+      } catch (err) {
+        if (err instanceof BikeNotFoundError) throw new NotFoundError("Bike rental");
+        throw err;
+      }
 
       invalidate.memberBikes();
     },

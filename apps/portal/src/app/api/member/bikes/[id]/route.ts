@@ -1,10 +1,8 @@
 import type { NextRequest } from "next/server";
 
-import { dbAdmin } from "@playa-os/db/client";
-import { bikeRentals } from "@playa-os/db/schema";
+import { BikeNotFoundError, cancelBikeRental } from "@playa-os/db";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq, notInArray } from "drizzle-orm";
 
 /**
  * DELETE /api/member/bikes/:id
@@ -20,24 +18,13 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   try {
     const { id: rentalId } = await params;
 
-    const [updated] = await dbAdmin
-      .update(bikeRentals)
-      .set({ status: "cancelled" })
-      .where(
-        and(
-          eq(bikeRentals.id, rentalId),
-          eq(bikeRentals.memberId, user.id),
-          notInArray(bikeRentals.status, ["returned", "cancelled", "checked_out"]),
-        ),
-      )
-      .returning({ id: bikeRentals.id });
-
-    if (!updated) {
-      return apiError("Rental not found or cannot be cancelled", 404);
-    }
+    await cancelBikeRental({ orgId: user.orgId, memberId: user.id, rentalId });
 
     return apiSuccess({ cancelled: true });
   } catch (error) {
+    if (error instanceof BikeNotFoundError) {
+      return apiError("Rental not found or cannot be cancelled", 404);
+    }
     logError(error, { action: "member/bikes" });
     return apiError("Failed to cancel reservation", 500);
   }

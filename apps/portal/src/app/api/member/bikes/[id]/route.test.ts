@@ -2,7 +2,15 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// --- Mocks ---
+const cancelBikeRentalMock = vi.fn();
+
+vi.mock("@playa-os/db", async () => {
+  const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
+  return {
+    ...actual,
+    cancelBikeRental: cancelBikeRentalMock,
+  };
+});
 
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -23,15 +31,8 @@ vi.mock("@sentry/nextjs", () => ({
   addBreadcrumb: vi.fn(),
 }));
 
-const mockUpdateChain = vi.fn();
-
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    update: (...args: unknown[]) => mockUpdateChain(...args),
-  },
-}));
-
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
+const { BikeNotFoundError } = await import("@playa-os/db");
 const { DELETE } = await import("./route");
 
 function makeDeleteRequest(): NextRequest {
@@ -75,25 +76,29 @@ describe("DELETE /api/member/bikes/:id", () => {
 
   it("cancels reservation successfully", async () => {
     mockMemberAuth();
-    // dbAdmin.update().set().where().returning() => [{ id: "rental-1" }]
-    const returningMock = vi.fn().mockResolvedValue([{ id: "rental-1" }]);
-    const whereMock = vi.fn(() => ({ returning: returningMock }));
-    const setMock = vi.fn(() => ({ where: whereMock }));
-    mockUpdateChain.mockReturnValue({ set: setMock });
+    cancelBikeRentalMock.mockResolvedValueOnce({ id: "rental-1" });
 
     const res = await DELETE(makeDeleteRequest(), { params });
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.cancelled).toBe(true);
+    expect(await res.json()).toEqual({ cancelled: true });
+    expect(cancelBikeRentalMock).toHaveBeenCalledWith({
+      orgId: "org-1",
+      memberId: "user-1",
+      rentalId: "rental-1",
+    });
   });
 
-  it("returns 500 when update fails", async () => {
+  it("returns 404 when the rental cannot be cancelled", async () => {
     mockMemberAuth();
-    // dbAdmin.update().set().where().returning() throws
-    const returningMock = vi.fn().mockRejectedValue(new Error("Update failed"));
-    const whereMock = vi.fn(() => ({ returning: returningMock }));
-    const setMock = vi.fn(() => ({ where: whereMock }));
-    mockUpdateChain.mockReturnValue({ set: setMock });
+    cancelBikeRentalMock.mockRejectedValueOnce(new BikeNotFoundError("Rental not found or cannot be cancelled"));
+
+    const res = await DELETE(makeDeleteRequest(), { params });
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 500 when cancel fails unexpectedly", async () => {
+    mockMemberAuth();
+    cancelBikeRentalMock.mockRejectedValueOnce(new Error("Update failed"));
 
     const res = await DELETE(makeDeleteRequest(), { params });
     expect(res.status).toBe(500);
