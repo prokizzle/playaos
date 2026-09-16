@@ -185,6 +185,9 @@ const PUBLIC_OK_TABLES = new Set([
   "bm_camps",
   "bm_art",
   "bm_events",
+  // Denormalized occurrence rows for mobile (PLA-1183 / ADR-094). Same public reference
+  // posture as bm_events: SELECT using(true), no write policies for browser roles.
+  "bm_occurrences",
   // Burning Man packing-list base template (20260808201949_packing_template_composition.sql).
   // Public reference data served anonymously via /api/public/packing-list. Read-only: SELECT
   // policy with no write policy. The per-org and per-user hide/override tables have proper
