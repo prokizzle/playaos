@@ -31,6 +31,7 @@ details is the only approach that scales.
 - [ ] Members confirm attendance and refresh their details each camp year
 - [ ] Existing members can refer newcomers
 - [x] Anonymous apply cannot mutate established camp profiles (member/admin/super_admin or non-submittable status) via email alone (PLA-1075)
+- [x] Admins see free-text applicant socials as clickable platform buttons when URLs or handles are recognized (PLA-1087)
 
 ## Related
 
@@ -44,5 +45,5 @@ details is the only approach that scales.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-31 (accepted-member payment guidance reflects provider readiness)
+- **Updated**: 2026-09-16 (PLA-1087 applicant socials as clickable buttons)
 - **Status**: Active (already implemented)

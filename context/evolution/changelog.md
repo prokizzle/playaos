@@ -1,5 +1,12 @@
 # Changelog
 
+## [Applicant socials as clickable buttons] - 2026-09-16
+
+PLA-1087: admin application detail parses free-text `applications.socials`
+into platform buttons (URLs, `IG:` labels, bare `@handles`) while keeping
+unrecognized text visible. Directory profile cards already use structured
+`socialMedia` jsonb — this path is only for the free-text application field.
+
 ## [BM occurrences materialization] - 2026-09-16
 
 PLA-1183 / [ADR-094](../../docs/decisions/094-bm-occurrences-materialization.md):
