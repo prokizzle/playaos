@@ -81,6 +81,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [x] When the vendor is down, the camp sees an explicit "unavailable" failure, not an empty list (PLA-1180)
 - [x] Camp packing-layer writes live in shared domain code; administrators can list and upsert camp packing items over the versioned API by slug, and non-admins are refused (PLA-1204)
 - [x] A member can read their camp-composed packing list and packing bins through the hosted MCP after picking a camp; a wrong camp is refused (PLA-1209)
+- [x] The push queue drain sends Expo notifications for an org's registered device tokens, and members can register tokens without waiting on mobile cutover (PLA-1182)
 
 ## Related
 
@@ -95,11 +96,12 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [Decision: Member packing notes live on packing_item_status](../decisions/022-packing-status-member-notes.md)
 - [Decision: Per-camp integration config without credentials](../decisions/030-per-org-integration-config-without-credentials.md)
 - [Decision: Build camp-scoped MCP packing and bins](../decisions/034-camp-scoped-mcp-packing-and-bins.md)
+- [Decision: Expo push worker on the process-queue drain](../decisions/035-expo-push-worker.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 - [Pattern: Org Integration Tenant Flag](../knowledge/patterns/org-integration-tenant-flag.md)
 - Developer guide: [`docs/guides/mcp-packing-tools.md`](../../docs/guides/mcp-packing-tools.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-16 (PLA-1209 camp-scoped MCP packing + bins); 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
+- **Updated**: 2026-09-16 (PLA-1182 Expo push worker); 2026-09-16 (PLA-1209 camp-scoped MCP packing + bins); 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
 - **Status**: Active (already implemented)

@@ -1,5 +1,15 @@
 # Changelog
 
+## [Expo push worker on process-queue] - 2026-09-16
+
+PLA-1182 / [ADR-093](../../docs/decisions/093-expo-push-worker.md): replace the
+PLA-532 OneSignal ack-drain stub with an Expo push consumer. Loads active
+`device_tokens` for the message's `orgId`, posts to Expo's push API, logs to
+`notification_log`, and deactivates `DeviceNotRegistered` tokens. Push queue
+payloads now require `orgId`. Device registration remains
+`POST /api/member/devices` — web cutover does not depend on mobile using the
+worker yet.
+
 ## [Camp-scoped MCP packing and bins] - 2026-09-16
 
 PLA-1209 / [ADR-092](../../docs/decisions/092-camp-scoped-mcp-packing-and-bins.md):

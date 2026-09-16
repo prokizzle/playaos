@@ -13,7 +13,7 @@ interface QueueConfig {
  */
 export const QUEUE_CONFIG: Record<QueueName, QueueConfig> = {
   email: { maxRetries: 3, batchSize: 10, visibilityTimeoutSeconds: 30 },
-  push: { maxRetries: 3, batchSize: 10, visibilityTimeoutSeconds: 30 },
+  push: { maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 120 },
   webhook_side_effects: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
   admin_notification: { maxRetries: 3, batchSize: 10, visibilityTimeoutSeconds: 30 },
   analytics: { maxRetries: 3, batchSize: 10, visibilityTimeoutSeconds: 30 },
