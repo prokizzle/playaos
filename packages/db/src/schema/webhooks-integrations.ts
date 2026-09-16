@@ -8,6 +8,7 @@ import {
   jsonb,
   pgPolicy,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -307,6 +308,33 @@ export const givebutterTierMappings = pgTable(
       name: "givebutter_tier_mappings_fee_tier_id_fkey",
     }).onDelete("cascade"),
     pgPolicy("givebutter_tier_mappings_read_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
+
+/** Once-only markers for Givebutter reconciliation alerts / refund claims (PLA-1212). */
+export const transactionReconciliationSkipped = pgTable(
+  "transaction_reconciliation_skipped",
+  {
+    orgId: uuid("org_id").notNull(),
+    markerKey: text("marker_key").notNull(),
+    reason: text().notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    alertSent: boolean("alert_sent").default(false).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.orgId, table.markerKey], name: "transaction_reconciliation_skipped_pkey" }),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "transaction_reconciliation_skipped_org_id_fkey",
+    }).onDelete("cascade"),
+    pgPolicy("transaction_reconciliation_skipped_select_org", {
       as: "permissive",
       for: "select",
       to: ["authenticated"],

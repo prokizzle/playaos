@@ -1,12 +1,16 @@
 import { z } from "zod";
 
 const campaignSchema = z.object({
-  id: z.string(),
+  // Givebutter may return numeric campaign ids (same as transaction.campaign_id).
+  id: z.union([z.string(), z.number()]),
   title: z.string(),
   goal_amount: z.number().optional(),
   is_active: z.boolean().optional(),
 });
-export const campaignsSchema = z.object({ data: z.array(campaignSchema) });
+export const campaignsSchema = z.object({
+  data: z.array(campaignSchema),
+  meta: z.object({ last_page: z.coerce.number().int().nonnegative().nullish() }).optional(),
+});
 
 const itemSchema = z.object({
   id: z.string(),
@@ -16,11 +20,24 @@ const itemSchema = z.object({
 });
 export const itemsSchema = z.object({ data: z.array(itemSchema) });
 
+const transactionLineItemSchema = z.object({
+  type: z.string(),
+  subtype: z.string().optional(),
+  description: z.string(),
+  price: z.number(),
+  discount: z.number(),
+  total: z.number(),
+  quantity: z.number(),
+});
+
 const transactionLineSchema = z.object({
   id: z.string().optional(),
   amount: z.number().optional(),
   refunded: z.boolean().optional(),
   refunded_at: z.string().nullish(),
+  // Required for promoting pending ACH settlements through processGivebutterPayment (PLA-1212).
+  line_items: z.array(transactionLineItemSchema).optional(),
+  captured_at: z.string().nullish(),
 });
 
 const transactionSchema = z.object({
@@ -30,13 +47,16 @@ const transactionSchema = z.object({
   email: z.string().optional(),
   first_name: z.string().optional(),
   last_name: z.string().optional(),
+  // Used when synthesizing a transaction.succeeded payload from the list API (PLA-1212).
+  payment_method: z.string().optional(),
   created_at: z.string(),
-  campaign_id: z.string().optional(),
+  campaign_id: z.union([z.string(), z.number()]).optional(),
   refunded: z.boolean().optional(),
   transactions: z.array(transactionLineSchema).optional(),
 });
 export const transactionsSchema = z.object({ data: z.array(transactionSchema) });
 export const transactionResponseSchema = z.object({ data: transactionSchema });
+export type GivebutterApiTransaction = z.infer<typeof transactionSchema>;
 
 // Givebutter exposes the per-webhook signing secret as the `signature` field
 // (there is no `signing_secret`). It is `.nullish()` because Givebutter may return

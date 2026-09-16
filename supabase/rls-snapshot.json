@@ -2683,6 +2683,23 @@
       ]
     },
     {
+      "table": "transaction_reconciliation_skipped",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "transaction_reconciliation_skipped_select_org",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(org_id = current_org_id())",
+          "with_check": null
+        }
+      ]
+    },
+    {
       "table": "vendor_payments",
       "rls_enabled": true,
       "realtime_published": false,
