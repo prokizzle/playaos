@@ -56,6 +56,20 @@ function makeRequest(body: unknown = { documentId: "doc-1" }) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // mockReset clears leftover mockResolvedValueOnce queues from prior tests.
+  // clearAllMocks alone does not — under --sequence.shuffle a previous test that
+  // only consumed the first Once (e.g. 409) leaves the full-document Once at the
+  // head of the queue, so the next test's first findFirst returns a row without
+  // isActive and the route 400s as "inactive" (PLA-1201).
+  findFirstDocument.mockReset();
+  findFirstSignature.mockReset();
+  insert.mockReset().mockImplementation(() => ({ values: insertValues }));
+  insertValues.mockReset().mockImplementation(() => ({ returning: insertReturning }));
+  insertReturning.mockReset();
+  update.mockReset().mockImplementation(() => ({ set: updateSet }));
+  updateSet.mockReset().mockImplementation(() => ({ where: updateWhere }));
+  updateWhere.mockReset();
+
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     user: { id: "user-1", orgId: "org-1", role: "member", email: "a@example.com" } as never,
     error: null,

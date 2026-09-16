@@ -1,5 +1,12 @@
 # Changelog
 
+## [Order-independent unit tests] - 2026-09-15
+
+PLA-1201: fixed Vitest order flakes — `mockResolvedValueOnce` queues that
+survived `clearAllMocks` (documents/sign), call-index `dbAdmin.select` mocks
+that raced under `Promise.all` (member directory), and fake timers left armed
+across files (`application-actions` + root `src/test/setup.ts`).
+
 ## [Embed-admin and member writes on /api/v1] - 2026-09-15
 
 PLA-1203 / ADR-087: promoted authenticated admin writes (members, applications

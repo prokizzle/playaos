@@ -79,8 +79,8 @@ function buildSelectChain(data: unknown): unknown {
 }
 
 /**
- * Wires the standard 4-call sequence the route issues: profiles (0), count (1),
- * camp years (2), admin-teams (3, defaults to no teams unless overridden).
+ * Wires dbAdmin.select by result shape so Promise.all / extra team lookups stay
+ * order-independent (PLA-1201). Call-index queues flake when select order shifts.
  */
 function mockSelectSequence(opts: {
   profiles: unknown[];
@@ -88,13 +88,17 @@ function mockSelectSequence(opts: {
   campYears?: unknown[];
   adminTeams?: unknown[];
 }) {
-  let callIndex = 0;
-  mockSelectCall.mockImplementation(() => {
-    const idx = callIndex++;
-    if (idx === 0) return buildSelectChain(opts.profiles);
-    if (idx === 1) return buildSelectChain(opts.count);
-    if (idx === 2) return buildSelectChain(opts.campYears ?? []);
-    return buildSelectChain(opts.adminTeams ?? []);
+  mockSelectCall.mockImplementation((selection?: Record<string, unknown>) => {
+    if (selection && Object.prototype.hasOwnProperty.call(selection, "count")) {
+      return buildSelectChain(opts.count);
+    }
+    if (selection && "userId" in selection && "attendanceResponse" in selection) {
+      return buildSelectChain(opts.campYears ?? []);
+    }
+    if (selection && "userId" in selection && "name" in selection && !("id" in selection)) {
+      return buildSelectChain(opts.adminTeams ?? []);
+    }
+    return buildSelectChain(opts.profiles);
   });
 }
 
@@ -312,11 +316,10 @@ describe("GET /api/member/directory", () => {
 
   it("handles empty count result gracefully (total defaults to 0)", async () => {
     mockAuth("u11");
-    let callIndex = 0;
-    mockSelectCall.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) return buildSelectChain([]);
-      // empty count result
+    mockSelectCall.mockImplementation((selection?: Record<string, unknown>) => {
+      if (selection && Object.prototype.hasOwnProperty.call(selection, "count")) {
+        return buildSelectChain([]);
+      }
       return buildSelectChain([]);
     });
 
