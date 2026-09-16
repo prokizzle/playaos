@@ -1451,6 +1451,10 @@
           "status": {
             "type": "string",
             "nullable": true
+          },
+          "duplicate": {
+            "type": "boolean",
+            "description": "True when this matched an earlier request for the same member + bike within the short dedupe window (ADR-091) and DustJunkie was not called again."
           }
         },
         "required": ["requestId", "status"]

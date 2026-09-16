@@ -4,7 +4,13 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BikeCatalogItem } from "./bikes";
-import { DustjunkieError, DustjunkieHttpError, DustjunkieNotEnabledError, DustjunkieResponseError } from "./errors";
+import {
+  DustjunkieError,
+  DustjunkieHttpError,
+  DustjunkieNotEnabledError,
+  DustjunkieResponseError,
+  DustjunkieTimeoutError,
+} from "./errors";
 import type { DustjunkieReservation } from "./reservations";
 
 const mocks = vi.hoisted(() => ({
@@ -19,13 +25,39 @@ const mocks = vi.hoisted(() => ({
   updateSet: vi.fn(),
   updateWhere: vi.fn(),
   selectWhere: vi.fn(),
+  findRecentBikeRentalConsent: vi.fn(),
+  findRecentBikeRentalConsentByModel: vi.fn(),
+  recordBikeRentalConsent: vi.fn(),
+  finalizeBikeRentalConsent: vi.fn(),
+  deleteBikeRentalConsent: vi.fn(),
+  waitForInFlightDuplicateRequestId: vi.fn(),
+  txExecute: vi.fn(),
   /** Other profiles in the camp sharing the member's email (the shared-email guard). */
   sharedEmailRows: [] as unknown[],
+}));
+
+/** The `tx` object `dbAdmin.transaction`'s callback receives. */
+const txStub = vi.hoisted(() => ({
+  update: () => ({
+    set: (v: unknown) => {
+      mocks.updateSet(v);
+      return { where: (w: unknown) => mocks.updateWhere(w) };
+    },
+  }),
+  execute: (q: unknown) => mocks.txExecute(q),
 }));
 
 vi.mock("./config", () => ({ requireDustjunkieConfig: mocks.requireDustjunkieConfig }));
 vi.mock("./bikes", () => ({ getDustjunkieCatalog: mocks.getDustjunkieCatalog }));
 vi.mock("./interest", () => ({ listBikeInterestForYear: mocks.listBikeInterestForYear }));
+vi.mock("./consent", () => ({
+  findRecentBikeRentalConsent: mocks.findRecentBikeRentalConsent,
+  findRecentBikeRentalConsentByModel: mocks.findRecentBikeRentalConsentByModel,
+  recordBikeRentalConsent: mocks.recordBikeRentalConsent,
+  finalizeBikeRentalConsent: mocks.finalizeBikeRentalConsent,
+  deleteBikeRentalConsent: mocks.deleteBikeRentalConsent,
+  waitForInFlightDuplicateRequestId: mocks.waitForInFlightDuplicateRequestId,
+}));
 vi.mock("./reservation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./reservation")>()),
   submitDustjunkieReservationRequest: mocks.submitDustjunkieReservationRequest,
@@ -37,6 +69,7 @@ vi.mock("./reservations", async (importOriginal) => ({
 vi.mock("../queries/active-year", () => ({ getActiveCampYear: mocks.getActiveCampYear }));
 vi.mock("../queries/profiles", () => ({ getProfileById: mocks.getProfileById }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mocks.logError }));
+
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     select: () => ({
@@ -53,6 +86,7 @@ vi.mock("@playa-os/db/client", () => ({
         return { where: (w: unknown) => mocks.updateWhere(w) };
       },
     }),
+    transaction: (fn: (tx: typeof txStub) => Promise<unknown>) => fn(txStub),
   },
 }));
 
@@ -145,6 +179,15 @@ beforeEach(() => {
   mocks.getDustjunkieCatalog.mockResolvedValue([catalogItem()]);
   mocks.submitDustjunkieReservationRequest.mockResolvedValue({ requestId: "req-1", status: "pending" });
   mocks.updateWhere.mockResolvedValue(undefined);
+  mocks.findRecentBikeRentalConsent.mockResolvedValue(null);
+  mocks.findRecentBikeRentalConsentByModel.mockResolvedValue(null);
+  mocks.recordBikeRentalConsent.mockResolvedValue("consent-1");
+  mocks.finalizeBikeRentalConsent.mockResolvedValue(undefined);
+  mocks.deleteBikeRentalConsent.mockResolvedValue(undefined);
+  mocks.waitForInFlightDuplicateRequestId.mockImplementation(
+    async (_org, _profile, _model, _type, _id, initialRequestId: string | null) =>
+      initialRequestId ? { status: "ready" as const, requestId: initialRequestId } : { status: "timeout" as const },
+  );
   mocks.sharedEmailRows = [];
 });
 
@@ -299,9 +342,11 @@ describe("submitMemberBikeRentalRequest", () => {
     });
   });
 
-  it("normalizes a missing requestId/status to null", async () => {
+  it("releases the dedupe claim when the vendor returns success without a request id", async () => {
     mocks.submitDustjunkieReservationRequest.mockResolvedValue({ requestId: undefined, status: undefined });
-    await expect(submit()).resolves.toEqual({ requestId: null, status: null });
+    await expect(submit()).rejects.toBeInstanceOf(DustjunkieResponseError);
+    expect(mocks.deleteBikeRentalConsent).toHaveBeenCalledWith("consent-1");
+    expect(mocks.finalizeBikeRentalConsent).not.toHaveBeenCalled();
   });
 
   it("falls back to the member token's email when the profile email is null", async () => {
@@ -344,6 +389,24 @@ describe("submitMemberBikeRentalRequest", () => {
     expect(err).toBeInstanceOf(ConflictError);
     expect(err).not.toBeInstanceOf(ValidationError);
     expect((err as Error).message).toBe("That bike is sold out");
+    expect(mocks.submitDustjunkieReservationRequest).not.toHaveBeenCalled();
+  });
+
+  // #1974 review (Copilot): a retry of an already-successful submission can be
+  // the very thing that consumed the last bike -- the dedupe check must run
+  // BEFORE the sold-out rejection, or that retry gets a 409 instead of
+  // duplicate:true.
+  it("returns duplicate:true instead of sold-out when the model is now out of stock but a recent consent row exists", async () => {
+    mocks.getDustjunkieCatalog.mockResolvedValue([catalogItem({ ready: 0 })]);
+    mocks.findRecentBikeRentalConsent.mockResolvedValue({
+      id: "consent-1",
+      dustjunkieRequestId: "req-earlier",
+      waiverVersion: "2026-v1",
+      bikeModel: "Step-Thru Playa Cruiser (Aluminum)",
+      bikeType: "pedal_bike",
+      createdAt: new Date().toISOString(),
+    });
+    await expect(submit()).resolves.toEqual({ requestId: "req-earlier", status: null, duplicate: true });
     expect(mocks.submitDustjunkieReservationRequest).not.toHaveBeenCalled();
   });
 
@@ -412,11 +475,140 @@ describe("submitMemberBikeRentalRequest", () => {
     expect(mocks.getDustjunkieCatalog).not.toHaveBeenCalled();
   });
 
-  it("lets a vendor submit failure through as a DustjunkieError", async () => {
+  it("releases the dedupe claim only on a definite 4xx vendor rejection", async () => {
+    mocks.submitDustjunkieReservationRequest.mockRejectedValue(new DustjunkieHttpError("bad request", 400));
+    await expect(submit()).rejects.toBeInstanceOf(DustjunkieError);
+    expect(mocks.deleteBikeRentalConsent).toHaveBeenCalledWith("consent-1");
+  });
+
+  it("keeps the dedupe claim on an ambiguous vendor failure", async () => {
     mocks.submitDustjunkieReservationRequest.mockRejectedValue(
-      new DustjunkieResponseError("DustJunkie returned an unexpected reservation response"),
+      new DustjunkieTimeoutError("DustJunkie function submit-reservation-request timed out"),
     );
     await expect(submit()).rejects.toBeInstanceOf(DustjunkieError);
+    expect(mocks.deleteBikeRentalConsent).not.toHaveBeenCalled();
+  });
+
+  it("claims then finalizes the consent-audit row around a successful vendor call", async () => {
+    await submit();
+    expect(mocks.recordBikeRentalConsent).toHaveBeenCalledTimes(1);
+    expect(mocks.recordBikeRentalConsent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        profileId: "p-1",
+        dustjunkieRequestId: null,
+        bikeModel: "Step-Thru Playa Cruiser (Aluminum)",
+        bikeType: "pedal_bike",
+      }),
+      txStub,
+    );
+    expect(mocks.finalizeBikeRentalConsent).toHaveBeenCalledWith("consent-1", "req-1");
+  });
+
+  it("returns the earlier request within the duplicate window instead of calling the vendor again (ADR-091)", async () => {
+    mocks.findRecentBikeRentalConsent.mockResolvedValue({
+      id: "consent-1",
+      dustjunkieRequestId: "req-earlier",
+      waiverVersion: "2026-v1",
+      bikeModel: "Step-Thru Playa Cruiser (Aluminum)",
+      bikeType: "pedal_bike",
+      createdAt: new Date().toISOString(),
+    });
+    await expect(submit()).resolves.toEqual({ requestId: "req-earlier", status: null, duplicate: true });
+    expect(mocks.findRecentBikeRentalConsent).toHaveBeenCalledWith(
+      "org-1",
+      "p-1",
+      "Step-Thru Playa Cruiser (Aluminum)",
+      "pedal_bike",
+      txStub,
+    );
+    expect(mocks.submitDustjunkieReservationRequest).not.toHaveBeenCalled();
+    expect(mocks.recordBikeRentalConsent).not.toHaveBeenCalled();
+  });
+
+  it("still submits successfully when finalizing the consent row fails, and logs it", async () => {
+    mocks.finalizeBikeRentalConsent.mockRejectedValue(new Error("update failed"));
+    await expect(submit()).resolves.toEqual({ requestId: "req-1", status: "pending" });
+    expect(mocks.logError).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns duplicate:true before the catalog when a recent consent row exists for the model", async () => {
+    mocks.findRecentBikeRentalConsentByModel.mockResolvedValue({
+      id: "consent-1",
+      dustjunkieRequestId: "req-earlier",
+      waiverVersion: "2026-v1",
+      bikeModel: "Step-Thru Playa Cruiser (Aluminum)",
+      bikeType: "pedal_bike",
+      createdAt: new Date().toISOString(),
+    });
+    await expect(submit()).resolves.toEqual({ requestId: "req-earlier", status: null, duplicate: true });
+    expect(mocks.getDustjunkieCatalog).not.toHaveBeenCalled();
+  });
+
+  // #1974 review (Sentry + Copilot): the 5-minute dedupe check and the eventual
+  // consent write must be atomic per member+bike, or two concurrent submits can
+  // both pass the check before either writes and both call DustJunkie.
+  describe("concurrent-submit race (PLA-1205)", () => {
+    it("takes a per-org+profile advisory lock before the duplicate check runs", async () => {
+      await submit();
+      expect(mocks.txExecute).toHaveBeenCalledTimes(1);
+      expect(mocks.txExecute.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.findRecentBikeRentalConsent.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+      );
+      const lockCall = mocks.txExecute.mock.calls[0]?.[0];
+      const rendered = render(lockCall);
+      expect(rendered.sql).toContain("pg_advisory_xact_lock");
+      expect(rendered.params).toEqual(["bike-rental-consent:org-1:p-1"]);
+    });
+
+    it("claims the dedupe slot inside the locked transaction, then calls the vendor after commit", async () => {
+      await submit();
+      expect(mocks.findRecentBikeRentalConsent).toHaveBeenCalledWith(
+        "org-1",
+        "p-1",
+        "Step-Thru Playa Cruiser (Aluminum)",
+        "pedal_bike",
+        txStub,
+      );
+      expect(mocks.recordBikeRentalConsent).toHaveBeenCalledWith(expect.anything(), txStub);
+      expect(mocks.submitDustjunkieReservationRequest).toHaveBeenCalledTimes(1);
+      expect(mocks.finalizeBikeRentalConsent).toHaveBeenCalledWith("consent-1", "req-1");
+    });
+
+    it("waits for an in-flight placeholder before returning duplicate:true", async () => {
+      mocks.findRecentBikeRentalConsent.mockResolvedValue({
+        id: "consent-1",
+        dustjunkieRequestId: null,
+        waiverVersion: "2026-v1",
+        bikeModel: "Step-Thru Playa Cruiser (Aluminum)",
+        bikeType: "pedal_bike",
+        createdAt: new Date().toISOString(),
+      });
+      mocks.waitForInFlightDuplicateRequestId.mockResolvedValue({ status: "ready", requestId: "req-in-flight" });
+      await expect(submit()).resolves.toEqual({ requestId: "req-in-flight", status: null, duplicate: true });
+      expect(mocks.submitDustjunkieReservationRequest).not.toHaveBeenCalled();
+    });
+
+    it("simulates a second concurrent submit landing after the first committed: it sees the duplicate and skips the vendor", async () => {
+      // First caller: no existing row, calls the vendor, writes consent.
+      await submit();
+      expect(mocks.submitDustjunkieReservationRequest).toHaveBeenCalledTimes(1);
+
+      // Second caller acquires the lock only after the first's transaction commits
+      // (simulated here by the mocked findRecentBikeRentalConsent now returning the
+      // row the first call just "wrote"), so it must short-circuit instead of
+      // calling the vendor again.
+      mocks.findRecentBikeRentalConsent.mockResolvedValue({
+        id: "consent-1",
+        dustjunkieRequestId: "req-1",
+        waiverVersion: "2026-v1",
+        bikeModel: "Step-Thru Playa Cruiser (Aluminum)",
+        bikeType: "pedal_bike",
+        createdAt: new Date().toISOString(),
+      });
+      await expect(submit()).resolves.toEqual({ requestId: "req-1", status: null, duplicate: true });
+      expect(mocks.submitDustjunkieReservationRequest).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

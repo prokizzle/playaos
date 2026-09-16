@@ -12,7 +12,7 @@ export {
   applications,
 } from "./applications";
 export { authSchema, authUsers } from "./auth";
-export { bikeInventory, bikeRentals, bikeTypes } from "./bikes";
+export { bikeInventory, bikeRentalConsents, bikeRentals, bikeTypes } from "./bikes";
 export { bmArt, bmCamps, bmEmbeddingRuns, bmEmbeddings, bmEvents, bmSyncRuns, migrationIdMap } from "./bm-sync";
 export { campSettings, campYears, importantDates, memberCampYears } from "./camp-years";
 export { checklistCategories, checklistItems, memberChecklistProgress, memberCustomChecklistItems } from "./checklists";
