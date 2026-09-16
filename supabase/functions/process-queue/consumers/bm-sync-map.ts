@@ -101,7 +101,7 @@ export function mapArtRow(item: unknown, syncedAt: string): Record<string, unkno
 
 export function mapEventRow(item: unknown, syncedAt: string): Record<string, unknown> {
   const r = asRecord(item);
-  return {
+  const row: Record<string, unknown> = {
     uid: r.uid,
     year: r.year,
     event_id: num(r.event_id),
@@ -110,7 +110,6 @@ export function mapEventRow(item: unknown, syncedAt: string): Record<string, unk
     description: str(r.description),
     print_description: str(r.print_description),
     event_type: r.event_type ?? null,
-    occurrence_set: Array.isArray(r.occurrence_set) ? r.occurrence_set : [],
     all_day: bool(r.all_day, false),
     check_location: bool(r.check_location, false),
     other_location: str(r.other_location),
@@ -121,6 +120,14 @@ export function mapEventRow(item: unknown, syncedAt: string): Record<string, unk
     located_at_art_uid: str(r.located_at_art),
     synced_at: syncedAt,
   };
+  // Only overwrite occurrence_set when the API sent an array. PostgREST
+  // merge-duplicates only updates columns present in the JSON body; omitting the
+  // key leaves an existing NOT NULL default([]) value intact on conflict, and new
+  // inserts still get the column default.
+  if (Array.isArray(r.occurrence_set)) {
+    row.occurrence_set = r.occurrence_set;
+  }
+  return row;
 }
 
 export function mapRows(resource: BmResource, items: unknown[], syncedAt: string): Record<string, unknown>[] {

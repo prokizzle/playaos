@@ -55,8 +55,33 @@ describe("mapRows", () => {
     ).toMatchObject({
       hosted_by_camp_uid: "camp-uid",
       located_at_art_uid: "art-uid",
-      occurrence_set: [],
     });
+    expect(
+      mapEventRow(
+        {
+          uid: "e1",
+          title: "Yoga",
+          year: 2026,
+          hosted_by_camp: "camp-uid",
+          located_at_art: "art-uid",
+        },
+        "t0",
+      ).occurrence_set,
+    ).toBeUndefined();
+    expect(
+      mapEventRow(
+        {
+          uid: "e1",
+          title: "Yoga",
+          year: 2026,
+          occurrence_set: [{ start_time: "2026-08-25T06:00:00-07:00", end_time: "2026-08-25T07:00:00-07:00" }],
+        },
+        "t0",
+      ).occurrence_set,
+    ).toHaveLength(1);
+    expect(JSON.parse(JSON.stringify(mapEventRow({ uid: "e1", title: "Yoga", year: 2026 }, "t0")))).not.toHaveProperty(
+      "occurrence_set",
+    );
   });
 
   it("maps art boolean defaults", () => {

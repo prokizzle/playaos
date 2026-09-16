@@ -1,5 +1,13 @@
 # Changelog
 
+## [BM occurrences materialization] - 2026-09-16
+
+PLA-1183 / [ADR-094](../../docs/decisions/094-bm-occurrences-materialization.md):
+add public `bm_occurrences` and rebuild it from `bm_events.occurrence_set` after
+each successful event `bm_sync`. Ports waffles ADR-0002 diff helpers for tests
+and push-copy formatting. No separate `sync-burn-data` Edge Function — existing
+`bm_sync` enqueue remains the admin/cron path.
+
 ## [Expo push worker on process-queue] - 2026-09-16
 
 PLA-1182 / [ADR-093](../../docs/decisions/093-expo-push-worker.md): replace the

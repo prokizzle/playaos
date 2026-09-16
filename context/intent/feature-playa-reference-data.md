@@ -25,15 +25,18 @@ product.
 - [ ] When the current year is unpublished, the product explains availability instead of showing an empty failure
 - [ ] Public playa data is shared across all camps (not duplicated per tenant)
 - [ ] Contact PII from the public dataset is not exposed through ordinary member surfaces
+- [ ] Scheduled event times are available as denormalized occurrence rows for mobile sync consumers
 
 ## Related
 
 - [Project Intent](project-intent.md)
 - [Decision: Burning Man Search and Embeddings](../decisions/014-bm-search-and-embeddings.md)
+- [Decision: BM occurrences materialization](../decisions/036-bm-occurrences-materialization.md)
 - [Decision: Multi-Tenancy Model](../decisions/003-multi-tenancy-model.md)
 - [Pattern: Schema Domain Imports](../knowledge/patterns/schema-domain-imports.md)
 - [Feature: AI Agent Access](feature-ai-agent-access.md)
 
 ## Status
 - **Created**: 2026-08-04 (Phase: Intent)
+- **Updated**: 2026-09-16 (bm_occurrences materialization — ADR-094 / PLA-1183)
 - **Status**: Active (already available to members; camp claiming and recommendations still in progress)

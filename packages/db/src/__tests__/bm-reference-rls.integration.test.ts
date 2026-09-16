@@ -33,7 +33,8 @@ const hasDb = !!process.env.DATABASE_URL;
 
 const UID = "pla989_test_camp";
 const ART_UID = "pla989_test_art";
-const YEAR = 1999; // far from any real ingest year, so this can never collide with real rows
+const EVENT_UID = "pla1183_test_event";
+const YEAR = 2001; // outside live BM ingest years; must be >= 2000 for rebuild_bm_occurrences
 const SECRET_EMAIL = "leaked-if-you-can-read-this@example.com";
 
 /**
@@ -85,9 +86,32 @@ describe.skipIf(!hasDb)("BM reference tables — public read, no public write (i
       VALUES (${ART_UID}, ${YEAR}, 'PLA-989 Test Art', ${SECRET_EMAIL})
       ON CONFLICT (uid, year) DO NOTHING
     `);
+    await dbAdmin.execute(sql`
+      INSERT INTO public.bm_events (uid, year, title, occurrence_set)
+      VALUES (
+        ${EVENT_UID},
+        ${YEAR},
+        'PLA-1183 Test Event',
+        ${JSON.stringify([{ start_time: "2001-08-25T06:00:00-07:00", end_time: "2001-08-25T07:00:00-07:00" }])}::jsonb
+      )
+      ON CONFLICT (uid, year) DO NOTHING
+    `);
+    await dbAdmin.execute(sql`
+      INSERT INTO public.bm_occurrences (event_uid, year, start_time, end_time, date)
+      VALUES (
+        ${EVENT_UID},
+        ${YEAR},
+        '2001-08-25T13:00:00+00'::timestamptz,
+        '2001-08-25T14:00:00+00'::timestamptz,
+        '2001-08-25'::date
+      )
+      ON CONFLICT (event_uid, year, start_time) DO NOTHING
+    `);
   });
 
   afterAll(async () => {
+    await dbAdmin.execute(sql`DELETE FROM public.bm_occurrences WHERE year = ${YEAR}`);
+    await dbAdmin.execute(sql`DELETE FROM public.bm_events WHERE uid = ${EVENT_UID} AND year = ${YEAR}`);
     await dbAdmin.execute(sql`DELETE FROM public.bm_camps WHERE uid = ${UID} AND year = ${YEAR}`);
     await dbAdmin.execute(sql`DELETE FROM public.bm_art WHERE uid = ${ART_UID} AND year = ${YEAR}`);
   });
@@ -100,6 +124,40 @@ describe.skipIf(!hasDb)("BM reference tables — public read, no public write (i
 
     expect(rows.length, "anon must be able to read public BM data").toBe(1);
     expect(rows[0]?.name).toBe("PLA-989 Test Camp");
+  });
+
+  it("lets anon read bm_occurrences calendar rows", async () => {
+    const rows = await asRole("anon", `SELECT event_uid, year, date FROM public.bm_occurrences WHERE year = ${YEAR}`);
+
+    expect(rows.length, "anon must be able to read bm_occurrences").toBe(1);
+    expect(rows[0]?.event_uid).toBe(EVENT_UID);
+  });
+
+  it("rebuild_bm_occurrences replaces the year from bm_events.occurrence_set", async () => {
+    await dbAdmin.execute(sql`
+      UPDATE public.bm_events
+      SET occurrence_set = ${JSON.stringify([
+        { start_time: "2001-08-25T06:00:00-07:00", end_time: "2001-08-25T07:00:00-07:00" },
+        { start_time: "2001-08-25T06:00:00-07:00", end_time: "2001-08-25T08:00:00-07:00" },
+        { start_time: "2001-99-99T99:99:00-07:00", end_time: "2001-08-25T09:00:00-07:00" },
+        { start_time: "2001-08-26T10:00:00-07:00", end_time: "2001-08-26T11:00:00-07:00" },
+      ])}::jsonb
+      WHERE uid = ${EVENT_UID} AND year = ${YEAR}
+    `);
+
+    const rebuilt = await dbAdmin.execute(sql`SELECT public.rebuild_bm_occurrences(${YEAR}) AS n`);
+    expect(Number(rebuilt[0]?.n)).toBe(2);
+
+    const rows = await dbAdmin.execute(
+      sql`SELECT event_uid, start_time::text AS start_time, date::text AS date
+          FROM public.bm_occurrences
+          WHERE year = ${YEAR}
+          ORDER BY start_time`,
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.date)).toEqual(["2001-08-25", "2001-08-26"]);
+    // Duplicate start_time keeps the later end_time (ORDER BY end_time DESC).
+    expect(String(rows[0]?.start_time)).toContain("2001-08-25");
   });
 
   it("lets anon read the recruiting signal, which is the point of publishing it", async () => {
@@ -141,6 +199,12 @@ describe.skipIf(!hasDb)("BM reference tables — public read, no public write (i
     ["INSERT", `INSERT INTO public.bm_camps (uid, year, name) VALUES ('anon_write', ${YEAR}, 'nope')`],
     ["UPDATE", `UPDATE public.bm_camps SET name = 'defaced' WHERE year = ${YEAR}`],
     ["DELETE", `DELETE FROM public.bm_camps WHERE year = ${YEAR}`],
+    [
+      "INSERT bm_occurrences",
+      `INSERT INTO public.bm_occurrences (event_uid, year, start_time, end_time, date) VALUES ('${EVENT_UID}', ${YEAR}, '2001-08-26T13:00:00+00', '2001-08-26T14:00:00+00', '2001-08-26')`,
+    ],
+    ["UPDATE bm_occurrences", `UPDATE public.bm_occurrences SET date = '2001-01-01' WHERE year = ${YEAR}`],
+    ["DELETE bm_occurrences", `DELETE FROM public.bm_occurrences WHERE year = ${YEAR}`],
   ])("refuses anon %s", async (_verb, query) => {
     const message = await expectDenied("anon", query);
 
