@@ -28,7 +28,11 @@ A camp can offer bike rentals in two ways, and may use both:
   - Before requesting a bike, a member reads and accepts the vendor's rental agreement and waiver.
   - The vendor then confirms availability and collects payment offline.
   - The vendor stays the record of the booking. PlayaOS passes the request on and reads
-    reservations back, but keeps no copy of either the request or the waiver acceptance.
+    reservations back, and keeps no copy of the request itself (no phone, no billing
+    address). PlayaOS does keep a consent-audit row — which waiver version was shown, a
+    hash of the text, and the accepted checkboxes — so a member's acceptance can be
+    verified later, and so a retried or double-tapped submit for the same bike within a
+    short window is not sent to the vendor twice (PLA-1205).
   - Administrators see the camp's vendor reservations, plus the members who want a bike this camp
     year but have not reserved one.
   - Vendor rentals are off for a camp until someone switches them on for that camp.
@@ -71,6 +75,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [ ] Members browse vendor bikes and tick every waiver box in a camp UI before a request is sent (waits on a UI: the Waffles swap, PLA-1189, or the portal)
 - [x] Anyone with a profile in the camp, applicants included, can request a vendor bike for themselves. Nobody can request a bike or accept the waiver on someone else's behalf (PLA-1180)
 - [x] A sold-out bike, or one no longer offered, is refused before the request reaches the vendor (PLA-1180)
+- [x] A vendor bike request records a consent-audit row (waiver version, text hash, checkboxes) after the vendor accepts it, and a repeat request for the same member + bike within a short window is not sent to the vendor twice (PLA-1205)
 - [x] Members see only their own vendor reservations. Camp administrators can see the whole camp's (PLA-1180)
 - [x] Administrators can list members who want a bike for the active camp year but have no vendor reservation, leaving out members who declined the camp (PLA-1180)
 - [x] When the vendor is down, the camp sees an explicit "unavailable" failure, not an empty list (PLA-1180)
@@ -94,5 +99,5 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
+- **Updated**: 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
 - **Status**: Active (already implemented)

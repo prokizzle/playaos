@@ -66,6 +66,9 @@ See [ADR-088](../../docs/decisions/088-per-org-integration-config-without-creden
   row waits on the Phase 3 tenant migration.
 - **2026-09-13 (PLA-1181):** Camp List removed from the follow-ons. It holds no credential and needs
   no row: the app is decommissioned, and waffles-admin's Camp List code only inserts a listing.
+- **2026-09-16 (PLA-1205):** §7's no-persistence stance is superseded in part by
+  [decision 033](033-persist-bike-rental-waiver-consent.md) — a consent-audit row is now stored
+  after a successful vendor call. Phone and billing-address pass-through is unchanged.
 
 ## Related
 
@@ -76,6 +79,7 @@ See [ADR-088](../../docs/decisions/088-per-org-integration-config-without-creden
 - [Decision: API Paradigm](010-api-paradigm.md)
 - [Pattern: Org Integration Tenant Flag](../knowledge/patterns/org-integration-tenant-flag.md)
 - [Pattern: Domain Logic in portal-data](../knowledge/patterns/domain-logic-in-portal-data.md)
+- [Decision: Persist a bike-rental consent-audit trail](033-persist-bike-rental-waiver-consent.md): supersedes §7's no-persistence stance for consent metadata only
 - [ADR-088](../../docs/decisions/088-per-org-integration-config-without-credentials.md)
 
 ## Status

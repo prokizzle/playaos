@@ -1,5 +1,24 @@
 # Changelog
 
+## [Bike-rental waiver consent persisted] - 2026-09-16
+
+PLA-1205, [ADR-091](../../docs/decisions/091-persist-bike-rental-waiver-consent.md)
+(amends [ADR-088](../../docs/decisions/088-per-org-integration-config-without-credentials.md)
+§7). New `bike_rental_consents` table (`packages/db/src/schema/bikes.ts`, migration
+`20260915030000_pla1205_bike_rental_consents.sql`) records a consent-audit row —
+vendor request id, waiver version + sha256 text hash, accepted checkboxes, bike
+model/type — after a successful DustJunkie vendor call. Phone and billing address
+still pass through unstored (ADR-088 unchanged on that point). Idempotency is an
+app-level short-window (5 min) duplicate check on `(orgId, profileId, bikeModel,
+bikeType)`, not a client key; `POST /bike-rentals/requests` returns the earlier
+request with `duplicate: true` instead of re-calling the vendor. The consent write
+runs in the same `dbAdmin` transaction as the existing profile-name backfill,
+*after* the vendor call (no rollback path for a real reservation); a write failure
+there is logged and never turns a successful booking into a user-facing error.
+RLS: member reads own rows, admin reads the camp's, no write policy (dbAdmin-only
+writes). `@playaos/api-client`'s `BikeRentalRequestResult` gains an optional
+`duplicate` field.
+
 ## [SAP allocation on /api/v1] - 2026-09-15
 
 PLA-1202 / coverage gap G14: SAP (Special Access Pass — early/overnight

@@ -321,6 +321,23 @@
       ]
     },
     {
+      "table": "bike_rental_consents",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "bike_rental_consents_select_own_or_admin",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(current_is_org_admin(org_id) OR (profile_id = ANY (current_profile_ids_in_org(org_id))))",
+          "with_check": null
+        }
+      ]
+    },
+    {
       "table": "bike_rentals",
       "rls_enabled": true,
       "realtime_published": false,

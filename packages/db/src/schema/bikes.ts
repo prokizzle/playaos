@@ -5,6 +5,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   numeric,
   pgPolicy,
   pgTable,
@@ -192,5 +193,60 @@ export const bikeRentals = pgTable(
       "bike_rentals_status_check",
       sql`status = ANY (ARRAY['pending_waiver'::text, 'pending_payment'::text, 'reserved'::text, 'checked_out'::text, 'returned'::text, 'cancelled'::text])`,
     ),
+  ],
+);
+
+/**
+ * Consent-audit trail for DustJunkie bike-rental requests (ADR-091, PLA-1205, amends
+ * ADR-088 §7). Records ONLY that a request was made and what was consented to — never
+ * the full request. No phone or billing address here; those still pass straight through
+ * to DustJunkie unstored (ADR-088 §7 unchanged on that point).
+ *
+ * Written ONLY via `dbAdmin`, after a successful vendor call, inside the same
+ * transaction as the request's profile-name backfill. There is no write RLS policy.
+ *
+ * `(orgId, profileId, bikeModel, bikeType)` + `createdAt` supports the short-window
+ * (5 min) duplicate-submit lookup in `submitMemberBikeRentalRequest` — a plain index,
+ * not unique, because a legitimate re-submit after the window must succeed.
+ */
+export const bikeRentalConsents = pgTable(
+  "bike_rental_consents",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    profileId: uuid("profile_id").notNull(),
+    /** DustJunkie's id for the request. Null only if the vendor call failed before returning one. */
+    dustjunkieRequestId: text("dustjunkie_request_id"),
+    waiverVersion: text("waiver_version").notNull(),
+    /** sha256 of the waiver text shown at submit time, to verify later which version was seen. */
+    waiverTextHash: text("waiver_text_hash").notNull(),
+    agreementCheckboxes: jsonb("agreement_checkboxes").notNull(),
+    bikeModel: text("bike_model").notNull(),
+    bikeType: text("bike_type").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_bike_rental_consents_org_profile_created").using(
+      "btree",
+      table.orgId.asc().nullsLast(),
+      table.profileId.asc().nullsLast(),
+      table.createdAt.asc().nullsLast(),
+    ),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "bike_rental_consents_org_id_organizations_id_fk",
+    }),
+    foreignKey({
+      columns: [table.profileId],
+      foreignColumns: [profiles.id],
+      name: "bike_rental_consents_profile_id_fkey",
+    }).onDelete("cascade"),
+    pgPolicy("bike_rental_consents_select_own_or_admin", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(current_is_org_admin(org_id) OR (profile_id = ANY (current_profile_ids_in_org(org_id))))`,
+    }),
   ],
 );

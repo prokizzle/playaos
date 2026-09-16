@@ -81,7 +81,9 @@ Route 3's OpenAPI body is declared locally in the router with `@hono/zod-openapi
 
 ### 7. Pass-through: nothing is persisted
 
-PlayaOS stores **neither reservation requests nor waiver consent**, and adds no table. A submit goes straight to DustJunkie's `submit-reservation-request` with `waiver_signed`, `waiver_version` and `agreement_checkboxes_confirmed`, and PlayaOS returns the vendor's `requestId` and `status`. DustJunkie is the system of record. The member's phone and billing address pass through `services/api` without being stored. Request logs carry no bodies. Error messages and Sentry extras carry no request input.
+> **Superseded in part by [ADR-091](091-persist-bike-rental-waiver-consent.md) (PLA-1205).** A `bike_rental_consents` audit row (vendor request id, waiver version + text hash, checkbox map, bike model/type) is now persisted after a successful vendor call, for consent proof and short-window dedupe. **The phone and billing-address pass-through described below is unchanged** — those still never touch a PlayaOS table.
+
+PlayaOS stores **neither the full reservation request nor the member's phone or billing address**, and adds no table for them. A submit goes straight to DustJunkie's `submit-reservation-request` with `waiver_signed`, `waiver_version` and `agreement_checkboxes_confirmed`, and PlayaOS returns the vendor's `requestId` and `status`. DustJunkie is the system of record. As amended by ADR-091 above, a consent-audit row (waiver version, text hash, checkbox map, bike model/type, vendor request id) is now persisted — but the request body itself and the phone/billing-address fields remain pass-through and unstored. Request logs carry no bodies. Error messages and Sentry extras carry no request input.
 
 One small write does happen on submit. If the member's profile `first_name` or `last_name` is blank, it is backfilled from the form. Blank means the empty or whitespace string, because the columns are `NOT NULL DEFAULT ''`. The backfill is best-effort: a failure logs a fixed message with the error class only (a Drizzle error message carries the bound values) and **never blocks the request**. An existing name is never overwritten.
 
@@ -137,7 +139,7 @@ The waiver comes from `GET /bike-rentals/waiver`: the rental agreement and liabi
   - **No config:** a boolean cannot hold the four identifiers, so a second store would still be needed.
 - **A hardcoded Waffles org id.** It contradicts per-org identity, makes a second camp a code change, and breaks for staging and test orgs, whose ids differ.
 - **Env config (Waffles' `DUSTJUNKIE_APP_ID` / `_CAMP_ID` / `_CAMP_NAME`).** It is deployment-wide rather than per camp, and its Waffles defaults are the fall-through-to-another-camp bug this decision removes. Camp identity lives in the database, never in env.
-- **A new table for requests and consent.** Declined for PLA-1180 (pass-through, §7). If that changes, it gets its own migration, RLS policies, snapshot regeneration and ADR.
+- **A new table for requests and consent.** Declined for PLA-1180 (pass-through, §7). *Partially reversed 2026-09-15 (PLA-1205):* a consent-audit table now exists, with its own migration, RLS policies, snapshot regeneration and ADR — see [ADR-091](091-persist-bike-rental-waiver-consent.md). It stores consent metadata only, not the full request.
 
 ## Consequences
 
@@ -173,6 +175,7 @@ The waiver comes from `GET /bike-rentals/waiver`: the rental agreement and liabi
 - [ADR-085: waffles-admin consumes the public API](085-waffles-consumes-the-public-api.md)
 - [ADR-086: Member token alongside the org key](086-api-member-token-alongside-org-key.md): scoping rules applied in §6
 - [ADR-087: Authenticated writes move to /api/v1](087-authenticated-writes-move-to-api-v1.md)
+- [ADR-091: Persist bike-rental waiver consent](091-persist-bike-rental-waiver-consent.md): supersedes §7's no-persistence stance for consent metadata only
 - [Context decision 030](../../context/decisions/030-per-org-integration-config-without-credentials.md)
 - [Pattern: Org integration tenant flag](../../context/knowledge/patterns/org-integration-tenant-flag.md)
 - [Waffles ↔ PlayaOS API coverage](../plans/waffles-api-coverage.md)

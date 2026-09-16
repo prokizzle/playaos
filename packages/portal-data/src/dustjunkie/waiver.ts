@@ -4,13 +4,17 @@
  * server-side `submit-reservation-request` call attests to (see
  * {@link ./reservation.ts}). DustJunkie no longer exposes a hosted checkout, so
  * the caller presents this agreement and forwards the member's acceptance to
- * DustJunkie with the request. PlayaOS stores no consent record (ADR-088
- * pass-through); DustJunkie holds it.
+ * DustJunkie with the request. DustJunkie remains the system of record for the
+ * reservation; PlayaOS persists only a consent-audit row, not the request
+ * (ADR-091, amending ADR-088 §7).
  *
  * Keep the text + version in lockstep with DustJunkie. Their app currently
  * hardcodes `waiver_version: "2026-v1"`; when they rotate it, update
  * DEFAULT_WAIVER_VERSION (or set DUSTJUNKIE_WAIVER_VERSION) AND replace the text
  * below so the consent DustJunkie records matches what the member actually saw.
+ *
+ * `dustjunkie/consent.ts` hashes this text at submit time (ADR-091) so a later
+ * dispute can verify which version a member's stored consent row corresponds to.
  */
 
 /** DustJunkie's current waiver version. Env override lets us track a rotation without a deploy. */

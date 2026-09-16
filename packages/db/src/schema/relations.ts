@@ -12,6 +12,7 @@ import {
   applications,
   availabilityOverrides,
   bikeInventory,
+  bikeRentalConsents,
   bikeRentals,
   bikeTypes,
   bookingLinks,
@@ -122,6 +123,7 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   applicationMessages: many(applicationMessages),
   availabilityOverrides: many(availabilityOverrides),
   bikeInventories: many(bikeInventory),
+  bikeRentalConsents: many(bikeRentalConsents),
   bikeRentals: many(bikeRentals),
   bikeTypes: many(bikeTypes),
   bookingLinks: many(bookingLinks),
@@ -252,6 +254,7 @@ export const profilesRelations = relations(profiles, ({ one, many }) => ({
   bikeInventories_ownerId: many(bikeInventory, {
     relationName: "bikeInventory_ownerId_profiles_id",
   }),
+  bikeRentalConsents: many(bikeRentalConsents),
   bikeRentals_checkedOutBy: many(bikeRentals, {
     relationName: "bikeRentals_checkedOutBy_profiles_id",
   }),
@@ -576,6 +579,17 @@ export const bikeRentalsRelations = relations(bikeRentals, ({ one }) => ({
   document: one(documents, {
     fields: [bikeRentals.waiverDocumentId],
     references: [documents.id],
+  }),
+}));
+
+export const bikeRentalConsentsRelations = relations(bikeRentalConsents, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [bikeRentalConsents.orgId],
+    references: [organizations.id],
+  }),
+  profile: one(profiles, {
+    fields: [bikeRentalConsents.profileId],
+    references: [profiles.id],
   }),
 }));
 

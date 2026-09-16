@@ -765,6 +765,8 @@ export interface BikeRentalRequestResult {
   /** DustJunkie's id for the pending request. */
   requestId: string | null;
   status: string | null;
+  /** True when this matched an earlier request within the short dedupe window (ADR-091). */
+  duplicate?: boolean;
 }
 
 export interface BikeRentalReservation {
