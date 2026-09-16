@@ -1,0 +1,356 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const validateApiKeyMock = vi.fn();
+const getSapAllocationMock = vi.fn();
+const updateSapAllocationMock = vi.fn();
+const listSapDayAllocationsMock = vi.fn();
+const upsertSapDayAllocationMock = vi.fn();
+const listSapAssignmentsMock = vi.fn();
+const createSapAssignmentMock = vi.fn();
+const updateSapAssignmentMock = vi.fn();
+const deleteSapAssignmentMock = vi.fn();
+
+vi.mock("@playa-os/portal-data/queries/sap", () => ({
+  getSapAllocation: (...args: unknown[]) => getSapAllocationMock(...args),
+  updateSapAllocation: (...args: unknown[]) => updateSapAllocationMock(...args),
+  listSapDayAllocations: (...args: unknown[]) => listSapDayAllocationsMock(...args),
+  upsertSapDayAllocation: (...args: unknown[]) => upsertSapDayAllocationMock(...args),
+  listSapAssignments: (...args: unknown[]) => listSapAssignmentsMock(...args),
+  createSapAssignment: (...args: unknown[]) => createSapAssignmentMock(...args),
+  updateSapAssignment: (...args: unknown[]) => updateSapAssignmentMock(...args),
+  deleteSapAssignment: (...args: unknown[]) => deleteSapAssignmentMock(...args),
+}));
+
+vi.mock("@playa-os/db", async () => {
+  const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
+  return {
+    ...actual,
+    validateApiKey: validateApiKeyMock,
+    checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
+  };
+});
+
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
+const { sapRouter } = await import("../sap");
+const { errorHandler } = await import("../../../middleware/error-handler");
+const { asMember, asAdmin } = await import("./member-token-helpers");
+
+sapRouter.onError(errorHandler);
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
+const ASSIGNMENT_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const USER_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const DAY_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+
+function adminAuthed() {
+  return { ...ORG_KEY_ONLY, ...asAdmin() };
+}
+
+function memberAuthed() {
+  return { ...ORG_KEY_ONLY, ...asMember() };
+}
+
+const { ConflictError: PortalConflictError } = await import("@playa-os/portal-infra/errors");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  validateApiKeyMock.mockResolvedValue({
+    orgId: ORG,
+    keyId: "22222222-2222-2222-2222-222222222222",
+    scopes: ["sap:read", "sap:write"],
+    plan: "free",
+  });
+});
+
+describe("GET /sap/allocation", () => {
+  it("returns the active-year allocation summary for an admin", async () => {
+    getSapAllocationMock.mockResolvedValue({ year: 2026, totalAllocated: 40, notes: null, totalAssigned: 5 });
+    const res = await sapRouter.request("/sap/allocation", { headers: adminAuthed() });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ year: 2026, totalAllocated: 40, notes: null, totalAssigned: 5 });
+    expect(getSapAllocationMock).toHaveBeenCalledWith(ORG);
+  });
+
+  it("403s for a non-admin member", async () => {
+    const res = await sapRouter.request("/sap/allocation", { headers: memberAuthed() });
+    expect(res.status).toBe(403);
+    expect(getSapAllocationMock).not.toHaveBeenCalled();
+  });
+
+  it("401s on an org key alone", async () => {
+    const res = await sapRouter.request("/sap/allocation", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(getSapAllocationMock).not.toHaveBeenCalled();
+  });
+
+  it("409s when there is no active camp year", async () => {
+    getSapAllocationMock.mockRejectedValue(
+      new PortalConflictError("No active camp year — set one in Bookkeeping first"),
+    );
+    const res = await sapRouter.request("/sap/allocation", { headers: adminAuthed() });
+    expect(res.status).toBe(409);
+  });
+});
+
+describe("PUT /sap/allocation", () => {
+  it("updates the allocation for an admin", async () => {
+    // The route now returns updateSapAllocation's own result directly instead of
+    // re-fetching via getSapAllocation, so a year change between write and read
+    // can't turn a successful update into a misleading 409.
+    updateSapAllocationMock.mockResolvedValue({ year: 2026, totalAllocated: 50, notes: "bump", totalAssigned: 5 });
+    const res = await sapRouter.request("/sap/allocation", {
+      method: "PUT",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ totalAllocated: 50, notes: "bump" }),
+    });
+    expect(res.status).toBe(200);
+    expect(updateSapAllocationMock).toHaveBeenCalledWith(ORG, { totalAllocated: 50, notes: "bump" });
+    expect(await res.json()).toEqual({ year: 2026, totalAllocated: 50, notes: "bump", totalAssigned: 5 });
+    expect(getSapAllocationMock).not.toHaveBeenCalled();
+  });
+
+  it("403s for a non-admin member", async () => {
+    const res = await sapRouter.request("/sap/allocation", {
+      method: "PUT",
+      headers: { ...memberAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ totalAllocated: 50 }),
+    });
+    expect(res.status).toBe(403);
+    expect(updateSapAllocationMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /sap/day-allocations", () => {
+  it("lists day allocations for an admin", async () => {
+    listSapDayAllocationsMock.mockResolvedValue([
+      { id: DAY_ID, year: 2026, accessDate: "2026-08-20", slotsAvailable: 10, notes: null },
+    ]);
+    const res = await sapRouter.request("/sap/day-allocations", { headers: adminAuthed() });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      items: [{ id: DAY_ID, year: 2026, accessDate: "2026-08-20", slotsAvailable: 10, notes: null }],
+    });
+    expect(listSapDayAllocationsMock).toHaveBeenCalledWith(ORG);
+  });
+
+  it("403s for a non-admin member", async () => {
+    const res = await sapRouter.request("/sap/day-allocations", { headers: memberAuthed() });
+    expect(res.status).toBe(403);
+    expect(listSapDayAllocationsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /sap/day-allocations", () => {
+  it("upserts a day allocation for an admin", async () => {
+    upsertSapDayAllocationMock.mockResolvedValue({
+      id: DAY_ID,
+      year: 2026,
+      accessDate: "2026-08-20",
+      slotsAvailable: 10,
+      notes: null,
+    });
+    const res = await sapRouter.request("/sap/day-allocations", {
+      method: "PUT",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ accessDate: "2026-08-20", slotsAvailable: 10 }),
+    });
+    expect(res.status).toBe(200);
+    expect(upsertSapDayAllocationMock).toHaveBeenCalledWith(ORG, {
+      accessDate: "2026-08-20",
+      slotsAvailable: 10,
+    });
+  });
+
+  it("400s on a malformed date", async () => {
+    const res = await sapRouter.request("/sap/day-allocations", {
+      method: "PUT",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ accessDate: "not-a-date", slotsAvailable: 10 }),
+    });
+    expect(res.status).toBe(400);
+    expect(upsertSapDayAllocationMock).not.toHaveBeenCalled();
+  });
+
+  // sap_day_allocations has a global UNIQUE(year, access_date) with no org_id —
+  // the query layer fails closed rather than let a naive upsert collide across orgs.
+  it("409s on a cross-org day collision", async () => {
+    upsertSapDayAllocationMock.mockRejectedValue(
+      new PortalConflictError("Day allocation for this date is held by another org"),
+    );
+    const res = await sapRouter.request("/sap/day-allocations", {
+      method: "PUT",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ accessDate: "2026-08-20", slotsAvailable: 10 }),
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it("403s for a non-admin member", async () => {
+    const res = await sapRouter.request("/sap/day-allocations", {
+      method: "PUT",
+      headers: { ...memberAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ accessDate: "2026-08-20", slotsAvailable: 10 }),
+    });
+    expect(res.status).toBe(403);
+    expect(upsertSapDayAllocationMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /sap/assignments", () => {
+  it("lists assignments for an admin", async () => {
+    listSapAssignmentsMock.mockResolvedValue([
+      {
+        id: ASSIGNMENT_ID,
+        userId: USER_ID,
+        year: 2026,
+        sapNumber: "SAP-1",
+        vehicleDescription: null,
+        licensePlate: null,
+        arrivalDate: null,
+        notes: null,
+      },
+    ]);
+    const res = await sapRouter.request("/sap/assignments", { headers: adminAuthed() });
+    expect(res.status).toBe(200);
+    expect((await res.json()).items[0].id).toBe(ASSIGNMENT_ID);
+    expect(listSapAssignmentsMock).toHaveBeenCalledWith(ORG);
+  });
+
+  it("403s for a non-admin member", async () => {
+    const res = await sapRouter.request("/sap/assignments", { headers: memberAuthed() });
+    expect(res.status).toBe(403);
+    expect(listSapAssignmentsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /sap/assignments", () => {
+  it("creates an assignment for an admin", async () => {
+    createSapAssignmentMock.mockResolvedValue({
+      id: ASSIGNMENT_ID,
+      userId: USER_ID,
+      year: 2026,
+      sapNumber: null,
+      vehicleDescription: null,
+      licensePlate: null,
+      arrivalDate: null,
+      notes: null,
+    });
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "POST",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: USER_ID }),
+    });
+    expect(res.status).toBe(201);
+    expect(createSapAssignmentMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ userId: USER_ID }));
+  });
+
+  it("404s when userId is not a member of this org", async () => {
+    createSapAssignmentMock.mockRejectedValue(
+      new (await import("@playa-os/portal-infra/errors")).NotFoundError("Member"),
+    );
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "POST",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: USER_ID }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("403s for a non-admin member", async () => {
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "POST",
+      headers: { ...memberAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: USER_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(createSapAssignmentMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /sap/assignments", () => {
+  it("updates an assignment for an admin", async () => {
+    updateSapAssignmentMock.mockResolvedValue({
+      id: ASSIGNMENT_ID,
+      userId: USER_ID,
+      year: 2026,
+      sapNumber: "SAP-2",
+      vehicleDescription: null,
+      licensePlate: null,
+      arrivalDate: null,
+      notes: null,
+    });
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "PATCH",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ assignmentId: ASSIGNMENT_ID, sapNumber: "SAP-2" }),
+    });
+    expect(res.status).toBe(200);
+    expect(updateSapAssignmentMock).toHaveBeenCalledWith(
+      ORG,
+      ASSIGNMENT_ID,
+      expect.objectContaining({ sapNumber: "SAP-2" }),
+    );
+  });
+
+  it("404s for an unknown assignment", async () => {
+    updateSapAssignmentMock.mockRejectedValue(
+      new (await import("@playa-os/portal-infra/errors")).NotFoundError("Assignment", ASSIGNMENT_ID),
+    );
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "PATCH",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ assignmentId: ASSIGNMENT_ID }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("403s for a non-admin member", async () => {
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "PATCH",
+      headers: { ...memberAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ assignmentId: ASSIGNMENT_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(updateSapAssignmentMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE /sap/assignments", () => {
+  it("deletes an assignment for an admin", async () => {
+    deleteSapAssignmentMock.mockResolvedValue(undefined);
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "DELETE",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ assignmentId: ASSIGNMENT_ID }),
+    });
+    expect(res.status).toBe(200);
+    expect(deleteSapAssignmentMock).toHaveBeenCalledWith(ORG, ASSIGNMENT_ID);
+  });
+
+  it("404s for an unknown assignment", async () => {
+    deleteSapAssignmentMock.mockRejectedValue(
+      new (await import("@playa-os/portal-infra/errors")).NotFoundError("Assignment", ASSIGNMENT_ID),
+    );
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "DELETE",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ assignmentId: ASSIGNMENT_ID }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("403s for a non-admin member", async () => {
+    const res = await sapRouter.request("/sap/assignments", {
+      method: "DELETE",
+      headers: { ...memberAuthed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ assignmentId: ASSIGNMENT_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(deleteSapAssignmentMock).not.toHaveBeenCalled();
+  });
+});

@@ -32,8 +32,8 @@ Phases 1–6 key on. The **Basis** column keeps the finer verdict from the cover
 
 | Status | Routes |
 |---|---|
-| parity | 93 |
-| gap | 48 |
+| parity | 95 |
+| gap | 46 |
 | defer | 15 |
 | drop | 38 |
 
@@ -67,7 +67,7 @@ is corrected in the same commit.
 | `/admin/bookkeeping/exports` | parity | served: GET /bookkeeping/summary, /budget/items |
 | `/admin/calendar` | parity | served: embed-admin scheduling calendar |
 | `/admin/contacts` | parity | served: GET /contacts |
-| `/admin/contacts-sync` | gap | **G15 (new)** — `apps/portal/src/app/admin/contacts-sync/` exists; no v1 router |
+| `/admin/contacts-sync` | parity | **G15 resolved, no code** — the sync trigger uses a per-person Google OAuth token (`getValidGoogleAccessToken(profileId)`), the exact anti-pattern in [`context/knowledge/anti-patterns/personal-oauth-via-org-api-key.md`](../../context/knowledge/anti-patterns/personal-oauth-via-org-api-key.md) (a camp API key has no user identity). Stays portal-only admin action; not exposed on `/api/v1` |
 | `/admin/dashboard` | parity | served: GET /reports/dashboard |
 | `/admin/documents` | parity | served: GET/POST /documents, PATCH/DELETE /documents/{id}, publish |
 | `/admin/documents/[id]` | parity | served: GET/POST /documents, PATCH/DELETE /documents/{id}, publish |
@@ -101,7 +101,7 @@ is corrected in the same commit.
 | `/admin/reports/engagement` | parity | served: GET /reports/dashboard — four Waffles pages vs one rollup, shape check |
 | `/admin/reports/meals` | parity | served: GET /reports/dashboard — four Waffles pages vs one rollup, shape check |
 | `/admin/reports/readiness` | parity | served: GET /reports/dashboard — four Waffles pages vs one rollup, shape check |
-| `/admin/sap` | gap | **G14 (new)** — `schema/sap.ts` + `apps/portal/src/app/admin/sap/` exist; no v1 router |
+| `/admin/sap` | parity | **G14 resolved (PLA-1202)** — served: GET/PUT /sap/allocation, GET/PUT /sap/day-allocations, GET/POST/PATCH/DELETE /sap/assignments (`sap:read`/`sap:write` scopes, admin-only) |
 | `/admin/scholarships` | parity | read served: GET /scholarships(/{id}); writes G11 |
 | `/admin/settings` | gap | G8 — org settings writes |
 | `/admin/settings/contracts` | gap | G8 — org settings writes beyond PATCH embed-admin/org |

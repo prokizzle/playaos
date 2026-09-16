@@ -35,6 +35,8 @@ export const API_KEY_SCOPES = [
   "checkins:write",
   "logistics:read",
   "vehicle-passes:read",
+  "sap:read",
+  "sap:write",
   "vendors:read",
   "tickets:read",
   "scholarships:read",

@@ -30,6 +30,7 @@ import type {
   CommitmentsListResponse,
   Contact,
   CreateBookingTokenInput,
+  CreateSapAssignmentInput,
   DuesCreatePayload,
   DuesCreateResponse,
   DuesStatus,
@@ -60,12 +61,18 @@ import type {
   PaymentLedgerRow,
   PaymentPageResponse,
   RescheduleInput,
+  SapAllocation,
+  SapAssignment,
+  SapDayAllocation,
   SelectCalendarInput,
   SetAvailabilityInput,
   SetAvailabilityResponse,
   Shelter,
   Shift,
+  UpdateSapAllocationInput,
+  UpdateSapAssignmentInput,
   UpsertPackingCampItemInput,
+  UpsertSapDayAllocationInput,
   Waiver,
   WaiverSignPayload,
   WaiverSignResponse,
@@ -712,6 +719,45 @@ export class PlayaOSClient {
 
       upsert: (payload: UpsertPackingCampItemInput, opts?: { signal?: AbortSignal }): Promise<PackingCampItem> =>
         sendV1("PUT", buildUrl(this.baseUrl, "/packing/camp-items"), this.auth, payload, opts?.signal),
+    },
+  };
+
+  /**
+   * SAP — Special Access Pass, for early/overnight vehicle arrival (PLA-1202).
+   * Admin/super_admin only; there is no member-facing SAP surface. Year is
+   * always the org's active camp year — the server derives it, callers never
+   * pass one.
+   */
+  readonly sap = {
+    allocation: {
+      get: (opts?: { signal?: AbortSignal }): Promise<SapAllocation> =>
+        request(buildUrl(this.baseUrl, "/sap/allocation"), this.auth, opts?.signal),
+
+      update: (payload: UpdateSapAllocationInput, opts?: { signal?: AbortSignal }): Promise<SapAllocation> =>
+        sendV1("PUT", buildUrl(this.baseUrl, "/sap/allocation"), this.auth, payload, opts?.signal),
+    },
+
+    dayAllocations: {
+      list: (opts?: { signal?: AbortSignal }): Promise<{ items: SapDayAllocation[] }> =>
+        request(buildUrl(this.baseUrl, "/sap/day-allocations"), this.auth, opts?.signal),
+
+      /** Upserts by (active year, accessDate); 409 on a cross-org date collision. */
+      upsert: (payload: UpsertSapDayAllocationInput, opts?: { signal?: AbortSignal }): Promise<SapDayAllocation> =>
+        sendV1("PUT", buildUrl(this.baseUrl, "/sap/day-allocations"), this.auth, payload, opts?.signal),
+    },
+
+    assignments: {
+      list: (opts?: { signal?: AbortSignal }): Promise<{ items: SapAssignment[] }> =>
+        request(buildUrl(this.baseUrl, "/sap/assignments"), this.auth, opts?.signal),
+
+      create: (payload: CreateSapAssignmentInput, opts?: { signal?: AbortSignal }): Promise<SapAssignment> =>
+        post(buildUrl(this.baseUrl, "/sap/assignments"), this.auth, payload, opts?.signal),
+
+      update: (payload: UpdateSapAssignmentInput, opts?: { signal?: AbortSignal }): Promise<SapAssignment> =>
+        sendV1("PATCH", buildUrl(this.baseUrl, "/sap/assignments"), this.auth, payload, opts?.signal),
+
+      remove: (assignmentId: string, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
+        sendV1("DELETE", buildUrl(this.baseUrl, "/sap/assignments"), this.auth, { assignmentId }, opts?.signal),
     },
   };
 

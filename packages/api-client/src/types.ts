@@ -646,6 +646,64 @@ export interface UpsertPackingCampItemInput {
   sortOrder?: number;
 }
 
+// --- SAP (Special Access Pass — early/overnight vehicle arrival) (PLA-1202) --
+
+/** Active-year allocation summary. Year is always the org's active camp year. */
+export interface SapAllocation {
+  year: number;
+  totalAllocated: number;
+  notes: string | null;
+  totalAssigned: number;
+}
+
+export interface UpdateSapAllocationInput {
+  totalAllocated: number;
+  notes?: string | null;
+}
+
+export interface SapDayAllocation {
+  id: string;
+  year: number;
+  accessDate: string;
+  slotsAvailable: number;
+  notes: string | null;
+}
+
+export interface UpsertSapDayAllocationInput {
+  accessDate: string;
+  slotsAvailable: number;
+  notes?: string | null;
+}
+
+export interface SapAssignment {
+  id: string;
+  userId: string;
+  year: number;
+  sapNumber: string | null;
+  vehicleDescription: string | null;
+  licensePlate: string | null;
+  arrivalDate: string | null;
+  notes: string | null;
+}
+
+export interface CreateSapAssignmentInput {
+  userId: string;
+  sapNumber?: string | null;
+  vehicleDescription?: string | null;
+  licensePlate?: string | null;
+  arrivalDate?: string | null;
+  notes?: string | null;
+}
+
+export interface UpdateSapAssignmentInput {
+  assignmentId: string;
+  sapNumber?: string | null;
+  vehicleDescription?: string | null;
+  licensePlate?: string | null;
+  arrivalDate?: string | null;
+  notes?: string | null;
+}
+
 // --- DustJunkie bike rentals (PLA-1180) --------------------------------------
 
 /** How the rental reaches the member. The server defaults to `camp_delivery`. */
