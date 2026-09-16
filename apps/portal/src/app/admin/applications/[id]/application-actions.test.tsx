@@ -8,7 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Fake timers prevent ToastProvider's auto-dismiss setTimeouts from leaking
 // across tests. shouldAdvanceTime keeps real wall-clock progression so
 // findByText/waitFor polling still works.
-vi.useFakeTimers({ shouldAdvanceTime: true });
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
 
 import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
 

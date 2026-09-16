@@ -266,7 +266,8 @@ Never call `revalidatePath()` directly — use the `invalidate.*` helper for you
     return { requireOrgContext: vi.fn().mockResolvedValue(ctx), requireAdminContext: vi.fn().mockResolvedValue(ctx) };
   });
   ```
-- **Fake timers:** Components with auto-dismiss timers (e.g., `ToastProvider`) leak pending timers across tests. Use `vi.useFakeTimers({ shouldAdvanceTime: true })` at file level + `vi.clearAllTimers()` in `afterEach`.
+- **Fake timers:** Components with auto-dismiss timers (e.g., `ToastProvider`) leak pending timers across tests. Use `vi.useFakeTimers({ shouldAdvanceTime: true })` in `beforeEach` + `vi.clearAllTimers()` **and** `vi.useRealTimers()` in `afterEach`. Leaving fake timers armed leaks into later files in the same worker (PLA-1201).
+- **`mockResolvedValueOnce` queues:** `vi.clearAllMocks()` does **not** clear Once queues. Prefer `mockReset()` in `beforeEach` before re-queuing, or use persistent `mockResolvedValue`. A prior test that consumes only the first Once leaves a stale head that makes the next test fail under `--sequence.shuffle` (PLA-1201).
 - **API route auth mock:** `vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: "user-1", role: "admin", orgId: "org-1", email: "test@example.com" } as any, error: null })`
 - **Drizzle mock:** mock `@playa-os/db/client` with a `dbAdmin` object exposing `query.*`, `select`, `insert`, `update`, `delete`. Use `vi.hoisted()` for variables referenced inside `vi.mock()` factories.
 - **`tx.execute(sql\`...\`)` mock shape:** `drizzle-orm/postgres-js` returns rows as a **plain array** indexed via `result[0]?.col` — not `{ rows: [...] }`. Push to mock queues as `[{ col: "val" }]`, default to `[]` (not `{ rows: [] }`). Three files historically got this wrong, masking auto-assignment + auto-fallback bugs; all are fixed now and two carry inline warning comments. Keep the shape right in new tests.
