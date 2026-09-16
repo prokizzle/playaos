@@ -1,6 +1,6 @@
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { extractBearerToken, looksLikeSupabaseJwt, type SupabaseJwtClaims, verifySupabaseJwt } from "@playa-os/auth";
-import { verifyPublicApiKey } from "@playa-os/db";
+import { getGlobalAccountById, verifyPublicApiKey } from "@playa-os/db";
 
 /**
  * Hosted `/mcp` OAuth Resource Server (PLA-961 / ADR-055, amended by ADR-058).
@@ -91,5 +91,13 @@ export async function verifyMcpBearer(req: Request, bearerToken?: string): Promi
 
   const result = await verifySupabaseJwt(token);
   if (!result.ok) return undefined;
-  return bindMcpOAuthToken(token, result.claims);
+
+  const bound = bindMcpOAuthToken(token, result.claims);
+  if (!bound) return undefined;
+
+  // Apple account-delete marks global_accounts inactive; reject until token expiry.
+  const account = await getGlobalAccountById(result.claims.sub);
+  if (account?.status !== "active") return undefined;
+
+  return bound;
 }

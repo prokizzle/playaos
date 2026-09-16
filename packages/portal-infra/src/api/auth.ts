@@ -60,5 +60,9 @@ export async function getAuthenticatedUser(request: NextRequest): Promise<Authen
     return { user: null, error: "Profile not found", status: 401 };
   }
 
+  if (profile.status === "inactive" || profile.status === "rejected") {
+    return { user: null, error: "This membership is no longer active", status: 401 };
+  }
+
   return { user: profile, error: null };
 }

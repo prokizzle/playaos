@@ -6,6 +6,11 @@ const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   approveAuthorization: vi.fn(),
   denyAuthorization: vi.fn(),
+  getGlobalAccountById: vi.fn(),
+}));
+
+vi.mock("@playa-os/db", () => ({
+  getGlobalAccountById: (...a: unknown[]) => mocks.getGlobalAccountById(...a),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -30,8 +35,18 @@ function req(fields: Record<string, string>) {
 
 describe("POST /api/oauth/decision", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    mocks.getUser.mockReset();
+    mocks.approveAuthorization.mockReset();
+    mocks.denyAuthorization.mockReset();
+    mocks.getGlobalAccountById.mockReset();
     mocks.getUser.mockResolvedValue({ data: { user: { id: "user-1", email: "u@x.com" } } });
+    mocks.getGlobalAccountById.mockResolvedValue({
+      id: "user-1",
+      email: "u@x.com",
+      firstName: null,
+      lastName: null,
+      status: "active",
+    });
   });
 
   it("303-redirects to login (return_to consent) when the session has expired", async () => {
@@ -41,6 +56,19 @@ describe("POST /api/oauth/decision", () => {
     const loc = res.headers.get("location") ?? "";
     expect(loc).toContain("/login?return_to=");
     expect(loc).toContain(encodeURIComponent("/oauth/consent?authorization_id=auth-1"));
+    expect(mocks.approveAuthorization).not.toHaveBeenCalled();
+  });
+
+  it("303-redirects to login when the global account is inactive", async () => {
+    mocks.getGlobalAccountById.mockResolvedValueOnce({
+      id: "user-1",
+      email: "u@x.com",
+      firstName: null,
+      lastName: null,
+      status: "inactive",
+    });
+    const res = await POST(req({ decision: "approve", authorization_id: "auth-1" }));
+    expect(res.status).toBe(303);
     expect(mocks.approveAuthorization).not.toHaveBeenCalled();
   });
 

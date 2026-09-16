@@ -32,6 +32,22 @@ export interface GlobalAccount {
   status: string;
 }
 
+/** Look up a global_accounts row by Supabase user id. Returns null when missing. */
+export async function getGlobalAccountById(id: string): Promise<GlobalAccount | null> {
+  const [row] = await dbAdmin
+    .select({
+      id: globalAccounts.id,
+      email: globalAccounts.email,
+      firstName: globalAccounts.firstName,
+      lastName: globalAccounts.lastName,
+      status: globalAccounts.status,
+    })
+    .from(globalAccounts)
+    .where(eq(globalAccounts.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
 /**
  * Read-or-create the `global_accounts` row for a signed-in gift-layer user.
  * Idempotent: the insert is a no-op when the row already exists (apps/auth may

@@ -308,6 +308,44 @@ describe("getAuthenticatedUser", () => {
     expect(r.error).toBe("Profile not found");
     expect(r.status).toBe(401);
   });
+
+  it("returns error when profile is inactive", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        supabaseUserId: "00000000-0000-4000-8000-000000000001",
+        orgId: "00000000-0000-4000-8000-000000000002",
+        profileId: "00000000-0000-4000-8000-000000000003",
+        role: "member",
+        email: "member@example.com",
+        clientId: null,
+      },
+    });
+    profileFindFirst.mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000003",
+      orgId: "00000000-0000-4000-8000-000000000002",
+      supabaseUserId: "00000000-0000-4000-8000-000000000001",
+      status: "inactive",
+    });
+    const r = await getAuthenticatedUser(
+      authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`, {
+        "x-playaos-org-id": "00000000-0000-4000-8000-000000000002",
+      }),
+    );
+    expect(r.error).toBe("This membership is no longer active");
+    expect(r.status).toBe(401);
+  });
 });
 
 describe("authenticateApiKeyRequest", () => {

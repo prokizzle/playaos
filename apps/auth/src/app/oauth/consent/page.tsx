@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 
+import { getGlobalAccountById } from "@playa-os/db";
+
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 /**
@@ -23,7 +25,7 @@ const SCOPE_LABELS: Record<string, string> = {
 
 function ConsentShell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="min-h-screen flex items-center justify-center bg-base-200 p-4">
+    <main className="flex min-h-screen items-center justify-center bg-base-200 p-4">
       <div className="card w-full max-w-md bg-base-100 shadow-xl">
         <div className="card-body">{children}</div>
       </div>
@@ -58,6 +60,12 @@ export default async function OAuthConsentPage({
     redirect(`/login?return_to=${encodeURIComponent(`/oauth/consent?authorization_id=${authorizationId}`)}`);
   }
 
+  // Apple account-delete marks global_accounts inactive; do not approve new OAuth grants.
+  const account = await getGlobalAccountById(user.id);
+  if (account?.status !== "active") {
+    redirect(`/login?return_to=${encodeURIComponent(`/oauth/consent?authorization_id=${authorizationId}`)}`);
+  }
+
   const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
 
   if (error || !data) {
@@ -89,8 +97,8 @@ export default async function OAuthConsentPage({
 
       {scopes.length > 0 && (
         <div className="mt-2">
-          <p className="text-sm font-medium">It will be able to:</p>
-          <ul className="mt-1 space-y-1 text-sm text-base-content/80">
+          <p className="font-medium text-sm">It will be able to:</p>
+          <ul className="mt-1 space-y-1 text-base-content/80 text-sm">
             {scopes.map((scope) => (
               <li key={scope}>• {SCOPE_LABELS[scope] ?? scope}</li>
             ))}
@@ -98,7 +106,7 @@ export default async function OAuthConsentPage({
         </div>
       )}
 
-      <p className="mt-3 text-xs text-base-content/60">
+      <p className="mt-3 text-base-content/60 text-xs">
         Signed in as {user.email}. Redirects to <span className="break-all">{data.redirect_uri}</span>.
       </p>
 

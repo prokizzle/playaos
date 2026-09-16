@@ -16,12 +16,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   getAuthorizationDetails: vi.fn(),
+  getGlobalAccountById: vi.fn(),
   redirect: vi.fn((url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   }),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+
+vi.mock("@playa-os/db", () => ({
+  getGlobalAccountById: mocks.getGlobalAccountById,
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabaseClient: vi.fn().mockResolvedValue({
@@ -41,6 +46,14 @@ const DETAILS = {
   client: { name: "ChatGPT" },
 };
 
+const ACTIVE_ACCOUNT = {
+  id: "user-1",
+  email: "member@example.com",
+  firstName: null,
+  lastName: null,
+  status: "active",
+};
+
 /** The page is an async server component: await it, then render the element it returns. */
 async function renderWith(searchParams: { authorization_id?: string }) {
   return render(await OAuthConsentPage({ searchParams: Promise.resolve(searchParams) }));
@@ -54,9 +67,13 @@ async function expectRedirectTo(url: string) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  mocks.getUser.mockReset();
+  mocks.getAuthorizationDetails.mockReset();
+  mocks.getGlobalAccountById.mockReset();
+  mocks.redirect.mockClear();
   mocks.getUser.mockResolvedValue({ data: { user: { id: "user-1", email: "member@example.com" } } });
   mocks.getAuthorizationDetails.mockResolvedValue({ data: DETAILS, error: null });
+  mocks.getGlobalAccountById.mockResolvedValue(ACTIVE_ACCOUNT);
 });
 
 describe("OAuth consent page", () => {
@@ -110,6 +127,13 @@ describe("OAuth consent page", () => {
 
     await expectRedirectTo(`/login?return_to=${encodeURIComponent("/oauth/consent?authorization_id=auth-1")}`);
     // Resolving the request for a signed-out visitor would leak the client name and scopes.
+    expect(mocks.getAuthorizationDetails).not.toHaveBeenCalled();
+  });
+
+  it("bounces an inactive global account to login without loading authorization details", async () => {
+    mocks.getGlobalAccountById.mockResolvedValue({ ...ACTIVE_ACCOUNT, status: "inactive" });
+
+    await expectRedirectTo(`/login?return_to=${encodeURIComponent("/oauth/consent?authorization_id=auth-1")}`);
     expect(mocks.getAuthorizationDetails).not.toHaveBeenCalled();
   });
 

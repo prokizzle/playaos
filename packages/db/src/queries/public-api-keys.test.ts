@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 
 // `limit()` is the terminal for verifyPublicApiKey's lookup; update().set().where()
 // is the best-effort last-used bump (awaited -> void).
-const selectRows: Array<{ id: string; supabaseUserId: string; email: string | null }> = [];
+const selectRows: Array<{
+  id: string;
+  supabaseUserId: string;
+  email: string | null;
+  accountStatus: string;
+}> = [];
 const selectChain = {
   from: () => selectChain,
   innerJoin: () => selectChain,
@@ -39,6 +44,7 @@ describe("verifyPublicApiKey", () => {
       id: "key-1",
       supabaseUserId: "11111111-1111-4111-8111-111111111111",
       email: "owner@example.com",
+      accountStatus: "active",
     });
     expect(await verifyPublicApiKey("pk_user_valid")).toEqual({
       supabaseUserId: "11111111-1111-4111-8111-111111111111",
@@ -47,12 +53,24 @@ describe("verifyPublicApiKey", () => {
     });
   });
 
+  it("returns null when the owning global account is inactive", async () => {
+    selectRows.length = 0;
+    selectRows.push({
+      id: "key-inactive",
+      supabaseUserId: "11111111-1111-4111-8111-111111111111",
+      email: "owner@example.com",
+      accountStatus: "inactive",
+    });
+    expect(await verifyPublicApiKey("pk_user_valid")).toBeNull();
+  });
+
   it("still resolves the account when the best-effort last_used_at write fails", async () => {
     selectRows.length = 0;
     selectRows.push({
       id: "key-2",
       supabaseUserId: "22222222-2222-4222-8222-222222222222",
       email: "owner-2@example.com",
+      accountStatus: "active",
     });
     updateRejects = true;
     await expect(verifyPublicApiKey("pk_user_valid")).resolves.toEqual({
