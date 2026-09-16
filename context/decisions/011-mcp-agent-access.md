@@ -44,7 +44,8 @@ Public MCP requires an account (ADR-062). The published MCP package was split fo
 - [Decision: Burning Man Search and Embeddings](014-bm-search-and-embeddings.md)
 - [Decision: Packing status includes camp_has](016-packing-status-camp-has.md)
 - [Decision: Packing item placements](017-packing-item-placements.md)
-- ADRs: [043](../../docs/decisions/043-public-mcp-transport.md), [055](../../docs/decisions/055-mcp-oauth-resource-server.md), [057](../../docs/decisions/057-mcp-oauth-slice2-camp-admin.md), [058](../../docs/decisions/058-mcp-oauth-dcr-client-presence-binding.md), [062](../../docs/decisions/062-account-required-public-mcp.md), [066](../../docs/decisions/066-mcp-optional-sdk-peer-for-published-types.md), [068](../../docs/decisions/068-mcp-sdk-v2-package-split.md), [073](../../docs/decisions/073-packing-status-camp-has.md), [074](../../docs/decisions/074-packing-item-placements.md)
+- [Decision: Build camp-scoped MCP packing and bins](034-camp-scoped-mcp-packing-and-bins.md)
+- ADRs: [043](../../docs/decisions/043-public-mcp-transport.md), [055](../../docs/decisions/055-mcp-oauth-resource-server.md), [057](../../docs/decisions/057-mcp-oauth-slice2-camp-admin.md), [058](../../docs/decisions/058-mcp-oauth-dcr-client-presence-binding.md), [062](../../docs/decisions/062-account-required-public-mcp.md), [066](../../docs/decisions/066-mcp-optional-sdk-peer-for-published-types.md), [068](../../docs/decisions/068-mcp-sdk-v2-package-split.md), [073](../../docs/decisions/073-packing-status-camp-has.md), [074](../../docs/decisions/074-packing-item-placements.md), [092](../../docs/decisions/092-camp-scoped-mcp-packing-and-bins.md)
 
 - [Anti-Pattern: Trusting Client-Supplied Identity](../knowledge/anti-patterns/trusting-client-supplied-identity.md)
 

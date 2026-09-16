@@ -14,6 +14,7 @@ widgets, or the composed packing-list resolver.
 | Hosted MCP route | `services/api/app/mcp/route.ts` |
 | Public gift-layer tool registration | `packages/mcp/src/tools/public.ts` |
 | Account-scoped packing reads | `packages/mcp/src/tools/public-read.ts` |
+| Camp-scoped packing / bins reads | `packages/mcp/src/tools/camp-read.ts` (`playaos_camp_packing_list`, `playaos_camp_bins`) |
 | Account-scoped packing writes | `packages/mcp/src/tools/public-write.ts` |
 | Widget resources and Apps SDK metadata | `packages/mcp/src/tools/widgets.ts` |
 | Auth/write guard | `packages/mcp/src/tools/account-auth.ts` |
@@ -32,7 +33,9 @@ through OAuth 2.1 or by sending `Authorization: Bearer pk_user_*`.
 |------|---------|--------|-------|
 | `playaos_get_packing_template` | No | Multi-item list | Curated base only. Optional `shelter` filters universal vs shelter-specific items. |
 | `playaos_my_packing_list` | No | None | Account-scoped list as JSON for the model. Returns slugs, status, optional `containerId`/`containerName`, hidden-filtered rows, `year`, and `total`. |
+| `playaos_camp_packing_list` | No | None | Same composition with an explicit camp layer (`orgSlug` + membership via `withOrgAccount`). Wrong-camp calls are refused. |
 | `playaos_list_containers` | No | None | Bags/totes with item counts; `description` maps from notes. Size is freeform. |
+| `playaos_camp_bins` | No | None | Same bags/totes as containers, gated on camp membership (`orgSlug`). Waffles pack_bins parity. |
 | `playaos_list_packed_items` | No | None | Filter by placement: `packed` / `unpacked` / optional `containerId`. |
 | `playaos_show_packing_item` | No | Single item | Opens one slug as an interactive card. Use after reading slugs from `playaos_my_packing_list`. |
 | `playaos_add_packing_item` | Yes | Single item | Creates a personal item and returns its card. Standalone personal slugs are `me:<uuid>`. |
@@ -93,8 +96,9 @@ does not invent a placement. `playaos_list_packed_items` filters on placement.
 
 It does **not** guess a camp. A Supabase user can belong to zero, one, or many
 camps, so the personal gift-layer tool deliberately passes `orgId: null`.
-Camp-added packing rows require an explicit camp-scoped tool before they can be
-included safely.
+Camp-added packing rows are included by `playaos_camp_packing_list`, which takes
+an explicit `orgSlug` and resolves membership through `withOrgAccount` (PLA-1209 /
+ADR-092).
 
 Resolver rules are in `packing-resolver.ts`:
 

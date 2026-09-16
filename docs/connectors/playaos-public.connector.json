@@ -81,6 +81,8 @@
     { "name": "playaos_my_camps", "title": "List your camps", "auth": "oauth|pk_user_" },
     { "name": "playaos_camp_members", "title": "List camp members", "auth": "oauth|pk_user_" },
     { "name": "playaos_camp_shifts", "title": "List camp shifts", "auth": "oauth|pk_user_" },
+    { "name": "playaos_camp_packing_list", "title": "Camp packing list", "auth": "oauth|pk_user_" },
+    { "name": "playaos_camp_bins", "title": "Camp packing bins", "auth": "oauth|pk_user_" },
     { "name": "playaos_approve_member", "title": "Approve a pending member application", "auth": "oauth|pk_user_" }
   ]
 }
