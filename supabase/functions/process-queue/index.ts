@@ -9,6 +9,7 @@ import { processGivebutterOrphanCleanupMessage } from "./consumers/givebutter-or
 import { processGivebutterRefundMessage } from "./consumers/givebutter-refund.ts";
 import { processGivebutterReplayMessage } from "./consumers/givebutter-replay.ts";
 import { processOutboundWebhookMessage } from "./consumers/outbound-webhook.ts";
+import { processPushMessage } from "./consumers/push.ts";
 import { processWebhookFxMessage } from "./consumers/webhook-fx.ts";
 import {
   DeferredError,
@@ -62,6 +63,8 @@ const MAX_RETRIES: Record<string, number> = {
 
 /** Overrides only — default qty=10, vt=30. Keep in sync with packages/queue/src/config.ts. */
 const BATCH_SIZE: Partial<Record<string, number>> = {
+  // One push job per invoke: large role broadcasts can exceed a single lease.
+  push: 1,
   // One resource-year per invoke: fetch + upsert of ~2k events can exceed 30s.
   // This does NOT order camp before art/event — `_invoke_queue_worker()` is
   // fire-and-forget and pg_cron can overlap invocations, so art/event may be
@@ -73,6 +76,7 @@ const BATCH_SIZE: Partial<Record<string, number>> = {
 };
 
 const VT_SECONDS: Partial<Record<string, number>> = {
+  push: 120,
   bm_sync: 300,
   bm_embed: 120,
 };
@@ -217,10 +221,13 @@ Deno.serve(async (req) => {
           case "email":
             await processEmailMessage(msg.message, supabase);
             break;
-          case "push":
-            // PLA-532: OneSignal removed and the push consumer deleted. Ack-drain any
-            // in-flight queue messages without error instead of dead-lettering them.
+          case "push": {
+            if (typeof processPushMessage !== "function") {
+              throw new Error("push consumer is not a function");
+            }
+            await processPushMessage(msg.message);
             break;
+          }
           case "webhook_side_effects":
             await processWebhookFxMessage(msg.message);
             break;

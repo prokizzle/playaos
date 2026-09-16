@@ -25,9 +25,11 @@ describe("enqueue", () => {
   it("calls pgmq.send via Supabase RPC with correct args", async () => {
     const payload: PushQueuePayload = {
       type: "push",
+      orgId: "11111111-1111-4111-8111-111111111111",
       title: "Test",
       body: "Hello",
       category: "test",
+      role: "member",
       retryCount: 0,
     };
 
@@ -66,7 +68,14 @@ describe("enqueue", () => {
 
   it("rejects a payload whose type does not match the target queue", async () => {
     // A well-formed push payload sent to the email queue must be rejected.
-    const push: PushQueuePayload = { type: "push", title: "T", body: "B", category: "c", retryCount: 0 };
+    const push: PushQueuePayload = {
+      type: "push",
+      orgId: "11111111-1111-4111-8111-111111111111",
+      title: "T",
+      body: "B",
+      category: "c",
+      retryCount: 0,
+    };
 
     await expect(enqueue("email", push as unknown as EmailQueuePayload)).rejects.toThrow(/invalid/i);
     expect(mockRpc).not.toHaveBeenCalled();

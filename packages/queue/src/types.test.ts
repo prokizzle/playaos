@@ -59,12 +59,35 @@ describe("queue payload schemas", () => {
     expect(
       QUEUE_PAYLOAD_SCHEMAS.push.safeParse({
         type: "push",
+        orgId: "11111111-1111-4111-8111-111111111111",
         title: "T",
         body: "B",
         category: "c",
         retryCount: 0,
       }).success,
+    ).toBe(false);
+
+    expect(
+      QUEUE_PAYLOAD_SCHEMAS.push.safeParse({
+        type: "push",
+        orgId: "11111111-1111-4111-8111-111111111111",
+        title: "T",
+        body: "B",
+        category: "c",
+        role: "member",
+        retryCount: 0,
+      }).success,
     ).toBe(true);
+
+    expect(
+      QUEUE_PAYLOAD_SCHEMAS.push.safeParse({
+        type: "push",
+        title: "T",
+        body: "B",
+        category: "c",
+        retryCount: 0,
+      }).success,
+    ).toBe(false);
 
     expect(
       QUEUE_PAYLOAD_SCHEMAS.bm_sync.safeParse({
