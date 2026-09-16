@@ -33,7 +33,7 @@ describe("GivebutterClient", () => {
     await expect(resultPromise).resolves.toEqual({ data: [{ id: "campaign-1", title: "Camp dues" }] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock).toHaveBeenLastCalledWith(
-      "https://api.givebutter.com/v1/campaigns",
+      "https://api.givebutter.com/v1/campaigns?per_page=100",
       expect.objectContaining({
         headers: expect.objectContaining({
           Authorization: "Bearer gb-key",

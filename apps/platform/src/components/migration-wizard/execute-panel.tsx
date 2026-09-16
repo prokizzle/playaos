@@ -72,7 +72,7 @@ export function ExecutePanel({ executeUrl }: ExecutePanelProps) {
 
       {execute ? (
         <div className="mt-4 overflow-x-auto">
-          <table className="table table-sm">
+          <table className="table-sm table">
             <thead>
               <tr>
                 <th>Table</th>

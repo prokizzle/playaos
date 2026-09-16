@@ -1,5 +1,13 @@
 # Changelog
 
+## [Givebutter reconciliation on ADR-089 Node path] - 2026-09-16
+
+PLA-1212: hourly `givebutter-reconciliation` job (unarmed) settles delayed ACH
+payments via `processGivebutterPayment`, enqueues `givebutter_refund`, and alerts
+once (persistent markers) on unmatched transactions, false refunds, and inactive
+mapped campaigns. Detect-only `reconcileTransactions` removed. No confirmation
+email from reconciliation.
+
 ## [Applicant socials as clickable buttons] - 2026-09-16
 
 PLA-1087: admin application detail parses free-text `applications.socials`

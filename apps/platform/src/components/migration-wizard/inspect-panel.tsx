@@ -58,7 +58,7 @@ export function InspectPanel() {
       </p>
 
       <div className="mt-4 overflow-x-auto">
-        <table className="table table-sm">
+        <table className="table-sm table">
           <thead>
             <tr>
               <th>Table</th>
