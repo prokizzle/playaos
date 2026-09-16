@@ -120,6 +120,9 @@ async function buildSupabasePortalContext(
     }),
   );
   if (!profile) throw AuthError.profileNotFound();
+  if (profile.status === "inactive" || profile.status === "rejected") {
+    throw new AuthError("This membership is no longer active");
+  }
 
   const ability = await buildAbilityForProfile(org.id, profile.role ?? "member");
 

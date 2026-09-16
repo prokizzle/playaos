@@ -99,6 +99,9 @@ export function memberAuth(): MiddlewareHandler {
       // Fail closed: a profile row with no (or an unknown) role cannot be scoped to.
       throw new ForbiddenError("Member profile has no role in this organization");
     }
+    if (profile.status === "inactive" || profile.status === "rejected") {
+      throw new ForbiddenError("This membership is no longer active");
+    }
 
     c.set("member", {
       profileId: profile.id,

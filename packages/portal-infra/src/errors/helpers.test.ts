@@ -111,6 +111,26 @@ describe("requireAuth", () => {
     await expect(requireAuth()).rejects.toThrow("Profile not found");
   });
 
+  it("throws AuthError when the profile is inactive", async () => {
+    mockVerifiedContext();
+    mockHeaders({
+      "x-playaos-auth-provider": "supabase",
+      "x-playaos-org-id": "org-1",
+      "x-playaos-profile-id": "profile-456",
+      "x-playaos-supabase-user-id": "supabase-user-123",
+      "x-playaos-supabase-token": "valid-token",
+    });
+    vi.mocked(dbAdmin.query.profiles.findFirst).mockResolvedValue({
+      id: "profile-456",
+      email: "test@example.com",
+      role: "member",
+      status: "inactive",
+      supabaseUserId: "supabase-user-123",
+    } as Awaited<ReturnType<typeof dbAdmin.query.profiles.findFirst>>);
+
+    await expect(requireAuth()).rejects.toThrow("This membership is no longer active");
+  });
+
   it("rejects spoofed forwarded context that lacks a verified Supabase token", async () => {
     mockLooksLikeSupabaseJwt.mockReturnValue(false);
     mockHeaders({

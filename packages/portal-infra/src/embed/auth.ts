@@ -65,12 +65,15 @@ export async function authenticateEmbedRequest(request: NextRequest): Promise<Em
   }
 
   const profile = await dbAdmin.query.profiles.findFirst({
-    columns: { id: true },
+    columns: { id: true, status: true },
     where: profileInOrgWhere(orgContext.context.profileId, orgId, orgContext.context.supabaseUserId),
   });
 
   if (!profile) {
     return { orgId: null, profileId: null, error: "Member not found in this organization", status: 401 };
+  }
+  if (profile.status === "inactive" || profile.status === "rejected") {
+    return { orgId: null, profileId: null, error: "This membership is no longer active", status: 401 };
   }
 
   return { orgId, profileId: profile.id, error: null };
@@ -197,12 +200,15 @@ export async function authenticateEmbedAdminRequest(request: NextRequest): Promi
 
   const orgId = orgContext.context.orgId;
   const profile = await dbAdmin.query.profiles.findFirst({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, status: true },
     where: profileInOrgWhere(orgContext.context.profileId, orgId, orgContext.context.supabaseUserId),
   });
 
   if (!profile) {
     return failure("Member not found in this organization", 401);
+  }
+  if (profile.status === "inactive" || profile.status === "rejected") {
+    return failure("This membership is no longer active", 401);
   }
 
   return {
@@ -275,14 +281,16 @@ export async function authenticateEmbedSubmissionRequest(request: NextRequest): 
   }
 
   // Defense-in-depth: JWT signature + iss + aud already prove this token was issued
-  // by us for this org, but verify the profile still exists in the org in case it
-  // was deleted after the token was issued.
+  // by us for this org, but verify the profile still exists and is active.
   const profile = await dbAdmin.query.profiles.findFirst({
-    columns: { id: true },
+    columns: { id: true, status: true },
     where: and(eq(profiles.id, verifyResult.claims.sub), eq(profiles.orgId, orgId)),
   });
   if (!profile) {
     return { orgId: null, profileId: null, ip: null, error: "Profile not in org", status: 401 };
+  }
+  if (profile.status === "inactive" || profile.status === "rejected") {
+    return { orgId: null, profileId: null, ip: null, error: "This membership is no longer active", status: 401 };
   }
 
   return { orgId, profileId: verifyResult.claims.sub, ip, error: null };

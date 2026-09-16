@@ -412,3 +412,7 @@ verify_jwt = false
 
 [functions.process-ses-events]
 verify_jwt = false
+
+# Apple posts a signed JWT in form field `payload` — no Supabase JWT (PLA-1184).
+[functions.apple-auth-webhook]
+verify_jwt = false

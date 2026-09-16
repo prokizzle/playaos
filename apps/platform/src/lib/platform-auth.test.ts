@@ -1,19 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { createServerSupabaseClient, isPlatformStaff, notFound, orgFindFirst, profileFindFirst, redirect } = vi.hoisted(
-  () => ({
-    createServerSupabaseClient: vi.fn(),
-    isPlatformStaff: vi.fn(),
-    notFound: vi.fn(() => {
-      throw new Error("NEXT_NOT_FOUND");
-    }),
-    orgFindFirst: vi.fn(),
-    profileFindFirst: vi.fn(),
-    redirect: vi.fn((path: string) => {
-      throw new Error(`NEXT_REDIRECT:${path}`);
-    }),
+const {
+  createServerSupabaseClient,
+  getGlobalAccountById,
+  isPlatformStaff,
+  notFound,
+  orgFindFirst,
+  profileFindFirst,
+  redirect,
+} = vi.hoisted(() => ({
+  createServerSupabaseClient: vi.fn(),
+  getGlobalAccountById: vi.fn(),
+  isPlatformStaff: vi.fn(),
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
   }),
-);
+  orgFindFirst: vi.fn(),
+  profileFindFirst: vi.fn(),
+  redirect: vi.fn((path: string) => {
+    throw new Error(`NEXT_REDIRECT:${path}`);
+  }),
+}));
 
 const PLATFORM_USER = {
   id: "22222222-2222-4222-8222-222222222222",
@@ -39,6 +46,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@playa-os/db", () => ({
   dbAdmin: { query: { organizations: { findFirst: orgFindFirst }, profiles: { findFirst: profileFindFirst } } },
+  getGlobalAccountById,
   isPlatformStaff,
   organizations: {},
   profiles: {},
@@ -57,6 +65,13 @@ const ORG_ROW = { id: ORG_ID, name: "Camp Foo", slug: "camp-foo" };
 beforeEach(() => {
   vi.clearAllMocks();
   mockSupabaseUser(PLATFORM_USER);
+  getGlobalAccountById.mockResolvedValue({
+    id: USER_ID,
+    email: "owner@example.com",
+    firstName: null,
+    lastName: null,
+    status: "active",
+  });
 });
 
 describe("requirePlatformStaff", () => {
@@ -88,6 +103,19 @@ describe("requirePlatformStaff", () => {
     expect(redirect).toHaveBeenCalledWith("/login");
     expect(isPlatformStaff).not.toHaveBeenCalled();
   });
+
+  it("redirects when the global account is inactive after Apple revocation", async () => {
+    getGlobalAccountById.mockResolvedValue({
+      id: PLATFORM_USER.id,
+      email: PLATFORM_USER.email,
+      firstName: null,
+      lastName: null,
+      status: "inactive",
+    });
+
+    await expect(requirePlatformStaff()).rejects.toThrow("NEXT_REDIRECT:/login");
+    expect(isPlatformStaff).not.toHaveBeenCalled();
+  });
 });
 
 describe("requireOrgAccess", () => {
@@ -95,6 +123,20 @@ describe("requireOrgAccess", () => {
     orgFindFirst.mockResolvedValue({ ...ORG_ROW, ownerSupabaseUserId: USER_ID });
     profileFindFirst.mockResolvedValue(undefined);
     await expect(requireOrgAccess(ORG_ID, USER_ID)).resolves.toMatchObject({ id: ORG_ID });
+    expect(profileFindFirst).not.toHaveBeenCalled();
+    expect(getGlobalAccountById).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it("returns null when the org owner global account is inactive", async () => {
+    orgFindFirst.mockResolvedValue({ ...ORG_ROW, ownerSupabaseUserId: USER_ID });
+    getGlobalAccountById.mockResolvedValue({
+      id: USER_ID,
+      email: "owner@example.com",
+      firstName: null,
+      lastName: null,
+      status: "inactive",
+    });
+    await expect(requireOrgAccess(ORG_ID, USER_ID)).resolves.toBeNull();
     expect(profileFindFirst).not.toHaveBeenCalled();
   });
 

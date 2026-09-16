@@ -155,6 +155,15 @@ describe("authenticateEmbedRequest", () => {
     const result = await authenticateEmbedRequest(req);
     expect(errorStatus(result)).toBe(401);
   });
+
+  it("returns 401 when member profile is inactive", async () => {
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    mockFindFirst.mockResolvedValue({ id: "profile-1", status: "inactive" } as any);
+    const req = makeRequest({ "x-camp-key": "pk_live_abc", authorization: "Bearer token" });
+    const result = await authenticateEmbedRequest(req);
+    expect(errorStatus(result)).toBe(401);
+    expect(result.error).toMatch(/no longer active/i);
+  });
 });
 
 function anonErrorStatus(result: AnonymousEmbedAuthResult): number | undefined {

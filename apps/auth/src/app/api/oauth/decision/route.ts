@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { getGlobalAccountById } from "@playa-os/db";
+
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 /**
@@ -34,6 +36,13 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
+    const returnTo = `/oauth/consent?authorization_id=${authorizationId}`;
+    return NextResponse.redirect(new URL(`/login?return_to=${encodeURIComponent(returnTo)}`, request.url), 303);
+  }
+
+  // Re-check at POST time: the consent form may have been open across Apple revocation.
+  const account = await getGlobalAccountById(user.id);
+  if (account?.status !== "active") {
     const returnTo = `/oauth/consent?authorization_id=${authorizationId}`;
     return NextResponse.redirect(new URL(`/login?return_to=${encodeURIComponent(returnTo)}`, request.url), 303);
   }

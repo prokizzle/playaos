@@ -6,17 +6,26 @@ vi.mock("@playa-os/auth", () => ({
   verifySupabaseJwt: vi.fn(),
 }));
 
-vi.mock("@playa-os/db", () => ({ verifyPublicApiKey: vi.fn() }));
+vi.mock("@playa-os/db", () => ({ verifyPublicApiKey: vi.fn(), getGlobalAccountById: vi.fn() }));
 
 import { verifySupabaseJwt } from "@playa-os/auth";
-import { verifyPublicApiKey } from "@playa-os/db";
+import { getGlobalAccountById, verifyPublicApiKey } from "@playa-os/db";
 
 import { getPublicAccount } from "./public-account-auth";
 
 type VerifyResult = Awaited<ReturnType<typeof verifySupabaseJwt>>;
 
 describe("getPublicAccount", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getGlobalAccountById).mockResolvedValue({
+      id: "22222222-2222-4222-8222-222222222222",
+      email: "a@b.com",
+      firstName: null,
+      lastName: null,
+      status: "active",
+    });
+  });
 
   it("401 when there is no bearer token", async () => {
     const r = await getPublicAccount(null);
@@ -41,6 +50,22 @@ describe("getPublicAccount", () => {
     } as VerifyResult);
     const r = await getPublicAccount("Bearer eyABC");
     expect(r.account).toEqual({ supabaseUserId: "22222222-2222-4222-8222-222222222222", email: "a@b.com" });
+  });
+
+  it("401 when the global account is inactive (PLA-1184)", async () => {
+    vi.mocked(verifySupabaseJwt).mockResolvedValue({
+      ok: true,
+      claims: { sub: "22222222-2222-4222-8222-222222222222", email: "a@b.com" },
+    } as VerifyResult);
+    vi.mocked(getGlobalAccountById).mockResolvedValue({
+      id: "22222222-2222-4222-8222-222222222222",
+      email: "a@b.com",
+      firstName: null,
+      lastName: null,
+      status: "inactive",
+    });
+    const r = await getPublicAccount("Bearer eyABC");
+    expect(r).toMatchObject({ account: null, status: 401 });
   });
 
   it("resolves the account from a valid pk_user_* key (no JWT verification)", async () => {
