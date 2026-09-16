@@ -30,10 +30,12 @@ if (!campYear) throw new ValidationError("No active camp year — arrival/depart
 - `packages/portal-data/src/queries/active-year.ts` — `getActiveYear`
 - `packages/portal-data/src/queries/camp-years.ts` — `upsertCampYear`, `getCampYear`
 - Admin reporting and dashboard aggregates
+- `apps/portal/src/app/admin/tasks/{page,actions}.ts` — list filter + createTask (PLA-1150)
 
 ## Related
 
 - [Feature: Reporting and Audit](../../intent/feature-reporting-and-audit.md)
+- [Feature: Shifts and Labor](../../intent/feature-shifts-and-labor.md)
 - [Anti-Pattern: Server Clock As Camp Year](../anti-patterns/server-clock-as-camp-year.md)
 - ADR: [050](../../../docs/decisions/050-camp-year-timezone-dashboard-aggregates.md)
 

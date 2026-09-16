@@ -1,5 +1,11 @@
 # Changelog
 
+## [Admin tasks use active camp year] - 2026-09-15
+
+PLA-1150: `/admin/tasks` list + `createTask` derive year from `getActiveYear(orgId)`
+instead of `new Date().getFullYear()`. No active year → empty Card on the page /
+`ValidationError` on create (same shape as scholarships/tickets).
+
 ## [Order-independent unit tests] - 2026-09-15
 
 PLA-1201: fixed Vitest order flakes — `mockResolvedValueOnce` queues that

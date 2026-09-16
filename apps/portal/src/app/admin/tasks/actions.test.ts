@@ -16,12 +16,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * code — the checkbox "should" only ever be toggled to the other state — but they are what
  * keeps a double-submit from being asserted against the contract as a self-transition.
  *
- * Note on the year: createTask files tasks under `new Date().getFullYear()`, which CLAUDE.md
- * names as an anti-pattern. The list page derives its filter the same way, so both are wrong
- * in the same direction and agree with each other; it breaks at the calendar-year boundary.
- * That is tracked as PLA-1150 and deliberately not fixed here — this file is tests only, and
- * asserting the current behaviour outright would enshrine it. The assertion below pins the
- * writer to the reader's basis so the two cannot drift apart independently.
+ * createTask stamps `year` from `getActiveYear(orgId)` (PLA-1150), matching the list page
+ * filter. No active year is a ValidationError — same contract as tickets/scholarships.
  */
 
 interface Condition {
@@ -43,6 +39,7 @@ const h = vi.hoisted(() => {
   return {
     state,
     mockRequireAdminContext: vi.fn(),
+    mockGetActiveYear: vi.fn(),
     mockGetTaskStatuses: vi.fn(),
     mockLoadGuardContext: vi.fn(),
     mockAssertContract: vi.fn(),
@@ -97,6 +94,7 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.mockGetActiveYear }));
 vi.mock("@playa-os/portal-data/tasks/categories", () => ({ getTaskStatuses: h.mockGetTaskStatuses }));
 
 vi.mock("@playa-os/portal-data/tasks/task-status-contract", () => ({
@@ -169,6 +167,7 @@ describe("admin tasks actions", () => {
     h.state.taskStatus = "open";
     h.state.contractThrows = null;
     h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
+    h.mockGetActiveYear.mockResolvedValue({ year: 2026 });
     h.mockGetTaskStatuses.mockResolvedValue(STATUS_ROWS);
     h.mockLoadGuardContext.mockImplementation(async (...args: unknown[]) => {
       h.state.guardContextArgs.push(args);
@@ -196,13 +195,23 @@ describe("admin tasks actions", () => {
       expect(h.state.writes[0]?.values).toMatchObject({ orgId: "org-1", title: "Haul rebar" });
     });
 
-    it("files the task under the same year basis the list page filters on", async () => {
-      // Both sides derive this from the server clock today (PLA-1150). Pinning them
-      // together means a fix has to move the reader and the writer at once, rather than
-      // silently hiding every existing task.
+    it("files the task under the camp's active year", async () => {
+      h.mockGetActiveYear.mockResolvedValue({ year: 2026 });
+
       await createTask(form(FULL_TASK));
 
-      expect(h.state.writes[0]?.values).toMatchObject({ year: new Date().getFullYear() });
+      expect(h.mockGetActiveYear).toHaveBeenCalledWith("org-1");
+      expect(h.state.writes[0]?.values).toMatchObject({ year: 2026 });
+    });
+
+    it("rejects create when there is no active camp year", async () => {
+      h.mockGetActiveYear.mockResolvedValue(null);
+
+      const result = await createTask(form(FULL_TASK));
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe("No active camp year");
+      expect(h.state.writes).toHaveLength(0);
     });
 
     it.each([

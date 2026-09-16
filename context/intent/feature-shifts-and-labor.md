@@ -28,14 +28,16 @@ legible and reduces the resentment that builds when the same few people carry th
 - [ ] Attendance can be checked in during the event
 - [ ] Meetings can be scheduled with member RSVPs
 - [ ] Shift types can be linked to a camp-defined service
+- [x] Admin tasks list and create use the camp's active year (not the server clock); no active year surfaces an empty state / ValidationError (PLA-1150)
 
 ## Related
 
 - [Project Intent](project-intent.md)
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
 - [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
+- [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md)
 - [Pattern: Realtime Updates](../knowledge/patterns/realtime-updates.md)
 - [Decision: Camp services are org-scoped](../decisions/021-camp-services.md)
 
 ## Status
-- **Updated**: 2026-08-18 (shift types can link to camp services)
+- **Updated**: 2026-09-15 (admin tasks use getActiveYear — PLA-1150)
