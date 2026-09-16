@@ -6,6 +6,9 @@ import { afterEach, vi } from "vitest";
 // Cleanup after each test
 afterEach(() => {
   cleanup();
+  // Belt-and-braces for files that arm fake timers and forget to restore —
+  // leftover fake Date/timers are a common source of order-dependent flakes (PLA-1201).
+  vi.useRealTimers();
 });
 
 // Mock environment variables (Vercel Supabase integration names)
