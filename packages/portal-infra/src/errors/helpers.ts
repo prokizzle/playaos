@@ -35,6 +35,9 @@ export async function requireAuth() {
     ),
   });
   if (!profile) throw AuthError.profileNotFound();
+  if (profile.status === "inactive" || profile.status === "rejected") {
+    throw new AuthError("This membership is no longer active");
+  }
 
   return {
     id: profile.id,

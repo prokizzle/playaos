@@ -53,6 +53,7 @@ beforeEach(() => {
     lastName: "Brown",
     role: "member",
     orgId: "org-1",
+    status: "active",
   });
 });
 
@@ -112,5 +113,21 @@ describe("GET /api/auth/v1/userinfo", () => {
     expect(res.status).toBe(404);
     const body = await res.json();
     expect(body.error).toBe("profile_not_found");
+  });
+
+  it("inactive profile → 401 with profile_inactive", async () => {
+    mockFindFirst.mockResolvedValue({
+      id: "p-1",
+      email: "alice@example.com",
+      firstName: "Alice",
+      lastName: "Brown",
+      role: "member",
+      orgId: "org-1",
+      status: "inactive",
+    });
+    const res = await GET(makeRequest({ authorization: "Bearer xyz" }) as never);
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("profile_inactive");
   });
 });

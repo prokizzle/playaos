@@ -22,6 +22,7 @@ delegate administration without handing over everything.
 - [ ] Administrative capabilities are unavailable to ordinary members
 - [ ] Signing out ends access everywhere
 - [ ] Camps can configure their available sign-in options
+- [x] Apple Sign In server-to-server notifications revoke access when a member withdraws Apple consent or deletes their Apple account (PLA-1184)
 - [x] Password sign-in can require Cloudflare Turnstile when configured (PLA-1062)
 - [x] Expected password failures (wrong credentials, captcha, rate limit) do not page on-call; submitted emails are never sent to Sentry
 - [x] Admin Server Actions must assert authorization in the action itself (layout/middleware are not enough); remediation tracked under PLA-1070 / ADR-077

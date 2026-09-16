@@ -7,6 +7,7 @@ import { authApiOptionsResponse, lookupAuthApiClient, parseAuthApiPost } from ".
 import { redeemExchangeCode } from "../../../../../lib/exchange";
 import { issueSessionTokens } from "../../../../../lib/issue-session-tokens";
 import { isRegisteredRedirectUri, redirectUrisEqual } from "../../../../../lib/oauth-redirect-uri";
+import { InactiveProfileError } from "../../../../../lib/profiles";
 
 export const dynamic = "force-dynamic";
 
@@ -48,19 +49,26 @@ export async function POST(request: NextRequest) {
     return oauthJsonResponse({ error: "invalid_grant" }, 400, parsed.cors);
   }
 
-  const tokens = await issueSessionTokens({
-    profileId: redeem.value.profileId,
-    orgId: redeem.value.orgId,
-    clientId: client.clientId,
-    requiresShortSession: client.requiresShortSession,
-    withRefreshToken: client.type === "confidential",
-  });
+  try {
+    const tokens = await issueSessionTokens({
+      profileId: redeem.value.profileId,
+      orgId: redeem.value.orgId,
+      clientId: client.clientId,
+      requiresShortSession: client.requiresShortSession,
+      withRefreshToken: client.type === "confidential",
+    });
 
-  return oauthJsonResponse(
-    tokens.refreshToken
-      ? { idToken: tokens.idToken, expiresAt: tokens.expiresAt, refreshToken: tokens.refreshToken }
-      : { idToken: tokens.idToken, expiresAt: tokens.expiresAt },
-    200,
-    parsed.cors,
-  );
+    return oauthJsonResponse(
+      tokens.refreshToken
+        ? { idToken: tokens.idToken, expiresAt: tokens.expiresAt, refreshToken: tokens.refreshToken }
+        : { idToken: tokens.idToken, expiresAt: tokens.expiresAt },
+      200,
+      parsed.cors,
+    );
+  } catch (err) {
+    if (err instanceof InactiveProfileError) {
+      return oauthJsonResponse({ error: "invalid_grant" }, 400, parsed.cors);
+    }
+    throw err;
+  }
 }

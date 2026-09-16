@@ -138,6 +138,7 @@ describe("requirePortalAuth", () => {
       },
     });
     mockProfilesFindFirst.mockResolvedValueOnce({
+      status: "active",
       id: "profile-1",
       email: "test@example.com",
       role: "member",
@@ -215,6 +216,7 @@ describe("requirePortalAuth", () => {
     mockResolveOrgFromHost.mockResolvedValue(ORG);
     mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: { ...baseClaims } });
     mockProfilesFindFirst.mockResolvedValueOnce({
+      status: "active",
       id: "profile-1",
       email: "test@example.com",
       role: "member",
@@ -251,6 +253,7 @@ describe("requirePortalAuth", () => {
       },
     });
     mockProfilesFindFirst.mockResolvedValueOnce({
+      status: "active",
       id: "profile-1",
       email: "test@example.com",
       role: "member",
@@ -273,6 +276,7 @@ describe("requirePortalAuth", () => {
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);
     mockProfilesFindFirst.mockResolvedValueOnce({
+      status: "active",
       id: "profile-1",
       email: "test@example.com",
       role: "member",
@@ -348,6 +352,7 @@ describe("requirePortalAuth", () => {
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);
     mockProfilesFindFirst.mockResolvedValueOnce({
+      status: "active",
       id: "profile-1",
       email: "test@example.com",
       role: "member",
@@ -420,6 +425,7 @@ describe("requirePortalAuth", () => {
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);
     mockProfilesFindFirst.mockResolvedValueOnce({
+      status: "active",
       id: "profile-1",
       email: "test@example.com",
       role: "member",
@@ -461,6 +467,7 @@ describe("requirePortalAuth", () => {
     mockProfilesFindFirst
       .mockRejectedValueOnce(new Error("Failed to connect to database: {:error, :db_connection_closed_in_auth}"))
       .mockResolvedValueOnce({
+        status: "active",
         id: "profile-1",
         email: "test@example.com",
         role: "member",
@@ -473,6 +480,26 @@ describe("requirePortalAuth", () => {
     expect(mockProfilesFindFirst).toHaveBeenCalledTimes(2);
   });
 
+  it("rejects an inactive membership after Apple revocation (PLA-1184)", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        "x-playaos-auth-provider": "supabase",
+        "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockProfilesFindFirst.mockResolvedValueOnce({
+      status: "inactive",
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      supabaseUserId: "00000000-0000-4000-8000-000000000001",
+    });
+
+    await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+  });
+
   it("retries once when the org ability lookup hits a transient database connection failure", async () => {
     mockHeaders.mockResolvedValue(
       new Headers({
@@ -483,6 +510,7 @@ describe("requirePortalAuth", () => {
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);
     mockProfilesFindFirst.mockResolvedValueOnce({
+      status: "active",
       id: "profile-1",
       email: "test@example.com",
       role: "member",
@@ -518,6 +546,7 @@ describe("requirePortalAuth", () => {
       },
     });
     mockProfilesFindFirst.mockResolvedValueOnce({
+      status: "active",
       id: "profile-1",
       email: "test@example.com",
       role: "member",

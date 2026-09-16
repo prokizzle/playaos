@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 
-import { dbAdmin, isPlatformStaff, organizations, profiles } from "@playa-os/db";
+import { dbAdmin, getGlobalAccountById, isPlatformStaff, organizations, profiles } from "@playa-os/db";
 import type { User } from "@supabase/supabase-js";
 import { and, eq } from "drizzle-orm";
 
@@ -26,6 +26,11 @@ export async function getPlatformUser(): Promise<PlatformUser | null> {
     throw error;
   }
   if (!user) return null;
+
+  // Apple account-delete / consent-revoked marks global_accounts inactive.
+  const account = await getGlobalAccountById(user.id);
+  if (account?.status !== "active") return null;
+
   return toPlatformUser(user);
 }
 
@@ -73,7 +78,12 @@ export async function requireOrgAccess(orgId: string, userId: string): Promise<O
   });
   if (!org) return null;
   const orgAccess: OrgAccess = { id: org.id, name: org.name, slug: org.slug };
-  if (org.ownerSupabaseUserId === userId) return orgAccess;
+  if (org.ownerSupabaseUserId === userId) {
+    // Apple account-delete / consent-revoked marks global_accounts inactive; do not
+    // keep granting platform org access from a still-valid session cookie alone.
+    const account = await getGlobalAccountById(userId);
+    return account?.status === "active" ? orgAccess : null;
+  }
   const profile = await dbAdmin.query.profiles.findFirst({
     columns: { role: true, status: true },
     where: and(eq(profiles.orgId, orgId), eq(profiles.supabaseUserId, userId)),

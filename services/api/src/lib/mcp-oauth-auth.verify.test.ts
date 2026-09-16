@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mockVerifyPublicApiKey = vi.fn();
 const mockVerifySupabaseJwt = vi.fn();
 const mockLooksLikeSupabaseJwt = vi.fn();
+const mockGetGlobalAccountById = vi.fn();
 
 vi.mock("@playa-os/db", () => ({
   verifyPublicApiKey: (...a: unknown[]) => mockVerifyPublicApiKey(...a),
+  getGlobalAccountById: (...a: unknown[]) => mockGetGlobalAccountById(...a),
 }));
 
 vi.mock("@playa-os/auth", () => ({
@@ -42,6 +44,13 @@ describe("verifyMcpBearer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLooksLikeSupabaseJwt.mockReturnValue(true);
+    mockGetGlobalAccountById.mockResolvedValue({
+      id: USER,
+      email: "gifter@example.com",
+      firstName: null,
+      lastName: null,
+      status: "active",
+    });
   });
 
   afterEach(() => vi.unstubAllEnvs());
@@ -95,6 +104,18 @@ describe("verifyMcpBearer", () => {
 
   it("rejects an expired / invalid Supabase token", async () => {
     mockVerifySupabaseJwt.mockResolvedValue({ ok: false, reason: "expired" });
+    expect(await verifyMcpBearer(req(), "eyJ.jwt.token")).toBeUndefined();
+  });
+
+  it("rejects a valid OAuth JWT when the global account is inactive", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: jwtClaims() });
+    mockGetGlobalAccountById.mockResolvedValue({
+      id: USER,
+      email: "gifter@example.com",
+      firstName: null,
+      lastName: null,
+      status: "inactive",
+    });
     expect(await verifyMcpBearer(req(), "eyJ.jwt.token")).toBeUndefined();
   });
 

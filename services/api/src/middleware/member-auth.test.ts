@@ -98,6 +98,17 @@ describe("memberAuth", () => {
     expect(mockGetMemberProfile).toHaveBeenCalledTimes(1);
   });
 
+  it("403 when the member profile is inactive (PLA-1184)", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims() });
+    mockGetMemberProfile.mockResolvedValue({
+      id: PROFILE_ID,
+      role: "member",
+      status: "inactive",
+    });
+    const res = await buildApp().request("/me", withToken("good.jwt"));
+    expect(res.status).toBe(403);
+  });
+
   it("treats a whitespace-only header as absent", async () => {
     const res = await buildApp().request("/org", withToken("   "));
     expect(res.status).toBe(200);

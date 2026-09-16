@@ -1,5 +1,15 @@
 # Changelog
 
+## [Apple Sign In server-to-server webhook] - 2026-09-16
+
+PLA-1184: `supabase/functions/apple-auth-webhook` verifies Apple JWTs (`iss`/`aud`/
+signature/`exp`/`iat`, JWKS cache with cooldown-gated force-refresh on unknown
+`kid`) and, on `consent-revoked` / `account-delete(d)`, bans the Supabase auth
+user, marks linked camp profiles and `global_accounts` inactive, and revokes
+`pk_user_*` keys. Email relay toggles are logged only. Access gates reject inactive
+accounts on portal auth, REST member/public JWT paths, hosted MCP OAuth, and
+platform org-owner access. `verify_jwt = false` — Apple's signed payload is the auth.
+
 ## [Bike-rental waiver consent persisted] - 2026-09-16
 
 PLA-1205, [ADR-091](../../docs/decisions/091-persist-bike-rental-waiver-consent.md)

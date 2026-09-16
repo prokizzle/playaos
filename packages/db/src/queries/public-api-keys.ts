@@ -81,12 +81,17 @@ export async function verifyPublicApiKey(rawKey: string): Promise<VerifiedPublic
   if (!rawKey.startsWith(PREFIX)) return null;
   const hashed = hashKey(rawKey);
   const [row] = await dbAdmin
-    .select({ id: publicApiKeys.id, supabaseUserId: publicApiKeys.supabaseUserId, email: globalAccounts.email })
+    .select({
+      id: publicApiKeys.id,
+      supabaseUserId: publicApiKeys.supabaseUserId,
+      email: globalAccounts.email,
+      accountStatus: globalAccounts.status,
+    })
     .from(publicApiKeys)
     .innerJoin(globalAccounts, eq(publicApiKeys.supabaseUserId, globalAccounts.id))
     .where(and(eq(publicApiKeys.keyHash, hashed), isNull(publicApiKeys.revokedAt)))
     .limit(1);
-  if (!row) return null;
+  if (!row || row.accountStatus !== "active") return null;
   // Best-effort last-used timestamp — fire-and-forget so a transient write
   // failure can neither reject a valid key nor sit on the request's hot path.
   void dbAdmin

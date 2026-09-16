@@ -34,11 +34,14 @@ export async function GET(request: NextRequest) {
   }
 
   const row = await dbAdmin.query.profiles.findFirst({
-    columns: { id: true, email: true, firstName: true, lastName: true, role: true, orgId: true },
+    columns: { id: true, email: true, firstName: true, lastName: true, role: true, orgId: true, status: true },
     where: and(eq(profiles.id, verified.claims.sub), eq(profiles.orgId, verified.claims.org)),
   });
   if (!row) {
     return oauthJsonResponse({ error: "profile_not_found" }, 404, cors);
+  }
+  if (row.status === "inactive" || row.status === "rejected") {
+    return oauthJsonResponse({ error: "profile_inactive" }, 401, cors);
   }
 
   const name = [row.firstName, row.lastName].filter(Boolean).join(" ").trim() || null;
