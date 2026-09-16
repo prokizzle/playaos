@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, notInArray, or } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type { DbSchema } from "../client";
@@ -116,6 +116,17 @@ export interface UserCamp {
   role: string | null;
 }
 
+/** Profile statuses portal auth refuses for camp membership (PLA-1209). */
+export const CAMP_MEMBERSHIP_EXCLUDED_STATUSES = ["inactive", "rejected"] as const;
+
+/**
+ * Portal-auth parity for camp membership: only `inactive` / `rejected` are refused.
+ * `null` and every other status (e.g. `registered`, `active`) remain listable.
+ */
+export function isListableCampProfileStatus(status: string | null | undefined): boolean {
+  return status !== "inactive" && status !== "rejected";
+}
+
 // A membership in any of these roles can reach the platform console.
 const PLATFORM_ROLES = new Set(["admin", "super_admin"]);
 
@@ -124,6 +135,10 @@ const PLATFORM_ROLES = new Set(["admin", "super_admin"]);
  * is platform-capable — for the dashboard's role-aware home. Mirrors the auth
  * app's post-auth-destination logic. Privileged read (`db`/`dbAdmin`); the
  * dashboard only renders the caller's own camps.
+ *
+ * Inactive and rejected profiles are omitted so camp MCP tools gated by
+ * `withOrgAccount` (and playaos_my_camps) match portal auth, which refuses those
+ * statuses (PLA-1209 review). Null status is kept (SQL `NOT IN` alone would drop it).
  */
 export async function listUserCamps(supabaseUserId: string): Promise<{ camps: UserCamp[]; isPlatformAdmin: boolean }> {
   const camps = await dbAdmin
@@ -135,7 +150,12 @@ export async function listUserCamps(supabaseUserId: string): Promise<{ camps: Us
     })
     .from(profiles)
     .innerJoin(organizations, eq(profiles.orgId, organizations.id))
-    .where(eq(profiles.supabaseUserId, supabaseUserId))
+    .where(
+      and(
+        eq(profiles.supabaseUserId, supabaseUserId),
+        or(isNull(profiles.status), notInArray(profiles.status, [...CAMP_MEMBERSHIP_EXCLUDED_STATUSES])),
+      ),
+    )
     .orderBy(organizations.name);
 
   const isPlatformAdmin = camps.some((c) => c.role != null && PLATFORM_ROLES.has(c.role));

@@ -55,6 +55,8 @@
       "playaos_my_camps",
       "playaos_camp_members",
       "playaos_camp_shifts",
+      "playaos_camp_packing_list",
+      "playaos_camp_bins",
       "playaos_approve_member"
     ]
   },
@@ -260,6 +262,18 @@
     {
       "name": "playaos_camp_shifts",
       "title": "List camp shifts",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_camp_packing_list",
+      "title": "Camp packing list",
+      "auth": "oauth|pk_user_",
+      "widget": null
+    },
+    {
+      "name": "playaos_camp_bins",
+      "title": "Camp packing bins",
       "auth": "oauth|pk_user_",
       "widget": null
     },

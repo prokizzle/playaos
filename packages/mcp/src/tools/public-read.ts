@@ -66,8 +66,7 @@ export function registerPublicReadTools(server: McpServer): void {
   // orgId is deliberately null here, not resolved from the account: a personal (gift-layer)
   // account can hold a profile in zero, one, or several camps (per-org, via `profiles`), so
   // there is no single camp to guess. Camp-scoped data goes through the `playaos_my_camps` +
-  // `orgSlug` pattern (camp-admin.ts) once one is picked explicitly — this tool never guesses
-  // it, and camp packing additions are out of scope until a camp-scoped packing tool exists.
+  // `orgSlug` pattern — use `playaos_camp_packing_list` (PLA-1209) once a camp is picked.
   server.registerTool(
     "playaos_my_packing_list",
     {
@@ -77,7 +76,7 @@ export function registerPublicReadTools(server: McpServer): void {
         "Your packing list as data for you (the model): the curated base plus any sources you've joined " +
         "(playaos_join_packing_source) plus your own items, minus hides, with status and container placement " +
         "(`containerId` / `containerName`) on each. Filtered to your shelter type when known. Does not include " +
-        "camp-added items (use camp tools after playaos_my_camps). No multi-item UI widget — for a ChatGPT card " +
+        "camp-added items (use playaos_camp_packing_list after playaos_my_camps). No multi-item UI widget — for a ChatGPT card " +
         "with status buttons, pick one `slug` and call playaos_show_packing_item or playaos_set_packing_item_status. " +
         "Requires personal account (pk_user_* or OAuth).",
       inputSchema: {

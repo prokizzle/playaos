@@ -11,6 +11,8 @@ Access is account-scoped: an assistant acting for a person sees exactly what tha
 Packing tools let the assistant read the composed list and set item status, including **camp has**
 (camp provides the item) alongside have / need / nope / packed. Assistants can also manage
 **containers** (bags/totes), place or move items into them, and list packed vs unpacked items.
+For a specific camp, assistants can read the camp-composed packing list and packing bins after
+the member picks a camp (`orgSlug` from `playaos_my_camps`).
 
 ## Why
 
@@ -29,6 +31,7 @@ for a member must not become a way to read the whole camp.
 - [ ] Administrative capability is not available through member-scoped access
 - [ ] An assistant can set packing item status including camp-provided (`camp has`)
 - [ ] An assistant can CRUD packing containers and place/unpack items by list slug
+- [x] An assistant can read a camp-composed packing list and packing bins for a camp the person belongs to; a wrong camp is refused (PLA-1209)
 
 ## Related
 
@@ -36,6 +39,7 @@ for a member must not become a way to read the whole camp.
 - [Decision: MCP and Agent Access](../decisions/011-mcp-agent-access.md)
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
 - [Decision: Packing item placements](../decisions/017-packing-item-placements.md)
+- [Decision: Build camp-scoped MCP packing and bins](../decisions/034-camp-scoped-mcp-packing-and-bins.md)
 - [Decision: Authentication Provider](../decisions/004-authentication.md)
 - [Decision: Burning Man Search and Embeddings](../decisions/014-bm-search-and-embeddings.md)
 - [Feature: Authentication and Access Control](feature-authentication.md)
@@ -45,5 +49,5 @@ for a member must not become a way to read the whole camp.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-11 (packing containers + placement via MCP/API — ADR-074)
+- **Updated**: 2026-09-16 (PLA-1209 camp-scoped MCP packing list + bins); 2026-08-11 (packing containers + placement via MCP/API — ADR-074)
 - **Status**: Active (already implemented)

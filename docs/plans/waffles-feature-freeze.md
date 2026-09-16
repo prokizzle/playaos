@@ -191,7 +191,7 @@ is corrected in the same commit.
 | `/api/cron/stale-bookings` | drop | already pg_cron: `cron_stale_bookings()` (ADR-083, ADR-089) |
 | `/api/cron/token-expiry` | drop | unscheduled until the calendar integration has its first admin (ADR-083), then the ADR-089 Node path — **PLA-1216**, which decides whether Waffles' `admin_google_tokens` rows make it a cutover blocker |
 | `/api/cron/webhook-alerts` | drop | already pg_cron (`cron_webhook_alerts()`), but **reduced: log-only until PLA-1218** — Waffles raised one Sentry issue per provider. Per-camp, per-provider warnings: PR #1957 (ADR-089) |
-| `/api/mcp` | defer | camp packing and bins over OAuth; PlayaOS `/mcp` serves camp members, shifts and approval through a per-call `orgSlug` with membership and CASL checks, but has no camp packing or bins tools — PLA-1209 |
+| `/api/mcp` | done | camp packing and bins over OAuth via `playaos_camp_packing_list` / `playaos_camp_bins` (PLA-1209 / ADR-092); same per-call `orgSlug` + membership pattern as other camp tools |
 | `/api/member/application` | parity | served: POST embed `/applications`, GET /applications |
 | `/api/member/bikes` | parity | served: POST /members/bikes/interest, GET /members/bikes/status |
 | `/api/member/bikes/[id]` | gap | G10 — member bike cancel |

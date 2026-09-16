@@ -89,6 +89,8 @@ model; none render a card (see "Widget host support" above for why):
 | `playaos_my_camps` | List camps you belong to |
 | `playaos_camp_members` | List a camp roster when your role permits it |
 | `playaos_camp_shifts` | List a camp's shifts |
+| `playaos_camp_packing_list` | Camp-composed packing list (includes that camp's layer) |
+| `playaos_camp_bins` | Packing bins for a camp you belong to |
 | `playaos_approve_member` | Approve a pending application when your role permits it |
 
 The packing-item widget is served by the endpoint — `registerPublicTools`

@@ -99,6 +99,8 @@ whether they need an account.
 | `playaos_my_camps` | List your camps |
 | `playaos_camp_members` | List camp members |
 | `playaos_camp_shifts` | List camp shifts |
+| `playaos_camp_packing_list` | Camp-composed packing list |
+| `playaos_camp_bins` | Packing bins for a camp you belong to |
 | `playaos_approve_member` | Approve a pending member application |
 
 ## Try it
