@@ -47,16 +47,21 @@ export const emailQueuePayloadSchema = z.object({
   retryCount: z.number(),
 });
 
-export const pushQueuePayloadSchema = z.object({
-  type: z.literal("push"),
-  userIds: z.array(z.string()).optional(),
-  role: z.string().optional(),
-  title: z.string(),
-  body: z.string(),
-  category: z.string(),
-  data: z.record(z.string(), z.string()).optional(),
-  retryCount: z.number(),
-});
+export const pushQueuePayloadSchema = z
+  .object({
+    type: z.literal("push"),
+    orgId: z.string().uuid(),
+    userIds: z.array(z.string().uuid()).optional(),
+    role: z.string().min(1).optional(),
+    title: z.string(),
+    body: z.string(),
+    category: z.string(),
+    data: z.record(z.string(), z.string()).optional(),
+    retryCount: z.number(),
+  })
+  .refine((p) => (p.userIds !== undefined && p.userIds.length > 0) || p.role !== undefined, {
+    message: "Push payload requires role or a non-empty userIds array",
+  });
 
 export const webhookSideEffectsPayloadSchema = z.object({
   type: z.literal("webhook_side_effects"),
