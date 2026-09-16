@@ -39,6 +39,7 @@ automate the parts specific to them.
 - [x] Authenticated admin and member writes that ADR-087 moves off embed are published on `/api/v1` (org key + `X-PlayaOS-Member-Token`): members create/patch/self, applications transition/annotations, dues/org/announcements, givebutter, scheduling/calendar/booking-tokens, shift signup cancel. Embed-admin and embed member-write paths remain as deprecated aliases; `@playaos/api-client` prefers v1 when `withMember()` is used (PLA-1203)
 - [ ] Every operation a camp-facing app needs that is **not on ADR-087's retained-endpoints table** is reachable over one published surface with one credential pair. The retained set is named as exceptions rather than counted against it: the public flows (waiver sign, anonymous application submit, token booking), the public `/config` and `/commitments` reads, and the authenticated `/directory` and `/dues/me` embed widgets, which keep camp key + Bearer on `/api/embed/v1` — PLA-1203 promoted the admin and member write sets onto `/api/v1`; residual work is consumer cutover and later alias removal (PLA-1194 → PLA-1196)
 - [x] Every operation `@playaos/api-client` exposes on the embed surface resolves to a mounted handler with a matching verb, enforced by a static guard rather than discovered in production (PLA-1199)
+- [x] In-house fleet rental cancel is reachable as `DELETE /members/bikes/{rentalId}` under the camp key + member token (PLA-1232 / gap G10)
 - [x] In-house fleet `GET /bikes/{id}` is registered so `@playaos/api-client` `bikes.get` no longer 404s; a static pin guards that path↔client pair (PLA-1206; full v1 SDK↔route parity still open)
 - [x] Camp packing-layer `GET`/`PUT /packing/camp-items` (admin-only, slug identity) with `@playaos/api-client` wrappers (PLA-1204)
 
@@ -62,5 +63,5 @@ automate the parts specific to them.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
+- **Updated**: 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
 - **Status**: Active (already implemented)

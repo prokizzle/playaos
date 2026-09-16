@@ -62,7 +62,7 @@ export async function checkoutBike(rentalId: string, bikeInventoryId: string) {
           throw new ConflictError("Bike is not available for checkout");
         }
 
-        await tx
+        const rentalUpdate = await tx
           .update(bikeRentals)
           .set({
             bikeId: bikeInventoryId,
@@ -71,7 +71,19 @@ export async function checkoutBike(rentalId: string, bikeInventoryId: string) {
             checkedOutBy: profileId,
             updatedAt: new Date().toISOString(),
           })
-          .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)));
+          .where(
+            and(
+              eq(bikeRentals.id, rentalId),
+              eq(bikeRentals.orgId, orgId),
+              // Concurrent member cancel can flip reserved → cancelled; require
+              // reserved so we don't resurrect a cancel as checked_out.
+              eq(bikeRentals.status, "reserved"),
+            ),
+          )
+          .returning({ id: bikeRentals.id });
+        if (rentalUpdate.length === 0) {
+          throw new ConflictError("Rental is no longer reserved for checkout");
+        }
       });
 
       invalidate.adminBikes();

@@ -1,5 +1,12 @@
 # Changelog
 
+## [Member bike rental cancel on /api/v1] - 2026-09-15
+
+PLA-1232 / coverage gap G10: `DELETE /members/bikes/{rentalId}` cancels an
+in-house fleet rental for the acting member (`requireMember`, fail-closed).
+Domain helper `cancelBikeRental` in `@playa-os/db`; portal action + member API
+route call the same helper. `@playaos/api-client` `bikes.cancelRental` + wiring pin.
+
 ## [Admin tasks use active camp year] - 2026-09-15
 
 PLA-1150: `/admin/tasks` list + `createTask` derive year from `getActiveYear(orgId)`

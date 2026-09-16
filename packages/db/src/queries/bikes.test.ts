@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockBikeInventoryFindFirst,
   mockBikeInventoryFindMany,
+  mockBikeRentalsFindFirst,
   mockBikeTypesFindFirst,
   mockDbInsertReturning,
   mockDbInsertValues,
   mockDbUpdateReturning,
+  mockDbUpdateWhereArgs,
   mockProfilesFindFirst,
   mockTxBikeInventoryFindFirst,
   mockTxBikeRentalsFindFirst,
@@ -15,13 +17,16 @@ const {
   mockTxInsertValues,
   mockTxProfilesFindFirst,
   mockTxUpdateReturning,
+  mockTxUpdateWhereArgs,
 } = vi.hoisted(() => ({
   mockBikeInventoryFindFirst: vi.fn(),
   mockBikeInventoryFindMany: vi.fn(),
+  mockBikeRentalsFindFirst: vi.fn(),
   mockBikeTypesFindFirst: vi.fn(),
   mockDbInsertReturning: vi.fn(),
   mockDbInsertValues: vi.fn(),
   mockDbUpdateReturning: vi.fn(),
+  mockDbUpdateWhereArgs: [] as unknown[],
   mockProfilesFindFirst: vi.fn(),
   mockTxBikeInventoryFindFirst: vi.fn(),
   mockTxBikeRentalsFindFirst: vi.fn(),
@@ -30,12 +35,14 @@ const {
   mockTxInsertValues: vi.fn(),
   mockTxProfilesFindFirst: vi.fn(),
   mockTxUpdateReturning: vi.fn(),
+  mockTxUpdateWhereArgs: [] as unknown[],
 }));
 
 vi.mock("../client", () => ({
   dbAdmin: {
     query: {
       bikeInventory: { findFirst: mockBikeInventoryFindFirst, findMany: mockBikeInventoryFindMany },
+      bikeRentals: { findFirst: mockBikeRentalsFindFirst },
       bikeTypes: { findFirst: mockBikeTypesFindFirst },
       profiles: { findFirst: mockProfilesFindFirst },
     },
@@ -47,9 +54,12 @@ vi.mock("../client", () => ({
     }),
     update: () => ({
       set: () => ({
-        where: () => ({
-          returning: () => mockDbUpdateReturning(),
-        }),
+        where: (condition: unknown) => {
+          mockDbUpdateWhereArgs.push(condition);
+          return {
+            returning: () => mockDbUpdateReturning(),
+          };
+        },
       }),
     }),
     transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
@@ -62,9 +72,12 @@ vi.mock("../client", () => ({
         },
         update: () => ({
           set: () => ({
-            where: () => ({
-              returning: () => mockTxUpdateReturning(),
-            }),
+            where: (condition: unknown) => {
+              mockTxUpdateWhereArgs.push(condition);
+              return {
+                returning: () => mockTxUpdateReturning(),
+              };
+            },
           }),
         }),
         insert: () => ({
@@ -79,12 +92,13 @@ vi.mock("../client", () => ({
   },
 }));
 
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
-import { bikeTypes, profiles } from "../schema/schema";
+import { bikeRentals, bikeTypes, profiles } from "../schema/schema";
 import {
   assignBike,
   BikeNotFoundError,
+  cancelBikeRental,
   createBike,
   getBikeById,
   listBikes,
@@ -95,10 +109,13 @@ import {
 const ORG_ID = "org-1";
 const BIKE_ID = "bike-1";
 const MEMBER_ID = "member-1";
+const RENTAL_ID = "rental-1";
 const TYPE_ID = "type-1";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockDbUpdateWhereArgs.length = 0;
+  mockTxUpdateWhereArgs.length = 0;
   mockBikeTypesFindFirst.mockResolvedValue({ id: TYPE_ID });
   mockProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID });
   mockDbInsertReturning.mockResolvedValue([{ id: BIKE_ID }]);
@@ -159,6 +176,22 @@ describe("assignBike", () => {
     expect(mockTxUpdateReturning).not.toHaveBeenCalled();
     expect(mockTxInsertValues).not.toHaveBeenCalled();
   });
+
+  it("conflicts when a reserved rental was cancelled before checkout commits", async () => {
+    const { BikeConflictError } = await import("./bikes");
+    mockTxBikeRentalsFindFirst.mockResolvedValueOnce({ id: RENTAL_ID });
+    // inventory update succeeds, then rental update matches zero rows
+    mockTxUpdateReturning.mockResolvedValueOnce([{ id: BIKE_ID }]).mockResolvedValueOnce([]);
+
+    await expect(assignBike({ orgId: ORG_ID, bikeId: BIKE_ID, memberId: MEMBER_ID })).rejects.toBeInstanceOf(
+      BikeConflictError,
+    );
+
+    expect(mockTxUpdateWhereArgs).toHaveLength(2);
+    expect(mockTxUpdateWhereArgs[1]).toEqual(
+      and(eq(bikeRentals.id, RENTAL_ID), eq(bikeRentals.orgId, ORG_ID), eq(bikeRentals.status, "reserved")),
+    );
+  });
 });
 
 describe("updateBike", () => {
@@ -190,5 +223,43 @@ describe("registerBikeInterest", () => {
     ).rejects.toBeInstanceOf(BikeNotFoundError);
 
     expect(mockTxInsertValues).not.toHaveBeenCalled();
+  });
+});
+
+describe("cancelBikeRental", () => {
+  it("cancels a reserved rental owned by the member", async () => {
+    mockDbUpdateReturning.mockResolvedValueOnce([{ id: RENTAL_ID }]);
+
+    await expect(cancelBikeRental({ orgId: ORG_ID, memberId: MEMBER_ID, rentalId: RENTAL_ID })).resolves.toEqual({
+      id: RENTAL_ID,
+    });
+
+    expect(mockDbUpdateReturning).toHaveBeenCalled();
+    expect(mockDbUpdateWhereArgs).toHaveLength(1);
+    expect(mockDbUpdateWhereArgs[0]).toEqual(
+      and(
+        eq(bikeRentals.id, RENTAL_ID),
+        eq(bikeRentals.memberId, MEMBER_ID),
+        eq(bikeRentals.orgId, ORG_ID),
+        inArray(bikeRentals.status, ["pending_waiver", "pending_payment", "reserved"]),
+      ),
+    );
+  });
+
+  it("404s when the update matches no cancellable row", async () => {
+    mockDbUpdateReturning.mockResolvedValueOnce([]);
+
+    await expect(cancelBikeRental({ orgId: ORG_ID, memberId: MEMBER_ID, rentalId: RENTAL_ID })).rejects.toBeInstanceOf(
+      BikeNotFoundError,
+    );
+
+    expect(mockDbUpdateWhereArgs[0]).toEqual(
+      and(
+        eq(bikeRentals.id, RENTAL_ID),
+        eq(bikeRentals.memberId, MEMBER_ID),
+        eq(bikeRentals.orgId, ORG_ID),
+        inArray(bikeRentals.status, ["pending_waiver", "pending_payment", "reserved"]),
+      ),
+    );
   });
 });
