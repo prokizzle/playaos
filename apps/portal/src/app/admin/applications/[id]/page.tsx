@@ -13,6 +13,8 @@ import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ArrowLeft, Calendar, Mail, Phone, User, UserCheck, Video } from "lucide-react";
 
+import { ApplicationSocials } from "@/components/admin/application-socials";
+
 import { getStatusColor, getStatusLabel } from "../../members/member-status";
 import { getActiveInterviewerCount, getActiveInterviewers, getAdminUsers } from "../actions";
 import { getApplicationActivity, sendApplicationMessage } from "../message-actions";
@@ -250,7 +252,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                   value={application.whyJoin ? <p className="whitespace-pre-wrap">{application.whyJoin}</p> : null}
                 />
                 {applicationSocials && (
-                  <AnswerRow label="Social Media" value={<p className="whitespace-pre-wrap">{applicationSocials}</p>} />
+                  <AnswerRow label="Social Media" value={<ApplicationSocials socials={applicationSocials} />} />
                 )}
               </AnswerSection>
             </div>
