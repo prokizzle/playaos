@@ -2,6 +2,7 @@ import { type SQL, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -142,6 +143,29 @@ export const bmEvents = pgTable(
     index("idx_bm_events_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
     primaryKey({ columns: [table.uid, table.year], name: "bm_events_pkey" }),
     pgPolicy("bm_events_select", { as: "permissive", for: "select", to: ["public"], using: sql`true` }),
+  ],
+);
+
+export const bmOccurrences = pgTable(
+  "bm_occurrences",
+  {
+    eventUid: text("event_uid").notNull(),
+    year: integer("year").notNull(),
+    startTime: timestamp("start_time", { withTimezone: true, mode: "string" }).notNull(),
+    endTime: timestamp("end_time", { withTimezone: true, mode: "string" }).notNull(),
+    date: date("date").notNull(),
+  },
+  (table) => [
+    // PK (event_uid, year, start_time) already covers (event_uid, year) lookups.
+    index("idx_bm_occurrences_date").using("btree", table.date.asc().nullsLast()),
+    index("idx_bm_occurrences_year_date").using("btree", table.year.asc().nullsLast(), table.date.asc().nullsLast()),
+    foreignKey({
+      columns: [table.eventUid, table.year],
+      foreignColumns: [bmEvents.uid, bmEvents.year],
+      name: "bm_occurrences_event_fk",
+    }).onDelete("cascade"),
+    primaryKey({ columns: [table.eventUid, table.year, table.startTime], name: "bm_occurrences_pkey" }),
+    pgPolicy("bm_occurrences_select", { as: "permissive", for: "select", to: ["public"], using: sql`true` }),
   ],
 );
 

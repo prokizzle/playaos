@@ -200,12 +200,71 @@ describe("processBmSyncMessage", () => {
       if (call.url.includes("api.burningman.org")) {
         return jsonResponse([]);
       }
+      if (call.url.includes("/rpc/rebuild_bm_occurrences")) {
+        return jsonResponse(0);
+      }
       return jsonResponse({});
     });
 
     await expect(
       processBmSyncMessage({ type: "bm_sync", resource: "event", year: 2026 }),
     ).resolves.toBeUndefined();
+  });
+
+  it("rebuilds bm_occurrences via RPC after a successful event upsert", async () => {
+    const { calls } = stubFetch((call) => {
+      if (call.url.includes("/bm_sync_runs?") && !call.init?.method) {
+        return jsonResponse([{ id: RUN_ID }]);
+      }
+      if (call.url.includes("/bm_sync_runs") && call.init?.method === "POST") {
+        return jsonResponse([{ id: RUN_ID }]);
+      }
+      if (call.url.includes("api.burningman.org/api/event")) {
+        return jsonResponse([
+          {
+            uid: "e1",
+            year: 2026,
+            title: "Sunrise Yoga",
+            occurrence_set: [{ start_time: "2026-08-25T06:00:00-07:00", end_time: "2026-08-25T07:00:00-07:00" }],
+          },
+          {
+            uid: "e2",
+            year: 2026,
+            title: "No times yet",
+            // omit occurrence_set — must not share a PostgREST chunk with e1
+          },
+        ]);
+      }
+      if (call.url.includes("/bm_events") && call.init?.method === "POST") {
+        return new Response(null, { status: 201 });
+      }
+      if (call.url.includes("/rpc/rebuild_bm_occurrences")) {
+        return jsonResponse(1);
+      }
+      if (call.init?.method === "PATCH") {
+        return new Response(null, { status: 204 });
+      }
+      if (call.url.includes("/rpc/enqueue_bm_embedding_job")) {
+        return jsonResponse(null);
+      }
+      return jsonResponse({});
+    });
+
+    await processBmSyncMessage({ type: "bm_sync", resource: "event", year: 2026, retryCount: 0 });
+
+    const eventUpserts = calls.filter((c) => c.url.includes("/bm_events") && c.init?.method === "POST");
+    expect(eventUpserts).toHaveLength(2);
+    const bodies = eventUpserts.map((c) => JSON.parse(String(c.init?.body)) as Array<Record<string, unknown>>);
+    const withSet = bodies.find((b) => b.some((r) => Object.prototype.hasOwnProperty.call(r, "occurrence_set")));
+    const withoutSet = bodies.find((b) => b.every((r) => !Object.prototype.hasOwnProperty.call(r, "occurrence_set")));
+    expect(withSet).toEqual([expect.objectContaining({ uid: "e1" })]);
+    expect(withoutSet).toEqual([expect.objectContaining({ uid: "e2" })]);
+
+    const rebuild = calls.find((c) => c.url.includes("/rpc/rebuild_bm_occurrences"));
+    expect(rebuild).toBeDefined();
+    const body = JSON.parse(String(rebuild?.init?.body));
+    expect(body.p_year).toBe(2026);
+    expect(body.p_rows).toBeUndefined();
   });
 
   it("records http_status on a BM API failure", async () => {

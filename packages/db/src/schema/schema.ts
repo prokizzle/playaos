@@ -13,7 +13,16 @@ export {
 } from "./applications";
 export { authSchema, authUsers } from "./auth";
 export { bikeInventory, bikeRentalConsents, bikeRentals, bikeTypes } from "./bikes";
-export { bmArt, bmCamps, bmEmbeddingRuns, bmEmbeddings, bmEvents, bmSyncRuns, migrationIdMap } from "./bm-sync";
+export {
+  bmArt,
+  bmCamps,
+  bmEmbeddingRuns,
+  bmEmbeddings,
+  bmEvents,
+  bmOccurrences,
+  bmSyncRuns,
+  migrationIdMap,
+} from "./bm-sync";
 export { campSettings, campYears, importantDates, memberCampYears } from "./camp-years";
 export { checklistCategories, checklistItems, memberChecklistProgress, memberCustomChecklistItems } from "./checklists";
 export { addOns, commitments, memberAddOns, memberCommitments } from "./commitments";

@@ -284,32 +284,77 @@ async function fetchBmResource(
   return { items: valid, httpStatus };
 }
 
+/** Last occurrence wins for duplicate (uid, year) — BM API has returned dupes in prod. */
+function dedupeBmRowsByUidYear(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  const byKey = new Map<string, Record<string, unknown>>();
+  for (const row of rows) byKey.set(`${row.uid}::${row.year}`, row);
+  return [...byKey.values()];
+}
+
 async function upsertRows(
   supabaseUrl: string,
   serviceKey: string,
   table: string,
   rows: Record<string, unknown>[],
 ): Promise<number> {
-  // The BM API can return the same uid twice in one response (seen in
-  // production 2026-08-03). PostgREST posts each chunk as a single INSERT,
-  // so an in-chunk duplicate fails the whole sync with 21000 "ON CONFLICT
-  // DO UPDATE command cannot affect row a second time". Last occurrence wins.
-  const byKey = new Map<string, Record<string, unknown>>();
-  for (const row of rows) byKey.set(`${row.uid}::${row.year}`, row);
-  const deduped = [...byKey.values()];
+  // PostgREST posts each chunk as a single INSERT, so an in-chunk duplicate fails
+  // the whole sync with 21000 "ON CONFLICT DO UPDATE command cannot affect row a
+  // second time". Callers should pass already-deduped rows for event rebuild parity.
+  const deduped = dedupeBmRowsByUidYear(rows);
 
-  for (let i = 0; i < deduped.length; i += UPSERT_CHUNK) {
-    const chunk = deduped.slice(i, i + UPSERT_CHUNK);
-    const res = await fetch(`${supabaseUrl}/rest/v1/${table}?on_conflict=uid,year`, {
-      method: "POST",
-      headers: restHeaders(serviceKey, "resolution=merge-duplicates,return=minimal"),
-      body: JSON.stringify(chunk),
-    });
-    if (!res.ok) {
-      throw new Error(`Upsert into ${table} failed: ${res.status} ${await readErrorBody(res)}`);
+  // PostgREST derives insert columns from the whole JSON array. Mixing rows that
+  // include occurrence_set with rows that omit it nulls the column for the omitters
+  // (NOT NULL / wipe). Upsert those shapes in separate requests.
+  const batches =
+    table === "bm_events"
+      ? [
+          deduped.filter((row) => !Object.prototype.hasOwnProperty.call(row, "occurrence_set")),
+          deduped.filter((row) => Object.prototype.hasOwnProperty.call(row, "occurrence_set")),
+        ].filter((batch) => batch.length > 0)
+      : [deduped];
+
+  for (const batch of batches) {
+    for (let i = 0; i < batch.length; i += UPSERT_CHUNK) {
+      const chunk = batch.slice(i, i + UPSERT_CHUNK);
+      const res = await fetch(`${supabaseUrl}/rest/v1/${table}?on_conflict=uid,year`, {
+        method: "POST",
+        headers: restHeaders(serviceKey, "resolution=merge-duplicates,return=minimal"),
+        body: JSON.stringify(chunk),
+      });
+      if (!res.ok) {
+        throw new Error(`Upsert into ${table} failed: ${res.status} ${await readErrorBody(res)}`);
+      }
     }
   }
   return deduped.length;
+}
+
+async function replaceOccurrencesForYear(
+  supabaseUrl: string,
+  serviceKey: string,
+  year: number,
+): Promise<number> {
+  // Rebuild from bm_events for the year (not the API payload) so a partial/empty
+  // BM response cannot wipe occurrences for events that remain in the table.
+  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/rebuild_bm_occurrences`, {
+    method: "POST",
+    headers: restHeaders(serviceKey),
+    body: JSON.stringify({ p_year: year }),
+  });
+  if (!res.ok) {
+    throw new Error(`rebuild_bm_occurrences failed: ${res.status} ${await readErrorBody(res)}`);
+  }
+  const inserted = Number(await res.json());
+  console.log(
+    JSON.stringify({
+      level: "info",
+      event: "bm_occurrences_rebuilt",
+      area: "bm-ingest",
+      year,
+      rows: Number.isFinite(inserted) ? inserted : 0,
+    }),
+  );
+  return Number.isFinite(inserted) ? inserted : 0;
 }
 
 async function enqueueEmbeddingRefresh(
@@ -378,8 +423,11 @@ export async function processBmSyncMessage(message: Record<string, unknown>): Pr
   try {
     const { items, httpStatus } = await fetchBmResource(apiKey, resource, year);
     const syncedAt = new Date().toISOString();
-    const rows = mapRows(resource, items, syncedAt);
+    const rows = dedupeBmRowsByUidYear(mapRows(resource, items, syncedAt));
     const upserted = await upsertRows(supabaseUrl, serviceKey, TABLES[resource], rows);
+    if (resource === "event") {
+      await replaceOccurrencesForYear(supabaseUrl, serviceKey, year);
+    }
     await finishSyncRun(supabaseUrl, serviceKey, runId, {
       status: "success",
       rows_upserted: upserted,
