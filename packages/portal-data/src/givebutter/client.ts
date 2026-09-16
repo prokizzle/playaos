@@ -16,7 +16,7 @@ import {
   webhooksSchema,
 } from "./response-schemas";
 
-const GIVEBUTTER_MAX_WEBHOOK_PAGES = 100;
+const GIVEBUTTER_MAX_PAGES = 100;
 
 export class GivebutterApiError extends Error {
   constructor(
@@ -62,7 +62,16 @@ export class GivebutterClient {
   }
 
   async getCampaigns() {
-    return this.request("/campaigns", campaignsSchema);
+    const firstPage = await this.request("/campaigns?per_page=100", campaignsSchema);
+    const pages = [firstPage.data];
+    const lastPage = Math.min(firstPage.meta?.last_page ?? 1, GIVEBUTTER_MAX_PAGES);
+
+    for (let page = 2; page <= lastPage; page++) {
+      const nextPage = await this.request(`/campaigns?per_page=100&page=${page}`, campaignsSchema);
+      pages.push(nextPage.data);
+    }
+
+    return { data: pages.flat() };
   }
 
   async getItems(campaignId: string) {
@@ -92,7 +101,7 @@ export class GivebutterClient {
   async listWebhooks() {
     const firstPage = await this.request("/webhooks?per_page=100", webhooksSchema);
     const pages = [firstPage.data];
-    const lastPage = Math.min(firstPage.meta?.last_page ?? 1, GIVEBUTTER_MAX_WEBHOOK_PAGES);
+    const lastPage = Math.min(firstPage.meta?.last_page ?? 1, GIVEBUTTER_MAX_PAGES);
 
     for (let page = 2; page <= lastPage; page++) {
       const nextPage = await this.request(`/webhooks?per_page=100&page=${page}`, webhooksSchema);

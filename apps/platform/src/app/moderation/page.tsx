@@ -19,7 +19,7 @@ export default async function ModerationPage() {
         them.
       </p>
       {truncated ? (
-        <p className="mt-2 text-warning text-sm">
+        <p className="mt-2 text-sm text-warning">
           Showing the first {items.length} flagged listings — more remain than the queue displays.
         </p>
       ) : null}

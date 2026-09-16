@@ -53,7 +53,7 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
                 <div className="flex items-start gap-3">
                   <VoteButtons itemId={item.id} score={item.voteScore} userVote={item.userVote} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-medium text-base-content text-sm">{item.name}</h3>
                       <span className="badge badge-ghost badge-xs">{item.category}</span>
                       {item.defaultQty > 1 || item.unit ? (
@@ -64,7 +64,7 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
                       ) : null}
                     </div>
                     {item.description ? (
-                      <p className="mt-1 text-base-content/60 text-xs line-clamp-2">{item.description}</p>
+                      <p className="mt-1 line-clamp-2 text-base-content/60 text-xs">{item.description}</p>
                     ) : null}
                     {item.tags.length > 0 ? (
                       <div className="mt-2 flex flex-wrap gap-1">

@@ -24,7 +24,7 @@ export function ModerationQueue({ items }: { items: FlaggedListing[] }) {
   }
   return (
     <div className="mt-6 overflow-x-auto">
-      <table className="table table-sm">
+      <table className="table-sm table">
         <thead>
           <tr>
             <th>Listing</th>

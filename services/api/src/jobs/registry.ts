@@ -1,5 +1,6 @@
 import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config";
 import { processDueRetries } from "@playa-os/portal-data/email/retry-executor";
+import { runGivebutterReconciliation } from "@playa-os/portal-data/givebutter/reconciliation";
 
 /**
  * Node jobs pg_cron can invoke through `POST /api/internal/jobs/:job` (PLA-1185,
@@ -53,6 +54,22 @@ export const scheduledJobs = {
     run: async ({ deadlineAt }) => {
       const { attempted, moreDue } = await processDueRetries(undefined, { deadlineAt });
       return { status: moreDue ? "partial" : "success", stats: { attempted, moreDue } };
+    },
+  },
+
+  /**
+   * Settle delayed Givebutter payments, enqueue refunds, and alert once on unmatched
+   * transactions / false refunds / inactive mapped campaigns (PLA-1212). Ships unarmed.
+   */
+  "givebutter-reconciliation": {
+    // Keep provider work inside the 60s route: stop starting orgs/pages at deadlineAt.
+    // budgetMs + maxOverrunMs + 10s margin must be <= ROUTE_MAX_DURATION (60s).
+    budgetMs: 30_000,
+    maxOverrunMs: 20_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await runGivebutterReconciliation({ deadlineAt });
+      const partial = stats.orgErrors > 0 || stats.itemErrors > 0 || stats.truncated || stats.deadlineHit;
+      return { status: partial ? "partial" : "success", stats: { ...stats } };
     },
   },
 } satisfies Record<string, ScheduledJob>;

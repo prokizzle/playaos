@@ -79,14 +79,14 @@ function ItemList({
         <div key={item.id} className="card bg-base-100 shadow-sm">
           <div className="card-body gap-1 p-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex min-w-0 items-center gap-2">
                 <ToggleItemButton itemId={item.id} status={item.status} />
-                <span className={item.status === "have" ? "line-through text-base-content/50 text-sm" : "text-sm"}>
+                <span className={item.status === "have" ? "text-base-content/50 text-sm line-through" : "text-sm"}>
                   {item.name}
                 </span>
                 <span className="badge badge-ghost badge-xs">{item.category}</span>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <span className="text-base-content/60 text-xs">
                   {item.qty > 1 ? `${item.qty}× ` : ""}
                   {item.unit ?? ""}
@@ -117,7 +117,7 @@ function OrganizerView({
             <div className="card-body gap-2 p-4">
               <h3 className="font-medium text-base-content text-sm">
                 {container.name}
-                <span className="ml-2 text-base-content/50 font-normal text-xs">
+                <span className="ml-2 font-normal text-base-content/50 text-xs">
                   {container.type} {container.size ? `· ${container.size}` : ""}
                 </span>
               </h3>

@@ -82,11 +82,11 @@ export function BillingActions({
           const price = interval === "monthly" ? plan.priceMonthly : plan.priceAnnual;
           const isCurrent = plan.id === currentPlan;
           return (
-            <div key={plan.id} className="border-base-300 rounded-lg border p-4">
+            <div key={plan.id} className="rounded-lg border border-base-300 p-4">
               <div className="font-semibold">{plan.name}</div>
-              <div className="text-2xl font-bold">
+              <div className="font-bold text-2xl">
                 ${price}
-                <span className="text-base-content/60 text-sm font-normal">
+                <span className="font-normal text-base-content/60 text-sm">
                   /{interval === "monthly" ? "mo" : "yr"}
                 </span>
               </div>
