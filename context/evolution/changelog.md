@@ -1,5 +1,27 @@
 # Changelog
 
+## [SAP allocation on /api/v1] - 2026-09-15
+
+PLA-1202 / coverage gap G14: SAP (Special Access Pass — early/overnight
+vehicle arrival) admin routes on `/api/v1` — `GET`/`PUT /sap/allocation`,
+`GET`/`PUT /sap/day-allocations`, `GET`/`POST`/`PATCH`/`DELETE
+/sap/assignments`. New `sap:read`/`sap:write` scopes; all routes require an
+admin/super_admin member token — the portal feature has no member-facing UI,
+so v1 mirrors that rather than opening a member-read tier. Year is always the
+org's active camp year (never caller-supplied), and day-allocation writes keep
+the actions.ts cross-org collision guard (`sap_day_allocations` has a global
+`UNIQUE(year, access_date)` with no `org_id`). Domain logic extracted to
+`packages/portal-data/src/queries/sap.ts`; `apps/portal/src/app/admin/sap/actions.ts`
+is untouched. `@playaos/api-client` `sap.allocation`/`sap.dayAllocations`/`sap.assignments`
+wrappers added.
+
+Gap G15 (Google contacts sync) resolved with **no new code**: the sync
+trigger uses a per-person Google OAuth token
+(`getValidGoogleAccessToken(profileId)`), which is the documented
+[anti-pattern](../knowledge/anti-patterns/personal-oauth-via-org-api-key.md) —
+a camp API key has no user identity to answer "whose Google account?" — so
+contacts-sync stays a portal-only admin action.
+
 ## [Member bike rental cancel on /api/v1] - 2026-09-15
 
 PLA-1232 / coverage gap G10: `DELETE /members/bikes/{rentalId}` cancels an
