@@ -2,6 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { profiles, tasks } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { areDependenciesMet } from "@playa-os/portal-data/contracts/tasks";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import {
   getTaskPhases,
   getTaskPriorities,
@@ -32,7 +33,19 @@ export default async function AdminTasksPage(props: {
 }) {
   const searchParams = await props.searchParams;
   const { orgId, userId } = await requireAdminContext();
-  const currentYear = new Date().getFullYear();
+
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-2xl">Tasks</h1>
+        <Card>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable tasks.</p>
+        </Card>
+      </div>
+    );
+  }
+  const currentYear = activeYear.year;
 
   const [phases, priorities, statusRows, teams] = await Promise.all([
     getTaskPhases(),

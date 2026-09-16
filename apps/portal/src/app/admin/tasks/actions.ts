@@ -3,12 +3,14 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { tasks } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getTaskStatuses } from "@playa-os/portal-data/tasks/categories";
 import {
   assertTaskStatusTransitionContract,
   loadTaskStatusGuardContext,
 } from "@playa-os/portal-data/tasks/task-status-contract";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
@@ -22,7 +24,8 @@ export async function createTask(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-      const year = new Date().getFullYear();
+      const activeYear = await getActiveYear(orgId);
+      if (!activeYear) throw new ValidationError("No active camp year");
 
       await dbAdmin.insert(tasks).values({
         title: formData.get("title") as string,
@@ -42,7 +45,7 @@ export async function createTask(formData: FormData) {
         estimatedDurationHours: parseEstimatedHours(formData.get("estimatedHours")),
         dueDate: (formData.get("dueDate") as string) || null,
         assigneeId: (formData.get("assigneeId") as string) || null,
-        year,
+        year: activeYear.year,
         orgId,
       });
       invalidate.adminTasks();
