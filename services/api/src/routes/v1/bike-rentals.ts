@@ -110,6 +110,10 @@ const RequestResultSchema = z
   .object({
     requestId: z.string().nullable().openapi({ description: "DustJunkie's id for the pending request" }),
     status: z.string().nullable(),
+    duplicate: z.boolean().optional().openapi({
+      description:
+        "True when this matched an earlier request for the same member + bike within the short dedupe window (ADR-091) and DustJunkie was not called again.",
+    }),
   })
   .openapi("BikeRentalRequestResult");
 
@@ -207,7 +211,7 @@ const requestRoute = createRoute({
   tags: ["Bike Rentals"],
   summary: "Request a DustJunkie bike for the acting member",
   description:
-    "Submits a camp-delivery reservation request to DustJunkie for the acting member, who must accept the waiver. Price, bike type and frame come from the live catalog. Nothing is stored in PlayaOS; DustJunkie reviews the request and arranges payment. Any camp profile may submit, applicants included. There is no memberId: a request is always for the member token's own profile. Requires the members:write scope and a member token.",
+    "Submits a camp-delivery reservation request to DustJunkie for the acting member, who must accept the waiver. Price, bike type and frame come from the live catalog. DustJunkie reviews the request and arranges payment; PlayaOS persists only a consent-audit row (ADR-091), never the request. A repeated submit for the same member + bike within a short window returns the earlier request (`duplicate: true`) instead of calling DustJunkie again. Any camp profile may submit, applicants included. There is no memberId: a request is always for the member token's own profile. Requires the members:write scope and a member token.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: { content: { "application/json": { schema: RequestBodySchema } }, required: true },

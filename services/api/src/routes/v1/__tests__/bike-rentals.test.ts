@@ -205,6 +205,13 @@ describe("POST /bike-rentals/requests", () => {
     });
   });
 
+  it("passes through duplicate: true when the service short-circuits a repeat submit (ADR-091)", async () => {
+    submitMemberBikeRentalRequestMock.mockResolvedValue({ requestId: "req-earlier", status: null, duplicate: true });
+    const res = await postRequest({ ...ORG_KEY_ONLY, ...asMember() });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ requestId: "req-earlier", status: null, duplicate: true });
+  });
+
   it("lets an applicant submit", async () => {
     submitMemberBikeRentalRequestMock.mockResolvedValue({ requestId: "req-2", status: null });
     const res = await postRequest({ ...ORG_KEY_ONLY, ...asMember("applicant") });
