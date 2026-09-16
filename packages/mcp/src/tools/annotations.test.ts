@@ -62,9 +62,9 @@ describe("tool annotations", () => {
   it("registers every tool surface", () => {
     // Guards the guard: if a registrar stopped contributing, the per-tool loops below would
     // pass by checking fewer tools rather than failing.
-    // 57 = prior 44 + PLA-1113/1116/1117 tags/groups/documents/shelters/bikes
+    // 59 = prior 57 + PLA-1209 camp packing list + camp bins.
     // list/get/create tools on the org-key read/write surface.
-    expect(names.length, "expected all tool surfaces to register").toBe(57);
+    expect(names.length, "expected all tool surfaces to register").toBe(59);
   });
 
   it.each(Object.keys(tools))("%s declares annotations", (name) => {

@@ -72,6 +72,7 @@ import {
   deactivateGlobalAccount,
   getOrCreateGlobalAccount,
   getSupabaseUserIdByEmail,
+  isListableCampProfileStatus,
   listUserCamps,
   updateGlobalAccount,
 } from "./public-account";
@@ -149,5 +150,16 @@ describe("listUserCamps", () => {
     const { camps, isPlatformAdmin } = await listUserCamps("u1");
     expect(camps).toHaveLength(2);
     expect(isPlatformAdmin).toBe(false);
+  });
+});
+
+describe("isListableCampProfileStatus", () => {
+  it("matches portal auth: only inactive and rejected are refused", () => {
+    expect(isListableCampProfileStatus(null)).toBe(true);
+    expect(isListableCampProfileStatus(undefined)).toBe(true);
+    expect(isListableCampProfileStatus("active")).toBe(true);
+    expect(isListableCampProfileStatus("registered")).toBe(true);
+    expect(isListableCampProfileStatus("inactive")).toBe(false);
+    expect(isListableCampProfileStatus("rejected")).toBe(false);
   });
 });

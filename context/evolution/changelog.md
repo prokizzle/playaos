@@ -1,5 +1,16 @@
 # Changelog
 
+## [Camp-scoped MCP packing and bins] - 2026-09-16
+
+PLA-1209 / [ADR-092](../../docs/decisions/092-camp-scoped-mcp-packing-and-bins.md):
+build (not drop) Waffles ChatGPT camp packing parity on hosted `/mcp`. New tools
+`playaos_camp_packing_list` and `playaos_camp_bins` take `orgSlug`, resolve
+membership through `withOrgAccount` (wrong-camp deny), and respectively return
+`getResolvedPackingList` with that camp's layer and the caller's packing
+containers (Waffles `pack_bins`). Personal `playaos_my_packing_list` stays
+`orgId: null`. Connector descriptors and the packing MCP guide updated. Cutover
+user notice remains gated on the PLA-1173 OAuth precheck inventory.
+
 ## [Apple Sign In server-to-server webhook] - 2026-09-16
 
 PLA-1184: `supabase/functions/apple-auth-webhook` verifies Apple JWTs (`iss`/`aud`/

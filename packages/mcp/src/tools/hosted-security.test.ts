@@ -34,9 +34,8 @@ describe("hosted MCP security metadata", () => {
       }
     )._registeredTools;
 
-    // 34: prior 27 + container list/pack tools (list_containers, list_packed_items,
-    // create/update/delete_container, pack_item, unpack_item).
-    expect(Object.keys(tools)).toHaveLength(34);
+    // 36: prior 34 + PLA-1209 camp packing list + camp bins.
+    expect(Object.keys(tools)).toHaveLength(36);
     for (const tool of Object.values(tools)) {
       expect(tool._meta?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
     }

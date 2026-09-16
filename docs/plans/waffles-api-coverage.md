@@ -232,7 +232,7 @@ missing delivery *slice* over a device API and schema that already exist. DustJu
 | SMS phone verification | `src/lib/sms` | PLA-1198 |
 | Apple auth webhook | waffles edge function | PLA-1184 |
 | Burn-data sync | waffles edge function | PLA-1183 |
-| ChatGPT camp-packing MCP — replaces the Camp List row, which PLA-1181 found had nothing to port (Camp List is decommissioned) | `/api/mcp` (`waffles-camp-packing`) over the Waffles OAuth server. PlayaOS `/mcp` already exposes camp tools through a per-call `orgSlug` with membership and CASL checks (`playaos_my_camps`, `playaos_camp_members`, `playaos_camp_shifts`, `playaos_approve_member`; ADR-057/058), but none for camp packing or bins | PLA-1209 |
+| ChatGPT camp-packing MCP — replaces the Camp List row, which PLA-1181 found had nothing to port (Camp List is decommissioned) | `/api/mcp` (`waffles-camp-packing`) over the Waffles OAuth server. PlayaOS `/mcp` now exposes `playaos_camp_packing_list` and `playaos_camp_bins` through per-call `orgSlug` with membership checks (PLA-1209 / ADR-092) | PLA-1209 (done) |
 
 ### Partial — implemented in PlayaOS, unreachable from a camp-facing app
 

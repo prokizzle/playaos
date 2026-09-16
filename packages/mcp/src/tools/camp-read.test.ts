@@ -7,12 +7,21 @@ const mockListUserCamps = vi.fn();
 const mockAbilityFindMany = vi.fn();
 const mockListProfiles = vi.fn();
 const mockListShifts = vi.fn();
+const mockGetResolvedPackingList = vi.fn();
+const mockListContainersWithCounts = vi.fn();
+const mockGetActiveCampYear = vi.fn<(orgId: string) => Promise<number>>(async () => 2026);
 vi.mock("@playa-os/db", () => ({
   listUserCamps: (...a: unknown[]) => mockListUserCamps(...a),
   dbAdmin: { query: { orgAbilities: { findMany: (...a: unknown[]) => mockAbilityFindMany(...a) } } },
   orgAbilities: { orgId: "org_id", role: "role" },
   listProfiles: (...a: unknown[]) => mockListProfiles(...a),
   listShifts: (...a: unknown[]) => mockListShifts(...a),
+  getResolvedPackingList: (...a: unknown[]) => mockGetResolvedPackingList(...a),
+  listContainersWithCounts: (...a: unknown[]) => mockListContainersWithCounts(...a),
+  SHELTER_TYPES: ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"] as const,
+}));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: (orgId: string) => mockGetActiveCampYear(orgId),
 }));
 
 import { registerCampReadTools } from "./camp-read";
@@ -219,6 +228,118 @@ describe("playaos_camp_shifts", () => {
   it("sanitizes a DB error", async () => {
     mockListShifts.mockRejectedValueOnce(new Error("boom: secret connstring"));
     const r = await callTool(makeServer(), "playaos_camp_shifts", { orgSlug: "waffles" }, AUTHED);
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).not.toContain("secret connstring");
+  });
+});
+
+describe("playaos_camp_packing_list", () => {
+  it("errors (does not query) without an account", async () => {
+    const r = await callTool(makeServer(), "playaos_camp_packing_list", { orgSlug: "waffles" }, {});
+    expect(r.isError).toBe(true);
+    expect(mockGetResolvedPackingList).not.toHaveBeenCalled();
+  });
+
+  it("rejects a camp the caller has no profile in (wrong-org deny)", async () => {
+    const r = await callTool(makeServer(), "playaos_camp_packing_list", { orgSlug: "other-camp" }, AUTHED);
+    expect(r.isError).toBe(true);
+    expect(mockGetResolvedPackingList).not.toHaveBeenCalled();
+  });
+
+  it("fails closed (does not query) on a blank orgSlug", async () => {
+    const r = await callTool(makeServer(), "playaos_camp_packing_list", { orgSlug: "  " }, AUTHED);
+    expect(r.isError).toBe(true);
+    expect(mockGetResolvedPackingList).not.toHaveBeenCalled();
+  });
+
+  it("returns the camp-composed packing list for a member", async () => {
+    mockListUserCamps.mockResolvedValue({
+      camps: [{ orgId: "org-1", name: "Waffles", slug: "waffles", role: "member" }],
+      isPlatformAdmin: false,
+    });
+    mockAbilityFindMany.mockResolvedValue([{ action: "read", subject: "Shift" }]);
+    mockGetResolvedPackingList.mockResolvedValue([
+      {
+        slug: "water/bottle",
+        name: "Water bottle",
+        category: "water",
+        notes: null,
+        status: "need",
+        layer: "base",
+        containerId: null,
+        containerName: null,
+      },
+      {
+        slug: "camp:abc",
+        name: "Camp tarp",
+        category: "shelter",
+        notes: "camp provides",
+        status: "camp_has",
+        layer: "camp",
+        containerId: null,
+        containerName: null,
+      },
+    ]);
+    const r = await callTool(makeServer(), "playaos_camp_packing_list", { orgSlug: "waffles" }, AUTHED);
+    expect(r.isError).toBeFalsy();
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith({
+      supabaseUserId: USER,
+      orgId: "org-1",
+      year: 2026,
+      shelter: null,
+    });
+    expect(mockGetActiveCampYear).toHaveBeenCalledWith("org-1");
+    const out = JSON.parse(r.content[0].text);
+    expect(out.orgSlug).toBe("waffles");
+    expect(out.year).toBe(2026);
+    expect(out.total).toBe(2);
+    expect(out.items[1].slug).toBe("camp:abc");
+  });
+
+  it("sanitizes a DB error", async () => {
+    mockGetResolvedPackingList.mockRejectedValueOnce(new Error("boom: secret connstring"));
+    const r = await callTool(makeServer(), "playaos_camp_packing_list", { orgSlug: "waffles" }, AUTHED);
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).not.toContain("secret connstring");
+  });
+});
+
+describe("playaos_camp_bins", () => {
+  it("errors (does not query) without an account", async () => {
+    const r = await callTool(makeServer(), "playaos_camp_bins", { orgSlug: "waffles" }, {});
+    expect(r.isError).toBe(true);
+    expect(mockListContainersWithCounts).not.toHaveBeenCalled();
+  });
+
+  it("rejects a camp the caller has no profile in (wrong-org deny)", async () => {
+    const r = await callTool(makeServer(), "playaos_camp_bins", { orgSlug: "other-camp" }, AUTHED);
+    expect(r.isError).toBe(true);
+    expect(mockListContainersWithCounts).not.toHaveBeenCalled();
+  });
+
+  it("returns packing bins for a member of the camp", async () => {
+    mockListUserCamps.mockResolvedValue({
+      camps: [{ orgId: "org-1", name: "Waffles", slug: "waffles", role: "member" }],
+      isPlatformAdmin: false,
+    });
+    mockAbilityFindMany.mockResolvedValue([{ action: "read", subject: "Shift" }]);
+    mockListContainersWithCounts.mockResolvedValue([
+      { id: "c1", name: "Blue tote", type: "tote", size: "27gal", notes: "kitchen", itemCount: 3 },
+    ]);
+    const r = await callTool(makeServer(), "playaos_camp_bins", { orgSlug: "waffles", year: 2026 }, AUTHED);
+    expect(r.isError).toBeFalsy();
+    expect(mockListContainersWithCounts).toHaveBeenCalledWith(USER, 2026);
+    const out = JSON.parse(r.content[0].text);
+    expect(out).toEqual({
+      orgSlug: "waffles",
+      year: 2026,
+      bins: [{ id: "c1", name: "Blue tote", type: "tote", size: "27gal", description: "kitchen", itemCount: 3 }],
+    });
+  });
+
+  it("sanitizes a DB error", async () => {
+    mockListContainersWithCounts.mockRejectedValueOnce(new Error("boom: secret connstring"));
+    const r = await callTool(makeServer(), "playaos_camp_bins", { orgSlug: "waffles" }, AUTHED);
     expect(r.isError).toBe(true);
     expect(r.content[0].text).not.toContain("secret connstring");
   });
