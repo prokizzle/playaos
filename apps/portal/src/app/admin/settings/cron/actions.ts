@@ -1,23 +1,33 @@
 "use server";
 
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { setCronRemindersEnabled } from "@playa-os/portal-data/settings/cron-reminders";
+import {
+  isReminderType,
+  type ReminderType,
+  setReminderSetting,
+} from "@playa-os/portal-data/settings/reminder-settings";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ForbiddenError } from "@playa-os/portal-infra/errors";
+import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 
-export async function updateCronRemindersEnabled(enabled: boolean): Promise<{ success: boolean; error?: string }> {
+export async function updateReminderSetting(
+  type: string,
+  enabled: boolean,
+): Promise<{ success: boolean; error?: string }> {
   const result = await withErrorHandling(
     async () => {
-      const { role } = await requireAdminContext();
+      const { orgId, role } = await requireAdminContext();
       if (role !== "super_admin") {
-        throw new ForbiddenError("Only super admins can change this setting");
+        throw new ForbiddenError("Only super admins can change reminder settings");
       }
-      const setResult = await setCronRemindersEnabled(enabled);
+      if (!isReminderType(type)) {
+        throw new ValidationError(`Unknown reminder type: ${type}`);
+      }
+      const setResult = await setReminderSetting(orgId, type as ReminderType, enabled);
       if (setResult.error) throw new Error(setResult.error);
       invalidate.settingsCron();
     },
-    { action: "updateCronRemindersEnabled" },
+    { action: "updateReminderSetting" },
   );
   return { success: result.success, error: result.success ? undefined : result.error };
 }
