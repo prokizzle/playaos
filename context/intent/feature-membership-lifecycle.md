@@ -32,6 +32,7 @@ details is the only approach that scales.
 - [ ] Existing members can refer newcomers
 - [x] Anonymous apply cannot mutate established camp profiles (member/admin/super_admin or non-submittable status) via email alone (PLA-1075)
 - [x] Admins see free-text applicant socials as clickable platform buttons when URLs or handles are recognized (PLA-1087)
+- [x] Profile status changes do not depend on a silent-skip pg_net GUC webhook; side effects stay on the portal approval path (PLA-1220)
 
 ## Related
 
@@ -42,8 +43,10 @@ details is the only approach that scales.
 - [Feature: Public API and Embeds](feature-public-api-and-embeds.md)
 - [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
 - [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md)
+- [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md) — PLA-328 db webhook retired (PLA-1220)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-09-16 (PLA-1087 applicant socials as clickable buttons)
+- **Updated**: 2026-09-17 (PLA-1220 retire silent-skip member-status pg_net webhook)
 - **Status**: Active (already implemented)

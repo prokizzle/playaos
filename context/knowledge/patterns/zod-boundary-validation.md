@@ -33,7 +33,6 @@ if (!uuidParam.safeParse(listingId).success) {
 
 - `services/api/src/routes/v1/**` — REST endpoints
 - `services/api/src/routes/public/marketplace.ts` — public surface
-- `services/api/src/routes/webhooks/db.ts` — webhook payloads
 - `packages/queue/**` — enqueue-time payload validation
 
 ## Related
