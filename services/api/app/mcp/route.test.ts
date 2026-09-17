@@ -68,6 +68,17 @@ describe("/mcp route auth and CORS", () => {
     expect(response.headers.get("Access-Control-Expose-Headers")).toContain("WWW-Authenticate");
   });
 
+  it("returns a CORS-enabled 503 with Retry-After when the auth path throws", async () => {
+    mocks.authed.mockRejectedValueOnce(new Error("(ECHECKOUTTIMEOUT) unable to check out connection from the pool"));
+
+    const response = await POST(new Request("https://api.playaos.app/mcp", { method: "POST" }));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("1");
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    await expect(response.json()).resolves.toEqual({ error: "Service temporarily unavailable" });
+  });
+
   it("answers preflight without invoking auth or rate limiting", () => {
     const response = OPTIONS();
 
