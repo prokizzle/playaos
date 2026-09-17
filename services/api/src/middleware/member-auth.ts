@@ -1,5 +1,6 @@
 import { verifySupabaseJwt } from "@playa-os/auth";
 import { getMemberProfileForSupabaseUser } from "@playa-os/db";
+import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
 import type { Role } from "@playa-os/shared/types";
 import type { Context, MiddlewareHandler } from "hono";
 
@@ -138,6 +139,19 @@ export function isAdminMember(member: MemberContext): boolean {
   return member.role === "admin" || member.role === "super_admin";
 }
 
+/** Admin/super_admin with an approved or active profile — may act for the camp. */
+export function isActiveAdminMember(member: MemberContext): boolean {
+  return isAdminMember(member) && statusCountsAgainstMemberCap(member.status ?? "");
+}
+
+function assertActiveAdminWhenElevated(member: MemberContext, requested: string | undefined): void {
+  if (!isAdminMember(member)) return;
+  const elevated = requested === undefined || requested !== member.profileId;
+  if (elevated && !statusCountsAgainstMemberCap(member.status ?? "")) {
+    throw new ForbiddenError("Admin profile is not active");
+  }
+}
+
 /**
  * Pin a member-scoped filter or target to the acting member (PLA-1195).
  *
@@ -154,7 +168,10 @@ export function scopeToMember(c: Context, requested: string): string;
 export function scopeToMember(c: Context, requested?: string): string | undefined;
 export function scopeToMember(c: Context, requested?: string): string | undefined {
   const member = requireMember(c);
-  if (isAdminMember(member)) return requested;
+  if (isAdminMember(member)) {
+    assertActiveAdminWhenElevated(member, requested);
+    return requested;
+  }
   if (requested !== undefined && requested !== member.profileId) {
     throw new ForbiddenError("Members may only act on their own records");
   }
@@ -168,7 +185,8 @@ export function scopeToMember(c: Context, requested?: string): string | undefine
  * one.
  */
 export function canAccessMemberRow(member: MemberContext, ownerId: string | null | undefined): boolean {
-  return isAdminMember(member) || (ownerId != null && ownerId === member.profileId);
+  if (ownerId != null && ownerId === member.profileId) return true;
+  return isActiveAdminMember(member);
 }
 
 /** Literal a caller may pass in place of their own profile id. */
