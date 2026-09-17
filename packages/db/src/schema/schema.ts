@@ -47,7 +47,13 @@ export {
   interviewers,
 } from "./interviews";
 export { inventoryAuditLogs, inventoryItems, inventoryLocations, inventoryTransactions } from "./inventory";
-export { kitchenDailyNotes, menuIngredients, menuItems } from "./kitchen";
+export {
+  kitchenBriefingSends,
+  kitchenBriefingSettings,
+  kitchenDailyNotes,
+  menuIngredients,
+  menuItems,
+} from "./kitchen";
 export { globalAccounts, listingFlags, listingImages, listingReplies, listings, platformStaff } from "./listings";
 export { meetingDateOptions, meetingRsvps, meetings } from "./meetings";
 export { memberGroupMembers, memberGroups, memberTagAssignments, memberTags } from "./member-tags-groups";
