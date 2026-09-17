@@ -146,3 +146,78 @@ export const kitchenDailyNotes = pgTable(
     }),
   ],
 );
+
+/**
+ * Per-camp kitchen briefing opt-in + daily send ledger (PLA-1215).
+ * Hand-maintained with the kitchen domain module (ADR-064).
+ */
+export const kitchenBriefingSettings = pgTable(
+  "kitchen_briefing_settings",
+  {
+    orgId: uuid("org_id").primaryKey().notNull(),
+    enabled: boolean().default(false).notNull(),
+    recipientEmail: text("recipient_email"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "kitchen_briefing_settings_org_id_organizations_id_fk",
+    }).onDelete("cascade"),
+    check(
+      "kitchen_briefing_settings_recipient_email_check",
+      sql`recipient_email IS NULL OR length(TRIM(BOTH FROM recipient_email)) > 0`,
+    ),
+    pgPolicy("kitchen_briefing_settings_select_admin", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id() AND current_is_org_admin(org_id))`,
+    }),
+    pgPolicy("kitchen_briefing_settings_insert_super_admin", {
+      as: "permissive",
+      for: "insert",
+      to: ["authenticated"],
+      withCheck: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = kitchen_briefing_settings.org_id) AND (p.role = 'super_admin'::text)))))`,
+    }),
+    pgPolicy("kitchen_briefing_settings_update_super_admin", {
+      as: "permissive",
+      for: "update",
+      to: ["authenticated"],
+      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = kitchen_briefing_settings.org_id) AND (p.role = 'super_admin'::text)))))`,
+      withCheck: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = kitchen_briefing_settings.org_id) AND (p.role = 'super_admin'::text)))))`,
+    }),
+  ],
+).enableRLS();
+
+export const kitchenBriefingSends = pgTable(
+  "kitchen_briefing_sends",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    briefingDate: date("briefing_date").notNull(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "kitchen_briefing_sends_org_id_organizations_id_fk",
+    }).onDelete("cascade"),
+    unique("kitchen_briefing_sends_org_date_key").on(table.orgId, table.briefingDate),
+    pgPolicy("kitchen_briefing_sends_select_admin", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id()) AND current_is_org_admin(org_id)`,
+    }),
+  ],
+).enableRLS();

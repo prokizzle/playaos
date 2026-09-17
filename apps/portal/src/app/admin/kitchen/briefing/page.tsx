@@ -1,12 +1,19 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount, menuItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { getKitchenBriefingSetting } from "@playa-os/portal-data/settings/kitchen-briefing-settings";
 import { Card } from "@playaos/ui-kit";
 import { and, asc, eq, gte } from "drizzle-orm";
 import { ChefHat, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
+import { getCampSettingsMap } from "@/app/member/dashboard/queries/camp-settings";
+
+import { currentDateInTz, DEFAULT_CAMP_TZ, resolveTimeZone } from "../../important-dates/important-dates-helpers";
+import { updateKitchenBriefingSetting } from "./actions";
 import { BriefingGenerator } from "./briefing-generator";
+import { KitchenBriefingScheduleForm } from "./schedule-form";
 
 export const metadata: Metadata = {
   title: "Kitchen Briefing | Admin",
@@ -14,8 +21,11 @@ export const metadata: Metadata = {
 };
 
 export default async function KitchenBriefingPage() {
-  const { orgId } = await requireAdminContext();
-  const year = new Date().getFullYear();
+  const { orgId, role } = await requireAdminContext();
+  const year = await getActiveCampYear(orgId);
+  const settings = await getCampSettingsMap(orgId);
+  const campTz = resolveTimeZone(settings.timezone, DEFAULT_CAMP_TZ);
+  const today = currentDateInTz(campTz);
 
   // Get upcoming dates with menu items
   const menuItemRows = await dbAdmin
@@ -31,13 +41,15 @@ export default async function KitchenBriefingPage() {
         eq(menuItems.year, year),
         eq(menuItems.orgId, orgId),
         eq(menuItems.isActive, true),
-        gte(menuItems.date, new Date().toISOString().split("T")[0]),
+        gte(menuItems.date, today),
       ),
     )
     .orderBy(asc(menuItems.date), asc(menuItems.mealType));
 
   // Get daily headcount data
   const headcountRows = await dbAdmin.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId));
+
+  const scheduleSetting = role === "super_admin" ? await getKitchenBriefingSetting(orgId) : null;
 
   // Group menu items by date
   const menuByDate = menuItemRows.reduce<
@@ -83,7 +95,6 @@ export default async function KitchenBriefingPage() {
 
   return (
     <div className="space-y-8">
-      {/* Header */}
       <div>
         <h1 className="flex items-center gap-2 font-bold text-2xl">
           <ChefHat className="h-6 w-6" />
@@ -93,7 +104,21 @@ export default async function KitchenBriefingPage() {
         <p className="mt-1 text-base-content/60">AI-generated daily briefings for the kitchen lead</p>
       </div>
 
-      {/* Briefing Generator */}
+      {scheduleSetting && (
+        <Card title="Scheduled daily email">
+          <p className="mb-4 text-base-content/60 text-sm">
+            Opt-in for this camp. The ADR-089 kitchen-briefing job ships unarmed — enabling here only takes effect after
+            camp ops schedules it. When running, it emails a prep briefing for the camp-local date once per day (skipped
+            when there is no menu).
+          </p>
+          <KitchenBriefingScheduleForm
+            enabled={scheduleSetting.enabled}
+            recipientEmail={scheduleSetting.recipientEmail}
+            actions={{ updateSetting: updateKitchenBriefingSetting }}
+          />
+        </Card>
+      )}
+
       <Card title="Generate Briefing">
         <p className="text-base-content/60 text-sm">Select a date to generate an AI-powered kitchen prep briefing</p>
         <BriefingGenerator

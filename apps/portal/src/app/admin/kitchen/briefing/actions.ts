@@ -2,6 +2,9 @@
 
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { generateKitchenBriefing } from "@playa-os/portal-data/ai";
+import { setKitchenBriefingSetting } from "@playa-os/portal-data/settings/kitchen-briefing-settings";
+import { invalidate } from "@playa-os/portal-infra/cache";
+import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 
 interface BriefingInput {
@@ -25,4 +28,26 @@ export async function generateBriefingAction(input: BriefingInput) {
     },
     { action: "generateBriefingAction" },
   );
+}
+
+export async function updateKitchenBriefingSetting(input: {
+  enabled: boolean;
+  recipientEmail: string | null;
+}): Promise<{ success: boolean; error?: string }> {
+  const result = await withErrorHandling(
+    async () => {
+      const { orgId, role } = await requireAdminContext();
+      if (role !== "super_admin") {
+        throw new ForbiddenError("Only super admins can change kitchen briefing schedule settings");
+      }
+      const setResult = await setKitchenBriefingSetting(orgId, {
+        enabled: input.enabled,
+        recipientEmail: input.recipientEmail,
+      });
+      if (setResult.error) throw new ValidationError(setResult.error);
+      invalidate.adminKitchen();
+    },
+    { action: "updateKitchenBriefingSetting" },
+  );
+  return { success: result.success, error: result.success ? undefined : result.error };
 }

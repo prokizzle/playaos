@@ -1,5 +1,6 @@
 import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config";
 import { processDueRetries } from "@playa-os/portal-data/email/retry-executor";
+import { runKitchenBriefing } from "@playa-os/portal-data/email/send-kitchen-briefing";
 import { runMemberReminders } from "@playa-os/portal-data/email/send-reminders";
 import { runGivebutterReconciliation } from "@playa-os/portal-data/givebutter/reconciliation";
 import { runGivebutterWebhookActivities } from "@playa-os/portal-data/givebutter/webhook-activities";
@@ -100,6 +101,21 @@ export const scheduledJobs = {
     run: async ({ deadlineAt }) => {
       const stats = await runMemberReminders({ deadlineAt });
       const partial = stats.orgErrors > 0 || stats.typeErrors > 0 || stats.truncated || stats.deadlineHit;
+      return { status: partial ? "partial" : "success", stats: { ...stats } };
+    },
+  },
+
+  /**
+   * Per-camp AI kitchen prep briefing email (PLA-1215). Ships unarmed.
+   * Opt-in + recipient replace KITCHEN_LEAD_EMAIL; ledger claims before the AI call.
+   */
+  "kitchen-briefing": {
+    // AI + email must fit the 60s route: stop starting orgs at deadlineAt.
+    budgetMs: 30_000,
+    maxOverrunMs: 20_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await runKitchenBriefing({ deadlineAt });
+      const partial = stats.orgErrors > 0 || stats.truncated || stats.deadlineHit;
       return { status: partial ? "partial" : "success", stats: { ...stats } };
     },
   },

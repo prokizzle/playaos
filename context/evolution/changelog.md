@@ -1,5 +1,13 @@
 # Changelog
 
+## [Per-camp scheduled kitchen briefing] - 2026-09-16
+
+PLA-1215: `kitchen-briefing` ADR-089 job (unarmed) emails an AI prep briefing for
+each opted-in camp's local date. `kitchen_briefing_settings` stores opt-in +
+recipient (no env identity); `kitchen_briefing_sends` claims `(org, date)` before
+the AI call. Empty menus skip before any AI work. Briefing page uses the active
+camp year.
+
 ## [Per-camp weekly member reminders] - 2026-09-16
 
 PLA-1214: `member-reminders` ADR-089 job (unarmed) sends per-camp, per-type
