@@ -5,13 +5,30 @@
  *
  * Auth: the portal route's check is `signature === <org webhook_secret>` (not an
  * HMAC — Givebutter sends the secret directly), with the org resolved from the
- * `x-org-host` subdomain. So a valid replay just echoes the org's webhook_secret
- * as the `signature` header and sets `x-org-host` to `{slug}.{BASE_DOMAIN}`. The
- * Supabase service-role key is used only for the DB reads here and never leaves
- * the edge function.
+ * request Host / `x-org-host` subdomain. Portal middleware *overwrites* any
+ * inbound `x-org-host` with the request Host (apps/portal/src/middleware.ts), so
+ * a replay must POST to `https://{slug}.{BASE_DOMAIN}/api/webhooks/givebutter`
+ * rather than a shared PORTAL_URL plus a forged `x-org-host` (PLA-1213).
+ *
+ * The Supabase service-role key is used only for the DB reads here and never
+ * leaves the edge function.
  */
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Camp subdomain: lowercase alphanumerics and hyphens, 1–63 chars, no leading/trailing hyphen. */
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** Bare hostname only — no scheme, userinfo, port, path, query, or fragment. */
+const BASE_DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+
+export function isValidOrgSlug(slug: string): boolean {
+  return SLUG_RE.test(slug);
+}
+
+export function isValidBaseDomain(domain: string): boolean {
+  if (!domain || domain.length > 253) return false;
+  if (/[/:?#@[\]\s]/.test(domain)) return false;
+  return BASE_DOMAIN_RE.test(domain);
+}
 
 export async function processGivebutterReplayMessage(message: Record<string, unknown>): Promise<void> {
   const { webhookLogId, orgId } = message as { webhookLogId: string; orgId: string };
@@ -29,16 +46,12 @@ export async function processGivebutterReplayMessage(message: Record<string, unk
     throw new Error("Missing Supabase credentials");
   }
 
-  // Never fall back to the Supabase URL — that route doesn't exist there and we
-  // must not post the payload to the wrong host.
-  const portalUrl = Deno.env.get("PORTAL_URL");
-  if (!portalUrl) {
-    throw new Error("PORTAL_URL not configured — cannot replay webhook");
-  }
-  // The org's webhook secret travels in the signature header, so require HTTPS to
-  // avoid sending it in cleartext from a misconfigured environment.
-  if (!portalUrl.startsWith("https://")) {
-    throw new Error("PORTAL_URL must be https — refusing to send the webhook secret over cleartext");
+  // Fail closed: never fall back to production playaos.app from a misconfigured Edge deploy.
+  // Edge Functions do not inherit Vercel NEXT_PUBLIC_* — provision NEXT_PUBLIC_BASE_DOMAIN
+  // or BASE_DOMAIN on the process-queue function before arming the import job.
+  const baseDomain = Deno.env.get("NEXT_PUBLIC_BASE_DOMAIN") ?? Deno.env.get("BASE_DOMAIN");
+  if (!baseDomain || !isValidBaseDomain(baseDomain)) {
+    throw new Error("NEXT_PUBLIC_BASE_DOMAIN (or BASE_DOMAIN) must be set to a bare hostname");
   }
 
   const dbHeaders = { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
@@ -80,35 +93,30 @@ export async function processGivebutterReplayMessage(message: Record<string, unk
   }
   const secret: string | undefined = ((await secretRes.json()) as string | null) ?? undefined;
 
-  // The per-org provisioned secret is authoritative (PLA-766) — there is no env
-  // fallback. Resolve the org slug for the x-org-host header.
-  let slug: string | undefined;
-  if (secret) {
-    const orgParams = new URLSearchParams({ id: `eq.${orgId}`, select: "slug" });
-    const orgRes = await fetch(`${supabaseUrl}/rest/v1/organizations?${orgParams}`, { headers: dbHeaders });
-    if (orgRes.ok) {
-      const orgRows = (await orgRes.json()) as Array<{ slug: string }>;
-      slug = orgRows?.[0]?.slug ?? undefined;
-    }
+  const orgParams = new URLSearchParams({ id: `eq.${orgId}`, select: "slug" });
+  const orgRes = await fetch(`${supabaseUrl}/rest/v1/organizations?${orgParams}`, { headers: dbHeaders });
+  if (!orgRes.ok) {
+    const body = await orgRes.text().catch(() => "");
+    throw new Error(`Failed to resolve org slug for org ${orgId}: ${orgRes.status} ${body}`);
   }
+  const orgRows = (await orgRes.json()) as Array<{ slug: string }>;
+  const slug = orgRows?.[0]?.slug ?? undefined;
 
   if (!secret) {
     throw new Error(`Cannot authenticate replay: no webhook secret for org ${orgId}`);
   }
-  if (!slug) {
-    throw new Error(`Cannot resolve org slug for org ${orgId} (needed for x-org-host)`);
+  if (!slug || !isValidOrgSlug(slug)) {
+    throw new Error(`Cannot resolve a valid org slug for org ${orgId} (got ${JSON.stringify(slug)})`);
   }
 
-  const baseDomain = Deno.env.get("NEXT_PUBLIC_BASE_DOMAIN") ?? "playaos.app";
-
-  // 3. Re-post through the route's normal verified path: signature === secret,
-  // org resolved from the x-org-host subdomain. No service-role key on the wire.
-  const replayRes = await fetch(`${portalUrl}/api/webhooks/givebutter`, {
+  // 3. POST to the camp subdomain so middleware's Host→x-org-host rewrite keeps
+  // the correct tenant. Do not send x-org-host — middleware overwrites it anyway.
+  const replayUrl = `https://${slug}.${baseDomain}/api/webhooks/givebutter`;
+  const replayRes = await fetch(replayUrl, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       signature: secret,
-      "x-org-host": `${slug}.${baseDomain}`,
     },
     body: JSON.stringify(logRows[0].payload),
   });
@@ -116,5 +124,25 @@ export async function processGivebutterReplayMessage(message: Record<string, unk
   if (!replayRes.ok) {
     const body = await replayRes.text().catch(() => "");
     throw new Error(`Replay failed: ${replayRes.status} ${body}`);
+  }
+
+  // 4. Mark the source log processed. The live receiver may also write a separate
+  // row keyed by event:data.id; this updates the import/failure row we just replayed.
+  const patchParams = new URLSearchParams({
+    id: `eq.${webhookLogId}`,
+    org_id: `eq.${orgId}`,
+  });
+  const patchRes = await fetch(`${supabaseUrl}/rest/v1/webhook_logs?${patchParams}`, {
+    method: "PATCH",
+    headers: { ...dbHeaders, "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({
+      processing_status: "processed",
+      processed_at: new Date().toISOString(),
+      error_message: null,
+    }),
+  });
+  if (!patchRes.ok) {
+    const body = await patchRes.text().catch(() => "");
+    throw new Error(`Replay succeeded but failed to mark webhook log processed: ${patchRes.status} ${body}`);
   }
 }

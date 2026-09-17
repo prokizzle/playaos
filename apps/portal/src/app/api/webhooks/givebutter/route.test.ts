@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockOrgFindFirst = vi.hoisted(() => vi.fn());
 const mockIntegrationFindFirst = vi.hoisted(() => vi.fn());
+const mockWebhookLogFindFirst = vi.hoisted(() => vi.fn());
 const mockVerifyGivebutterSignature = vi.hoisted(() => vi.fn());
 const mockProcessGivebutterTicket = vi.hoisted(() => vi.fn());
 const mockProcessGivebutterPayment = vi.hoisted(() => vi.fn());
@@ -14,13 +15,26 @@ const mockProvisionMembership = vi.hoisted(() => vi.fn());
 const mockMatchGlobalAccountByEmail = vi.hoisted(() => vi.fn());
 // Account-resolution advisory lock (route.ts); rows come back as a plain array.
 const mockLockExecute = vi.hoisted(() => vi.fn());
+const mockInsertReturning = vi.hoisted(() => vi.fn());
+const mockUpdateWhere = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: {
       organizations: { findFirst: (...args: unknown[]) => mockOrgFindFirst(...args) },
       givebutterIntegrations: { findFirst: (...args: unknown[]) => mockIntegrationFindFirst(...args) },
+      webhookLogs: { findFirst: (...args: unknown[]) => mockWebhookLogFindFirst(...args) },
     },
+    insert: () => ({
+      values: () => ({
+        returning: (...args: unknown[]) => mockInsertReturning(...args),
+      }),
+    }),
+    update: () => ({
+      set: () => ({
+        where: (...args: unknown[]) => mockUpdateWhere(...args),
+      }),
+    }),
     transaction: (callback: (tx: { execute: typeof mockLockExecute }) => Promise<unknown>) =>
       callback({ execute: mockLockExecute }),
   },
@@ -140,6 +154,8 @@ describe("POST /api/webhooks/givebutter", () => {
     mockProvisionMembership.mockResolvedValue({ profileId: "linked-profile-1" });
     mockMatchGlobalAccountByEmail.mockResolvedValue({ kind: "none" });
     mockLockExecute.mockResolvedValue([]);
+    mockInsertReturning.mockResolvedValue([{ id: "log-1" }]);
+    mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("verifies against the per-org webhook secret and accepts a valid signature", async () => {
@@ -147,6 +163,28 @@ describe("POST /api/webhooks/givebutter", () => {
 
     expect(res.status).toBe(200);
     expect(mockVerifyGivebutterSignature).toHaveBeenCalledWith(expect.any(String), "test-signature", "org-secret");
+  });
+
+  it("writes a webhook_logs row for a verified delivery and marks it processed (PLA-1213)", async () => {
+    const res = await POST(makeRequest(paymentBody));
+
+    expect(res.status).toBe(200);
+    expect(mockInsertReturning).toHaveBeenCalled();
+    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(mockProcessGivebutterPayment).toHaveBeenCalled();
+  });
+
+  it("short-circuits as duplicate when webhook_logs already has a processed row", async () => {
+    const dup = Object.assign(new Error("duplicate"), { code: "23505" });
+    mockInsertReturning.mockRejectedValueOnce(dup);
+    mockWebhookLogFindFirst.mockResolvedValueOnce({ id: "log-existing", processingStatus: "processed" });
+
+    const res = await POST(makeRequest(paymentBody));
+
+    expect(res.status).toBe(200);
+    expect(mockProcessGivebutterPayment).not.toHaveBeenCalled();
+    const body = await res.json();
+    expect(body.duplicate).toBe(true);
   });
 
   it("rejects with 401 when the org has no active integration (no env fallback)", async () => {

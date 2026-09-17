@@ -1107,6 +1107,23 @@
       ]
     },
     {
+      "table": "givebutter_webhook_activity_cursors",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "givebutter_webhook_activity_cursors_select_org",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(org_id = current_org_id())",
+          "with_check": null
+        }
+      ]
+    },
+    {
       "table": "givebutter_widgets",
       "rls_enabled": true,
       "realtime_published": false,

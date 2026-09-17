@@ -1,6 +1,7 @@
 import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config";
 import { processDueRetries } from "@playa-os/portal-data/email/retry-executor";
 import { runGivebutterReconciliation } from "@playa-os/portal-data/givebutter/reconciliation";
+import { runGivebutterWebhookActivities } from "@playa-os/portal-data/givebutter/webhook-activities";
 
 /**
  * Node jobs pg_cron can invoke through `POST /api/internal/jobs/:job` (PLA-1185,
@@ -69,6 +70,21 @@ export const scheduledJobs = {
     run: async ({ deadlineAt }) => {
       const stats = await runGivebutterReconciliation({ deadlineAt });
       const partial = stats.orgErrors > 0 || stats.itemErrors > 0 || stats.truncated || stats.deadlineHit;
+      return { status: partial ? "partial" : "success", stats: { ...stats } };
+    },
+  },
+
+  /**
+   * Import failed Givebutter webhook deliveries into webhook_logs and enqueue
+   * givebutter_replay (PLA-1213). Ships unarmed — deploy the Edge slug-URL replay
+   * fix before arming.
+   */
+  "givebutter-webhook-activities": {
+    budgetMs: 30_000,
+    maxOverrunMs: 20_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await runGivebutterWebhookActivities({ deadlineAt });
+      const partial = stats.orgErrors > 0 || stats.truncated || stats.deadlineHit;
       return { status: partial ? "partial" : "success", stats: { ...stats } };
     },
   },

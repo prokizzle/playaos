@@ -201,6 +201,34 @@ describe("GivebutterClient", () => {
     expect(globalThis.fetch).toHaveBeenCalledWith("https://api.givebutter.com/v1/webhooks/wh-1", expect.any(Object));
   });
 
+  it("lists webhook activities with status and page filters", async () => {
+    const activity = {
+      id: "act-1",
+      webhook_id: "wh-1",
+      status: "failed",
+      status_description: "Failed",
+      event: "transaction.succeeded",
+      url: "https://brc.playaos.app/api/webhooks/givebutter",
+      payload: { event: "transaction.succeeded", data: { id: "tx-1" } },
+      response: { error: "boom" },
+      created_at: "2026-06-03T22:00:00.000Z",
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonResponse({ data: [activity], meta: { current_page: 2, last_page: 5 } }),
+    );
+
+    await expect(
+      new GivebutterClient("gb-key").listWebhookActivities("wh-1", { status: "failed", page: 2 }),
+    ).resolves.toEqual({
+      data: [activity],
+      meta: { current_page: 2, last_page: 5 },
+    });
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "https://api.givebutter.com/v1/webhooks/wh-1/activities?status=failed&page=2",
+      expect.any(Object),
+    );
+  });
+
   it("updates a webhook via PUT", async () => {
     const url = "https://brc.playaos.app/api/webhooks/givebutter";
     const events = ["transaction.succeeded", "refund.created"];

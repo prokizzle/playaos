@@ -114,6 +114,8 @@ export * from "./views";
 export {
   givebutterIntegrations,
   givebutterTierMappings,
+  givebutterWebhookActivities,
+  givebutterWebhookActivityCursors,
   givebutterWidgets,
   orgIntegrations,
   outboundWebhookDeliveries,
