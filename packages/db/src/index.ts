@@ -8,6 +8,7 @@ export * from "./plan-limit-error";
 export * from "./plan-limit-nouns";
 export * from "./plan-limits";
 export * from "./plans";
+export * from "./pool-retry";
 export * from "./queries";
 export * from "./rate-limits";
 export { buildPublicRlsToken, buildRlsToken, type RlsToken } from "./rls";

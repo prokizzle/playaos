@@ -69,9 +69,29 @@ function withMcpCors(response: Response): Response {
   });
 }
 
+/**
+ * Any throw here (e.g. a pool-checkout timeout surfacing from the auth path,
+ * PLAYA-OS-15) would otherwise reach Node as an unhandled rejection instead
+ * of a response. Catch it and return a clean, retryable 503 — the hot-path
+ * DB call in `verifyMcpBearer` already retries transient pool timeouts via
+ * `withPoolRetry`; this is the last-resort net for whatever gets through.
+ */
 async function guarded(req: Request): Promise<Response> {
   const limited = checkMcpRateLimit(req);
-  return withMcpCors(limited ?? (await authed(req)));
+  if (limited) return withMcpCors(limited);
+
+  try {
+    return withMcpCors(await authed(req));
+  } catch (err) {
+    // biome-ignore lint/suspicious/noConsole: MCP route — no app logger available
+    console.error("[mcp] unhandled request error:", err);
+    return withMcpCors(
+      new Response(JSON.stringify({ error: "Service temporarily unavailable" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", "Retry-After": "1" },
+      }),
+    );
+  }
 }
 
 export const GET = guarded;
