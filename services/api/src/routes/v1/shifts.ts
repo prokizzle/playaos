@@ -16,6 +16,7 @@ import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../.
 import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -457,6 +458,8 @@ shiftsRouter.openapi(assignRouteDef, async (c) => {
       result.value.waitlisted ? 200 : 201,
     );
   }
+
+  requireAdminMember(c);
 
   try {
     const { id: signupId } = await assignMemberToShift({
