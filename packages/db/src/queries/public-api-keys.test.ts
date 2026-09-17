@@ -8,11 +8,23 @@ const selectRows: Array<{
   email: string | null;
   accountStatus: string;
 }> = [];
+let limitRejectCount = 0;
+function poolCheckoutTimeout(): Error {
+  return Object.assign(new Error("(ECHECKOUTTIMEOUT) unable to check out connection from the pool"), {
+    code: "ECHECKOUTTIMEOUT",
+  });
+}
 const selectChain = {
   from: () => selectChain,
   innerJoin: () => selectChain,
   where: () => selectChain,
-  limit: () => Promise.resolve(selectRows),
+  limit: () => {
+    if (limitRejectCount > 0) {
+      limitRejectCount--;
+      return Promise.reject(poolCheckoutTimeout());
+    }
+    return Promise.resolve(selectRows);
+  },
 };
 let updateRejects = false;
 const updateChain = {
@@ -79,5 +91,30 @@ describe("verifyPublicApiKey", () => {
       email: "owner-2@example.com",
     });
     updateRejects = false;
+  });
+
+  it("retries a transient pool-checkout timeout and resolves the account", async () => {
+    selectRows.length = 0;
+    updateRejects = false;
+    limitRejectCount = 1;
+    selectRows.push({
+      id: "key-3",
+      supabaseUserId: "33333333-3333-4333-8333-333333333333",
+      email: "owner-3@example.com",
+      accountStatus: "active",
+    });
+    await expect(verifyPublicApiKey("pk_user_valid")).resolves.toEqual({
+      supabaseUserId: "33333333-3333-4333-8333-333333333333",
+      keyId: "key-3",
+      email: "owner-3@example.com",
+    });
+    expect(limitRejectCount).toBe(0);
+  });
+
+  it("gives up and throws once retries are exhausted", async () => {
+    selectRows.length = 0;
+    limitRejectCount = 10;
+    await expect(verifyPublicApiKey("pk_user_valid")).rejects.toMatchObject({ code: "ECHECKOUTTIMEOUT" });
+    limitRejectCount = 0;
   });
 });

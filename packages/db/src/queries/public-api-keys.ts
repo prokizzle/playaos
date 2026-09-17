@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
+import { withPoolRetry } from "../pool-retry";
 import { globalAccounts, publicApiKeys } from "../schema/schema";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -80,17 +81,19 @@ export interface VerifiedPublicApiKey {
 export async function verifyPublicApiKey(rawKey: string): Promise<VerifiedPublicApiKey | null> {
   if (!rawKey.startsWith(PREFIX)) return null;
   const hashed = hashKey(rawKey);
-  const [row] = await dbAdmin
-    .select({
-      id: publicApiKeys.id,
-      supabaseUserId: publicApiKeys.supabaseUserId,
-      email: globalAccounts.email,
-      accountStatus: globalAccounts.status,
-    })
-    .from(publicApiKeys)
-    .innerJoin(globalAccounts, eq(publicApiKeys.supabaseUserId, globalAccounts.id))
-    .where(and(eq(publicApiKeys.keyHash, hashed), isNull(publicApiKeys.revokedAt)))
-    .limit(1);
+  const [row] = await withPoolRetry(() =>
+    dbAdmin
+      .select({
+        id: publicApiKeys.id,
+        supabaseUserId: publicApiKeys.supabaseUserId,
+        email: globalAccounts.email,
+        accountStatus: globalAccounts.status,
+      })
+      .from(publicApiKeys)
+      .innerJoin(globalAccounts, eq(publicApiKeys.supabaseUserId, globalAccounts.id))
+      .where(and(eq(publicApiKeys.keyHash, hashed), isNull(publicApiKeys.revokedAt)))
+      .limit(1),
+  );
   if (!row || row.accountStatus !== "active") return null;
   // Best-effort last-used timestamp — fire-and-forget so a transient write
   // failure can neither reject a valid key nor sit on the request's hot path.
