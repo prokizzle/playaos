@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { isTransientDbConnectionError, withTransientDbRetry } from "./transient-db-retry";
+import {
+  isTransientDatabaseError,
+  isTransientDbConnectionError,
+  shouldAbortJobOnTransientDbError,
+  withTransientDbRetry,
+} from "./transient-db-retry";
 
 describe("isTransientDbConnectionError", () => {
   it("matches the Supabase auth-connection closure seen in Sentry", () => {
@@ -60,6 +65,39 @@ describe("isTransientDbConnectionError message extraction", () => {
     // A bare string is deliberately NOT matched: only Error-like values carry a driver message,
     // and matching loose strings would retry on unrelated throws.
     expect(isTransientDbConnectionError(value)).toBe(false);
+  });
+});
+
+describe("isTransientDatabaseError", () => {
+  it("matches statement timeout and PostgREST schema-cache failures", () => {
+    expect(isTransientDatabaseError({ code: "57014", message: "canceling statement due to statement timeout" })).toBe(
+      true,
+    );
+    expect(
+      isTransientDatabaseError({ code: "PGRST002", message: "Could not query the database for the schema cache" }),
+    ).toBe(true);
+  });
+
+  it("walks Error.cause for nested driver codes", () => {
+    const err = new Error("query failed");
+    (err as Error & { cause: { code: string } }).cause = { code: "57014" };
+    expect(isTransientDatabaseError(err)).toBe(true);
+  });
+
+  it("ignores application-level Postgres codes", () => {
+    expect(isTransientDatabaseError({ code: "23505" })).toBe(false);
+    expect(isTransientDatabaseError(new Error("duplicate key"))).toBe(false);
+  });
+});
+
+describe("shouldAbortJobOnTransientDbError", () => {
+  it("is true for coded outages and connection drops", () => {
+    expect(shouldAbortJobOnTransientDbError({ code: "PGRST002" })).toBe(true);
+    expect(shouldAbortJobOnTransientDbError(new Error("connection terminated unexpectedly"))).toBe(true);
+  });
+
+  it("is false for ordinary application errors", () => {
+    expect(shouldAbortJobOnTransientDbError(new Error('relation "profiles" does not exist'))).toBe(false);
   });
 });
 

@@ -60,6 +60,9 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
   `reminder_settings` / `reminder_sends` ledger. Replaces `getDefaultOrgId` cron toggles.
 - **2026-09-16 (PLA-1215):** `kitchen-briefing` job registered (unarmed) with per-camp
   `kitchen_briefing_settings` / `kitchen_briefing_sends` ledger. Claims before AI; skips empty menus; camp-local date.
+- **2026-09-17 (PLA-1234):** Givebutter webhook-activity import aborts on transient DB
+  outages (`57014` / `PGRST002` / connection drops) so Sentry gets one job failure, not one
+  event per activity.
 
 ## Related
 
@@ -70,8 +73,10 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
 - [Pattern: Background Queue Work](../knowledge/patterns/background-queue-work.md)
 - [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md) — why per-camp jobs use the active camp year
 - [Anti-Pattern: Unscoped Tenant Query](../knowledge/anti-patterns/unscoped-tenant-query.md) — why every job query and join is filtered by `orgId`
+- [Anti-Pattern: Per-row Sentry on a database outage](../knowledge/anti-patterns/per-row-sentry-on-db-outage.md)
 - ADRs: [069](../../docs/decisions/069-queue-worker-vault-and-loud-failure.md), [083](../../docs/decisions/083-pg-cron-is-the-only-scheduled-job-path.md), [089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md)
 
 ## Status
 - **Created**: 2026-09-14 (Phase: Build)
 - **Status**: Accepted
+- **Updated**: 2026-09-17 (PLA-1234 abort-on-outage)
