@@ -1,5 +1,12 @@
 # Changelog
 
+## [Retire PLA-328 member-status pg_net webhook] - 2026-09-17
+
+PLA-1220: production `app.webhook_endpoint` / `app.webhook_secret` were unset, so
+`trg_member_status_change` had been skipping every status change. Dropped the
+trigger and `handle_member_status_change()`, and removed acknowledge-only
+`/api/webhooks/db/member-status`. Status emails stay on the portal approval path.
+
 ## [Abort Givebutter activity import on DB outages] - 2026-09-17
 
 PLA-1234 (waffles-admin #607): `givebutter-webhook-activities` rethrows
