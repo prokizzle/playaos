@@ -23,17 +23,20 @@ questions that would otherwise become interpersonal disputes.
 - [ ] Data can be exported for outside use
 - [ ] Significant changes are recorded with who made them
 - [ ] Figures reflect the correct camp year
+- [ ] Application-audit findings reach each camp's admins (digest), and webhook / scheduled-job failures reach a watched ops channel (Sentry)
 
 ## Related
 
 - [Project Intent](project-intent.md)
 - [Feature: Multi-Tenancy and Org Context](feature-multi-tenancy.md)
 - [Feature: Camp Logistics](feature-camp-logistics.md)
+- [Feature: Communications](feature-communications.md)
+- [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md)
 - [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
 - [Pattern: CSS Motion Variants](../knowledge/patterns/css-motion-variants.md)
 - [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-08-18 (collapsed drill tables + sticky section index)
+- **Updated**: 2026-09-17 (PLA-1218 cron findings → Sentry / admin digest)
 - **Status**: Active (already implemented)

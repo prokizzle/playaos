@@ -67,10 +67,14 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
 - **2026-09-17 (PLA-1220):** Retire PLA-328 `trg_member_status_change` /
   `handle_member_status_change` and `/api/webhooks/db` — prod GUCs were unset (silent skip);
   receiver was acknowledge-only.
+- **2026-09-17 (PLA-1218):** SQL cron audits soft-dispatch Node jobs when Vault is armed —
+  `application-audit` (admin digests), `webhook-alerts` + `scheduled-job-alerts` (Sentry).
+  Postgres WARNINGs remain; schedules unchanged.
 
 ## Related
 
 - [Feature: Communications](../intent/feature-communications.md)
+- [Feature: Reporting and Audit](../intent/feature-reporting-and-audit.md)
 - [Feature: Dues and Payments](../intent/feature-dues-and-payments.md)
 - [Decision: pg_cron SQL Functions Are the Only Scheduled-Job Path](025-pg-cron-scheduled-jobs.md) — amended by this decision
 - [Decision: API Paradigm](010-api-paradigm.md) — `/api/internal/*` carve-out
@@ -83,4 +87,4 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
 ## Status
 - **Created**: 2026-09-14 (Phase: Build)
 - **Status**: Accepted
-- **Updated**: 2026-09-17 (PLA-1234 abort-on-outage; PLA-1220 retire PLA-328 db webhook)
+- **Updated**: 2026-09-17 (PLA-1234 abort-on-outage; PLA-1220 retire PLA-328 db webhook; PLA-1218 cron alert dispatch)

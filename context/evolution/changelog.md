@@ -15,6 +15,12 @@ calling `logError` per activity or per camp, so a Supabase outage produces one
 Sentry event from the job route rather than hundreds. Detection lives in
 `@playa-os/portal-auth/transient-db-retry`.
 
+## [Cron findings reach Sentry and admin digests] - 2026-09-17
+
+PLA-1218: `cron_application_audit` / `cron_webhook_alerts` / `cron_scheduled_job_alerts`
+keep their Postgres WARNINGs and soft-dispatch ADR-089 Node jobs when Vault is armed —
+admin digests for interview desyncs, Sentry for webhook buckets and ledger failures.
+
 ## [Per-camp scheduled kitchen briefing] - 2026-09-16
 
 PLA-1215: `kitchen-briefing` ADR-089 job (unarmed) emails an AI prep briefing for

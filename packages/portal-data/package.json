@@ -140,6 +140,10 @@
       "types": "./src/onboarding/*.ts",
       "default": "./src/onboarding/*.ts"
     },
+    "./ops/*": {
+      "types": "./src/ops/*.ts",
+      "default": "./src/ops/*.ts"
+    },
     "./queries": {
       "types": "./src/queries/index.ts",
       "default": "./src/queries/index.ts"
