@@ -15,10 +15,10 @@
  * data read by `packages/mcp`, which carries no portal-data dependency.
  */
 
-import { dbAdmin } from "@playa-os/db/client";
 import { sql } from "drizzle-orm";
 
 import type { BmResource } from "../bm-sync-health";
+import { dbAdmin } from "../client";
 import { BM_EMBEDDING_MODEL, embedBmSearchQuery } from "./bm-embeddings";
 
 /** Matches the widget/tool result cap the old in-memory path used. */
