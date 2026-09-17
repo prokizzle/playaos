@@ -14,6 +14,7 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "./src"),
       "@playa-os/portal-data": path.resolve(__dirname, "./src"),
+      "@playa-os/portal-auth": path.resolve(__dirname, "../portal-auth/src"),
       "@playa-os/portal-infra": path.resolve(__dirname, "../portal-infra/src"),
       "server-only": path.resolve(__dirname, "../portal-infra/src/__test-shims__/server-only.ts"),
     },

@@ -1,5 +1,13 @@
 # Changelog
 
+## [Abort Givebutter activity import on DB outages] - 2026-09-17
+
+PLA-1234 (waffles-admin #607): `givebutter-webhook-activities` rethrows
+transient database failures (`57014`, `PGRST002`, connection drops) instead of
+calling `logError` per activity or per camp, so a Supabase outage produces one
+Sentry event from the job route rather than hundreds. Detection lives in
+`@playa-os/portal-auth/transient-db-retry`.
+
 ## [Per-camp scheduled kitchen briefing] - 2026-09-16
 
 PLA-1215: `kitchen-briefing` ADR-089 job (unarmed) emails an AI prep briefing for
