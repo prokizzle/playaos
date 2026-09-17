@@ -40,7 +40,8 @@ Everything else stays on the SQL or queue path. A job that fits in SQL is SQL.
 3. **The key check fails closed.** Middleware takes a SHA-256 of both values and compares the digests with `timingSafeEqual`, so the check neither leaks length nor throws on a length mismatch.
    - Key unset or shorter than 32 characters: **503**.
    - Mismatch: **401**.
-   - It does not copy the plain `!==` in `services/api/src/routes/webhooks/db.ts:35`.
+   - It does not copy a plain `!==` secret compare (the retired PLA-328
+     `/api/webhooks/db` receiver did that; PLA-1220 removed it).
 4. **The registry is the only handler.**
    - `/api/internal/jobs/:job` dispatches to a static registry of jobs; an unknown job is 404.
    - The body is a strict Zod `{ invocationId, scheduledAt }`.
@@ -78,7 +79,7 @@ Everything else stays on the SQL or queue path. A job that fits in SQL is SQL.
 
 ### 5. `/api/internal/*` is machine-only
 
-[ADR-054](054-api-paradigm-rest-canonical-trpc-frozen.md):52 sends new work to `/api/v1`, and [ADR-087](087-authenticated-writes-move-to-api-v1.md) narrows `/api/embed/v1`. `/api/internal/*` is neither. It is also not the first mount outside them: `/api/webhooks/db` (`services/api/src/index.ts:75`) and `/api/public` (`:101`) already sit outside `/api/v1`.
+[ADR-054](054-api-paradigm-rest-canonical-trpc-frozen.md):52 sends new work to `/api/v1`, and [ADR-087](087-authenticated-writes-move-to-api-v1.md) narrows `/api/embed/v1`. `/api/internal/*` is neither. It is also not the first mount outside them: `/api/public` already sits outside `/api/v1` (the retired `/api/webhooks/db` did too until PLA-1220).
 
 The carve-out has four limits:
 
@@ -89,13 +90,16 @@ The carve-out has four limits:
 
 ### 6. Prior art that does not meet this contract
 
-PLA-328 already POSTs from Postgres to `services/api`:
+PLA-328 POSTed from Postgres to `services/api` via `trg_member_status_change` /
+`handle_member_status_change()`, reading GUCs `app.webhook_endpoint` /
+`app.webhook_secret` and skipping when unset, with a plain `!==` secret check on
+`/api/webhooks/db/member-status`. That shape is what ADR-069 replaced.
 
-- The trigger `trg_member_status_change` on `profiles` runs `handle_member_status_change()` (`supabase/migrations/20260612211642_pla_328_db_webhooks.sql:53-57`).
-- That function reads the GUCs `app.webhook_endpoint` and `app.webhook_secret`. When the endpoint is unset, it raises a warning and skips the call (`:22-28`).
-- The receiver compares the secret with `!==` (`services/api/src/routes/webhooks/db.ts:35`).
-
-GUC credentials and skipping on missing config are exactly what ADR-069 replaced. The trigger should move onto the Vault-backed invoker or be retired; this ADR does not change it. PLA-1220 makes that call, checks whether the GUC is set in production (unverified here), and fixes the `!==` compare if the route stays.
+**PLA-1220 (2026-09-17):** production `app.webhook_endpoint` and
+`app.webhook_secret` were both unset (read-only check on playa-os /
+`exampleprojectrefaaa`), so every status change had been skipping silently. The
+receiver only acknowledged; email stays on the portal approval path. The trigger,
+function, and `/api/webhooks/db` route were removed rather than re-armed onto Vault.
 
 ### 7. Amendments to ADR-083
 

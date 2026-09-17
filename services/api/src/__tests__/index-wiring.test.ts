@@ -15,6 +15,13 @@ describe("API service app wiring", () => {
     expect(source).not.toContain("/webhooks/clerk");
   });
 
+  it("does not mount the retired PLA-328 member-status db webhook (PLA-1220)", () => {
+    const source = readFileSync(resolve(__dirname, "../index.ts"), "utf8");
+
+    expect(source).not.toContain("/api/webhooks/db");
+    expect(source).not.toContain("webhookDb");
+  });
+
   it("does not mount retired tRPC (PLA-1005)", () => {
     const source = readFileSync(resolve(__dirname, "../index.ts"), "utf8");
 

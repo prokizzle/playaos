@@ -30,8 +30,9 @@ Functions cannot import workspace packages.
   - No `cron.schedule` until a job's own arming step.
 - **Per-camp jobs.** Camps run one at a time, each in its own try/catch. The year is the active camp
   year, and a camp without one is skipped. Never `getDefaultOrgId` or env camp identity.
-- **`/api/internal/*` is machine-only** and never a product surface. `/api/webhooks/db` and
-  `/api/public` already sit outside `/api/v1`, so it is not the first mount there.
+- **`/api/internal/*` is machine-only** and never a product surface. `/api/public`
+  already sits outside `/api/v1`, so it is not the first mount there. (PLA-1220
+  retired the prior `/api/webhooks/db` example.)
 - **Amends decision 025 / ADR-083** in three places: its decision that scheduled work is SQL or a
   queue with no Node service (a job that needs Node now runs its handler on `services/api`), the
   risk that such a path would have to be rebuilt, and the token-expiry re-enable path, which now
@@ -63,6 +64,9 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
 - **2026-09-17 (PLA-1234):** Givebutter webhook-activity import aborts on transient DB
   outages (`57014` / `PGRST002` / connection drops) so Sentry gets one job failure, not one
   event per activity.
+- **2026-09-17 (PLA-1220):** Retire PLA-328 `trg_member_status_change` /
+  `handle_member_status_change` and `/api/webhooks/db` — prod GUCs were unset (silent skip);
+  receiver was acknowledge-only.
 
 ## Related
 
@@ -79,4 +83,4 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
 ## Status
 - **Created**: 2026-09-14 (Phase: Build)
 - **Status**: Accepted
-- **Updated**: 2026-09-17 (PLA-1234 abort-on-outage)
+- **Updated**: 2026-09-17 (PLA-1234 abort-on-outage; PLA-1220 retire PLA-328 db webhook)

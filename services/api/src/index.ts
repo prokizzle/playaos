@@ -29,7 +29,6 @@ import { internalJobs } from "./routes/internal/jobs";
 import { publicRouter } from "./routes/public/index";
 import { status } from "./routes/status";
 import { v1Router } from "./routes/v1/index";
-import { webhookDb } from "./routes/webhooks/db";
 
 /** Hono app — entry point for the API service */
 const app = new Hono();
@@ -73,7 +72,6 @@ app.onError(errorHandler);
 // Health / status checks (no auth)
 app.route("/health", health);
 app.route("/status", status);
-app.route("/api/webhooks/db", webhookDb);
 
 // Machine-only scheduled jobs, invoked by pg_cron via pg_net (PLA-1185, ADR-089).
 // Outside /api/v1 so it never appears in OpenAPI or the SDK. Served through the
