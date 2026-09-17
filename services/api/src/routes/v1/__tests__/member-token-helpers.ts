@@ -45,5 +45,15 @@ export function asMember(role: MemberRole = "member", profileId: string = SELF_P
 
 export const asAdmin = () => asMember("admin");
 
+/** Admin role but deactivated — should fail requireAdminMember (403). */
+export function asInactiveAdmin(profileId: string = SELF_PROFILE_ID) {
+  verifySupabaseJwtMock.mockResolvedValue({
+    ok: true,
+    claims: { sub: SELF_SUB, aud: "authenticated", role: "authenticated", email: "admin@example.com" },
+  });
+  getMemberProfileForSupabaseUserMock.mockResolvedValue({ id: profileId, role: "admin", status: "inactive" });
+  return { [MEMBER_TOKEN_HEADER]: "member-jwt" };
+}
+
 /** The member-token header alone (mocks must be primed via `asMember`/`asAdmin`). */
 export const MEMBER_HEADER = { [MEMBER_TOKEN_HEADER]: "member-jwt" } as const;

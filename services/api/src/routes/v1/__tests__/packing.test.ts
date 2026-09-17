@@ -42,7 +42,7 @@ vi.mock("@playa-os/auth", async () => ({
 
 const { packingRouter } = await import("../packing");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asMember, asAdmin, SELF_SUB } = await import("./member-token-helpers");
+const { asMember, asAdmin, asInactiveAdmin, SELF_SUB } = await import("./member-token-helpers");
 
 packingRouter.onError(errorHandler);
 
@@ -303,6 +303,14 @@ describe("GET /packing/camp-items (PLA-1204)", () => {
     expect(res.status).toBe(403);
     expect(listPackingCampItemsMock).not.toHaveBeenCalled();
   });
+
+  it("403s for an inactive admin", async () => {
+    const res = await packingRouter.request("/packing/camp-items", {
+      headers: { ...ORG_KEY_ONLY, ...asInactiveAdmin() },
+    });
+    expect(res.status).toBe(403);
+    expect(listPackingCampItemsMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("PUT /packing/camp-items (PLA-1204)", () => {
@@ -340,6 +348,16 @@ describe("PUT /packing/camp-items (PLA-1204)", () => {
     const res = await packingRouter.request("/packing/camp-items", {
       method: "PUT",
       headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(403);
+    expect(upsertPackingCampItemMock).not.toHaveBeenCalled();
+  });
+
+  it("403s for an inactive admin", async () => {
+    const res = await packingRouter.request("/packing/camp-items", {
+      method: "PUT",
+      headers: { ...ORG_KEY_ONLY, ...asInactiveAdmin(), "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
     expect(res.status).toBe(403);
