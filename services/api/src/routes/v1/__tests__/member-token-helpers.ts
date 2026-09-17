@@ -55,5 +55,15 @@ export function asInactiveAdmin(profileId: string = SELF_PROFILE_ID) {
   return { [MEMBER_TOKEN_HEADER]: "member-jwt" };
 }
 
+/** Admin role but not yet approved/active — elevated camp actions should 403. */
+export function asPendingAdmin(profileId: string = SELF_PROFILE_ID) {
+  verifySupabaseJwtMock.mockResolvedValue({
+    ok: true,
+    claims: { sub: SELF_SUB, aud: "authenticated", role: "authenticated", email: "admin@example.com" },
+  });
+  getMemberProfileForSupabaseUserMock.mockResolvedValue({ id: profileId, role: "admin", status: "registered" });
+  return { [MEMBER_TOKEN_HEADER]: "member-jwt" };
+}
+
 /** The member-token header alone (mocks must be primed via `asMember`/`asAdmin`). */
 export const MEMBER_HEADER = { [MEMBER_TOKEN_HEADER]: "member-jwt" } as const;

@@ -234,12 +234,34 @@ describe("scopeToMember / canAccessMemberRow (PLA-1195)", () => {
     expect(await (await scopedApp().request("/scope", withToken("jwt"))).json()).toEqual({ scoped: null });
   });
 
+  it("403 when a non-active admin scopes camp-wide or to another member", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims() });
+    mockGetMemberProfile.mockResolvedValue({ id: PROFILE_ID, role: "admin", status: "registered" });
+    expect((await scopedApp().request(`/scope?id=${OTHER}`, withToken("jwt"))).status).toBe(403);
+    expect((await scopedApp().request("/scope", withToken("jwt"))).status).toBe(403);
+  });
+
+  it("lets a non-active admin scope to their own profile id", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims() });
+    mockGetMemberProfile.mockResolvedValue({ id: PROFILE_ID, role: "admin", status: "registered" });
+    expect(await (await scopedApp().request(`/scope?id=${PROFILE_ID}`, withToken("jwt"))).json()).toEqual({
+      scoped: PROFILE_ID,
+    });
+  });
+
   it("canAccessMemberRow: own row only for members, every row for admins", async () => {
     primed("member");
     expect(await (await scopedApp().request(`/row/${PROFILE_ID}`, withToken("jwt"))).json()).toEqual({ ok: true });
     expect(await (await scopedApp().request(`/row/${OTHER}`, withToken("jwt"))).json()).toEqual({ ok: false });
     primed("admin");
     expect(await (await scopedApp().request(`/row/${OTHER}`, withToken("jwt"))).json()).toEqual({ ok: true });
+  });
+
+  it("canAccessMemberRow: non-active admin may read own row only", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims() });
+    mockGetMemberProfile.mockResolvedValue({ id: PROFILE_ID, role: "admin", status: "pending" });
+    expect(await (await scopedApp().request(`/row/${PROFILE_ID}`, withToken("jwt"))).json()).toEqual({ ok: true });
+    expect(await (await scopedApp().request(`/row/${OTHER}`, withToken("jwt"))).json()).toEqual({ ok: false });
   });
 });
 
@@ -282,6 +304,15 @@ describe("resolveMemberTarget (PLA-1195)", () => {
     primed("super_admin");
     expect(await (await targetApp().request(`/target?id=${OTHER}`, withToken("jwt"))).json()).toEqual({
       target: OTHER,
+    });
+  });
+
+  it("returns 403 when a non-active admin names someone else but allows self", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims() });
+    mockGetMemberProfile.mockResolvedValue({ id: PROFILE_ID, role: "admin", status: "registered" });
+    expect((await targetApp().request(`/target?id=${OTHER}`, withToken("jwt"))).status).toBe(403);
+    expect(await (await targetApp().request("/target?id=me", withToken("jwt"))).json()).toEqual({
+      target: PROFILE_ID,
     });
   });
 

@@ -30,7 +30,9 @@ vi.mock("@playa-os/auth", async () => ({
 
 const { checkinsRouter } = await import("../checkins");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
+const { asAdmin, asMember, asPendingAdmin, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import(
+  "./member-token-helpers"
+);
 
 checkinsRouter.onError(errorHandler);
 
@@ -200,6 +202,16 @@ describe("member scoping (PLA-1195)", () => {
     });
     expect(res.status).toBe(404);
     expect(checkOutMemberMock).not.toHaveBeenCalled();
+  });
+
+  it("403 when a non-active admin checks in another member", async () => {
+    const res = await checkinsRouter.request("/checkins", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asPendingAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: OTHER_PROFILE_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(checkInMemberMock).not.toHaveBeenCalled();
   });
 });
 

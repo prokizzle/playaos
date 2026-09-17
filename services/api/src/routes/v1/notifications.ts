@@ -7,7 +7,7 @@ import {
 } from "@playa-os/db";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { isAdminMember, requireMember, scopeToMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember, scopeToMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -182,7 +182,7 @@ notificationsRouter.openapi(getRoute, async (c) => {
   const member = requireMember(c);
   const row = await getNotificationById(id, orgId);
   // A notification has many recipients; a non-admin must be one of them.
-  if (!row || !(isAdminMember(member) || row.userIds.includes(member.profileId))) {
+  if (!row || !(isActiveAdminMember(member) || row.userIds.includes(member.profileId))) {
     return c.json({ error: "Notification not found", code: "NOT_FOUND" }, 404);
   }
   return c.json(mapNotification(row), 200);
