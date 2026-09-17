@@ -245,6 +245,33 @@ describe("syncOrgFailedWebhookActivities", () => {
     expect(stats).toMatchObject({ scanned: 1, inserted: 0, skipped: 1 });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
+
+  it("logs per-activity application errors without aborting the page", async () => {
+    listWebhookActivities.mockResolvedValue({
+      data: [makeActivity({ id: "act-a" }), makeActivity({ id: "act-b", payload: makeTransactionPayload("tx-2") })],
+      meta: { current_page: 1, last_page: 1 },
+    });
+    dbMock.query.givebutterWebhookActivities.findFirst
+      .mockRejectedValueOnce(Object.assign(new Error("permission denied"), { code: "42501" }))
+      .mockResolvedValue(null);
+
+    const stats = await syncOrgFailedWebhookActivities(ORG, "gb-key", "wh-123");
+
+    expect(logErrorMock).toHaveBeenCalledTimes(1);
+    expect(stats).toMatchObject({ scanned: 2, inserted: 1, skipped: 1 });
+  });
+
+  it("rethrows transient database outages so the cron emits one Sentry event", async () => {
+    listWebhookActivities.mockResolvedValue({
+      data: [makeActivity({ id: "act-a" }), makeActivity({ id: "act-b", payload: makeTransactionPayload("tx-2") })],
+      meta: { current_page: 1, last_page: 1 },
+    });
+    const outage = Object.assign(new Error("canceling statement due to statement timeout"), { code: "57014" });
+    dbMock.query.givebutterWebhookActivities.findFirst.mockRejectedValue(outage);
+
+    await expect(syncOrgFailedWebhookActivities(ORG, "gb-key", "wh-123")).rejects.toBe(outage);
+    expect(logErrorMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("runGivebutterWebhookActivities", () => {
@@ -290,5 +317,20 @@ describe("runGivebutterWebhookActivities", () => {
     expect(stats.orgs).toBe(0);
     expect(listWebhookActivities).not.toHaveBeenCalled();
     expect(logWarningMock).toHaveBeenCalledWith(expect.stringContaining("no webhook_id"), expect.anything());
+  });
+
+  it("rethrows a transient DB outage instead of logging once per org", async () => {
+    const orgB = "33333333-3333-4333-8333-333333333333";
+    dbMock.query.givebutterIntegrations.findMany.mockResolvedValue([
+      { orgId: ORG, apiKey: "legacy", webhookSecret: "legacy", webhookId: "wh-123", credentialsVaultId: null },
+      { orgId: orgB, apiKey: "legacy", webhookSecret: "legacy", webhookId: "wh-456", credentialsVaultId: null },
+    ]);
+    const outage = Object.assign(new Error("schema cache"), { code: "PGRST002" });
+    dbMock.query.givebutterWebhookActivities.findFirst.mockRejectedValue(outage);
+
+    await expect(runGivebutterWebhookActivities()).rejects.toBe(outage);
+    expect(logErrorMock).not.toHaveBeenCalled();
+    // Second org never started — aborted after the first org's outage.
+    expect(listWebhookActivities).toHaveBeenCalledTimes(1);
   });
 });

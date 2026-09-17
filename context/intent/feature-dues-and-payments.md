@@ -32,6 +32,7 @@ support quiet, dignified variation in what different members owe.
 - [x] A refund that arrives before its payment waits for the payment instead of dead-lettering (PLA-1186)
 - [x] Delayed (ACH) Givebutter settlements that never get a webhook are promoted by the hourly reconciliation job; unmatched transactions and false refunds alert once and never invent payment rows (PLA-1212)
 - [x] Failed Givebutter webhook deliveries are imported from a stored cursor into `webhook_logs` for replay, and the live receiver writes those logs on every verified delivery (PLA-1213)
+- [x] A Givebutter webhook-activity import that hits a temporary database outage aborts the run with one error instead of one Sentry event per activity (PLA-1234)
 
 ## Related
 
@@ -42,6 +43,7 @@ support quiet, dignified variation in what different members owe.
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 - [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md) — Givebutter reconciliation and webhook-activity import run on this path (PLA-1212, PLA-1213)
+- [Anti-Pattern: Per-row Sentry on a database outage](../knowledge/anti-patterns/per-row-sentry-on-db-outage.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
@@ -50,4 +52,5 @@ support quiet, dignified variation in what different members owe.
 - **Updated**: 2026-09-12 (Givebutter webhooks idempotent under concurrent delivery; Gmail-canonical payer matching; refunds defer until their payment lands)
 - **Updated**: 2026-09-16 (hourly Givebutter reconciliation settles delayed payments; unmatched alert once — PLA-1212)
 - **Updated**: 2026-09-16 (failed Givebutter deliveries imported for replay; live receiver writes webhook_logs — PLA-1213)
+- **Updated**: 2026-09-17 (webhook-activity import aborts on transient DB outages — PLA-1234)
 - **Status**: Active (already implemented)

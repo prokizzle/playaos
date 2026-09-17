@@ -15,6 +15,7 @@ import {
   givebutterWebhookActivityCursors,
   webhookLogs,
 } from "@playa-os/db/schema";
+import { shouldAbortJobOnTransientDbError } from "@playa-os/portal-auth/transient-db-retry";
 import { GivebutterClient } from "@playa-os/portal-data/givebutter/client";
 import { resolveGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentials";
 import type { GivebutterWebhookActivity } from "@playa-os/portal-data/givebutter/response-schemas";
@@ -348,6 +349,9 @@ export async function syncOrgFailedWebhookActivities(
           stats.skipped++;
         }
       } catch (err) {
+        // PLA-1234 / waffles #607: abort the run on DB outages so logError does not
+        // fire once per activity (and Sentry floods). The job route logs once.
+        if (shouldAbortJobOnTransientDbError(err)) throw err;
         stats.skipped++;
         logError(err, {
           action: "givebutterWebhookActivities.importFailed",
@@ -441,6 +445,8 @@ export async function runGivebutterWebhookActivities(
       totals.truncated = totals.truncated || orgStats.truncated;
       totals.deadlineHit = totals.deadlineHit || orgStats.deadlineHit;
     } catch (err) {
+      // Shared outage across camps — stop the multi-org loop; one Sentry event is enough.
+      if (shouldAbortJobOnTransientDbError(err)) throw err;
       totals.orgErrors++;
       logError(err, {
         action: "givebutterWebhookActivities.orgFailed",
