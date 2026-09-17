@@ -5,7 +5,7 @@ import { and, eq, inArray } from "drizzle-orm";
 /**
  * Optional per-org branding fields with no `organizations` column (PLA-1050). Unlike
  * `name`/`contactEmail` these were never truly camp-wide config — `camp_settings` (org_id, key)
- * is the established per-org key/value home (see `getCronRemindersEnabled` for the pattern).
+ * is the established per-org key/value home (same pattern as other camp_settings keys).
  * Absent until an admin sets them; callers should treat `null` as "not configured", not an error.
  */
 export interface OrgBrandingExtras {

@@ -1,5 +1,6 @@
 import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config";
 import { processDueRetries } from "@playa-os/portal-data/email/retry-executor";
+import { runMemberReminders } from "@playa-os/portal-data/email/send-reminders";
 import { runGivebutterReconciliation } from "@playa-os/portal-data/givebutter/reconciliation";
 import { runGivebutterWebhookActivities } from "@playa-os/portal-data/givebutter/webhook-activities";
 
@@ -85,6 +86,20 @@ export const scheduledJobs = {
     run: async ({ deadlineAt }) => {
       const stats = await runGivebutterWebhookActivities({ deadlineAt });
       const partial = stats.orgErrors > 0 || stats.truncated || stats.deadlineHit;
+      return { status: partial ? "partial" : "success", stats: { ...stats } };
+    },
+  },
+
+  /**
+   * Per-camp weekly member reminder emails (PLA-1214). Ships unarmed.
+   * Per-type toggles default off; reminder_sends ledger prevents re-sends in the same ISO week.
+   */
+  "member-reminders": {
+    budgetMs: 30_000,
+    maxOverrunMs: 20_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await runMemberReminders({ deadlineAt });
+      const partial = stats.orgErrors > 0 || stats.typeErrors > 0 || stats.truncated || stats.deadlineHit;
       return { status: partial ? "partial" : "success", stats: { ...stats } };
     },
   },

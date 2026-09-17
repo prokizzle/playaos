@@ -20,7 +20,7 @@ const URGENCY_TEXT: Record<DocumentReminderProps["reminderType"], string> = {
   initial: "Please sign this document at your earliest convenience.",
   "7day": "You have 7 days remaining to sign this document.",
   "3day": "Only 3 days left to sign this document.",
-  "1day": "This document is due tomorrow!",
+  "1day": "This document is due today or tomorrow!",
   overdue: "This document is now overdue. Please sign immediately.",
 };
 

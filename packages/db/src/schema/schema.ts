@@ -103,6 +103,7 @@ export {
 } from "./payments";
 export { profiles } from "./profiles";
 export { deviceTokens, notificationLog, pushLogs, pushQueue, pushSettings } from "./push";
+export { reminderSends, reminderSettings } from "./reminders";
 export { sapAllocations, sapAssignments, sapDayAllocations } from "./sap";
 export { scheduledJobRuns } from "./scheduled-jobs";
 export { shelterAssignments, shelters } from "./shelters";

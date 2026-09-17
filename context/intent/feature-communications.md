@@ -23,6 +23,7 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 - [ ] Administrators can see delivery outcomes and retry failures
 - [ ] Camps can maintain and customise message templates
 - [ ] Important dates are visible to members in the portal
+- [x] Per-camp weekly member reminders (seven types) run on the ADR-089 Node path with per-type toggles default off and a weekly send ledger (PLA-1214; job unarmed until scheduled)
 
 ## Related
 
