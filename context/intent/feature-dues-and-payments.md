@@ -31,6 +31,7 @@ support quiet, dignified variation in what different members owe.
 - [x] A Gmail payer matches their member whatever dots the address carries, while `+tag` addresses stay distinct; an address matching several people is recorded unattributed and never used to create a member (PLA-1186, WAFW-462)
 - [x] A refund that arrives before its payment waits for the payment instead of dead-lettering (PLA-1186)
 - [x] Delayed (ACH) Givebutter settlements that never get a webhook are promoted by the hourly reconciliation job; unmatched transactions and false refunds alert once and never invent payment rows (PLA-1212)
+- [x] Failed Givebutter webhook deliveries are imported from a stored cursor into `webhook_logs` for replay, and the live receiver writes those logs on every verified delivery (PLA-1213)
 
 ## Related
 
@@ -48,4 +49,5 @@ support quiet, dignified variation in what different members owe.
 - **Updated**: 2026-08-31 (provider-neutral payment language; Crowded guide linked)
 - **Updated**: 2026-09-12 (Givebutter webhooks idempotent under concurrent delivery; Gmail-canonical payer matching; refunds defer until their payment lands)
 - **Updated**: 2026-09-16 (hourly Givebutter reconciliation settles delayed payments; unmatched alert once — PLA-1212)
+- **Updated**: 2026-09-16 (failed Givebutter deliveries imported for replay; live receiver writes webhook_logs — PLA-1213)
 - **Status**: Active (already implemented)

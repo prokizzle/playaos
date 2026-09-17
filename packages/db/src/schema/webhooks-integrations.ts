@@ -316,6 +316,63 @@ export const givebutterTierMappings = pgTable(
   ],
 );
 
+/**
+ * Imported / seen Givebutter webhook activity ids (PLA-718). Used only for
+ * de-duplication by the PLA-1213 import job — payloads for replay live in webhook_logs.
+ */
+export const givebutterWebhookActivities = pgTable(
+  "givebutter_webhook_activities",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    activityId: text("activity_id").notNull(),
+    eventType: text("event_type").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true, mode: "string" }),
+    status: text().default("pending").notNull(),
+  },
+  (table) => [
+    index("idx_givebutter_webhook_activities_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "givebutter_webhook_activities_org_id_fkey",
+    }).onDelete("cascade"),
+    unique("givebutter_webhook_activities_org_id_activity_id_key").on(table.orgId, table.activityId),
+    pgPolicy("givebutter_webhook_activities_read_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
+
+/** Per-camp page cursor for failed-activity import (PLA-1213) — never restart mid-backlog at page 1. */
+export const givebutterWebhookActivityCursors = pgTable(
+  "givebutter_webhook_activity_cursors",
+  {
+    orgId: uuid("org_id").primaryKey().notNull(),
+    webhookId: text("webhook_id").default("").notNull(),
+    nextPage: integer("next_page").default(1).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "givebutter_webhook_activity_cursors_org_id_fkey",
+    }).onDelete("cascade"),
+    pgPolicy("givebutter_webhook_activity_cursors_select_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+    check("givebutter_webhook_activity_cursors_next_page_check", sql`next_page >= 1`),
+  ],
+);
+
 /** Once-only markers for Givebutter reconciliation alerts / refund claims (PLA-1212). */
 export const transactionReconciliationSkipped = pgTable(
   "transaction_reconciliation_skipped",
