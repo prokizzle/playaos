@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { givebutterIntegrations, organizations } from "@playa-os/db/schema";
+import { givebutterIntegrations, organizations, webhookLogs } from "@playa-os/db/schema";
 import { resolveGivebutterSecrets } from "@playa-os/portal-data/givebutter/credentials";
 import {
   type GivebutterPaymentPayload,
@@ -31,6 +31,88 @@ import { orgOrigin } from "@playa-os/shared";
 import { and, eq, sql } from "drizzle-orm";
 
 import { enqueueInviteEmail } from "@/lib/members/invite-email";
+
+function isUniqueViolation(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { code?: string }).code === "23505";
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Stable idempotency key for live Givebutter deliveries (PLA-1213 / webhook_logs). */
+function givebutterProviderEventId(event: unknown): { eventType: string; providerEventId: string | null } {
+  if (!isRecord(event)) return { eventType: "unknown", providerEventId: null };
+  const eventType = typeof event.event === "string" ? event.event : "unknown";
+  const data = isRecord(event.data) ? event.data : null;
+  if (!data) return { eventType, providerEventId: null };
+  if (typeof data.id === "string" || typeof data.id === "number") {
+    return { eventType, providerEventId: `${eventType}:${data.id}` };
+  }
+  if (
+    eventType === "refund.created" &&
+    (typeof data.transaction_id === "string" || typeof data.transaction_id === "number")
+  ) {
+    return { eventType, providerEventId: `${eventType}:${data.transaction_id}` };
+  }
+  return { eventType, providerEventId: null };
+}
+
+/**
+ * Claim a webhook_logs row before processing (PLA-1213). On a unique conflict, a
+ * prior `processed` row is a true duplicate; pending/failed rows are retried.
+ */
+async function claimGivebutterWebhookLog(params: {
+  orgId: string;
+  eventType: string;
+  payload: unknown;
+  providerEventId: string | null;
+}): Promise<{ logId: string; duplicate: boolean }> {
+  try {
+    const [row] = await dbAdmin
+      .insert(webhookLogs)
+      .values({
+        provider: "givebutter",
+        eventType: params.eventType,
+        payload: params.payload as Record<string, unknown>,
+        orgId: params.orgId,
+        providerEventId: params.providerEventId,
+        processingStatus: "pending",
+      })
+      .returning({ id: webhookLogs.id });
+    if (!row) throw new Error("webhook_logs insert returned no row");
+    return { logId: row.id, duplicate: false };
+  } catch (err) {
+    if (!isUniqueViolation(err) || !params.providerEventId) throw err;
+    const existing = await dbAdmin.query.webhookLogs.findFirst({
+      where: and(
+        eq(webhookLogs.provider, "givebutter"),
+        eq(webhookLogs.providerEventId, params.providerEventId),
+        eq(webhookLogs.orgId, params.orgId),
+      ),
+      columns: { id: true, processingStatus: true },
+    });
+    if (existing?.processingStatus === "processed") {
+      return { logId: existing.id, duplicate: true };
+    }
+    if (existing) return { logId: existing.id, duplicate: false };
+    throw err;
+  }
+}
+
+async function finalizeGivebutterWebhookLog(
+  logId: string,
+  status: "processed" | "failed",
+  errorMessage?: string,
+): Promise<void> {
+  await dbAdmin
+    .update(webhookLogs)
+    .set({
+      processingStatus: status,
+      processedAt: status === "processed" ? new Date().toISOString() : null,
+      errorMessage: errorMessage ?? null,
+    })
+    .where(eq(webhookLogs.id, logId));
+}
 
 /** Narrow a verified webhook body to a ticket.created payload before dispatching. */
 function isTicketCreatedPayload(value: unknown): value is GivebutterTicketPayload {
@@ -160,6 +242,36 @@ export async function POST(request: NextRequest) {
   } catch {
     return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
   }
+
+  // Persist the verified payload for audit + replay (PLA-1213 / PLA-824). Claim before
+  // processing so concurrent Givebutter retries share one log row.
+  const { eventType, providerEventId } = givebutterProviderEventId(event);
+  let logId: string;
+  try {
+    const claimed = await claimGivebutterWebhookLog({
+      orgId,
+      eventType,
+      payload: event,
+      providerEventId,
+    });
+    if (claimed.duplicate) {
+      return new Response(JSON.stringify({ received: true, orgId, duplicate: true }), { status: 200 });
+    }
+    logId = claimed.logId;
+  } catch (claimError) {
+    logWarning("Givebutter webhook_logs claim failed", {
+      action: "webhook:givebutter",
+      extra: {
+        host,
+        orgId,
+        error: claimError instanceof Error ? claimError.message : "unknown",
+      },
+    });
+    return new Response(JSON.stringify({ error: "Logging failed" }), { status: 500 });
+  }
+
+  const markProcessed = () => finalizeGivebutterWebhookLog(logId, "processed");
+  const markFailed = (message: string) => finalizeGivebutterWebhookLog(logId, "failed", message);
 
   // ticket.created records dues (PLA-529) and, for an unknown email, auto-creates an invited
   // member then re-processes so the dues line records against the new member (PLA-530).
@@ -337,9 +449,11 @@ export async function POST(request: NextRequest) {
         result.error !== ATTENDEE_AMBIGUOUS_ERROR &&
         result.error !== PAYMENT_ORG_MISMATCH_ERROR
       ) {
+        await markFailed(result.error ?? "Processing failed");
         return new Response(JSON.stringify({ error: "Processing failed" }), { status: 500 });
       }
     }
+    await markProcessed();
     return new Response(JSON.stringify({ received: true, orgId, event: "ticket.created" }), { status: 200 });
   }
 
@@ -351,7 +465,11 @@ export async function POST(request: NextRequest) {
       // payment, dues, add-ons, etc.); do NOT record it as a payment. 500 on enqueue failure
       // so Givebutter retries the webhook rather than dropping the refund (PLA-824).
       const enqueueFailure = await enqueueRefund({ host, orgId, transactionId: event.data.id });
-      if (enqueueFailure) return enqueueFailure;
+      if (enqueueFailure) {
+        await markFailed("Refund enqueue failed");
+        return enqueueFailure;
+      }
+      await markProcessed();
       return new Response(JSON.stringify({ received: true, orgId, event: "transaction.refunded" }), { status: 200 });
     }
 
@@ -375,15 +493,21 @@ export async function POST(request: NextRequest) {
         result.error !== INVALID_PAYMENT_STATUS_ERROR &&
         result.error !== INVALID_PAYLOAD_ERROR
       ) {
+        await markFailed(result.error ?? "Processing failed");
         return new Response(JSON.stringify({ error: "Processing failed" }), { status: 500 });
       }
     }
+    await markProcessed();
     return new Response(JSON.stringify({ received: true, orgId, event: "transaction.succeeded" }), { status: 200 });
   }
 
   if (isRefundCreatedPayload(event)) {
     const enqueueFailure = await enqueueRefund({ host, orgId, transactionId: String(event.data.transaction_id) });
-    if (enqueueFailure) return enqueueFailure;
+    if (enqueueFailure) {
+      await markFailed("Refund enqueue failed");
+      return enqueueFailure;
+    }
+    await markProcessed();
     return new Response(JSON.stringify({ received: true, orgId, event: "refund.created" }), { status: 200 });
   }
 
@@ -393,5 +517,6 @@ export async function POST(request: NextRequest) {
     extra: { host, orgId, event: (event as { event?: unknown })?.event },
   });
 
+  await markProcessed();
   return new Response(JSON.stringify({ received: true, orgId }), { status: 200 });
 }

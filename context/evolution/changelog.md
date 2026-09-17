@@ -1,5 +1,14 @@
 # Changelog
 
+## [Givebutter failed webhook import + replay routing] - 2026-09-16
+
+PLA-1213: `givebutter-webhook-activities` job (unarmed) pages failed Givebutter
+deliveries from a stored cursor into `webhook_logs`, de-dupes via
+`givebutter_webhook_activities`, and enqueues `givebutter_replay`. Live receiver
+writes `webhook_logs` on verified deliveries. Edge replay consumer POSTs to
+`https://{slug}.{BASE_DOMAIN}/api/webhooks/givebutter` (no `x-org-host`). Deploy
+the Edge fix before arming the job.
+
 ## [Givebutter reconciliation on ADR-089 Node path] - 2026-09-16
 
 PLA-1212: hourly `givebutter-reconciliation` job (unarmed) settles delayed ACH

@@ -12,6 +12,7 @@ import {
   itemsSchema,
   transactionResponseSchema,
   transactionsSchema,
+  webhookActivitiesSchema,
   webhookResponseSchema,
   webhooksSchema,
 } from "./response-schemas";
@@ -138,5 +139,19 @@ export class GivebutterClient {
       body: JSON.stringify(body),
     });
     return res.data;
+  }
+
+  /**
+   * List delivery attempts for a webhook subscription (PLA-1213). Page-paginated;
+   * the import job stores its own cursor so it does not restart at page 1 mid-backlog.
+   */
+  async listWebhookActivities(webhookId: string, opts: { status?: "succeeded" | "failed"; page?: number } = {}) {
+    const query = new URLSearchParams();
+    if (opts.status) query.set("status", opts.status);
+    query.set("page", String(opts.page ?? 1));
+    return this.request(
+      `/webhooks/${encodeURIComponent(webhookId)}/activities?${query.toString()}`,
+      webhookActivitiesSchema,
+    );
   }
 }

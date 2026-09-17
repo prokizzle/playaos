@@ -82,3 +82,28 @@ export const webhooksSchema = z.object({
   data: z.array(webhookSchema),
   meta: z.object({ last_page: z.coerce.number().int().nonnegative().nullish() }).optional(),
 });
+
+const webhookActivitySchema = z.object({
+  id: z.string(),
+  webhook_id: z.string().optional(),
+  status: z.string(),
+  status_description: z.string().nullish(),
+  event: z.string(),
+  url: z.string().optional(),
+  payload: z.unknown(),
+  response: z.unknown().optional(),
+  created_at: z.string(),
+  updated_at: z.string().optional(),
+});
+export const webhookActivitiesSchema = z.object({
+  data: z.array(webhookActivitySchema),
+  meta: z
+    .object({
+      current_page: z.coerce.number().int().nonnegative().nullish(),
+      last_page: z.coerce.number().int().nonnegative().nullish(),
+      per_page: z.coerce.number().int().nonnegative().nullish(),
+      total: z.coerce.number().int().nonnegative().nullish(),
+    })
+    .optional(),
+});
+export type GivebutterWebhookActivity = z.infer<typeof webhookActivitySchema>;
