@@ -17,9 +17,10 @@ import {
   ValidationError as PortalValidationError,
 } from "@playa-os/portal-infra/errors";
 
-import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { isAdminMember, requireMember } from "../../middleware/member-auth";
+import { requireMember } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -311,8 +312,7 @@ packingRouter.use("*", ...withApiKeyAndMember());
 
 packingRouter.openapi(listCampItemsRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const member = requireMember(c);
-  if (!isAdminMember(member)) throw new ForbiddenError("Admin role required");
+  requireAdminMember(c);
   try {
     const items = await listPackingCampItems(orgId);
     return c.json({ items }, 200);
@@ -323,8 +323,7 @@ packingRouter.openapi(listCampItemsRoute, async (c) => {
 
 packingRouter.openapi(upsertCampItemRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
-  const member = requireMember(c);
-  if (!isAdminMember(member)) throw new ForbiddenError("Admin role required");
+  requireAdminMember(c);
   try {
     const item = await upsertPackingCampItem(orgId, c.req.valid("json"));
     return c.json(item, 200);

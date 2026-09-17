@@ -45,7 +45,9 @@ vi.mock("@playa-os/auth", async () => ({
 
 const { shiftsRouter } = await import("../shifts");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
+const { asAdmin, asInactiveAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import(
+  "./member-token-helpers"
+);
 const { encodeCursor, decodeCursor } = await import("../../../lib/cursor");
 
 shiftsRouter.onError(errorHandler);
@@ -276,6 +278,17 @@ describe("POST /shifts/:id/assign", () => {
       body: JSON.stringify({ memberId: MEMBER_ID }),
     });
     expect(res.status).toBe(409);
+  });
+
+  it("403s when an inactive admin force-assigns another member", async () => {
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asInactiveAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: MEMBER_ID, role: "lead" }),
+    });
+    expect(res.status).toBe(403);
+    expect(assignMemberToShiftMock).not.toHaveBeenCalled();
+    expect(signUpForShiftMock).not.toHaveBeenCalled();
   });
 
   it("rejects assign without the shifts:write scope (403)", async () => {
