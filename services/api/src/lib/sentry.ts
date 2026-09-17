@@ -108,6 +108,32 @@ export function captureException(err: unknown, extra?: Record<string, unknown>, 
 }
 
 /**
+ * Capture a message (cron/ops alerts) in Sentry. No-ops when SENTRY_DSN is unset.
+ * Use `fingerprint` to collapse recurring per-camp / per-provider warnings.
+ */
+export function captureMessage(
+  message: string,
+  options?: {
+    level?: "info" | "warning" | "error";
+    extra?: Record<string, unknown>;
+    tags?: Record<string, string>;
+    fingerprint?: string[];
+  },
+): void {
+  if (!initialized) return;
+  try {
+    Sentry.captureMessage(message, {
+      level: options?.level ?? "warning",
+      ...(options?.extra ? { extra: options.extra } : {}),
+      ...(options?.tags ? { tags: options.tags } : {}),
+      ...(options?.fingerprint ? { fingerprint: options.fingerprint } : {}),
+    });
+  } catch {
+    // Swallow — observability must never break the request path.
+  }
+}
+
+/**
  * Add a Sentry breadcrumb (PLA-993 bm-ingest). No-ops when SENTRY_DSN is unset.
  */
 export function addBreadcrumb(breadcrumb: {

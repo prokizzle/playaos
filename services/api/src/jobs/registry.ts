@@ -4,7 +4,13 @@ import { runKitchenBriefing } from "@playa-os/portal-data/email/send-kitchen-bri
 import { runMemberReminders } from "@playa-os/portal-data/email/send-reminders";
 import { runGivebutterReconciliation } from "@playa-os/portal-data/givebutter/reconciliation";
 import { runGivebutterWebhookActivities } from "@playa-os/portal-data/givebutter/webhook-activities";
+import {
+  runApplicationAuditAlerts,
+  runScheduledJobRunAlerts,
+  runWebhookAlerts,
+} from "@playa-os/portal-data/ops/cron-alerts";
 
+import { captureMessage } from "../lib/sentry";
 /**
  * Node jobs pg_cron can invoke through `POST /api/internal/jobs/:job` (PLA-1185,
  * ADR-089). This registry is the only thing the route dispatches to.
@@ -119,8 +125,74 @@ export const scheduledJobs = {
       return { status: partial ? "partial" : "success", stats: { ...stats } };
     },
   },
-} satisfies Record<string, ScheduledJob>;
 
+  /**
+   * Application-audit digest emails to camp admins (PLA-1218). Soft-dispatched from
+   * cron_application_audit() when Vault is armed; SQL still RAISE WARNING either way.
+   */
+  "application-audit": {
+    budgetMs: 30_000,
+    maxOverrunMs: 20_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await runApplicationAuditAlerts({ deadlineAt });
+      const partial = stats.emailErrors > 0 || stats.deadlineHit;
+      return { status: partial ? "partial" : "success", stats: { ...stats } };
+    },
+  },
+
+  /**
+   * Webhook failure alerts → Sentry one issue per camp+provider (PLA-1218 / Waffles parity).
+   * Soft-dispatched from cron_webhook_alerts() when Vault is armed.
+   */
+  "webhook-alerts": {
+    budgetMs: 15_000,
+    maxOverrunMs: 5_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await runWebhookAlerts({ deadlineAt });
+      for (const bucket of stats.buckets) {
+        captureMessage(bucket.message, {
+          level: "warning",
+          tags: {
+            area: "cron",
+            job: "webhook-alerts",
+            orgId: bucket.orgId,
+            provider: bucket.provider,
+          },
+          fingerprint: ["cron-webhook-alerts", bucket.orgId, bucket.provider],
+          extra: { slug: bucket.slug, failures: bucket.failures },
+        });
+      }
+      return {
+        status: stats.deadlineHit ? "partial" : "success",
+        stats: { buckets: stats.buckets.length, failureTotal: stats.failureTotal, deadlineHit: stats.deadlineHit },
+      };
+    },
+  },
+
+  /**
+   * scheduled_job_runs failures/orphans → Sentry (PLA-1218). Soft-dispatched from
+   * cron_scheduled_job_alerts() when Vault is armed; SQL WARNINGs stay.
+   */
+  "scheduled-job-alerts": {
+    budgetMs: 15_000,
+    maxOverrunMs: 5_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await runScheduledJobRunAlerts({ deadlineAt });
+      for (const finding of stats.findings) {
+        captureMessage(finding.message, {
+          level: "warning",
+          tags: { area: "cron", job: "scheduled-job-alerts", kind: finding.kind, scheduledJob: finding.job },
+          fingerprint: ["cron-scheduled-job-alerts", finding.kind, finding.job],
+          extra: { runId: finding.runId, error: finding.error },
+        });
+      }
+      return {
+        status: stats.deadlineHit ? "partial" : "success",
+        stats: { findings: stats.findings.length, deadlineHit: stats.deadlineHit },
+      };
+    },
+  },
+} satisfies Record<string, ScheduledJob>;
 export type ScheduledJobName = keyof typeof scheduledJobs;
 
 /** Own-property lookup, so names like `constructor` don't resolve to prototype members. */

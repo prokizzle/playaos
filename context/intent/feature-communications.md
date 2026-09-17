@@ -25,15 +25,18 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 - [ ] Important dates are visible to members in the portal
 - [x] Per-camp weekly member reminders (seven types) run on the ADR-089 Node path with per-type toggles default off and a weekly send ledger (PLA-1214; job unarmed until scheduled)
 - [x] Per-camp scheduled kitchen prep briefings run on the ADR-089 Node path with opt-in + recipient settings (default off) and a daily send ledger claimed before the AI call (PLA-1215; job unarmed until scheduled)
+- [x] Application-audit digests reach camp admins when interviews desync from bookings (PLA-1218; soft-dispatched when Vault is armed)
 
 ## Related
 
 - [Project Intent](project-intent.md)
 - [Decision: Email and Notification Providers](../decisions/008-email-and-notifications.md)
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
+- [Feature: Reporting and Audit](feature-reporting-and-audit.md)
 - [Pattern: Background Queue Work](../knowledge/patterns/background-queue-work.md)
 - [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-09-17 (PLA-1218 application-audit admin digests)
 - **Status**: Active (already implemented)
