@@ -56,6 +56,8 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
   - The switched-off path and the email-retry executor fixes: PLA-1185 PR 3.
   - Arming email retry: PLA-1211.
   - Application-audit and webhook-alerts stay log-only until PLA-1218.
+- **2026-09-16 (PLA-1214):** `member-reminders` job registered (unarmed) with per-camp
+  `reminder_settings` / `reminder_sends` ledger. Replaces `getDefaultOrgId` cron toggles.
 
 ## Related
 

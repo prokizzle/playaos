@@ -1,5 +1,13 @@
 # Changelog
 
+## [Per-camp weekly member reminders] - 2026-09-16
+
+PLA-1214: `member-reminders` ADR-089 job (unarmed) sends per-camp, per-type
+weekly emails (payment, onboarding, documents, logistics, photo, attendance).
+`reminder_settings` toggles default off; `reminder_sends` ledger is unique on
+(org, type, profile, ISO week). Active camp year only; email only. Replaces
+broken `getCronRemindersEnabled` / `getDefaultOrgId` master toggle.
+
 ## [Givebutter failed webhook import + replay routing] - 2026-09-16
 
 PLA-1213: `givebutter-webhook-activities` job (unarmed) pages failed Givebutter
