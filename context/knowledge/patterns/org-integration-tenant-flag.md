@@ -12,8 +12,7 @@ The lookup fails closed and has no default identity.
 
 ## When to Use
 
-- A camp-tenant integration that one camp may have and another may not (DustJunkie today;
-  SheetDB next).
+- A camp-tenant integration that one camp may have and another may not (DustJunkie, SheetDB).
 - Identity that differs per camp and must never come from env.
 - When the integration **has a secret**, keep this row shape and add Vault on the same row
   (`credentials_vault_id`, ADR-053). The rules below still hold.
@@ -36,7 +35,12 @@ The lookup fails closed and has no default identity.
    map it to 403; vendor failures go to 502, and an `instanceof` check must not confuse the two.
 8. **Write with select-then-update-or-insert in a transaction.** The unique index is an expression
    index, so there is no plain `onConflictDoUpdate` target. With no secret, do not call
-   `saveIntegrationCredentialsToVault`: it always creates one.
+   `saveIntegrationCredentialsToVault`: it always creates one. **When the integration does hold a
+   secret, put it in Vault and point `credentials_vault_id` at it** — never `metadata` or
+   `credentials`. The secret is written with `upsertVaultSecret(value, { existingId, db: tx })`
+   inside the same transaction, and cleared with `deleteVaultSecret(existingId, { db: tx })` when
+   the row is disconnected. SheetDB is the worked example
+   (`packages/portal-data/src/sheetdb/config.ts`).
 9. **Take the org only from the authenticated context** (API key or session). Never provide a
    fallback identity.
 
@@ -181,6 +185,9 @@ const items = await callDustjunkie(orgId, c.req.path, () => getBikeRentalCatalog
 - `packages/portal-data/src/dustjunkie/config.ts`: flag and config lookup, operator write
 - `packages/portal-data/src/dustjunkie/errors.ts`: not-enabled error outside the vendor hierarchy
 - `packages/portal-data/src/dustjunkie/service.ts`: every entry point calls `requireDustjunkieConfig`
+- `packages/portal-data/src/sheetdb/config.ts`: same row shape with the identity in Vault (ADR-053)
+- `packages/portal-data/src/sheetdb/errors.ts`: `SheetdbNotEnabledError` outside `SheetdbError`
+- `packages/portal-data/src/sheetdb/service.ts`: `syncGoogleSheets` starts from `requireSheetdbConfig`
 - `services/api/src/routes/v1/bike-rentals.ts`: 403 / 502 mapping
 - Related reader that motivates the category rule: `packages/portal-data/src/email/providers/resolve.ts`
 
@@ -188,6 +195,7 @@ const items = await callDustjunkie(orgId, c.req.path, () => getBikeRentalCatalog
 
 - [Decision: Per-Camp Integration Config Without Credentials](../../decisions/030-per-org-integration-config-without-credentials.md)
 - [Feature: Camp Logistics](../../intent/feature-camp-logistics.md)
+- [Feature: Reporting and Audit](../../intent/feature-reporting-and-audit.md)
 - [Feature: Multi-Tenancy and Org Context](../../intent/feature-multi-tenancy.md)
 - [Pattern: Domain Logic in portal-data](domain-logic-in-portal-data.md)
 - [Pattern: Org-Scoped Query](org-scoped-query.md)

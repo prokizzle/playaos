@@ -69,10 +69,18 @@ See [ADR-088](../../docs/decisions/088-per-org-integration-config-without-creden
 - **2026-09-16 (PLA-1205):** §7's no-persistence stance is superseded in part by
   [decision 033](033-persist-bike-rental-waiver-consent.md) — a consent-audit row is now stored
   after a successful vendor call. Phone and billing-address pass-through is unchanged.
+- **2026-09-17 (PLA-1187):** SheetDB is the first secret-bearing instance of the row shape. The
+  SheetDB API ID lives in Vault and `credentials_vault_id` points at it; `provider 'sheetdb'`,
+  `category 'google_sheets'`, `scope 'org'`, `metadata {}`, `credentials {}` (ADR-053). Read and
+  write stay `dbAdmin`-only. The not-enabled error still sits outside the vendor error class.
+  Seeding the Waffles row still waits on the Phase 3 tenant migration (PLA-1170); the module is
+  tested at the client and DB boundaries with the Waffles row absent. See
+  [pattern: Org Integration Tenant Flag](../knowledge/patterns/org-integration-tenant-flag.md).
 
 ## Related
 
 - [Feature: Camp Logistics](../intent/feature-camp-logistics.md)
+- [Feature: Reporting and Audit](../intent/feature-reporting-and-audit.md)
 - [Feature: Public API and Embeds](../intent/feature-public-api-and-embeds.md)
 - [Feature: Multi-Tenancy and Org Context](../intent/feature-multi-tenancy.md)
 - [Decision: Multi-Tenancy Model](003-multi-tenancy-model.md)
