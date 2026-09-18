@@ -21,6 +21,12 @@ questions that would otherwise become interpersonal disputes.
 - [ ] Long operational dashboards start collapsed, with a sticky in-page index and per-section alert counts
 - [ ] Reports are available across members, finance, labor, and logistics
 - [ ] Data can be exported for outside use
+  - SheetDB is the one-way DB→Google-Sheets surface. All seven Waffles tabs are mapped in
+    `packages/portal-data/src/sheetdb/unified-export.ts` and synced by `service.ts` (PLA-1187);
+    the camp's SheetDB config is an `org_integrations` row with the API ID in Vault
+    ([decision 030](../decisions/030-per-org-integration-config-without-credentials.md)). The
+    admin export page still runs the legacy two-tab env-var sync. No `/api/v1` trigger exists yet,
+    and the Waffles org's row is not seeded (waits on PLA-1170).
 - [ ] Significant changes are recorded with who made them
 - [ ] Figures reflect the correct camp year
 - [ ] Application-audit findings reach each camp's admins (digest), and webhook / scheduled-job failures reach a watched ops channel (Sentry)
@@ -38,5 +44,5 @@ questions that would otherwise become interpersonal disputes.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-17 (PLA-1218 cron findings → Sentry / admin digest)
+- **Updated**: 2026-09-17 (SheetDB seven-tab export ported to portal-data; PLA-1218 cron findings → Sentry / admin digest)
 - **Status**: Active (already implemented)
