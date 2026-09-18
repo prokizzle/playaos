@@ -1,0 +1,153 @@
+/**
+ * Waffles appearance token pack (PLA-1190, Phase 4 of PLA-1171).
+ *
+ * Ships the Waffles Admin brand as an opt-in layer for @playaos/ui-kit: the
+ * DaisyUI `waffles-light` theme from waffles-admin/src/app/globals.css plus a
+ * `waffles-dark` companion, and the matching `--playaos-*` overrides the
+ * branded kit wrappers read. It is a token overlay, not a fork of the kit — see
+ * ADR-084 / ADR-085 ("Phase 4 ships a `waffles` appearance-token pack").
+ *
+ * Apply by importing this file into your Tailwind entry after the kit styles,
+ * then marking the root element:
+ *   - `data-theme="waffles-light"` / `data-theme="waffles-dark"` activates the
+ *     DaisyUI theme and the kit tokens together;
+ *   - `data-playaos-appearance="waffles"` activates the light kit tokens alone
+ *     (for consumers that render the kit without DaisyUI themes).
+ *
+ * Values commented `exact` are copied from the Waffles `waffles-light` theme;
+ * `derived` are the nearest Tailwind-ramp value where Waffles has no matching
+ * token. The reviewed snapshot of this file lives in waffles.test.ts.
+ *
+ * Warning: this file is for the Waffles app. Do not import it into an app that
+ * already declares its own `prefersdark: true` DaisyUI theme — DaisyUI applies
+ * the last such theme under an OS dark-mode preference, so `waffles-dark` would
+ * silently override it.
+ */
+
+/* DaisyUI themes (selected with data-theme). Waffles' own dark mode used
+   DaisyUI's stock `dark` theme, so waffles-dark reproduces it and only keeps
+   the Waffles radii. */
+@plugin "daisyui/theme" {
+  name: "waffles-light";
+  default: false;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(1 0 0); /* exact */
+  --color-base-200: oklch(0.985 0 0); /* exact */
+  --color-base-300: oklch(0.967 0.001 286.375); /* exact */
+  --color-base-content: oklch(0.141 0.005 285.823); /* exact */
+  --color-primary: oklch(0.488 0.243 264.376); /* exact */
+  --color-primary-content: oklch(0.97 0.014 254.604); /* exact */
+  --color-secondary: oklch(0.967 0.001 286.375); /* exact */
+  --color-secondary-content: oklch(0.21 0.006 285.885); /* exact */
+  --color-accent: oklch(0.967 0.001 286.375); /* exact */
+  --color-accent-content: oklch(0.21 0.006 285.885); /* exact */
+  --color-neutral: oklch(0.274 0.006 286.033); /* exact */
+  --color-neutral-content: oklch(0.985 0 0); /* exact */
+  --color-info: oklch(0.623 0.214 259.815); /* exact */
+  --color-info-content: oklch(0.97 0.014 254.604); /* exact */
+  --color-success: oklch(0.65 0.25 140); /* exact */
+  --color-success-content: oklch(0.98 0.01 140); /* exact */
+  --color-warning: oklch(0.8 0.25 80); /* exact */
+  --color-warning-content: oklch(0.2 0.05 80); /* exact */
+  --color-error: oklch(0.577 0.245 27.325); /* exact */
+  --color-error-content: oklch(0.98 0.01 30); /* exact */
+  --radius-selector: 0.5rem; /* exact */
+  --radius-field: 0.5rem; /* exact */
+  --radius-box: 0.625rem; /* exact */
+  --size-selector: 0.25rem; /* exact — density */
+  --size-field: 0.25rem; /* exact — density */
+  --border: 1px; /* exact — density */
+  --depth: 1; /* exact — density */
+  --noise: 0; /* exact — density */
+}
+
+@plugin "daisyui/theme" {
+  name: "waffles-dark";
+  default: false;
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: oklch(25.33% 0.016 252.42); /* exact: daisyui dark */
+  --color-base-200: oklch(23.26% 0.014 253.1); /* exact: daisyui dark */
+  --color-base-300: oklch(21.15% 0.012 254.09); /* exact: daisyui dark */
+  --color-base-content: oklch(97.807% 0.029 256.847); /* exact: daisyui dark */
+  --color-primary: oklch(58% 0.233 277.117); /* exact: daisyui dark */
+  --color-primary-content: oklch(96% 0.018 272.314); /* exact: daisyui dark */
+  --color-secondary: oklch(65% 0.241 354.308); /* exact: daisyui dark */
+  --color-secondary-content: oklch(94% 0.028 342.258); /* exact: daisyui dark */
+  --color-accent: oklch(77% 0.152 181.912); /* exact: daisyui dark */
+  --color-accent-content: oklch(38% 0.063 188.416); /* exact: daisyui dark */
+  --color-neutral: oklch(14% 0.005 285.823); /* exact: daisyui dark */
+  --color-neutral-content: oklch(92% 0.004 286.32); /* exact: daisyui dark */
+  --color-info: oklch(74% 0.16 232.661); /* exact: daisyui dark */
+  --color-info-content: oklch(29% 0.066 243.157); /* exact: daisyui dark */
+  --color-success: oklch(76% 0.177 163.223); /* exact: daisyui dark */
+  --color-success-content: oklch(37% 0.077 168.94); /* exact: daisyui dark */
+  --color-warning: oklch(82% 0.189 84.429); /* exact: daisyui dark */
+  --color-warning-content: oklch(41% 0.112 45.904); /* exact: daisyui dark */
+  --color-error: oklch(71% 0.194 13.428); /* exact: daisyui dark */
+  --color-error-content: oklch(27% 0.105 12.094); /* exact: daisyui dark */
+  --radius-selector: 0.5rem; /* Waffles pack */
+  --radius-field: 0.5rem; /* Waffles pack */
+  --radius-box: 0.625rem; /* Waffles pack */
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+/* Kit tokens — light. `data-playaos-appearance` is the DaisyUI-free alias. */
+[data-theme="waffles-light"],
+[data-playaos-appearance="waffles"] {
+  --playaos-color-primary: oklch(0.488 0.243 264.376); /* exact */
+  --playaos-color-primary-hover: oklch(0.44 0.243 264.376); /* derived */
+  --playaos-color-primary-foreground: oklch(0.97 0.014 254.604); /* exact */
+  --playaos-color-secondary: oklch(0.967 0.001 286.375); /* exact */
+  --playaos-color-secondary-foreground: oklch(0.21 0.006 285.885); /* exact */
+  --playaos-color-accent: oklch(0.967 0.001 286.375); /* exact */
+  --playaos-color-accent-foreground: oklch(0.21 0.006 285.885); /* exact */
+  --playaos-color-background: oklch(1 0 0); /* exact */
+  --playaos-color-foreground: oklch(0.141 0.005 285.823); /* exact */
+  --playaos-color-muted: oklch(0.985 0 0); /* exact */
+  --playaos-color-muted-foreground: oklch(0.552 0.016 285.938); /* derived: zinc-500 */
+  --playaos-color-border: oklch(0.92 0.004 286.32); /* derived: zinc-200 */
+  --playaos-color-ring: oklch(0.488 0.243 264.376); /* exact: primary */
+  --playaos-color-destructive: oklch(0.577 0.245 27.325); /* exact */
+  --playaos-color-destructive-foreground: oklch(0.98 0.01 30); /* exact */
+  --playaos-color-warning: oklch(0.8 0.25 80); /* exact */
+  --playaos-color-warning-foreground: oklch(0.2 0.05 80); /* exact */
+  --playaos-color-success: oklch(0.65 0.25 140); /* exact */
+  --playaos-color-success-foreground: oklch(0.98 0.01 140); /* exact */
+  --playaos-font-sans:
+    var(--font-inter, "Inter"), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Roboto", sans-serif;
+  --playaos-radius-md: 0.5rem; /* exact: Waffles field/selector radius */
+  --playaos-radius-lg: 0.625rem; /* exact: Waffles box radius */
+}
+
+/* Kit tokens — dark (daisyui dark values; Waffles used the stock dark theme). */
+[data-theme="waffles-dark"] {
+  --playaos-color-primary: oklch(0.58 0.233 277.117); /* exact: daisyui dark */
+  --playaos-color-primary-hover: oklch(0.52 0.233 277.117); /* derived */
+  --playaos-color-primary-foreground: oklch(0.96 0.018 272.314); /* exact: daisyui dark */
+  --playaos-color-secondary: oklch(0.65 0.241 354.308); /* exact: daisyui dark */
+  --playaos-color-secondary-foreground: oklch(0.94 0.028 342.258); /* exact: daisyui dark */
+  --playaos-color-accent: oklch(0.77 0.152 181.912); /* exact: daisyui dark */
+  --playaos-color-accent-foreground: oklch(0.38 0.063 188.416); /* exact: daisyui dark */
+  --playaos-color-background: oklch(0.2533 0.016 252.42); /* exact: daisyui dark */
+  --playaos-color-foreground: oklch(0.97807 0.029 256.847); /* exact: daisyui dark */
+  --playaos-color-muted: oklch(0.2326 0.014 253.1); /* exact: daisyui dark */
+  --playaos-color-muted-foreground: oklch(0.72 0.02 255); /* derived */
+  --playaos-color-border: oklch(0.2115 0.012 254.09); /* exact: daisyui dark */
+  --playaos-color-ring: oklch(0.58 0.233 277.117); /* exact: primary */
+  --playaos-color-destructive: oklch(0.71 0.194 13.428); /* exact: daisyui dark */
+  --playaos-color-destructive-foreground: oklch(0.27 0.105 12.094); /* exact: daisyui dark */
+  --playaos-color-warning: oklch(0.82 0.189 84.429); /* exact: daisyui dark */
+  --playaos-color-warning-foreground: oklch(0.41 0.112 45.904); /* exact: daisyui dark */
+  --playaos-color-success: oklch(0.76 0.177 163.223); /* exact: daisyui dark */
+  --playaos-color-success-foreground: oklch(0.37 0.077 168.94); /* exact: daisyui dark */
+  --playaos-font-sans:
+    var(--font-inter, "Inter"), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Roboto", sans-serif;
+  --playaos-radius-md: 0.5rem;
+  --playaos-radius-lg: 0.625rem;
+}

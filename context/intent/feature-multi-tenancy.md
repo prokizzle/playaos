@@ -21,7 +21,10 @@ Camps are independent organizations that happen to share software. A camp's rost
 member data are private to that camp, and leadership expects that boundary to be absolute.
 
 Running one system per camp would not be viable to operate or afford, so the isolation has to hold
-inside a shared deployment rather than around it.
+inside a shared deployment rather than around it. The same reuse applies to branding: a camp's look
+is a token-level appearance pack over the shared kit, not a separate build. Waffles — a first-party
+tenant that keeps its own app (ADR-084/085) — wears the `waffles` pack shipped in
+`@playaos/ui-kit` (PLA-1190).
 
 ## Acceptance Criteria
 
@@ -43,6 +46,7 @@ inside a shared deployment rather than around it.
 - [Decision: Per-Camp Integration Config Without Credentials](../decisions/030-per-org-integration-config-without-credentials.md)
 - [Decision: Verified Custom Domain Allowlist](../decisions/031-verified-custom-domain-vercel-allowlist.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
+- [Pattern: UI Kit Three-Tier](../knowledge/patterns/ui-kit-three-tier.md)
 - [Pattern: Org Integration Tenant Flag](../knowledge/patterns/org-integration-tenant-flag.md)
 - [Pattern: RLS Dual Client](../knowledge/patterns/rls-dual-client.md)
 - [Anti-Pattern: Unscoped Tenant Query](../knowledge/anti-patterns/unscoped-tenant-query.md)
