@@ -20,6 +20,15 @@ Contracts worth knowing: `Field`'s `htmlFor` is required at the type level; `Pag
 After editing kit source, rebuild so consumers see new types:
 `pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build`.
 
+### Appearance packs
+
+Branding beyond PlayaOS's own palette ships as a **token pack**, not a component fork. A pack is a
+CSS file under `packages/ui-kit/src/appearance/` that declares a DaisyUI `@plugin "daisyui/theme"`
+block and overrides the `--playaos-*` variables under a scoped selector, so the kit's branded
+wrappers re-skin without any component change. The first is `waffles.css` (PLA-1190), applied with
+`data-theme="waffles-light"` / `"waffles-dark"` or `data-playaos-appearance="waffles"`. Keep a
+snapshot test alongside the pack (see `waffles.test.ts`) covering every brand token the kit reads.
+
 ## Example
 
 ```tsx
@@ -35,12 +44,13 @@ import { Card, PageHeader, Field, Input } from "@playaos/ui-kit";
 ## Files Using This Pattern
 
 - `packages/ui/**`, `packages/ui-default/**`, `packages/ui-kit/**`
+- `packages/ui-kit/src/appearance/waffles.css` — Waffles token pack (PLA-1190)
 - `apps/portal/src/**` — consumers
 
 ## Related
 
 - [Decision: Tech Stack](../../decisions/001-tech-stack.md)
-- ADRs: [005](../../../docs/decisions/005-ui-kit-three-tier-architecture.md), [006](../../../docs/decisions/006-ui-kit-dogfooding-strategy.md)
+- ADRs: [005](../../../docs/decisions/005-ui-kit-three-tier-architecture.md), [006](../../../docs/decisions/006-ui-kit-dogfooding-strategy.md), [084](../../../docs/decisions/084-waffles-is-a-first-party-tenant.md), [085](../../../docs/decisions/085-waffles-consumes-the-public-api.md)
 
 ## Status
 - **Created**: 2026-07-29
