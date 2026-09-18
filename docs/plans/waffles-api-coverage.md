@@ -245,7 +245,7 @@ published surface a camp app can reach.
 | Gates | `packages/portal-data/src/gates/` (`index.ts`, `bulk.ts`, `route.ts`) and `apps/portal/src/app/api/member/gates/route.ts` | Portal-only route; no `/api/v1` equivalent. Do **not** port a second gating mechanism (PLA-1198) |
 | Event browsing | `apps/portal/src/app/member/playa/{page.tsx,actions.ts}`, portal `GET /api/member/playa/events`, and `GET /api/public/playa/events` | Only the RSVP mutation is genuinely missing; browsing needs a camp-credentialed surface, not an implementation (PLA-1198) |
 | Pack organizer | `src/app/(dashboard)/dashboard/packing/organizer/` over `packages/db/src/queries/packing-organizer.ts` (personal items, containers, placements, statuses) | The camp-scoped variant and a camp API surface — folds into G1, not a from-scratch feature |
-| SheetDB export | `packages/portal-data/src/sheetdb/client.ts` plus `syncCamperInfoToSheets` / `syncPurchaseListToSheets` in `apps/portal/src/app/admin/export/sheets-actions.ts` | Two of Waffles' seven tabs, and no `/api/v1` trigger — a parity gap, not an absent integration (PLA-1187) |
+| SheetDB export | `packages/portal-data/src/sheetdb/` — all seven Waffles tabs (`unified-export.ts`, `service.ts`), Vault-backed config (`config.ts`); the legacy 2-tab `syncCamperInfoToSheets` / `syncPurchaseListToSheets` remain in `apps/portal/src/app/admin/export/sheets-actions.ts` | Tab mapping ported (PLA-1187), but no `/api/v1` trigger and the Waffles `org_integrations` row is not seeded (waits on PLA-1170 Phase 3). No published surface for an external app to fire a sync |
 
 ### n/a — waffles-admin does not need these over the API
 

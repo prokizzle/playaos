@@ -1,5 +1,16 @@
 # Changelog
 
+## [SheetDB seven-tab export ported to portal-data] - 2026-09-17
+
+PLA-1187: ported waffles-admin's unified export into `packages/portal-data/src/sheetdb/`
+— `unified-export.ts` (all seven tabs: Members, Shift signups, Shelters, Power, Headcount,
+Dietary, Menu), `selectors.ts` (`strCell`/`joinList`), `client.ts` (typed errors,
+Waffles-parity clear-then-create), `config.ts` (SheetDB API ID in Vault, per decision 030),
+and `service.ts` (`syncGoogleSheets`). The `vehicle_pass_confirmation` Members column is
+omitted — it does not exist on PlayaOS `member_camp_years`. Seeding the Waffles
+`org_integrations` row waits on the Phase 3 tenant migration (PLA-1170); no `/api/v1`
+trigger yet.
+
 ## [Retire PLA-328 member-status pg_net webhook] - 2026-09-17
 
 PLA-1220: production `app.webhook_endpoint` / `app.webhook_secret` were unset, so

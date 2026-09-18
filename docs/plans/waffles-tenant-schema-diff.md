@@ -71,6 +71,14 @@ Waffles identity actually lives in `profiles` (1,078 rows), which maps to PlayaO
 
 **Recommendation:** at least six of these (`contract_sections`, `reminder_settings`, `givebutter_active_tier`, `notification_reads`, `bm_sync_meta`, `members_backup`) should be resolved into existing PlayaOS structures or dropped rather than added as new tables. Adding 16 tables to carry ~180 rows total would be a poor trade. Settle each during PLA-1176 (feature inventory) before writing migrations.
 
+## Column-level deltas (shared tables)
+
+These tables map 1:1 (§1c) but carry columns that do not exist on the PlayaOS side. Carded here so the ETL and any downstream reader (e.g. the SheetDB unified export) does not invent values.
+
+| Waffles column | Waffles table | PlayaOS status | Handling |
+|---|---|---|---|
+| `vehicle_pass_confirmation` | `member_camp_years` | **absent** | Omitted from the ported SheetDB Members tab. Add a migration before restoring the column; never guess a value. *Recorded 2026-09-17 (PLA-1187).* |
+
 ## 2. Enums
 
 Waffles 9, PlayaOS 19, shared 7.
