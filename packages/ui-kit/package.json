@@ -1,6 +1,6 @@
 {
   "name": "@playaos/ui-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "PlayaOS branded components \u2014 fully themed, ships precompiled CSS",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -12,9 +12,10 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
-    "./style.css": "./style.css"
+    "./style.css": "./style.css",
+    "./appearance/waffles.css": "./src/appearance/waffles.css"
   },
-  "files": ["dist", "style.css", "README.md"],
+  "files": ["dist", "style.css", "src/appearance", "README.md"],
   "scripts": {
     "build": "tsdown && pnpm style:build",
     "dev": "tsdown --watch",
@@ -26,6 +27,7 @@
   "license": "MIT",
   "peerDependencies": {
     "@playaos/ui": ">=0.0.0",
+    "daisyui": ">=5.0.0",
     "react": ">=19.0.0"
   },
   "devDependencies": {

@@ -1,5 +1,17 @@
 # Changelog
 
+## [Waffles appearance token pack for ui-kit] - 2026-09-17
+
+PLA-1190 (Phase 4 of PLA-1171): added `packages/ui-kit/src/appearance/waffles.css`,
+an opt-in token overlay that re-skins the kit with the Waffles Admin brand. Ships the
+DaisyUI `waffles-light` theme from waffles-admin's `globals.css` plus a `waffles-dark`
+companion (Waffles used DaisyUI's stock `dark`), and the matching `--playaos-*` colour,
+type, radius and density values under `[data-theme="waffles-light"|"waffles-dark"]` /
+`[data-playaos-appearance="waffles"]`. No component fork — the branded wrappers read the
+overridden variables. Exported as `@playaos/ui-kit/appearance/waffles.css` (ui-kit
+0.2.0); `waffles.test.ts` snapshots every token for review and asserts the pack covers
+all brand tokens the kit consumes. Per ADR-084/085.
+
 ## [SheetDB seven-tab export ported to portal-data] - 2026-09-17
 
 PLA-1187: ported waffles-admin's unified export into `packages/portal-data/src/sheetdb/`
