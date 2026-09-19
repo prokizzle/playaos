@@ -13,7 +13,10 @@ vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { settingsAuth } })
 const USER_SAFE_CODES = new Set(["AUTH_REQUIRED", "FORBIDDEN", "NOT_FOUND", "VALIDATION", "CONFLICT", "PLAN_LIMIT"]);
 const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
 vi.mock("@playa-os/portal-infra/errors/handler", () => ({
-  withErrorHandling: async (fn: () => Promise<void>) => {
+  // Mirrors the real signature (fn, ctx) from portal-infra/errors/handler: the
+  // action under test passes a logging context; ignoring it here would let a
+  // signature drift between action and handler hide.
+  withErrorHandling: async (fn: () => Promise<void>, _ctx: { action: string }) => {
     try {
       await fn();
       return { success: true };

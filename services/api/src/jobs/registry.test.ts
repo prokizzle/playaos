@@ -1,8 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { processDueRetries } = vi.hoisted(() => ({ processDueRetries: vi.fn() }));
+const {
+  processDueRetries,
+  runGivebutterReconciliation,
+  runGivebutterWebhookActivities,
+  runKitchenBriefing,
+  runMemberReminders,
+} = vi.hoisted(() => ({
+  processDueRetries: vi.fn(),
+  runGivebutterReconciliation: vi.fn(),
+  runGivebutterWebhookActivities: vi.fn(),
+  runKitchenBriefing: vi.fn(),
+  runMemberReminders: vi.fn(),
+}));
 
 vi.mock("@playa-os/portal-data/email/retry-executor", () => ({ processDueRetries }));
+vi.mock("@playa-os/portal-data/givebutter/reconciliation", () => ({ runGivebutterReconciliation }));
+vi.mock("@playa-os/portal-data/givebutter/webhook-activities", () => ({ runGivebutterWebhookActivities }));
+vi.mock("@playa-os/portal-data/email/send-reminders", () => ({ runMemberReminders }));
+vi.mock("@playa-os/portal-data/email/send-kitchen-briefing", () => ({ runKitchenBriefing }));
 
 import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config";
 
@@ -67,5 +83,155 @@ describe("scheduled job registry", () => {
 
   it("email-retry allows for one executor-capped send past its deadline", () => {
     expect(scheduledJobs["email-retry"].maxOverrunMs).toBeGreaterThanOrEqual(RETRY_SEND_TIMEOUT_MS);
+  });
+
+  it("resolves the newly registered Givebutter and comms jobs", () => {
+    expect(getScheduledJob("givebutter-reconciliation")).toBe(scheduledJobs["givebutter-reconciliation"]);
+    expect(getScheduledJob("givebutter-webhook-activities")).toBe(scheduledJobs["givebutter-webhook-activities"]);
+    expect(getScheduledJob("member-reminders")).toBe(scheduledJobs["member-reminders"]);
+    expect(getScheduledJob("kitchen-briefing")).toBe(scheduledJobs["kitchen-briefing"]);
+  });
+
+  it("givebutter-reconciliation reports partial when org or item errors remain", async () => {
+    runGivebutterReconciliation.mockResolvedValue({
+      orgErrors: 1,
+      itemErrors: 0,
+      truncated: false,
+      deadlineHit: false,
+    });
+
+    await expect(scheduledJobs["givebutter-reconciliation"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "partial",
+      stats: { orgErrors: 1, itemErrors: 0, truncated: false, deadlineHit: false },
+    });
+    expect(runGivebutterReconciliation).toHaveBeenCalledWith({ deadlineAt: expect.any(Number) });
+  });
+
+  it("givebutter-reconciliation reports partial on itemErrors alone", async () => {
+    runGivebutterReconciliation.mockResolvedValue({
+      orgErrors: 0,
+      itemErrors: 2,
+      truncated: false,
+      deadlineHit: false,
+    });
+
+    await expect(scheduledJobs["givebutter-reconciliation"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "partial",
+      stats: { orgErrors: 0, itemErrors: 2, truncated: false, deadlineHit: false },
+    });
+  });
+
+  it("givebutter-reconciliation reports success when the run finishes cleanly", async () => {
+    runGivebutterReconciliation.mockResolvedValue({
+      orgErrors: 0,
+      itemErrors: 0,
+      truncated: false,
+      deadlineHit: false,
+    });
+
+    await expect(scheduledJobs["givebutter-reconciliation"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "success",
+      stats: { orgErrors: 0, itemErrors: 0, truncated: false, deadlineHit: false },
+    });
+  });
+
+  it("givebutter-webhook-activities reports partial on truncation or deadline", async () => {
+    runGivebutterWebhookActivities.mockResolvedValue({
+      orgErrors: 0,
+      truncated: true,
+      deadlineHit: false,
+    });
+
+    await expect(
+      scheduledJobs["givebutter-webhook-activities"].run({ deadlineAt: Date.now() + 60_000 }),
+    ).resolves.toEqual({
+      status: "partial",
+      stats: { orgErrors: 0, truncated: true, deadlineHit: false },
+    });
+  });
+
+  it("givebutter-webhook-activities reports partial on deadlineHit alone", async () => {
+    runGivebutterWebhookActivities.mockResolvedValue({
+      orgErrors: 0,
+      truncated: false,
+      deadlineHit: true,
+    });
+
+    await expect(
+      scheduledJobs["givebutter-webhook-activities"].run({ deadlineAt: Date.now() + 60_000 }),
+    ).resolves.toEqual({
+      status: "partial",
+      stats: { orgErrors: 0, truncated: false, deadlineHit: true },
+    });
+  });
+
+  it("member-reminders reports partial when a reminder type fails", async () => {
+    runMemberReminders.mockResolvedValue({
+      orgErrors: 0,
+      typeErrors: 1,
+      truncated: false,
+      deadlineHit: false,
+    });
+
+    await expect(scheduledJobs["member-reminders"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "partial",
+      stats: { orgErrors: 0, typeErrors: 1, truncated: false, deadlineHit: false },
+    });
+  });
+
+  it("member-reminders reports partial on typeErrors alone without orgErrors", async () => {
+    runMemberReminders.mockResolvedValue({
+      orgErrors: 0,
+      typeErrors: 3,
+      truncated: false,
+      deadlineHit: false,
+    });
+
+    await expect(scheduledJobs["member-reminders"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "partial",
+      stats: { orgErrors: 0, typeErrors: 3, truncated: false, deadlineHit: false },
+    });
+  });
+
+  it("kitchen-briefing reports success when no org errors or deadline pressure", async () => {
+    runKitchenBriefing.mockResolvedValue({
+      orgErrors: 0,
+      truncated: false,
+      deadlineHit: false,
+      sent: 2,
+    });
+
+    await expect(scheduledJobs["kitchen-briefing"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "success",
+      stats: { orgErrors: 0, truncated: false, deadlineHit: false, sent: 2 },
+    });
+  });
+
+  it("kitchen-briefing reports partial on orgErrors but not on aiFailed alone", async () => {
+    runKitchenBriefing.mockResolvedValue({
+      orgErrors: 1,
+      truncated: false,
+      deadlineHit: false,
+      aiFailed: true,
+    });
+
+    await expect(scheduledJobs["kitchen-briefing"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "partial",
+      stats: { orgErrors: 1, truncated: false, deadlineHit: false, aiFailed: true },
+    });
+  });
+
+  it("kitchen-briefing reports success when aiFailed alone with no org errors", async () => {
+    runKitchenBriefing.mockResolvedValue({
+      orgErrors: 0,
+      truncated: false,
+      deadlineHit: false,
+      aiFailed: true,
+    });
+
+    await expect(scheduledJobs["kitchen-briefing"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "success",
+      stats: { orgErrors: 0, truncated: false, deadlineHit: false, aiFailed: true },
+    });
   });
 });
