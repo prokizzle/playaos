@@ -1,17 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
+  captureMessage,
   processDueRetries,
+  runApplicationAuditAlerts,
   runGivebutterReconciliation,
   runGivebutterWebhookActivities,
   runKitchenBriefing,
   runMemberReminders,
+  runScheduledJobRunAlerts,
+  runWebhookAlerts,
 } = vi.hoisted(() => ({
+  captureMessage: vi.fn(),
   processDueRetries: vi.fn(),
+  runApplicationAuditAlerts: vi.fn(),
   runGivebutterReconciliation: vi.fn(),
   runGivebutterWebhookActivities: vi.fn(),
   runKitchenBriefing: vi.fn(),
   runMemberReminders: vi.fn(),
+  runScheduledJobRunAlerts: vi.fn(),
+  runWebhookAlerts: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-data/email/retry-executor", () => ({ processDueRetries }));
@@ -19,6 +27,12 @@ vi.mock("@playa-os/portal-data/givebutter/reconciliation", () => ({ runGivebutte
 vi.mock("@playa-os/portal-data/givebutter/webhook-activities", () => ({ runGivebutterWebhookActivities }));
 vi.mock("@playa-os/portal-data/email/send-reminders", () => ({ runMemberReminders }));
 vi.mock("@playa-os/portal-data/email/send-kitchen-briefing", () => ({ runKitchenBriefing }));
+vi.mock("@playa-os/portal-data/ops/cron-alerts", () => ({
+  runApplicationAuditAlerts,
+  runWebhookAlerts,
+  runScheduledJobRunAlerts,
+}));
+vi.mock("../lib/sentry", () => ({ captureMessage }));
 
 import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config";
 
@@ -233,5 +247,94 @@ describe("scheduled job registry", () => {
       status: "success",
       stats: { orgErrors: 0, truncated: false, deadlineHit: false, aiFailed: true },
     });
+  });
+
+  it("resolves the PLA-1218 cron alert jobs", () => {
+    expect(getScheduledJob("application-audit")).toBe(scheduledJobs["application-audit"]);
+    expect(getScheduledJob("webhook-alerts")).toBe(scheduledJobs["webhook-alerts"]);
+    expect(getScheduledJob("scheduled-job-alerts")).toBe(scheduledJobs["scheduled-job-alerts"]);
+  });
+
+  it("application-audit reports partial on emailErrors or deadlineHit", async () => {
+    runApplicationAuditAlerts.mockResolvedValue({ emailErrors: 2, deadlineHit: false });
+
+    await expect(scheduledJobs["application-audit"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "partial",
+      stats: { emailErrors: 2, deadlineHit: false },
+    });
+    expect(runApplicationAuditAlerts).toHaveBeenCalledWith({ deadlineAt: expect.any(Number) });
+  });
+
+  it("application-audit reports success when the digest run finishes cleanly", async () => {
+    runApplicationAuditAlerts.mockResolvedValue({ emailErrors: 0, deadlineHit: false });
+
+    await expect(scheduledJobs["application-audit"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "success",
+      stats: { emailErrors: 0, deadlineHit: false },
+    });
+  });
+
+  it("webhook-alerts emits one Sentry message per bucket and reports success", async () => {
+    const bucket = {
+      orgId: "org-1",
+      slug: "waffles",
+      provider: "givebutter",
+      failures: 3,
+      message: "3 failed Givebutter webhooks in 24h",
+    };
+    runWebhookAlerts.mockResolvedValue({ buckets: [bucket], failureTotal: 3, deadlineHit: false });
+
+    await expect(scheduledJobs["webhook-alerts"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "success",
+      stats: { buckets: 1, failureTotal: 3, deadlineHit: false },
+    });
+    expect(captureMessage).toHaveBeenCalledWith(bucket.message, {
+      level: "warning",
+      tags: { area: "cron", job: "webhook-alerts", orgId: bucket.orgId, provider: bucket.provider },
+      fingerprint: ["cron-webhook-alerts", bucket.orgId, bucket.provider],
+      extra: { slug: bucket.slug, failures: bucket.failures },
+    });
+  });
+
+  it("webhook-alerts reports partial when the scan hits its deadline", async () => {
+    runWebhookAlerts.mockResolvedValue({ buckets: [], failureTotal: 0, deadlineHit: true });
+
+    await expect(scheduledJobs["webhook-alerts"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "partial",
+      stats: { buckets: 0, failureTotal: 0, deadlineHit: true },
+    });
+    expect(captureMessage).not.toHaveBeenCalled();
+  });
+
+  it("scheduled-job-alerts emits one Sentry message per finding and reports success", async () => {
+    const finding = {
+      kind: "failed" as const,
+      job: "email-retry",
+      runId: "run-9",
+      error: "timeout",
+      message: "scheduled job email-retry failed",
+    };
+    runScheduledJobRunAlerts.mockResolvedValue({ findings: [finding], deadlineHit: false });
+
+    await expect(scheduledJobs["scheduled-job-alerts"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "success",
+      stats: { findings: 1, deadlineHit: false },
+    });
+    expect(captureMessage).toHaveBeenCalledWith(finding.message, {
+      level: "warning",
+      tags: { area: "cron", job: "scheduled-job-alerts", kind: finding.kind, scheduledJob: finding.job },
+      fingerprint: ["cron-scheduled-job-alerts", finding.kind, finding.job],
+      extra: { runId: finding.runId, error: finding.error },
+    });
+  });
+
+  it("scheduled-job-alerts reports partial when the scan hits its deadline", async () => {
+    runScheduledJobRunAlerts.mockResolvedValue({ findings: [], deadlineHit: true });
+
+    await expect(scheduledJobs["scheduled-job-alerts"].run({ deadlineAt: Date.now() + 60_000 })).resolves.toEqual({
+      status: "partial",
+      stats: { findings: 0, deadlineHit: true },
+    });
+    expect(captureMessage).not.toHaveBeenCalled();
   });
 });
