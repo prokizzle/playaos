@@ -1,6 +1,6 @@
 {
   "name": "@playaos/ui-kit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "PlayaOS branded components \u2014 fully themed, ships precompiled CSS",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -15,7 +15,7 @@
     "./style.css": "./style.css",
     "./appearance/waffles.css": "./src/appearance/waffles.css"
   },
-  "files": ["dist", "style.css", "src/appearance", "README.md"],
+  "files": ["dist", "style.css", "src/appearance/waffles.css", "README.md"],
   "scripts": {
     "build": "tsdown && pnpm style:build",
     "dev": "tsdown --watch",
