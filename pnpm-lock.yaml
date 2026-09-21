@@ -1369,7 +1369,7 @@ importers:
   packages/ui-kit:
     dependencies:
       '@playaos/ui-default':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../ui-default
       '@tanstack/table-core':
         specifier: ^9.2.4
