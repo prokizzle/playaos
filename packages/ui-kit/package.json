@@ -1,6 +1,6 @@
 {
   "name": "@playaos/ui-kit",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "PlayaOS branded components \u2014 fully themed, ships precompiled CSS",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@tanstack/table-core": "^9.2.4",
-    "@playaos/ui-default": "workspace:*",
+    "@playaos/ui-default": "workspace:^",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "lucide-react": "^1.47.0",
