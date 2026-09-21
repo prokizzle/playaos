@@ -23,19 +23,19 @@
   "keywords": ["playaos", "react", "tailwind", "ui"],
   "license": "MIT",
   "peerDependencies": {
-    "@tanstack/table-core": "^9.1.0",
+    "@tanstack/table-core": "^9.2.4",
     "@playaos/ui": ">=0.1.0",
     "react": ">=19.0.0"
   },
   "devDependencies": {
     "@playaos/ui": "workspace:*",
-    "@tanstack/table-core": "^9.1.0",
-    "@types/react": "^19.2.18",
+    "@tanstack/table-core": "^9.2.4",
+    "@types/react": "^19.3.0",
     "tsdown": "^0.22.14",
     "typescript": "^7.0.2"
   },
   "dependencies": {
     "clsx": "^2.1.1",
-    "tailwind-merge": "^3.6.0"
+    "tailwind-merge": "^3.7.0"
   }
 }
