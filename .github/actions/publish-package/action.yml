@@ -111,16 +111,22 @@ runs:
     # OIDC and token publishing are separate steps: OIDC must NOT set
     # NODE_AUTH_TOKEN (an empty value would make npm attempt token auth instead
     # of the OIDC exchange), matching the original OIDC workflows exactly.
+    #
+    # `pnpm publish`, not `npm publish`: pnpm rewrites the workspace protocol
+    # (`workspace:*`) to real versions before handing the tarball to npm, which
+    # `npm publish` does not — it would ship the literal `workspace:*` range and
+    # make the package uninstallable (PLA-1191). pnpm 10 delegates to the npm CLI
+    # for the actual publish, so OIDC trusted publishing and provenance still work.
     - name: Publish to npm (OIDC trusted publishing)
       if: steps.version-check.outputs.should_publish == 'true' && inputs.auth == 'oidc'
       shell: bash
       working-directory: ${{ inputs.package-dir }}
-      run: npm publish --access public
+      run: pnpm publish --no-git-checks --access public
 
     - name: Publish to npm (token)
       if: steps.version-check.outputs.should_publish == 'true' && inputs.auth == 'token'
       shell: bash
       working-directory: ${{ inputs.package-dir }}
-      run: npm publish --access public
+      run: pnpm publish --no-git-checks --access public
       env:
         NODE_AUTH_TOKEN: ${{ inputs.npm-token }}
