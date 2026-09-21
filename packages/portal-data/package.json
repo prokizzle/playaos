@@ -230,7 +230,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@aws-sdk/client-sesv2": "^3.1111.0",
+    "@aws-sdk/client-sesv2": "^3.1135.0",
     "@getbrevo/brevo": "^6.0.3",
     "@playa-os/auth": "workspace:*",
     "@playa-os/casl": "workspace:*",
@@ -239,23 +239,23 @@
     "@playa-os/portal-infra": "workspace:*",
     "@playa-os/queue": "workspace:*",
     "@playa-os/shared": "workspace:*",
-    "@smithy/node-http-handler": "4.11.3",
-    "ai": "^7.0.66",
+    "@smithy/node-http-handler": "4.12.1",
+    "ai": "^7.0.106",
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
     "drizzle-orm": "^0.45.2",
-    "firebase": "^12.17.1",
-    "jose": "^6.2.9",
-    "nodemailer": "^10.0.0",
+    "firebase": "^12.19.0",
+    "jose": "^6.2.12",
+    "nodemailer": "^10.0.10",
     "p-queue": "^9.3.3",
     "pdf-lib": "^1.17.1",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
-    "react-email": "^6.9.2",
-    "resend": "^6.20.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-email": "^6.9.5",
+    "resend": "^6.28.1",
     "sanitize-html": "^2.17.7",
     "uuid": "^14.0.1",
-    "zod": "^4.4.3"
+    "zod": "^4.6.5"
   },
   "peerDependencies": {
     "next": ">=14.0.0"
@@ -268,7 +268,7 @@
   "devDependencies": {
     "@types/node": "^26.2.0",
     "@types/nodemailer": "^8.0.1",
-    "@types/react": "^19.2.18",
+    "@types/react": "^19.3.0",
     "@types/sanitize-html": "^2.16.1",
     "@vitejs/plugin-react": "^6.0.5",
     "fast-check": "^4.9.0",
