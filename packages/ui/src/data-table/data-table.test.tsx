@@ -1,7 +1,12 @@
 import { createElement, Fragment, type ReactNode } from "react";
 
-import { getCoreRowModel, legacyCreateColumnHelper, useLegacyTable } from "@tanstack/react-table/legacy";
-import { render, screen } from "@testing-library/react";
+import {
+  getCoreRowModel,
+  getExpandedRowModel,
+  legacyCreateColumnHelper,
+  useLegacyTable,
+} from "@tanstack/react-table/legacy";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DataTable } from "./data-table";
@@ -124,6 +129,113 @@ describe("DataTable", () => {
   it("renders a table element", () => {
     render(<Wrapper data={DATA} />);
     expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
+  it("applies column meta.className to header and body cells", () => {
+    const metaColumns = [
+      columnHelper.accessor("id", { header: "ID", meta: { className: "hidden lg:table-cell" } }),
+      columnHelper.accessor("name", { header: "Name" }),
+    ];
+    function MetaWrapper() {
+      const table = useLegacyTable({ data: DATA, columns: metaColumns, getCoreRowModel: getCoreRowModel() });
+      return <DataTable table={table} columns={metaColumns} />;
+    }
+    render(<MetaWrapper />);
+
+    expect(screen.getByText("ID").closest("th")).toHaveClass("hidden", "lg:table-cell");
+    expect(screen.getByText("1").closest("td")).toHaveClass("hidden", "lg:table-cell");
+    expect(screen.getByText("Alice").closest("td")).not.toHaveClass("hidden");
+  });
+
+  it("uses overflow-visible when overflowVisible is set", () => {
+    function OverflowWrapper() {
+      const table = useLegacyTable({ data: DATA, columns, getCoreRowModel: getCoreRowModel() });
+      return <DataTable table={table} columns={columns} overflowVisible />;
+    }
+    const { container } = render(<OverflowWrapper />);
+    expect(container.firstChild).toHaveClass("overflow-visible");
+  });
+
+  it("renders an expandable sub-row via renderSubComponent", () => {
+    function ExpandableWrapper() {
+      const table = useLegacyTable({
+        data: DATA,
+        columns,
+        getCoreRowModel: getCoreRowModel(),
+        getRowCanExpand: () => true,
+        getExpandedRowModel: getExpandedRowModel(),
+      });
+      return (
+        <DataTable table={table} columns={columns} renderSubComponent={({ row }) => <span>detail-{row.id}</span>} />
+      );
+    }
+    render(<ExpandableWrapper />);
+
+    expect(screen.queryByText("detail-0")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Alice").closest("tr") as HTMLTableRowElement);
+    expect(screen.getByText("detail-0")).toBeInTheDocument();
+  });
+
+  it("expands with the keyboard (Enter) on a row", () => {
+    function ExpandableWrapper() {
+      const table = useLegacyTable({
+        data: DATA,
+        columns,
+        getCoreRowModel: getCoreRowModel(),
+        getRowCanExpand: () => true,
+        getExpandedRowModel: getExpandedRowModel(),
+      });
+      return (
+        <DataTable table={table} columns={columns} renderSubComponent={({ row }) => <span>detail-{row.id}</span>} />
+      );
+    }
+    render(<ExpandableWrapper />);
+
+    fireEvent.keyDown(screen.getByText("Alice").closest("tr") as HTMLTableRowElement, { key: "Enter" });
+    expect(screen.getByText("detail-0")).toBeInTheDocument();
+  });
+
+  it("does not expand when an interactive cell control is clicked", () => {
+    const interactiveColumns = [
+      columnHelper.accessor("id", { header: "ID" }),
+      columnHelper.accessor("name", { header: "Name", cell: () => <button type="button">Edit</button> }),
+    ];
+    function InteractiveWrapper() {
+      const table = useLegacyTable({
+        data: DATA,
+        columns: interactiveColumns,
+        getCoreRowModel: getCoreRowModel(),
+        getRowCanExpand: () => true,
+        getExpandedRowModel: getExpandedRowModel(),
+      });
+      return (
+        <DataTable
+          table={table}
+          columns={interactiveColumns}
+          renderSubComponent={({ row }) => <span>detail-{row.id}</span>}
+        />
+      );
+    }
+    render(<InteractiveWrapper />);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    expect(screen.queryByText("detail-0")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getAllByRole("button", { name: "Edit" })[0], { key: "Enter" });
+    expect(screen.queryByText("detail-0")).not.toBeInTheDocument();
+  });
+
+  it("applies meta.className in the draggable (DnD) path", () => {
+    const metaColumns = [
+      columnHelper.accessor("id", { header: "ID", meta: { className: "hidden lg:table-cell" } }),
+      columnHelper.accessor("name", { header: "Name" }),
+    ];
+    function DndWrapper() {
+      const table = useLegacyTable({ data: DATA, columns: metaColumns, getCoreRowModel: getCoreRowModel() });
+      return <DataTable table={table} columns={metaColumns} dndEnabled />;
+    }
+    render(<DndWrapper />);
+    expect(screen.getByText("1").closest("td")).toHaveClass("hidden", "lg:table-cell");
   });
 
   it("reorders rows with UUID row ids", async () => {
