@@ -10,7 +10,7 @@ export function DataTable<TData extends RowData, TValue>({ className, ...props }
   return (
     <HeadlessDataTable
       className={cn(
-        "w-full overflow-auto rounded-md border border-gray-200",
+        "w-full rounded-md border border-gray-200",
         "[&_table]:w-full [&_table]:caption-bottom [&_table]:text-sm",
         "[&_thead]:border-b [&_thead]:bg-gray-50",
         "[&_th]:h-10 [&_th]:px-4 [&_th]:text-left [&_th]:align-middle [&_th]:font-medium [&_th]:text-gray-500",
