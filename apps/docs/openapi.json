@@ -201,6 +201,66 @@
             "additionalProperties": {
               "nullable": true
             }
+          },
+          "draftStep": {
+            "type": "integer",
+            "nullable": true
+          },
+          "burningManExperience": {
+            "type": "string",
+            "nullable": true
+          },
+          "shelterMates": {
+            "type": "string",
+            "nullable": true
+          },
+          "ticketStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "buildAvailable": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "buildArrival": {
+            "type": "string",
+            "nullable": true
+          },
+          "buildSkills": {
+            "type": "string",
+            "nullable": true
+          },
+          "strikeAvailable": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "strikeDeparture": {
+            "type": "string",
+            "nullable": true
+          },
+          "strikeHelp": {
+            "type": "string",
+            "nullable": true
+          },
+          "agreesToPrinciples": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "interviewScheduledAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "interviewedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "decision": {
+            "type": "string",
+            "nullable": true
+          },
+          "rejectionReason": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [

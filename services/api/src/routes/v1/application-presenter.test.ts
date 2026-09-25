@@ -22,4 +22,51 @@ describe("presentApplication", () => {
       lastName: "Lovelace",
     });
   });
+
+  it("passes through the application form and review fields (PLA-1189)", () => {
+    expect(
+      presentApplication({
+        id: "app-1",
+        userId: "user-1",
+        orgId: "org-1",
+        status: "interview_scheduled",
+        year: 2026,
+        createdAt: null,
+        updatedAt: null,
+        draftStep: 3,
+        shelterMates: "Two friends",
+        ticketStatus: "have_ticket",
+        buildAvailable: true,
+        strikeHelp: "Yes",
+        agreesToPrinciples: true,
+        interviewScheduledAt: "2026-05-01T10:00:00.000Z",
+        decision: "approved",
+        rejectionReason: null,
+      }),
+    ).toMatchObject({
+      draftStep: 3,
+      shelterMates: "Two friends",
+      ticketStatus: "have_ticket",
+      buildAvailable: true,
+      strikeHelp: "Yes",
+      agreesToPrinciples: true,
+      interviewScheduledAt: "2026-05-01T10:00:00.000Z",
+      decision: "approved",
+      rejectionReason: null,
+    });
+  });
+
+  it("defaults absent optional fields to null", () => {
+    expect(
+      presentApplication({
+        id: "app-1",
+        userId: "user-1",
+        orgId: "org-1",
+        status: "pending",
+        year: 2026,
+        createdAt: null,
+        updatedAt: null,
+      }),
+    ).toMatchObject({ draftStep: null, decision: null });
+  });
 });
