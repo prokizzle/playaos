@@ -1,5 +1,21 @@
 # Changelog
 
+## [Camp uptime probe retargeted at the portal health route] - 2026-09-25
+
+PLAYA-OS-13: the camp uptime monitor polled `https://brc-pickleball-club.playaos.app/`,
+which for an unauthenticated probe is a 3-hop cross-app redirect chain (portal
+middleware → `/login` → `auth.playaos.app/c/<slug>/login`, the last hop reading org
+branding from Postgres). Its 10 s check budget sits below Supavisor's 15 s
+pool-checkout wait (PLA-1158), so 232 events of `timeout - Request timed out`
+reported a camp that was merely slow as down. The monitor now probes
+`/api/health` on the same host — public, single hop, no auth, no DB, still
+exercising DNS, routing and org-from-host resolution — matching the
+`playa-os-api — health` convention. `apps/portal/src/middleware.test.ts` pins the
+contract: the probe path is served with no session lookup or refresh call, and `/`
+still redirects to `/login`. Recorded as the
+[liveness-probe-through-auth-chain](knowledge/anti-patterns/liveness-probe-through-auth-chain.md)
+anti-pattern.
+
 ## [waffles-admin's PlayaOS backend facade] - 2026-09-24
 
 PLA-1188: recorded the shape of waffles-admin's REST adapter (ADR-095): a
