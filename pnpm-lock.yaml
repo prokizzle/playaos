@@ -99,6 +99,9 @@ importers:
       '@playa-os/queue':
         specifier: workspace:*
         version: link:packages/queue
+      '@playa-os/shared':
+        specifier: workspace:*
+        version: link:packages/shared
       '@playaos/api-client':
         specifier: workspace:*
         version: link:packages/api-client

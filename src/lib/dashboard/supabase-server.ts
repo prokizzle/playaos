@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 
+import { withFetchTimeout } from "@playa-os/shared/supabase-timeout";
 import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
 
 // Server-side Supabase client for the authed dashboard (RSC / server actions).
@@ -34,6 +35,7 @@ export async function createDashboardSupabaseClient() {
 
   const cookieStore = await cookies();
   return createServerClient(url, key, {
+    global: { fetch: withFetchTimeout() },
     cookieOptions: cookieOptions(),
     cookies: {
       getAll() {
