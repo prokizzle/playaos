@@ -304,4 +304,37 @@ describe("portal middleware", () => {
     expect(res.headers.get("location")).toContain("/admin/dashboard");
     expect(mockGetSession).not.toHaveBeenCalled();
   });
+
+  // --- Sentry uptime-probe contract (PLAYA-OS-13) --------------------------
+  // The playa-os uptime monitors (org feeling-mindful) poll a camp host on
+  // UPTIME_PROBE_PATH every 60s with a 10s timeout. Before this, the camp
+  // monitor polled "/" — an authenticated route that answers with a 3-hop
+  // cross-app redirect chain (middleware -> /login -> auth app /c/<slug>/login,
+  // which reads org branding from Postgres). Under Supavisor pooler exhaustion
+  // (PLA-1158: 15s checkout waits) that chain could not answer inside 10s, so
+  // Sentry reported "Downtime detected" for a camp that was merely slow.
+  const UPTIME_PROBE_PATH = "/api/health";
+
+  it("serves the uptime probe path without any Supabase auth or DB round-trip", async () => {
+    const req = makeRequest(UPTIME_PROBE_PATH, "brc-pickleball-club.playaos.app");
+    const res = await middleware(req);
+
+    // No session lookup and no refresh call: the probe must never touch the
+    // Auth server or the database, or a pooler stall reads as camp downtime.
+    expect(mockGetSession).not.toHaveBeenCalled();
+    expect(mockGetUser).not.toHaveBeenCalled();
+    expect(res.status).not.toBe(307);
+    expect(res.headers.get("location")).toBeNull();
+    // Still forwards the org host, so the probe exercises subdomain resolution.
+    expect(res.headers.get("x-middleware-request-x-org-host")).toBe("brc-pickleball-club.playaos.app");
+  });
+
+  it("redirects the portal root to /login for an unauthenticated probe (the chain the uptime check must not follow)", async () => {
+    const req = makeRequest("/", "brc-pickleball-club.playaos.app");
+    const res = await middleware(req);
+
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/login");
+    expect(res.headers.get("location")).toContain("redirect=%2F");
+  });
 });
