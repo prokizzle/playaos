@@ -4,7 +4,15 @@ import { defineConfig } from "tsdown";
 // ESM bundle so Node ESM resolution works in services/api without requiring
 // consumers to also transpile @playa-os/shared.
 export default defineConfig({
-  entry: ["src/index.ts", "src/shifts.ts", "src/playa.ts", "src/storage.ts", "src/embed.ts", "src/types.ts"],
+  entry: [
+    "src/index.ts",
+    "src/shifts.ts",
+    "src/playa.ts",
+    "src/storage.ts",
+    "src/embed.ts",
+    "src/types.ts",
+    "src/supabase-timeout.ts",
+  ],
   format: ["esm"],
   // Every package here is `type: module`, so leaving extensions unfixed yields
   // .js for ESM and .cjs for CJS — the names package.json `exports` and the

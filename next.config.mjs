@@ -27,6 +27,7 @@ const nextConfig = {
     "@playaos/ui-kit",
     "@playaos/sdk",
     "@playa-os/db",
+    "@playa-os/shared",
     "@playa-os/portal-data",
     "@playa-os/queue",
   ],
