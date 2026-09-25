@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { withFetchTimeout } from "@playa-os/shared/supabase-timeout";
 import { createServerClient } from "@supabase/ssr";
 
 import { getSupabaseCookieOptions, getSupabasePublishableKey, getSupabaseUrl } from "./lib/supabase-env";
@@ -19,6 +20,7 @@ async function hasVerifiedSupabaseSession(
 ): Promise<{ authenticated: boolean; response: NextResponse }> {
   const response = NextResponse.next();
   const supabase = createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+    global: { fetch: withFetchTimeout() },
     cookieOptions: getSupabaseCookieOptions(),
     cookies: {
       getAll() {

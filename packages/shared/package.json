@@ -29,6 +29,10 @@
     "./types": {
       "types": "./src/types.ts",
       "default": "./dist/types.js"
+    },
+    "./supabase-timeout": {
+      "types": "./src/supabase-timeout.ts",
+      "default": "./dist/supabase-timeout.js"
     }
   },
   "scripts": {

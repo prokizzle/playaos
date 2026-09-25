@@ -7,6 +7,7 @@ import {
   verifySupabaseJwt,
 } from "@playa-os/auth/supabase";
 import { BASE_DOMAIN } from "@playa-os/shared";
+import { withFetchTimeout } from "@playa-os/shared/supabase-timeout";
 import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
 
 /**
@@ -140,6 +141,7 @@ async function authenticateSupabase(request: NextRequest, requestHeaders: Header
 
   const cookieResponse = NextResponse.next();
   const supabase = createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+    global: { fetch: withFetchTimeout() },
     cookieOptions: getSupabaseCookieOptions(),
     cookies: {
       getAll() {

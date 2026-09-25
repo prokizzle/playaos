@@ -2,6 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
+import { withFetchTimeout } from "@playa-os/shared/supabase-timeout";
 import { createServerClient } from "@supabase/ssr";
 
 import { getSupabaseCookieOptions, getSupabasePublishableKey, getSupabaseUrl } from "./supabase-env";
@@ -10,6 +11,7 @@ export async function createServerSupabaseClient() {
   const cookieStore = await cookies();
 
   return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+    global: { fetch: withFetchTimeout() },
     cookieOptions: getSupabaseCookieOptions(),
     cookies: {
       getAll() {
