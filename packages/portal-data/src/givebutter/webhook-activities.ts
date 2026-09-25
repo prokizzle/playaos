@@ -190,19 +190,26 @@ async function claimActivityRow(
   activity: GivebutterWebhookActivity,
   status: string,
 ): Promise<"claimed" | "duplicate"> {
-  try {
-    await dbAdmin.insert(givebutterWebhookActivities).values({
+  // Upsert, not a bare insert: `pending` rows from a prior failed run already
+  // exist, and UNIQUE (org_id, activity_id) would reject the retry. The
+  // setWhere guard reclaims only rows still `pending` — a terminal claim
+  // (enqueued/skipped/invalid) leaves RETURNING empty, which is the de-dupe.
+  const rows = await dbAdmin
+    .insert(givebutterWebhookActivities)
+    .values({
       orgId,
       activityId: activity.id,
       eventType: activity.event,
       status,
       processedAt: status === "pending" ? null : new Date().toISOString(),
-    });
-    return "claimed";
-  } catch (err) {
-    if (isUniqueViolation(err)) return "duplicate";
-    throw err;
-  }
+    })
+    .onConflictDoUpdate({
+      target: [givebutterWebhookActivities.orgId, givebutterWebhookActivities.activityId],
+      set: { status, processedAt: status === "pending" ? null : new Date().toISOString() },
+      setWhere: eq(givebutterWebhookActivities.status, "pending"),
+    })
+    .returning({ id: givebutterWebhookActivities.id });
+  return rows.length > 0 ? "claimed" : "duplicate";
 }
 
 async function enqueueReplay(orgId: string, webhookLogId: string): Promise<void> {
