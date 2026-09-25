@@ -60,6 +60,21 @@ export interface Application {
   shelterType?: string | null;
   burningManBefore?: boolean | null;
   customFields?: Record<string, unknown> | null;
+  draftStep?: number | null;
+  burningManExperience?: string | null;
+  shelterMates?: string | null;
+  ticketStatus?: string | null;
+  buildAvailable?: boolean | null;
+  buildArrival?: string | null;
+  buildSkills?: string | null;
+  strikeAvailable?: boolean | null;
+  strikeDeparture?: string | null;
+  strikeHelp?: string | null;
+  agreesToPrinciples?: boolean | null;
+  interviewScheduledAt?: string | null;
+  interviewedAt?: string | null;
+  decision?: string | null;
+  rejectionReason?: string | null;
 }
 
 export interface DuesStatus {
@@ -198,8 +213,21 @@ export interface Shelter {
   id: string;
   name: string | null;
   shelterType: string;
+  ownerUserId: string | null;
   year: number;
+  maxOccupants: number | null;
+  rvLengthFt: number | null;
+  rvAmperage: number | null;
+  shelterLengthFt: string | null;
+  shelterWidthFt: string | null;
+  shelterHeightFt: string | null;
+  needsPower: boolean | null;
+  needsPumping: boolean | null;
+  shelterDescription: string | null;
+  mapX: number | null;
+  mapY: number | null;
   orgId: string;
+  createdAt: string | null;
 }
 
 export interface Bike {
