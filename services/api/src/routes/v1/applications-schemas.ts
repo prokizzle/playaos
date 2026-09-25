@@ -23,6 +23,21 @@ export const ApplicationSchema = z
     shelterType: z.string().nullable(),
     burningManBefore: z.boolean().nullable(),
     customFields: z.object({}).passthrough().nullable(),
+    draftStep: z.number().int().nullable(),
+    burningManExperience: z.string().nullable(),
+    shelterMates: z.string().nullable(),
+    ticketStatus: z.string().nullable(),
+    buildAvailable: z.boolean().nullable(),
+    buildArrival: z.string().nullable(),
+    buildSkills: z.string().nullable(),
+    strikeAvailable: z.boolean().nullable(),
+    strikeDeparture: z.string().nullable(),
+    strikeHelp: z.string().nullable(),
+    agreesToPrinciples: z.boolean().nullable(),
+    interviewScheduledAt: z.string().nullable(),
+    interviewedAt: z.string().nullable(),
+    decision: z.string().nullable(),
+    rejectionReason: z.string().nullable(),
   })
   .openapi("Application");
 

@@ -15,6 +15,25 @@ export interface ApplicationPresenterSource {
   burningManBefore?: boolean | null;
   customFields?: unknown;
   profile_userId?: { id: string; name: string | null; email: string | null; phone: string | null } | null;
+  // Application form + decision fields (PLA-1189). This presenter serves both
+  // the member-scoped and admin GET /applications, so it intentionally omits
+  // admin-managed metadata (tags, referredByUserId, assignedInterviewerId,
+  // reviewedAt) that a member must not see about their own application.
+  draftStep?: number | null;
+  burningManExperience?: string | null;
+  shelterMates?: string | null;
+  ticketStatus?: string | null;
+  buildAvailable?: boolean | null;
+  buildArrival?: string | null;
+  buildSkills?: string | null;
+  strikeAvailable?: boolean | null;
+  strikeDeparture?: string | null;
+  strikeHelp?: string | null;
+  agreesToPrinciples?: boolean | null;
+  interviewScheduledAt?: string | null;
+  interviewedAt?: string | null;
+  decision?: string | null;
+  rejectionReason?: string | null;
 }
 
 export function presentApplication(app: ApplicationPresenterSource) {
@@ -37,5 +56,20 @@ export function presentApplication(app: ApplicationPresenterSource) {
     shelterType: app.shelterType ?? null,
     burningManBefore: app.burningManBefore ?? null,
     customFields: (app.customFields as Record<string, unknown> | null) ?? null,
+    draftStep: app.draftStep ?? null,
+    burningManExperience: app.burningManExperience ?? null,
+    shelterMates: app.shelterMates ?? null,
+    ticketStatus: app.ticketStatus ?? null,
+    buildAvailable: app.buildAvailable ?? null,
+    buildArrival: app.buildArrival ?? null,
+    buildSkills: app.buildSkills ?? null,
+    strikeAvailable: app.strikeAvailable ?? null,
+    strikeDeparture: app.strikeDeparture ?? null,
+    strikeHelp: app.strikeHelp ?? null,
+    agreesToPrinciples: app.agreesToPrinciples ?? null,
+    interviewScheduledAt: app.interviewScheduledAt ?? null,
+    interviewedAt: app.interviewedAt ?? null,
+    decision: app.decision ?? null,
+    rejectionReason: app.rejectionReason ?? null,
   };
 }
