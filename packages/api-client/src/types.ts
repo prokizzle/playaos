@@ -39,6 +39,8 @@ export interface Member {
   emergencyContactRelationship?: string | null;
   emergencyContactPhone?: string | null;
   yearJoined?: number | null;
+  adminRoles?: string[] | null;
+  isDeveloper?: boolean | null;
 }
 
 export interface Application {

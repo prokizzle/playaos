@@ -43,9 +43,13 @@ vi.mock("@playa-os/portal-data/members/self-update", () => ({
 
 // Member token (PLA-1195): route the JWT verify through the shared helpers so
 // `asMember()` / `asAdmin()` can prime it per test.
-vi.mock("@playa-os/auth", async () => ({
-  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
-}));
+vi.mock("@playa-os/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@playa-os/auth")>();
+  return {
+    ...actual,
+    verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+  };
+});
 
 const { membersRouter } = await import("../members");
 const { errorHandler } = await import("../../../middleware/error-handler");
@@ -157,6 +161,23 @@ describe("GET /members/me (PLA-1195)", () => {
   it("returns 401 without a member token", async () => {
     const res = await membersRouter.request("/members/me", { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(401);
+  });
+
+  it("exposes adminRoles and isDeveloper on the acting member's profile (PLA-1189)", async () => {
+    getProfileByIdMock.mockResolvedValue(profileRow({ adminRoles: ["finance"], isDeveloper: true }));
+    const res = await membersRouter.request("/members/me", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.adminRoles).toEqual(["finance"]);
+    expect(body.isDeveloper).toBe(true);
+  });
+
+  it("normalizes legacy adminRoles sentinels and unknown values (PLA-1189)", async () => {
+    getProfileByIdMock.mockResolvedValue(profileRow({ adminRoles: ["", "finance", "nope"] }));
+    const res = await membersRouter.request("/members/me", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.adminRoles).toEqual(["finance"]);
   });
 });
 
