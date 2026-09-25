@@ -1,5 +1,14 @@
 # Changelog
 
+## [waffles-admin's PlayaOS backend facade] - 2026-09-24
+
+PLA-1188: recorded the shape of waffles-admin's REST adapter (ADR-095): a
+domain-operation facade under `src/lib/playaos/` — member-bound `getPlayaos(token)`,
+an org-key-only `system.ts` fenced by an import-guard test, and one
+`PLAYAOS_BACKEND` flag (default `legacy`, flipped once at Phase 5) with
+production-refused per-domain overrides. The session domain is the first proven
+through the seam (`GET /members/me`). Extends ADR-085/086.
+
 ## [Waffles appearance token pack for ui-kit] - 2026-09-17
 
 PLA-1190 (Phase 4 of PLA-1171): added `packages/ui-kit/src/appearance/waffles.css`,
