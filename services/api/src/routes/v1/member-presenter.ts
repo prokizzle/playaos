@@ -1,3 +1,5 @@
+import { normalizeAdminRoles } from "@playa-os/auth";
+
 export interface MemberPresenterSource {
   id: string;
   firstName: string;
@@ -18,6 +20,10 @@ export interface MemberPresenterSource {
   emergencyContactRelationship?: string | null;
   emergencyContactPhone?: string | null;
   yearJoined?: number | null;
+  /** Camp admin sub-roles (PLA-1189). Full member only; normalized before output. */
+  adminRoles?: unknown;
+  /** Developer flag grants admin surfaces without an admin role (PLA-1189). Full member only. */
+  isDeveloper?: boolean | null;
 }
 
 export function presentMemberSummary(member: MemberPresenterSource) {
@@ -47,5 +53,7 @@ export function presentMember(member: MemberPresenterSource) {
     emergencyContactName: member.emergencyContactName,
     emergencyContactRelationship: member.emergencyContactRelationship,
     emergencyContactPhone: member.emergencyContactPhone,
+    adminRoles: normalizeAdminRoles(member.adminRoles),
+    isDeveloper: member.isDeveloper ?? null,
   };
 }

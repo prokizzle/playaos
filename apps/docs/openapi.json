@@ -3718,6 +3718,17 @@
           "yearJoined": {
             "type": "integer",
             "nullable": true
+          },
+          "adminRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "isDeveloper": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "required": ["id", "firstName", "lastName", "name", "email", "role", "status", "orgId", "createdAt"]

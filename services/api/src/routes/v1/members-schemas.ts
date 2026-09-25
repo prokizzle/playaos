@@ -21,6 +21,8 @@ export const MemberSchema = z
     emergencyContactRelationship: z.string().nullable().optional(),
     emergencyContactPhone: z.string().nullable().optional(),
     yearJoined: z.number().int().nullable().optional(),
+    adminRoles: z.array(z.string()).nullable().optional(),
+    isDeveloper: z.boolean().nullable().optional(),
   })
   .openapi("Member");
 
