@@ -3,15 +3,62 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const dbMock = vi.hoisted(() => {
   const insertReturning = vi.fn();
 
-  const makeValuesResult = () => {
-    const onConflictDoUpdate = vi.fn().mockResolvedValue(undefined);
-    const returning = (...args: unknown[]) => insertReturning(...args);
+  // Simulate givebutter_webhook_activities' UNIQUE (org_id, activity_id):
+  // `${orgId}::${activityId}` -> current status. A bare awaited insert for an
+  // already-claimed activity rejects with 23505 exactly like Postgres; the
+  // onConflictDoUpdate arm reclaims only rows still matching setWhere
+  // (status = 'pending') and otherwise returns an empty row set.
+  const activityClaims = new Map<string, string>();
+
+  const claimRows = (
+    values: Record<string, unknown>,
+    cfg?: { set?: { status?: unknown }; setWhere?: unknown },
+  ): { id: string }[] | null => {
+    if (values.activityId === undefined) return null; // cursor / webhook_logs insert
+    const key = `${values.orgId}::${values.activityId}`;
+    const existing = activityClaims.get(key);
+    if (existing === undefined) {
+      activityClaims.set(key, String(values.status ?? "pending"));
+      return [{ id: `claim-${activityClaims.size}` }];
+    }
+    const required =
+      typeof cfg?.setWhere === "object" && cfg.setWhere !== null
+        ? String((cfg.setWhere as { right?: unknown }).right)
+        : undefined;
+    if (required !== undefined && existing !== required) return [];
+    activityClaims.set(key, String(cfg?.set?.status ?? values.status ?? existing));
+    return [{ id: `claim-${activityClaims.size}` }];
+  };
+
+  const makeValuesResult = (values: Record<string, unknown>) => {
+    const onConflictDoUpdate = vi.fn((cfg?: { set?: { status?: unknown }; setWhere?: unknown }) => {
+      const rows = claimRows(values, cfg);
+      return Object.assign(Promise.resolve(rows), { returning: () => Promise.resolve(rows) });
+    });
     // values() must be awaitable (activity claim / cursor) and expose returning/onConflictDoUpdate.
-    return Object.assign(Promise.resolve(undefined), { onConflictDoUpdate, returning });
+    const promise = Promise.resolve(undefined).then(() => {
+      if (values.activityId !== undefined && onConflictDoUpdate.mock.calls.length === 0) {
+        const key = `${values.orgId}::${values.activityId}`;
+        if (activityClaims.has(key)) {
+          throw Object.assign(
+            new Error(
+              'duplicate key value violates unique constraint "givebutter_webhook_activities_org_id_activity_id_key"',
+            ),
+            { code: "23505" },
+          );
+        }
+        activityClaims.set(key, String(values.status ?? "pending"));
+      }
+      return undefined;
+    });
+    return Object.assign(promise, {
+      onConflictDoUpdate,
+      returning: (...args: unknown[]) => insertReturning(...args),
+    });
   };
 
   const insertChain = {
-    values: vi.fn(() => makeValuesResult()),
+    values: vi.fn((v: Record<string, unknown> = {}) => makeValuesResult(v)),
   };
 
   const updateChain = {
@@ -38,6 +85,9 @@ const dbMock = vi.hoisted(() => {
     insertChain,
     updateChain,
     selectLimit,
+    seedActivityClaim: (orgId: string, activityId: string, status: string) =>
+      activityClaims.set(`${orgId}::${activityId}`, status),
+    resetActivityClaims: () => activityClaims.clear(),
   };
 });
 
@@ -55,6 +105,7 @@ vi.mock("@playa-os/db/schema", () => ({
     id: "gwa.id",
     orgId: "gwa.orgId",
     activityId: "gwa.activityId",
+    status: "gwa.status",
   },
   givebutterWebhookActivityCursors: { orgId: "gwac.orgId", nextPage: "gwac.nextPage" },
   webhookLogs: {
@@ -143,6 +194,24 @@ describe("normalizeReplayableActivityPayload", () => {
     };
     expect(normalized.data.created_at).toBe("2026-01-15T00:00:00.000Z");
   });
+
+  it("leaves an already-ISO timestamp unchanged", () => {
+    const payload = makeTransactionPayload();
+    payload.data.created_at = "2026-01-15T00:00:00.000Z";
+    const normalized = normalizeReplayableActivityPayload(payload) as { data: { created_at: string } };
+    expect(normalized.data.created_at).toBe("2026-01-15T00:00:00.000Z");
+  });
+
+  it("returns non-record payloads unchanged", () => {
+    expect(normalizeReplayableActivityPayload(null)).toBe(null);
+    expect(normalizeReplayableActivityPayload("raw")).toBe("raw");
+  });
+
+  it("returns the original payload when created_at is not parseable", () => {
+    const payload = makeTransactionPayload();
+    payload.data.created_at = "not-a-date";
+    expect(normalizeReplayableActivityPayload(payload)).toBe(payload);
+  });
 });
 
 describe("isReplayablePayload / getPayloadDataId", () => {
@@ -152,10 +221,46 @@ describe("isReplayablePayload / getPayloadDataId", () => {
     expect(getPayloadDataId(payload)).toBe("tx-1");
   });
 
-  it("rejects a malformed payload", () => {
+  it("rejects a malformed transaction payload", () => {
     expect(isReplayablePayload("transaction.succeeded", { event: "transaction.succeeded", data: { id: "x" } })).toBe(
       false,
     );
+  });
+
+  it("accepts a ticket.created payload with required fields", () => {
+    const payload = {
+      data: {
+        id: "ticket-1",
+        email: "attendee@example.com",
+        title: "Base Dues",
+        created_at: "2026-08-29T12:00:00.000Z",
+        transaction_id: "txn-1",
+        price: 250,
+      },
+    };
+    expect(isReplayablePayload("ticket.created", payload)).toBe(true);
+    expect(getPayloadDataId(payload)).toBe("ticket-1");
+  });
+
+  it("rejects ticket.created when required fields are missing", () => {
+    expect(
+      isReplayablePayload("ticket.created", {
+        data: { id: "ticket-1", email: "a@example.com", title: "Dues", created_at: "2026-01-01T00:00:00.000Z" },
+      }),
+    ).toBe(false);
+  });
+
+  it("accepts refund.created when transaction_id is a string or number", () => {
+    expect(isReplayablePayload("refund.created", { data: { transaction_id: "txn-99" } })).toBe(true);
+    expect(isReplayablePayload("refund.created", { data: { transaction_id: 42 } })).toBe(true);
+  });
+
+  it("rejects refund.created without transaction_id", () => {
+    expect(isReplayablePayload("refund.created", { data: { id: "ref-1" } })).toBe(false);
+  });
+
+  it("returns null for payloads without data.id", () => {
+    expect(getPayloadDataId({ data: { email: "a@example.com" } })).toBe(null);
   });
 });
 
@@ -163,6 +268,7 @@ describe("syncOrgFailedWebhookActivities", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     constructedApiKeys.length = 0;
+    dbMock.resetActivityClaims();
     dbMock.query.givebutterWebhookActivityCursors.findFirst.mockResolvedValue(null);
     dbMock.query.givebutterWebhookActivities.findFirst.mockResolvedValue(null);
     dbMock.selectLimit.mockResolvedValue([]);
@@ -272,12 +378,59 @@ describe("syncOrgFailedWebhookActivities", () => {
     await expect(syncOrgFailedWebhookActivities(ORG, "gb-key", "wh-123")).rejects.toBe(outage);
     expect(logErrorMock).not.toHaveBeenCalled();
   });
+
+  it("retries activities left in pending status from a prior failed run", async () => {
+    dbMock.query.givebutterWebhookActivities.findFirst.mockResolvedValueOnce({ id: "claim-1", status: "pending" });
+    // Prior run claimed the activity then died before enqueueing — the row
+    // already exists, so a bare insert violates UNIQUE (org_id, activity_id).
+    dbMock.seedActivityClaim(ORG, "act-1", "pending");
+
+    const stats = await syncOrgFailedWebhookActivities(ORG, "gb-key", "wh-123");
+
+    expect(stats).toMatchObject({ scanned: 1, inserted: 1, enqueued: 1, skipped: 0 });
+    expect(enqueueMock).toHaveBeenCalled();
+  });
+
+  it("skips activities already claimed in a terminal status when the pre-read races a concurrent claim", async () => {
+    dbMock.query.givebutterWebhookActivities.findFirst.mockResolvedValueOnce(null);
+    // The pre-read saw no row; another worker enqueued + finished the activity
+    // between the read and the insert. The unique index still holds.
+    dbMock.seedActivityClaim(ORG, "act-1", "enqueued");
+
+    const stats = await syncOrgFailedWebhookActivities(ORG, "gb-key", "wh-123");
+
+    expect(stats).toMatchObject({ scanned: 1, inserted: 0, enqueued: 0, skipped: 1 });
+    expect(enqueueMock).not.toHaveBeenCalled();
+  });
+
+  it("requeues replay against an existing failed webhook_log instead of inserting a duplicate row", async () => {
+    dbMock.selectLimit.mockResolvedValue([{ id: LOG, processingStatus: "failed" }]);
+
+    const stats = await syncOrgFailedWebhookActivities(ORG, "gb-key", "wh-123");
+
+    expect(stats).toMatchObject({ scanned: 1, inserted: 0, enqueued: 1, skipped: 0 });
+    expect(dbMock.insertReturning).not.toHaveBeenCalled();
+    expect(enqueueMock).toHaveBeenCalledWith(
+      "givebutter_replay",
+      expect.objectContaining({ type: "givebutter_replay", webhookLogId: LOG, orgId: ORG }),
+    );
+  });
+
+  it("skips when the live webhook_log is already processed", async () => {
+    dbMock.selectLimit.mockResolvedValue([{ id: LOG, processingStatus: "processed" }]);
+
+    const stats = await syncOrgFailedWebhookActivities(ORG, "gb-key", "wh-123");
+
+    expect(stats).toMatchObject({ scanned: 1, inserted: 0, enqueued: 0, skipped: 1 });
+    expect(enqueueMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("runGivebutterWebhookActivities", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     constructedApiKeys.length = 0;
+    dbMock.resetActivityClaims();
     resolveSecretsMock.mockResolvedValue({ apiKey: "gb-key", webhookSecret: "whsec" });
     dbMock.query.givebutterIntegrations.findMany.mockResolvedValue([
       {
