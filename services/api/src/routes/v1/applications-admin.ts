@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getProfileById } from "@playa-os/db";
+import { getApplicationById, getProfileById } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { addNote, getAnnotations, setScore, setTags } from "@playa-os/portal-data/applications/annotations";
 import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
@@ -9,6 +9,8 @@ import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../l
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { presentApplicationAdmin } from "./application-presenter";
+import { ApplicationAdminSchema } from "./applications-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("ApplicationsAdminError");
@@ -62,6 +64,22 @@ const transitionRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
     409: { content: { "application/json": { schema: ErrorSchema } }, description: "Conflict" },
+    ...authResponses,
+  },
+});
+
+const getDetailRoute = createRoute({
+  method: "get",
+  path: "/admin/applications/{id}",
+  tags: ["Applications"],
+  summary: "Admin-scoped application detail",
+  description:
+    "Admin-only (PLA-1269). The member-safe application shape plus admin-managed metadata — tags, referredByUserId, assignedInterviewerId, reviewedAt. Requires applications:read and a member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: { content: { "application/json": { schema: ApplicationAdminSchema } }, description: "Application" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
     ...authResponses,
   },
 });
@@ -174,6 +192,14 @@ applicationsAdminRouter.openapi(transitionRoute, async (c) => {
   });
   if (!result.ok) throwResultError(result.code, result.error);
   return c.json({ applicationId: result.value.applicationId, status: result.value.status }, 200);
+});
+
+applicationsAdminRouter.openapi(getDetailRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:read");
+  requireAdminMember(c);
+  const app = await getApplicationById(c.req.valid("param").id, orgId);
+  if (!app) throw new NotFoundError("Application");
+  return c.json(presentApplicationAdmin(app), 200);
 });
 
 applicationsAdminRouter.openapi(annotationsRoute, async (c) => {

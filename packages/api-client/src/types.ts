@@ -77,6 +77,13 @@ export interface Application {
   rejectionReason?: string | null;
 }
 
+export interface ApplicationAdmin extends Application {
+  tags: string[];
+  referredByUserId: string | null;
+  assignedInterviewerId: string | null;
+  reviewedAt: string | null;
+}
+
 export interface DuesStatus {
   userId: string | null;
   year: number | null;

@@ -4,6 +4,7 @@ import type {
   AnnouncementSendPayload,
   AnnouncementSendResponse,
   Application,
+  ApplicationAdmin,
   ApplicationAnnotations,
   ApplicationCreatePayload,
   ApplicationCreateResponse,
@@ -766,6 +767,21 @@ export class PlayaOSClient {
   // from the JWT claims; these endpoints do not use the X-Camp-Key.
   readonly admin = {
     applications: {
+      /**
+       * Admin-scoped application detail (PLA-1269): the member-safe shape plus
+       * admin-managed metadata (tags, referral, assigned interviewer, review
+       * timestamp). v1-only — requires a member token (`withMember`).
+       */
+      getDetail: (id: string, opts?: { signal?: AbortSignal }): Promise<ApplicationAdmin> => {
+        if (!this.memberToken) {
+          throw new Error("applications.getDetail requires withMember(token)");
+        }
+        return request(
+          buildUrl(this.baseUrl, `/admin/applications/${encodeURIComponent(id)}`),
+          this.auth,
+          opts?.signal,
+        );
+      },
       /**
        * Get application audit timeline (PLA-712). Requires admin Bearer token.
        *

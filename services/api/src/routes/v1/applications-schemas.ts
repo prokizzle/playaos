@@ -41,4 +41,15 @@ export const ApplicationSchema = z
   })
   .openapi("Application");
 
+/**
+ * Admin-scoped application detail (PLA-1269): the member-safe `Application`
+ * shape plus admin-managed metadata.
+ */
+export const ApplicationAdminSchema = ApplicationSchema.extend({
+  tags: z.array(z.string()),
+  referredByUserId: z.string().nullable(),
+  assignedInterviewerId: z.string().nullable(),
+  reviewedAt: z.string().nullable(),
+}).openapi("ApplicationAdmin");
+
 export const ApplicationErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("ApplicationError");
