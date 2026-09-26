@@ -1,0 +1,41 @@
+import { and, asc, eq, isNull, or } from "drizzle-orm";
+
+import { dbAdmin } from "../client";
+import { importantDates } from "../schema/camp-years";
+
+export interface ImportantDateRow {
+  id: string;
+  title: string;
+  description: string | null;
+  date: string;
+  endDate: string | null;
+  category: string | null;
+  year: number;
+}
+
+/**
+ * Visible important dates for an org (PLA-1268), optionally pinned to a year.
+ * Hidden rows (`is_visible = false`) and nulls are excluded, matching the
+ * dashboard feed and the member `/important-dates` page.
+ */
+export async function listImportantDates(orgId: string, year?: number): Promise<ImportantDateRow[]> {
+  return dbAdmin
+    .select({
+      id: importantDates.id,
+      title: importantDates.title,
+      description: importantDates.description,
+      date: importantDates.date,
+      endDate: importantDates.endDate,
+      category: importantDates.category,
+      year: importantDates.year,
+    })
+    .from(importantDates)
+    .where(
+      and(
+        eq(importantDates.orgId, orgId),
+        ...(year !== undefined ? [eq(importantDates.year, year)] : []),
+        or(eq(importantDates.isVisible, true), isNull(importantDates.isVisible)),
+      ),
+    )
+    .orderBy(asc(importantDates.date));
+}

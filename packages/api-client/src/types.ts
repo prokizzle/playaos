@@ -84,6 +84,16 @@ export interface ApplicationAdmin extends Application {
   reviewedAt: string | null;
 }
 
+export interface ImportantDate {
+  id: string;
+  title: string;
+  description: string | null;
+  date: string;
+  endDate: string | null;
+  category: string | null;
+  year: number;
+}
+
 export interface DuesStatus {
   userId: string | null;
   year: number | null;
