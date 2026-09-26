@@ -16,6 +16,7 @@ export * from "./custom-domains";
 export * from "./dashboard";
 export * from "./documents";
 export * from "./finance-summary";
+export * from "./important-dates";
 export * from "./inventory";
 export * from "./kitchen";
 export * from "./logistics";

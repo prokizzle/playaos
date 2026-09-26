@@ -39,6 +39,7 @@ import type {
   DuesUpdateResponse,
   GetAvailabilityResponse,
   GoogleCalendar,
+  ImportantDate,
   Member,
   MemberCreatePayload,
   MemberCreateResponse,
@@ -765,6 +766,12 @@ export class PlayaOSClient {
   // Admin write APIs (PLA-489). Each method requires `accessToken` — a Supabase
   // JWT for a camp admin/super_admin. The org boundary is enforced server-side
   // from the JWT claims; these endpoints do not use the X-Camp-Key.
+  readonly importantDates = {
+    /** Visible camp dates (PLA-1268), optionally pinned to a year. */
+    list: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ImportantDate[]> =>
+      request(buildUrl(this.baseUrl, "/important-dates", params), this.auth, opts?.signal),
+  };
+
   readonly admin = {
     applications: {
       /**

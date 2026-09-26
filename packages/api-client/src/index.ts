@@ -45,6 +45,7 @@ export type {
   CommitmentValue,
   CreateSapAssignmentInput,
   DuesStatus,
+  ImportantDate,
   Member,
   MemberCreatePayload,
   MemberCreateResponse,
