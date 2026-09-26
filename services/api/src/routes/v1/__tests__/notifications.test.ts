@@ -276,3 +276,30 @@ describe("member scoping (PLA-1195)", () => {
     expect(own.status).toBe(200);
   });
 });
+
+const { markNotificationsSeenMock, getNotificationsLastSeenAtMock } = vi.hoisted(() => ({
+  markNotificationsSeenMock: vi.fn(),
+  getNotificationsLastSeenAtMock: vi.fn(),
+}));
+
+vi.mock("@playa-os/portal-data/notifications/inbox", () => ({
+  markNotificationsSeen: markNotificationsSeenMock,
+  getNotificationsLastSeenAt: getNotificationsLastSeenAtMock,
+}));
+
+describe("PUT /notifications/seen (PLA-1261)", () => {
+  it("advances and returns the high-water mark", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "k",
+      scopes: ["members:read", "members:write"],
+      plan: "free",
+    });
+    getNotificationsLastSeenAtMock.mockResolvedValue("2026-09-26T00:00:00.000Z");
+    const res = await notificationsRouter.request("/notifications/seen", { method: "PUT", headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.seenAt).toBe("2026-09-26T00:00:00.000Z");
+    expect(markNotificationsSeenMock).toHaveBeenCalledWith(expect.objectContaining({ profileId: SELF_PROFILE_ID }));
+  });
+});

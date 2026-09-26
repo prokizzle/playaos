@@ -5,6 +5,7 @@ import {
   InvalidNotificationRecipientError,
   listNotifications,
 } from "@playa-os/db";
+import { getNotificationsLastSeenAt, markNotificationsSeen } from "@playa-os/portal-data/notifications/inbox";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isActiveAdminMember, requireMember, scopeToMember } from "../../middleware/member-auth";
@@ -66,6 +67,24 @@ function mapNotification(row: {
     createdAt: row.createdAt,
   };
 }
+
+const seenRoute = createRoute({
+  method: "put",
+  path: "/notifications/seen",
+  tags: ["Notifications"],
+  summary: "Mark notifications as seen",
+  description: "Sets the acting member's notification high-water mark to now. Requires a member token (PLA-1261).",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ seenAt: z.string() }) } },
+      description: "Marked seen",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
 
 const listRoute = createRoute({
   method: "get",
@@ -147,6 +166,14 @@ export const notificationsRouter = new OpenAPIHono();
 
 // POST /notifications (the camp sending) stays org-level; the reads are member-scoped.
 notificationsRouter.use("*", ...withApiKeyAndMember());
+
+notificationsRouter.openapi(seenRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  await markNotificationsSeen({ orgId, profileId: member.profileId });
+  const seenAt = await getNotificationsLastSeenAt({ orgId, profileId: member.profileId });
+  return c.json({ seenAt: seenAt ?? new Date().toISOString() }, 200);
+});
 
 notificationsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");

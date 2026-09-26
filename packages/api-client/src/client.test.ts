@@ -1052,3 +1052,56 @@ describe("members preferences (PLA-1262)", () => {
     expect(init.method).toBe("PATCH");
   });
 });
+
+describe("members devices + notifications seen (PLA-1261)", () => {
+  it("lists devices", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ devices: [{ id: "d1" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    const res = await c.members.listDevices();
+
+    expect(res).toHaveLength(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/members/devices");
+  });
+
+  it("registers a device", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: "d1", registered: true }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    await c.members.registerDevice({ token: "tok", platform: "ios" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/members/devices");
+    expect(init.method).toBe("POST");
+  });
+
+  it("marks notifications seen", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ seenAt: "2026-09-26T00:00:00.000Z" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    const res = await c.notifications.markSeen();
+
+    expect(res.seenAt).toBeDefined();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/notifications/seen");
+    expect(init.method).toBe("PUT");
+  });
+});

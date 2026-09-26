@@ -51,6 +51,7 @@ export type {
   MemberCreatePayload,
   MemberCreateResponse,
   MemberDeactivateResponse,
+  MemberDevice,
   MemberPreferences,
   MemberRole,
   MemberUpdatePayload,
