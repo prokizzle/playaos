@@ -45,6 +45,7 @@ import type {
   MemberCreatePayload,
   MemberCreateResponse,
   MemberDeactivateResponse,
+  MemberDevice,
   MemberGroup,
   MemberGroupRosterRow,
   MemberPreferences,
@@ -347,6 +348,21 @@ export class PlayaOSClient {
   }
 
   readonly members = {
+    /** Active push device tokens for the acting member (PLA-1261). */
+    listDevices: (opts?: { signal?: AbortSignal }): Promise<MemberDevice[]> =>
+      request<{ devices: MemberDevice[] }>(buildUrl(this.baseUrl, "/members/devices"), this.auth, opts?.signal).then(
+        (r) => r.devices,
+      ),
+
+    registerDevice: (
+      payload: { token: string; platform: "ios" | "android"; environment?: "sandbox" | "production" },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ id: string; registered: boolean }> =>
+      post(buildUrl(this.baseUrl, "/members/devices"), this.auth, payload, opts?.signal),
+
+    deleteDevice: (payload: { token: string }, opts?: { signal?: AbortSignal }): Promise<{ unregistered: boolean }> =>
+      sendV1("DELETE", buildUrl(this.baseUrl, "/members/devices"), this.auth, payload, opts?.signal),
+
     /** The acting member's communication + (admin) notification preferences (PLA-1262). */
     getPreferences: (opts?: { signal?: AbortSignal }): Promise<MemberPreferences> =>
       request(buildUrl(this.baseUrl, "/members/me/preferences"), this.auth, opts?.signal),
@@ -556,6 +572,10 @@ export class PlayaOSClient {
   };
 
   readonly notifications = {
+    /** Set the acting member's notification high-water mark to now (PLA-1261). */
+    markSeen: (opts?: { signal?: AbortSignal }): Promise<{ seenAt: string }> =>
+      sendV1("PUT", buildUrl(this.baseUrl, "/notifications/seen"), this.auth, {}, opts?.signal),
+
     list: (
       params?: { category?: string; status?: string; recipientId?: string; limit?: number },
       opts?: { signal?: AbortSignal },

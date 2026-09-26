@@ -366,3 +366,67 @@ describe("GET/PATCH /members/me/preferences (PLA-1262)", () => {
     expect(res.status).toBe(403);
   });
 });
+
+const { listMemberDevicesMock, registerMemberDeviceMock, deleteMemberDeviceMock } = vi.hoisted(() => ({
+  listMemberDevicesMock: vi.fn(),
+  registerMemberDeviceMock: vi.fn(),
+  deleteMemberDeviceMock: vi.fn(),
+}));
+
+vi.mock("@playa-os/portal-data/members/devices", () => ({
+  listMemberDevices: listMemberDevicesMock,
+  registerMemberDevice: registerMemberDeviceMock,
+  deleteMemberDevice: deleteMemberDeviceMock,
+}));
+
+describe("GET/POST/DELETE /members/devices (PLA-1261)", () => {
+  const DEVICE = {
+    id: "d1",
+    token: "tok",
+    platform: "ios",
+    environment: "production",
+    isActive: true,
+    createdAt: null,
+    updatedAt: null,
+  };
+
+  it("GET lists the acting member's devices", async () => {
+    listMemberDevicesMock.mockResolvedValue({ ok: true, value: [DEVICE] });
+    const res = await membersRouter.request("/members/devices", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.devices).toHaveLength(1);
+  });
+
+  it("POST registers a device", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "k",
+      scopes: ["members:read", "members:write"],
+      plan: "free",
+    });
+    registerMemberDeviceMock.mockResolvedValue({ ok: true, value: { id: "d1" } });
+    const res = await membersRouter.request("/members/devices", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "tok", platform: "ios" }),
+    });
+    expect(res.status).toBe(201);
+  });
+
+  it("DELETE unregisters a device", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "k",
+      scopes: ["members:read", "members:write"],
+      plan: "free",
+    });
+    deleteMemberDeviceMock.mockResolvedValue({ ok: true, value: { unregistered: true } });
+    const res = await membersRouter.request("/members/devices", {
+      method: "DELETE",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "tok" }),
+    });
+    expect(res.status).toBe(200);
+  });
+});
