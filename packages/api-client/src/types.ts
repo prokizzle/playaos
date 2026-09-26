@@ -84,6 +84,18 @@ export interface ApplicationAdmin extends Application {
   reviewedAt: string | null;
 }
 
+export interface AdminNotificationPrefs {
+  applications: boolean;
+  payments: boolean;
+  shifts: boolean;
+  logistics: boolean;
+}
+
+export interface MemberPreferences {
+  emailMarketingOptIn: boolean;
+  adminNotifications?: AdminNotificationPrefs;
+}
+
 export interface ImportantDate {
   id: string;
   title: string;

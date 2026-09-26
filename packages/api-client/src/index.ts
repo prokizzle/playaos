@@ -18,6 +18,7 @@ export {
   type PublicMarketplaceClientOptions,
 } from "./public-marketplace.js";
 export type {
+  AdminNotificationPrefs,
   Application,
   ApplicationAdmin,
   ApplicationAnnotations,
@@ -50,6 +51,7 @@ export type {
   MemberCreatePayload,
   MemberCreateResponse,
   MemberDeactivateResponse,
+  MemberPreferences,
   MemberRole,
   MemberUpdatePayload,
   MemberUpdateResponse,

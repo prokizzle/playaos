@@ -89,7 +89,7 @@ function mockSelectSequence(opts: {
   adminTeams?: unknown[];
 }) {
   mockSelectCall.mockImplementation((selection?: Record<string, unknown>) => {
-    if (selection && Object.prototype.hasOwnProperty.call(selection, "count")) {
+    if (selection && Object.hasOwn(selection, "count")) {
       return buildSelectChain(opts.count);
     }
     if (selection && "userId" in selection && "attendanceResponse" in selection) {
@@ -317,7 +317,7 @@ describe("GET /api/member/directory", () => {
   it("handles empty count result gracefully (total defaults to 0)", async () => {
     mockAuth("u11");
     mockSelectCall.mockImplementation((selection?: Record<string, unknown>) => {
-      if (selection && Object.prototype.hasOwnProperty.call(selection, "count")) {
+      if (selection && Object.hasOwn(selection, "count")) {
         return buildSelectChain([]);
       }
       return buildSelectChain([]);
