@@ -1,6 +1,7 @@
 import { type ApiClientError, parseError } from "./error.js";
 import type {
   Account,
+  AdminNotificationPrefs,
   AnnouncementSendPayload,
   AnnouncementSendResponse,
   Application,
@@ -46,6 +47,7 @@ import type {
   MemberDeactivateResponse,
   MemberGroup,
   MemberGroupRosterRow,
+  MemberPreferences,
   MemberRole,
   MemberTag,
   MemberUpdatePayload,
@@ -345,6 +347,16 @@ export class PlayaOSClient {
   }
 
   readonly members = {
+    /** The acting member's communication + (admin) notification preferences (PLA-1262). */
+    getPreferences: (opts?: { signal?: AbortSignal }): Promise<MemberPreferences> =>
+      request(buildUrl(this.baseUrl, "/members/me/preferences"), this.auth, opts?.signal),
+
+    updatePreferences: (
+      payload: { emailMarketingOptIn: boolean; adminNotifications?: AdminNotificationPrefs },
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberPreferences> =>
+      sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/preferences"), this.auth, payload, opts?.signal),
+
     list: (
       params?: { role?: MemberRole; status?: string } & PaginationParams,
       opts?: { signal?: AbortSignal },

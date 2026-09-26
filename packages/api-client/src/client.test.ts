@@ -1017,3 +1017,38 @@ describe("admin.applications.getDetail (PLA-1269)", () => {
     expect(init.method ?? "GET").toBe("GET");
   });
 });
+
+describe("members preferences (PLA-1262)", () => {
+  it("GETs /members/me/preferences", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ emailMarketingOptIn: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    const res = await c.members.getPreferences();
+
+    expect(res.emailMarketingOptIn).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/members/me/preferences");
+  });
+
+  it("PATCHes /members/me/preferences", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ emailMarketingOptIn: false }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    await c.members.updatePreferences({ emailMarketingOptIn: false });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/members/me/preferences");
+    expect(init.method).toBe("PATCH");
+  });
+});

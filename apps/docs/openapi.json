@@ -4056,6 +4056,48 @@
           }
         },
         "required": ["error", "code"]
+      },
+      "AdminNotificationPrefs": {
+        "type": "object",
+        "properties": {
+          "applications": {
+            "type": "boolean"
+          },
+          "payments": {
+            "type": "boolean"
+          },
+          "shifts": {
+            "type": "boolean"
+          },
+          "logistics": {
+            "type": "boolean"
+          }
+        },
+        "required": ["applications", "payments", "shifts", "logistics"]
+      },
+      "MemberPreferences": {
+        "type": "object",
+        "properties": {
+          "emailMarketingOptIn": {
+            "type": "boolean"
+          },
+          "adminNotifications": {
+            "$ref": "#/components/schemas/AdminNotificationPrefs"
+          }
+        },
+        "required": ["emailMarketingOptIn"]
+      },
+      "MemberPreferencesUpdate": {
+        "type": "object",
+        "properties": {
+          "emailMarketingOptIn": {
+            "type": "boolean"
+          },
+          "adminNotifications": {
+            "$ref": "#/components/schemas/AdminNotificationPrefs"
+          }
+        },
+        "required": ["emailMarketingOptIn"]
       }
     },
     "parameters": {}
@@ -13716,6 +13758,156 @@
         "security": [
           {
             "apiKey": []
+          }
+        ]
+      }
+    },
+    "/members/me/preferences": {
+      "get": {
+        "tags": ["Members"],
+        "summary": "Get the acting member's preferences",
+        "description": "Communication preferences (email marketing opt-in) and, for admins, admin notification preferences. Requires a member token (PLA-1262).",
+        "responses": {
+          "200": {
+            "description": "Preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPreferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": ["Members"],
+        "summary": "Update the acting member's preferences",
+        "description": "Set email marketing opt-in; `adminNotifications` is admin-only. Requires a member token (PLA-1262).",
+        "request": {
+          "body": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPreferencesUpdate"
+                }
+              }
+            },
+            "required": true
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
           }
         ]
       }
