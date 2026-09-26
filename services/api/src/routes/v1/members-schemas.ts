@@ -55,3 +55,35 @@ export const MemberPreferencesUpdateSchema = z
     adminNotifications: AdminNotificationPrefsSchema.optional(),
   })
   .openapi("MemberPreferencesUpdate");
+
+export const MemberDeviceSchema = z
+  .object({
+    id: z.string(),
+    token: z.string(),
+    platform: z.string(),
+    environment: z.string(),
+    isActive: z.boolean(),
+    createdAt: z.string().nullable(),
+    updatedAt: z.string().nullable(),
+  })
+  .openapi("MemberDevice");
+
+export const MemberDevicesResponseSchema = z
+  .object({ devices: z.array(MemberDeviceSchema) })
+  .openapi("MemberDevicesResponse");
+
+export const RegisterDeviceBodySchema = z
+  .object({
+    token: z.string().min(1).max(500),
+    platform: z.enum(["ios", "android"]),
+    environment: z.enum(["sandbox", "production"]).default("production"),
+  })
+  .openapi("RegisterDeviceBody");
+
+export const RegisterDeviceResponseSchema = z
+  .object({ id: z.string(), registered: z.boolean() })
+  .openapi("RegisterDeviceResponse");
+
+export const DeleteDeviceBodySchema = z.object({ token: z.string().min(1).max(500) }).openapi("DeleteDeviceBody");
+
+export const DeleteDeviceResponseSchema = z.object({ unregistered: z.boolean() }).openapi("DeleteDeviceResponse");

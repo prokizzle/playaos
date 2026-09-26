@@ -7,6 +7,7 @@ import {
   type MemberWriteErrorCode,
   updateMemberForOrg,
 } from "@playa-os/portal-data/members/admin";
+import { deleteMemberDevice, listMemberDevices, registerMemberDevice } from "@playa-os/portal-data/members/devices";
 import { updateMemberSelf } from "@playa-os/portal-data/members/self-update";
 import { getMemberPreferences, updateMemberPreferences } from "@playa-os/portal-data/settings/member-preferences";
 
@@ -18,10 +19,15 @@ import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { presentMember, presentMemberSummary } from "./member-presenter";
 import {
+  DeleteDeviceBodySchema,
+  DeleteDeviceResponseSchema,
+  MemberDevicesResponseSchema,
   MemberPreferencesSchema,
   MemberPreferencesUpdateSchema,
   MemberSchema,
   MembersErrorSchema,
+  RegisterDeviceBodySchema,
+  RegisterDeviceResponseSchema,
 } from "./members-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -181,6 +187,55 @@ const patchRouteDef = createRoute({
   },
 });
 
+const listDevicesRoute = createRoute({
+  method: "get",
+  path: "/members/devices",
+  tags: ["Members"],
+  summary: "List the acting member's push devices",
+  description: "Active device tokens for the acting member. Requires a member token (PLA-1261).",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: { content: { "application/json": { schema: MemberDevicesResponseSchema } }, description: "Devices" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
+const registerDeviceRoute = createRoute({
+  method: "post",
+  path: "/members/devices",
+  tags: ["Members"],
+  summary: "Register a push device",
+  description: "Upserts on (userId, token). Requires a member token (PLA-1261).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: RegisterDeviceBodySchema } }, required: true } },
+  responses: {
+    201: { content: { "application/json": { schema: RegisterDeviceResponseSchema } }, description: "Registered" },
+    400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
+const deleteDeviceRoute = createRoute({
+  method: "delete",
+  path: "/members/devices",
+  tags: ["Members"],
+  summary: "Unregister a push device",
+  description: "Deactivates a device token. Requires a member token (PLA-1261).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: DeleteDeviceBodySchema } }, required: true } },
+  responses: {
+    200: { content: { "application/json": { schema: DeleteDeviceResponseSchema } }, description: "Unregistered" },
+    400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
 const getPreferencesRoute = createRoute({
   method: "get",
   path: "/members/me/preferences",
@@ -292,6 +347,39 @@ membersRouter.openapi(updatePreferencesRoute, async (c) => {
   });
   if (!result.ok) throwPreferenceError(result.code, result.error);
   return c.json(result.value, 200);
+});
+
+membersRouter.openapi(listDevicesRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  const member = requireMember(c);
+  const result = await listMemberDevices({ db: dbAdmin, orgId, profileId: member.profileId });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json({ devices: result.value }, 200);
+});
+
+membersRouter.openapi(registerDeviceRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const body = c.req.valid("json");
+  const result = await registerMemberDevice({
+    db: dbAdmin,
+    orgId,
+    profileId: member.profileId,
+    token: body.token,
+    platform: body.platform,
+    environment: body.environment,
+  });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json({ id: result.value.id, registered: true }, 201);
+});
+
+membersRouter.openapi(deleteDeviceRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const { token } = c.req.valid("json");
+  const result = await deleteMemberDevice({ db: dbAdmin, orgId, profileId: member.profileId, token });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json({ unregistered: true }, 200);
 });
 
 membersRouter.openapi(getRoute, async (c) => {

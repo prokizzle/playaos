@@ -96,6 +96,16 @@ export interface MemberPreferences {
   adminNotifications?: AdminNotificationPrefs;
 }
 
+export interface MemberDevice {
+  id: string;
+  token: string;
+  platform: string;
+  environment: string;
+  isActive: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
 export interface ImportantDate {
   id: string;
   title: string;
