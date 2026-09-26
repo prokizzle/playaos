@@ -279,10 +279,221 @@
           "howHeard",
           "shelterType",
           "burningManBefore",
-          "customFields"
+          "customFields",
+          "draftStep",
+          "burningManExperience",
+          "shelterMates",
+          "ticketStatus",
+          "buildAvailable",
+          "buildArrival",
+          "buildSkills",
+          "strikeAvailable",
+          "strikeDeparture",
+          "strikeHelp",
+          "agreesToPrinciples",
+          "interviewScheduledAt",
+          "interviewedAt",
+          "decision",
+          "rejectionReason"
+        ]
+      },
+      "ApplicationAdmin": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "year": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "submittedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "whyJoin": {
+            "type": "string",
+            "nullable": true
+          },
+          "howHeard": {
+            "type": "string",
+            "nullable": true
+          },
+          "shelterType": {
+            "type": "string",
+            "nullable": true
+          },
+          "burningManBefore": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "customFields": {
+            "type": "object",
+            "nullable": true,
+            "properties": {},
+            "additionalProperties": {
+              "nullable": true
+            }
+          },
+          "draftStep": {
+            "type": "integer",
+            "nullable": true
+          },
+          "burningManExperience": {
+            "type": "string",
+            "nullable": true
+          },
+          "shelterMates": {
+            "type": "string",
+            "nullable": true
+          },
+          "ticketStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "buildAvailable": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "buildArrival": {
+            "type": "string",
+            "nullable": true
+          },
+          "buildSkills": {
+            "type": "string",
+            "nullable": true
+          },
+          "strikeAvailable": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "strikeDeparture": {
+            "type": "string",
+            "nullable": true
+          },
+          "strikeHelp": {
+            "type": "string",
+            "nullable": true
+          },
+          "agreesToPrinciples": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "interviewScheduledAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "interviewedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "decision": {
+            "type": "string",
+            "nullable": true
+          },
+          "rejectionReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "referredByUserId": {
+            "type": "string",
+            "nullable": true
+          },
+          "assignedInterviewerId": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "orgId",
+          "status",
+          "year",
+          "createdAt",
+          "updatedAt",
+          "email",
+          "firstName",
+          "lastName",
+          "submittedAt",
+          "whyJoin",
+          "howHeard",
+          "shelterType",
+          "burningManBefore",
+          "customFields",
+          "draftStep",
+          "burningManExperience",
+          "shelterMates",
+          "ticketStatus",
+          "buildAvailable",
+          "buildArrival",
+          "buildSkills",
+          "strikeAvailable",
+          "strikeDeparture",
+          "strikeHelp",
+          "agreesToPrinciples",
+          "interviewScheduledAt",
+          "interviewedAt",
+          "decision",
+          "rejectionReason",
+          "tags",
+          "referredByUserId",
+          "assignedInterviewerId",
+          "reviewedAt"
         ]
       },
       "ApplicationError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": ["error", "code"]
+      },
+      "ApplicationsAdminError": {
         "type": "object",
         "properties": {
           "error": {
@@ -3241,7 +3452,6 @@
         },
         "required": ["id", "catalogItemId", "name", "category", "tags", "qty", "unit", "status", "containerId", "notes"]
       },
-
       "PackingCampItemListResponse": {
         "type": "object",
         "properties": {
@@ -3809,6 +4019,82 @@
     "parameters": {}
   },
   "paths": {
+    "/admin/applications/{id}": {
+      "get": {
+        "tags": ["Applications"],
+        "summary": "Admin-scoped application detail",
+        "description": "Admin-only (PLA-1269). The member-safe application shape plus admin-managed metadata: tags, referredByUserId, assignedInterviewerId, reviewedAt. Requires applications:read and a member token.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Application",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsAdminError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ]
+      }
+    },
     "/accounts": {
       "get": {
         "tags": ["Accounts"],
@@ -7693,7 +7979,11 @@
         "tags": ["Bikes"],
         "summary": "Get a bike by ID",
         "description": "Returns one fleet bike with its type and current renter. Uses the row UUID (`id` from list/create), not the human-readable `bikeId` label.",
-        "security": [{ "apiKey": [] }],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
         "parameters": [
           {
             "schema": {

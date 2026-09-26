@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { presentApplication } from "./application-presenter";
+import { presentApplication, presentApplicationAdmin } from "./application-presenter";
 
 describe("presentApplication", () => {
   it("derives profile email and name parts when profile data is joined", () => {
@@ -54,6 +54,38 @@ describe("presentApplication", () => {
       decision: "approved",
       rejectionReason: null,
     });
+  });
+
+  it("admin variant adds tags, referral, interviewer and reviewedAt (PLA-1269)", () => {
+    const app = {
+      id: "app-1",
+      userId: "user-1",
+      orgId: "org-1",
+      status: "approved",
+      year: 2026,
+      createdAt: null,
+      updatedAt: null,
+      decision: "approved",
+      tags: ["veteran"],
+      referredByUserId: "ref-1",
+      assignedInterviewerId: "interviewer-1",
+      reviewedAt: "2026-05-02T00:00:00.000Z",
+    };
+
+    expect(presentApplicationAdmin(app)).toMatchObject({
+      decision: "approved",
+      tags: ["veteran"],
+      referredByUserId: "ref-1",
+      assignedInterviewerId: "interviewer-1",
+      reviewedAt: "2026-05-02T00:00:00.000Z",
+    });
+
+    // The member-scoped shape must never carry the admin-only fields.
+    const member = presentApplication(app);
+    expect(member).not.toHaveProperty("tags");
+    expect(member).not.toHaveProperty("referredByUserId");
+    expect(member).not.toHaveProperty("assignedInterviewerId");
+    expect(member).not.toHaveProperty("reviewedAt");
   });
 
   it("defaults absent optional fields to null", () => {

@@ -19,6 +19,7 @@ export {
 } from "./public-marketplace.js";
 export type {
   Application,
+  ApplicationAdmin,
   ApplicationAnnotations,
   ApplicationCreatePayload,
   ApplicationCreateResponse,
