@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
-const { transitionMock } = vi.hoisted(() => ({ transitionMock: vi.fn() }));
+const { transitionMock, getApplicationByIdMock } = vi.hoisted(() => ({
+  transitionMock: vi.fn(),
+  getApplicationByIdMock: vi.fn(),
+}));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -11,6 +14,7 @@ vi.mock("@playa-os/db", async () => {
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     getProfileById: vi.fn().mockResolvedValue({ name: "Admin Ada" }),
+    getApplicationById: getApplicationByIdMock,
   };
 });
 
@@ -76,5 +80,44 @@ describe("PATCH /applications/:id (PLA-1203)", () => {
     });
     expect(res.status).toBe(200);
     expect(transitionMock).toHaveBeenCalled();
+  });
+});
+
+describe("GET /admin/applications/:id (PLA-1269)", () => {
+  it("returns the admin shape with admin-only fields", async () => {
+    getApplicationByIdMock.mockResolvedValue({
+      id: APP_ID,
+      userId: "user-1",
+      orgId: ORG_ID,
+      status: "approved",
+      year: 2026,
+      createdAt: null,
+      updatedAt: null,
+      tags: ["veteran"],
+      referredByUserId: "ref-1",
+      assignedInterviewerId: "interviewer-1",
+      reviewedAt: "2026-05-02T00:00:00.000Z",
+    });
+
+    const res = await applicationsAdminRouter.request(`/admin/applications/${APP_ID}`, { headers: ADMIN_HEADER });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.tags).toEqual(["veteran"]);
+    expect(body.referredByUserId).toBe("ref-1");
+    expect(body.assignedInterviewerId).toBe("interviewer-1");
+  });
+
+  it("returns 403 for a non-admin member", async () => {
+    const res = await applicationsAdminRouter.request(`/admin/applications/${APP_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(403);
+    expect(getApplicationByIdMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the application does not exist", async () => {
+    getApplicationByIdMock.mockResolvedValue(undefined);
+    const res = await applicationsAdminRouter.request(`/admin/applications/${APP_ID}`, { headers: ADMIN_HEADER });
+    expect(res.status).toBe(404);
   });
 });

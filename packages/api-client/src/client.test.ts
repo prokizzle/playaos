@@ -992,3 +992,28 @@ describe("admin dual-path withMember (PLA-1203)", () => {
     expect(out).toEqual({ signupId: "sg1", waitlisted: true });
   });
 });
+
+describe("admin.applications.getDetail (PLA-1269)", () => {
+  it("requires withMember()", () => {
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+    expect(() => c.admin.applications.getDetail("app-1")).toThrow(/withMember/);
+  });
+
+  it("GETs /admin/applications/{id} with the member token", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: "app-1", tags: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" }).withMember("member-jwt");
+
+    await c.admin.applications.getDetail("app/1");
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/admin/applications/app%2F1");
+    expect(init.headers).toMatchObject({ Authorization: "Bearer pk", "X-PlayaOS-Member-Token": "member-jwt" });
+    expect(init.method ?? "GET").toBe("GET");
+  });
+});

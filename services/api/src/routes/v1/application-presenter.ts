@@ -34,6 +34,12 @@ export interface ApplicationPresenterSource {
   interviewedAt?: string | null;
   decision?: string | null;
   rejectionReason?: string | null;
+  // Admin-managed metadata (PLA-1269). Never emitted by `presentApplication`
+  // (member-safe); only by `presentApplicationAdmin`.
+  tags?: string[] | null;
+  referredByUserId?: string | null;
+  assignedInterviewerId?: string | null;
+  reviewedAt?: string | null;
 }
 
 export function presentApplication(app: ApplicationPresenterSource) {
@@ -71,5 +77,19 @@ export function presentApplication(app: ApplicationPresenterSource) {
     interviewedAt: app.interviewedAt ?? null,
     decision: app.decision ?? null,
     rejectionReason: app.rejectionReason ?? null,
+  };
+}
+
+/**
+ * Admin-scoped application detail (PLA-1269). Adds the admin-managed metadata
+ * that `presentApplication` (shared by the member-scoped GET) must not expose.
+ */
+export function presentApplicationAdmin(app: ApplicationPresenterSource) {
+  return {
+    ...presentApplication(app),
+    tags: app.tags ?? [],
+    referredByUserId: app.referredByUserId ?? null,
+    assignedInterviewerId: app.assignedInterviewerId ?? null,
+    reviewedAt: app.reviewedAt ?? null,
   };
 }
