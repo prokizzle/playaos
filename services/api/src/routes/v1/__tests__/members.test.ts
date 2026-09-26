@@ -307,3 +307,62 @@ describe("PUT /members/me (self-update, PLA-1203)", () => {
     );
   });
 });
+
+const { getMemberPreferencesMock, updateMemberPreferencesMock } = vi.hoisted(() => ({
+  getMemberPreferencesMock: vi.fn(),
+  updateMemberPreferencesMock: vi.fn(),
+}));
+
+vi.mock("@playa-os/portal-data/settings/member-preferences", () => ({
+  getMemberPreferences: getMemberPreferencesMock,
+  updateMemberPreferences: updateMemberPreferencesMock,
+}));
+
+describe("GET/PATCH /members/me/preferences (PLA-1262)", () => {
+  it("GET returns the acting member's preferences", async () => {
+    getMemberPreferencesMock.mockResolvedValue({ ok: true, value: { emailMarketingOptIn: true } });
+    const res = await membersRouter.request("/members/me/preferences", {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.emailMarketingOptIn).toBe(true);
+    expect(getMemberPreferencesMock).toHaveBeenCalledWith(expect.objectContaining({ profileId: SELF_PROFILE_ID }));
+  });
+
+  it("PATCH updates preferences", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "k",
+      scopes: ["members:read", "members:write"],
+      plan: "free",
+    });
+    updateMemberPreferencesMock.mockResolvedValue({ ok: true, value: { emailMarketingOptIn: false } });
+    const res = await membersRouter.request("/members/me/preferences", {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ emailMarketingOptIn: false }),
+    });
+    expect(res.status).toBe(200);
+    expect(updateMemberPreferencesMock).toHaveBeenCalledWith(expect.objectContaining({ emailMarketingOptIn: false }));
+  });
+
+  it("PATCH maps a forbidden admin-prefs update to 403", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "k",
+      scopes: ["members:read", "members:write"],
+      plan: "free",
+    });
+    updateMemberPreferencesMock.mockResolvedValue({ ok: false, code: "forbidden", error: "nope" });
+    const res = await membersRouter.request("/members/me/preferences", {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        emailMarketingOptIn: true,
+        adminNotifications: { applications: true, payments: true, shifts: true, logistics: true },
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+});

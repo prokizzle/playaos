@@ -32,3 +32,26 @@ export const MembersErrorSchema = z
     code: z.string(),
   })
   .openapi("MembersError");
+
+export const AdminNotificationPrefsSchema = z
+  .object({
+    applications: z.boolean(),
+    payments: z.boolean(),
+    shifts: z.boolean(),
+    logistics: z.boolean(),
+  })
+  .openapi("AdminNotificationPrefs");
+
+export const MemberPreferencesSchema = z
+  .object({
+    emailMarketingOptIn: z.boolean(),
+    adminNotifications: AdminNotificationPrefsSchema.optional(),
+  })
+  .openapi("MemberPreferences");
+
+export const MemberPreferencesUpdateSchema = z
+  .object({
+    emailMarketingOptIn: z.boolean(),
+    adminNotifications: AdminNotificationPrefsSchema.optional(),
+  })
+  .openapi("MemberPreferencesUpdate");

@@ -8,6 +8,7 @@ import {
   updateMemberForOrg,
 } from "@playa-os/portal-data/members/admin";
 import { updateMemberSelf } from "@playa-os/portal-data/members/self-update";
+import { getMemberPreferences, updateMemberPreferences } from "@playa-os/portal-data/settings/member-preferences";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
@@ -16,7 +17,12 @@ import { requireMember, resolveMemberTarget } from "../../middleware/member-auth
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { presentMember, presentMemberSummary } from "./member-presenter";
-import { MemberSchema, MembersErrorSchema } from "./members-schemas";
+import {
+  MemberPreferencesSchema,
+  MemberPreferencesUpdateSchema,
+  MemberSchema,
+  MembersErrorSchema,
+} from "./members-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const MembersListResponseSchema = paginatedResponse(MemberSchema, "MembersListResponse");
@@ -175,6 +181,41 @@ const patchRouteDef = createRoute({
   },
 });
 
+const getPreferencesRoute = createRoute({
+  method: "get",
+  path: "/members/me/preferences",
+  tags: ["Members"],
+  summary: "Get the acting member's preferences",
+  description:
+    "Communication preferences (email marketing opt-in) and, for admins, admin notification preferences. Requires a member token (PLA-1262).",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: { content: { "application/json": { schema: MemberPreferencesSchema } }, description: "Preferences" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Not found" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
+const updatePreferencesRoute = createRoute({
+  method: "patch",
+  path: "/members/me/preferences",
+  tags: ["Members"],
+  summary: "Update the acting member's preferences",
+  description: "Set email marketing opt-in; `adminNotifications` is admin-only. Requires a member token (PLA-1262).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: MemberPreferencesUpdateSchema } }, required: true } },
+  responses: {
+    200: { content: { "application/json": { schema: MemberPreferencesSchema } }, description: "Preferences" },
+    400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Not found" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
 const selfUpdateRoute = createRoute({
   method: "put",
   path: "/members/me",
@@ -221,6 +262,36 @@ membersRouter.openapi(selfUpdateRoute, async (c) => {
   });
   if (!result.ok) throwMemberWriteError(result.code, result.error);
   return c.json({ profileId: result.value.profileId }, 200);
+});
+
+function throwPreferenceError(code: string, error: string): never {
+  if (code === "not_found") throw new NotFoundError("Member");
+  if (code === "forbidden") throw new ForbiddenError(error);
+  if (code === "validation") throw new ValidationError(error);
+  throw new ApiError(error, "UNKNOWN", 500);
+}
+
+membersRouter.openapi(getPreferencesRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  const member = requireMember(c);
+  const result = await getMemberPreferences({ db: dbAdmin, orgId, profileId: member.profileId });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json(result.value, 200);
+});
+
+membersRouter.openapi(updatePreferencesRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const body = c.req.valid("json");
+  const result = await updateMemberPreferences({
+    db: dbAdmin,
+    orgId,
+    profileId: member.profileId,
+    emailMarketingOptIn: body.emailMarketingOptIn,
+    adminNotifications: body.adminNotifications,
+  });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json(result.value, 200);
 });
 
 membersRouter.openapi(getRoute, async (c) => {
