@@ -40,6 +40,8 @@ export type {
   BikeRentalReservation,
   BikeRentalReservationListResponse,
   BikeRentalWaiver,
+  CampDocumentDownloadUrl,
+  CampDocumentSignature,
   Commitment,
   CommitmentDataType,
   CommitmentsListResponse,

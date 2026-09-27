@@ -1226,3 +1226,32 @@ describe("emails (PLA-1265)", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/email/retries?status=pending&limit=10");
   });
 });
+
+describe("documents: signing (PLA-1258)", () => {
+  it("signs a document and fetches a download URL", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "sig-1", signedAt: null, signedPdfPath: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ url: "https://signed", signed: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    await c.documents.sign("doc/1", { signature: { dataUrl: "data:image/png;base64,AA==", type: "drawn" } });
+    const dl = await c.documents.downloadUrl("doc/1");
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/members/documents/doc%2F1/sign");
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/members/documents/doc%2F1/download-url");
+    expect(dl.signed).toBe(true);
+  });
+});

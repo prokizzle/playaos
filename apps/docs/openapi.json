@@ -4404,6 +4404,56 @@
           }
         },
         "required": ["error", "code"]
+      },
+      "SignDocumentBody": {
+        "type": "object",
+        "properties": {
+          "signature": {
+            "type": "object",
+            "properties": {
+              "dataUrl": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": ["checkbox", "drawn", "typed"]
+              },
+              "signerName": {
+                "type": "string"
+              }
+            },
+            "required": ["dataUrl", "type"]
+          }
+        }
+      },
+      "DocumentSignatureResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "signedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "signedPdfPath": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "signedAt", "signedPdfPath"]
+      },
+      "DocumentDownloadUrlResponse": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "signed": {
+            "type": "boolean"
+          }
+        },
+        "required": ["url", "signed"]
       }
     },
     "parameters": {}
@@ -15041,6 +15091,198 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EmailsError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ]
+      }
+    },
+    "/members/documents/{id}/sign": {
+      "post": {
+        "tags": ["Documents"],
+        "summary": "Sign a camp document",
+        "description": "Signs a document for the acting member and best-effort renders a signed PDF. Requires documents:write and a member token (PLA-1258).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignDocumentBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSignatureResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ]
+      }
+    },
+    "/members/documents/{id}/download-url": {
+      "get": {
+        "tags": ["Documents"],
+        "summary": "Get a signed download URL for a document",
+        "description": "Returns a short-lived URL for the member's signed copy if present, otherwise the source file. Requires documents:read and a member token (PLA-1258).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Download URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDownloadUrlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
                 }
               }
             }

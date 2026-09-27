@@ -1,0 +1,152 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { docsFindFirst, sigFindFirst, insertReturning, updateWhere, uploadFile, getSignedDownloadUrl, buildSignedPdf } =
+  vi.hoisted(() => ({
+    docsFindFirst: vi.fn(),
+    sigFindFirst: vi.fn(),
+    insertReturning: vi.fn(),
+    updateWhere: vi.fn(),
+    uploadFile: vi.fn(),
+    getSignedDownloadUrl: vi.fn(),
+    buildSignedPdf: vi.fn(),
+  }));
+
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: {
+    query: {
+      documents: { findFirst: docsFindFirst },
+      documentSignatures: { findFirst: sigFindFirst },
+    },
+    insert: () => ({ values: () => ({ returning: insertReturning }) }),
+    update: () => ({ set: () => ({ where: updateWhere }) }),
+  },
+}));
+
+vi.mock("@playa-os/portal-infra/storage/client", () => ({
+  uploadFile: (...args: unknown[]) => uploadFile(...args),
+  getSignedDownloadUrl: (...args: unknown[]) => getSignedDownloadUrl(...args),
+}));
+
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+vi.mock("./signed-pdf", () => ({ buildSignedPdf: (...args: unknown[]) => buildSignedPdf(...args) }));
+
+import { getMemberDocumentDownloadUrl, signMemberDocument } from "./member-signing";
+
+const ORG = "org-1";
+const PROFILE = "user-1";
+const DOC = "doc-1";
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  docsFindFirst.mockResolvedValue({
+    id: DOC,
+    orgId: ORG,
+    source: "uploaded",
+    filePath: "org-1/doc.pdf",
+    content: null,
+  });
+  sigFindFirst.mockResolvedValue(undefined);
+  insertReturning.mockResolvedValue([{ id: "sig-1", signedAt: "2026-01-01T00:00:00.000Z" }]);
+  updateWhere.mockResolvedValue(undefined);
+  uploadFile.mockResolvedValue({ path: "x" });
+  buildSignedPdf.mockResolvedValue({ pdfPath: "org-1/doc-1/sig-1.pdf" });
+  getSignedDownloadUrl.mockResolvedValue("https://signed");
+});
+
+describe("signMemberDocument", () => {
+  it("signs and records the signed PDF", async () => {
+    const res = await signMemberDocument({ orgId: ORG, profileId: PROFILE, documentId: DOC });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.id).toBe("sig-1");
+      expect(res.value.signedPdfPath).toBe("org-1/doc-1/sig-1.pdf");
+    }
+  });
+
+  it("returns not_found when the document is not in the org", async () => {
+    docsFindFirst.mockResolvedValue(undefined);
+    expect(await signMemberDocument({ orgId: ORG, profileId: PROFILE, documentId: DOC })).toEqual({
+      ok: false,
+      code: "not_found",
+      error: "Document not found",
+    });
+  });
+
+  it("returns conflict when already signed", async () => {
+    sigFindFirst.mockResolvedValue({ id: "sig-1" });
+    const res = await signMemberDocument({ orgId: ORG, profileId: PROFILE, documentId: DOC });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("conflict");
+  });
+
+  it("uploads the signature image and keeps the row when PDF rendering fails", async () => {
+    buildSignedPdf.mockRejectedValue(new Error("no source"));
+    const res = await signMemberDocument({
+      orgId: ORG,
+      profileId: PROFILE,
+      documentId: DOC,
+      signature: { dataUrl: PNG, type: "drawn" },
+    });
+    expect(uploadFile).toHaveBeenCalledWith(
+      "signature-images",
+      expect.stringMatching(new RegExp(`^${ORG}/signatures/${PROFILE}/[0-9a-f-]+\\.png$`)),
+      expect.any(Buffer),
+      "image/png",
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.value.signedPdfPath).toBeNull();
+  });
+
+  it("rejects an explicitly empty signature data URL", async () => {
+    const res = await signMemberDocument({
+      orgId: ORG,
+      profileId: PROFILE,
+      documentId: DOC,
+      signature: { dataUrl: "", type: "drawn" },
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("validation");
+  });
+
+  it("maps a unique-violation on insert to a conflict", async () => {
+    insertReturning.mockRejectedValue(Object.assign(new Error("duplicate key"), { code: "23505" }));
+    const res = await signMemberDocument({ orgId: ORG, profileId: PROFILE, documentId: DOC });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("conflict");
+  });
+
+  it("rejects a signature that is not a base64 image data URL", async () => {
+    const res = await signMemberDocument({
+      orgId: ORG,
+      profileId: PROFILE,
+      documentId: DOC,
+      signature: { dataUrl: "notadataurl", type: "drawn" },
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("validation");
+  });
+});
+
+describe("getMemberDocumentDownloadUrl", () => {
+  it("returns the source file when unsigned", async () => {
+    const res = await getMemberDocumentDownloadUrl({ orgId: ORG, profileId: PROFILE, documentId: DOC });
+    expect(res).toEqual({ ok: true, value: { url: "https://signed", signed: false } });
+    expect(getSignedDownloadUrl).toHaveBeenCalledWith("documents", "org-1/doc.pdf");
+  });
+
+  it("returns the signed PDF when signed", async () => {
+    sigFindFirst.mockResolvedValue({ signedPdfPath: "org-1/doc-1/sig-1.pdf" });
+    const res = await getMemberDocumentDownloadUrl({ orgId: ORG, profileId: PROFILE, documentId: DOC });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.value.signed).toBe(true);
+    expect(getSignedDownloadUrl).toHaveBeenCalledWith("signed-pdfs", "org-1/doc-1/sig-1.pdf");
+  });
+
+  it("returns not_found when the document is not in the org", async () => {
+    docsFindFirst.mockResolvedValue(undefined);
+    const res = await getMemberDocumentDownloadUrl({ orgId: ORG, profileId: PROFILE, documentId: DOC });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("not_found");
+  });
+});
