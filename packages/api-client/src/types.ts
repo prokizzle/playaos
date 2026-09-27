@@ -919,3 +919,17 @@ export interface EmailRetryListResponse {
   data: EmailRetry[];
   counts: EmailRetryCount[];
 }
+
+/** Result of signing a camp document (PLA-1258). */
+export interface CampDocumentSignature {
+  id: string;
+  signedAt: string | null;
+  signedPdfPath: string | null;
+}
+
+/** A short-lived download URL for the member's copy of a document (PLA-1258). */
+export interface CampDocumentDownloadUrl {
+  url: string;
+  /** True when the URL points at the member's signed PDF rather than the source file. */
+  signed: boolean;
+}

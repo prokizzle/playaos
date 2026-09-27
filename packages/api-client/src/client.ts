@@ -29,6 +29,8 @@ import type {
   BookSlotResponse,
   CalendarStatus,
   CampDocument,
+  CampDocumentDownloadUrl,
+  CampDocumentSignature,
   CommitmentsListResponse,
   Contact,
   CreateBookingTokenInput,
@@ -604,6 +606,27 @@ export class PlayaOSClient {
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<CampDocument> =>
       request(buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}`), this.auth, opts?.signal),
+
+    /** Sign a camp document for the acting member (PLA-1258). Requires a member token. */
+    sign: (
+      id: string,
+      payload?: { signature?: { dataUrl: string; type: "checkbox" | "drawn" | "typed"; signerName?: string } },
+      opts?: { signal?: AbortSignal },
+    ): Promise<CampDocumentSignature> =>
+      post(
+        buildUrl(this.baseUrl, `/members/documents/${encodeURIComponent(id)}/sign`),
+        this.auth,
+        payload ?? {},
+        opts?.signal,
+      ),
+
+    /** Signed download URL for the member's copy — signed PDF if present, else the source (PLA-1258). */
+    downloadUrl: (id: string, opts?: { signal?: AbortSignal }): Promise<CampDocumentDownloadUrl> =>
+      request(
+        buildUrl(this.baseUrl, `/members/documents/${encodeURIComponent(id)}/download-url`),
+        this.auth,
+        opts?.signal,
+      ),
   };
 
   readonly shelters = {

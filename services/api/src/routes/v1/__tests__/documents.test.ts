@@ -25,8 +25,20 @@ vi.mock("@playa-os/db", async () => {
     publishDocument: publishDocumentMock,
     listPublishedDocuments: listPublishedDocumentsMock,
     getPublishedDocumentById: getPublishedDocumentByIdMock,
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
   };
 });
+
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
+const signMemberDocumentMock = vi.fn();
+const getMemberDocumentDownloadUrlMock = vi.fn();
+vi.mock("@playa-os/portal-data/documents/member-signing", () => ({
+  signMemberDocument: (...args: unknown[]) => signMemberDocumentMock(...args),
+  getMemberDocumentDownloadUrl: (...args: unknown[]) => getMemberDocumentDownloadUrlMock(...args),
+}));
 
 const { documentsRouter } = await import("../documents");
 const { v1Router } = await import("../index");
@@ -269,5 +281,69 @@ describe("GET /members/documents on the mounted v1 app (route precedence)", () =
     const res = await v1Router.request(`/members/documents/${DOC_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
     expect(getPublishedDocumentByIdMock).toHaveBeenCalledWith(DOC_ID, ORG_ID);
+  });
+});
+
+const { asMember } = await import("./member-token-helpers");
+
+describe("member document signing (PLA-1258)", () => {
+  it("POST /members/documents/{id}/sign signs and returns the signature", async () => {
+    signMemberDocumentMock.mockResolvedValue({
+      ok: true,
+      value: { id: "sig-1", signedAt: "2026-01-01T00:00:00.000Z", signedPdfPath: "org-1/doc-1/sig-1.pdf" },
+    });
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/sign`, {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asMember() },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(200);
+    expect(signMemberDocumentMock).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG_ID, documentId: DOC_ID }));
+  });
+
+  it("returns 404 when the signing helper says not_found", async () => {
+    signMemberDocumentMock.mockResolvedValue({ ok: false, code: "not_found", error: "Document not found" });
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/sign`, {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asMember() },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 409 when already signed", async () => {
+    signMemberDocumentMock.mockResolvedValue({ ok: false, code: "conflict", error: "Document is already signed" });
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/sign`, {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asMember() },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it("returns 401 without a member token", async () => {
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/sign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it("GET /members/documents/{id}/download-url returns a URL", async () => {
+    getMemberDocumentDownloadUrlMock.mockResolvedValue({ ok: true, value: { url: "https://signed", signed: true } });
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/download-url`, {
+      headers: { ...AUTH_HEADER, ...asMember() },
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { signed: boolean }).signed).toBe(true);
+  });
+
+  it("returns 404 when the download helper says not_found", async () => {
+    getMemberDocumentDownloadUrlMock.mockResolvedValue({ ok: false, code: "not_found", error: "Document not found" });
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}/download-url`, {
+      headers: { ...AUTH_HEADER, ...asMember() },
+    });
+    expect(res.status).toBe(404);
   });
 });
