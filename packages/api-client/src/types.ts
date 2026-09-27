@@ -883,3 +883,39 @@ export interface BikeRentalInterestedNotReservedResponse {
   year: number;
   items: BikeRentalInterestedMember[];
 }
+
+/** Email template registry entry (PLA-1265). */
+export interface EmailTemplate {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  /** Rendered in code, not editable in Resend. */
+  codeOnly: boolean;
+}
+
+/** Email delivery retry row (PLA-1265). Content columns are not exposed. */
+export interface EmailRetry {
+  id: string;
+  emailLogId: string | null;
+  recipientAddress: string;
+  status: string;
+  retryCount: number;
+  nextRetryAt: string | null;
+  lastSmtpCode: number | null;
+  lastSmtpMessage: string | null;
+  failureClass: string | null;
+  emailType: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface EmailRetryCount {
+  status: string;
+  total: number;
+}
+
+export interface EmailRetryListResponse {
+  data: EmailRetry[];
+  counts: EmailRetryCount[];
+}
