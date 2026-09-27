@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const validateApiKeyMock = vi.fn();
 const listChecklistItemsMock = vi.fn();
 const listOnboardingProgressMock = vi.fn();
+const upsertOnboardingProgressMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -13,6 +14,7 @@ vi.mock("@playa-os/db", async () => {
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listChecklistItems: listChecklistItemsMock,
     listOnboardingProgress: listOnboardingProgressMock,
+    upsertOnboardingProgress: upsertOnboardingProgressMock,
   };
 });
 
@@ -40,7 +42,7 @@ beforeEach(() => {
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
-    scopes: ["onboarding:read"],
+    scopes: ["onboarding:read", "onboarding:write"],
     plan: "free",
   });
 });
@@ -120,5 +122,79 @@ describe("member scoping (PLA-1195)", () => {
     });
     expect(res.status).toBe(403);
     expect(listOnboardingProgressMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /onboarding/progress/{itemId} (PLA-1259)", () => {
+  const ITEM = "99999999-9999-4999-8999-999999999999";
+
+  it("upserts progress for the acting member", async () => {
+    upsertOnboardingProgressMock.mockResolvedValue({
+      ok: true,
+      value: { id: "p1", orgId: ORG, userId: SELF_PROFILE_ID, itemId: ITEM, year: 2026, completed: true },
+    });
+    const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: true, year: 2026 }),
+    });
+    expect(res.status).toBe(200);
+    expect(upsertOnboardingProgressMock).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG, userId: SELF_PROFILE_ID, itemId: ITEM, completed: true, year: 2026 }),
+    );
+  });
+
+  it("defaults the year to the current calendar year", async () => {
+    upsertOnboardingProgressMock.mockResolvedValue({
+      ok: true,
+      value: { id: "p1", orgId: ORG, userId: SELF_PROFILE_ID, itemId: ITEM, year: 2026, completed: false },
+    });
+    await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: false }),
+    });
+    expect(upsertOnboardingProgressMock).toHaveBeenCalledWith(
+      expect.objectContaining({ year: new Date().getFullYear() }),
+    );
+  });
+
+  it("returns 404 when the item is not in the key's org", async () => {
+    upsertOnboardingProgressMock.mockResolvedValue({ ok: false, code: "not_found" });
+    const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: true }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 403 when the key lacks onboarding:write", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["onboarding:read"], plan: "free" });
+    const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: true }),
+    });
+    expect(res.status).toBe(403);
+    expect(upsertOnboardingProgressMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 with an org key but no member token", async () => {
+    const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: true }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it("returns 400 for a non-uuid item id", async () => {
+    const res = await onboardingRouter.request("/onboarding/progress/not-a-uuid", {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: true }),
+    });
+    expect(res.status).toBe(400);
   });
 });

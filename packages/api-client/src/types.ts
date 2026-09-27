@@ -116,6 +116,16 @@ export interface ImportantDate {
   year: number;
 }
 
+/** Member checklist completion for one item (PLA-1259). */
+export interface OnboardingProgress {
+  id: string;
+  orgId: string;
+  userId: string;
+  itemId: string;
+  year: number;
+  completed: boolean | null;
+}
+
 export interface DuesStatus {
   userId: string | null;
   year: number | null;

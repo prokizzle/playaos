@@ -1,9 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { listChecklistItems, listOnboardingProgress } from "@playa-os/db";
+import { listChecklistItems, listOnboardingProgress, upsertOnboardingProgress } from "@playa-os/db";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
+import { NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { scopeToMember } from "../../middleware/member-auth";
+import { requireMember, scopeToMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -91,6 +92,45 @@ const progressRoute = createRoute({
   },
 });
 
+const SetProgressBodySchema = z
+  .object({
+    completed: z.boolean().openapi({ description: "Whether the item is complete" }),
+    year: z.number().int().optional().openapi({ description: "Camp year; defaults to the current calendar year" }),
+  })
+  .openapi("SetOnboardingProgressBody");
+
+const SetProgressParamsSchema = z.object({
+  itemId: z
+    .string()
+    .uuid()
+    .openapi({ param: { name: "itemId", in: "path" } }),
+});
+
+const setProgressRoute = createRoute({
+  method: "put",
+  path: "/onboarding/progress/{itemId}",
+  tags: ["Onboarding"],
+  summary: "Set member onboarding progress for an item",
+  description:
+    "Marks a checklist item complete/incomplete for the acting member (upsert on user+item+year). Requires the onboarding:write scope and a member token. The item must belong to the key's org (PLA-1259).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: SetProgressParamsSchema,
+    body: { content: { "application/json": { schema: SetProgressBodySchema } }, required: true },
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: OnboardingProgressSchema } },
+      description: "Updated progress row",
+    },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Checklist item not found" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
 export const onboardingRouter = new OpenAPIHono();
 
 // GET /onboarding/checklist (the camp's item list) stays org-level; /progress is member-scoped.
@@ -142,6 +182,32 @@ onboardingRouter.openapi(progressRoute, async (c) => {
         completed: row.completed,
       })),
       nextCursor: page.nextCursor,
+    },
+    200,
+  );
+});
+
+onboardingRouter.openapi(setProgressRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "onboarding:write");
+  const member = requireMember(c);
+  const { itemId } = c.req.valid("param");
+  const { completed, year } = c.req.valid("json");
+  const result = await upsertOnboardingProgress({
+    orgId,
+    userId: member.profileId,
+    itemId,
+    completed,
+    year: year ?? new Date().getFullYear(),
+  });
+  if (!result.ok) throw new NotFoundError("Checklist item");
+  return c.json(
+    {
+      id: result.value.id,
+      orgId: result.value.orgId,
+      userId: result.value.userId,
+      itemId: result.value.itemId,
+      year: result.value.year,
+      completed: result.value.completed,
     },
     200,
   );
