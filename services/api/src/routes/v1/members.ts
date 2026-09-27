@@ -8,6 +8,11 @@ import {
   updateMemberForOrg,
 } from "@playa-os/portal-data/members/admin";
 import { deleteMemberDevice, listMemberDevices, registerMemberDevice } from "@playa-os/portal-data/members/devices";
+import {
+  createProfilePhotoUploadUrl,
+  deleteProfilePhoto,
+  setProfilePhoto,
+} from "@playa-os/portal-data/members/profile-photo";
 import { updateMemberSelf } from "@playa-os/portal-data/members/self-update";
 import { getMemberPreferences, updateMemberPreferences } from "@playa-os/portal-data/settings/member-preferences";
 
@@ -19,15 +24,20 @@ import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { presentMember, presentMemberSummary } from "./member-presenter";
 import {
+  CreatePhotoUploadUrlBodySchema,
   DeleteDeviceBodySchema,
   DeleteDeviceResponseSchema,
+  DeletePhotoResponseSchema,
   MemberDevicesResponseSchema,
   MemberPreferencesSchema,
   MemberPreferencesUpdateSchema,
   MemberSchema,
   MembersErrorSchema,
+  PhotoResponseSchema,
+  PhotoUploadUrlResponseSchema,
   RegisterDeviceBodySchema,
   RegisterDeviceResponseSchema,
+  SetPhotoBodySchema,
 } from "./members-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -182,6 +192,57 @@ const patchRouteDef = createRoute({
     400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Not found" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
+const photoUploadUrlRoute = createRoute({
+  method: "post",
+  path: "/members/me/photo/upload-url",
+  tags: ["Members"],
+  summary: "Create a presigned profile-photo upload URL",
+  description:
+    "Returns a signed URL the client PUTs the photo to (max 5 MiB), then `POST /members/me/photo` with the key. Presigning keeps the photo out of the API body limit (PLA-1263).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: CreatePhotoUploadUrlBodySchema } }, required: true } },
+  responses: {
+    200: { content: { "application/json": { schema: PhotoUploadUrlResponseSchema } }, description: "Upload URL" },
+    400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
+const setPhotoRoute = createRoute({
+  method: "post",
+  path: "/members/me/photo",
+  tags: ["Members"],
+  summary: "Point the profile at a just-uploaded photo",
+  description: "Sets `profilePhotoPath` to the public URL for the given key. Requires a member token (PLA-1263).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: SetPhotoBodySchema } }, required: true } },
+  responses: {
+    200: { content: { "application/json": { schema: PhotoResponseSchema } }, description: "Photo set" },
+    400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Not found" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+
+const deletePhotoRoute = createRoute({
+  method: "delete",
+  path: "/members/me/photo",
+  tags: ["Members"],
+  summary: "Remove the acting member's profile photo",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: { content: { "application/json": { schema: DeletePhotoResponseSchema } }, description: "Removed" },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Not found" },
     429: rateLimit429(MembersErrorSchema),
   },
@@ -345,6 +406,32 @@ membersRouter.openapi(updatePreferencesRoute, async (c) => {
     emailMarketingOptIn: body.emailMarketingOptIn,
     adminNotifications: body.adminNotifications,
   });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json(result.value, 200);
+});
+
+membersRouter.openapi(photoUploadUrlRoute, async (c) => {
+  requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const { contentType } = c.req.valid("json");
+  const result = await createProfilePhotoUploadUrl({ profileId: member.profileId, contentType });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json(result.value, 200);
+});
+
+membersRouter.openapi(setPhotoRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const { key } = c.req.valid("json");
+  const result = await setProfilePhoto({ db: dbAdmin, orgId, profileId: member.profileId, key });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json(result.value, 200);
+});
+
+membersRouter.openapi(deletePhotoRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const result = await deleteProfilePhoto({ db: dbAdmin, orgId, profileId: member.profileId });
   if (!result.ok) throwPreferenceError(result.code, result.error);
   return c.json(result.value, 200);
 });

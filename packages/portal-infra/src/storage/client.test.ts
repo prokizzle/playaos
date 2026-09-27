@@ -158,8 +158,19 @@ describe("createSignedUploadUrl", () => {
     const result = await createSignedUploadUrl("photos", "user-1/file.jpg");
 
     expect(mockFrom).toHaveBeenCalledWith("photos");
-    expect(mockCreateSignedUploadUrl).toHaveBeenCalledWith("user-1/file.jpg");
+    expect(mockCreateSignedUploadUrl).toHaveBeenCalledWith("user-1/file.jpg", undefined);
     expect(result).toEqual(mockData);
+  });
+
+  it("passes upsert through to storage", async () => {
+    mockCreateSignedUploadUrl.mockResolvedValueOnce({
+      data: { signedUrl: "u", path: "p", token: "t" },
+      error: null,
+    });
+
+    await createSignedUploadUrl("photos", "user-1/file.jpg", { upsert: true });
+
+    expect(mockCreateSignedUploadUrl).toHaveBeenCalledWith("user-1/file.jpg", { upsert: true });
   });
 
   it("throws when storage returns an error", async () => {

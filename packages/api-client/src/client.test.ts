@@ -1105,3 +1105,50 @@ describe("members devices + notifications seen (PLA-1261)", () => {
     expect(init.method).toBe("PUT");
   });
 });
+
+describe("members profile photo (PLA-1263)", () => {
+  it("creates an upload URL", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ uploadUrl: "u", path: "p", token: "t", key: "k" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    const res = await c.members.createPhotoUploadUrl({ contentType: "image/jpeg" });
+
+    expect(res.key).toBe("k");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/members/me/photo/upload-url");
+    expect(init.method).toBe("POST");
+  });
+
+  it("sets and deletes the photo", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ avatarUrl: "https://cdn/x.jpg" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    await c.members.setPhoto({ key: "k" });
+    await c.members.deletePhoto();
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/members/me/photo");
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/members/me/photo");
+    expect(fetchMock.mock.calls[1][1].method).toBe("DELETE");
+  });
+});

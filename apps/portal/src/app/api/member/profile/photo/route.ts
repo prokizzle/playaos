@@ -1,11 +1,12 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { profiles } from "@playa-os/db/schema";
+import { deleteProfilePhoto, setProfilePhoto } from "@playa-os/portal-data/members/profile-photo";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { deleteFile, extractStorageKey, getPublicUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
-import { and, eq } from "drizzle-orm";
+import { deleteFile, uploadFile } from "@playa-os/portal-infra/storage/client";
+
+import { randomUUID } from "node:crypto";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -43,35 +44,26 @@ export async function POST(request: NextRequest) {
     // Derive extension from MIME type (more reliable than filename, especially from mobile)
     const mimeToExt: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
     const fileExt = mimeToExt[file.type] || "jpg";
-    const key = `${user.id}.${fileExt}`;
+    // Unique key per upload (member folder) so a concurrent/retried upload can
+    // never rewrite an object a committed profile path still points at.
+    const key = `${user.id}/${randomUUID()}.${fileExt}`;
 
-    // Delete previous photo if it exists with a different key (e.g., user changed format jpg→webp)
-    const profile = await dbAdmin.query.profiles.findFirst({
-      columns: { profilePhotoPath: true },
-      where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
-    });
-
-    if (profile?.profilePhotoPath) {
-      const oldKey = extractStorageKey(profile.profilePhotoPath, BUCKET);
-      if (oldKey && oldKey !== key) {
-        await deleteFile(BUCKET, oldKey).catch((err) => {
-          logError(err, { action: "member/profile/photo", extra: { oldKey } });
-        });
-      }
-    }
-
-    // Upload directly to Supabase Storage
+    // Upload the new object first, then point the profile at it. The write goes
+    // through the shared implementation, which locks the profile row and removes
+    // the previous object after the update commits.
     await uploadFile(BUCKET, key, file, file.type);
 
-    const publicUrl = getPublicUrl(BUCKET, key);
+    const result = await setProfilePhoto({ db: dbAdmin, orgId: user.orgId, profileId: user.id, key });
+    if (!result.ok) {
+      // The just-uploaded object is never referenced; remove it best-effort.
+      await deleteFile(BUCKET, key).catch((err) => {
+        logError(err, { action: "member/profile/photo", extra: { key } });
+      });
+      const status = result.code === "not_found" ? 404 : result.code === "internal" ? 500 : 400;
+      return apiError(result.error, status);
+    }
 
-    // Update profile with the new photo URL
-    await dbAdmin
-      .update(profiles)
-      .set({ profilePhotoPath: publicUrl })
-      .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));
-
-    return apiSuccess({ avatarUrl: publicUrl });
+    return apiSuccess({ avatarUrl: result.value.avatarUrl });
   } catch (err) {
     logError(err, { action: "member/profile/photo" });
     const message = err instanceof Error ? err.message : "Failed to upload photo";
@@ -91,30 +83,12 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    // Get current photo path to determine filename
-    const profile = await dbAdmin.query.profiles.findFirst({
-      columns: { profilePhotoPath: true },
-      where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
-    });
-
-    if (profile?.profilePhotoPath) {
-      const key = extractStorageKey(profile.profilePhotoPath, BUCKET);
-
-      if (key) {
-        await deleteFile(BUCKET, key);
-      } else {
-        logError(new Error("Could not extract storage key from profile photo URL"), {
-          action: "member/profile/photo/delete",
-          extra: { profilePhotoPath: profile.profilePhotoPath },
-        });
-      }
+    // Shared implementation clears the column under a row lock and removes the
+    // previous object (member-owned keys only) after the update commits.
+    const result = await deleteProfilePhoto({ db: dbAdmin, orgId: user.orgId, profileId: user.id });
+    if (!result.ok) {
+      return apiError(result.error, result.code === "not_found" ? 404 : 500);
     }
-
-    // Clear the profile photo path
-    await dbAdmin
-      .update(profiles)
-      .set({ profilePhotoPath: null })
-      .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));
 
     return apiSuccess({ success: true });
   } catch (err) {
