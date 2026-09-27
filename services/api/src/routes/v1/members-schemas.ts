@@ -87,3 +87,17 @@ export const RegisterDeviceResponseSchema = z
 export const DeleteDeviceBodySchema = z.object({ token: z.string().min(1).max(500) }).openapi("DeleteDeviceBody");
 
 export const DeleteDeviceResponseSchema = z.object({ unregistered: z.boolean() }).openapi("DeleteDeviceResponse");
+
+export const CreatePhotoUploadUrlBodySchema = z
+  .object({ contentType: z.enum(["image/jpeg", "image/png", "image/webp"]) })
+  .openapi("CreatePhotoUploadUrlBody");
+
+export const PhotoUploadUrlResponseSchema = z
+  .object({ uploadUrl: z.string(), path: z.string(), token: z.string(), key: z.string() })
+  .openapi("PhotoUploadUrlResponse");
+
+export const SetPhotoBodySchema = z.object({ key: z.string() }).openapi("SetPhotoBody");
+
+export const PhotoResponseSchema = z.object({ avatarUrl: z.string() }).openapi("PhotoResponse");
+
+export const DeletePhotoResponseSchema = z.object({ success: z.boolean() }).openapi("DeletePhotoResponse");

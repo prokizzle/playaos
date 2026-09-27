@@ -430,3 +430,62 @@ describe("GET/POST/DELETE /members/devices (PLA-1261)", () => {
     expect(res.status).toBe(200);
   });
 });
+
+const { createProfilePhotoUploadUrlMock, setProfilePhotoMock, deleteProfilePhotoMock } = vi.hoisted(() => ({
+  createProfilePhotoUploadUrlMock: vi.fn(),
+  setProfilePhotoMock: vi.fn(),
+  deleteProfilePhotoMock: vi.fn(),
+}));
+
+vi.mock("@playa-os/portal-data/members/profile-photo", () => ({
+  createProfilePhotoUploadUrl: createProfilePhotoUploadUrlMock,
+  setProfilePhoto: setProfilePhotoMock,
+  deleteProfilePhoto: deleteProfilePhotoMock,
+}));
+
+describe("profile photo (PLA-1263)", () => {
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "k",
+      scopes: ["members:read", "members:write"],
+      plan: "free",
+    });
+  });
+
+  it("POST upload-url returns a signed URL", async () => {
+    createProfilePhotoUploadUrlMock.mockResolvedValue({
+      ok: true,
+      value: { uploadUrl: "u", path: "p", token: "t", key: "k" },
+    });
+    const res = await membersRouter.request("/members/me/photo/upload-url", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ contentType: "image/jpeg" }),
+    });
+    expect(res.status).toBe(200);
+    expect(createProfilePhotoUploadUrlMock).toHaveBeenCalledWith(
+      expect.objectContaining({ profileId: SELF_PROFILE_ID, contentType: "image/jpeg" }),
+    );
+  });
+
+  it("POST /members/me/photo sets the photo", async () => {
+    setProfilePhotoMock.mockResolvedValue({ ok: true, value: { avatarUrl: "https://cdn/x.jpg" } });
+    const res = await membersRouter.request("/members/me/photo", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "k" }),
+    });
+    expect(res.status).toBe(200);
+    expect(setProfilePhotoMock).toHaveBeenCalledWith(expect.objectContaining({ profileId: SELF_PROFILE_ID, key: "k" }));
+  });
+
+  it("DELETE /members/me/photo clears the photo", async () => {
+    deleteProfilePhotoMock.mockResolvedValue({ ok: true, value: { success: true } });
+    const res = await membersRouter.request("/members/me/photo", {
+      method: "DELETE",
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(200);
+  });
+});
