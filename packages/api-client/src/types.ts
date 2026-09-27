@@ -933,3 +933,35 @@ export interface CampDocumentDownloadUrl {
   /** True when the URL points at the member's signed PDF rather than the source file. */
   signed: boolean;
 }
+
+export interface MeetingDateOption {
+  id: string;
+  startsAt: string;
+  endsAt: string | null;
+  location: string | null;
+}
+
+export interface Meeting {
+  id: string;
+  orgId: string;
+  year: number;
+  title: string;
+  description: string | null;
+  isMandatory: boolean;
+  targetGroup: string;
+  isActive: boolean;
+  dateOptions: MeetingDateOption[];
+}
+
+export interface CreateMeetingInput {
+  title: string;
+  description?: string | null;
+  isMandatory: boolean;
+  targetGroup: "all_members" | "admins" | "virgin_burners";
+  dateOptions: Array<{ startsAt: string; endsAt?: string | null; location?: string | null }>;
+}
+
+export interface MeetingListResponse {
+  data: Meeting[];
+  nextCursor: string | null;
+}

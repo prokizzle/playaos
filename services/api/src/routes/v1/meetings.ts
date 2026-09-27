@@ -1,10 +1,13 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getMeetingById, listMeetings } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import { createMeeting, deactivateMeeting } from "@playa-os/portal-data/meetings";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { NotFoundError } from "../../lib/errors";
+import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { requireAdminMember } from "../../middleware/require-admin-member";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const MeetingDateOptionSchema = z
@@ -35,6 +38,22 @@ const MeetingListResponseSchema = paginatedResponse(MeetingSchema, "MeetingListR
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("MeetingError");
 
 const meetingIdParam = z.object({ id: z.string().uuid().openapi({ description: "Meeting ID (uuid)" }) });
+
+const CreateMeetingBodySchema = z
+  .object({
+    title: z.string().min(1),
+    description: z.string().optional().nullable(),
+    isMandatory: z.boolean(),
+    targetGroup: z.enum(["all_members", "admins", "virgin_burners"]),
+    dateOptions: z.array(
+      z.object({
+        startsAt: z.string(),
+        endsAt: z.string().optional().nullable(),
+        location: z.string().optional().nullable(),
+      }),
+    ),
+  })
+  .openapi("CreateMeetingBody");
 
 const listRoute = createRoute({
   method: "get",
@@ -74,10 +93,50 @@ const getRoute = createRoute({
   },
 });
 
+const createMeetingRoute = createRoute({
+  method: "post",
+  path: "/meetings",
+  tags: ["Meetings"],
+  summary: "Create a meeting",
+  description:
+    "Admin-only. Creates a meeting with date options; the camp year comes from the active camp year. Requires meetings:write and a member token (PLA-1266).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: CreateMeetingBodySchema } }, required: true } },
+  responses: {
+    201: { content: { "application/json": { schema: MeetingSchema } }, description: "Created meeting" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "No active camp year" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const deleteMeetingRoute = createRoute({
+  method: "delete",
+  path: "/meetings/{id}",
+  tags: ["Meetings"],
+  summary: "Archive a meeting",
+  description: "Admin-only soft-delete (is_active = false). Requires meetings:write and a member token (PLA-1266).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: meetingIdParam },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ id: z.string(), deleted: z.boolean() }) } },
+      description: "Archived",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Meeting not found" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
 export const meetingsRouter = new OpenAPIHono();
 
-// Org-level (ADR-086): meetings are camp-visible — no member token.
-meetingsRouter.use("*", ...withApiKey());
+// Org-level reads are camp-visible (ADR-086); the write routes require an admin
+// member token, so the router installs the member-aware middleware (PLA-1266).
+meetingsRouter.use("*", ...withApiKeyAndMember());
 
 function serializeMeeting(row: NonNullable<Awaited<ReturnType<typeof getMeetingById>>>) {
   return {
@@ -113,4 +172,27 @@ meetingsRouter.openapi(getRoute, async (c) => {
   const meeting = await getMeetingById(id, orgId);
   if (!meeting) throw new NotFoundError("Meeting", id);
   return c.json(serializeMeeting(meeting), 200);
+});
+
+meetingsRouter.openapi(createMeetingRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "meetings:write");
+  const member = requireAdminMember(c);
+  const body = c.req.valid("json");
+  const result = await createMeeting({ db: dbAdmin, orgId, profileId: member.profileId, data: body });
+  if (!result.ok) {
+    if (result.code === "conflict") throw new ConflictError(result.error);
+    throw new ValidationError(result.error);
+  }
+  const meeting = await getMeetingById(result.value.id, orgId);
+  if (!meeting) throw new NotFoundError("Meeting", result.value.id);
+  return c.json(serializeMeeting(meeting), 201);
+});
+
+meetingsRouter.openapi(deleteMeetingRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "meetings:write");
+  requireAdminMember(c);
+  const { id } = c.req.valid("param");
+  const result = await deactivateMeeting({ db: dbAdmin, orgId, meetingId: id });
+  if (!result.ok) throw new NotFoundError("Meeting", id);
+  return c.json({ id, deleted: true as const }, 200);
 });

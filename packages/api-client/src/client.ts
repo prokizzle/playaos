@@ -34,6 +34,7 @@ import type {
   CommitmentsListResponse,
   Contact,
   CreateBookingTokenInput,
+  CreateMeetingInput,
   CreateSapAssignmentInput,
   DuesCreatePayload,
   DuesCreateResponse,
@@ -45,6 +46,8 @@ import type {
   GetAvailabilityResponse,
   GoogleCalendar,
   ImportantDate,
+  Meeting,
+  MeetingListResponse,
   Member,
   MemberCreatePayload,
   MemberCreateResponse,
@@ -625,6 +628,31 @@ export class PlayaOSClient {
       request(
         buildUrl(this.baseUrl, `/members/documents/${encodeURIComponent(id)}/download-url`),
         this.auth,
+        opts?.signal,
+      ),
+  };
+
+  readonly meetings = {
+    list: (
+      params?: { year?: number; limit?: number; cursor?: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<MeetingListResponse> =>
+      request<MeetingListResponse>(buildUrl(this.baseUrl, "/meetings", params), this.auth, opts?.signal),
+
+    get: (id: string, opts?: { signal?: AbortSignal }): Promise<Meeting> =>
+      request(buildUrl(this.baseUrl, `/meetings/${encodeURIComponent(id)}`), this.auth, opts?.signal),
+
+    /** Create a meeting (PLA-1266). Admin-only; requires a member token. */
+    create: (payload: CreateMeetingInput, opts?: { signal?: AbortSignal }): Promise<Meeting> =>
+      post(buildUrl(this.baseUrl, "/meetings"), this.auth, payload, opts?.signal),
+
+    /** Archive a meeting (soft delete). Admin-only; requires a member token. */
+    archive: (id: string, opts?: { signal?: AbortSignal }): Promise<{ id: string; deleted: boolean }> =>
+      sendV1(
+        "DELETE",
+        buildUrl(this.baseUrl, `/meetings/${encodeURIComponent(id)}`),
+        this.auth,
+        undefined,
         opts?.signal,
       ),
   };
