@@ -1152,3 +1152,23 @@ describe("members profile photo (PLA-1263)", () => {
     expect(fetchMock.mock.calls[1][1].method).toBe("DELETE");
   });
 });
+
+describe("onboarding (PLA-1259)", () => {
+  it("puts checklist progress for an item", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: "p1", itemId: "item-1", completed: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    await c.onboarding.setProgress("item-1", { completed: true, year: 2026 });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/v1/onboarding/progress/item-1");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toEqual({ completed: true, year: 2026 });
+  });
+});

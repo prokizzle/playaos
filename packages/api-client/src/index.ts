@@ -56,6 +56,7 @@ export type {
   MemberRole,
   MemberUpdatePayload,
   MemberUpdateResponse,
+  OnboardingProgress,
   OrgConfig,
   PackingCampItem,
   PackingItem,

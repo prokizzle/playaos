@@ -1,10 +1,12 @@
 "use server";
 
+import { upsertOnboardingProgress } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { memberChecklistProgress, memberCustomChecklistItems } from "@playa-os/db/schema";
+import { memberCustomChecklistItems } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { NotFoundError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
@@ -12,22 +14,14 @@ export async function toggleChecklistItem(itemId: string, completed: boolean) {
   return withErrorHandling(
     async () => {
       const { profileId, orgId } = await requireOrgContext();
-      const year = new Date().getFullYear();
-
-      await dbAdmin
-        .insert(memberChecklistProgress)
-        .values({
-          userId: profileId,
-          itemId,
-          completed,
-          year,
-          updatedAt: new Date().toISOString(),
-          orgId,
-        })
-        .onConflictDoUpdate({
-          target: [memberChecklistProgress.userId, memberChecklistProgress.itemId, memberChecklistProgress.year],
-          set: { completed, updatedAt: new Date().toISOString() },
-        });
+      const result = await upsertOnboardingProgress({
+        orgId,
+        userId: profileId,
+        itemId,
+        completed,
+        year: new Date().getFullYear(),
+      });
+      if (!result.ok) throw new NotFoundError("Checklist item");
 
       invalidate.memberChecklist();
       track(profileId, EVENTS.CHECKLIST_ITEM_TOGGLED, { itemId, completed });
