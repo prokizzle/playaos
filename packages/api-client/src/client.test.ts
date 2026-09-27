@@ -1255,3 +1255,45 @@ describe("documents: signing (PLA-1258)", () => {
     expect(dl.signed).toBe(true);
   });
 });
+
+describe("meetings writes (PLA-1266)", () => {
+  it("creates and archives a meeting", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "m1",
+            orgId: "o",
+            year: 2026,
+            title: "Kickoff",
+            description: null,
+            isMandatory: false,
+            targetGroup: "all_members",
+            isActive: true,
+            dateOptions: [],
+          }),
+          {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "m1", deleted: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    await c.meetings.create({ title: "Kickoff", isMandatory: false, targetGroup: "all_members", dateOptions: [] });
+    await c.meetings.archive("m1");
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/meetings");
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/meetings/m1");
+    expect(fetchMock.mock.calls[1][1].method).toBe("DELETE");
+  });
+});
