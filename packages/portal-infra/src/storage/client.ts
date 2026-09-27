@@ -103,9 +103,10 @@ export function getTransformedUrl(
 export async function createSignedUploadUrl(
   bucket: string,
   path: string,
+  options?: { upsert: boolean },
 ): Promise<{ signedUrl: string; path: string; token: string }> {
   const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(path);
+  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(path, options);
 
   if (error) {
     throw new Error(`Signed upload URL creation failed: ${error.message}`);

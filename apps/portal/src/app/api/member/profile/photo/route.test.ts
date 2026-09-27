@@ -3,10 +3,27 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// --- Mocks ---
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), addBreadcrumb: vi.fn() }));
 
+const mockUploadFile = vi.fn();
+const mockDeleteFile = vi.fn();
+vi.mock("@playa-os/portal-infra/storage/client", () => ({
+  uploadFile: (...args: unknown[]) => mockUploadFile(...args),
+  deleteFile: (...args: unknown[]) => mockDeleteFile(...args),
+}));
+
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+
+const mockSetProfilePhoto = vi.fn();
+const mockDeleteProfilePhoto = vi.fn();
+vi.mock("@playa-os/portal-data/members/profile-photo", () => ({
+  setProfilePhoto: (...args: unknown[]) => mockSetProfilePhoto(...args),
+  deleteProfilePhoto: (...args: unknown[]) => mockDeleteProfilePhoto(...args),
+}));
+
+const mockGetAuthenticatedUser = vi.fn();
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
-  getAuthenticatedUser: vi.fn(),
+  getAuthenticatedUser: (...args: unknown[]) => mockGetAuthenticatedUser(...args),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
       status,
@@ -19,45 +36,21 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
     }),
 }));
 
-vi.mock("@sentry/nextjs", () => ({
-  captureException: vi.fn(),
-  addBreadcrumb: vi.fn(),
-}));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
-const mockUploadFile = vi.fn();
-const mockGetPublicUrl = vi.fn();
-const mockDeleteFile = vi.fn();
-
-vi.mock("@playa-os/portal-infra/storage/client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@playa-os/portal-infra/storage/client")>();
-  return {
-    ...actual,
-    uploadFile: (...args: unknown[]) => mockUploadFile(...args),
-    getPublicUrl: (...args: unknown[]) => mockGetPublicUrl(...args),
-    deleteFile: (...args: unknown[]) => mockDeleteFile(...args),
-  };
-});
-
-const mockFindFirstProfile = vi.fn();
-const mockUpdateChain = vi.fn();
-
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    query: {
-      profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
-    },
-    update: (...args: unknown[]) => mockUpdateChain(...args),
-  },
-}));
-
-const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { POST, DELETE } = await import("./route");
+
+function createTestFile(name: string, type: string, sizeBytes: number): File {
+  return new File([new ArrayBuffer(sizeBytes)], name, { type });
+}
+
+function mockMemberAuth(user: { id: string; orgId: string } = { id: "user-1", orgId: "org-1" }) {
+  mockGetAuthenticatedUser.mockResolvedValue({ user, error: null, status: 200 });
+}
 
 function makeUploadRequest(file?: File): NextRequest {
   const formData = new FormData();
-  if (file) {
-    formData.append("photo", file);
-  }
+  if (file) formData.append("photo", file);
   return new Request("http://localhost/api/member/profile/photo", {
     method: "POST",
     headers: { Authorization: "Bearer test-token" },
@@ -72,268 +65,120 @@ function makeDeleteRequest(): NextRequest {
   }) as unknown as NextRequest;
 }
 
-function createTestFile(name: string, type: string, sizeBytes: number): File {
-  const buffer = new ArrayBuffer(sizeBytes);
-  return new File([buffer], name, { type });
-}
-
-function mockMemberAuth() {
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    user: {
-      id: "user-1",
-      role: "member",
-      orgId: "org-1",
-      email: "member@example.com",
-      name: "Test Member",
-      clerkUserId: "clerk-1",
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-    } as any,
-    error: null,
-  });
-}
-
-function setupUpdateMock() {
-  const whereMock = vi.fn().mockResolvedValue(undefined);
-  const setMock = vi.fn(() => ({ where: whereMock }));
-  mockUpdateChain.mockReturnValue({ set: setMock });
-  return setMock;
-}
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockMemberAuth();
+  mockUploadFile.mockResolvedValue({ path: "user-1/x.jpg" });
+  mockDeleteFile.mockResolvedValue(undefined);
+  mockSetProfilePhoto.mockResolvedValue({ ok: true, value: { avatarUrl: "https://cdn/photos/user-1/x.jpg" } });
+  mockDeleteProfilePhoto.mockResolvedValue({ ok: true, value: { success: true } });
+});
 
 describe("POST /api/member/profile/photo", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("returns 401 if not authenticated", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: "Missing or invalid authorization header",
-    });
-
-    const res = await POST(makeUploadRequest());
+  it("returns 401 when not authenticated", async () => {
+    mockGetAuthenticatedUser.mockResolvedValue({ user: null, error: "Unauthorized", status: 401 });
+    const res = await POST(makeUploadRequest(createTestFile("photo.jpg", "image/jpeg", 10)));
     expect(res.status).toBe(401);
   });
 
-  it("returns 400 if no file provided", async () => {
-    mockMemberAuth();
-
+  it("returns 400 when no file is provided", async () => {
     const res = await POST(makeUploadRequest());
     expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toContain("No file provided");
   });
 
-  it("returns 400 for invalid file type", async () => {
-    mockMemberAuth();
-
-    const file = createTestFile("doc.pdf", "application/pdf", 1024);
-    const res = await POST(makeUploadRequest(file));
+  it("returns 400 for an unsupported type", async () => {
+    const res = await POST(makeUploadRequest(createTestFile("photo.gif", "image/gif", 10)));
     expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toContain("Invalid file type");
   });
 
-  it("returns 400 for file exceeding 5MB", async () => {
-    mockMemberAuth();
-
-    const file = createTestFile("big.jpg", "image/jpeg", 6 * 1024 * 1024);
-    const res = await POST(makeUploadRequest(file));
+  it("returns 400 for a file over 5MB", async () => {
+    const res = await POST(makeUploadRequest(createTestFile("big.jpg", "image/jpeg", 6 * 1024 * 1024)));
     expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toContain("5MB");
   });
 
-  it("uploads photo and returns avatarUrl on success", async () => {
-    mockMemberAuth();
-    setupUpdateMock();
-    mockFindFirstProfile.mockResolvedValue(null);
+  it("returns 400 for a zero-byte file", async () => {
+    const res = await POST(makeUploadRequest(createTestFile("empty.jpg", "image/jpeg", 0)));
+    expect(res.status).toBe(400);
+  });
 
-    mockUploadFile.mockResolvedValue({ path: "user-1.jpg" });
-    mockGetPublicUrl.mockReturnValue("https://storage.example.com/photos/user-1.jpg");
-
-    const file = createTestFile("photo.jpg", "image/jpeg", 2048);
-    const res = await POST(makeUploadRequest(file));
+  it("uploads to a unique member key and returns the avatar URL", async () => {
+    const res = await POST(makeUploadRequest(createTestFile("photo.jpg", "image/jpeg", 2048)));
     expect(res.status).toBe(200);
 
-    const body = await res.json();
-    expect(body.avatarUrl).toBe("https://storage.example.com/photos/user-1.jpg");
-
-    expect(mockUploadFile).toHaveBeenCalledWith("photos", "user-1.jpg", expect.any(File), "image/jpeg");
-    expect(mockGetPublicUrl).toHaveBeenCalledWith("photos", "user-1.jpg");
+    const keyMatcher = /^user-1\/[0-9a-f-]+\.jpg$/;
+    expect(mockUploadFile).toHaveBeenCalledWith(
+      "photos",
+      expect.stringMatching(keyMatcher),
+      expect.any(File),
+      "image/jpeg",
+    );
+    expect(mockSetProfilePhoto).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: "org-1", profileId: "user-1", key: expect.stringMatching(keyMatcher) }),
+    );
+    expect((await res.json()).avatarUrl).toBe("https://cdn/photos/user-1/x.jpg");
   });
 
-  it("accepts WebP files", async () => {
-    mockMemberAuth();
-    setupUpdateMock();
-    mockFindFirstProfile.mockResolvedValue(null);
+  it("derives the extension from the MIME type (webp / png)", async () => {
+    await POST(makeUploadRequest(createTestFile("photo.webp", "image/webp", 100)));
+    await POST(makeUploadRequest(createTestFile("photo.png", "image/png", 100)));
 
-    mockUploadFile.mockResolvedValue({ path: "user-1.webp" });
-    mockGetPublicUrl.mockReturnValue("https://storage.example.com/photos/user-1.webp");
-
-    const file = createTestFile("photo.webp", "image/webp", 1024);
-    const res = await POST(makeUploadRequest(file));
-    expect(res.status).toBe(200);
+    expect(mockUploadFile.mock.calls[0][1]).toMatch(/^user-1\/[0-9a-f-]+\.webp$/);
+    expect(mockUploadFile.mock.calls[1][1]).toMatch(/^user-1\/[0-9a-f-]+\.png$/);
   });
 
-  it("returns 500 when storage upload fails", async () => {
-    mockMemberAuth();
-    mockFindFirstProfile.mockResolvedValue(null);
-
-    mockUploadFile.mockRejectedValue(new Error("Storage upload failed: bucket not found"));
-
-    const file = createTestFile("photo.png", "image/png", 1024);
-    const res = await POST(makeUploadRequest(file));
+  it("returns 500 when the upload fails", async () => {
+    mockUploadFile.mockRejectedValue(new Error("Storage upload failed"));
+    const res = await POST(makeUploadRequest(createTestFile("photo.jpg", "image/jpeg", 100)));
     expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toContain("Storage upload failed");
+  });
+
+  it("maps setProfilePhoto failures to status codes", async () => {
+    mockSetProfilePhoto.mockResolvedValueOnce({ ok: false, code: "validation", error: "bad key" });
+    expect((await POST(makeUploadRequest(createTestFile("p.jpg", "image/jpeg", 10)))).status).toBe(400);
+
+    mockSetProfilePhoto.mockResolvedValueOnce({ ok: false, code: "not_found", error: "missing" });
+    expect((await POST(makeUploadRequest(createTestFile("p.jpg", "image/jpeg", 10)))).status).toBe(404);
+
+    mockSetProfilePhoto.mockResolvedValueOnce({ ok: false, code: "internal", error: "boom" });
+    expect((await POST(makeUploadRequest(createTestFile("p.jpg", "image/jpeg", 10)))).status).toBe(500);
+  });
+
+  it("cleans up the just-uploaded object when setProfilePhoto fails", async () => {
+    mockSetProfilePhoto.mockResolvedValueOnce({ ok: false, code: "internal", error: "boom" });
+
+    await POST(makeUploadRequest(createTestFile("p.jpg", "image/jpeg", 10)));
+
+    const uploadedKey = mockUploadFile.mock.calls[0][1];
+    expect(mockDeleteFile).toHaveBeenCalledWith("photos", uploadedKey);
   });
 });
 
 describe("DELETE /api/member/profile/photo", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+  it("returns 401 when not authenticated", async () => {
+    mockGetAuthenticatedUser.mockResolvedValue({ user: null, error: "Unauthorized", status: 401 });
+    expect((await DELETE(makeDeleteRequest())).status).toBe(401);
   });
 
-  it("returns 401 if not authenticated", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: "Missing or invalid authorization header",
-    });
-
-    const res = await DELETE(makeDeleteRequest());
-    expect(res.status).toBe(401);
-  });
-
-  it("removes photo and clears profile_photo_path", async () => {
-    mockMemberAuth();
-    setupUpdateMock();
-
-    mockFindFirstProfile.mockResolvedValue({
-      profilePhotoPath: "https://example.supabase.co/storage/v1/object/public/photos/user-1.jpg",
-    });
-    mockDeleteFile.mockResolvedValue(undefined);
-
+  it("clears the photo", async () => {
     const res = await DELETE(makeDeleteRequest());
     expect(res.status).toBe(200);
-
-    const body = await res.json();
-    expect(body.success).toBe(true);
-
-    expect(mockDeleteFile).toHaveBeenCalledWith("photos", "user-1.jpg");
+    expect(mockDeleteProfilePhoto).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: "org-1", profileId: "user-1" }),
+    );
   });
 
-  it("succeeds even if no photo exists", async () => {
-    mockMemberAuth();
-    setupUpdateMock();
-
-    mockFindFirstProfile.mockResolvedValue({ profilePhotoPath: null });
-
-    const res = await DELETE(makeDeleteRequest());
-    expect(res.status).toBe(200);
-    expect(mockDeleteFile).not.toHaveBeenCalled();
+  it("returns 404 when the member profile is missing", async () => {
+    mockDeleteProfilePhoto.mockResolvedValue({ ok: false, code: "not_found", error: "Member not found" });
+    expect((await DELETE(makeDeleteRequest())).status).toBe(404);
   });
 
-  it("succeeds when profile not found at all", async () => {
-    mockMemberAuth();
-    setupUpdateMock();
-
-    mockFindFirstProfile.mockResolvedValue(null);
-
-    const res = await DELETE(makeDeleteRequest());
-    expect(res.status).toBe(200);
-    expect(mockDeleteFile).not.toHaveBeenCalled();
+  it("returns 500 on an internal failure", async () => {
+    mockDeleteProfilePhoto.mockResolvedValue({ ok: false, code: "internal", error: "boom" });
+    expect((await DELETE(makeDeleteRequest())).status).toBe(500);
   });
 
-  it("skips delete when URL does not contain Supabase storage path", async () => {
-    mockMemberAuth();
-    setupUpdateMock();
-
-    mockFindFirstProfile.mockResolvedValue({
-      profilePhotoPath: "https://cdn.example.com/user-1.jpg",
-    });
-
-    const res = await DELETE(makeDeleteRequest());
-    expect(res.status).toBe(200);
-    expect(mockDeleteFile).not.toHaveBeenCalled();
-  });
-
-  it("returns 401 when user is null and error is null (DELETE)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
-
-    const res = await DELETE(makeDeleteRequest());
-    expect(res.status).toBe(401);
-    const body = await res.json();
-    expect(body.error).toBe("Unauthorized");
-  });
-
-  it("returns 500 with Error message when DELETE throws Error", async () => {
-    mockMemberAuth();
-    mockFindFirstProfile.mockRejectedValue(new Error("DB connection lost"));
-
-    const res = await DELETE(makeDeleteRequest());
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("DB connection lost");
-  });
-
-  it("returns 500 with default message when DELETE throws non-Error", async () => {
-    mockMemberAuth();
-    mockFindFirstProfile.mockRejectedValue("string error");
-
-    const res = await DELETE(makeDeleteRequest());
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("Failed to delete photo");
-  });
-});
-
-describe("POST /api/member/profile/photo - additional branches", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("returns 401 when user is null and error is null (POST)", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
-
-    const res = await POST(makeUploadRequest());
-    expect(res.status).toBe(401);
-    const body = await res.json();
-    expect(body.error).toBe("Unauthorized");
-  });
-
-  it("returns 500 with default message when POST throws non-Error", async () => {
-    mockMemberAuth();
-    mockFindFirstProfile.mockResolvedValue(null);
-    // Create a valid file that will pass validation
-    const file = createTestFile("photo.jpg", "image/jpeg", 1024);
-    mockUploadFile.mockRejectedValue("non-error-value");
-
-    const res = await POST(makeUploadRequest(file));
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("Failed to upload photo");
-  });
-
-  it("returns 400 for zero-byte file", async () => {
-    mockMemberAuth();
-    const file = createTestFile("empty.jpg", "image/jpeg", 0);
-    const res = await POST(makeUploadRequest(file));
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toContain("No file provided");
-  });
-
-  it("uses correct extension for PNG files", async () => {
-    mockMemberAuth();
-    setupUpdateMock();
-    mockFindFirstProfile.mockResolvedValue(null);
-
-    mockUploadFile.mockResolvedValue({ path: "user-1.png" });
-    mockGetPublicUrl.mockReturnValue("https://storage.example.com/photos/user-1.png");
-
-    const file = createTestFile("photo.png", "image/png", 1024);
-    const res = await POST(makeUploadRequest(file));
-    expect(res.status).toBe(200);
-    expect(mockUploadFile).toHaveBeenCalledWith("photos", "user-1.png", expect.any(File), "image/png");
+  it("returns 500 when the delete throws", async () => {
+    mockDeleteProfilePhoto.mockRejectedValue(new Error("DB connection lost"));
+    expect((await DELETE(makeDeleteRequest())).status).toBe(500);
   });
 });

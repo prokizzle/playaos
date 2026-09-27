@@ -348,6 +348,19 @@ export class PlayaOSClient {
   }
 
   readonly members = {
+    /** Presigned profile-photo upload (PLA-1263). PUT the bytes, then setPhoto. */
+    createPhotoUploadUrl: (
+      payload: { contentType: "image/jpeg" | "image/png" | "image/webp" },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ uploadUrl: string; path: string; token: string; key: string }> =>
+      post(buildUrl(this.baseUrl, "/members/me/photo/upload-url"), this.auth, payload, opts?.signal),
+
+    setPhoto: (payload: { key: string }, opts?: { signal?: AbortSignal }): Promise<{ avatarUrl: string }> =>
+      post(buildUrl(this.baseUrl, "/members/me/photo"), this.auth, payload, opts?.signal),
+
+    deletePhoto: (opts?: { signal?: AbortSignal }): Promise<{ success: boolean }> =>
+      sendV1("DELETE", buildUrl(this.baseUrl, "/members/me/photo"), this.auth, {}, opts?.signal),
+
     /** Active push device tokens for the acting member (PLA-1261). */
     listDevices: (opts?: { signal?: AbortSignal }): Promise<MemberDevice[]> =>
       request<{ devices: MemberDevice[] }>(buildUrl(this.baseUrl, "/members/devices"), this.auth, opts?.signal).then(
