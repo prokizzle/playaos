@@ -8,9 +8,12 @@ import {
   publishDocument,
   updateDocument,
 } from "@playa-os/db";
+import { getMemberDocumentDownloadUrl, signMemberDocument } from "@playa-os/portal-data/documents/member-signing";
 
+import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { withApiKey } from "../../middleware/with-api-key";
+import { requireMember } from "../../middleware/member-auth";
+import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 /** Document types accepted on create/update. Mirrors the documents_document_type_check constraint. */
@@ -41,6 +44,26 @@ const DocumentSchema = z
   .openapi("Document");
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("DocumentsError");
+
+const SignDocumentBodySchema = z
+  .object({
+    signature: z
+      .object({
+        dataUrl: z.string().openapi({ description: "Base64 PNG data URL of the signature" }),
+        type: z.enum(["checkbox", "drawn", "typed"]),
+        signerName: z.string().optional(),
+      })
+      .optional(),
+  })
+  .openapi("SignDocumentBody");
+
+const DocumentSignatureResponseSchema = z
+  .object({ id: z.string(), signedAt: z.string().nullable(), signedPdfPath: z.string().nullable() })
+  .openapi("DocumentSignatureResponse");
+
+const DocumentDownloadUrlResponseSchema = z
+  .object({ url: z.string(), signed: z.boolean() })
+  .openapi("DocumentDownloadUrlResponse");
 
 // Drizzle rows type content as JSONValue; the API contract narrows to unknown.
 type DocumentRow = {
@@ -242,10 +265,57 @@ const getMemberDocumentRoute = createRoute({
   },
 });
 
+const signMemberDocumentRoute = createRoute({
+  method: "post",
+  path: "/members/documents/{id}/sign",
+  tags: ["Documents"],
+  summary: "Sign a camp document",
+  description:
+    "Signs a document for the acting member and best-effort renders a signed PDF. Requires documents:write and a member token (PLA-1258).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid().openapi({ description: "Document ID (uuid)" }) }),
+    body: { content: { "application/json": { schema: SignDocumentBodySchema } }, required: true },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: DocumentSignatureResponseSchema } }, description: "Signature" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Already signed" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const memberDocumentDownloadUrlRoute = createRoute({
+  method: "get",
+  path: "/members/documents/{id}/download-url",
+  tags: ["Documents"],
+  summary: "Get a signed download URL for a document",
+  description:
+    "Returns a short-lived URL for the member's signed copy if present, otherwise the source file. Requires documents:read and a member token (PLA-1258).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: z.object({ id: z.string().uuid().openapi({ description: "Document ID (uuid)" }) }) },
+  responses: {
+    200: {
+      content: { "application/json": { schema: DocumentDownloadUrlResponseSchema } },
+      description: "Download URL",
+    },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "No downloadable file" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
 export const documentsRouter = new OpenAPIHono();
 
-// Org-level (ADR-086): camp documents (incl. the published set) are camp-visible — no member token.
-documentsRouter.use("*", ...withApiKey());
+// Org-level documents are camp-visible (ADR-086); the member signing + download
+// routes additionally require a member token via `requireMember` (PLA-1258), so
+// the router installs the member-aware middleware (PLA-1195).
+documentsRouter.use("*", ...withApiKeyAndMember());
 
 documentsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:read");
@@ -312,4 +382,40 @@ documentsRouter.openapi(getMemberDocumentRoute, async (c) => {
   const row = await getPublishedDocumentById(id, orgId);
   if (!row) return c.json({ error: "Document not found", code: "NOT_FOUND" }, 404);
   return c.json(serialize(row), 200);
+});
+
+documentsRouter.openapi(signMemberDocumentRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "documents:write");
+  const member = requireMember(c);
+  const { id } = c.req.valid("param");
+  const { signature } = c.req.valid("json");
+  const ipAddress = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  const result = await signMemberDocument({
+    orgId,
+    profileId: member.profileId,
+    email: member.email,
+    documentId: id,
+    ipAddress,
+    signature,
+  });
+  if (!result.ok) {
+    if (result.code === "not_found") throw new NotFoundError("Document", id);
+    if (result.code === "conflict") throw new ConflictError("Document is already signed");
+    if (result.code === "validation") throw new ValidationError(result.error);
+    throw new ApiError(result.error, "UNKNOWN", 500);
+  }
+  return c.json(result.value, 200);
+});
+
+documentsRouter.openapi(memberDocumentDownloadUrlRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "documents:read");
+  const member = requireMember(c);
+  const { id } = c.req.valid("param");
+  const result = await getMemberDocumentDownloadUrl({ orgId, profileId: member.profileId, documentId: id });
+  if (!result.ok) {
+    if (result.code === "not_found") throw new NotFoundError("Document", id);
+    if (result.code === "validation") throw new ValidationError(result.error);
+    throw new ApiError(result.error, "UNKNOWN", 500);
+  }
+  return c.json(result.value, 200);
 });
