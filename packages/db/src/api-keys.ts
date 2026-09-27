@@ -25,6 +25,7 @@ export const API_KEY_SCOPES = [
   "documents:read",
   "documents:write",
   "emails:write",
+  "emails:read",
   "org:read",
   "kitchen:read",
   "inventory:read",
