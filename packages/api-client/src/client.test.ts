@@ -1172,3 +1172,57 @@ describe("onboarding (PLA-1259)", () => {
     expect(JSON.parse(init.body)).toEqual({ completed: true, year: 2026 });
   });
 });
+
+describe("emails (PLA-1265)", () => {
+  it("lists templates", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: [{ id: "broadcast", name: "Broadcast", description: "", category: "Communication", codeOnly: false }],
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    const templates = await c.emails.listTemplates();
+
+    expect(templates[0].id).toBe("broadcast");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/email/templates");
+  });
+
+  it("previews a template", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ html: "<html></html>" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    const html = await c.emails.previewTemplate("broadcast");
+
+    expect(html).toBe("<html></html>");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/email/templates/broadcast/preview");
+  });
+
+  it("lists retries with filters", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: [], counts: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    await c.emails.listRetries({ status: "pending", limit: 10 });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/email/retries?status=pending&limit=10");
+  });
+});

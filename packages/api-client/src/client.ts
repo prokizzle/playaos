@@ -38,6 +38,8 @@ import type {
   DuesStatus,
   DuesUpdatePayload,
   DuesUpdateResponse,
+  EmailRetryListResponse,
+  EmailTemplate,
   GetAvailabilityResponse,
   GoogleCalendar,
   ImportantDate,
@@ -814,6 +816,30 @@ export class PlayaOSClient {
     /** Visible camp dates (PLA-1268), optionally pinned to a year. */
     list: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ImportantDate[]> =>
       request(buildUrl(this.baseUrl, "/important-dates", params), this.auth, opts?.signal),
+  };
+
+  readonly emails = {
+    /** Admin template registry (PLA-1265). */
+    listTemplates: (opts?: { signal?: AbortSignal }): Promise<EmailTemplate[]> =>
+      request<{ data: EmailTemplate[] }>(buildUrl(this.baseUrl, "/email/templates"), this.auth, opts?.signal).then(
+        (r) => r.data,
+      ),
+
+    /** Render-only template preview, as HTML (PLA-1265). */
+    previewTemplate: (id: string, opts?: { signal?: AbortSignal }): Promise<string> =>
+      post<{ html: string }>(
+        buildUrl(this.baseUrl, `/email/templates/${encodeURIComponent(id)}/preview`),
+        this.auth,
+        {},
+        opts?.signal,
+      ).then((r) => r.html),
+
+    /** Admin email retry state + per-status counts (PLA-1265). */
+    listRetries: (
+      params?: { status?: string; recipient?: string; from?: string; to?: string; limit?: number; offset?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<EmailRetryListResponse> =>
+      request<EmailRetryListResponse>(buildUrl(this.baseUrl, "/email/retries", params), this.auth, opts?.signal),
   };
 
   readonly onboarding = {
