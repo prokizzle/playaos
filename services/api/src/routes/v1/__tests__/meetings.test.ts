@@ -12,8 +12,22 @@ vi.mock("@playa-os/db", async () => {
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     listMeetings: listMeetingsMock,
     getMeetingById: getMeetingByIdMock,
+    getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
   };
 });
+
+vi.mock("@playa-os/auth", async () => ({
+  verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
+}));
+
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+
+const createMeetingMock = vi.fn();
+const deactivateMeetingMock = vi.fn();
+vi.mock("@playa-os/portal-data/meetings", () => ({
+  createMeeting: (...args: unknown[]) => createMeetingMock(...args),
+  deactivateMeeting: (...args: unknown[]) => deactivateMeetingMock(...args),
+}));
 
 const { meetingsRouter } = await import("../meetings");
 const { errorHandler } = await import("../../../middleware/error-handler");
@@ -44,7 +58,7 @@ beforeEach(() => {
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
-    scopes: ["meetings:read"],
+    scopes: ["meetings:read", "meetings:write"],
     plan: "free",
   });
 });
@@ -81,6 +95,71 @@ describe("GET /meetings/:id", () => {
   it("returns 404 when the meeting isn't in the org", async () => {
     getMeetingByIdMock.mockResolvedValueOnce(undefined);
     const res = await meetingsRouter.request(`/meetings/${MEETING_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+  });
+});
+
+const { asAdmin, asMember } = await import("./member-token-helpers");
+
+describe("POST /meetings (PLA-1266)", () => {
+  const body = {
+    title: "Kickoff",
+    isMandatory: false,
+    targetGroup: "all_members",
+    dateOptions: [{ startsAt: "2026-06-01T18:00:00.000Z", location: "Zoom" }],
+  };
+
+  it("creates a meeting and returns it", async () => {
+    createMeetingMock.mockResolvedValue({ ok: true, value: { id: MEETING_ID } });
+    getMeetingByIdMock.mockResolvedValue(meetingRow());
+    const res = await meetingsRouter.request("/meetings", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(201);
+    expect(createMeetingMock).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG, data: expect.objectContaining({ title: "Kickoff" }) }),
+    );
+  });
+
+  it("returns 403 for a non-admin member", async () => {
+    const res = await meetingsRouter.request("/meetings", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(403);
+    expect(createMeetingMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 when there is no active camp year", async () => {
+    createMeetingMock.mockResolvedValue({ ok: false, code: "conflict", error: "No active camp year" });
+    const res = await meetingsRouter.request("/meetings", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(409);
+  });
+});
+
+describe("DELETE /meetings/:id (PLA-1266)", () => {
+  it("archives a meeting", async () => {
+    deactivateMeetingMock.mockResolvedValue({ ok: true, value: { id: MEETING_ID } });
+    const res = await meetingsRouter.request(`/meetings/${MEETING_ID}`, {
+      method: "DELETE",
+      headers: { ...AUTH_HEADER, ...asAdmin() },
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 404 for a missing meeting", async () => {
+    deactivateMeetingMock.mockResolvedValue({ ok: false, code: "not_found", error: "Meeting not found" });
+    const res = await meetingsRouter.request(`/meetings/${MEETING_ID}`, {
+      method: "DELETE",
+      headers: { ...AUTH_HEADER, ...asAdmin() },
+    });
     expect(res.status).toBe(404);
   });
 });
