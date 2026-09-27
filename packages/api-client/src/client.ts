@@ -54,6 +54,7 @@ import type {
   MemberUpdatePayload,
   MemberUpdateResponse,
   NotificationLog,
+  OnboardingProgress,
   OrgConfig,
   OrgUpdatePayload,
   OrgUpdateResponse,
@@ -813,6 +814,22 @@ export class PlayaOSClient {
     /** Visible camp dates (PLA-1268), optionally pinned to a year. */
     list: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ImportantDate[]> =>
       request(buildUrl(this.baseUrl, "/important-dates", params), this.auth, opts?.signal),
+  };
+
+  readonly onboarding = {
+    /** Tick a checklist item for the acting member (PLA-1259). */
+    setProgress: (
+      itemId: string,
+      payload: { completed: boolean; year?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<OnboardingProgress> =>
+      sendV1(
+        "PUT",
+        buildUrl(this.baseUrl, `/onboarding/progress/${encodeURIComponent(itemId)}`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
   };
 
   // Admin write APIs (PLA-489). Each method requires `accessToken` — a Supabase

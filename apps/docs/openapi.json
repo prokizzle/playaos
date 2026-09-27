@@ -4241,6 +4241,20 @@
           }
         },
         "required": ["success"]
+      },
+      "SetOnboardingProgressBody": {
+        "type": "object",
+        "properties": {
+          "completed": {
+            "type": "boolean",
+            "description": "Whether the item is complete"
+          },
+          "year": {
+            "type": "integer",
+            "description": "Camp year; defaults to the current calendar year"
+          }
+        },
+        "required": ["completed"]
       }
     },
     "parameters": {}
@@ -14534,6 +14548,102 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MembersError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ]
+      }
+    },
+    "/onboarding/progress/{itemId}": {
+      "put": {
+        "tags": ["Onboarding"],
+        "summary": "Set member onboarding progress for an item",
+        "description": "Marks a checklist item complete/incomplete for the acting member (upsert on user+item+year). Requires the onboarding:write scope and a member token. The item must belong to the key's org (PLA-1259).",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOnboardingProgressBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated progress row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
                 }
               }
             }
