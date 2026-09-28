@@ -1,5 +1,19 @@
 # Changelog
 
+## [tsdown restores type-only export modifiers] - 2026-09-28
+
+PLA-1149: tsdown's declaration generator (rolldown-plugin-dts 0.27.x) dropped the
+`type` modifier from type-only exports, so `@playaos/api-client/schemas` and
+`@playaos/mcp` declared names in a trailing `export { … }` list that the sibling
+`.js` never exported. A consumer writing `import { ApplicationFormData }` (rather
+than `import type`) typechecked and then hit a runtime `SyntaxError`. tsdown
+0.23.0 (rolldown-plugin-dts ^0.28.5) emits inline `export type X` / `export
+declare function`, fixing it; the dependency bump landed with the dev-dependency
+group. Added `src/__tests__/dts-type-only-exports.test.ts`, which scans every
+published package's built `.d.ts` and fails when a value-style export list names
+something the sibling `.js` does not export — so a future tsdown change cannot
+silently reintroduce the hazard.
+
 ## [Configurable task-status source slugs no longer TypeError] - 2026-09-28
 
 PLA-1151: `isValidTaskStatusTransition` did `TASK_STATUS_TRANSITIONS[from].includes(to)`
