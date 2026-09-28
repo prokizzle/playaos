@@ -238,7 +238,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@aws-sdk/client-sesv2": "^3.1135.0",
+    "@aws-sdk/client-sesv2": "^3.1140.0",
     "@getbrevo/brevo": "^6.0.3",
     "@playa-os/auth": "workspace:*",
     "@playa-os/casl": "workspace:*",
@@ -248,10 +248,10 @@
     "@playa-os/queue": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@smithy/node-http-handler": "4.12.1",
-    "ai": "^7.0.106",
+    "ai": "^7.0.114",
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
-    "drizzle-orm": "^0.45.2",
+    "drizzle-orm": "^0.45.3",
     "firebase": "^12.19.0",
     "jose": "^6.2.12",
     "nodemailer": "^10.0.10",
@@ -259,8 +259,8 @@
     "pdf-lib": "^1.17.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-email": "^6.9.5",
-    "resend": "^6.28.1",
+    "react-email": "^6.11.0",
+    "resend": "^6.29.0",
     "sanitize-html": "^2.17.7",
     "uuid": "^14.0.1",
     "zod": "^4.6.5"
