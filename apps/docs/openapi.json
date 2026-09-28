@@ -4528,6 +4528,39 @@
           }
         },
         "required": ["status"]
+      },
+      "UpdateTicketBody": {
+        "type": "object",
+        "properties": {
+          "ticketStatus": {
+            "type": "string",
+            "enum": ["have_ticket", "need_ticket", "step_enrolled", "low_income_approved"],
+            "nullable": true
+          },
+          "ticketConfirmationNumber": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "anyOf": [
+          {
+            "required": ["ticketStatus"]
+          },
+          {
+            "required": ["ticketConfirmationNumber"]
+          }
+        ]
+      },
+      "UpdateVehiclePassBody": {
+        "type": "object",
+        "properties": {
+          "vehiclePassStatus": {
+            "type": "string",
+            "enum": ["need_pass", "have_pass"],
+            "nullable": true
+          }
+        },
+        "required": ["vehiclePassStatus"]
       }
     },
     "parameters": {}
@@ -11763,6 +11796,100 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": ["Vehicle passes"],
+        "summary": "Update a member's vehicle-pass status",
+        "description": "Admin-only. Updates the vehicle-pass status for the member's camp year. Requires vehicle-passes:write and a member token (PLA-1266).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVehiclePassBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated vehicle-pass row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePass"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePassError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ]
       }
     },
     "/vendors": {
@@ -12143,6 +12270,100 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": ["Tickets"],
+        "summary": "Update a member's ticket status",
+        "description": "Admin-only. Updates the ticket status/confirmation for the member's camp year. Requires tickets:write and a member token (PLA-1266).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTicketBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated ticket row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ]
       }
     },
     "/scholarships": {

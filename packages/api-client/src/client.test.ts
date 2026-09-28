@@ -1342,3 +1342,47 @@ describe("scholarship writes (PLA-1266)", () => {
     expect(fetchMock.mock.calls[2][1].method).toBe("DELETE");
   });
 });
+
+describe("tickets + vehicle passes writes (PLA-1266)", () => {
+  it("patches a ticket and a vehicle pass", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "t1",
+            orgId: "o",
+            userId: "u",
+            year: 2026,
+            ticketStatus: "have_ticket",
+            ticketConfirmationNumber: null,
+            ticketNotes: null,
+            hasWillCallTicket: null,
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ id: "v1", orgId: "o", userId: "u", year: 2026, vehiclePassStatus: "have_pass" }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    await c.tickets.update("t1", { ticketStatus: "have_ticket" });
+    await c.vehiclePasses.update("v1", { vehiclePassStatus: "have_pass" });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/tickets/t1");
+    expect(fetchMock.mock.calls[0][1].method).toBe("PATCH");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/vehicle-passes/v1");
+    expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
+  });
+});

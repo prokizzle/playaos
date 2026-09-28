@@ -988,3 +988,35 @@ export interface CreateScholarshipInput {
   reason?: string;
   year?: number;
 }
+
+export type TicketStatus = "have_ticket" | "need_ticket" | "step_enrolled" | "low_income_approved";
+
+export interface Ticket {
+  id: string;
+  orgId: string;
+  userId: string;
+  year: number;
+  ticketStatus: string | null;
+  ticketConfirmationNumber: string | null;
+  ticketNotes: string | null;
+  hasWillCallTicket: boolean | null;
+}
+
+export interface TicketUpdateInput {
+  ticketStatus?: TicketStatus | null;
+  ticketConfirmationNumber?: string | null;
+}
+
+export type VehiclePassStatus = "need_pass" | "have_pass";
+
+export interface VehiclePass {
+  id: string;
+  orgId: string;
+  userId: string;
+  year: number;
+  vehiclePassStatus: VehiclePassStatus | null;
+}
+
+export interface VehiclePassUpdateInput {
+  vehiclePassStatus: VehiclePassStatus | null;
+}

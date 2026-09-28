@@ -1,10 +1,12 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getVehiclePassById, listVehiclePasses } from "@playa-os/db";
+import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { canAccessMemberRow, requireMember, scopeToMember } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -72,6 +74,32 @@ const getRoute = createRoute({
   },
 });
 
+const UpdateVehiclePassBodySchema = z
+  .object({ vehiclePassStatus: z.enum(VEHICLE_PASS_STATUSES).nullable() })
+  .openapi("UpdateVehiclePassBody");
+
+const updateVehiclePassRoute = createRoute({
+  method: "patch",
+  path: "/vehicle-passes/{id}",
+  tags: ["Vehicle passes"],
+  summary: "Update a member's vehicle-pass status",
+  description:
+    "Admin-only. Updates the vehicle-pass status for the member's camp year. Requires vehicle-passes:write and a member token (PLA-1266).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid().openapi({ description: "Vehicle-pass row ID (uuid)" }) }),
+    body: { content: { "application/json": { schema: UpdateVehiclePassBodySchema } }, required: true },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: VehiclePassSchema } }, description: "Updated vehicle-pass row" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Vehicle-pass row not found" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
 export const vehiclePassesRouter = new OpenAPIHono();
 
 vehiclePassesRouter.use("*", ...withApiKeyAndMember());
@@ -109,4 +137,17 @@ vehiclePassesRouter.openapi(getRoute, async (c) => {
   const pass = await getVehiclePassById(id, orgId);
   if (!pass || !canAccessMemberRow(member, pass.userId)) throw new NotFoundError("Vehicle pass", id);
   return c.json(serializeVehiclePass(pass), 200);
+});
+
+vehiclePassesRouter.openapi(updateVehiclePassRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "vehicle-passes:write");
+  requireAdminMember(c);
+  const { id } = c.req.valid("param");
+  const { vehiclePassStatus } = c.req.valid("json");
+  const row = await getVehiclePassById(id, orgId);
+  if (!row) throw new NotFoundError("Vehicle pass", id);
+  await upsertCampYear(row.userId, row.year, orgId, { vehiclePassStatus });
+  const updated = await getVehiclePassById(id, orgId);
+  if (!updated) throw new NotFoundError("Vehicle pass", id);
+  return c.json(serializeVehiclePass(updated), 200);
 });

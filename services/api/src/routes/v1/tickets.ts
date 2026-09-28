@@ -1,10 +1,12 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getTicketById, listTickets } from "@playa-os/db";
+import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
-import { NotFoundError } from "../../lib/errors";
+import { NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { canAccessMemberRow, requireMember, scopeToMember } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -72,6 +74,38 @@ const getRoute = createRoute({
   },
 });
 
+const UpdateTicketBodySchema = z
+  .object({
+    ticketStatus: z.enum(TICKET_STATUSES).nullable().optional(),
+    ticketConfirmationNumber: z.string().nullable().optional(),
+  })
+  .refine((v) => v.ticketStatus !== undefined || v.ticketConfirmationNumber !== undefined, {
+    message: "Provide ticketStatus and/or ticketConfirmationNumber",
+  })
+  .openapi("UpdateTicketBody");
+
+const updateTicketRoute = createRoute({
+  method: "patch",
+  path: "/tickets/{id}",
+  tags: ["Tickets"],
+  summary: "Update a member's ticket status",
+  description:
+    "Admin-only. Updates the ticket status/confirmation for the member's camp year. Requires tickets:write and a member token (PLA-1266).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid().openapi({ description: "Ticket row ID (uuid)" }) }),
+    body: { content: { "application/json": { schema: UpdateTicketBodySchema } }, required: true },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: TicketSchema } }, description: "Updated ticket row" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Ticket row not found" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
 export const ticketsRouter = new OpenAPIHono();
 
 ticketsRouter.use("*", ...withApiKeyAndMember());
@@ -112,4 +146,21 @@ ticketsRouter.openapi(getRoute, async (c) => {
   const ticket = await getTicketById(id, orgId);
   if (!ticket || !canAccessMemberRow(member, ticket.userId)) throw new NotFoundError("Ticket", id);
   return c.json(serializeTicket(ticket), 200);
+});
+
+ticketsRouter.openapi(updateTicketRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "tickets:write");
+  requireAdminMember(c);
+  const { id } = c.req.valid("param");
+  const body = c.req.valid("json");
+  const row = await getTicketById(id, orgId);
+  if (!row) throw new NotFoundError("Ticket", id);
+  const fields: Record<string, unknown> = {};
+  if (body.ticketStatus !== undefined) fields.ticketStatus = body.ticketStatus;
+  if (body.ticketConfirmationNumber !== undefined) fields.ticketConfirmationNumber = body.ticketConfirmationNumber;
+  if (Object.keys(fields).length === 0) throw new ValidationError("No ticket fields to update");
+  await upsertCampYear(row.userId, row.year, orgId, fields);
+  const updated = await getTicketById(id, orgId);
+  if (!updated) throw new NotFoundError("Ticket", id);
+  return c.json(serializeTicket(updated), 200);
 });
