@@ -121,6 +121,14 @@ PLA-1218: `cron_application_audit` / `cron_webhook_alerts` / `cron_scheduled_job
 keep their Postgres WARNINGs and soft-dispatch ADR-089 Node jobs when Vault is armed —
 admin digests for interview desyncs, Sentry for webhook buckets and ledger failures.
 
+## [Google admin token health on ADR-089 path] - 2026-09-16
+
+PLA-1216: `google-token-health` job (unarmed) refreshes `admin_google_tokens`
+within 48h and emails the token owner on refresh failure or 48h–7d expiry.
+Edge `cron-token-expiry` removed (was never deployed). Cutover: does **not**
+block — PlayaOS had zero rows at unschedule; arm when first calendar admin
+connects or Phase 3 imports Waffles rows. `org_google_connections` out of scope.
+
 ## [Per-camp scheduled kitchen briefing] - 2026-09-16
 
 PLA-1215: `kitchen-briefing` ADR-089 job (unarmed) emails an AI prep briefing for

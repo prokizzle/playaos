@@ -4,6 +4,7 @@ import { runKitchenBriefing } from "@playa-os/portal-data/email/send-kitchen-bri
 import { runMemberReminders } from "@playa-os/portal-data/email/send-reminders";
 import { runGivebutterReconciliation } from "@playa-os/portal-data/givebutter/reconciliation";
 import { runGivebutterWebhookActivities } from "@playa-os/portal-data/givebutter/webhook-activities";
+import { runGoogleTokenHealth } from "@playa-os/portal-data/google/token-health";
 import {
   runApplicationAuditAlerts,
   runScheduledJobRunAlerts,
@@ -122,6 +123,21 @@ export const scheduledJobs = {
     run: async ({ deadlineAt }) => {
       const stats = await runKitchenBriefing({ deadlineAt });
       const partial = stats.orgErrors > 0 || stats.truncated || stats.deadlineHit;
+      return { status: partial ? "partial" : "success", stats: { ...stats } };
+    },
+  },
+
+  /**
+   * Refresh admin Google Calendar tokens expiring within 48h; email the owner on
+   * failure or for 48h–7d warnings (PLA-1216). Ships unarmed. Parity scope is
+   * admin_google_tokens only (org_google_connections is out of scope).
+   */
+  "google-token-health": {
+    budgetMs: 30_000,
+    maxOverrunMs: 20_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await runGoogleTokenHealth({ deadlineAt });
+      const partial = stats.failed > 0 || stats.truncated || stats.deadlineHit || stats.refreshDeferred > 0;
       return { status: partial ? "partial" : "success", stats: { ...stats } };
     },
   },

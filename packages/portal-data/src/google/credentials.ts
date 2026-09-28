@@ -59,12 +59,31 @@ export async function resolveGoogleTokens(row: GoogleTokenRow, opts: { db?: Db }
   };
 }
 
+/**
+ * Order-insensitive scope-list equality for the CAS check. null/undefined on
+ * the row side (column default) is treated as the empty list.
+ */
+function scopesMatch(rowScopes: string[] | null | undefined, expected: string[] | undefined): boolean {
+  if (expected === undefined) return true;
+  const a = [...(rowScopes ?? [])].sort();
+  const b = [...expected].sort();
+  return a.length === b.length && a.every((s, i) => s === b[i]);
+}
+
 interface SaveTokensInput {
   accessToken: string;
   /** Pass "" when Google omits a refresh token — the existing one is preserved. */
   refreshToken: string;
   tokenExpiresAt: string;
   grantedScopes: string[];
+  /**
+   * Snapshot of grantedScopes the caller refreshed for. Honored independently
+   * of expectedTokenExpiresAt: when set, the CAS also skips the write when
+   * scopes changed since the snapshot — removeScopes updates grantedScopes
+   * without touching tokenExpiresAt, so an expiry-only CAS would resurrect
+   * revoked scopes.
+   */
+  expectedGrantedScopes?: string[];
 }
 
 /**
@@ -74,19 +93,37 @@ interface SaveTokensInput {
  * upserts the row (clearing the plaintext secret columns). The read + write run
  * in one transaction so a refresh that omits the refresh token can never blank
  * the stored one, and concurrent connects can't clobber a fresh token.
+ *
+ * Pass `expectedTokenExpiresAt` for an atomic compare-and-swap: under the row
+ * lock, skip the write (return false) when expiry no longer matches the snapshot
+ * the caller refreshed for — e.g. a concurrent reconnect already updated it.
  */
-export async function saveAdminGoogleTokens(input: SaveTokensInput & { userId: string; orgId: string }): Promise<void> {
-  await dbAdmin.transaction(async (tx) => {
+export async function saveAdminGoogleTokens(
+  input: SaveTokensInput & { userId: string; orgId: string; expectedTokenExpiresAt?: string },
+): Promise<boolean> {
+  return await dbAdmin.transaction(async (tx) => {
     const [existing] = await tx
       .select({
         id: adminGoogleTokens.id,
         credentialsVaultId: adminGoogleTokens.credentialsVaultId,
         refreshToken: adminGoogleTokens.refreshToken,
+        tokenExpiresAt: adminGoogleTokens.tokenExpiresAt,
+        grantedScopes: adminGoogleTokens.grantedScopes,
       })
       .from(adminGoogleTokens)
       .where(eq(adminGoogleTokens.userId, input.userId))
       .for("update")
       .limit(1);
+
+    if (
+      (!existing ||
+        (input.expectedTokenExpiresAt !== undefined && existing.tokenExpiresAt !== input.expectedTokenExpiresAt) ||
+        (input.expectedGrantedScopes !== undefined &&
+          !scopesMatch(existing.grantedScopes, input.expectedGrantedScopes))) &&
+      (input.expectedTokenExpiresAt !== undefined || input.expectedGrantedScopes !== undefined)
+    ) {
+      return false;
+    }
 
     const refreshToken = await mergeRefreshToken(input.refreshToken, existing, tx);
     const credentialsVaultId = await upsertVaultSecret(
@@ -119,6 +156,7 @@ export async function saveAdminGoogleTokens(input: SaveTokensInput & { userId: s
         grantedScopes: input.grantedScopes,
       });
     }
+    return true;
   });
 }
 
