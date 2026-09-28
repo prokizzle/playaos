@@ -132,17 +132,24 @@ export async function exchangeCodeForTokens(code: string, redirectUri?: string):
   return response.json();
 }
 
-export async function refreshAccessToken(refreshToken: string): Promise<GoogleTokens> {
-  const config = getGoogleOAuthConfig();
+export async function refreshAccessToken(refreshToken: string, opts?: { signal?: AbortSignal }): Promise<GoogleTokens> {
+  // A refresh grant needs only the client credentials — no redirect URI. Reading
+  // the full OAuth config here would force API deployments to set
+  // NEXT_PUBLIC_APP_URL just to run the scheduled refresh job.
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId) throw new Error("GOOGLE_CLIENT_ID is required");
+  if (!clientSecret) throw new Error("GOOGLE_CLIENT_SECRET is required");
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       refresh_token: refreshToken,
-      client_id: config.clientId,
-      client_secret: config.clientSecret,
+      client_id: clientId,
+      client_secret: clientSecret,
       grant_type: "refresh_token",
     }),
+    signal: opts?.signal,
   });
 
   if (!response.ok) {
