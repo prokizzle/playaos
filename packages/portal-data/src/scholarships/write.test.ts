@@ -50,34 +50,24 @@ function makeDb(
     status: "assigned",
   },
 ) {
-  let firstRead = true;
-  let currentStatus = existing?.status;
-  return {
+  const db = {
     query: {
-      scholarships: {
-        findFirst: vi.fn(async () => {
-          if (firstRead) {
-            firstRead = false;
-            return existing;
-          }
-          return existing ? { ...existing, status: currentStatus } : existing;
-        }),
-      },
+      scholarships: { findFirst: vi.fn(async () => existing) },
       profiles: { findFirst: vi.fn().mockResolvedValue({ id: "u1" }) },
     },
+    select: () => ({
+      from: () => ({ where: () => ({ for: () => ({ limit: () => Promise.resolve(existing ? [existing] : []) }) }) }),
+    }),
     insert: (table: unknown) => ({
       values: () => ({
         returning: () => Promise.resolve(table === discountCodes ? [{ id: "dc1" }] : [SCHOLARSHIP_ROW]),
       }),
     }),
-    update: () => ({
-      set: (values: { status?: string }) => {
-        if (values.status) currentStatus = values.status;
-        return { where: () => ({ returning: () => Promise.resolve([{ ...SCHOLARSHIP_ROW, ...values }]) }) };
-      },
-    }),
+    update: () => ({ set: () => ({ where: () => ({ returning: () => Promise.resolve([SCHOLARSHIP_ROW]) }) }) }),
     delete: () => ({ where: mockDeleteWhere }),
-  } as never;
+    transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(db),
+  };
+  return db as never;
 }
 
 beforeEach(() => {
@@ -154,7 +144,7 @@ describe("updateScholarshipStatus", () => {
   it("moves to used and syncs usage", async () => {
     const res = await updateScholarshipStatus({ db: makeDb(), orgId: ORG, scholarshipId: "s1", status: "used" });
     expect(res.ok).toBe(true);
-    expect(mockSyncUsage).toHaveBeenCalledWith("dc1", "u1", 2026, ORG);
+    expect(mockSyncUsage).toHaveBeenCalledWith("dc1", "u1", 2026, ORG, expect.anything());
   });
 
   it("rejects an invalid transition", async () => {
@@ -168,14 +158,14 @@ describe("updateScholarshipStatus", () => {
     if (!res.ok) expect(res.code).toBe("conflict");
   });
 
-  it("does not run side effects when the compare-and-set loses", async () => {
+  it("does not run side effects when the row write affects nothing", async () => {
     const db = makeDb();
     (db as { update: unknown }).update = () => ({
       set: () => ({ where: () => ({ returning: () => Promise.resolve([]) }) }),
     });
     const res = await updateScholarshipStatus({ db, orgId: ORG, scholarshipId: "s1", status: "used" });
     expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.code).toBe("conflict");
+    if (!res.ok) expect(res.code).toBe("not_found");
     expect(mockSyncUsage).not.toHaveBeenCalled();
   });
 
