@@ -36,6 +36,7 @@ import type {
   CreateBookingTokenInput,
   CreateMeetingInput,
   CreateSapAssignmentInput,
+  CreateScholarshipInput,
   DuesCreatePayload,
   DuesCreateResponse,
   DuesStatus,
@@ -77,6 +78,8 @@ import type {
   SapAllocation,
   SapAssignment,
   SapDayAllocation,
+  Scholarship,
+  ScholarshipStatus,
   SelectCalendarInput,
   SetAvailabilityInput,
   SetAvailabilityResponse,
@@ -651,6 +654,32 @@ export class PlayaOSClient {
       sendV1(
         "DELETE",
         buildUrl(this.baseUrl, `/meetings/${encodeURIComponent(id)}`),
+        this.auth,
+        undefined,
+        opts?.signal,
+      ),
+  };
+
+  readonly scholarships = {
+    /** Create a scholarship (code + Givebutter sync). Admin-only (PLA-1266). */
+    create: (payload: CreateScholarshipInput, opts?: { signal?: AbortSignal }): Promise<Scholarship> =>
+      post(buildUrl(this.baseUrl, "/scholarships"), this.auth, payload, opts?.signal),
+
+    /** Move a scholarship between assigned/used/expired. Admin-only (PLA-1266). */
+    updateStatus: (id: string, status: ScholarshipStatus, opts?: { signal?: AbortSignal }): Promise<Scholarship> =>
+      sendV1(
+        "PATCH",
+        buildUrl(this.baseUrl, `/scholarships/${encodeURIComponent(id)}`),
+        this.auth,
+        { status },
+        opts?.signal,
+      ),
+
+    /** Delete a scholarship (deactivates its code). Admin-only (PLA-1266). */
+    remove: (id: string, opts?: { signal?: AbortSignal }): Promise<{ id: string; deleted: boolean }> =>
+      sendV1(
+        "DELETE",
+        buildUrl(this.baseUrl, `/scholarships/${encodeURIComponent(id)}`),
         this.auth,
         undefined,
         opts?.signal,

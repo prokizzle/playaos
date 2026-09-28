@@ -41,6 +41,7 @@ export const API_KEY_SCOPES = [
   "vendors:read",
   "tickets:read",
   "scholarships:read",
+  "scholarships:write",
   "meetings:read",
   "meetings:write",
   "onboarding:read",

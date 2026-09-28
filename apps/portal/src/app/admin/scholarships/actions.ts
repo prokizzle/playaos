@@ -3,11 +3,10 @@
 import { redirect } from "next/navigation";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { discountCodes, scholarships } from "@playa-os/db/schema";
+import { scholarships } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
-import { assertValidScholarshipTransition, type ScholarshipStatus } from "@playa-os/portal-data/contracts";
 import {
   hasSucceededPayment,
   NO_SUCCEEDED_PAYMENT_MESSAGE,
@@ -15,14 +14,13 @@ import {
 } from "@playa-os/portal-data/payments/succeeded-payments";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import {
-  deactivateDiscountCode,
-  reactivateDiscountCode,
-  reconcileScholarshipCodes,
-  syncDiscountCodeUsage,
-  syncScholarshipCodeToGivebutter,
-} from "@playa-os/portal-data/services/scholarship-sync";
+  createScholarship as createScholarshipRecord,
+  deleteScholarship as deleteScholarshipRecord,
+  type ScholarshipWriteErrorCode,
+  updateScholarshipStatus as updateScholarshipStatusRecord,
+} from "@playa-os/portal-data/scholarships/write";
+import { reconcileScholarshipCodes } from "@playa-os/portal-data/services/scholarship-sync";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -54,6 +52,13 @@ function invalidateScholarshipCaches() {
   invalidate.settingsDiscounts();
 }
 
+function throwScholarshipError(code: ScholarshipWriteErrorCode, error: string): never {
+  if (code === "not_found") throw new NotFoundError("scholarship");
+  if (code === "conflict") throw new ConflictError(error);
+  if (code === "validation" || code === "upstream") throw new ValidationError(error);
+  throw new Error(error);
+}
+
 /**
  * V3: derive year from the camp's active year, not server clock. Returns
  * null when no active year exists — callers should short-circuit.
@@ -68,89 +73,16 @@ export async function createScholarship(input: CreateScholarshipInput) {
     async () => {
       const { orgId } = await requireFinanceAdminContext();
 
-      const year = input.year ?? (await activeYearOrNull(orgId));
-      if (!year) throw new NotFoundError("active camp year");
-      const code = input.promoCode.toUpperCase();
-
-      let discountCode: { id: string };
-      try {
-        const [result] = await dbAdmin
-          .insert(discountCodes)
-          .values({
-            code,
-            description: "Scholarship discount",
-            discountType: "fixed",
-            discountValue: input.discountAmount.toString(),
-            appliesTo: ["base_dues"],
-            maxUses: 1,
-            currentUses: 0,
-            year,
-            isActive: true,
-            orgId,
-          })
-          .returning({ id: discountCodes.id });
-
-        if (!result) throw new Error("Failed to create discount code");
-        discountCode = result;
-      } catch (err) {
-        if (isUniqueViolation(err)) throw new ConflictError(`Promo code "${code}" already exists`);
-        throw err;
-      }
-
-      // Push the code to Givebutter so it applies at the dues checkout (PLA-937). A real Givebutter
-      // API failure rolls back the just-created local code (no orphan) and surfaces a retryable
-      // error; a missing/inactive integration or no dues campaign leaves the code local-only.
-      try {
-        await syncScholarshipCodeToGivebutter(discountCode.id, orgId);
-      } catch (gbErr) {
-        await dbAdmin
-          .delete(discountCodes)
-          .where(and(eq(discountCodes.id, discountCode.id), eq(discountCodes.orgId, orgId)));
-        logError(gbErr, { action: "createScholarship", extra: { step: "syncToGivebutter", orgId } });
-        // ValidationError (an ActionError) so withErrorHandling surfaces this guidance to the admin
-        // instead of collapsing it to the generic "Something went wrong" message.
-        throw new ValidationError(
-          "Couldn't create the Givebutter discount code. Check the Givebutter integration and try again.",
-        );
-      }
-
-      // If the scholarship insert fails after the discount code (local + Givebutter) already exists,
-      // compensate by removing the code — otherwise a promo code is left that still applies at
-      // checkout for a scholarship that was never created. Best-effort Givebutter delete.
-      const scholarship = await (async () => {
-        try {
-          const [row] = await dbAdmin
-            .insert(scholarships)
-            .values({
-              userId: input.userId,
-              promoCode: code,
-              discountAmount: input.discountAmount.toString(),
-              discountCodeId: discountCode.id,
-              reason: input.reason || null,
-              year,
-              status: "assigned",
-              orgId,
-            })
-            .returning();
-          if (!row) throw new NotFoundError("scholarship");
-          return row;
-        } catch (scholarshipErr) {
-          await deactivateDiscountCode(discountCode.id, orgId).catch(() => undefined);
-          await dbAdmin
-            .delete(discountCodes)
-            .where(and(eq(discountCodes.id, discountCode.id), eq(discountCodes.orgId, orgId)));
-          throw scholarshipErr;
-        }
-      })();
+      const result = await createScholarshipRecord({ db: dbAdmin, orgId, data: input });
+      if (!result.ok) throwScholarshipError(result.code, result.error);
 
       invalidateScholarshipCaches();
-      // Analytics is fire-and-forget; swallow rejection so it can't escape
-      // as an unhandled promise rejection in the action's return path.
+      // Fire-and-forget analytics; swallow rejection so it can't escape.
       track(input.userId, EVENTS.SCHOLARSHIP_CREATED, {
-        promoCode: code,
+        promoCode: result.value.promoCode,
         discountAmount: input.discountAmount,
       }).catch(() => undefined);
-      return scholarship;
+      return result.value;
     },
     { action: "createScholarship" },
   );
@@ -196,55 +128,12 @@ export async function updateScholarshipStatus(scholarshipId: string, status: "as
     async () => {
       const { orgId } = await requireFinanceAdminContext();
 
-      // V1: scope SELECT by orgId so a cross-tenant scholarshipId can't
-      // surface another org's row.
-      const existing = await dbAdmin.query.scholarships.findFirst({
-        where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
-        columns: {
-          id: true,
-          userId: true,
-          year: true,
-          discountCodeId: true,
-          status: true,
-        },
-      });
-      if (!existing) throw new NotFoundError("scholarship", scholarshipId);
-
-      assertValidScholarshipTransition(existing.status as ScholarshipStatus, status);
-
-      const usedAt = status === "used" ? new Date().toISOString() : null;
-
-      // Side effects before the status write, not after — same ordering as
-      // deleteScholarship. The discount code is what applies at checkout; if
-      // deactivation fails once the row already reads expired/used, a live promo
-      // code is stranded while the UI looks correct.
-      if (existing.discountCodeId) {
-        if (status === "used") {
-          await syncDiscountCodeUsage(existing.discountCodeId, existing.userId, existing.year, orgId);
-        } else if (status === "expired") {
-          await deactivateDiscountCode(existing.discountCodeId, orgId);
-        }
-      }
-
-      const [scholarship] = await dbAdmin
-        .update(scholarships)
-        .set({ status, usedAt })
-        // V1: org-scope the UPDATE too.
-        .where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)))
-        .returning();
-
-      if (!scholarship) throw new NotFoundError("scholarship", scholarshipId);
-
-      // Reactivation runs only after the write lands — a live code must never
-      // outlive an expired/used row, so a failed UPDATE cannot strand an active
-      // code against a stale status (the mirror image of deactivation above).
-      if (existing.discountCodeId && status === "assigned") {
-        await reactivateDiscountCode(existing.discountCodeId, orgId);
-      }
+      const result = await updateScholarshipStatusRecord({ db: dbAdmin, orgId, scholarshipId, status });
+      if (!result.ok) throwScholarshipError(result.code, result.error);
 
       invalidateScholarshipCaches();
-      track(existing.userId, EVENTS.SCHOLARSHIP_STATUS_UPDATED, { scholarshipId, status }).catch(() => undefined);
-      return scholarship;
+      track(result.value.userId, EVENTS.SCHOLARSHIP_STATUS_UPDATED, { scholarshipId, status }).catch(() => undefined);
+      return result.value;
     },
     { action: "updateScholarshipStatus" },
   );
@@ -323,23 +212,8 @@ export async function deleteScholarship(scholarshipId: string) {
     async () => {
       const { orgId } = await requireFinanceAdminContext();
 
-      // V1: scope SELECT + DELETE by orgId.
-      const existing = await dbAdmin.query.scholarships.findFirst({
-        where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
-        columns: { id: true, discountCodeId: true },
-      });
-      if (!existing) throw new NotFoundError("scholarship", scholarshipId);
-
-      // Deactivate before deleting, not after. The discount code is what actually applies
-      // at checkout, so if deactivation fails once the row is already gone, a live promo
-      // code is stranded with nothing behind it and the UI reports a clean delete.
-      // Failing the other way round is recoverable and visible: the scholarship is still
-      // listed, its code is inert, and the admin can retry.
-      if (existing.discountCodeId) {
-        await deactivateDiscountCode(existing.discountCodeId, orgId);
-      }
-
-      await dbAdmin.delete(scholarships).where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)));
+      const result = await deleteScholarshipRecord({ db: dbAdmin, orgId, scholarshipId });
+      if (!result.ok) throwScholarshipError(result.code, result.error);
 
       invalidateScholarshipCaches();
     },

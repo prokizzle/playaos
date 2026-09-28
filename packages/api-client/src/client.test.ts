@@ -1297,3 +1297,48 @@ describe("meetings writes (PLA-1266)", () => {
     expect(fetchMock.mock.calls[1][1].method).toBe("DELETE");
   });
 });
+
+describe("scholarship writes (PLA-1266)", () => {
+  it("creates, updates and removes a scholarship", async () => {
+    const row = {
+      id: "s1",
+      orgId: "o",
+      userId: "u",
+      year: 2026,
+      promoCode: "C",
+      discountAmount: "50.00",
+      reason: null,
+      status: "assigned",
+      usedAt: null,
+      discountCodeId: null,
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(row), { status: 201, headers: { "Content-Type": "application/json" } }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ...row, status: "used" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "s1", deleted: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    await c.scholarships.create({ userId: "u", promoCode: "C", discountAmount: 50 });
+    await c.scholarships.updateStatus("s1", "used");
+    await c.scholarships.remove("s1");
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/scholarships");
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
+    expect(fetchMock.mock.calls[2][1].method).toBe("DELETE");
+  });
+});

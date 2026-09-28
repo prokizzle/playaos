@@ -22,6 +22,17 @@ vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
 
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+
+const createScholarshipMock = vi.fn();
+const updateScholarshipStatusMock = vi.fn();
+const deleteScholarshipMock = vi.fn();
+vi.mock("@playa-os/portal-data/scholarships/write", () => ({
+  createScholarship: (...args: unknown[]) => createScholarshipMock(...args),
+  updateScholarshipStatus: (...args: unknown[]) => updateScholarshipStatusMock(...args),
+  deleteScholarship: (...args: unknown[]) => deleteScholarshipMock(...args),
+}));
+
 const { scholarshipsRouter } = await import("../scholarships");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
@@ -144,5 +155,85 @@ describe("member scoping (PLA-1195)", () => {
     listScholarshipsMock.mockResolvedValue([]);
     await scholarshipsRouter.request("/scholarships", { headers: AUTH_HEADER });
     expect(listScholarshipsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ userId: undefined }));
+  });
+});
+
+describe("scholarship writes (PLA-1266)", () => {
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG,
+      keyId: "k",
+      scopes: ["scholarships:read", "scholarships:write"],
+      plan: "free",
+    });
+  });
+
+  it("POST /scholarships creates a scholarship", async () => {
+    createScholarshipMock.mockResolvedValue({ ok: true, value: { id: SCHOLARSHIP_ID } });
+    getScholarshipByIdMock.mockResolvedValue(scholarshipRow());
+    const res = await scholarshipsRouter.request("/scholarships", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: "44444444-4444-4444-8444-444444444444", promoCode: "CAMP50", discountAmount: 50 }),
+    });
+    expect(res.status).toBe(201);
+  });
+
+  it("POST returns 409 on a duplicate promo code", async () => {
+    createScholarshipMock.mockResolvedValue({ ok: false, code: "conflict", error: "duplicate" });
+    const res = await scholarshipsRouter.request("/scholarships", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: "44444444-4444-4444-8444-444444444444", promoCode: "CAMP50", discountAmount: 50 }),
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it("POST returns 403 for a non-admin member", async () => {
+    const res = await scholarshipsRouter.request("/scholarships", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: "44444444-4444-4444-8444-444444444444", promoCode: "CAMP50", discountAmount: 50 }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("PATCH /scholarships/{id} updates the status", async () => {
+    updateScholarshipStatusMock.mockResolvedValue({ ok: true, value: { id: SCHOLARSHIP_ID } });
+    getScholarshipByIdMock.mockResolvedValue(scholarshipRow({ status: "used" }));
+    const res = await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "used" }),
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it("PATCH returns 409 on an invalid transition", async () => {
+    updateScholarshipStatusMock.mockResolvedValue({ ok: false, code: "conflict", error: "Invalid transition" });
+    const res = await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "used" }),
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it("DELETE /scholarships/{id} deletes", async () => {
+    deleteScholarshipMock.mockResolvedValue({ ok: true, value: { id: SCHOLARSHIP_ID } });
+    const res = await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
+      method: "DELETE",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin() },
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it("DELETE returns 404 when missing", async () => {
+    deleteScholarshipMock.mockResolvedValue({ ok: false, code: "not_found", error: "not found" });
+    const res = await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
+      method: "DELETE",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin() },
+    });
+    expect(res.status).toBe(404);
   });
 });
