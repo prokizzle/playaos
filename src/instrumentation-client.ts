@@ -28,8 +28,6 @@ Sentry.init({
 
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
   tracesSampleRate: 0.1,
-  // Enable logs to be sent to Sentry
-  enableLogs: true,
 
   // Define how likely Replay events are sampled.
   // This sets the sample rate to be 10%. You may want this to be 100% while
@@ -44,8 +42,22 @@ Sentry.init({
   // leaving it true here while the server was false disclosed MORE from the client than the
   // server — and contradicted the privacy policy's commitment to share only diagnostic data
   // with error-monitoring providers (PLA-1051).
-  // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#sendDefaultPii
-  sendDefaultPii: false,
+  // Sentry v11 replaced sendDefaultPii with dataCollection and collects cookies,
+  // bodies, headers, query data and genAI I/O by default. Keep the v10 restrictive
+  // baseline: error reports only need diagnostics, not member data (PLA-1051).
+  dataCollection: {
+    userInfo: false,
+    cookies: false,
+    httpHeaders: {
+      request: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+      response: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+    },
+    httpBodies: [],
+    urlQueryParams: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+    genAI: { inputs: false, outputs: false },
+    databaseQueryData: false,
+    graphQL: { document: false, variables: false },
+  },
 });
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

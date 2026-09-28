@@ -11,4 +11,20 @@ Sentry.init({
   replaysSessionSampleRate: 0.1,
   integrations: [Sentry.replayIntegration()],
   beforeSend: filterClientSentryEvent,
+  // Sentry v11 replaced sendDefaultPii with dataCollection and collects cookies,
+  // bodies, headers, query data and genAI I/O by default. Keep the v10 restrictive
+  // baseline: error reports only need diagnostics, not member data (PLA-1051).
+  dataCollection: {
+    userInfo: false,
+    cookies: false,
+    httpHeaders: {
+      request: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+      response: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+    },
+    httpBodies: [],
+    urlQueryParams: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+    genAI: { inputs: false, outputs: false },
+    databaseQueryData: false,
+    graphQL: { document: false, variables: false },
+  },
 });
