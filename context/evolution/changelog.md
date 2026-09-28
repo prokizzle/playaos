@@ -1,5 +1,20 @@
 # Changelog
 
+## [Configurable task-status source slugs no longer TypeError] - 2026-09-28
+
+PLA-1151: `isValidTaskStatusTransition` did `TASK_STATUS_TRANSITIONS[from].includes(to)`
+on `from = context.task.status`, but the map is keyed only by the three built-in
+slugs. A task stored with a configurable/custom status threw a `TypeError` on every
+status change instead of a `ContractError`. The lookup is now guarded (unknown
+source → `false`), and `assertValidTaskStatusTransition` accepts an optional
+`terminalSlugs`: a built-in source still follows the static map, a custom source
+allows any destination the caller already validated against `allowedStatusSlugs`
+while refusing to leave a terminal status. `assertTaskStatusTransitionContract`
+threads `terminalSlugs` through, and the portal task actions pass
+`task_statuses.is_terminal` rows. Latent until a `task_statuses` migration lands —
+that table is still absent from `supabase/migrations/` and not org-scoped (tracked
+separately).
+
 ## [SAP slot reduction serializes against assignment writes] - 2026-09-28
 
 PLA-1233: `upsertSapDayAllocation` counted assigned SAPs and then rewrote

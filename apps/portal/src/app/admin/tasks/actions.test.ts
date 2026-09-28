@@ -95,7 +95,14 @@ vi.mock("@playa-os/db/client", () => ({
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.mockGetActiveYear }));
-vi.mock("@playa-os/portal-data/tasks/categories", () => ({ getTaskStatuses: h.mockGetTaskStatuses }));
+vi.mock("@playa-os/portal-data/tasks/categories", async () => {
+  // Keep the real statusContractOptions (so tests cover its logic) and only
+  // stub the DB-backed getTaskStatuses.
+  const actual = await vi.importActual<typeof import("@playa-os/portal-data/tasks/categories")>(
+    "@playa-os/portal-data/tasks/categories",
+  );
+  return { ...actual, getTaskStatuses: h.mockGetTaskStatuses };
+});
 
 vi.mock("@playa-os/portal-data/tasks/task-status-contract", () => ({
   loadTaskStatusGuardContext: h.mockLoadGuardContext,
