@@ -37,7 +37,7 @@
   "license": "MIT",
   "dependencies": {},
   "peerDependencies": {
-    "@modelcontextprotocol/server": "^2.0.0"
+    "@modelcontextprotocol/server": "^2.1.0"
   },
   "peerDependenciesMeta": {
     "@modelcontextprotocol/server": {
@@ -45,7 +45,7 @@
     }
   },
   "devDependencies": {
-    "@modelcontextprotocol/server": "^2.0.0",
+    "@modelcontextprotocol/server": "^2.1.0",
     "@playa-os/casl": "workspace:*",
     "@playa-os/db": "workspace:*",
     "@playa-os/portal-data": "workspace:*",

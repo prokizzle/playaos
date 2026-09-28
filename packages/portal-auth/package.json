@@ -27,7 +27,7 @@
     "@playa-os/db": "workspace:*",
     "@playa-os/portal-infra": "workspace:*",
     "@playa-os/shared": "workspace:*",
-    "drizzle-orm": "^0.45.2"
+    "drizzle-orm": "^0.45.3"
   },
   "peerDependencies": {
     "next": ">=14.0.0"
