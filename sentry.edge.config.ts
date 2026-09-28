@@ -19,13 +19,24 @@ Sentry.init({
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
   tracesSampleRate: 0.1,
 
-  // Enable logs to be sent to Sentry
-  enableLogs: true,
-
   // Enable sending user PII (Personally Identifiable Information)
-  // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#sendDefaultPii
   // false, matching apps/auth. Error reports do not need member names, emails or
   // emergency contacts to be actionable, and the privacy policy commits to sharing only
   // diagnostic data with error-monitoring providers (PLA-1051).
-  sendDefaultPii: false,
+  // Sentry v11 replaced sendDefaultPii with dataCollection and collects cookies,
+  // bodies, headers, query data and genAI I/O by default. Keep the v10 restrictive
+  // baseline: error reports only need diagnostics, not member data (PLA-1051).
+  dataCollection: {
+    userInfo: false,
+    cookies: false,
+    httpHeaders: {
+      request: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+      response: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+    },
+    httpBodies: [],
+    urlQueryParams: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+    genAI: { inputs: false, outputs: false },
+    databaseQueryData: false,
+    graphQL: { document: false, variables: false },
+  },
 });

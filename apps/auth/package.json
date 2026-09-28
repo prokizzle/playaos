@@ -15,7 +15,7 @@
     "@playa-os/db": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@playaos/ui-kit": "workspace:*",
-    "@sentry/nextjs": "^10.75.0",
+    "@sentry/nextjs": "^11.0.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
     "bcryptjs": "^3.0.3",
