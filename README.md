@@ -6,7 +6,7 @@ Burning Man camp membership and administration portal.
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 22.15+ (the OpenAPI export uses synchronous module hooks; CI runs Node 24)
 - pnpm
 - Supabase CLI
 - Docker (for local Supabase)

@@ -294,7 +294,7 @@ Never call `revalidatePath()` directly — use the `invalidate.*` helper for you
 - **Sentry boot**: `services/api/instrumentation.ts` `register()` hook side-effect imports `./src/lib/sentry` on cold start (gated on `NEXT_RUNTIME === "nodejs"`). Replaces the previous top-of-file import in `handler-entry.ts`.
 - **Native deps**: `next.config.mjs` `serverExternalPackages: ["@sentry/node", "postgres"]` keeps native modules out of the webpack/turbopack bundle. Eight workspace packages (`@playa-os/{db,shared,auth,portal-data,portal-infra,queue}`, `@playaos/{api-client,mcp}`) are in `transpilePackages` so Next compiles their TypeScript source directly — no `pnpm build:packages` prerequisite for `services/api`.
 - **Build**: `pnpm --filter @playa-os/api run build` runs `next build`. There is no `dist/`, no `tsup`, no standalone server entry, and no Docker/Railway path — Vercel is the only deploy target.
-- **OpenAPI export**: `scripts/export-openapi.ts` (root `pnpm export-openapi`) imports `src/routes/v1/index.ts` directly via `tsx`. No build prerequisite.
+- **OpenAPI export**: `scripts/export-openapi.ts` (root `pnpm export-openapi`) imports `src/routes/v1/index.ts` directly via `tsx`. Requires `pnpm build:packages` first (workspace `dist` types) and Node >=22.15 (synchronous module hooks); verify without writing via `pnpm export-openapi --check`.
 
 ### API observability
 

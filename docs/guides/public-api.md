@@ -220,8 +220,10 @@ left undefined.
 6. Define `@hono/zod-openapi` schemas and make route `security` match the actual
    required credentials.
 7. Add or update `@playaos/api-client` methods and types.
-8. Update `apps/docs/openapi.json` with `pnpm export-openapi` when the contract
-   changes.
+8. Regenerate `apps/docs/openapi.json` when the contract changes with
+   `pnpm build:packages && pnpm export-openapi` (the export script uses
+   synchronous module hooks, so it needs Node >=22.15 — CI runs Node 24; verify
+   without writing with `pnpm export-openapi --check`).
 9. Add route tests under `services/api/src/routes/v1/__tests__/` and client tests
    under `packages/api-client/src/client.test.ts`.
 
@@ -231,7 +233,8 @@ Targeted verification:
 pnpm test services/api/src/routes/v1/__tests__/wiring.test.ts --pool=forks
 pnpm test services/api/src/routes/v1/__tests__/<route>.test.ts --pool=forks
 pnpm test packages/api-client/src/client.test.ts --pool=forks
-pnpm export-openapi
+pnpm build:packages && pnpm export-openapi
+pnpm export-openapi --check
 ```
 
 ## Pitfalls
