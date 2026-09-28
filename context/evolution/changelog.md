@@ -38,6 +38,34 @@ a transaction-scoped `pg_advisory_xact_lock` on `(year, access_date)` first, so
 the no-row paths (creating the first assignment vs. adding the allocation)
 serialize even though `SELECT ... FOR UPDATE` locks nothing on an absent row.
 
+## [Wait out pooler checkout timeouts on the reads PLAYA-OS-15 saw] - 2026-09-25
+
+PLAYA-OS-15 (`PostgresError: (ECHECKOUTTIMEOUT) unable to check out connection
+from the pool after 15000ms in Transaction mode`, 65 events, 2026-08-05 →
+2026-09-16, production). Reproduced against the shipping versions
+(postgres@3.4.9 + drizzle-orm@0.45.2) with a fake Supavisor that answers
+`C ECHECKOUTTIMEOUT`:
+
+- The mitigation wired in #1992 (`withPoolRetry` around the `/mcp` auth query)
+  **never fired**: its predicate read `code`/`message` off the outer error, but
+  Drizzle wraps the driver error as `DrizzleQueryError` and the
+  `PostgresError` — the only carrier of `code: "ECHECKOUTTIMEOUT"` — hangs off
+  `cause`. `isPoolCheckoutTimeout` now walks the cause chain (bounded, cycle-safe).
+- The unhandled rejection Sentry reports is postgres.js's own connection-setup
+  query (`fetchArrayTypes()` — `select b.oid, b.typarray from pg_catalog.pg_type`),
+  whose promise is discarded at `connection.js:562-565`. No app-side code path
+  awaited it, which is why the stack carries no app frames; a caller-side retry
+  cannot silence that particular promise. Tracked as a follow-up.
+- Two more reads that took the same failure in the same group are now retried:
+  the anonymous public marketplace browse (`GET /marketplace`, marketing app) and
+  the `/mcp` OAuth account-status lookup (`getGlobalAccountById`, the one auth-path
+  DB call #1992 left unwrapped). Both are reads, so the retry is idempotent.
+
+Regression coverage models the real wrapper (`packages/db/src/pool-timeout.fixture.ts`
+builds a real `DrizzleQueryError`); the new tests fail against the pre-fix
+predicate. Recorded as anti-pattern
+[synthetic error fixture hides broken retry](../knowledge/anti-patterns/synthetic-error-fixture-hides-broken-retry.md).
+
 ## [Camp uptime probe retargeted at the portal health route] - 2026-09-25
 
 PLAYA-OS-13: the camp uptime monitor polled `https://brc-pickleball-club.playaos.app/`,

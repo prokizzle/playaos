@@ -8,6 +8,9 @@ campmates, and post and search listings — rides, gear, tickets, and goods.
 Listings can be scoped to the camp's own members or opened more broadly, depending on the camp's
 configuration.
 
+Public browsing stays available through brief database-connection-pool saturation: a transient
+pool rejection on a browse read is waited out rather than shown as a page error.
+
 ## Why
 
 Camps already run these exchanges informally in group chats, where posts scroll away and the
@@ -23,6 +26,7 @@ have never met, and putting names to faces before arrival makes the camp cohere 
 - [ ] Members can search and filter listings
 - [ ] Listing visibility respects camp boundaries
 - [ ] Members control what appears in their own directory entry
+- [x] Public browsing survives a brief database pool rejection instead of erroring (PLAYA-OS-15)
 
 ## Related
 
@@ -30,7 +34,9 @@ have never met, and putting names to faces before arrival makes the camp cohere 
 - [Decision: Marketplace Scope and Visibility](../decisions/009-marketplace-scope.md)
 - [Feature: Multi-Tenancy and Org Context](feature-multi-tenancy.md)
 - [Pattern: RLS Dual Client](../knowledge/patterns/rls-dual-client.md)
+- [Anti-pattern: Retry guard tested against an error shape production never raises](../knowledge/anti-patterns/synthetic-error-fixture-hides-broken-retry.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-09-25 (PLAYA-OS-15 — pool-rejection resilience on public browse)
 - **Status**: Active (already implemented)

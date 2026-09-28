@@ -21,9 +21,11 @@ const ownerRows = [
 // `limit()` is the terminal for getListingOwnerId (awaited directly → ownerRows)
 // but an intermediate for listPublicListings (followed by `.offset()` → rows).
 // A real Promise (so `await` works without a hand-rolled `then`) with `.offset`
-// attached serves both shapes.
+// attached serves both shapes. `mockOffset` is a spy so a test can make one
+// browse attempt fail transiently (pooler checkout timeout, PLAYA-OS-15).
+const mockOffset = vi.fn(() => Promise.resolve(mockRows));
 const limitResult = Object.assign(Promise.resolve(ownerRows), {
-  offset: () => Promise.resolve(mockRows),
+  offset: () => mockOffset(),
 });
 // `orderBy()` is the terminal for getListingImages (awaited → imageRows) but an
 // intermediate for listPublicListings (followed by `.limit()`), so it's a real
@@ -75,6 +77,7 @@ vi.mock("../client", () => ({
   dbRls: { rls: (_token: unknown, fn: (tx: unknown) => unknown) => fn(mockTx) },
 }));
 
+import { drizzleWrappedPoolCheckoutTimeout } from "../pool-timeout.fixture";
 import {
   AUTO_HIDE_FLAG_THRESHOLD,
   addListingImage,
@@ -100,6 +103,18 @@ describe("listPublicListings", () => {
 
   it("accepts category + pagination without throwing", async () => {
     await expect(listPublicListings({ category: "for_sale", limit: 10, offset: 20 })).resolves.toEqual(mockRows);
+  });
+
+  // The anonymous /marketplace page (marketing app) rendered a 500 when the
+  // Supavisor pooler answered ECHECKOUTTIMEOUT on this read — Sentry
+  // PLAYA-OS-15 (culprit `GET /marketplace`). The timeout clears within
+  // milliseconds, so the browse should be waited out, not surfaced.
+  it("waits out a transient pooler checkout timeout instead of failing the page", async () => {
+    mockOffset.mockClear();
+    mockOffset.mockRejectedValueOnce(drizzleWrappedPoolCheckoutTimeout());
+
+    await expect(listPublicListings()).resolves.toEqual(mockRows);
+    expect(mockOffset).toHaveBeenCalledTimes(2);
   });
 });
 
