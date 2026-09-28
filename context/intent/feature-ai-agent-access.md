@@ -32,6 +32,7 @@ for a member must not become a way to read the whole camp.
 - [ ] An assistant can set packing item status including camp-provided (`camp has`)
 - [ ] An assistant can CRUD packing containers and place/unpack items by list slug
 - [x] An assistant can read a camp-composed packing list and packing bins for a camp the person belongs to; a wrong camp is refused (PLA-1209)
+- [x] A brief database pool rejection does not read as a failed authorization (PLAYA-OS-15)
 
 ## Related
 
@@ -45,9 +46,10 @@ for a member must not become a way to read the whole camp.
 - [Feature: Authentication and Access Control](feature-authentication.md)
 - [Feature: Camp Logistics](feature-camp-logistics.md)
 - [Feature: Playa Reference Data](feature-playa-reference-data.md)
+- [Anti-pattern: Retry guard tested against an error shape production never raises](../knowledge/anti-patterns/synthetic-error-fixture-hides-broken-retry.md)
 - Developer guide: [`docs/guides/mcp-packing-tools.md`](../../docs/guides/mcp-packing-tools.md)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-16 (PLA-1209 camp-scoped MCP packing list + bins); 2026-08-11 (packing containers + placement via MCP/API — ADR-074)
+- **Updated**: 2026-09-25 (PLAYA-OS-15 — pool-rejection resilience on the assistant auth path); 2026-09-16 (PLA-1209 camp-scoped MCP packing list + bins); 2026-08-11 (packing containers + placement via MCP/API — ADR-074)
 - **Status**: Active (already implemented)

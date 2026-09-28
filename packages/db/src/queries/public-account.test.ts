@@ -12,12 +12,14 @@ let campRows = [...DEFAULT_CAMP_ROWS];
 
 // `limit()` is the terminal for getOrCreateGlobalAccount (→ accountRows);
 // `orderBy()` is the terminal for listUserCamps (→ campRows). Both are real
-// promises so `await` works.
+// promises so `await` works. `mockLimit` is a spy so a test can make one
+// attempt fail transiently (pooler checkout timeout, PLAYA-OS-15).
+const mockLimit = vi.fn(() => Promise.resolve(accountRows));
 const selectChain = {
   from: () => selectChain,
   innerJoin: () => selectChain,
   where: () => selectChain,
-  limit: () => Promise.resolve(accountRows),
+  limit: () => mockLimit(),
   orderBy: () => Promise.resolve([...campRows]),
 };
 
@@ -68,8 +70,10 @@ vi.mock("../client", () => ({
   },
 }));
 
+import { drizzleWrappedPoolCheckoutTimeout } from "../pool-timeout.fixture";
 import {
   deactivateGlobalAccount,
+  getGlobalAccountById,
   getOrCreateGlobalAccount,
   getSupabaseUserIdByEmail,
   isListableCampProfileStatus,
@@ -126,6 +130,25 @@ describe("deactivateGlobalAccount", () => {
   it("sets status to inactive", async () => {
     const account = await deactivateGlobalAccount("u1");
     expect(account.status).toBe("inactive");
+  });
+});
+
+describe("getGlobalAccountById", () => {
+  it("returns the account row", async () => {
+    await expect(getGlobalAccountById("u1")).resolves.toEqual(accountRows[0]);
+  });
+
+  // /mcp's OAuth auth path reads this row before every authenticated request;
+  // under pooler saturation Supavisor answers ECHECKOUTTIMEOUT for a few
+  // milliseconds, which used to reject the request as an auth failure
+  // (PLAYA-OS-15). The retry is what makes the distinction between "auth
+  // failed" and "pooler was briefly full".
+  it("waits out a transient pooler checkout timeout instead of failing auth", async () => {
+    mockLimit.mockClear();
+    mockLimit.mockRejectedValueOnce(drizzleWrappedPoolCheckoutTimeout());
+
+    await expect(getGlobalAccountById("u1")).resolves.toEqual(accountRows[0]);
+    expect(mockLimit).toHaveBeenCalledTimes(2);
   });
 });
 
