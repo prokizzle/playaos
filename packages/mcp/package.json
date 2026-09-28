@@ -50,7 +50,7 @@
     "@playa-os/db": "workspace:*",
     "@playa-os/portal-data": "workspace:*",
     "@playa-os/shared": "workspace:*",
-    "tsdown": "^0.22.14",
+    "tsdown": "^0.23.0",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10",
     "zod": "^4.6.5"
