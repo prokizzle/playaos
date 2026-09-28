@@ -42,6 +42,7 @@ automate the parts specific to them.
 - [x] In-house fleet rental cancel is reachable as `DELETE /members/bikes/{rentalId}` under the camp key + member token (PLA-1232 / gap G10)
 - [x] In-house fleet `GET /bikes/{id}` is registered so `@playaos/api-client` `bikes.get` no longer 404s; a static pin guards that path↔client pair (PLA-1206; full v1 SDK↔route parity still open)
 - [x] Camp packing-layer `GET`/`PUT /packing/camp-items` (admin-only, slug identity) with `@playaos/api-client` wrappers (PLA-1204)
+- [x] Published package `.d.ts` files never list a type-only export without the `type` modifier: a build-output guard fails when an `export { … }` name is absent from its sibling `.js`, so the SDK cannot typecheck an import that throws at runtime (PLA-1149)
 - [x] SAP (Special Access Pass) allocation, day allocations, and assignments exposed on `/api/v1` — admin-only, active-year-derived, with `@playaos/api-client` wrappers (PLA-1202, gap G14). Day-allocation slot reduction and assignment writes serialize on a `SELECT ... FOR UPDATE` of the day row, and an assignment (create or moved arrival date) is refused with a conflict when the day is already full, so `slotsAvailable` is an enforced cap and a concurrent create cannot defeat the slots-vs-assigned check (PLA-1233). Google contacts sync (gap G15) stays portal-only: its per-person Google OAuth token is the anti-pattern this feature's own `Related` section documents, so it is not exposed on the org-keyed API
 
 - [x] Every waffles-admin route (194: 66 admin, 27 member, 78 api, 23 other) carries a `parity | gap | defer | drop` status, so later phases execute against a frozen list instead of re-deriving it (PLA-1176)
@@ -65,5 +66,5 @@ automate the parts specific to them.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-28 (PLA-1233 SAP slot-reduction/assignment-write serialization); 2026-09-15 (PLA-1202 SAP on `/api/v1`, gap G14; G15 contacts sync resolved as portal-only, no code); 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
+- **Updated**: 2026-09-28 (PLA-1149 tsdown type-only export guard); 2026-09-28 (PLA-1233 SAP slot-reduction/assignment-write serialization); 2026-09-15 (PLA-1202 SAP on `/api/v1`, gap G14; G15 contacts sync resolved as portal-only, no code); 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
 - **Status**: Active (already implemented)
