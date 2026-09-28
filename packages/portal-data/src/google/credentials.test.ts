@@ -16,6 +16,8 @@ vi.mock("@playa-os/db/schema", () => ({
     userId: "user_id",
     credentialsVaultId: "credentials_vault_id",
     refreshToken: "refresh_token",
+    tokenExpiresAt: "token_expires_at",
+    grantedScopes: "granted_scopes",
   },
   orgGoogleConnections: {
     id: "id",
@@ -149,5 +151,97 @@ describe("saveAdminGoogleTokens", () => {
       }),
     );
     expect(txSet).not.toHaveBeenCalled();
+  });
+
+  it("skips the write when expectedTokenExpiresAt no longer matches under the row lock", async () => {
+    txSelect.mockResolvedValue([
+      {
+        id: "r-1",
+        credentialsVaultId: "v-1",
+        refreshToken: "",
+        tokenExpiresAt: "2999-06-01T00:00:00.000Z",
+      },
+    ]);
+
+    const saved = await saveAdminGoogleTokens({
+      ...input,
+      refreshToken: "new_rt",
+      expectedTokenExpiresAt: "2999-01-01T00:00:00.000Z",
+    });
+
+    expect(saved).toBe(false);
+    expect(upsertVaultSecret).not.toHaveBeenCalled();
+    expect(txSet).not.toHaveBeenCalled();
+  });
+
+  it("writes when expectedTokenExpiresAt matches the locked row", async () => {
+    txSelect.mockResolvedValue([
+      {
+        id: "r-1",
+        credentialsVaultId: "v-1",
+        refreshToken: "",
+        tokenExpiresAt: "2999-01-01T00:00:00.000Z",
+      },
+    ]);
+    upsertVaultSecret.mockResolvedValue("v-1");
+
+    const saved = await saveAdminGoogleTokens({
+      ...input,
+      refreshToken: "new_rt",
+      expectedTokenExpiresAt: "2999-01-01T00:00:00.000Z",
+    });
+
+    expect(saved).toBe(true);
+    expect(upsertVaultSecret).toHaveBeenCalledOnce();
+    expect(txSet).toHaveBeenCalledOnce();
+  });
+
+  it("skips the write when grantedScopes changed since the caller's snapshot (removeScopes raced)", async () => {
+    txSelect.mockResolvedValue([
+      {
+        id: "r-1",
+        credentialsVaultId: "v-1",
+        refreshToken: "",
+        tokenExpiresAt: "2999-01-01T00:00:00.000Z",
+        // removeScopes rewrote scopes without touching tokenExpiresAt
+        grantedScopes: ["calendar"],
+      },
+    ]);
+    upsertVaultSecret.mockResolvedValue("v-1");
+
+    const saved = await saveAdminGoogleTokens({
+      ...input,
+      refreshToken: "new_rt",
+      expectedTokenExpiresAt: "2999-01-01T00:00:00.000Z",
+      expectedGrantedScopes: ["calendar", "email"],
+    });
+
+    expect(saved).toBe(false);
+    expect(upsertVaultSecret).not.toHaveBeenCalled();
+    expect(txSet).not.toHaveBeenCalled();
+  });
+
+  it("writes when the scope snapshot matches (order-insensitive)", async () => {
+    txSelect.mockResolvedValue([
+      {
+        id: "r-1",
+        credentialsVaultId: "v-1",
+        refreshToken: "",
+        tokenExpiresAt: "2999-01-01T00:00:00.000Z",
+        grantedScopes: ["email", "calendar"],
+      },
+    ]);
+    upsertVaultSecret.mockResolvedValue("v-1");
+
+    const saved = await saveAdminGoogleTokens({
+      ...input,
+      refreshToken: "new_rt",
+      grantedScopes: ["email", "calendar"],
+      expectedTokenExpiresAt: "2999-01-01T00:00:00.000Z",
+      expectedGrantedScopes: ["calendar", "email"],
+    });
+
+    expect(saved).toBe(true);
+    expect(txSet).toHaveBeenCalledOnce();
   });
 });

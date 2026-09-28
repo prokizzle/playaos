@@ -6,6 +6,7 @@ const {
   runApplicationAuditAlerts,
   runGivebutterReconciliation,
   runGivebutterWebhookActivities,
+  runGoogleTokenHealth,
   runKitchenBriefing,
   runMemberReminders,
   runScheduledJobRunAlerts,
@@ -16,6 +17,7 @@ const {
   runApplicationAuditAlerts: vi.fn(),
   runGivebutterReconciliation: vi.fn(),
   runGivebutterWebhookActivities: vi.fn(),
+  runGoogleTokenHealth: vi.fn(),
   runKitchenBriefing: vi.fn(),
   runMemberReminders: vi.fn(),
   runScheduledJobRunAlerts: vi.fn(),
@@ -32,6 +34,7 @@ vi.mock("@playa-os/portal-data/ops/cron-alerts", () => ({
   runWebhookAlerts,
   runScheduledJobRunAlerts,
 }));
+vi.mock("@playa-os/portal-data/google/token-health", () => ({ runGoogleTokenHealth }));
 vi.mock("../lib/sentry", () => ({ captureMessage }));
 
 import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config";
@@ -384,5 +387,36 @@ describe("scheduled job registry", () => {
       stats: { findings: 0, deadlineHit: true },
     });
     expect(captureMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("google-token-health run status", () => {
+  const stats = (over: Partial<Awaited<ReturnType<typeof runGoogleTokenHealth>>>) =>
+    Object.assign(
+      {
+        scanned: 1,
+        refreshed: 0,
+        emailsAttempted: 1,
+        failed: 0,
+        skippedNoCreds: 1,
+        refreshDeferred: 0,
+        truncated: false,
+        deadlineHit: false,
+      },
+      over,
+    );
+
+  it("reports success when creds are missing but no refresh was due (emails only)", async () => {
+    runGoogleTokenHealth.mockResolvedValue(stats({ skippedNoCreds: 0, refreshDeferred: 0 }));
+    await expect(scheduledJobs["google-token-health"].run({ deadlineAt: Date.now() + 1000 })).resolves.toMatchObject({
+      status: "success",
+    });
+  });
+
+  it("reports partial only when a refresh was actually deferred", async () => {
+    runGoogleTokenHealth.mockResolvedValue(stats({ skippedNoCreds: 1, refreshDeferred: 1 }));
+    await expect(scheduledJobs["google-token-health"].run({ deadlineAt: Date.now() + 1000 })).resolves.toMatchObject({
+      status: "partial",
+    });
   });
 });

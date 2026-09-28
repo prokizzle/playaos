@@ -26,6 +26,7 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 - [x] Per-camp weekly member reminders (seven types) run on the ADR-089 Node path with per-type toggles default off and a weekly send ledger (PLA-1214; job unarmed until scheduled)
 - [x] Per-camp scheduled kitchen prep briefings run on the ADR-089 Node path with opt-in + recipient settings (default off) and a daily send ledger claimed before the AI call (PLA-1215; job unarmed until scheduled)
 - [x] Application-audit digests reach camp admins when interviews desync from bookings (PLA-1218; soft-dispatched when Vault is armed)
+- [x] Google admin Calendar token health runs on the ADR-089 Node path: refresh within 48h, warn the token owner on failure or 48h–7d expiry (PLA-1216; job unarmed; Edge cron-token-expiry removed)
 
 ## Related
 

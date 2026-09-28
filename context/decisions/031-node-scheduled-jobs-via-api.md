@@ -70,6 +70,9 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
 - **2026-09-17 (PLA-1218):** SQL cron audits soft-dispatch Node jobs when Vault is armed —
   `application-audit` (admin digests), `webhook-alerts` + `scheduled-job-alerts` (Sentry).
   Postgres WARNINGs remain; schedules unchanged.
+- **2026-09-16 (PLA-1216):** `google-token-health` job registered (unarmed); Edge
+  `cron-token-expiry` removed. Parity scope `admin_google_tokens` only. Does not block
+  Waffles cutover — arm when first calendar admin connects or Phase 3 imports rows.
 
 ## Related
 
