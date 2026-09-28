@@ -138,72 +138,60 @@ export async function updateScholarshipStatus(input: {
 }): Promise<Result<typeof scholarships.$inferSelect>> {
   const { db, orgId, scholarshipId, status } = input;
   try {
-    const existing = await db.query.scholarships.findFirst({
-      where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
-      columns: { id: true, userId: true, year: true, discountCodeId: true, status: true },
-    });
-    if (!existing) return { ok: false, code: "not_found", error: "Scholarship not found" };
+    return await db.transaction(async (tx) => {
+      // Lock the row so the status write and the discount-code side effects
+      // commit atomically (PLA-1280).
+      const [existing] = await tx
+        .select({
+          id: scholarships.id,
+          userId: scholarships.userId,
+          year: scholarships.year,
+          discountCodeId: scholarships.discountCodeId,
+          status: scholarships.status,
+        })
+        .from(scholarships)
+        .where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)))
+        .for("update")
+        .limit(1);
+      if (!existing) return { ok: false as const, code: "not_found" as const, error: "Scholarship not found" };
 
-    try {
-      assertValidScholarshipTransition(existing.status as ScholarshipStatus, status);
-    } catch (err) {
-      return { ok: false, code: "conflict", error: err instanceof Error ? err.message : "Invalid status transition" };
-    }
-
-    // "used" requires a succeeded payment (same precondition as the portal's
-    // markScholarshipUsed flow).
-    if (status === "used") {
-      const paid = await hasSucceededPayment(db, existing.userId, orgId);
-      if (!paid) return { ok: false, code: "conflict", error: NO_SUCCEEDED_PAYMENT_MESSAGE };
-    }
-
-    const usedAt = status === "used" ? new Date().toISOString() : null;
-
-    // Compare-and-set on the status we validated, so a concurrent change cannot
-    // turn this into a stale transition.
-    const [row] = await db
-      .update(scholarships)
-      .set({ status, usedAt })
-      .where(
-        and(
-          eq(scholarships.id, scholarshipId),
-          eq(scholarships.orgId, orgId),
-          eq(scholarships.status, existing.status),
-        ),
-      )
-      .returning();
-    if (!row) return { ok: false, code: "conflict", error: "Scholarship changed; reload and retry" };
-
-    // Discount-code side effects run only for the winning CAS, so a lost race
-    // cannot, e.g., double-count usage. The code is what applies at checkout;
-    // the status row is already written, so a side-effect failure leaves the
-    // code live against an expired/used row and is retried on the next write.
-    // Guard against a stale side effect: another transition may have committed
-    // between our CAS and here (e.g. expired -> assigned), so only sync when the
-    // row still holds the status we just wrote.
-    const current = await db.query.scholarships.findFirst({
-      columns: { status: true },
-      where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
-    });
-    // Best-effort after the committed write: a sync failure must not fail the
-    // request (the status already changed) — it is retried on the next write.
-    if (existing.discountCodeId && current?.status === status) {
       try {
-        if (status === "used") {
-          await syncDiscountCodeUsage(existing.discountCodeId, existing.userId, existing.year, orgId);
-        } else if (status === "expired") {
-          await deactivateDiscountCode(existing.discountCodeId, orgId);
-        } else if (status === "assigned") {
-          await reactivateDiscountCode(existing.discountCodeId, orgId);
-        }
+        assertValidScholarshipTransition(existing.status as ScholarshipStatus, status);
       } catch (err) {
-        logError(err, {
-          action: "scholarships/update-status",
-          extra: { step: "discountCodeSync", orgId, scholarshipId, status },
-        });
+        return {
+          ok: false as const,
+          code: "conflict" as const,
+          error: err instanceof Error ? err.message : "Invalid status transition",
+        };
       }
-    }
-    return { ok: true, value: row };
+
+      // "used" requires a succeeded payment (same precondition as the portal's
+      // markScholarshipUsed flow).
+      if (status === "used") {
+        const paid = await hasSucceededPayment(tx, existing.userId, orgId);
+        if (!paid) return { ok: false as const, code: "conflict" as const, error: NO_SUCCEEDED_PAYMENT_MESSAGE };
+      }
+
+      const usedAt = status === "used" ? new Date().toISOString() : null;
+      const [row] = await tx
+        .update(scholarships)
+        .set({ status, usedAt })
+        .where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)))
+        .returning();
+      if (!row) return { ok: false as const, code: "not_found" as const, error: "Scholarship not found" };
+
+      // Same transaction as the status write, so a failure rolls both back.
+      if (existing.discountCodeId) {
+        if (status === "used") {
+          await syncDiscountCodeUsage(existing.discountCodeId, existing.userId, existing.year, orgId, tx);
+        } else if (status === "expired") {
+          await deactivateDiscountCode(existing.discountCodeId, orgId, tx);
+        } else if (status === "assigned") {
+          await reactivateDiscountCode(existing.discountCodeId, orgId, tx);
+        }
+      }
+      return { ok: true as const, value: row };
+    });
   } catch (err) {
     logError(err, { action: "scholarships/update-status", extra: { orgId, scholarshipId, status } });
     return { ok: false, code: "internal", error: "Failed to update scholarship" };
