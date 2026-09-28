@@ -42,7 +42,10 @@ export async function listVerifiedCustomDomainOrigins(): Promise<string[]> {
 export async function getVerifiedCustomDomainForSlug(slug: string): Promise<string | null> {
   const row = await dbAdmin.query.organizations.findFirst({
     where: and(eq(organizations.slug, slug), isNotNull(organizations.customDomainVerifiedAt)),
-    columns: { customDomain: true },
+    columns: { customDomain: true, customDomainVerifiedAt: true },
   });
-  return row?.customDomain ?? null;
+  // Re-check the verification gate in JS as well — mirrors listVerifiedCustomDomainOrigins above,
+  // so the ADR-090 rule (an unverified domain is never allowlisted) holds even if the where
+  // clause drops the isNotNull predicate, and the unit tests can pin it at the mock seam.
+  return row?.customDomainVerifiedAt ? (row.customDomain ?? null) : null;
 }
