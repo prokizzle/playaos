@@ -126,11 +126,24 @@ Quick reference for diagnosing and resolving common failures. Check Sentry first
 
 ## Cron Jobs
 
-> **Superseded by [ADR-089](decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md) (PLA-1185). Do not use this section to diagnose PlayaOS.**
->
-> Apart from the Email Retry entry, it describes waffles-admin's Vercel Cron routes, and PlayaOS has none of them. PlayaOS runs no Vercel Cron (`"crons": []` in root `vercel.json`); the only `CRON_SECRET` readers are two unscheduled portal routes that PLA-1185 PR 3 deletes.
->
-> PlayaOS scheduled jobs run on pg_cron ([ADR-083](decisions/083-pg-cron-is-the-only-scheduled-job-path.md), amended by ADR-089). ADR-089's mapping records what became of each route below. This section stays until PR 3 replaces it with the scheduled-job runbook.
+PlayaOS uses pg_cron for scheduled work. Jobs that need Node run through
+`public._invoke_scheduled_job()` to `services/api` at
+`POST /api/internal/jobs/:job`, then record their outcome in
+`scheduled_job_runs`.
+
+Use the focused runbook for current diagnostics:
+[Scheduled jobs developer guide](guides/scheduled-jobs.md).
+
+Quick checks:
+
+1. Verify the job is scheduled in `cron.job` and not merely registered as an
+   unarmed `cron_<job>()` function.
+2. Check `scheduled_job_runs` for the latest `success`, `partial`, `failed`, or
+   stuck `running` row.
+3. Check API logs for `event: "scheduled_job_run"` and Sentry for job failures.
+4. If no ledger row exists, inspect Supabase logs for `_invoke_scheduled_job`
+   exceptions and `net._http_response` for 401, 503, timeouts, or Deployment
+   Protection responses.
 
 ### Legacy (superseded)
 
