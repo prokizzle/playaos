@@ -6,7 +6,7 @@ const {
   mockHasSucceededPayment,
   mockRedirect,
   mockFindFirst,
-  mockUpdateReturning,
+  mockUpdateStatus,
 } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockHasAdminRole: vi.fn(),
@@ -15,7 +15,7 @@ const {
     throw new Error(`REDIRECT:${path}`);
   }),
   mockFindFirst: vi.fn(),
-  mockUpdateReturning: vi.fn(),
+  mockUpdateStatus: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
@@ -28,13 +28,15 @@ vi.mock("@playa-os/portal-data/payments/succeeded-payments", () => ({
 }));
 vi.mock("@playa-os/db/schema", () => ({ discountCodes: {}, scholarships: {} }));
 vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    query: { scholarships: { findFirst: mockFindFirst } },
-    update: () => ({ set: () => ({ where: () => ({ returning: mockUpdateReturning }) }) }),
-  },
+  dbAdmin: { query: { scholarships: { findFirst: mockFindFirst } } },
+}));
+vi.mock("@playa-os/portal-data/scholarships/write", () => ({
+  createScholarship: vi.fn(),
+  updateScholarshipStatus: mockUpdateStatus,
+  deleteScholarship: vi.fn(),
 }));
 vi.mock("@playa-os/portal-data/analytics", () => ({ EVENTS: {}, track: vi.fn(() => Promise.resolve()) }));
-vi.mock("@playa-os/portal-data/contracts", () => ({ assertValidScholarshipTransition: vi.fn() }));
+
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: vi.fn() }));
 vi.mock("@playa-os/portal-data/services/scholarship-sync", () => ({
   deactivateDiscountCode: vi.fn(),
@@ -76,14 +78,14 @@ describe("markScholarshipUsed payment gate", () => {
       discountCodeId: null,
       status: "assigned",
     });
-    mockUpdateReturning.mockResolvedValue([{ id: "sch-1", status: "used" }]);
+    mockUpdateStatus.mockResolvedValue({ ok: true, value: { id: "sch-1", status: "used", userId: "user-1" } });
   });
 
   it("redirects with the degraded message when the payment lookup fails", async () => {
     mockHasSucceededPayment.mockRejectedValueOnce(new Error("rls denied"));
 
     await expect(markScholarshipUsed("sch-1")).rejects.toThrow("REDIRECT:/admin/scholarships?error=lookup-degraded");
-    expect(mockUpdateReturning).not.toHaveBeenCalled();
+    expect(mockUpdateStatus).not.toHaveBeenCalled();
   });
 
   it("redirects with the no-payment message when the member has no succeeded payment", async () => {
@@ -92,7 +94,7 @@ describe("markScholarshipUsed payment gate", () => {
     await expect(markScholarshipUsed("sch-1")).rejects.toThrow(
       "REDIRECT:/admin/scholarships?error=no-succeeded-payment",
     );
-    expect(mockUpdateReturning).not.toHaveBeenCalled();
+    expect(mockUpdateStatus).not.toHaveBeenCalled();
   });
 
   it("proceeds to the status update when the member has a succeeded payment", async () => {
@@ -102,7 +104,7 @@ describe("markScholarshipUsed payment gate", () => {
 
     expect(mockRedirect).not.toHaveBeenCalled();
     expect(mockHasSucceededPayment).toHaveBeenCalledWith(expect.anything(), "user-1", "org-1");
-    expect(mockUpdateReturning).toHaveBeenCalled();
+    expect(mockUpdateStatus).toHaveBeenCalled();
   });
 
   it("does not look up payment or update when the scholarship is missing", async () => {
@@ -112,6 +114,6 @@ describe("markScholarshipUsed payment gate", () => {
 
     expect(mockHasSucceededPayment).not.toHaveBeenCalled();
     expect(mockRedirect).not.toHaveBeenCalled();
-    expect(mockUpdateReturning).not.toHaveBeenCalled();
+    expect(mockUpdateStatus).not.toHaveBeenCalled();
   });
 });

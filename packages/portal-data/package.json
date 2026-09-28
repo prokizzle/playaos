@@ -223,7 +223,11 @@
         "types": "./src/*/*.ts",
         "default": "./src/*/*.ts"
       }
-    ]
+    ],
+    "./scholarships/*": {
+      "types": "./src/scholarships/*.ts",
+      "default": "./src/scholarships/*.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
