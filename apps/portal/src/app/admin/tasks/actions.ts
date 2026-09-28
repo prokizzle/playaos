@@ -4,7 +4,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { tasks } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { getTaskStatuses } from "@playa-os/portal-data/tasks/categories";
+import { getTaskStatuses, statusContractOptions } from "@playa-os/portal-data/tasks/categories";
 import {
   assertTaskStatusTransitionContract,
   loadTaskStatusGuardContext,
@@ -62,11 +62,7 @@ export async function updateTaskStatus(formData: FormData) {
     async () => {
       const { orgId } = await requireAdminContext();
       const statusRows = await getTaskStatuses();
-      const contractOptions = {
-        allowedStatusSlugs: statusRows.map((s) => s.slug),
-        completedSlug: statusRows.find((s) => s.is_completed)?.slug ?? "completed",
-        cancelledSlug: statusRows.find((s) => s.is_terminal && !s.is_completed)?.slug ?? "cancelled",
-      };
+      const contractOptions = statusContractOptions(statusRows);
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
       assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
@@ -118,11 +114,7 @@ export async function updateTask(formData: FormData) {
     async () => {
       const { orgId } = await requireAdminContext();
       const statusRows = await getTaskStatuses();
-      const contractOptions = {
-        allowedStatusSlugs: statusRows.map((s) => s.slug),
-        completedSlug: statusRows.find((s) => s.is_completed)?.slug ?? "completed",
-        cancelledSlug: statusRows.find((s) => s.is_terminal && !s.is_completed)?.slug ?? "cancelled",
-      };
+      const contractOptions = statusContractOptions(statusRows);
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
       assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
@@ -167,11 +159,7 @@ export async function toggleTaskComplete(formData: FormData) {
       const { orgId } = await requireAdminContext();
       const statusRows = await getTaskStatuses();
       const completedSlug = statusRows.find((s) => s.is_completed)?.slug ?? "completed";
-      const contractOptions = {
-        allowedStatusSlugs: statusRows.map((s) => s.slug),
-        completedSlug,
-        cancelledSlug: statusRows.find((s) => s.is_terminal && !s.is_completed)?.slug ?? "cancelled",
-      };
+      const contractOptions = statusContractOptions(statusRows);
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
 
