@@ -2,8 +2,6 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// --- Mocks ---
-
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -11,21 +9,13 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
   apiSuccess: <T>(data: T, status = 200) =>
     new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }),
 }));
-
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), addBreadcrumb: vi.fn() }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
-const mockFindFirstAssignment = vi.fn();
-const mockUpdateChain = vi.fn();
-const mockDeleteChain = vi.fn();
-
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    query: {
-      shelterAssignments: { findFirst: (...args: unknown[]) => mockFindFirstAssignment(...args) },
-    },
-    update: (...args: unknown[]) => mockUpdateChain(...args),
-    delete: (...args: unknown[]) => mockDeleteChain(...args),
-  },
+const mockCall = vi.fn();
+vi.mock("@playa-os/portal-data/shelters/membership", () => ({
+  respondToInvite: (...a: unknown[]) => mockCall(...a),
 }));
 
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
@@ -41,93 +31,52 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
 
 function mockAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    user: {
-      id: "user-1",
-      role: "member",
-      orgId: "org-1",
-      email: "member@example.com",
-      name: "Test Member",
-      clerkUserId: "clerk-1",
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-    } as any,
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    user: { id: "user-1", role: "member", orgId: "org-1", email: "m@example.com" } as any,
     error: null,
   });
 }
 
-describe("POST /api/member/shelter/respond", () => {
-  beforeEach(() => vi.clearAllMocks());
+const VALID = { assignmentId: "00000000-0000-4000-8000-000000000003", accept: true };
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockCall.mockResolvedValue({ ok: true, value: { id: "a1" } });
+});
+
+describe("POST respond", () => {
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
-    expect(res.status).toBe(401);
+    expect((await POST(makeRequest(VALID))).status).toBe(401);
   });
 
-  it("returns 404 if invitation not found", async () => {
+  it("returns 400 for an invalid body", async () => {
     mockAuth();
-    mockFindFirstAssignment.mockResolvedValue(null);
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
-    expect(res.status).toBe(404);
+    expect((await POST(makeRequest({}))).status).toBe(400);
   });
 
-  it("returns 400 if assignment is not an invitation", async () => {
+  it("delegates and returns 200 on success", async () => {
     mockAuth();
-    mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", status: "confirmed", userId: "user-1" });
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
-    expect(res.status).toBe(400);
-  });
-
-  it("accepts invitation successfully", async () => {
-    mockAuth();
-    mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", status: "invited", userId: "user-1" });
-
-    const whereMock = vi.fn().mockResolvedValue(undefined);
-    const setMock = vi.fn(() => ({ where: whereMock }));
-    mockUpdateChain.mockReturnValue({ set: setMock });
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
+    const res = await POST(makeRequest(VALID));
     expect(res.status).toBe(200);
-    expect(mockUpdateChain).toHaveBeenCalled();
+    expect(mockCall).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-1", userId: "user-1" }));
   });
 
-  it("declines invitation by deleting assignment", async () => {
+  it("maps not_found to 404", async () => {
     mockAuth();
-    mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", status: "invited", userId: "user-1" });
-
-    const whereMock = vi.fn().mockResolvedValue(undefined);
-    mockDeleteChain.mockReturnValue({ where: whereMock });
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: false }));
-    expect(res.status).toBe(200);
-    expect(mockDeleteChain).toHaveBeenCalled();
+    mockCall.mockResolvedValue({ ok: false, code: "not_found", error: "X" });
+    expect((await POST(makeRequest(VALID))).status).toBe(404);
   });
 
-  it("returns 400 for missing accept field", async () => {
+  it("maps conflict to 409", async () => {
     mockAuth();
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(400);
+    mockCall.mockResolvedValue({ ok: false, code: "conflict", error: "This is not a pending invitation" });
+    expect((await POST(makeRequest(VALID))).status).toBe(409);
   });
 
-  it("returns 500 with Error message on unexpected Error", async () => {
+  it("returns 500 when the helper throws", async () => {
     mockAuth();
-    mockFindFirstAssignment.mockRejectedValue(new Error("DB failure"));
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("DB failure");
-  });
-
-  it("returns 500 with fallback message when non-Error is thrown", async () => {
-    mockAuth();
-    mockFindFirstAssignment.mockRejectedValue("unexpected string");
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("Failed to respond to invitation");
+    mockCall.mockRejectedValue(new Error("boom"));
+    expect((await POST(makeRequest(VALID))).status).toBe(500);
   });
 });

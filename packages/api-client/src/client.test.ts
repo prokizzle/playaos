@@ -1386,3 +1386,40 @@ describe("tickets + vehicle passes writes (PLA-1266)", () => {
     expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
   });
 });
+
+describe("shelter social flow (PLA-1260)", () => {
+  it("join, invite, leave and respond", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "a1" }), { status: 201, headers: { "Content-Type": "application/json" } }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "a2" }), { status: 201, headers: { "Content-Type": "application/json" } }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "a1", deleted: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "a1", status: "confirmed" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    await c.shelters.join("s1");
+    await c.shelters.invite("s1", "u2");
+    await c.shelters.leave("a1");
+    await c.shelters.respond("a1", true);
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/shelters/s1/join");
+    expect(fetchMock.mock.calls[1][1].method).toBe("POST");
+    expect(fetchMock.mock.calls[2][1].method).toBe("DELETE");
+    expect(fetchMock.mock.calls[3][1].method).toBe("PUT");
+  });
+});

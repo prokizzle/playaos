@@ -2,8 +2,6 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// --- Mocks ---
-
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -11,23 +9,13 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
   apiSuccess: <T>(data: T, status = 200) =>
     new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }),
 }));
-
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), addBreadcrumb: vi.fn() }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
-const mockFindFirstShelter = vi.fn();
-const mockFindFirstAssignment = vi.fn();
-const mockSelectChain = vi.fn();
-const mockInsertChain = vi.fn();
-
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    query: {
-      shelters: { findFirst: (...args: unknown[]) => mockFindFirstShelter(...args) },
-      shelterAssignments: { findFirst: (...args: unknown[]) => mockFindFirstAssignment(...args) },
-    },
-    select: (...args: unknown[]) => mockSelectChain(...args),
-    insert: (...args: unknown[]) => mockInsertChain(...args),
-  },
+const mockCall = vi.fn();
+vi.mock("@playa-os/portal-data/shelters/membership", () => ({
+  joinShelter: (...a: unknown[]) => mockCall(...a),
 }));
 
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
@@ -43,129 +31,52 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
 
 function mockAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    user: {
-      id: "user-1",
-      role: "member",
-      orgId: "org-1",
-      email: "member@example.com",
-      name: "Test Member",
-      clerkUserId: "clerk-1",
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-    } as any,
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    user: { id: "user-1", role: "member", orgId: "org-1", email: "m@example.com" } as any,
     error: null,
   });
 }
 
-/**
- * Builds a thenable fluent Drizzle select chain resolving to `data`.
- */
-function buildSelectChain(data: unknown) {
-  const handler: ProxyHandler<object> = {
-    get(_target, prop) {
-      if (prop === "then") {
-        return (resolve: (v: unknown) => void) => resolve(data);
-      }
-      return () => new Proxy({}, handler);
-    },
-  };
-  return new Proxy({}, handler);
-}
+const VALID = { shelterId: "00000000-0000-4000-8000-000000000001" };
 
-describe("POST /api/member/shelter/join", () => {
-  beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockCall.mockResolvedValue({ ok: true, value: { id: "a1" } });
+});
 
+describe("POST join", () => {
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(401);
+    expect((await POST(makeRequest(VALID))).status).toBe(401);
   });
 
-  it("returns 400 for missing shelterId", async () => {
+  it("returns 400 for an invalid body", async () => {
     mockAuth();
-    const res = await POST(makeRequest({}));
-    expect(res.status).toBe(400);
+    expect((await POST(makeRequest({}))).status).toBe(400);
   });
 
-  it("returns 404 if shelter not found", async () => {
+  it("delegates and returns 201 on success", async () => {
     mockAuth();
-    mockFindFirstShelter.mockResolvedValue(null);
-
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(404);
-  });
-
-  it("returns 409 if shelter is at capacity", async () => {
-    mockAuth();
-    mockFindFirstShelter.mockResolvedValue({ id: "shelter-1", maxOccupants: 2 });
-
-    // 2 existing occupants = at capacity
-    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }, { id: "a2" }]));
-
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(409);
-  });
-
-  it("returns 409 if already assigned", async () => {
-    mockAuth();
-    mockFindFirstShelter.mockResolvedValue({ id: "shelter-1", maxOccupants: 4 });
-
-    // 1 existing occupant (not at capacity)
-    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }]));
-
-    // Already has an assignment
-    mockFindFirstAssignment.mockResolvedValue({ id: "existing-assignment" });
-
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(409);
-  });
-
-  it("joins shelter successfully", async () => {
-    mockAuth();
-    mockFindFirstShelter.mockResolvedValue({ id: "shelter-1", maxOccupants: 4 });
-
-    // 1 existing occupant (not at capacity)
-    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }]));
-
-    // No existing assignment
-    mockFindFirstAssignment.mockResolvedValue(null);
-
-    const valuesMock = vi.fn().mockResolvedValue(undefined);
-    mockInsertChain.mockReturnValue({ values: valuesMock });
-
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
+    const res = await POST(makeRequest(VALID));
     expect(res.status).toBe(201);
+    expect(mockCall).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-1", userId: "user-1" }));
   });
 
-  it("returns 500 with Error message on unexpected Error", async () => {
+  it("maps not_found to 404", async () => {
     mockAuth();
-    mockFindFirstShelter.mockRejectedValue(new Error("DB connection failed"));
-
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("DB connection failed");
+    mockCall.mockResolvedValue({ ok: false, code: "not_found", error: "X" });
+    expect((await POST(makeRequest(VALID))).status).toBe(404);
   });
 
-  it("returns 500 with fallback message when non-Error is thrown", async () => {
+  it("maps conflict to 409", async () => {
     mockAuth();
-    mockFindFirstShelter.mockRejectedValue("unexpected string");
-
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("Failed to join shelter");
+    mockCall.mockResolvedValue({ ok: false, code: "conflict", error: "Shelter is at capacity" });
+    expect((await POST(makeRequest(VALID))).status).toBe(409);
   });
 
-  it("uses maxOccupants fallback of 1 when null", async () => {
+  it("returns 500 when the helper throws", async () => {
     mockAuth();
-    mockFindFirstShelter.mockResolvedValue({ id: "shelter-1", maxOccupants: null });
-
-    // 1 existing occupant = at capacity (maxOccupants defaults to 1)
-    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }]));
-
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.error).toBe("Shelter is at capacity");
+    mockCall.mockRejectedValue(new Error("boom"));
+    expect((await POST(makeRequest(VALID))).status).toBe(500);
   });
 });
