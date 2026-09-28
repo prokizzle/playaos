@@ -37,6 +37,19 @@ vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
 
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+
+const joinShelterMock = vi.fn();
+const inviteToShelterMock = vi.fn();
+const leaveShelterMock = vi.fn();
+const respondToInviteMock = vi.fn();
+vi.mock("@playa-os/portal-data/shelters/membership", () => ({
+  joinShelter: (...a: unknown[]) => joinShelterMock(...a),
+  inviteToShelter: (...a: unknown[]) => inviteToShelterMock(...a),
+  leaveShelter: (...a: unknown[]) => leaveShelterMock(...a),
+  respondToInvite: (...a: unknown[]) => respondToInviteMock(...a),
+}));
+
 const { sheltersRouter } = await import("../shelters");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
@@ -409,5 +422,83 @@ describe('"me" and omitted memberId on shelter endpoints (PLA-1195)', () => {
     });
     expect(admin.status).toBe(400);
     expect(assignMemberToShelterMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("shelter social flow (PLA-1260)", () => {
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: "org-1",
+      keyId: "k",
+      scopes: ["members:read", "members:write"],
+      plan: "free",
+    });
+    joinShelterMock.mockResolvedValue({ ok: true, value: { id: ASSIGNMENT_ID } });
+    inviteToShelterMock.mockResolvedValue({ ok: true, value: { id: ASSIGNMENT_ID } });
+    leaveShelterMock.mockResolvedValue({ ok: true, value: { id: ASSIGNMENT_ID } });
+    respondToInviteMock.mockResolvedValue({ ok: true, value: { id: ASSIGNMENT_ID, status: "confirmed" } });
+  });
+
+  it("POST /shelters/{id}/join requests to join", async () => {
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/join`, {
+      method: "POST",
+      headers: { Authorization: "Bearer pk_live_test", ...asMember() },
+    });
+    expect(res.status).toBe(201);
+  });
+
+  it("POST /shelters/{id}/join returns 409 at capacity", async () => {
+    joinShelterMock.mockResolvedValue({ ok: false, code: "conflict", error: "Shelter is at capacity" });
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/join`, {
+      method: "POST",
+      headers: { Authorization: "Bearer pk_live_test", ...asMember() },
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it("POST /shelters/{id}/invites invites a member", async () => {
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/invites`, {
+      method: "POST",
+      headers: { Authorization: "Bearer pk_live_test", ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ inviteeUserId: "77777777-7777-4777-8777-777777777777" }),
+    });
+    expect(res.status).toBe(201);
+  });
+
+  it("POST /shelters/{id}/invites returns 403 for a non-owner", async () => {
+    inviteToShelterMock.mockResolvedValue({ ok: false, code: "forbidden", error: "Only the shelter owner" });
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/invites`, {
+      method: "POST",
+      headers: { Authorization: "Bearer pk_live_test", ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ inviteeUserId: "77777777-7777-4777-8777-777777777777" }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("DELETE /shelter-assignments/{id} leaves", async () => {
+    const res = await sheltersRouter.request(`/shelter-assignments/${ASSIGNMENT_ID}`, {
+      method: "DELETE",
+      headers: { Authorization: "Bearer pk_live_test", ...asMember() },
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it("PUT /shelter-assignments/{id}/response responds", async () => {
+    respondToInviteMock.mockResolvedValue({ ok: true, value: { id: ASSIGNMENT_ID, status: "declined" } });
+    const res = await sheltersRouter.request(`/shelter-assignments/${ASSIGNMENT_ID}/response`, {
+      method: "PUT",
+      headers: { Authorization: "Bearer pk_live_test", ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ accept: false }),
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { status: string }).status).toBe("declined");
+  });
+
+  it("returns 401 without a member token", async () => {
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/join`, {
+      method: "POST",
+      headers: { Authorization: "Bearer pk_live_test" },
+    });
+    expect(res.status).toBe(401);
   });
 });

@@ -227,6 +227,10 @@
     "./scholarships/*": {
       "types": "./src/scholarships/*.ts",
       "default": "./src/scholarships/*.ts"
+    },
+    "./shelters/*": {
+      "types": "./src/shelters/*.ts",
+      "default": "./src/shelters/*.ts"
     }
   },
   "scripts": {

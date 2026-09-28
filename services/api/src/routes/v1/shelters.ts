@@ -9,9 +9,12 @@ import {
   updateMemberShelterStatus,
   updateShelterById,
 } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import { inviteToShelter, joinShelter, leaveShelter, respondToInvite } from "@playa-os/portal-data/shelters/membership";
 
+import { ApiError, ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { resolveMemberTarget } from "../../middleware/member-auth";
+import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -309,6 +312,110 @@ const memberUpdateRoute = createRoute({
   },
 });
 
+const ShelterErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("ShelterError");
+
+function throwShelterError(code: string, error: string): never {
+  if (code === "not_found") throw new NotFoundError(error);
+  if (code === "forbidden") throw new ForbiddenError(error);
+  if (code === "conflict") throw new ConflictError(error);
+  throw new ApiError(error, "UNKNOWN", 500);
+}
+
+const joinShelterRoute = createRoute({
+  method: "post",
+  path: "/shelters/{shelterId}/join",
+  tags: ["Shelters"],
+  summary: "Request to join a shelter",
+  description:
+    "Member-scoped: the acting member requests to join a shelter (pending). Requires members:write (PLA-1260).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: z.object({ shelterId: z.string().uuid() }) },
+  responses: {
+    201: { content: { "application/json": { schema: z.object({ id: z.string() }) } }, description: "Requested" },
+    401: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Shelter not found" },
+    409: {
+      content: { "application/json": { schema: ShelterErrorSchema } },
+      description: "At capacity / already assigned",
+    },
+    429: rateLimit429(ShelterErrorSchema),
+  },
+});
+
+const inviteToShelterRoute = createRoute({
+  method: "post",
+  path: "/shelters/{shelterId}/invites",
+  tags: ["Shelters"],
+  summary: "Invite a member to a shelter",
+  description: "The shelter owner invites a member. Requires members:write and a member token (PLA-1260).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ shelterId: z.string().uuid() }),
+    body: {
+      content: { "application/json": { schema: z.object({ inviteeUserId: z.string().uuid() }) } },
+      required: true,
+    },
+  },
+  responses: {
+    201: { content: { "application/json": { schema: z.object({ id: z.string() }) } }, description: "Invited" },
+    401: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Not the owner" },
+    404: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Shelter not found" },
+    409: {
+      content: { "application/json": { schema: ShelterErrorSchema } },
+      description: "At capacity / already invited",
+    },
+    429: rateLimit429(ShelterErrorSchema),
+  },
+});
+
+const leaveShelterRoute = createRoute({
+  method: "delete",
+  path: "/shelter-assignments/{assignmentId}",
+  tags: ["Shelters"],
+  summary: "Leave a shelter",
+  description:
+    "Member-scoped: the acting member leaves their own non-owner assignment. Requires members:write (PLA-1260).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: z.object({ assignmentId: z.string().uuid() }) },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ id: z.string(), deleted: z.boolean() }) } },
+      description: "Left",
+    },
+    401: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Assignment not found" },
+    409: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Owners cannot leave" },
+    429: rateLimit429(ShelterErrorSchema),
+  },
+});
+
+const respondToInviteRoute = createRoute({
+  method: "put",
+  path: "/shelter-assignments/{assignmentId}/response",
+  tags: ["Shelters"],
+  summary: "Respond to a shelter invitation",
+  description: "Member-scoped: accept or decline the acting member's invitation. Requires members:write (PLA-1260).",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ assignmentId: z.string().uuid() }),
+    body: { content: { "application/json": { schema: z.object({ accept: z.boolean() }) } }, required: true },
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ id: z.string(), status: z.string() }) } },
+      description: "Responded",
+    },
+    401: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Invitation not found" },
+    409: { content: { "application/json": { schema: ShelterErrorSchema } }, description: "Not a pending invitation" },
+    429: rateLimit429(ShelterErrorSchema),
+  },
+});
+
 export const sheltersRouter = new OpenAPIHono();
 
 // Shelter CRUD (the camp layout) stays org-level; the assignment endpoints are member-scoped.
@@ -394,4 +501,42 @@ sheltersRouter.openapi(memberUpdateRoute, async (c) => {
     return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
   }
   return c.json(assignment, 200);
+});
+
+sheltersRouter.openapi(joinShelterRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const { shelterId } = c.req.valid("param");
+  const result = await joinShelter({ db: dbAdmin, orgId, userId: member.profileId, shelterId });
+  if (!result.ok) throwShelterError(result.code, result.error);
+  return c.json({ id: result.value.id }, 201);
+});
+
+sheltersRouter.openapi(inviteToShelterRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const { shelterId } = c.req.valid("param");
+  const { inviteeUserId } = c.req.valid("json");
+  const result = await inviteToShelter({ db: dbAdmin, orgId, ownerUserId: member.profileId, shelterId, inviteeUserId });
+  if (!result.ok) throwShelterError(result.code, result.error);
+  return c.json({ id: result.value.id }, 201);
+});
+
+sheltersRouter.openapi(leaveShelterRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const { assignmentId } = c.req.valid("param");
+  const result = await leaveShelter({ db: dbAdmin, orgId, userId: member.profileId, assignmentId });
+  if (!result.ok) throwShelterError(result.code, result.error);
+  return c.json({ id: result.value.id, deleted: true as const }, 200);
+});
+
+sheltersRouter.openapi(respondToInviteRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const member = requireMember(c);
+  const { assignmentId } = c.req.valid("param");
+  const { accept } = c.req.valid("json");
+  const result = await respondToInvite({ db: dbAdmin, orgId, userId: member.profileId, assignmentId, accept });
+  if (!result.ok) throwShelterError(result.code, result.error);
+  return c.json({ id: result.value.id, status: result.value.status }, 200);
 });

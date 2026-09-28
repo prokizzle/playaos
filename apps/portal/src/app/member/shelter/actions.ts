@@ -14,11 +14,25 @@ import {
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
+import {
+  inviteToShelter as inviteToShelterRecord,
+  joinShelter as joinShelterRecord,
+  leaveShelter as leaveShelterRecord,
+  respondToInvite as respondToInviteRecord,
+  type ShelterMembershipErrorCode,
+} from "@playa-os/portal-data/shelters/membership";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ConflictError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { ConflictError, ForbiddenError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
+import { and, eq, inArray } from "drizzle-orm";
 
 import type { InviteCandidate } from "@/components/shelters/invite-candidate-match";
+
+function throwShelterMembershipError(code: ShelterMembershipErrorCode, error: string): never {
+  if (code === "not_found") throw new NotFoundError(error);
+  if (code === "forbidden") throw new ForbiddenError(error);
+  if (code === "conflict") throw new ConflictError(error);
+  throw new Error(error);
+}
 
 export async function createShelter(formData: FormData) {
   return withErrorHandling(
@@ -133,52 +147,10 @@ export async function joinShelter(shelterId: string) {
   return withErrorHandling(
     async () => {
       const { orgId, userId } = await requireOrgContext();
-
-      // Check shelter capacity
-      const shelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { id: true, maxOccupants: true },
-      });
-
-      if (!shelter) throw new ConflictError("Shelter not found");
-
-      // Count current occupants
-      const [countResult] = await dbAdmin
-        .select({ count: sql<number>`count(*)::int` })
-        .from(shelterAssignments)
-        .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
-
-      const currentOccupants = countResult?.count || 0;
-      const maxOccupants = shelter.maxOccupants ?? 1;
-      if (currentOccupants >= maxOccupants) {
-        throw new ConflictError("Shelter is at capacity");
-      }
-
-      // Check if already assigned
-      const existing = await dbAdmin.query.shelterAssignments.findFirst({
-        where: and(
-          eq(shelterAssignments.shelterId, shelterId),
-          eq(shelterAssignments.userId, userId),
-          eq(shelterAssignments.orgId, orgId),
-        ),
-        columns: { id: true },
-      });
-
-      if (existing) {
-        throw new ConflictError("Already assigned to this shelter");
-      }
-
-      await dbAdmin.insert(shelterAssignments).values({
-        shelterId,
-        userId,
-        isOwner: false,
-        status: "pending",
-        orgId,
-      });
-
+      const result = await joinShelterRecord({ db: dbAdmin, orgId, userId, shelterId });
+      if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
       track(userId, EVENTS.SHELTER_JOINED, { shelterId });
-      return undefined;
     },
     { action: "joinShelter" },
   );
@@ -188,27 +160,10 @@ export async function leaveShelter(assignmentId: string) {
   return withErrorHandling(
     async () => {
       const { orgId, userId } = await requireOrgContext();
-
-      // Check assignment belongs to user and isn't owner
-      const assignment = await dbAdmin.query.shelterAssignments.findFirst({
-        where: and(
-          eq(shelterAssignments.id, assignmentId),
-          eq(shelterAssignments.userId, userId),
-          eq(shelterAssignments.orgId, orgId),
-        ),
-        columns: { id: true, isOwner: true },
-      });
-
-      if (!assignment) throw new ConflictError("Assignment not found");
-      if (assignment.isOwner) throw new ConflictError("Owners cannot leave their shelter");
-
-      await dbAdmin
-        .delete(shelterAssignments)
-        .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
-
+      const result = await leaveShelterRecord({ db: dbAdmin, orgId, userId, assignmentId });
+      if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
       track(userId, EVENTS.SHELTER_LEFT, { assignmentId });
-      return undefined;
     },
     { action: "leaveShelter" },
   );
@@ -264,53 +219,16 @@ export async function inviteToShelter(shelterId: string, inviteeUserId: string) 
   return withErrorHandling(
     async () => {
       const { orgId, userId } = await requireOrgContext();
-
-      // Verify caller owns this shelter
-      const shelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { id: true, ownerUserId: true, maxOccupants: true },
-      });
-
-      if (!shelter) throw new ConflictError("Shelter not found");
-      if (shelter.ownerUserId !== userId) throw new ConflictError("Only the shelter owner can send invitations");
-
-      // Check capacity
-      const [countResult] = await dbAdmin
-        .select({ count: sql<number>`count(*)::int` })
-        .from(shelterAssignments)
-        .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
-
-      const currentOccupants = countResult?.count || 0;
-      if (currentOccupants >= (shelter.maxOccupants ?? 1)) {
-        throw new ConflictError("Shelter is at capacity");
-      }
-
-      // Check if invitee is already assigned or invited
-      const existing = await dbAdmin.query.shelterAssignments.findFirst({
-        where: and(
-          eq(shelterAssignments.shelterId, shelterId),
-          eq(shelterAssignments.userId, inviteeUserId),
-          eq(shelterAssignments.orgId, orgId),
-        ),
-        columns: { id: true, status: true },
-      });
-
-      if (existing) {
-        throw new ConflictError(existing.status === "invited" ? "Already invited" : "Already assigned to this shelter");
-      }
-
-      await dbAdmin.insert(shelterAssignments).values({
-        shelterId,
-        userId: inviteeUserId,
-        isOwner: false,
-        status: "invited",
-        invitedBy: userId,
+      const result = await inviteToShelterRecord({
+        db: dbAdmin,
         orgId,
+        ownerUserId: userId,
+        shelterId,
+        inviteeUserId,
       });
-
+      if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
       track(userId, EVENTS.SHELTER_INVITE_SENT, { shelterId, inviteeUserId });
-      return undefined;
     },
     { action: "inviteToShelter" },
   );
@@ -320,37 +238,10 @@ export async function respondToInvite(assignmentId: string, accept: boolean) {
   return withErrorHandling(
     async () => {
       const { orgId, userId } = await requireOrgContext();
-
-      // Verify assignment belongs to user and is an invitation
-      const assignment = await dbAdmin.query.shelterAssignments.findFirst({
-        where: and(
-          eq(shelterAssignments.id, assignmentId),
-          eq(shelterAssignments.userId, userId),
-          eq(shelterAssignments.orgId, orgId),
-        ),
-        columns: { id: true, status: true, userId: true },
-      });
-
-      if (!assignment) throw new ConflictError("Invitation not found");
-      if (assignment.status !== "invited") {
-        throw new ConflictError("This is not a pending invitation");
-      }
-
-      if (accept) {
-        await dbAdmin
-          .update(shelterAssignments)
-          .set({ status: "confirmed" })
-          .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
-      } else {
-        // Decline = delete the assignment
-        await dbAdmin
-          .delete(shelterAssignments)
-          .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
-      }
-
+      const result = await respondToInviteRecord({ db: dbAdmin, orgId, userId, assignmentId, accept });
+      if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
       track(userId, EVENTS.SHELTER_INVITE_RESPONDED, { assignmentId, accepted: accept });
-      return undefined;
     },
     { action: "respondToInvite" },
   );

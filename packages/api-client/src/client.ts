@@ -716,6 +716,43 @@ export class PlayaOSClient {
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<Shelter> =>
       request(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}`), this.auth, opts?.signal),
+
+    /** Request to join a shelter (member). PLA-1260. */
+    join: (shelterId: string, opts?: { signal?: AbortSignal }): Promise<{ id: string }> =>
+      post(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(shelterId)}/join`), this.auth, {}, opts?.signal),
+
+    /** Invite a member to a shelter the acting member owns. PLA-1260. */
+    invite: (shelterId: string, inviteeUserId: string, opts?: { signal?: AbortSignal }): Promise<{ id: string }> =>
+      post(
+        buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(shelterId)}/invites`),
+        this.auth,
+        { inviteeUserId },
+        opts?.signal,
+      ),
+
+    /** Leave a shelter (deletes the acting member's own assignment). PLA-1260. */
+    leave: (assignmentId: string, opts?: { signal?: AbortSignal }): Promise<{ id: string; deleted: boolean }> =>
+      sendV1(
+        "DELETE",
+        buildUrl(this.baseUrl, `/shelter-assignments/${encodeURIComponent(assignmentId)}`),
+        this.auth,
+        undefined,
+        opts?.signal,
+      ),
+
+    /** Accept or decline a shelter invitation. PLA-1260. */
+    respond: (
+      assignmentId: string,
+      accept: boolean,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ id: string; status: string }> =>
+      sendV1(
+        "PUT",
+        buildUrl(this.baseUrl, `/shelter-assignments/${encodeURIComponent(assignmentId)}/response`),
+        this.auth,
+        { accept },
+        opts?.signal,
+      ),
   };
 
   readonly bikes = {
