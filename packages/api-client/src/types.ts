@@ -965,3 +965,26 @@ export interface MeetingListResponse {
   data: Meeting[];
   nextCursor: string | null;
 }
+
+export type ScholarshipStatus = "assigned" | "used" | "expired";
+
+export interface Scholarship {
+  id: string;
+  orgId: string;
+  userId: string;
+  year: number;
+  promoCode: string;
+  discountAmount: string;
+  reason: string | null;
+  status: ScholarshipStatus;
+  usedAt: string | null;
+  discountCodeId: string | null;
+}
+
+export interface CreateScholarshipInput {
+  userId: string;
+  promoCode: string;
+  discountAmount: number;
+  reason?: string;
+  year?: number;
+}

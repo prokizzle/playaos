@@ -1,0 +1,207 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockGetActiveYear, mockSyncGivebutter, mockDeactivate, mockReactivate, mockSyncUsage } = vi.hoisted(() => ({
+  mockGetActiveYear: vi.fn(),
+  mockSyncGivebutter: vi.fn(),
+  mockDeactivate: vi.fn(),
+  mockReactivate: vi.fn(),
+  mockSyncUsage: vi.fn(),
+}));
+
+vi.mock("../queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
+vi.mock("../payments/succeeded-payments", () => ({
+  hasSucceededPayment: vi.fn().mockResolvedValue(true),
+  NO_SUCCEEDED_PAYMENT_MESSAGE: "No succeeded payment",
+}));
+vi.mock("../services/scholarship-sync", () => ({
+  syncScholarshipCodeToGivebutter: mockSyncGivebutter,
+  deactivateDiscountCode: mockDeactivate,
+  reactivateDiscountCode: mockReactivate,
+  syncDiscountCodeUsage: mockSyncUsage,
+}));
+
+import { discountCodes } from "@playa-os/db/schema";
+
+import { hasSucceededPayment } from "../payments/succeeded-payments";
+import { createScholarship, deleteScholarship, updateScholarshipStatus } from "./write";
+
+const ORG = "org-1";
+const SCHOLARSHIP_ROW = {
+  id: "s1",
+  orgId: ORG,
+  userId: "u1",
+  promoCode: "CAMP50",
+  discountAmount: "50.00",
+  reason: null,
+  status: "assigned",
+  year: 2026,
+  usedAt: null,
+  discountCodeId: "dc1",
+};
+
+const mockDeleteWhere = vi.fn();
+
+function makeDb(
+  existing: { id: string; userId: string; year: number; discountCodeId: string | null; status: string } | null = {
+    id: "s1",
+    userId: "u1",
+    year: 2026,
+    discountCodeId: "dc1",
+    status: "assigned",
+  },
+) {
+  let firstRead = true;
+  let currentStatus = existing?.status;
+  return {
+    query: {
+      scholarships: {
+        findFirst: vi.fn(async () => {
+          if (firstRead) {
+            firstRead = false;
+            return existing;
+          }
+          return existing ? { ...existing, status: currentStatus } : existing;
+        }),
+      },
+      profiles: { findFirst: vi.fn().mockResolvedValue({ id: "u1" }) },
+    },
+    insert: (table: unknown) => ({
+      values: () => ({
+        returning: () => Promise.resolve(table === discountCodes ? [{ id: "dc1" }] : [SCHOLARSHIP_ROW]),
+      }),
+    }),
+    update: () => ({
+      set: (values: { status?: string }) => {
+        if (values.status) currentStatus = values.status;
+        return { where: () => ({ returning: () => Promise.resolve([{ ...SCHOLARSHIP_ROW, ...values }]) }) };
+      },
+    }),
+    delete: () => ({ where: mockDeleteWhere }),
+  } as never;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockGetActiveYear.mockResolvedValue({ year: 2026 });
+  mockSyncGivebutter.mockResolvedValue(undefined);
+  mockDeactivate.mockResolvedValue(undefined);
+  mockReactivate.mockResolvedValue(undefined);
+  mockSyncUsage.mockResolvedValue(undefined);
+  mockDeleteWhere.mockResolvedValue(undefined);
+});
+
+describe("createScholarship", () => {
+  it("creates the code and scholarship", async () => {
+    const res = await createScholarship({
+      db: makeDb(),
+      orgId: ORG,
+      data: { userId: "u1", promoCode: "camp50", discountAmount: 50 },
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.value.promoCode).toBe("CAMP50");
+    expect(mockSyncGivebutter).toHaveBeenCalledWith("dc1", ORG);
+  });
+
+  it("conflicts on a duplicate promo code", async () => {
+    const db = makeDb();
+    (db as { insert: unknown }).insert = () => ({
+      values: () => ({ returning: () => Promise.reject(Object.assign(new Error("dup"), { code: "23505" })) }),
+    });
+    const res = await createScholarship({ db, orgId: ORG, data: { userId: "u1", promoCode: "X", discountAmount: 10 } });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("conflict");
+  });
+
+  it("rolls the code back when the Givebutter sync fails", async () => {
+    mockSyncGivebutter.mockRejectedValue(new Error("givebutter down"));
+    const res = await createScholarship({
+      db: makeDb(),
+      orgId: ORG,
+      data: { userId: "u1", promoCode: "X", discountAmount: 10 },
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("upstream");
+    expect(mockDeleteWhere).toHaveBeenCalled();
+  });
+
+  it("conflicts with no active camp year", async () => {
+    mockGetActiveYear.mockResolvedValue(null);
+    const res = await createScholarship({
+      db: makeDb(),
+      orgId: ORG,
+      data: { userId: "u1", promoCode: "X", discountAmount: 1 },
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("conflict");
+  });
+
+  it("rejects a userId from another org", async () => {
+    const db = makeDb();
+    (db as { query: { profiles: { findFirst: ReturnType<typeof vi.fn> } } }).query.profiles.findFirst = vi
+      .fn()
+      .mockResolvedValue(null);
+    const res = await createScholarship({
+      db,
+      orgId: ORG,
+      data: { userId: "other", promoCode: "X", discountAmount: 1 },
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("validation");
+  });
+});
+
+describe("updateScholarshipStatus", () => {
+  it("moves to used and syncs usage", async () => {
+    const res = await updateScholarshipStatus({ db: makeDb(), orgId: ORG, scholarshipId: "s1", status: "used" });
+    expect(res.ok).toBe(true);
+    expect(mockSyncUsage).toHaveBeenCalledWith("dc1", "u1", 2026, ORG);
+  });
+
+  it("rejects an invalid transition", async () => {
+    const res = await updateScholarshipStatus({
+      db: makeDb({ id: "s1", userId: "u1", year: 2026, discountCodeId: "dc1", status: "used" }),
+      orgId: ORG,
+      scholarshipId: "s1",
+      status: "assigned",
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("conflict");
+  });
+
+  it("does not run side effects when the compare-and-set loses", async () => {
+    const db = makeDb();
+    (db as { update: unknown }).update = () => ({
+      set: () => ({ where: () => ({ returning: () => Promise.resolve([]) }) }),
+    });
+    const res = await updateScholarshipStatus({ db, orgId: ORG, scholarshipId: "s1", status: "used" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("conflict");
+    expect(mockSyncUsage).not.toHaveBeenCalled();
+  });
+
+  it("refuses 'used' without a succeeded payment", async () => {
+    vi.mocked(hasSucceededPayment).mockResolvedValueOnce(false);
+    const res = await updateScholarshipStatus({ db: makeDb(), orgId: ORG, scholarshipId: "s1", status: "used" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("conflict");
+  });
+
+  it("returns not_found for a missing scholarship", async () => {
+    const res = await updateScholarshipStatus({
+      db: makeDb(null),
+      orgId: ORG,
+      scholarshipId: "s1",
+      status: "used",
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("not_found");
+  });
+});
+
+describe("deleteScholarship", () => {
+  it("deactivates the code then deletes", async () => {
+    const res = await deleteScholarship({ db: makeDb(), orgId: ORG, scholarshipId: "s1" });
+    expect(res).toEqual({ ok: true, value: { id: "s1" } });
+    expect(mockDeactivate).toHaveBeenCalledWith("dc1", ORG);
+  });
+});
