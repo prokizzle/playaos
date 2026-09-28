@@ -19,6 +19,7 @@ const {
   mockTxUpdateReturning,
   mockTxInsertReturning,
   mockForUpdate,
+  mockTxExecute,
 } = vi.hoisted(() => ({
   mockGetActiveYear: vi.fn(),
   mockSapAllocationsFindFirst: vi.fn(),
@@ -38,6 +39,7 @@ const {
   mockTxUpdateReturning: vi.fn(),
   mockTxInsertReturning: vi.fn(),
   mockForUpdate: vi.fn(),
+  mockTxExecute: vi.fn(),
 }));
 
 /**
@@ -121,7 +123,7 @@ vi.mock("@playa-os/db/client", () => ({
             where: () => selectChain(mockTxSelectWhere()),
           }),
         }),
-        execute: () => Promise.resolve(),
+        execute: (...args: unknown[]) => mockTxExecute(...args),
         update: (table: { __table?: string }) => ({
           set: (values: unknown) => {
             mockTxUpdateSet(table.__table, values);
@@ -235,6 +237,17 @@ describe("updateSapAllocation", () => {
 });
 
 describe("upsertSapDayAllocation", () => {
+  it("takes the day advisory lock before counting assigned SAPs", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 0 }]);
+    mockTxInsertReturning.mockResolvedValueOnce([{ id: "day-new" }]);
+
+    await upsertSapDayAllocation("org-1", { accessDate: "2026-08-21", slotsAvailable: 10 });
+
+    expect(mockTxExecute).toHaveBeenCalledTimes(1);
+    expect(mockTxExecute.mock.invocationCallOrder[0]).toBeLessThan(mockTxSelectWhere.mock.invocationCallOrder[0]);
+  });
+
   it("fails closed when another org already holds the (year, accessDate) row", async () => {
     mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-2" }]);
 
@@ -334,6 +347,8 @@ describe("createSapAssignment", () => {
     // The row lock is taken before the insert — that ordering is the fix.
     expect(mockForUpdate).toHaveBeenCalledTimes(1);
     expect(mockForUpdate.mock.invocationCallOrder[0]).toBeLessThan(mockTxInsertReturning.mock.invocationCallOrder[0]);
+    expect(mockTxExecute).toHaveBeenCalledTimes(1);
+    expect(mockTxExecute.mock.invocationCallOrder[0]).toBeLessThan(mockForUpdate.mock.invocationCallOrder[0]);
   });
 
   it("refuses an over-capacity insert while holding the lock", async () => {

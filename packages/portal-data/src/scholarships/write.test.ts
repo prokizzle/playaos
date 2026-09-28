@@ -186,6 +186,35 @@ describe("updateScholarshipStatus", () => {
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("not_found");
   });
+
+  it("runs expired side effects inside the same transaction (PLA-1280)", async () => {
+    const res = await updateScholarshipStatus({
+      db: makeDb({ id: "s1", userId: "u1", year: 2026, discountCodeId: "dc1", status: "assigned" }),
+      orgId: ORG,
+      scholarshipId: "s1",
+      status: "expired",
+    });
+    expect(res.ok).toBe(true);
+    expect(mockDeactivate).toHaveBeenCalledWith("dc1", ORG, expect.anything());
+  });
+
+  it("reactivates the discount code when moving back to assigned (PLA-1280)", async () => {
+    const res = await updateScholarshipStatus({
+      db: makeDb({ id: "s1", userId: "u1", year: 2026, discountCodeId: "dc1", status: "expired" }),
+      orgId: ORG,
+      scholarshipId: "s1",
+      status: "assigned",
+    });
+    expect(res.ok).toBe(true);
+    expect(mockReactivate).toHaveBeenCalledWith("dc1", ORG, expect.anything());
+  });
+
+  it("returns internal when a side effect throws so the status write rolls back (PLA-1280)", async () => {
+    mockSyncUsage.mockRejectedValueOnce(new Error("sync failed"));
+    const res = await updateScholarshipStatus({ db: makeDb(), orgId: ORG, scholarshipId: "s1", status: "used" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("internal");
+  });
 });
 
 describe("deleteScholarship", () => {
