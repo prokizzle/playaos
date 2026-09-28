@@ -76,6 +76,22 @@ if (process.env.SENTRY_DSN) {
       environment: resolveEnvironment(),
       beforeSend: scrubSensitiveHeaders,
       beforeSendTransaction: scrubSensitiveHeaders,
+      // Sentry v11 collects cookies, bodies, headers, query data, and genAI I/O
+      // by default (sendDefaultPii no longer controls it). Keep the v10
+      // restrictive baseline for a service that handles API keys and member data.
+      dataCollection: {
+        userInfo: false,
+        cookies: false,
+        httpHeaders: {
+          request: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+          response: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+        },
+        httpBodies: [],
+        urlQueryParams: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+        genAI: { inputs: false, outputs: false },
+        databaseQueryData: false,
+        graphQL: { document: false, variables: false },
+      },
     });
     initialized = true;
   } catch (err) {
