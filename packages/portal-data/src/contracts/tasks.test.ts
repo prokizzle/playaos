@@ -33,6 +33,7 @@ import {
   getNextTaskStatuses,
   isAdminOverloaded,
   isAdminResponsibility,
+  isBuiltInTaskStatus,
   isProcurementTask,
   isTaskOverdue,
   isValidTaskStatusTransition,
@@ -73,6 +74,26 @@ describe("Task Status State Machine", () => {
       expect(isValidTaskStatusTransition("cancelled", "open")).toBe(false);
       expect(isValidTaskStatusTransition("cancelled", "completed")).toBe(false);
     });
+
+    it("returns false for a custom source slug instead of throwing (PLA-1151)", () => {
+      expect(isValidTaskStatusTransition("in_progress", "completed")).toBe(false);
+      expect(isValidTaskStatusTransition("in_progress", "open")).toBe(false);
+    });
+
+    it("returns false for prototype-key source slugs without throwing", () => {
+      for (const key of ["toString", "constructor", "__proto__", "hasOwnProperty"]) {
+        expect(isValidTaskStatusTransition(key, "completed")).toBe(false);
+      }
+    });
+  });
+
+  describe("isBuiltInTaskStatus", () => {
+    it("distinguishes built-in from custom and prototype slugs", () => {
+      expect(isBuiltInTaskStatus("open")).toBe(true);
+      expect(isBuiltInTaskStatus("cancelled")).toBe(true);
+      expect(isBuiltInTaskStatus("in_progress")).toBe(false);
+      expect(isBuiltInTaskStatus("constructor")).toBe(false);
+    });
   });
 
   describe("assertValidTaskStatusTransition", () => {
@@ -84,6 +105,23 @@ describe("Task Status State Machine", () => {
 
     it("throws for invalid transitions", () => {
       expect(() => assertValidTaskStatusTransition("cancelled", "completed")).toThrow(ContractError);
+    });
+
+    it("allows a transition from a custom non-terminal source (PLA-1151)", () => {
+      expect(() => assertValidTaskStatusTransition("in_progress", "completed")).not.toThrow();
+      expect(() => assertValidTaskStatusTransition("in_progress", "cancelled")).not.toThrow();
+    });
+
+    it("refuses to leave a custom source listed as terminal", () => {
+      expect(() => assertValidTaskStatusTransition("archived", "open", { terminalSlugs: ["archived"] })).toThrow(
+        ContractError,
+      );
+    });
+
+    it("still allows a same-state no-op from a custom terminal source", () => {
+      expect(() =>
+        assertValidTaskStatusTransition("archived", "archived", { terminalSlugs: ["archived"] }),
+      ).not.toThrow();
     });
   });
 

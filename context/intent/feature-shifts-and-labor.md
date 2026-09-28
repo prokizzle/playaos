@@ -29,6 +29,7 @@ legible and reduces the resentment that builds when the same few people carry th
 - [ ] Meetings can be scheduled with member RSVPs
 - [ ] Shift types can be linked to a camp-defined service
 - [x] Admin tasks list and create use the camp's active year (not the server clock); no active year surfaces an empty state / ValidationError (PLA-1150)
+- [x] A task whose stored status is a configurable/custom slug can still change status: the contract treats an unknown source slug as edge-less (allow any already-validated destination) instead of throwing a `TypeError`, and refuses only transitions out of a terminal status (PLA-1151)
 
 ## Related
 
@@ -40,4 +41,4 @@ legible and reduces the resentment that builds when the same few people carry th
 - [Decision: Camp services are org-scoped](../decisions/021-camp-services.md)
 
 ## Status
-- **Updated**: 2026-09-15 (admin tasks use getActiveYear — PLA-1150)
+- **Updated**: 2026-09-28 (configurable task-status source slugs no longer TypeError — PLA-1151); 2026-09-15 (admin tasks use getActiveYear — PLA-1150)

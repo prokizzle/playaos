@@ -116,6 +116,16 @@ export function toLabelMap<T extends { slug: string; label: string }>(rows: T[])
   return Object.fromEntries(rows.map((r) => [r.slug, r.label]));
 }
 
+/** Contract options for task status transitions, derived from the status rows. */
+export function statusContractOptions(statusRows: TaskStatusRow[]) {
+  return {
+    allowedStatusSlugs: statusRows.map((s) => s.slug),
+    completedSlug: statusRows.find((s) => s.is_completed)?.slug ?? "completed",
+    cancelledSlug: statusRows.find((s) => s.is_terminal && !s.is_completed)?.slug ?? "cancelled",
+    terminalSlugs: statusRows.filter((s) => s.is_terminal).map((s) => s.slug),
+  };
+}
+
 /** Build badge color map (slug -> DaisyUI badge class). */
 export function toBadgeColorMap(rows: { slug: string; badge_color: string | null }[]): Record<string, string> {
   return Object.fromEntries(rows.map((r) => [r.slug, r.badge_color?.trim() ? r.badge_color : "badge-ghost"]));

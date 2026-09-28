@@ -90,6 +90,8 @@ export interface TaskStatusContractOptions {
   completedSlug?: string;
   /** Slug that means "cancelled" (terminal). Used by assertCanComplete. */
   cancelledSlug?: string;
+  /** All terminal slugs (task_statuses.is_terminal). Blocks transitions out of a custom source. */
+  terminalSlugs?: readonly string[];
 }
 
 /**
@@ -109,7 +111,7 @@ export function assertTaskStatusTransitionContract(
   const from = context.task.status;
   const to = nextStatus;
 
-  assertValidTaskStatusTransition(from, to);
+  assertValidTaskStatusTransition(from, to, { terminalSlugs: options?.terminalSlugs });
 
   if (from === to) return;
 

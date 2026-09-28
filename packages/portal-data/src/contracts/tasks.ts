@@ -35,22 +35,61 @@ export const TASK_STATUS_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
 };
 
 /**
- * Check if task status transition is valid
+ * Check if task status transition is valid.
+ *
+ * `from` may be a configurable/custom status slug (not one of `TASK_STATUSES`).
+ * The static map has no entry for those, so the lookup is guarded rather than
+ * allowed to throw a `TypeError` (PLA-1151) — an unknown source has no built-in
+ * edges and returns `false`.
  */
-export function isValidTaskStatusTransition(from: TaskStatus, to: TaskStatus): boolean {
+/** Narrow a string to the built-in status union without an unchecked cast. */
+export function isBuiltInTaskStatus(value: string): value is TaskStatus {
+  return TASK_STATUS_SET.has(value);
+}
+
+export function isValidTaskStatusTransition(from: string, to: string): boolean {
   if (from === to) return true;
-  return TASK_STATUS_TRANSITIONS[from].includes(to);
+  // Membership in the Set (not a truthiness check on the object index) is what
+  // keeps prototype keys like "toString"/"constructor"/"__proto__" from
+  // returning an inherited function whose `.includes` is undefined.
+  if (!isBuiltInTaskStatus(from)) return false;
+  // `to` may be a custom slug; compare as strings against the built-in edges.
+  return (TASK_STATUS_TRANSITIONS[from] as readonly string[]).includes(to);
+}
+
+export interface TaskStatusTransitionOptions {
+  /** Slugs that are terminal (no outgoing transitions). Used to gate custom sources. */
+  terminalSlugs?: readonly string[];
 }
 
 /**
- * Assert task status transition is valid
+ * Assert task status transition is valid.
+ *
+ * Built-in source slugs follow `TASK_STATUS_TRANSITIONS`. A configurable/custom
+ * source slug has no configured edges (`task_statuses` carries terminal flags but
+ * no transition graph), so any destination is allowed — the caller has already
+ * validated it against the allowed slugs — except out of a terminal status.
  */
-export function assertValidTaskStatusTransition(from: TaskStatus | null, to: TaskStatus): void {
+export function assertValidTaskStatusTransition(
+  from: string | null,
+  to: string,
+  options?: TaskStatusTransitionOptions,
+): void {
   if (from === null) return;
   if (from === to) return;
 
-  if (!isValidTaskStatusTransition(from, to)) {
-    throw new ContractError(`Invalid task status transition from '${from}' to '${to}'`, "precondition");
+  if (isBuiltInTaskStatus(from)) {
+    if (isValidTaskStatusTransition(from, to)) return;
+    const allowed = TASK_STATUS_TRANSITIONS[from];
+    throw new ContractError(
+      `Invalid task status transition from '${from}' to '${to}'. Allowed: ${allowed.join(", ") || "none"}`,
+      "precondition",
+    );
+  }
+
+  const terminalSlugs = options?.terminalSlugs ?? TASK_TERMINAL_STATUSES;
+  if (terminalSlugs.includes(from)) {
+    throw new ContractError(`Cannot transition out of terminal task status '${from}'`, "precondition");
   }
 }
 

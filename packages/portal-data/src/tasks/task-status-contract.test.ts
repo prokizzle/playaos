@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ContractError } from "../contracts";
+import type { TaskStatus } from "../contracts/tasks";
 
 const { mockQueryFindFirst, mockQueryFindMany } = vi.hoisted(() => ({
   mockQueryFindFirst: vi.fn(),
@@ -215,6 +216,35 @@ describe("assertTaskStatusTransitionContract", () => {
           cancelledSlug: "archived",
         }),
       ).not.toThrow();
+    });
+
+    it("allows a transition from a custom source slug without a TypeError (PLA-1151)", () => {
+      const ctx = makeContext({ status: "in_progress" as TaskStatus });
+      expect(() =>
+        assertTaskStatusTransitionContract(ctx, "completed", {
+          allowedStatusSlugs: ["open", "in_progress", "completed", "cancelled"],
+          terminalSlugs: ["completed", "cancelled"],
+        }),
+      ).not.toThrow();
+    });
+
+    it("refuses to leave a custom terminal source slug", () => {
+      const ctx = makeContext({ status: "archived" as TaskStatus });
+      expect(() =>
+        assertTaskStatusTransitionContract(ctx, "open", {
+          allowedStatusSlugs: ["open", "archived"],
+          terminalSlugs: ["archived"],
+        }),
+      ).toThrow(ContractError);
+    });
+
+    it("still validates the destination for a custom source slug", () => {
+      const ctx = makeContext({ status: "in_progress" as TaskStatus });
+      expect(() =>
+        assertTaskStatusTransitionContract(ctx, "not_a_status", {
+          allowedStatusSlugs: ["open", "in_progress", "completed"],
+        }),
+      ).toThrow(ContractError);
     });
   });
 
