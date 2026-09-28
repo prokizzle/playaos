@@ -13,10 +13,12 @@ const {
   mockUpdateResult,
   mockDeleteReturning,
   mockTransaction,
-  mockTxDayAllocationFindFirst,
   mockTxSelectWhere,
   mockTxUpdateWhere,
+  mockTxUpdateSet,
+  mockTxUpdateReturning,
   mockTxInsertReturning,
+  mockForUpdate,
 } = vi.hoisted(() => ({
   mockGetActiveYear: vi.fn(),
   mockSapAllocationsFindFirst: vi.fn(),
@@ -30,11 +32,30 @@ const {
   mockUpdateResult: vi.fn(),
   mockDeleteReturning: vi.fn(),
   mockTransaction: vi.fn(),
-  mockTxDayAllocationFindFirst: vi.fn(),
   mockTxSelectWhere: vi.fn(),
   mockTxUpdateWhere: vi.fn(),
+  mockTxUpdateSet: vi.fn(),
+  mockTxUpdateReturning: vi.fn(),
   mockTxInsertReturning: vi.fn(),
+  mockForUpdate: vi.fn(),
 }));
+
+/**
+ * Minimal Drizzle select-chain stub: resolves to `rows` when awaited, and also
+ * supports `.for("update")` / `.limit()` (each returns a promise of `rows`).
+ */
+function selectChain(rows: unknown) {
+  const promise = Promise.resolve(rows) as Promise<unknown> & {
+    for: () => { limit: () => Promise<unknown> };
+    limit: () => Promise<unknown>;
+  };
+  promise.for = () => {
+    mockForUpdate();
+    return { limit: () => Promise.resolve(rows) };
+  };
+  promise.limit = () => Promise.resolve(rows);
+  return promise;
+}
 
 vi.mock("./active-year", () => ({ getActiveYear: mockGetActiveYear }));
 
@@ -92,9 +113,29 @@ vi.mock("@playa-os/db/client", () => ({
     transaction: (fn: (tx: unknown) => unknown) => {
       mockTransaction();
       const tx = {
-        query: { sapDayAllocations: { findFirst: mockTxDayAllocationFindFirst } },
-        select: () => ({ from: () => ({ where: () => mockTxSelectWhere() }) }),
-        update: () => ({ set: () => ({ where: () => mockTxUpdateWhere() }) }),
+        select: () => ({
+          from: () => ({
+            // Supports both the locking read used by upsertSapDayAllocation /
+            // createSapAssignment (`.where().for("update").limit(1)`) and the
+            // plain count (`.where()`).
+            where: () => selectChain(mockTxSelectWhere()),
+          }),
+        }),
+        execute: () => Promise.resolve(),
+        update: (table: { __table?: string }) => ({
+          set: (values: unknown) => {
+            mockTxUpdateSet(table.__table, values);
+            return {
+              where: () => {
+                const resultPromise = Promise.resolve(mockTxUpdateWhere()) as Promise<unknown> & {
+                  returning?: () => Promise<unknown>;
+                };
+                resultPromise.returning = () => mockTxUpdateReturning();
+                return resultPromise;
+              },
+            };
+          },
+        }),
         insert: () => ({ values: () => ({ returning: () => mockTxInsertReturning() }) }),
       };
       return fn(tx);
@@ -195,7 +236,7 @@ describe("updateSapAllocation", () => {
 
 describe("upsertSapDayAllocation", () => {
   it("fails closed when another org already holds the (year, accessDate) row", async () => {
-    mockTxDayAllocationFindFirst.mockResolvedValueOnce({ id: "day-1", orgId: "org-2" });
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-2" }]);
 
     await expect(upsertSapDayAllocation("org-1", { accessDate: "2026-08-20", slotsAvailable: 5 })).rejects.toThrow(
       ConflictError,
@@ -203,7 +244,7 @@ describe("upsertSapDayAllocation", () => {
   });
 
   it("rejects reducing slots below the count already assigned for that day", async () => {
-    mockTxDayAllocationFindFirst.mockResolvedValueOnce({ id: "day-1", orgId: "org-1" });
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-1" }]);
     mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 4 }]);
 
     await expect(upsertSapDayAllocation("org-1", { accessDate: "2026-08-20", slotsAvailable: 2 })).rejects.toThrow(
@@ -212,7 +253,7 @@ describe("upsertSapDayAllocation", () => {
   });
 
   it("creates a new day allocation when none exists yet", async () => {
-    mockTxDayAllocationFindFirst.mockResolvedValueOnce(undefined);
+    mockTxSelectWhere.mockResolvedValueOnce([]);
     mockTxInsertReturning.mockResolvedValueOnce([{ id: "day-2" }]);
 
     const result = await upsertSapDayAllocation("org-1", { accessDate: "2026-08-21", slotsAvailable: 10 });
@@ -220,8 +261,18 @@ describe("upsertSapDayAllocation", () => {
     expect(result).toEqual({ id: "day-2", year: 2026, accessDate: "2026-08-21", slotsAvailable: 10, notes: null });
   });
 
+  it("refuses a new allocation below the count of assignments already on an uncapped date", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 4 }]);
+
+    await expect(upsertSapDayAllocation("org-1", { accessDate: "2026-08-21", slotsAvailable: 2 })).rejects.toThrow(
+      ConflictError,
+    );
+    expect(mockTxInsertReturning).not.toHaveBeenCalled();
+  });
+
   it("translates a unique-violation race on insert into a ConflictError", async () => {
-    mockTxDayAllocationFindFirst.mockResolvedValueOnce(undefined);
+    mockTxSelectWhere.mockResolvedValueOnce([]);
     mockTxInsertReturning.mockRejectedValueOnce({ code: "23505" });
 
     await expect(upsertSapDayAllocation("org-1", { accessDate: "2026-08-21", slotsAvailable: 10 })).rejects.toThrow(
@@ -230,39 +281,91 @@ describe("upsertSapDayAllocation", () => {
   });
 });
 
+function assignmentRow(overrides?: Partial<Record<string, unknown>>) {
+  return {
+    id: "assign-1",
+    userId: "user-1",
+    year: 2026,
+    sapNumber: null,
+    vehicleDescription: null,
+    licensePlate: null,
+    arrivalDate: null,
+    notes: null,
+    ...overrides,
+  };
+}
+
 describe("createSapAssignment", () => {
   it("throws NotFoundError when the member isn't in this org", async () => {
     mockProfilesFindFirst.mockResolvedValueOnce(undefined);
 
     await expect(createSapAssignment("org-1", { userId: "user-1" })).rejects.toThrow(NotFoundError);
-    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockTxInsertReturning).not.toHaveBeenCalled();
   });
 
   it("translates a unique-violation (duplicate member/year or reused SAP number) into a ConflictError", async () => {
     mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
-    mockInsertResult.mockRejectedValueOnce({ code: "23505" });
+    mockTxInsertReturning.mockRejectedValueOnce({ code: "23505" });
 
     await expect(createSapAssignment("org-1", { userId: "user-1" })).rejects.toThrow(ConflictError);
   });
 
-  it("creates the assignment", async () => {
+  it("creates the assignment without touching the day row when there is no arrival date", async () => {
     mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
-    mockInsertResult.mockResolvedValueOnce([
-      {
-        id: "assign-1",
-        userId: "user-1",
-        year: 2026,
-        sapNumber: null,
-        vehicleDescription: null,
-        licensePlate: null,
-        arrivalDate: null,
-        notes: null,
-      },
-    ]);
+    mockTxInsertReturning.mockResolvedValueOnce([assignmentRow()]);
 
     const result = await createSapAssignment("org-1", { userId: "user-1" });
 
     expect(result.id).toBe("assign-1");
+    // No arrival date → nothing to lock or capacity-check.
+    expect(mockTxSelectWhere).not.toHaveBeenCalled();
+    expect(mockForUpdate).not.toHaveBeenCalled();
+  });
+
+  it("locks the day row before inserting and creates when slots remain", async () => {
+    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-1", slotsAvailable: 3 }]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 2 }]);
+    mockTxInsertReturning.mockResolvedValueOnce([assignmentRow({ arrivalDate: "2026-08-20" })]);
+
+    const result = await createSapAssignment("org-1", { userId: "user-1", arrivalDate: "2026-08-20" });
+
+    expect(result.id).toBe("assign-1");
+    // The row lock is taken before the insert — that ordering is the fix.
+    expect(mockForUpdate).toHaveBeenCalledTimes(1);
+    expect(mockForUpdate.mock.invocationCallOrder[0]).toBeLessThan(mockTxInsertReturning.mock.invocationCallOrder[0]);
+  });
+
+  it("refuses an over-capacity insert while holding the lock", async () => {
+    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-1", slotsAvailable: 2 }]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 2 }]);
+
+    await expect(createSapAssignment("org-1", { userId: "user-1", arrivalDate: "2026-08-20" })).rejects.toThrow(
+      ConflictError,
+    );
+    expect(mockTxInsertReturning).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the day row belongs to another org", async () => {
+    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-2", slotsAvailable: 5 }]);
+
+    await expect(createSapAssignment("org-1", { userId: "user-1", arrivalDate: "2026-08-20" })).rejects.toThrow(
+      ConflictError,
+    );
+    expect(mockTxInsertReturning).not.toHaveBeenCalled();
+  });
+
+  it("leaves a date with no day-allocation row uncapped", async () => {
+    mockProfilesFindFirst.mockResolvedValueOnce({ id: "user-1" });
+    mockTxSelectWhere.mockResolvedValueOnce([]);
+    mockTxInsertReturning.mockResolvedValueOnce([assignmentRow({ arrivalDate: "2026-09-01" })]);
+
+    const result = await createSapAssignment("org-1", { userId: "user-1", arrivalDate: "2026-09-01" });
+
+    expect(result.id).toBe("assign-1");
+    expect(mockForUpdate).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -273,36 +376,51 @@ describe("updateSapAssignment", () => {
 
   it("throws ValidationError on an empty patch instead of writing an unconditional clear", async () => {
     await expect(updateSapAssignment("org-1", "assign-1", {})).rejects.toThrow(ValidationError);
-    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(mockTxUpdateSet).not.toHaveBeenCalled();
   });
 
   it("only sets the fields present in the patch — omitted fields must not be clobbered to null", async () => {
-    mockUpdateResult.mockResolvedValueOnce([
-      {
-        id: "assign-1",
-        userId: "user-1",
-        year: 2026,
-        sapNumber: "S-1",
-        vehicleDescription: "Existing van",
-        licensePlate: "EXIST-1",
-        arrivalDate: "2026-08-20",
-        notes: "Existing notes",
-      },
-    ]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "assign-1", year: 2026, arrivalDate: "2026-08-20" }]);
+    mockTxUpdateReturning.mockResolvedValueOnce([assignmentRow({ sapNumber: "S-1" })]);
 
     await updateSapAssignment("org-1", "assign-1", { sapNumber: "S-1" });
 
-    expect(mockUpdateSet).toHaveBeenCalledWith("sap_assignments", { sapNumber: "S-1" });
+    expect(mockTxUpdateSet).toHaveBeenCalledWith("sap_assignments", { sapNumber: "S-1" });
   });
 
-  it("throws NotFoundError when no row matches", async () => {
-    mockUpdateResult.mockResolvedValueOnce([]);
+  it("throws NotFoundError when the assignment doesn't exist", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([]);
     await expect(updateSapAssignment("org-1", "assign-1", { sapNumber: "S-1" })).rejects.toThrow(NotFoundError);
+    expect(mockTxUpdateReturning).not.toHaveBeenCalled();
   });
 
   it("translates a unique-violation (reused SAP number) into a ConflictError", async () => {
-    mockUpdateResult.mockRejectedValueOnce({ code: "23505" });
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "assign-1", year: 2026, arrivalDate: "2026-08-20" }]);
+    mockTxUpdateReturning.mockRejectedValueOnce({ code: "23505" });
     await expect(updateSapAssignment("org-1", "assign-1", { sapNumber: "S-1" })).rejects.toThrow(ConflictError);
+  });
+
+  it("rejects moving an assignment onto a full day", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "assign-1", year: 2026, arrivalDate: "2026-08-01" }]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-1", slotsAvailable: 2 }]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 2 }]);
+
+    await expect(updateSapAssignment("org-1", "assign-1", { arrivalDate: "2026-08-20" })).rejects.toThrow(
+      ConflictError,
+    );
+    expect(mockTxUpdateReturning).not.toHaveBeenCalled();
+  });
+
+  it("allows moving an assignment when the destination day has room", async () => {
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "assign-1", year: 2026, arrivalDate: "2026-08-01" }]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ id: "day-1", orgId: "org-1", slotsAvailable: 5 }]);
+    mockTxSelectWhere.mockResolvedValueOnce([{ assigned: 2 }]);
+    mockTxUpdateReturning.mockResolvedValueOnce([assignmentRow({ arrivalDate: "2026-08-20" })]);
+
+    const result = await updateSapAssignment("org-1", "assign-1", { arrivalDate: "2026-08-20" });
+
+    expect(result.arrivalDate).toBe("2026-08-20");
+    expect(mockForUpdate).toHaveBeenCalled();
   });
 });
 
