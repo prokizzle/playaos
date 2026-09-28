@@ -1,3 +1,4 @@
+import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
@@ -20,6 +21,69 @@ export async function requireActiveSapYear(orgId: string): Promise<number> {
   const active = await getActiveYear(orgId);
   if (!active) throw new ConflictError("No active camp year — set one in Bookkeeping first");
   return active.year;
+}
+
+/**
+ * Serialize every write keyed to a SAP access day on a transaction-scoped
+ * advisory lock.
+ *
+ * `SELECT ... FOR UPDATE` locks nothing when the day row does not exist yet, so
+ * the two paths that can race on a previously-uncapped date — creating the first
+ * assignment (`assertSapDayCapacity`) and adding the day allocation
+ * (`upsertSapDayAllocation` / the portal `addDayAllocation`) — need a key both
+ * can contend on before either writes. The advisory lock is held until the
+ * transaction ends.
+ */
+async function lockSapDayKey(tx: Tx, year: number, accessDate: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sap_day:${year}:${accessDate}`}))`);
+}
+
+/**
+ * Lock the day-allocation row for `(orgId, year, accessDate)`, then refuse the
+ * write if the day is already full.
+ *
+ * `upsertSapDayAllocation` counts assigned SAPs and rewrites `slotsAvailable`
+ * in one transaction; a concurrent assignment write that does not take this
+ * lock can commit between the count and the update, leaving `slotsAvailable`
+ * below the real assigned count (PLA-1233). Holding this row lock across the
+ * count + insert makes both sides serialize, and the count here is what makes
+ * `slotsAvailable` an actual cap rather than a stale hint.
+ *
+ * A date with no day-allocation row is uncapped: `SELECT ... FOR UPDATE` on an
+ * empty result takes no lock at READ COMMITTED, and there are no slots to
+ * undercut.
+ *
+ * The locking read is by `(year, accessDate)` — not org-scoped — because
+ * `sap_day_allocations` has a global UNIQUE(year, access_date): a row for the
+ * date held by another org still reserves it, so this fails closed exactly like
+ * `upsertSapDayAllocation` rather than treating the date as uncapped. Select the
+ * row's `orgId` to tell the two apart.
+ */
+async function assertSapDayCapacity(tx: Tx, orgId: string, year: number, accessDate: string): Promise<void> {
+  await lockSapDayKey(tx, year, accessDate);
+
+  const [day] = await tx
+    .select({
+      id: sapDayAllocations.id,
+      orgId: sapDayAllocations.orgId,
+      slotsAvailable: sapDayAllocations.slotsAvailable,
+    })
+    .from(sapDayAllocations)
+    .where(and(eq(sapDayAllocations.year, year), eq(sapDayAllocations.accessDate, accessDate)))
+    .for("update")
+    .limit(1);
+  if (!day) return;
+  if (day.orgId !== orgId) throw new ConflictError("Day allocation for this date is held by another org");
+
+  const [{ assigned }] = await tx
+    .select({ assigned: sql<number>`count(*)::int` })
+    .from(sapAssignments)
+    .where(
+      and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year), eq(sapAssignments.arrivalDate, accessDate)),
+    );
+  if ((assigned ?? 0) >= day.slotsAvailable) {
+    throw new ConflictError(`No SAP slots remaining for ${accessDate}`);
+  }
 }
 
 export interface SapAllocationSummary {
@@ -162,30 +226,42 @@ export async function upsertSapDayAllocation(
   const year = await requireActiveSapYear(orgId);
 
   return dbAdmin.transaction(async (tx) => {
-    const existing = await tx.query.sapDayAllocations.findFirst({
-      where: and(eq(sapDayAllocations.year, year), eq(sapDayAllocations.accessDate, input.accessDate)),
-      columns: { id: true, orgId: true },
-    });
+    // Serialize with assignment creation on a not-yet-created day row, then lock
+    // the row through the count + update below so a concurrent assignment insert
+    // cannot slip in between them (PLA-1233) — `createSapAssignment` takes the
+    // same advisory key and row lock before it inserts.
+    await lockSapDayKey(tx, year, input.accessDate);
+    const [existing] = await tx
+      .select({ id: sapDayAllocations.id, orgId: sapDayAllocations.orgId })
+      .from(sapDayAllocations)
+      .where(and(eq(sapDayAllocations.year, year), eq(sapDayAllocations.accessDate, input.accessDate)))
+      .for("update")
+      .limit(1);
 
     if (existing && existing.orgId !== orgId) {
       throw new ConflictError("Day allocation for this date is held by another org");
     }
 
-    if (existing) {
-      const [{ assigned }] = await tx
-        .select({ assigned: sql<number>`count(*)::int` })
-        .from(sapAssignments)
-        .where(
-          and(
-            eq(sapAssignments.orgId, orgId),
-            eq(sapAssignments.year, year),
-            eq(sapAssignments.arrivalDate, input.accessDate),
-          ),
-        );
-      if (input.slotsAvailable < (assigned ?? 0)) {
-        throw new ConflictError(`Cannot reduce slots below ${assigned} already-assigned SAPs for this day`);
-      }
+    // An uncapped date can already carry assignments (the assign form allows a
+    // free date with no allocation). Adding or lowering the cap below that count
+    // would leave `slotsAvailable` under the assigned count, so check on both the
+    // insert and the update. Placed after the org check so a cross-org row still
+    // fails closed first.
+    const [{ assigned }] = await tx
+      .select({ assigned: sql<number>`count(*)::int` })
+      .from(sapAssignments)
+      .where(
+        and(
+          eq(sapAssignments.orgId, orgId),
+          eq(sapAssignments.year, year),
+          eq(sapAssignments.arrivalDate, input.accessDate),
+        ),
+      );
+    if (input.slotsAvailable < (assigned ?? 0)) {
+      throw new ConflictError(`Cannot set slots below ${assigned} already-assigned SAPs for this day`);
+    }
 
+    if (existing) {
       await tx
         .update(sapDayAllocations)
         .set({ slotsAvailable: input.slotsAvailable, notes: input.notes || null })
@@ -292,29 +368,41 @@ export async function createSapAssignment(orgId: string, input: CreateSapAssignm
   });
   if (!member) throw new NotFoundError("Member");
 
-  let row: SapAssignmentRow | undefined;
-  try {
-    [row] = await dbAdmin
-      .insert(sapAssignments)
-      .values({
-        userId: input.userId,
-        year,
-        sapNumber: input.sapNumber || null,
-        vehicleDescription: input.vehicleDescription || null,
-        licensePlate: input.licensePlate || null,
-        arrivalDate: input.arrivalDate || null,
-        notes: input.notes || null,
-        orgId,
-      })
-      .returning();
-  } catch (err) {
-    if (isUniqueViolation(err)) {
-      throw new ConflictError("Member already has a SAP assignment for this year, or the SAP number is already in use");
+  return dbAdmin.transaction(async (tx) => {
+    // Serialize against a concurrent slot reduction for the same access day and
+    // refuse an over-capacity insert (PLA-1233): `upsertSapDayAllocation` holds
+    // this lock across its count + update, so it either sees this insert or runs
+    // entirely before it, and the lock makes this count authoritative.
+    if (input.arrivalDate) {
+      await assertSapDayCapacity(tx, orgId, year, input.arrivalDate);
     }
-    throw err;
-  }
-  if (!row) throw new Error("createSapAssignment: insert returned no row");
-  return toAssignmentRow(row);
+
+    let row: SapAssignmentRow | undefined;
+    try {
+      [row] = await tx
+        .insert(sapAssignments)
+        .values({
+          userId: input.userId,
+          year,
+          sapNumber: input.sapNumber || null,
+          vehicleDescription: input.vehicleDescription || null,
+          licensePlate: input.licensePlate || null,
+          arrivalDate: input.arrivalDate || null,
+          notes: input.notes || null,
+          orgId,
+        })
+        .returning();
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        throw new ConflictError(
+          "Member already has a SAP assignment for this year, or the SAP number is already in use",
+        );
+      }
+      throw err;
+    }
+    if (!row) throw new Error("createSapAssignment: insert returned no row");
+    return toAssignmentRow(row);
+  });
 }
 
 export interface UpdateSapAssignmentInput {
@@ -343,20 +431,38 @@ export async function updateSapAssignment(
   if (input.notes !== undefined) updates.notes = input.notes || null;
   if (Object.keys(updates).length === 0) throw new ValidationError("At least one field must be provided");
 
-  let row: SapAssignmentRow | undefined;
-  try {
-    [row] = await dbAdmin
-      .update(sapAssignments)
-      .set(updates)
+  return dbAdmin.transaction(async (tx) => {
+    // Read + lock the assignment to learn its year and current arrival date, so
+    // moving it onto a different day can capacity-check that day under the same
+    // lock the day-allocation writes take (PLA-1233).
+    const [current] = await tx
+      .select({ id: sapAssignments.id, year: sapAssignments.year, arrivalDate: sapAssignments.arrivalDate })
+      .from(sapAssignments)
       .where(and(eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
-      .returning();
-  } catch (err) {
-    if (isUniqueViolation(err)) throw new ConflictError("SAP number is already in use");
-    throw err;
-  }
+      .for("update")
+      .limit(1);
+    if (!current) throw new NotFoundError("Assignment", assignmentId);
 
-  if (!row) throw new NotFoundError("Assignment", assignmentId);
-  return toAssignmentRow(row);
+    const nextArrival = updates.arrivalDate;
+    if (nextArrival && nextArrival !== current.arrivalDate) {
+      await assertSapDayCapacity(tx, orgId, current.year, nextArrival);
+    }
+
+    let row: SapAssignmentRow | undefined;
+    try {
+      [row] = await tx
+        .update(sapAssignments)
+        .set(updates)
+        .where(and(eq(sapAssignments.id, assignmentId), eq(sapAssignments.orgId, orgId)))
+        .returning();
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictError("SAP number is already in use");
+      throw err;
+    }
+
+    if (!row) throw new NotFoundError("Assignment", assignmentId);
+    return toAssignmentRow(row);
+  });
 }
 
 export async function deleteSapAssignment(orgId: string, assignmentId: string): Promise<void> {

@@ -1,5 +1,28 @@
 # Changelog
 
+## [SAP slot reduction serializes against assignment writes] - 2026-09-28
+
+PLA-1233: `upsertSapDayAllocation` counted assigned SAPs and then rewrote
+`slotsAvailable` inside one transaction, but `createSapAssignment` inserted into
+`sap_assignments` without touching the day row — so a concurrent create could
+commit between the count and the update and leave `slotsAvailable` below the real
+assigned count. Both `packages/portal-data/src/queries/sap.ts` and the mirrored
+`apps/portal/src/app/admin/sap/actions.ts` now take a `SELECT ... FOR UPDATE` on
+the `(year, access_date)` day-allocation row before any assignment write, and
+refuse the write when the day is already full. The lock is keyed by date, not
+org — the table is globally unique per `(year, access_date)` — and fails closed
+when the row belongs to another org. The slot-reduction check holds the same lock
+across its count + update, so assignment creation now enforces the cap the day
+row advertises; a date with no day-allocation row stays uncapped (matching the
+free-date entry in the assign form). `deleteDayAllocation` takes the lock before
+counting too, so an in-flight create cannot be missed. New `No SAP slots
+remaining for <date>` conflict on create and on moving an assignment's arrival
+date. Adding a day allocation also refuses `slotsAvailable` below the count
+already assigned to a previously-uncapped date, and every day-keyed write takes
+a transaction-scoped `pg_advisory_xact_lock` on `(year, access_date)` first, so
+the no-row paths (creating the first assignment vs. adding the allocation)
+serialize even though `SELECT ... FOR UPDATE` locks nothing on an absent row.
+
 ## [Camp uptime probe retargeted at the portal health route] - 2026-09-25
 
 PLAYA-OS-13: the camp uptime monitor polled `https://brc-pickleball-club.playaos.app/`,
