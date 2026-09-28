@@ -2,8 +2,6 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// --- Mocks ---
-
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -11,19 +9,13 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
   apiSuccess: <T>(data: T, status = 200) =>
     new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }),
 }));
-
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), addBreadcrumb: vi.fn() }));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
-const mockFindFirstAssignment = vi.fn();
-const mockDeleteChain = vi.fn();
-
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    query: {
-      shelterAssignments: { findFirst: (...args: unknown[]) => mockFindFirstAssignment(...args) },
-    },
-    delete: (...args: unknown[]) => mockDeleteChain(...args),
-  },
+const mockCall = vi.fn();
+vi.mock("@playa-os/portal-data/shelters/membership", () => ({
+  leaveShelter: (...a: unknown[]) => mockCall(...a),
 }));
 
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
@@ -39,79 +31,52 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
 
 function mockAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    user: {
-      id: "user-1",
-      role: "member",
-      orgId: "org-1",
-      email: "member@example.com",
-      name: "Test Member",
-      clerkUserId: "clerk-1",
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-    } as any,
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    user: { id: "user-1", role: "member", orgId: "org-1", email: "m@example.com" } as any,
     error: null,
   });
 }
 
-describe("POST /api/member/shelter/leave", () => {
-  beforeEach(() => vi.clearAllMocks());
+const VALID = { assignmentId: "00000000-0000-4000-8000-000000000003" };
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockCall.mockResolvedValue({ ok: true, value: { id: "a1" } });
+});
+
+describe("POST leave", () => {
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(401);
+    expect((await POST(makeRequest(VALID))).status).toBe(401);
   });
 
-  it("returns 404 if assignment not found", async () => {
+  it("returns 400 for an invalid body", async () => {
     mockAuth();
-    mockFindFirstAssignment.mockResolvedValue(null);
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(404);
+    expect((await POST(makeRequest({}))).status).toBe(400);
   });
 
-  it("returns 403 if user is the owner", async () => {
+  it("delegates and returns 200 on success", async () => {
     mockAuth();
-    mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", isOwner: true });
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(403);
-  });
-
-  it("leaves shelter successfully", async () => {
-    mockAuth();
-    mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", isOwner: false });
-
-    const whereMock = vi.fn().mockResolvedValue(undefined);
-    mockDeleteChain.mockReturnValue({ where: whereMock });
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
+    const res = await POST(makeRequest(VALID));
     expect(res.status).toBe(200);
+    expect(mockCall).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-1", userId: "user-1" }));
   });
 
-  it("returns 400 for invalid assignmentId", async () => {
+  it("maps not_found to 404", async () => {
     mockAuth();
-
-    const res = await POST(makeRequest({ assignmentId: "not-a-uuid" }));
-    expect(res.status).toBe(400);
+    mockCall.mockResolvedValue({ ok: false, code: "not_found", error: "X" });
+    expect((await POST(makeRequest(VALID))).status).toBe(404);
   });
 
-  it("returns 500 with Error message on unexpected Error", async () => {
+  it("maps conflict to 409", async () => {
     mockAuth();
-    mockFindFirstAssignment.mockRejectedValue(new Error("DB failure"));
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("DB failure");
+    mockCall.mockResolvedValue({ ok: false, code: "conflict", error: "Owners cannot leave their shelter" });
+    expect((await POST(makeRequest(VALID))).status).toBe(409);
   });
 
-  it("returns 500 with fallback message when non-Error is thrown", async () => {
+  it("returns 500 when the helper throws", async () => {
     mockAuth();
-    mockFindFirstAssignment.mockRejectedValue("unexpected string");
-
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("Failed to leave shelter");
+    mockCall.mockRejectedValue(new Error("boom"));
+    expect((await POST(makeRequest(VALID))).status).toBe(500);
   });
 });

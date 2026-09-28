@@ -75,8 +75,14 @@ vi.mock("@playa-os/portal-infra/errors", () => ({
   },
   NotFoundError: class NotFoundError extends Error {
     constructor(m: string) {
-      super(m);
+      super(`${m} not found`);
       this.name = "NotFoundError";
+    }
+  },
+  ForbiddenError: class ForbiddenError extends Error {
+    constructor(m: string) {
+      super(m);
+      this.name = "ForbiddenError";
     }
   },
 }));
@@ -101,6 +107,10 @@ const mockInsertReturning = vi.fn();
 const mockUpdateWhere = vi.fn();
 const mockDeleteWhere = vi.fn();
 const _mockSelectFrom = vi.fn();
+const mockJoinShelter = vi.fn();
+const mockInviteToShelter = vi.fn();
+const mockLeaveShelter = vi.fn();
+const mockRespondToInvite = vi.fn();
 
 // biome-ignore lint/suspicious/noExplicitAny: mock chain builder
 function makeSelectChain(result: unknown): any {
@@ -151,6 +161,13 @@ vi.mock("@playa-os/db/client", () => ({
       return makeSelectChain(result);
     }),
   },
+}));
+
+vi.mock("@playa-os/portal-data/shelters/membership", () => ({
+  joinShelter: (...a: unknown[]) => mockJoinShelter(...a),
+  inviteToShelter: (...a: unknown[]) => mockInviteToShelter(...a),
+  leaveShelter: (...a: unknown[]) => mockLeaveShelter(...a),
+  respondToInvite: (...a: unknown[]) => mockRespondToInvite(...a),
 }));
 
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
@@ -250,275 +267,79 @@ describe("createShelter", () => {
 // ---------------------------------------------------------------------------
 // joinShelter
 // ---------------------------------------------------------------------------
-describe("joinShelter", () => {
+describe("shelter social actions (delegate to membership)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsertValues.mockReturnValue(undefined);
+    mockJoinShelter.mockResolvedValue({ ok: true, value: { id: "a1" } });
+    mockInviteToShelter.mockResolvedValue({ ok: true, value: { id: "a1" } });
+    mockLeaveShelter.mockResolvedValue({ ok: true, value: { id: "a1" } });
+    mockRespondToInvite.mockResolvedValue({ ok: true, value: { id: "a1", status: "confirmed" } });
   });
 
-  it("joins shelter successfully when capacity available", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ count: 2 }]),
-      })),
-    } as never);
-
-    // shelter found, not already assigned
-    mockFindFirst
-      .mockResolvedValueOnce({ id: "shelter-1", maxOccupants: 4 }) // shelter lookup
-      .mockResolvedValueOnce(null); // no existing assignment
-
+  it("joinShelter delegates and invalidates", async () => {
     const result = await joinShelter("shelter-1");
-
     expect(result).toEqual({ success: true, data: undefined });
+    expect(mockJoinShelter).toHaveBeenCalledWith(expect.objectContaining({ shelterId: "shelter-1" }));
     expect(invalidate.memberShelter).toHaveBeenCalled();
   });
 
-  it("returns error when shelter is at capacity", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ count: 2 }]),
-      })),
-    } as never);
+  it("joinShelter surfaces a conflict", async () => {
+    mockJoinShelter.mockResolvedValue({ ok: false, code: "conflict", error: "Shelter is at capacity" });
+    expect(await joinShelter("shelter-1")).toEqual({ success: false, error: "Shelter is at capacity" });
+  });
 
-    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", maxOccupants: 2 }); // shelter at capacity
+  it("joinShelter surfaces a not_found as '<noun> not found'", async () => {
+    mockJoinShelter.mockResolvedValue({ ok: false, code: "not_found", error: "Shelter" });
+    expect(await joinShelter("shelter-1")).toEqual({ success: false, error: "Shelter not found" });
+  });
 
-    const result = await joinShelter("shelter-1");
+  it("inviteToShelter delegates", async () => {
+    await inviteToShelter("shelter-1", "invitee-1");
+    expect(mockInviteToShelter).toHaveBeenCalledWith(
+      expect.objectContaining({ shelterId: "shelter-1", inviteeUserId: "invitee-1" }),
+    );
+  });
 
-    expect(result).toEqual({
-      success: false,
-      error: "Shelter is at capacity",
+  it("inviteToShelter surfaces an ownership conflict", async () => {
+    mockInviteToShelter.mockResolvedValue({
+      ok: false,
+      code: "forbidden",
+      error: "Only the shelter owner can send invitations",
     });
-  });
-
-  it("returns error when shelter not found", async () => {
-    mockFindFirst.mockResolvedValueOnce(null); // shelter not found
-
-    const result = await joinShelter("nonexistent");
-
-    expect(result).toEqual({
-      success: false,
-      error: "Shelter not found",
-    });
-  });
-
-  it("returns error when already assigned to shelter", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ count: 1 }]),
-      })),
-    } as never);
-
-    mockFindFirst
-      .mockResolvedValueOnce({ id: "shelter-1", maxOccupants: 4 }) // shelter found with capacity
-      .mockResolvedValueOnce({ id: "assignment-1" }); // already assigned
-
-    const result = await joinShelter("shelter-1");
-
-    expect(result).toEqual({
-      success: false,
-      error: "Already assigned to this shelter",
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// leaveShelter
-// ---------------------------------------------------------------------------
-describe("leaveShelter", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockDeleteWhere.mockResolvedValue(undefined);
-  });
-
-  it("leaves shelter successfully for non-owner", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "assign-1", isOwner: false });
-
-    const result = await leaveShelter("assign-1");
-
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(invalidate.memberShelter).toHaveBeenCalled();
-  });
-
-  it("returns error when owner tries to leave", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "assign-1", isOwner: true });
-
-    const result = await leaveShelter("assign-1");
-
-    expect(result).toEqual({
-      success: false,
-      error: "Owners cannot leave their shelter",
-    });
-  });
-
-  it("returns error when assignment not found", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
-
-    const result = await leaveShelter("assign-1");
-
-    expect(result).toEqual({
-      success: false,
-      error: "Assignment not found",
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// inviteToShelter
-// ---------------------------------------------------------------------------
-describe("inviteToShelter", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockInsertValues.mockReturnValue(undefined);
-  });
-
-  it("invites user successfully when caller is owner", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ count: 1 }]),
-      })),
-    } as never);
-
-    mockFindFirst
-      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", maxOccupants: 4 }) // shelter
-      .mockResolvedValueOnce(null); // no existing assignment for invitee
-
-    const result = await inviteToShelter("shelter-1", "invitee-1");
-
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(invalidate.memberShelter).toHaveBeenCalled();
-  });
-
-  it("returns error when caller is not the shelter owner", async () => {
-    mockFindFirst.mockResolvedValueOnce({
-      id: "shelter-1",
-      ownerUserId: "other-user",
-      maxOccupants: 4,
-    });
-
-    const result = await inviteToShelter("shelter-1", "invitee-1");
-
-    expect(result).toEqual({
+    expect(await inviteToShelter("shelter-1", "u2")).toEqual({
       success: false,
       error: "Only the shelter owner can send invitations",
     });
   });
 
-  it("returns error when shelter is at capacity", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ count: 2 }]),
-      })),
-    } as never);
-
-    mockFindFirst.mockResolvedValueOnce({
-      id: "shelter-1",
-      ownerUserId: "user-123",
-      maxOccupants: 2,
-    });
-
-    const result = await inviteToShelter("shelter-1", "invitee-1");
-
-    expect(result).toEqual({
-      success: false,
-      error: "Shelter is at capacity",
-    });
-  });
-
-  it("returns error when invitee already has an invitation", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ count: 1 }]),
-      })),
-    } as never);
-
-    mockFindFirst
-      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", maxOccupants: 4 })
-      .mockResolvedValueOnce({ id: "existing-1", status: "invited" }); // already invited
-
-    const result = await inviteToShelter("shelter-1", "invitee-1");
-
-    expect(result).toEqual({
-      success: false,
-      error: "Already invited",
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// respondToInvite
-// ---------------------------------------------------------------------------
-describe("respondToInvite", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUpdateWhere.mockResolvedValue(undefined);
-    mockDeleteWhere.mockResolvedValue(undefined);
-  });
-
-  it("accepts invitation successfully", async () => {
-    mockFindFirst.mockResolvedValueOnce({
-      id: "assign-1",
-      status: "invited",
-      userId: "user-123",
-    });
-
-    const result = await respondToInvite("assign-1", true);
-
+  it("leaveShelter delegates", async () => {
+    const result = await leaveShelter("assign-1");
     expect(result).toEqual({ success: true, data: undefined });
-    expect(invalidate.memberShelter).toHaveBeenCalled();
-    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(mockLeaveShelter).toHaveBeenCalledWith(expect.objectContaining({ assignmentId: "assign-1" }));
   });
 
-  it("declines invitation by deleting assignment", async () => {
-    mockFindFirst.mockResolvedValueOnce({
-      id: "assign-1",
-      status: "invited",
-      userId: "user-123",
-    });
+  it("leaveShelter surfaces an owner conflict", async () => {
+    mockLeaveShelter.mockResolvedValue({ ok: false, code: "conflict", error: "Owners cannot leave their shelter" });
+    expect(await leaveShelter("assign-1")).toEqual({ success: false, error: "Owners cannot leave their shelter" });
+  });
 
-    const result = await respondToInvite("assign-1", false);
-
+  it("respondToInvite delegates", async () => {
+    const result = await respondToInvite("assign-1", true);
     expect(result).toEqual({ success: true, data: undefined });
-    expect(invalidate.memberShelter).toHaveBeenCalled();
-    expect(mockDeleteWhere).toHaveBeenCalled();
+    expect(mockRespondToInvite).toHaveBeenCalledWith(
+      expect.objectContaining({ assignmentId: "assign-1", accept: true }),
+    );
   });
 
-  it("returns error when invitation not found", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
-
-    const result = await respondToInvite("assign-1", true);
-
-    expect(result).toEqual({
-      success: false,
-      error: "Invitation not found",
-    });
-  });
-
-  it("returns error when assignment is not a pending invitation", async () => {
-    mockFindFirst.mockResolvedValueOnce({
-      id: "assign-1",
-      status: "confirmed",
-      userId: "user-123",
-    });
-
-    const result = await respondToInvite("assign-1", true);
-
-    expect(result).toEqual({
+  it("respondToInvite surfaces a not-pending conflict", async () => {
+    mockRespondToInvite.mockResolvedValue({ ok: false, code: "conflict", error: "This is not a pending invitation" });
+    expect(await respondToInvite("assign-1", true)).toEqual({
       success: false,
       error: "This is not a pending invitation",
     });
   });
 });
 
-// ---------------------------------------------------------------------------
-// updateShelter
-// ---------------------------------------------------------------------------
 describe("updateShelter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -809,136 +630,19 @@ describe("createShelter — additional branches", () => {
   });
 });
 
-describe("joinShelter — additional branches", () => {
+describe("shelter social actions — failure branches", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsertValues.mockReturnValue(undefined);
   });
 
-  it("defaults currentOccupants to 0 when countResult is null/empty", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([null]),
-      })),
-    } as never);
-
-    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", maxOccupants: 4 }).mockResolvedValueOnce(null); // no existing assignment
-
-    const result = await joinShelter("shelter-1");
-
-    expect(result).toEqual({ success: true, data: undefined });
+  it("joinShelter surfaces an internal failure", async () => {
+    mockJoinShelter.mockResolvedValue({ ok: false, code: "internal", error: "Failed to join shelter" });
+    expect(await joinShelter("s1")).toEqual({ success: false, error: "Failed to join shelter" });
   });
 
-  it("defaults maxOccupants to 1 when shelter.maxOccupants is null", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ count: 1 }]),
-      })),
-    } as never);
-
-    // maxOccupants is null → defaults to 1, and count is 1, so at capacity
-    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", maxOccupants: null });
-
-    const result = await joinShelter("shelter-1");
-
-    expect(result).toEqual({
-      success: false,
-      error: "Shelter is at capacity",
-    });
-  });
-
-  it("defaults maxOccupants to 1 when shelter.maxOccupants is null and count is 0 — allows join", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ count: 0 }]),
-      })),
-    } as never);
-
-    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", maxOccupants: null }).mockResolvedValueOnce(null); // no existing assignment
-
-    const result = await joinShelter("shelter-1");
-
-    expect(result).toEqual({ success: true, data: undefined });
-  });
-});
-
-describe("inviteToShelter — additional branches", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockInsertValues.mockReturnValue(undefined);
-  });
-
-  it("returns error when shelter not found", async () => {
-    mockFindFirst.mockResolvedValueOnce(null); // shelter not found
-
-    const result = await inviteToShelter("nonexistent", "invitee-1");
-
-    expect(result).toEqual({
-      success: false,
-      error: "Shelter not found",
-    });
-  });
-
-  it("returns error when invitee already assigned (confirmed status)", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ count: 1 }]),
-      })),
-    } as never);
-
-    mockFindFirst
-      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", maxOccupants: 4 })
-      .mockResolvedValueOnce({ id: "existing-1", status: "confirmed" }); // already confirmed
-
-    const result = await inviteToShelter("shelter-1", "invitee-1");
-
-    expect(result).toEqual({
-      success: false,
-      error: "Already assigned to this shelter",
-    });
-  });
-
-  it("defaults maxOccupants to 1 when shelter.maxOccupants is null (at capacity)", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ count: 1 }]),
-      })),
-    } as never);
-
-    mockFindFirst.mockResolvedValueOnce({
-      id: "shelter-1",
-      ownerUserId: "user-123",
-      maxOccupants: null, // defaults to 1
-    });
-
-    const result = await inviteToShelter("shelter-1", "invitee-1");
-
-    expect(result).toEqual({
-      success: false,
-      error: "Shelter is at capacity",
-    });
-  });
-
-  it("defaults countResult to 0 when null and allows invite", async () => {
-    const { dbAdmin } = await import("@playa-os/db/client");
-    vi.mocked(dbAdmin.select).mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([null]),
-      })),
-    } as never);
-
-    mockFindFirst
-      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", maxOccupants: 4 })
-      .mockResolvedValueOnce(null); // no existing assignment
-
-    const result = await inviteToShelter("shelter-1", "invitee-1");
-
-    expect(result).toEqual({ success: true, data: undefined });
+  it("inviteToShelter surfaces a not_found member", async () => {
+    mockInviteToShelter.mockResolvedValue({ ok: false, code: "not_found", error: "Member" });
+    expect(await inviteToShelter("s1", "u2")).toEqual({ success: false, error: "Member not found" });
   });
 });
 
