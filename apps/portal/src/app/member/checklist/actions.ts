@@ -6,7 +6,7 @@ import { memberCustomChecklistItems } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { NotFoundError } from "@playa-os/portal-infra/errors";
+import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
@@ -39,7 +39,7 @@ export async function addCustomChecklistItem(formData: FormData) {
       const categoryId = formData.get("categoryId") as string;
       const year = new Date().getFullYear();
 
-      if (!name?.trim()) throw new Error("Name is required");
+      if (!name?.trim()) throw new ValidationError("Name is required");
 
       await dbAdmin.insert(memberCustomChecklistItems).values({
         userId: profileId,
