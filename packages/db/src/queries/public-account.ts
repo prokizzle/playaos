@@ -3,6 +3,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type { DbSchema } from "../client";
 import { dbAdmin } from "../client";
+import { withPoolRetry } from "../pool-retry";
 import { globalAccounts, organizations, profiles } from "../schema/schema";
 
 /**
@@ -34,17 +35,23 @@ export interface GlobalAccount {
 
 /** Look up a global_accounts row by Supabase user id. Returns null when missing. */
 export async function getGlobalAccountById(id: string): Promise<GlobalAccount | null> {
-  const [row] = await dbAdmin
-    .select({
-      id: globalAccounts.id,
-      email: globalAccounts.email,
-      firstName: globalAccounts.firstName,
-      lastName: globalAccounts.lastName,
-      status: globalAccounts.status,
-    })
-    .from(globalAccounts)
-    .where(eq(globalAccounts.id, id))
-    .limit(1);
+  // Retried: this is the /mcp OAuth auth-path read (verifyMcpBearer → the
+  // account status gate). Under pooler saturation Supavisor answers
+  // ECHECKOUTTIMEOUT, which used to surface as an auth failure on a request
+  // that would have succeeded milliseconds later (Sentry PLAYA-OS-15).
+  const [row] = await withPoolRetry(() =>
+    dbAdmin
+      .select({
+        id: globalAccounts.id,
+        email: globalAccounts.email,
+        firstName: globalAccounts.firstName,
+        lastName: globalAccounts.lastName,
+        status: globalAccounts.status,
+      })
+      .from(globalAccounts)
+      .where(eq(globalAccounts.id, id))
+      .limit(1),
+  );
   return row ?? null;
 }
 

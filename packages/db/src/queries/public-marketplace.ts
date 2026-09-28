@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { dbAdmin, dbRls } from "../client";
+import { withPoolRetry } from "../pool-retry";
 import { buildPublicRlsToken } from "../rls";
 import { listingFlags, listingImages, listingReplies, listings } from "../schema/schema";
 
@@ -77,24 +78,32 @@ export async function listPublicListings(
   }
 
   const query = opts.query?.trim();
-  if (query) {
-    const tsquery = sql`websearch_to_tsquery('english', ${query})`;
+  // Built inside the thunk so a retry issues a fresh query rather than
+  // re-awaiting one builder (Sentry PLAYA-OS-15: a Supavisor checkout timeout
+  // on the anonymous /marketplace read 500s the page instead of being waited
+  // out — it clears in milliseconds).
+  const run = () => {
+    if (query) {
+      const tsquery = sql`websearch_to_tsquery('english', ${query})`;
+      return dbAdmin
+        .select(PUBLIC_COLUMNS)
+        .from(listings)
+        .where(and(...filters, sql`${listings.searchVector} @@ ${tsquery}`))
+        .orderBy(desc(sql`ts_rank(${listings.searchVector}, ${tsquery})`), desc(listings.createdAt))
+        .limit(limit)
+        .offset(offset);
+    }
+
     return dbAdmin
       .select(PUBLIC_COLUMNS)
       .from(listings)
-      .where(and(...filters, sql`${listings.searchVector} @@ ${tsquery}`))
-      .orderBy(desc(sql`ts_rank(${listings.searchVector}, ${tsquery})`), desc(listings.createdAt))
+      .where(and(...filters))
+      .orderBy(desc(listings.createdAt))
       .limit(limit)
       .offset(offset);
-  }
+  };
 
-  return dbAdmin
-    .select(PUBLIC_COLUMNS)
-    .from(listings)
-    .where(and(...filters))
-    .orderBy(desc(listings.createdAt))
-    .limit(limit)
-    .offset(offset);
+  return withPoolRetry(run);
 }
 
 /**

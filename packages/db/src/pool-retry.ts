@@ -7,15 +7,30 @@
  * It clears within milliseconds once another caller's transaction ends, so a
  * short bounded retry turns a hard failure into a slower success instead of
  * an unhandled rejection.
+ *
+ * The code is matched across the WHOLE cause chain, because callers go through
+ * Drizzle: a failed query surfaces as a `DrizzleQueryError`
+ * (`Failed query: <sql>`) with the driver's `PostgresError` hung off `cause`,
+ * so neither `code` nor the message on the top-level error carries
+ * `ECHECKOUTTIMEOUT`. Checking only the outer error — as this helper first did
+ * — silently made every retry a no-op (PLAYA-OS-15).
  */
 
 const RETRYABLE_CODE = "ECHECKOUTTIMEOUT";
 const DEFAULT_RETRIES = 2;
 const DEFAULT_BASE_DELAY_MS = 200;
+/** Bound on how far down a `cause` chain we look (also stops cycles). */
+const MAX_CAUSE_DEPTH = 8;
 
 export function isPoolCheckoutTimeout(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  return (err as { code?: unknown }).code === RETRYABLE_CODE || err.message.includes(RETRYABLE_CODE);
+  let current: unknown = err;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    if (!(current instanceof Error)) return false;
+    if ((current as { code?: unknown }).code === RETRYABLE_CODE) return true;
+    if (current.message.includes(RETRYABLE_CODE)) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 function delay(ms: number): Promise<void> {
