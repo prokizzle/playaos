@@ -39,6 +39,20 @@ still redirects to `/login`. Recorded as the
 [liveness-probe-through-auth-chain](knowledge/anti-patterns/liveness-probe-through-auth-chain.md)
 anti-pattern.
 
+## [Root marketing app stops reporting unrecognized Server Action POSTs] - 2026-09-25
+
+PLAYA-OS-19: the App Router action handler (`next/dist/server/app-render/action-handler.js`,
+error code E975) throws "Failed to find Server Action" for any multipart POST that is not a fetch
+action and carries no `$ACTION_ID_*` field the running build knows — a form post with no action
+fields counts, because `areAllActionIdsValid()` requires at least one action id and
+`hasServerActions()` is build-wide. With 11 node actions in the production manifest, every page
+route in the root app answers such a request with a 500, so junk-form bots and stale tabs produced
+a Sentry event with nothing for us to fix. The `onRequestError` wrapper in `src/instrumentation.ts`
+now drops that error before `captureRequestError` runs, matched on the framework message or
+`__NEXT_ERROR_CODE === "E975"`; every other request error (e.g. `Failed to parse body as FormData.`,
+`Invalid Server Actions request.`) still reports. Verified against a production build: multipart
+POST to `/` → 500 and suppressed, malformed multipart → still forwarded to Sentry.
+
 ## [waffles-admin's PlayaOS backend facade] - 2026-09-24
 
 PLA-1188: recorded the shape of waffles-admin's REST adapter (ADR-095): a
