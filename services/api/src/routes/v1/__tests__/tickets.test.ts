@@ -22,6 +22,11 @@ vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
 
+const upsertCampYearMock = vi.fn();
+vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
+  upsertCampYear: (...args: unknown[]) => upsertCampYearMock(...args),
+}));
+
 const { ticketsRouter } = await import("../tickets");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
@@ -140,5 +145,59 @@ describe("member scoping (PLA-1195)", () => {
     listTicketsMock.mockResolvedValue([]);
     await ticketsRouter.request("/tickets", { headers: AUTH_HEADER });
     expect(listTicketsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ userId: undefined }));
+  });
+});
+
+describe("PATCH /tickets/{id} (PLA-1266)", () => {
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG,
+      keyId: "k",
+      scopes: ["tickets:read", "tickets:write"],
+      plan: "free",
+    });
+    upsertCampYearMock.mockResolvedValue(undefined);
+  });
+
+  it("updates the ticket status", async () => {
+    getTicketByIdMock.mockResolvedValue(ticketRow());
+    const res = await ticketsRouter.request(`/tickets/${TICKET_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ ticketStatus: "have_ticket" }),
+    });
+    expect(res.status).toBe(200);
+    expect(upsertCampYearMock).toHaveBeenCalledWith("44444444-4444-4444-8444-444444444444", 2026, ORG, {
+      ticketStatus: "have_ticket",
+    });
+  });
+
+  it("returns 404 when the row is missing", async () => {
+    getTicketByIdMock.mockResolvedValue(undefined);
+    const res = await ticketsRouter.request(`/tickets/${TICKET_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ ticketStatus: "have_ticket" }),
+    });
+    expect(res.status).toBe(404);
+    expect(upsertCampYearMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when no fields are provided", async () => {
+    const res = await ticketsRouter.request(`/tickets/${TICKET_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 403 for a non-admin member", async () => {
+    const res = await ticketsRouter.request(`/tickets/${TICKET_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ ticketStatus: "have_ticket" }),
+    });
+    expect(res.status).toBe(403);
   });
 });

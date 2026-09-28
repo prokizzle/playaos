@@ -22,6 +22,11 @@ vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
 
+const upsertCampYearMock = vi.fn();
+vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
+  upsertCampYear: (...args: unknown[]) => upsertCampYearMock(...args),
+}));
+
 const { vehiclePassesRouter } = await import("../vehicle-passes");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
@@ -130,5 +135,49 @@ describe("member scoping (PLA-1195)", () => {
     listVehiclePassesMock.mockResolvedValue([]);
     await vehiclePassesRouter.request("/vehicle-passes", { headers: AUTH_HEADER });
     expect(listVehiclePassesMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ userId: undefined }));
+  });
+});
+
+describe("PATCH /vehicle-passes/{id} (PLA-1266)", () => {
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG,
+      keyId: "k",
+      scopes: ["vehicle-passes:read", "vehicle-passes:write"],
+      plan: "free",
+    });
+    upsertCampYearMock.mockResolvedValue(undefined);
+  });
+
+  it("updates the vehicle-pass status", async () => {
+    getVehiclePassByIdMock.mockResolvedValue(passRow());
+    const res = await vehiclePassesRouter.request(`/vehicle-passes/${PASS_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ vehiclePassStatus: "have_pass" }),
+    });
+    expect(res.status).toBe(200);
+    expect(upsertCampYearMock).toHaveBeenCalledWith("44444444-4444-4444-8444-444444444444", 2026, ORG, {
+      vehiclePassStatus: "have_pass",
+    });
+  });
+
+  it("returns 404 when the row is missing", async () => {
+    getVehiclePassByIdMock.mockResolvedValue(undefined);
+    const res = await vehiclePassesRouter.request(`/vehicle-passes/${PASS_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ vehiclePassStatus: "have_pass" }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 403 for a non-admin member", async () => {
+    const res = await vehiclePassesRouter.request(`/vehicle-passes/${PASS_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ vehiclePassStatus: "have_pass" }),
+    });
+    expect(res.status).toBe(403);
   });
 });

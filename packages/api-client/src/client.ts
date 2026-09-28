@@ -85,10 +85,14 @@ import type {
   SetAvailabilityResponse,
   Shelter,
   Shift,
+  Ticket,
+  TicketUpdateInput,
   UpdateSapAllocationInput,
   UpdateSapAssignmentInput,
   UpsertPackingCampItemInput,
   UpsertSapDayAllocationInput,
+  VehiclePass,
+  VehiclePassUpdateInput,
   Waiver,
   WaiverSignPayload,
   WaiverSignResponse,
@@ -682,6 +686,24 @@ export class PlayaOSClient {
         buildUrl(this.baseUrl, `/scholarships/${encodeURIComponent(id)}`),
         this.auth,
         undefined,
+        opts?.signal,
+      ),
+  };
+
+  readonly tickets = {
+    /** Update a member's ticket status/confirmation. Admin-only (PLA-1266). */
+    update: (id: string, payload: TicketUpdateInput, opts?: { signal?: AbortSignal }): Promise<Ticket> =>
+      sendV1("PATCH", buildUrl(this.baseUrl, `/tickets/${encodeURIComponent(id)}`), this.auth, payload, opts?.signal),
+  };
+
+  readonly vehiclePasses = {
+    /** Update a member's vehicle-pass status. Admin-only (PLA-1266). */
+    update: (id: string, payload: VehiclePassUpdateInput, opts?: { signal?: AbortSignal }): Promise<VehiclePass> =>
+      sendV1(
+        "PATCH",
+        buildUrl(this.baseUrl, `/vehicle-passes/${encodeURIComponent(id)}`),
+        this.auth,
+        payload,
         opts?.signal,
       ),
   };
