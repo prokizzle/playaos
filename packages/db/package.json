@@ -197,8 +197,8 @@
   },
   "devDependencies": {
     "dotenv": "^18.0.3",
-    "drizzle-kit": "^0.31.10",
-    "tsdown": "^0.22.14",
+    "drizzle-kit": "^0.31.11",
+    "tsdown": "^0.23.0",
     "typescript": "^7.0.2"
   }
 }

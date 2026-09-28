@@ -31,7 +31,7 @@
     "@playaos/ui": "workspace:*",
     "@tanstack/table-core": "^9.2.4",
     "@types/react": "^19.3.0",
-    "tsdown": "^0.22.14",
+    "tsdown": "^0.23.0",
     "typescript": "^7.0.2"
   },
   "dependencies": {
