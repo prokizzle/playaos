@@ -59,6 +59,7 @@ callers cannot enumerate job names.
 | `webhook-alerts` | `cron_webhook_alerts()` | Existing pg_cron schedule; Node dispatch only when Vault is armed | SQL warnings remain; Node emits one Sentry warning per camp and provider bucket. |
 | `scheduled-job-alerts` | `cron_scheduled_job_alerts()` | Hourly schedule exists | SQL warnings remain; Node emits Sentry warnings for ledger failures and orphaned runs when Vault is armed. |
 | `google-token-health` | `cron_google_token_health()` | Function exists; unarmed | Refreshes admin Google Calendar tokens expiring within 48h; emails the owner on failure or for 48h–7d warnings (PLA-1216). |
+| `profile-photo-sweep` | `cron_profile_photo_sweep()` | Function exists; unarmed | Deletes profile-photo objects no `profiles.profile_photo_path` references — abandoned presigned uploads (PLA-1277). Runs on the Node path because deletion needs the Storage API. |
 
 The registry key must match `^[a-z][a-z0-9-]{1,62}$`; SQL, the ledger check, and
 `services/api/src/jobs/registry.test.ts` all enforce that shape.

@@ -29,6 +29,40 @@ export async function uploadFile(
   return { path: data.path };
 }
 
+export interface StorageListEntry {
+  name: string;
+  /** `null` when the entry is a folder placeholder; set for a real object. */
+  id: string | null;
+  /** ISO timestamp of the last write, when known (null for folders / unknown). */
+  updatedAt: string | null;
+}
+
+/**
+ * List one page of objects and folder placeholders under `prefix`.
+ * Supabase Storage lists per prefix; callers paginate with `offset`.
+ */
+export async function listFiles(
+  bucket: string,
+  prefix = "",
+  options?: { limit?: number; offset?: number },
+): Promise<StorageListEntry[]> {
+  const supabase = createServerSupabaseClient();
+  const { data, error } = await supabase.storage.from(bucket).list(prefix, {
+    limit: options?.limit ?? 1000,
+    offset: options?.offset ?? 0,
+  });
+
+  if (error) {
+    throw new Error(`Storage list failed: ${error.message}`);
+  }
+
+  return (data ?? []).map((entry) => ({
+    name: entry.name,
+    id: entry.id ?? null,
+    updatedAt: entry.updated_at ?? entry.created_at ?? null,
+  }));
+}
+
 /**
  * Delete a file from Supabase Storage.
  */
