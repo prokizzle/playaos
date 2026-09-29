@@ -1,5 +1,13 @@
 # Changelog
 
+## [Waffles Phase 4 closure audited] - 2026-09-29
+
+PLA-1171: `docs/plans/waffles-phase-4-closure.md` records that the `waffles`
+appearance token pack (PLA-1190), the atom/shell swaps (PLA-1191), and the
+visual baselines (PLA-1273) have landed, and that Marketing/Sanity stay in
+waffles-admin until the ops cutover (ADR-085). The only open item is Nick's
+dogfood pixel-budget sign-off.
+
 ## [Orphaned profile-photo objects get a sweep] - 2026-09-29
 
 PLA-1277 (follow-up to PLA-1263): profile photos upload to unique
