@@ -1,5 +1,6 @@
+import { contractPreconditionMessage } from "./contract-error";
 import { ActionError } from "./errors";
-import { logError } from "./logger";
+import { logError, logWarning } from "./logger";
 import type { ErrorCode, Result } from "./result";
 import { ERROR_CODES, err } from "./result";
 
@@ -42,6 +43,15 @@ export async function withErrorHandling<T>(fn: () => Promise<T>, ctx: ActionCont
     const data = await fn();
     return { success: true, data };
   } catch (error) {
+    // A ContractError precondition is a user-facing validation failure (missing
+    // required fields, invalid ranges on legacy records), not a bug: return it
+    // as VALIDATION and log a warning instead of shipping it to Sentry.
+    const contractMessage = contractPreconditionMessage(error);
+    if (contractMessage !== null) {
+      logWarning(contractMessage, ctx);
+      return err(contractMessage, "VALIDATION");
+    }
+
     logError(error, ctx);
 
     const code = categorizeError(error);

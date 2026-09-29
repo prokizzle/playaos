@@ -1,5 +1,19 @@
 # Changelog
 
+## [Shelter contract preconditions surface as validation] - 2026-09-28
+
+PLA-1152 (parity: waffles-admin #602): `withErrorHandling` now recognizes a
+`ContractError` with `type === "precondition"` and returns it as `VALIDATION` —
+logging a warning instead of a Sentry exception — so a shelter save that violates
+a design-by-contract rule (e.g. a dimensioned shelter with no height) shows the
+field-level message instead of "Something went wrong". Only `precondition` is
+mapped; postcondition/invariant violations stay `UNKNOWN`. The check is
+duck-typed in `packages/portal-infra/src/errors/contract-error.ts` because
+`portal-data` depends on `portal-infra`. `POST`/`PATCH /api/member/shelter` use
+the same helper to return `400` instead of `500`. Height was already enforced
+server-side (and the create form already marks it required); the edit surfaces
+now show that message instead of a generic failure. Recorded in ADR-001.
+
 ## [tsdown restores type-only export modifiers] - 2026-09-28
 
 PLA-1149: tsdown's declaration generator (rolldown-plugin-dts 0.27.x) dropped the

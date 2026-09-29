@@ -3,11 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ActionError, AuthError, NotFoundError } from "./errors";
 import { withErrorHandling } from "./handler";
-import { logError } from "./logger";
+import { logError, logWarning } from "./logger";
 
 vi.mock("./logger", () => ({
   logError: vi.fn(),
+  logWarning: vi.fn(),
 }));
+
+/** Duck-typed the way portal-data's ContractError presents at runtime. */
+function contractError(type: "precondition" | "postcondition" | "invariant", message: string): Error {
+  return Object.assign(new Error(`Contract violation (${type}): ${message}`), { name: "ContractError", type });
+}
 
 describe("withErrorHandling", () => {
   beforeEach(() => {
@@ -44,6 +50,40 @@ describe("withErrorHandling", () => {
     });
     // The raw query text is logged for diagnosis but never returned to the UI.
     expect(logError).toHaveBeenCalledWith(error, { action: "testAction" });
+  });
+
+  it("maps a ContractError precondition to VALIDATION without sending it to Sentry", async () => {
+    const error = contractError("precondition", "Height is required for this shelter type");
+
+    const result = await withErrorHandling(
+      async () => {
+        throw error;
+      },
+      { action: "updateShelter" },
+    );
+
+    expect(result).toEqual({
+      success: false,
+      error: "Height is required for this shelter type",
+      code: "VALIDATION",
+    });
+    expect(logWarning).toHaveBeenCalledWith("Height is required for this shelter type", { action: "updateShelter" });
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("treats non-precondition ContractErrors as unexpected", async () => {
+    const error = contractError("invariant", "occupancy invariant violated");
+
+    const result = await withErrorHandling(
+      async () => {
+        throw error;
+      },
+      { action: "updateShelter" },
+    );
+
+    expect(result).toMatchObject({ success: false, code: "UNKNOWN" });
+    expect(logError).toHaveBeenCalledWith(error, { action: "updateShelter" });
+    expect(logWarning).not.toHaveBeenCalled();
   });
 
   it("sanitizes DATABASE error messages", async () => {
