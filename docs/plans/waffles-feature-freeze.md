@@ -285,6 +285,25 @@ PLA-1176 asks for these explicitly.
 | Shelter `generate-name` | drop | Naming nicety, no data operation, no PlayaOS equivalent |
 | Google contacts OAuth | defer | `auth/google/*` authenticates a *person's* Google account; a camp API key identifies a camp, so this cannot move to `/api/v1` as-is |
 
+## Phase 1 deferral sign-off (PLA-1168)
+
+Phase 1's AC needs explicit deferral, not inference. Items with a ticket are already tracked; the
+`Nick` column is the sign-off for the rest. Full reconciliation:
+[`waffles-phase-1-closure.md`](waffles-phase-1-closure.md).
+
+| Item | Disposition | Ticket | Nick |
+|---|---|---|---|
+| Admin member photo ZIP export | deferred | PLA-1217 | |
+| Events + RSVP port | deferred | PLA-1270 | |
+| Member shopping / wanted-items port | deferred | PLA-1271 | |
+| SMS phone verification port | deferred | PLA-1272 | |
+| Summer camp `/api/v1` exposure | deferred (portal-only) | — | |
+| Gates `/api/v1` exposure | deferred (portal-only; no second mechanism) | — | |
+| Account deletion / member account | deferred (portal-only) | — | |
+| Member RV fees (`/member/pay-rv-fees`) | deferred | — | |
+| Camp List surface removal | deferred to cutover | PLA-1210 | |
+| waffles-admin cron-route shim + delete | deferred to cutover | PLA-1219 | |
+
 ## What this unblocks
 
 1. **PLA-1189** can be sliced per domain without re-listing routes — every call site has a row.

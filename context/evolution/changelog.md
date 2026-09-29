@@ -1,5 +1,15 @@
 # Changelog
 
+## [Waffles Phase 1 closure audited] - 2026-09-28
+
+PLA-1168: `docs/plans/waffles-phase-1-closure.md` reconciles the frozen 46-route
+`gap` set with its closing tickets (G1–G15 all landed; the PLA-1198 port-or-drop
+list resolved to rideshare drop, events/shopping/SMS kept via PLA-1270–1272) and
+records the cross-cutting ACs (DustJunkie, Camp List, crons→pg_cron, Givebutter
+idempotency, Expo push, burn-data, Apple auth, SheetDB). The remaining P1 items are
+explicit deferrals, listed with a sign-off column in
+`docs/plans/waffles-feature-freeze.md` for Nick's initials.
+
 ## [Waffles Phase 0 gate recorded] - 2026-09-28
 
 PLA-1167: `docs/plans/waffles-phase-0-gate.md` records the kickoff gate for the
