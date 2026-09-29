@@ -13,6 +13,7 @@ import {
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
 import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { contractPreconditionMessage } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -261,6 +262,10 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ shelterId: shelter.id }, 201);
   } catch (err) {
+    // Missing/invalid contract fields (e.g. height on a dimensioned shelter) are
+    // a 400, not a 500 — mirror the server action's ValidationError mapping.
+    const contractMessage = contractPreconditionMessage(err);
+    if (contractMessage) return apiError(contractMessage, 400);
     logError(err, { action: "member/shelter" });
     const message = err instanceof Error ? err.message : "Failed to create shelter";
     return apiError(message, 500);
@@ -355,6 +360,8 @@ export async function PATCH(request: NextRequest) {
 
     return apiSuccess({ success: true });
   } catch (err) {
+    const contractMessage = contractPreconditionMessage(err);
+    if (contractMessage) return apiError(contractMessage, 400);
     logError(err, { action: "member/shelter" });
     const message = err instanceof Error ? err.message : "Failed to update shelter";
     return apiError(message, 500);

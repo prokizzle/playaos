@@ -390,6 +390,12 @@ describe("POST /api/member/shelter", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns 400 when contract validation fails for a dimensioned shelter with no dimensions", async () => {
+    mockAuth();
+    const res = await POST(makeRequest("POST", { shelterType: "tent", name: "Tent" }));
+    expect(res.status).toBe(400);
+  });
+
   it("returns 409 if user already has a shelter this year", async () => {
     mockAuth();
 
@@ -775,7 +781,7 @@ describe("PATCH /api/member/shelter", () => {
     expect(res.status).toBe(200);
   });
 
-  it("returns 500 when contract validation fails for dimensioned shelter with null dimensions", async () => {
+  it("returns 400 when contract validation fails for dimensioned shelter with null dimensions", async () => {
     mockAuth();
 
     mockFindFirstShelter.mockResolvedValueOnce({
@@ -792,7 +798,7 @@ describe("PATCH /api/member/shelter", () => {
         shelterHeightFt: null,
       }),
     );
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(400);
   });
 
   it("updates non-dimensioned, non-RV shelter maxOccupants only", async () => {
@@ -1019,9 +1025,8 @@ describe("PATCH /api/member/shelter", () => {
         shelterHeightFt: null,
       }),
     );
-    // Contract will throw if tent requires height — if it passes or fails the contract is fine for this test
-    // The important thing is the branch is exercised
-    expect([200, 500]).toContain(res.status);
+    // A tent missing height is a deterministic contract precondition → 400.
+    expect(res.status).toBe(400);
   });
 
   it("updates 'other' shelter with null shelterDescription clears it via ?? null", async () => {
@@ -1033,14 +1038,14 @@ describe("PATCH /api/member/shelter", () => {
       shelterType: "other",
     });
 
-    // Contract will throw for null description on "other" type, resulting in 500
+    // Contract throws for null description on "other" type → mapped to 400.
     const res = await PATCH(
       makeRequest("PATCH", {
         shelterId: "00000000-0000-4000-8000-000000000001",
         shelterDescription: null,
       }),
     );
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(400);
   });
 
   it("updates shelter name successfully", async () => {
