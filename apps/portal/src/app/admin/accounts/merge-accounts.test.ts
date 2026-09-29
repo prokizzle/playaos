@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // vi.mock factories are hoisted — any variables they reference must be hoisted too.
-const { mockDeleteUser, mockUpdate, mockDelete, mockInsert, drizzleFindFirstQueue } = vi.hoisted(() => {
+const { mockDeleteUser, mockUpdate, mockUpdateSet, mockDelete, mockInsert, drizzleFindFirstQueue } = vi.hoisted(() => {
   const mockDeleteUser = vi.fn().mockResolvedValue({ data: {}, error: null });
-  const mockUpdate = vi.fn(() => ({ set: vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) })) }));
+  const mockUpdateSet = vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) }));
+  const mockUpdate = vi.fn(() => ({ set: mockUpdateSet }));
   const mockDelete = vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) }));
   const mockInsert = vi.fn(() => ({ values: vi.fn().mockResolvedValue([]) }));
   const drizzleFindFirstQueue: unknown[] = [];
-  return { mockDeleteUser, mockUpdate, mockDelete, mockInsert, drizzleFindFirstQueue };
+  return { mockDeleteUser, mockUpdate, mockUpdateSet, mockDelete, mockInsert, drizzleFindFirstQueue };
 });
 
 // Mock Sentry
@@ -74,6 +75,7 @@ vi.mock("@playa-os/db/client", () => {
 });
 
 import { dbAdmin } from "@playa-os/db/client";
+import { duesPayments } from "@playa-os/db/schema";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
@@ -108,6 +110,7 @@ function resetMocks() {
   drizzleFindFirstQueue.length = 0;
   mockDeleteUser.mockClear();
   mockUpdate.mockClear();
+  mockUpdateSet.mockClear();
   mockDelete.mockClear();
   mockInsert.mockClear();
   vi.mocked(dbAdmin.transaction).mockClear();
@@ -179,9 +182,11 @@ describe("mergeAccounts", () => {
       expect(mockDeleteUser).toHaveBeenCalledWith("supabase-duplicate");
     });
 
-    it("does not call update (no reassignment needed — primary already has supabaseUserId)", async () => {
+    it("reassigns dues attribution from the duplicate to the primary", async () => {
       await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
-      expect(mockUpdate).not.toHaveBeenCalled();
+      // Only the dues reassignment update runs — the primary already has supabaseUserId.
+      expect(mockUpdate).toHaveBeenCalledWith(duesPayments);
+      expect(mockUpdateSet).toHaveBeenCalledWith({ userId: PRIMARY_ID });
     });
   });
 
@@ -200,9 +205,11 @@ describe("mergeAccounts", () => {
       expect(mockDeleteUser).not.toHaveBeenCalled();
     });
 
-    it("calls update twice to clear then reassign supabaseUserId (avoids unique constraint collision)", async () => {
+    it("clears then reassigns supabaseUserId (avoiding the unique constraint) and reassigns dues", async () => {
       await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
-      expect(mockUpdate).toHaveBeenCalledTimes(2);
+      // clear duplicate supabaseUserId, set primary supabaseUserId, reassign dues.
+      expect(mockUpdate).toHaveBeenCalledTimes(3);
+      expect(mockUpdateSet).toHaveBeenCalledWith({ userId: PRIMARY_ID });
     });
   });
 

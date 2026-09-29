@@ -196,8 +196,8 @@ export const duesPayments = pgTable(
     foreignKey({
       columns: [table.userId],
       foreignColumns: [profiles.id],
-      name: "payment_line_items_user_id_fkey",
-    }).onDelete("set null"),
+      name: "dues_payments_user_id_profiles_fkey",
+    }).onDelete("restrict"),
     unique("dues_payments_givebutter_ticket_id_key").on(table.givebutterTicketId),
     pgPolicy("dues_payments_delete", {
       as: "permissive",

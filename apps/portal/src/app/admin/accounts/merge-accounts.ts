@@ -1,7 +1,7 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { accountMergeLogs, profiles } from "@playa-os/db/schema";
+import { accountMergeLogs, duesPayments, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -54,6 +54,16 @@ export async function mergeAccounts(primaryProfileId: string, duplicateProfileId
         .set({ supabaseUserId: duplicateProfile.supabaseUserId })
         .where(and(eq(profiles.id, primaryProfileId), eq(profiles.orgId, orgId)));
     }
+
+    // Reassign dues attribution before deleting the duplicate. `dues_payments.user_id`
+    // is ON DELETE RESTRICT (PLA-1153): without this the merge is blocked, and the
+    // old SET NULL silently orphaned the row and showed "Unknown" on the dues and
+    // scholarships surfaces (WAFW-436). No unique constraint on (user_id, …) blocks
+    // the move.
+    await tx
+      .update(duesPayments)
+      .set({ userId: primaryProfileId })
+      .where(and(eq(duesPayments.userId, duplicateProfileId), eq(duesPayments.orgId, orgId)));
 
     await tx.delete(profiles).where(and(eq(profiles.id, duplicateProfileId), eq(profiles.orgId, orgId)));
 
