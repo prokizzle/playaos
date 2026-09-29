@@ -33,12 +33,14 @@ support quiet, dignified variation in what different members owe.
 - [x] Delayed (ACH) Givebutter settlements that never get a webhook are promoted by the hourly reconciliation job; unmatched transactions and false refunds alert once and never invent payment rows (PLA-1212)
 - [x] Failed Givebutter webhook deliveries are imported from a stored cursor into `webhook_logs` for replay, and the live receiver writes those logs on every verified delivery (PLA-1213)
 - [x] A Givebutter webhook-activity import that hits a temporary database outage aborts the run with one error instead of one Sentry event per activity (PLA-1234)
+- [x] A dues line keeps its member attribution: `dues_payments.user_id` is ON DELETE RESTRICT, so removing a profile cannot silently null who the row belongs to; the duplicate-profile merge moves the attribution to the surviving profile first (PLA-1153)
 
 ## Related
 
 - [Project Intent](project-intent.md)
 - [Decision: Payments and Dues Approach](../decisions/006-payments-and-dues.md)
 - [Decision: Givebutter is the ledger of record for refunds](../decisions/023-givebutter-refund-ledger.md)
+- [Decision: Protect dues attribution with a RESTRICT foreign key](../decisions/038-dues-attribution-restrict-fk.md)
 - [Crowded integration developer guide](../../docs/guides/crowded-integration.md)
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
@@ -53,4 +55,5 @@ support quiet, dignified variation in what different members owe.
 - **Updated**: 2026-09-16 (hourly Givebutter reconciliation settles delayed payments; unmatched alert once — PLA-1212)
 - **Updated**: 2026-09-16 (failed Givebutter deliveries imported for replay; live receiver writes webhook_logs — PLA-1213)
 - **Updated**: 2026-09-17 (webhook-activity import aborts on transient DB outages — PLA-1234)
+- **Updated**: 2026-09-28 (dues attribution protected by RESTRICT FK; merge reassigns it — PLA-1153)
 - **Status**: Active (already implemented)
