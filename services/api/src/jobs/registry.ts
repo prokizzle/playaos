@@ -5,6 +5,7 @@ import { runMemberReminders } from "@playa-os/portal-data/email/send-reminders";
 import { runGivebutterReconciliation } from "@playa-os/portal-data/givebutter/reconciliation";
 import { runGivebutterWebhookActivities } from "@playa-os/portal-data/givebutter/webhook-activities";
 import { runGoogleTokenHealth } from "@playa-os/portal-data/google/token-health";
+import { runProfilePhotoSweep } from "@playa-os/portal-data/members/profile-photo-sweep";
 import {
   runApplicationAuditAlerts,
   runScheduledJobRunAlerts,
@@ -138,6 +139,21 @@ export const scheduledJobs = {
     run: async ({ deadlineAt }) => {
       const stats = await runGoogleTokenHealth({ deadlineAt });
       const partial = stats.failed > 0 || stats.truncated || stats.deadlineHit || stats.refreshDeferred > 0;
+      return { status: partial ? "partial" : "success", stats: { ...stats } };
+    },
+  },
+
+  /**
+   * Delete profile-photo objects no `profiles.profile_photo_path` references — abandoned
+   * presigned uploads (PLA-1277). Ships unarmed. Needs the Storage API, so it runs on the
+   * Node path (ADR-089) rather than as SQL over `storage.objects`.
+   */
+  "profile-photo-sweep": {
+    budgetMs: 30_000,
+    maxOverrunMs: 20_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await runProfilePhotoSweep({ deadlineAt });
+      const partial = stats.failed > 0 || stats.truncated || stats.deadlineHit;
       return { status: partial ? "partial" : "success", stats: { ...stats } };
     },
   },

@@ -1,5 +1,18 @@
 # Changelog
 
+## [Orphaned profile-photo objects get a sweep] - 2026-09-29
+
+PLA-1277 (follow-up to PLA-1263): profile photos upload to unique
+`{profileId}/{uuid}.{ext}` keys, so only the immediately-replaced object is
+cleaned inline; an abandoned presigned PUT or a crash leaves an unreferenced
+object. New `runProfilePhotoSweep` (`packages/portal-data/src/members/profile-photo-sweep.ts`)
+lists the `photos` bucket, compares against every `profiles.profile_photo_path`,
+and deletes the orphans (image keys in the `{profileId}/…` or legacy
+`{profileId}.<ext>` layout). It runs on the ADR-089 Node path — deletion needs
+the Storage API, not a `storage.objects` row delete — registered as the
+`profile-photo-sweep` job with a `cron_profile_photo_sweep()` invoker that ships
+unarmed. Adds `listFiles` to the storage client.
+
 ## [Waffles Phase 1 closure audited] - 2026-09-28
 
 PLA-1168: `docs/plans/waffles-phase-1-closure.md` reconciles the frozen 46-route
