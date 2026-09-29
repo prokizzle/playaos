@@ -1,5 +1,14 @@
 # Changelog
 
+## [Waffles Phase 0 gate recorded] - 2026-09-28
+
+PLA-1167: `docs/plans/waffles-phase-0-gate.md` records the kickoff gate for the
+Waffles tenant merge. The feature inventory freeze (PLA-1176, 194 routes) and the
+schema/RLS diff (PLA-1177) are done, and the org slug (`wafflecamp`) + production
+hostname (`wafflecamp.com`) are decided (PLA-1178). The one open AC is the pooler
+hard gate (PLA-1158 In Review; re-gate conditions in PLA-1175); the one-week
+kill-switch is recorded there.
+
 ## [Dues attribution can no longer be silently orphaned] - 2026-09-28
 
 PLA-1153 (parity waffles-admin #601 / WAFW-436): `dues_payments.user_id` kept the
