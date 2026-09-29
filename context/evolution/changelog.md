@@ -1,5 +1,19 @@
 # Changelog
 
+## [Dues attribution can no longer be silently orphaned] - 2026-09-28
+
+PLA-1153 (parity waffles-admin #601 / WAFW-436): `dues_payments.user_id` kept the
+legacy `payment_line_items_user_id_fkey` (ON DELETE SET NULL) from the
+`payment_line_items → dues_payments` rename, with no replacement FK, so deleting a
+profile silently nulled which member a dues line belonged to and the admin dues /
+scholarships surfaces showed "Unknown". Migration
+`20260928230000_pla1153_dues_payments_user_id_restrict_fk.sql` drops the dead
+constraint and adds `dues_payments_user_id_profiles_fkey` ON DELETE RESTRICT (NOT
+VALID + VALIDATE). `mergeAccounts` now reassigns `dues_payments.user_id` from the
+duplicate to the primary before deleting it, so the duplicate-profile remediation
+still works and attribution survives. Drizzle schema and the generated Supabase
+types carry the new constraint name. Recorded as ADR-096.
+
 ## [Shelter contract preconditions surface as validation] - 2026-09-28
 
 PLA-1152 (parity: waffles-admin #602): `withErrorHandling` now recognizes a
