@@ -35,6 +35,18 @@ if (result.success) {
 - **Typed errors**: `AuthError`, `NotFoundError`, `ConflictError`, `ValidationError`
 - **Logger**: Routes to Sentry in prod, console in dev
 
+## Update — 2026-09-28 (ContractError preconditions)
+
+`withErrorHandling` now recognizes a `ContractError` with `type === "precondition"` (from
+`@playa-os/portal-data`'s design-by-contract helpers) and returns it as a `VALIDATION`
+failure, logging a warning instead of shipping it to Sentry. Without this, an unguarded
+contract call in a server action surfaced as `UNKNOWN` / "Something went wrong" rather than
+the field-level message (e.g. a dimensioned shelter missing its height). The check is
+duck-typed in `packages/portal-infra/src/errors/contract-error.ts` because `portal-data`
+depends on `portal-infra`, so importing the class here would be a cycle. Only
+`precondition` is mapped; `postcondition` / `invariant` violations are bugs and stay
+`UNKNOWN`. The same helper is exported for API routes to map to `400` (PLA-1152).
+
 ## Consequences
 
 **Positive**:

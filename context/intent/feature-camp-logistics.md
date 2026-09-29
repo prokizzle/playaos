@@ -58,6 +58,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 ## Acceptance Criteria
 
 - [ ] Members can register their shelter and RV details
+- [x] A shelter save that violates a design-by-contract precondition (e.g. a dimensioned shelter with no height) returns a field-level validation error rather than a generic failure — server actions via `withErrorHandling`, API routes via a 400 (PLA-1152)
 - [ ] Members can be grouped into shared shelters
 - [ ] Administrators can see the camp's total space and power requirements
 - [ ] Administrators can scan census, power, and shelter rollups from a sticky index without scrolling through every table
@@ -103,5 +104,5 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-16 (PLA-1182 Expo push worker); 2026-09-16 (PLA-1209 camp-scoped MCP packing + bins); 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
+- **Updated**: 2026-09-28 (PLA-1152 shelter contract preconditions surface as validation); 2026-09-16 (PLA-1182 Expo push worker); 2026-09-16 (PLA-1209 camp-scoped MCP packing + bins); 2026-09-16 (PLA-1205 vendor bike-rental consent-audit trail + short-window dedupe); 2026-09-15 (PLA-1232 in-house fleet rental cancel); 2026-09-14 (PLA-1204 camp packing-layer API + portal-data writes); 2026-09-13 (bike rentals: in-house fleet plus a per-camp switched-on vendor request flow); 2026-08-18 (portal packing uses the composed list; member notes on status)
 - **Status**: Active (already implemented)
