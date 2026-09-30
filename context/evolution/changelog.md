@@ -1,5 +1,12 @@
 # Changelog
 
+## [Summer-camp RSVP API + client landed] - 2026-09-30
+
+PLA-1270, part three: `/api/v1/summer-camp/events` (list) and
+`/summer-camp/events/{id}/rsvp` (GET/PUT/DELETE, member-scoped) expose the summer-camp flow;
+domain `ContractError`/`NotFoundError` map to 409/404. `@playaos/api-client` (0.30.0) gains a
+`summerCamp` resource and the OpenAPI spec is regenerated. The portal page is the last follow-up.
+
 ## [Summer-camp RSVP operations landed] - 2026-09-30
 
 PLA-1270, part two: `@playa-os/portal-data/summer-camp/rsvp` — list active events, read a member's

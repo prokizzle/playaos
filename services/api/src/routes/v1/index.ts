@@ -38,6 +38,7 @@ import { schedulingRouter } from "./scheduling";
 import { scholarshipsRouter } from "./scholarships";
 import { sheltersRouter } from "./shelters";
 import { shiftsRouter } from "./shifts";
+import { summerCampRouter } from "./summer-camp";
 import { tagsRouter } from "./tags";
 import { tasksRouter } from "./tasks";
 import { ticketsRouter } from "./tickets";
@@ -112,6 +113,7 @@ v1Router.route("/", auditRouter);
 v1Router.route("/", reportsRouter);
 v1Router.route("/", exportRouter);
 v1Router.route("/", photoExportsRouter);
+v1Router.route("/", summerCampRouter);
 // Mounted last — see note above (avoids /members/{id} shadowing literal /members/* routes).
 v1Router.route("/", membersRouter);
 

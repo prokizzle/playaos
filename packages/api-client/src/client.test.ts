@@ -1467,3 +1467,52 @@ describe("photoExports (PLA-1217)", () => {
     expect(fetchMock.mock.calls[2][0]).toBe("https://x/api/v1/photo-exports/j%2F1/download");
   });
 });
+
+describe("summerCamp (PLA-1270)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("listEvents / getMyRsvp / rsvp / cancelRsvp hit the right verbs and paths", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ rsvp: { id: "r1", status: "confirmed" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "r1", status: "confirmed" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "r1", status: "cancelled" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    await c.summerCamp.listEvents();
+    const rsvp = await c.summerCamp.getMyRsvp("e/1");
+    await c.summerCamp.rsvp("e/1", { nightsAttending: ["2026-05-01"] });
+    await c.summerCamp.cancelRsvp("e/1");
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/summer-camp/events");
+    expect(rsvp).toMatchObject({ id: "r1", status: "confirmed" });
+    expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/summer-camp/events/e%2F1/rsvp");
+    expect(fetchMock.mock.calls[2][1].method).toBe("PUT");
+    expect(fetchMock.mock.calls[3][1].method).toBe("DELETE");
+  });
+});
