@@ -116,6 +116,7 @@ export { scheduledJobRuns } from "./scheduled-jobs";
 export { shelterAssignments, shelters } from "./shelters";
 export { shiftSignups, shifts, shiftTypes } from "./shifts";
 export { shoppingItems } from "./shopping";
+export { summerCampEvents, summerCampRsvps } from "./summer-camp";
 export { taskComments, tasks } from "./tasks";
 export { budgetItems, vendorPayments, vendorQuotes, vendors } from "./vendors";
 export * from "./views";

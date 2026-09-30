@@ -2774,6 +2774,80 @@
       ]
     },
     {
+      "table": "summer_camp_events",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "summer_camp_events_admin_all",
+          "cmd": "ALL",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((org_id = current_org_id()) AND current_is_org_admin(org_id))",
+          "with_check": "((org_id = current_org_id()) AND current_is_org_admin(org_id))"
+        },
+        {
+          "name": "summer_camp_events_select_org",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((org_id = current_org_id()) AND is_active)",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "table": "summer_camp_rsvps",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "summer_camp_rsvps_admin_all",
+          "cmd": "ALL",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((org_id = current_org_id()) AND current_is_org_admin(org_id))",
+          "with_check": "((org_id = current_org_id()) AND current_is_org_admin(org_id) AND summer_camp_event_in_org(event_id, org_id))"
+        },
+        {
+          "name": "summer_camp_rsvps_insert_own",
+          "cmd": "INSERT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": null,
+          "with_check": "((org_id = current_org_id()) AND (user_id = current_profile_id()) AND summer_camp_event_open_in_org(event_id, org_id))"
+        },
+        {
+          "name": "summer_camp_rsvps_select_own_or_admin",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((org_id = current_org_id()) AND ((user_id = current_profile_id()) OR current_is_org_admin(org_id)))",
+          "with_check": null
+        },
+        {
+          "name": "summer_camp_rsvps_update_own",
+          "cmd": "UPDATE",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((org_id = current_org_id()) AND (user_id = current_profile_id()))",
+          "with_check": "((org_id = current_org_id()) AND (user_id = current_profile_id()) AND summer_camp_event_in_org(event_id, org_id))"
+        }
+      ]
+    },
+    {
       "table": "suppressed_addresses",
       "rls_enabled": true,
       "realtime_published": false,
