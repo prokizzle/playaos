@@ -116,6 +116,29 @@ export interface ImportantDate {
   year: number;
 }
 
+export type PhotoExportJobStatus = "queued" | "processing" | "completed" | "failed";
+
+/** Admin member-photo ZIP export job (PLA-1217). */
+export interface PhotoExportJob {
+  id: string;
+  status: PhotoExportJobStatus;
+  fileName: string;
+  totalMembers: number;
+  photosIncluded: number;
+  photosMissing: number;
+  photosFailed: number;
+  fileSizeBytes: number | null;
+  errorMessage: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface CreatePhotoExportInput {
+  role?: string;
+  status?: string;
+  search?: string;
+}
+
 /** Member checklist completion for one item (PLA-1259). */
 export interface OnboardingProgress {
   id: string;

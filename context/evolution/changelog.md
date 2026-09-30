@@ -1,5 +1,13 @@
 # Changelog
 
+## [Photo-export API + client landed] - 2026-09-30
+
+PLA-1217 complete: `/api/v1/photo-exports` (admin create/list/get/download with a signed URL) exposes
+the export, and `@playaos/api-client` (0.29.0) gains a `photoExports` resource. The checked-in OpenAPI
+spec is regenerated for the three new paths/schemas. With the producer (#2049), queue + Edge consumer
+(#2048), and private bucket + job table (#2047), the Waffles admin member-photo ZIP export is reachable
+end to end. The gallery UI remains an optional follow-up.
+
 ## [Photo-export queue + consumer landed] - 2026-09-30
 
 PLA-1217, part two: the `photo_export` queue is registered end to end — `@playa-os/queue`
