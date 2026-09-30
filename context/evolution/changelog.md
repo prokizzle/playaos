@@ -1,5 +1,17 @@
 # Changelog
 
+## [Waffles bulk member-photo ZIP export dropped] - 2026-09-29
+
+PLA-1217: recorded the port-or-drop call for Waffles' admin member-photo ZIP
+export (a `photo_export_jobs` table, a pgmq queue + `photo-export-drain` Edge
+worker, a bespoke ZIP/CSV builder, five routes, and a gallery UI). **Drop** for
+the cutover — it is a convenience on a non-critical path, PlayaOS already exposes
+each member's photo over `/api/v1` (PLA-1263), and a faithful port would need a
+new table + RLS + queue consumer + UI right before the switch. Revisit with a
+smaller Node-job version if admins ask. Recorded in
+`docs/plans/waffles-photo-export-decision.md`; the feature-freeze G7 rows move to
+`drop` (the single-member photo route maps to the PLA-1263 API).
+
 ## [Configurable task status plumbing retired] - 2026-09-29
 
 PLA-1283: `tasks/categories.ts` read `task_phases` / `task_priorities` /
