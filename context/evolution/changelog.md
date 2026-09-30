@@ -1,16 +1,17 @@
 # Changelog
 
-## [Waffles bulk member-photo ZIP export dropped] - 2026-09-29
+## [Waffles bulk member-photo ZIP export kept] - 2026-09-29
 
 PLA-1217: recorded the port-or-drop call for Waffles' admin member-photo ZIP
 export (a `photo_export_jobs` table, a pgmq queue + `photo-export-drain` Edge
-worker, a bespoke ZIP/CSV builder, five routes, and a gallery UI). **Drop** for
-the cutover — it is a convenience on a non-critical path, PlayaOS already exposes
-each member's photo over `/api/v1` (PLA-1263), and a faithful port would need a
-new table + RLS + queue consumer + UI right before the switch. Revisit with a
-smaller Node-job version if admins ask. Recorded in
-`docs/plans/waffles-photo-export-decision.md`; the feature-freeze G7 rows move to
-`drop` (the single-member photo route maps to the PLA-1263 API).
+worker, a bespoke ZIP/CSV builder, five routes, and a gallery UI). **Keep/port** —
+WaffleCamp admins use it for the roster/name-board workflow, and the per-member
+`/api/v1` photo (PLA-1263) does not replace one bulk artifact. Port shape: one
+org-scoped job table + admin RLS, a `photo-export` job on the ADR-089 Node path
+writing a ZIP to a camp-scoped object key, `/api/v1` create + presigned-download
+endpoints, and client wrappers (gallery UI optional). Tracked in
+`docs/plans/waffles-photo-export-decision.md`; the feature-freeze G7 rows stay
+`gap` pending the port. Reverses an earlier drop call.
 
 ## [Configurable task status plumbing retired] - 2026-09-29
 
