@@ -21,18 +21,21 @@ artifact an admin can hand to a printer.
 
 ## Port shape (PlayaOS)
 
-Smaller than the Waffles stack, reusing infrastructure that already exists here:
+Recorded as [ADR-098](../decisions/098-member-photo-export-jobs.md). Smaller than the Waffles stack,
+reusing infrastructure that already exists here:
 
-- **Job status**: one org-scoped `member_photo_export_jobs` row (requester, filters, status, counts,
-  storage path, file name) with admin RLS, in a forward migration plus an RLS snapshot (ADR-003/082).
-- **Work**: a `photo-export` job on the ADR-089 Node path (`services/api`) instead of a Waffles Edge
-  function. It reads `profiles.profile_photo_path` for the org and writes the ZIP to a camp-scoped
-  object key like `exports/{orgId}/{jobId}.zip` in the `photos` bucket (no hardcoded Waffles filename),
-  with a claim so one run per job and the same partial/failed accounting.
-- **Build**: stream the photos plus a CSV (name/email, spreadsheet-safe) into a ZIP; cap the archive
-  size.
-- **Request/download**: a `/api/v1` admin endpoint to create the job and one to return a presigned
-  download, plus `@playaos/api-client` wrappers. The gallery UI is an optional follow-up.
+- **Storage**: a new **private `photo-exports` bucket**, served only via short-lived signed URLs. The
+  ZIP cannot go in `photos` — that bucket is public, 5 MiB-capped, and image-MIME-only.
+- **State**: one org-scoped `member_photo_export_jobs` row (requester, filters, status, counts, object
+  key, file name) with an admin `SELECT` policy; request API + consumer write via `dbAdmin` (ADR-013).
+- **Work**: producer → pgmq `photo_export` queue → Edge `process-queue` consumer (ADR-069/083), the same
+  path `bm_sync` and `givebutter_refund` use. Not the ADR-089 Node path — that is pg_cron-only and this
+  is admin-triggered. The consumer reads `profiles.profile_photo_path` for the org and writes
+  `{orgId}/{jobId}.zip` in `photo-exports`.
+- **Build**: stream photos plus a CSV (name/email, spreadsheet-safe) with `fflate` (`npm:fflate`), so a
+  large archive is not fully buffered.
+- **Request/download**: a `/api/v1` admin endpoint to create the job and one to return a signed download,
+  plus `@playaos/api-client` wrappers. The gallery UI is an optional follow-up.
 - **Model difference to settle first**: Waffles splits the photo into a cropped avatar and an original
   upload; PlayaOS (PLA-1263) stores one public URL per profile. Export the single URL unless a camp
   needs the original restored.
