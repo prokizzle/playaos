@@ -1,5 +1,13 @@
 # Changelog
 
+## [Summer-camp events + RSVP tables landed] - 2026-09-30
+
+PLA-1270: start of the summer-camp (work-weekend) port. Adds org-scoped `summer_camp_events` and
+`summer_camp_rsvps`, mirroring the Waffles shape (00050 + 00097) with multi-tenancy: members read the
+org's active events, manage their own RSVP (`user_id = current_profile_id()`), and admins manage all.
+RLS snapshot +2 tables / +6 policies; runtime suites green. The `portal-data` operations,
+`/api/v1` endpoints, client, and portal page follow.
+
 ## [Photo-export API + client landed] - 2026-09-30
 
 PLA-1217 complete: `/api/v1/photo-exports` (admin create/list/get/download with a signed URL) exposes
