@@ -4,7 +4,6 @@ import { dbAdmin } from "@playa-os/db/client";
 import { tasks } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { getTaskStatuses, statusContractOptions } from "@playa-os/portal-data/tasks/categories";
 import {
   assertTaskStatusTransitionContract,
   loadTaskStatusGuardContext,
@@ -61,11 +60,9 @@ export async function updateTaskStatus(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-      const statusRows = await getTaskStatuses();
-      const contractOptions = statusContractOptions(statusRows);
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
-      assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
+      assertTaskStatusTransitionContract(context, nextStatus);
       await dbAdmin
         .update(tasks)
         .set({ status: nextStatus as "open" | "completed" | "cancelled" })
@@ -113,11 +110,9 @@ export async function updateTask(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-      const statusRows = await getTaskStatuses();
-      const contractOptions = statusContractOptions(statusRows);
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
-      assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
+      assertTaskStatusTransitionContract(context, nextStatus);
 
       await dbAdmin
         .update(tasks)
@@ -157,22 +152,19 @@ export async function toggleTaskComplete(formData: FormData) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-      const statusRows = await getTaskStatuses();
-      const completedSlug = statusRows.find((s) => s.is_completed)?.slug ?? "completed";
-      const contractOptions = statusContractOptions(statusRows);
 
       const context = await loadTaskStatusGuardContext(taskId, orgId);
 
       if (completed) {
-        if (context.task.status === completedSlug) return;
-        assertTaskStatusTransitionContract(context, completedSlug, contractOptions);
+        if (context.task.status === "completed") return;
+        assertTaskStatusTransitionContract(context, "completed");
         await dbAdmin
           .update(tasks)
-          .set({ status: completedSlug as "open" | "completed" | "cancelled" })
+          .set({ status: "completed" })
           .where(and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)));
       } else {
-        if (context.task.status !== completedSlug) return;
-        assertTaskStatusTransitionContract(context, "open", contractOptions);
+        if (context.task.status !== "completed") return;
+        assertTaskStatusTransitionContract(context, "open");
         await dbAdmin
           .update(tasks)
           .set({ status: "open" })

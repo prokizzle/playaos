@@ -3,8 +3,7 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { tasks } from "@playa-os/db/schema";
 import { ContractError } from "@playa-os/portal-data/contracts";
-import { isBuiltInTaskStatus, TASK_STATUSES } from "@playa-os/portal-data/contracts/tasks";
-import { getTaskStatuses, statusContractOptions } from "@playa-os/portal-data/tasks/categories";
+import { TASK_STATUSES } from "@playa-os/portal-data/contracts/tasks";
 import {
   assertTaskStatusTransitionContract,
   loadTaskStatusGuardContext,
@@ -17,9 +16,7 @@ import { z } from "zod";
 const taskActionSchema = z.object({
   taskId: z.string().min(1, "taskId is required"),
   action: z.literal("update_status"),
-  // A slug, not z.enum(TASK_STATUSES): configurable statuses are validated
-  // against the loaded rows by assertTaskStatusTransitionContract below.
-  status: z.string().min(1, "status is required"),
+  status: z.enum(TASK_STATUSES, { message: `Must be one of: ${TASK_STATUSES.join(", ")}` }),
 });
 
 /**
@@ -155,17 +152,7 @@ export async function POST(request: NextRequest) {
       }
 
       try {
-        if (isBuiltInTaskStatus(context.task.status)) {
-          // Built-in source: the static transition map is authoritative and the
-          // common path needs no status-row read.
-          assertTaskStatusTransitionContract(context, status);
-        } else {
-          // Custom source: load the configured rows so a custom terminal status
-          // is not mistaken for a non-terminal one, and the destination is
-          // validated against the configured slug list.
-          const statusRows = await getTaskStatuses();
-          assertTaskStatusTransitionContract(context, status, statusContractOptions(statusRows));
-        }
+        assertTaskStatusTransitionContract(context, status);
       } catch (err) {
         if (err instanceof ContractError) {
           const message = err.message.replace(/^Contract violation \([^)]*\): /, "");

@@ -1,5 +1,19 @@
 # Changelog
 
+## [Configurable task status plumbing retired] - 2026-09-29
+
+PLA-1283: `tasks/categories.ts` read `task_phases` / `task_priorities` /
+`task_statuses` / `task_teams` by raw SQL with built-in fallbacks, and the task
+status contract carried `allowedStatusSlugs` / `completedSlug` / `cancelledSlug`
+/ `terminalSlugs` options fed from those rows. None of the four tables exists —
+no migration, schema, writer, or admin UI — so every read threw and fell back.
+Retired rather than added: `categories.ts` returns the built-in lists directly
+(no `dbAdmin`, no `unstableCache`, no raw SQL), the contract enforces the
+three-state `open`/`completed`/`cancelled` model and rejects anything else, the
+admin actions and `POST /api/admin/tasks` no longer load status rows (the body
+is `z.enum(TASK_STATUSES)` again), and `statusContractOptions` is gone. Recorded
+as ADR-097; supersedes the custom-slug handling of PLA-1151.
+
 ## [Waffles Phase 4 closure audited] - 2026-09-29
 
 PLA-1171: `docs/plans/waffles-phase-4-closure.md` records that the `waffles`

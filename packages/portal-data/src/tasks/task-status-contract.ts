@@ -83,49 +83,37 @@ export async function loadTaskStatusGuardContext(taskId: string, orgId?: string)
   return { task: typedTask, dependencies };
 }
 
-export interface TaskStatusContractOptions {
-  /** Allowed status slugs (from task_statuses). When provided, used by assertValidTaskStatus. */
-  allowedStatusSlugs?: readonly string[];
-  /** Slug that means "completed" (task_statuses.is_completed). Used for dependency and completion checks. */
-  completedSlug?: string;
-  /** Slug that means "cancelled" (terminal). Used by assertCanComplete. */
-  cancelledSlug?: string;
-  /** All terminal slugs (task_statuses.is_terminal). Blocks transitions out of a custom source. */
-  terminalSlugs?: readonly string[];
-}
+const COMPLETED_SLUG = "completed";
+const CANCELLED_SLUG = "cancelled";
 
 /**
- * Enforce the runtime contract for a single task status transition.
- * Pass options when using configurable task statuses (task_statuses table).
+ * Enforce the runtime contract for a single task status transition against the
+ * built-in status model (`open` / `completed` / `cancelled`).
  */
 export function assertTaskStatusTransitionContract(
   context: TaskStatusGuardContext,
   nextStatus: string,
-  options?: TaskStatusContractOptions,
 ): asserts nextStatus is TaskStatus {
-  const completedSlug = options?.completedSlug ?? "completed";
-  const cancelledSlug = options?.cancelledSlug ?? "cancelled";
-
-  assertValidTaskStatus(nextStatus, options?.allowedStatusSlugs);
+  assertValidTaskStatus(nextStatus);
 
   const from = context.task.status;
   const to = nextStatus;
 
-  assertValidTaskStatusTransition(from, to, { terminalSlugs: options?.terminalSlugs });
+  assertValidTaskStatusTransition(from, to);
 
   if (from === to) return;
 
   const isSafetyCritical = context.task.is_safety_critical ?? false;
 
-  if (to === completedSlug) {
+  if (to === COMPLETED_SLUG) {
     assertCanComplete(
       {
         status: from,
         is_safety_critical: isSafetyCritical,
         dependencies: context.dependencies,
       },
-      completedSlug,
-      cancelledSlug,
+      COMPLETED_SLUG,
+      CANCELLED_SLUG,
     );
   }
 }

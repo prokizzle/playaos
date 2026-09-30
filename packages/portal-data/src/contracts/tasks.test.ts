@@ -107,21 +107,14 @@ describe("Task Status State Machine", () => {
       expect(() => assertValidTaskStatusTransition("cancelled", "completed")).toThrow(ContractError);
     });
 
-    it("allows a transition from a custom non-terminal source (PLA-1151)", () => {
-      expect(() => assertValidTaskStatusTransition("in_progress", "completed")).not.toThrow();
-      expect(() => assertValidTaskStatusTransition("in_progress", "cancelled")).not.toThrow();
+    it("rejects a source outside the built-in statuses", () => {
+      // The configurable-status model was retired (PLA-1283): an unknown source is
+      // invalid rather than allowed through.
+      expect(() => assertValidTaskStatusTransition("in_progress", "completed")).toThrow(ContractError);
     });
 
-    it("refuses to leave a custom source listed as terminal", () => {
-      expect(() => assertValidTaskStatusTransition("archived", "open", { terminalSlugs: ["archived"] })).toThrow(
-        ContractError,
-      );
-    });
-
-    it("still allows a same-state no-op from a custom terminal source", () => {
-      expect(() =>
-        assertValidTaskStatusTransition("archived", "archived", { terminalSlugs: ["archived"] }),
-      ).not.toThrow();
+    it("allows a same-state no-op", () => {
+      expect(() => assertValidTaskStatusTransition("open", "open")).not.toThrow();
     });
   });
 
@@ -716,17 +709,10 @@ describe("Constants", () => {
 // ADDITIONAL BRANCH COVERAGE TESTS
 // =============================================================================
 
-describe("assertValidTaskStatus — custom allowedSlugs", () => {
-  it("accepts status in custom allowed slugs", () => {
-    expect(() => assertValidTaskStatus("custom_done", ["open", "custom_done"])).not.toThrow();
-  });
-
-  it("rejects status not in custom allowed slugs", () => {
-    expect(() => assertValidTaskStatus("completed", ["open", "custom_done"])).toThrow(ContractError);
-  });
-
-  it("falls back to TASK_STATUSES when allowedSlugs is empty", () => {
-    expect(() => assertValidTaskStatus("completed", [])).not.toThrow();
+describe("assertValidTaskStatus", () => {
+  it("accepts the built-in statuses and rejects anything else", () => {
+    expect(() => assertValidTaskStatus("completed")).not.toThrow();
+    expect(() => assertValidTaskStatus("custom_done")).toThrow(ContractError);
   });
 });
 
