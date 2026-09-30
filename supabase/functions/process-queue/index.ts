@@ -9,6 +9,7 @@ import { processGivebutterOrphanCleanupMessage } from "./consumers/givebutter-or
 import { processGivebutterRefundMessage } from "./consumers/givebutter-refund.ts";
 import { processGivebutterReplayMessage } from "./consumers/givebutter-replay.ts";
 import { processOutboundWebhookMessage } from "./consumers/outbound-webhook.ts";
+import { processPhotoExportMessage } from "./consumers/photo-export.ts";
 import { processPushMessage } from "./consumers/push.ts";
 import { processWebhookFxMessage } from "./consumers/webhook-fx.ts";
 import {
@@ -31,6 +32,7 @@ const QUEUE_MAP: Record<string, string> = {
   givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_queue",
   bm_sync: "playaos_bm_sync_queue",
   bm_embed: "playaos_bm_embed_queue",
+  photo_export: "playaos_photo_export_queue",
 };
 
 const DLQ_MAP: Record<string, string> = {
@@ -45,6 +47,7 @@ const DLQ_MAP: Record<string, string> = {
   givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_dlq",
   bm_sync: "playaos_bm_sync_dlq",
   bm_embed: "playaos_bm_embed_dlq",
+  photo_export: "playaos_photo_export_dlq",
 };
 
 const MAX_RETRIES: Record<string, number> = {
@@ -59,6 +62,7 @@ const MAX_RETRIES: Record<string, number> = {
   givebutter_orphan_cleanup: 5,
   bm_sync: 3,
   bm_embed: 3,
+  photo_export: 3,
 };
 
 /** Overrides only — default qty=10, vt=30. Keep in sync with packages/queue/src/config.ts. */
@@ -73,12 +77,15 @@ const BATCH_SIZE: Partial<Record<string, number>> = {
   bm_sync: 1,
   // One 64-row gateway request per invoke; continuations drain the remainder.
   bm_embed: 1,
+  // One archive per invoke: building + uploading a ZIP can exceed 30s.
+  photo_export: 1,
 };
 
 const VT_SECONDS: Partial<Record<string, number>> = {
   push: 120,
   bm_sync: 300,
   bm_embed: 120,
+  photo_export: 300,
 };
 
 interface PgmqMessage {
@@ -254,6 +261,9 @@ Deno.serve(async (req) => {
             break;
           case "bm_embed":
             await processBmEmbedMessage(msg.message);
+            break;
+          case "photo_export":
+            await processPhotoExportMessage(msg.message);
             break;
           default:
             throw new Error(`No consumer implemented for queue: ${queue}`);

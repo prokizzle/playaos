@@ -1,5 +1,15 @@
 # Changelog
 
+## [Photo-export queue + consumer landed] - 2026-09-30
+
+PLA-1217, part two: the `photo_export` queue is registered end to end — `@playa-os/queue`
+types/config, the Edge `process-queue` map, a `playaos_photo_export_queue` migration (plus the job
+row's `profile_ids`), and the `photo-export` consumer. The consumer lazy-imports the service-role
+client and `fflate` (a top-level `https://esm.sh` import cannot load under the Node vitest run),
+builds a stored ZIP + members CSV, uploads it to the private `photo-exports` bucket, and records
+counts on the job row. I/O is injected so the orchestration is unit-tested. The producer and
+`/api/v1` endpoints are the remaining follow-up.
+
 ## [Waffles bulk member-photo ZIP export kept] - 2026-09-29
 
 PLA-1217: recorded the port-or-drop call for Waffles' admin member-photo ZIP
