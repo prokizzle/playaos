@@ -197,54 +197,15 @@ describe("assertTaskStatusTransitionContract", () => {
     });
   });
 
-  describe("custom options", () => {
-    it("uses custom allowedStatusSlugs for validation", () => {
+  describe("configurable statuses retired (PLA-1283)", () => {
+    it("rejects a destination outside the built-in statuses", () => {
       const ctx = makeContext({ status: "open" });
-      // "custom_status" is not in allowedStatusSlugs
-      expect(() =>
-        assertTaskStatusTransitionContract(ctx, "custom_status", {
-          allowedStatusSlugs: ["open", "completed"],
-        }),
-      ).toThrow(ContractError);
+      expect(() => assertTaskStatusTransitionContract(ctx, "custom_status")).toThrow(ContractError);
     });
 
-    it("uses custom cancelledSlug option", () => {
-      // Verify the function accepts the cancelledSlug option without error
-      const ctx = makeContext({ status: "open" });
-      expect(() =>
-        assertTaskStatusTransitionContract(ctx, "completed", {
-          cancelledSlug: "archived",
-        }),
-      ).not.toThrow();
-    });
-
-    it("allows a transition from a custom source slug without a TypeError (PLA-1151)", () => {
+    it("rejects a task stored with a status outside the built-in set", () => {
       const ctx = makeContext({ status: "in_progress" as TaskStatus });
-      expect(() =>
-        assertTaskStatusTransitionContract(ctx, "completed", {
-          allowedStatusSlugs: ["open", "in_progress", "completed", "cancelled"],
-          terminalSlugs: ["completed", "cancelled"],
-        }),
-      ).not.toThrow();
-    });
-
-    it("refuses to leave a custom terminal source slug", () => {
-      const ctx = makeContext({ status: "archived" as TaskStatus });
-      expect(() =>
-        assertTaskStatusTransitionContract(ctx, "open", {
-          allowedStatusSlugs: ["open", "archived"],
-          terminalSlugs: ["archived"],
-        }),
-      ).toThrow(ContractError);
-    });
-
-    it("still validates the destination for a custom source slug", () => {
-      const ctx = makeContext({ status: "in_progress" as TaskStatus });
-      expect(() =>
-        assertTaskStatusTransitionContract(ctx, "not_a_status", {
-          allowedStatusSlugs: ["open", "in_progress", "completed"],
-        }),
-      ).toThrow(ContractError);
+      expect(() => assertTaskStatusTransitionContract(ctx, "completed")).toThrow(ContractError);
     });
   });
 
