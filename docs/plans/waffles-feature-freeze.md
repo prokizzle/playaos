@@ -142,7 +142,7 @@ is corrected in the same commit.
 | `/member/pay-dues` | parity | served: GET /dues, GET /payments, POST /payments/page |
 | `/member/payments` | parity | served: GET /dues, GET /payments, POST /payments/page |
 | `/member/pay-rv-fees` | gap | RV fees — `rv_dues_payer` exists in schema; no v1 surface |
-| `/member/playa` | parity | browsing served: GET /api/public/playa/events, /art; RSVP is PLA-1198 |
+| `/member/playa` | parity | browsing served: GET /api/public/playa/events, /art; RSVP is summer-camp (PLA-1270) |
 | `/member/profile` | parity | served: `GET /members/me` (the `{id}` param accepts literal `me`, PLA-1195); `PUT` embed `/members/self`; photo is G7 |
 | `/member/referrals` | parity | served: GET /referrals, POST /members/referrals |
 | `/member/rideshare` | defer | no PlayaOS implementation — PLA-1198 |
@@ -152,7 +152,7 @@ is corrected in the same commit.
 | `/member/shelter` | parity | view served: GET/PATCH /members/{id}/shelter; social flow is G4 |
 | `/member/shifts` | parity | served: GET /shifts; cancel served on embed. **Signup is broken at the pinned sources** — `routes/embed/shifts.ts` registers `POST /signup` while `client.members.shifts.signup()` sends `PUT`. PLA-1199 (unmerged at freeze time) fixes the verb |
 | `/member/shopping` | defer | member shopping/wanted-items — PLA-1198; not summer-camp procurement |
-| `/member/summer-camp` | gap | implemented in `portal-data/contracts/summer-camp*`, unpublished (PLA-1198) |
+| `/member/summer-camp` | parity | events + RSVP served: `/api/v1/summer-camp/events` + `…/rsvp` (PLA-1270) |
 
 ## API routes (`src/app/api/`)
 
@@ -203,8 +203,8 @@ is corrected in the same commit.
 | `/api/member/documents/sign` | gap | G2 — document signing |
 | `/api/member/dues` | parity | served: GET /dues, embed `/dues/me` |
 | `/api/member/events` | parity | browsing served: GET /api/public/playa/events |
-| `/api/member/events/rsvp` | defer | RSVP mutation — PLA-1198 |
-| `/api/member/events/rsvp/[id]` | defer | RSVP mutation — PLA-1198 |
+| `/api/member/events/rsvp` | parity | `PUT /api/v1/summer-camp/events/{id}/rsvp` (PLA-1270) |
+| `/api/member/events/rsvp/[id]` | parity | `DELETE /api/v1/summer-camp/events/{id}/rsvp` (PLA-1270) |
 | `/api/member/gates` | gap | `portal-data/gates` + portal route exist; no v1 equivalent (PLA-1198) |
 | `/api/member/notifications` | gap | G5 — read-state; playa derives unread from `notifications_last_seen_at` |
 | `/api/member/packing` | gap | G1 — camp-scoped packing |
@@ -281,7 +281,7 @@ PLA-1176 asks for these explicitly.
 | WAFW-224 behaviour-as-is | defer | Carried forward as-is per the ticket; no route of its own in this freeze |
 | SMS phone verification | defer | `src/lib/sms` — **PLA-1198** |
 | Shopping (member) | defer | `/member/shopping`. Distinct from summer-camp grocery procurement — **PLA-1198** |
-| Event RSVP | defer | Browsing is served; only the mutation is missing — **PLA-1198** |
+| Event RSVP | keep | Served by `/api/v1/summer-camp/events/{id}/rsvp` — **PLA-1270** |
 | Shelter `generate-name` | drop | Naming nicety, no data operation, no PlayaOS equivalent |
 | Google contacts OAuth | defer | `auth/google/*` authenticates a *person's* Google account; a camp API key identifies a camp, so this cannot move to `/api/v1` as-is |
 
