@@ -29,6 +29,7 @@ import { onboardingRouter } from "./onboarding";
 import { orgRouter } from "./org";
 import { packingRouter } from "./packing";
 import { paymentsRouter } from "./payments";
+import { photoExportsRouter } from "./photo-exports";
 import { realtimeRouter } from "./realtime";
 import { referralsRouter } from "./referrals";
 import { reportsRouter } from "./reports";
@@ -110,6 +111,7 @@ v1Router.route("/", sapRouter);
 v1Router.route("/", auditRouter);
 v1Router.route("/", reportsRouter);
 v1Router.route("/", exportRouter);
+v1Router.route("/", photoExportsRouter);
 // Mounted last — see note above (avoids /members/{id} shadowing literal /members/* routes).
 v1Router.route("/", membersRouter);
 

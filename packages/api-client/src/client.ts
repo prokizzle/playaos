@@ -35,6 +35,7 @@ import type {
   Contact,
   CreateBookingTokenInput,
   CreateMeetingInput,
+  CreatePhotoExportInput,
   CreateSapAssignmentInput,
   CreateScholarshipInput,
   DuesCreatePayload,
@@ -74,6 +75,7 @@ import type {
   PaginationParams,
   PaymentLedgerRow,
   PaymentPageResponse,
+  PhotoExportJob,
   RescheduleInput,
   SapAllocation,
   SapAssignment,
@@ -468,6 +470,21 @@ export class PlayaOSClient {
               opts,
             ),
     },
+  };
+
+  /** Admin member-photo ZIP exports (PLA-1217). Poll `get`, then `downloadUrl`. */
+  readonly photoExports = {
+    create: (payload: CreatePhotoExportInput, opts?: { signal?: AbortSignal }): Promise<PhotoExportJob> =>
+      post(buildUrl(this.baseUrl, "/photo-exports"), this.auth, payload, opts?.signal),
+
+    list: (opts?: { signal?: AbortSignal }): Promise<PhotoExportJob[]> =>
+      request(buildUrl(this.baseUrl, "/photo-exports"), this.auth, opts?.signal),
+
+    get: (jobId: string, opts?: { signal?: AbortSignal }): Promise<PhotoExportJob> =>
+      request(buildUrl(this.baseUrl, `/photo-exports/${encodeURIComponent(jobId)}`), this.auth, opts?.signal),
+
+    downloadUrl: (jobId: string, opts?: { signal?: AbortSignal }): Promise<{ url: string }> =>
+      request(buildUrl(this.baseUrl, `/photo-exports/${encodeURIComponent(jobId)}/download`), this.auth, opts?.signal),
   };
 
   readonly applications = {
