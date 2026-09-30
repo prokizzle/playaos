@@ -56,6 +56,7 @@ export {
 } from "./kitchen";
 export { globalAccounts, listingFlags, listingImages, listingReplies, listings, platformStaff } from "./listings";
 export { meetingDateOptions, meetingRsvps, meetings } from "./meetings";
+export { memberPhotoExportJobs } from "./member-photo-export-jobs";
 export { memberGroupMembers, memberGroups, memberTagAssignments, memberTags } from "./member-tags-groups";
 export {
   apiKeys,
