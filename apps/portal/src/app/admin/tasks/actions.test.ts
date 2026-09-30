@@ -40,7 +40,6 @@ const h = vi.hoisted(() => {
     state,
     mockRequireAdminContext: vi.fn(),
     mockGetActiveYear: vi.fn(),
-    mockGetTaskStatuses: vi.fn(),
     mockLoadGuardContext: vi.fn(),
     mockAssertContract: vi.fn(),
     mockInvalidate: vi.fn(),
@@ -95,15 +94,6 @@ vi.mock("@playa-os/db/client", () => ({
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.mockGetActiveYear }));
-vi.mock("@playa-os/portal-data/tasks/categories", async () => {
-  // Keep the real statusContractOptions (so tests cover its logic) and only
-  // stub the DB-backed getTaskStatuses.
-  const actual = await vi.importActual<typeof import("@playa-os/portal-data/tasks/categories")>(
-    "@playa-os/portal-data/tasks/categories",
-  );
-  return { ...actual, getTaskStatuses: h.mockGetTaskStatuses };
-});
-
 vi.mock("@playa-os/portal-data/tasks/task-status-contract", () => ({
   loadTaskStatusGuardContext: h.mockLoadGuardContext,
   assertTaskStatusTransitionContract: h.mockAssertContract,
@@ -145,12 +135,6 @@ function form(fields: Record<string, string | null>): FormData {
   return fd;
 }
 
-const STATUS_ROWS = [
-  { slug: "open", is_completed: false, is_terminal: false },
-  { slug: "completed", is_completed: true, is_terminal: true },
-  { slug: "cancelled", is_completed: false, is_terminal: true },
-];
-
 const FULL_TASK = {
   taskId: "task-1",
   title: "Haul rebar",
@@ -175,7 +159,6 @@ describe("admin tasks actions", () => {
     h.state.contractThrows = null;
     h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
     h.mockGetActiveYear.mockResolvedValue({ year: 2026 });
-    h.mockGetTaskStatuses.mockResolvedValue(STATUS_ROWS);
     h.mockLoadGuardContext.mockImplementation(async (...args: unknown[]) => {
       h.state.guardContextArgs.push(args);
       return { task: { id: "task-1", status: h.state.taskStatus } };
@@ -279,37 +262,10 @@ describe("admin tasks actions", () => {
       expect(h.state.writes).toHaveLength(0);
     });
 
-    it("derives the terminal slugs from the configured statuses", async () => {
-      // A camp can rename these; hardcoding "completed" would silently mis-classify.
-      h.mockGetTaskStatuses.mockResolvedValue([
-        { slug: "todo", is_completed: false, is_terminal: false },
-        { slug: "done", is_completed: true, is_terminal: true },
-        { slug: "dropped", is_completed: false, is_terminal: true },
-      ]);
+    it("calls the contract with just the next status", async () => {
+      await updateTaskStatus(form({ taskId: "task-1", status: "completed" }));
 
-      await updateTaskStatus(form({ taskId: "task-1", status: "done" }));
-
-      expect(h.mockAssertContract).toHaveBeenCalledWith(
-        expect.anything(),
-        "done",
-        expect.objectContaining({
-          allowedStatusSlugs: ["todo", "done", "dropped"],
-          completedSlug: "done",
-          cancelledSlug: "dropped",
-        }),
-      );
-    });
-
-    it("falls back to the default slugs when no status is flagged", async () => {
-      h.mockGetTaskStatuses.mockResolvedValue([{ slug: "open", is_completed: false, is_terminal: false }]);
-
-      await updateTaskStatus(form({ taskId: "task-1", status: "open" }));
-
-      expect(h.mockAssertContract).toHaveBeenCalledWith(
-        expect.anything(),
-        "open",
-        expect.objectContaining({ completedSlug: "completed", cancelledSlug: "cancelled" }),
-      );
+      expect(h.mockAssertContract).toHaveBeenCalledWith(expect.anything(), "completed");
     });
   });
 
@@ -426,18 +382,6 @@ describe("admin tasks actions", () => {
       await toggleTaskComplete(form({ taskId: "task-1", completed: "no" }));
 
       expect(h.state.writes[0]?.values).toMatchObject({ status: "open" });
-    });
-
-    it('uses the camp\'s own completed slug rather than the literal "completed"', async () => {
-      h.mockGetTaskStatuses.mockResolvedValue([
-        { slug: "open", is_completed: false, is_terminal: false },
-        { slug: "done", is_completed: true, is_terminal: true },
-      ]);
-      h.state.taskStatus = "open";
-
-      await toggleTaskComplete(form({ taskId: "task-1", completed: "true" }));
-
-      expect(h.state.writes[0]?.values).toMatchObject({ status: "done" });
     });
 
     it("scopes the update to the org", async () => {

@@ -29,7 +29,7 @@ legible and reduces the resentment that builds when the same few people carry th
 - [ ] Meetings can be scheduled with member RSVPs
 - [ ] Shift types can be linked to a camp-defined service
 - [x] Admin tasks list and create use the camp's active year (not the server clock); no active year surfaces an empty state / ValidationError (PLA-1150)
-- [x] A task whose stored status is a configurable/custom slug can still change status: the contract treats an unknown source slug as edge-less (allow any already-validated destination) instead of throwing a `TypeError`, and refuses only transitions out of a terminal status (PLA-1151)
+- [x] Task status is the fixed three-state model (`open`/`completed`/`cancelled`); the half-landed configurable-status plumbing (a `task_statuses`-style table that was never migrated) was retired, and the contract rejects any destination outside the built-in set with a `ContractError` (PLA-1283; supersedes the custom-slug handling of PLA-1151)
 
 ## Related
 
@@ -39,6 +39,7 @@ legible and reduces the resentment that builds when the same few people carry th
 - [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md)
 - [Pattern: Realtime Updates](../knowledge/patterns/realtime-updates.md)
 - [Decision: Camp services are org-scoped](../decisions/021-camp-services.md)
+- [Decision: Retire the configurable task category/status plumbing](../decisions/039-retire-configurable-task-categories.md)
 
 ## Status
-- **Updated**: 2026-09-28 (configurable task-status source slugs no longer TypeError — PLA-1151); 2026-09-15 (admin tasks use getActiveYear — PLA-1150)
+- **Updated**: 2026-09-29 (configurable task-status plumbing retired; built-in three-state model enforced — PLA-1283); 2026-09-15 (admin tasks use getActiveYear — PLA-1150)

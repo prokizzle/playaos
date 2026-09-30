@@ -34,63 +34,40 @@ export const TASK_STATUS_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   cancelled: [], // Terminal - create new task instead
 };
 
-/**
- * Check if task status transition is valid.
- *
- * `from` may be a configurable/custom status slug (not one of `TASK_STATUSES`).
- * The static map has no entry for those, so the lookup is guarded rather than
- * allowed to throw a `TypeError` (PLA-1151) — an unknown source has no built-in
- * edges and returns `false`.
- */
 /** Narrow a string to the built-in status union without an unchecked cast. */
 export function isBuiltInTaskStatus(value: string): value is TaskStatus {
   return TASK_STATUS_SET.has(value);
 }
 
+/**
+ * Check if task status transition is valid.
+ *
+ * The lookup is guarded by set membership rather than a truthiness check on the
+ * object index, so prototype keys like `toString` cannot return an inherited
+ * function whose `.includes` is undefined (PLA-1151).
+ */
 export function isValidTaskStatusTransition(from: string, to: string): boolean {
   if (from === to) return true;
-  // Membership in the Set (not a truthiness check on the object index) is what
-  // keeps prototype keys like "toString"/"constructor"/"__proto__" from
-  // returning an inherited function whose `.includes` is undefined.
   if (!isBuiltInTaskStatus(from)) return false;
-  // `to` may be a custom slug; compare as strings against the built-in edges.
   return (TASK_STATUS_TRANSITIONS[from] as readonly string[]).includes(to);
 }
 
-export interface TaskStatusTransitionOptions {
-  /** Slugs that are terminal (no outgoing transitions). Used to gate custom sources. */
-  terminalSlugs?: readonly string[];
-}
-
 /**
- * Assert task status transition is valid.
- *
- * Built-in source slugs follow `TASK_STATUS_TRANSITIONS`. A configurable/custom
- * source slug has no configured edges (`task_statuses` carries terminal flags but
- * no transition graph), so any destination is allowed — the caller has already
- * validated it against the allowed slugs — except out of a terminal status.
+ * Assert task status transition is valid. Both endpoints are the built-in
+ * statuses; a source outside `TASK_STATUSES` cannot occur (the DB enum is the
+ * same three values) and is rejected.
  */
-export function assertValidTaskStatusTransition(
-  from: string | null,
-  to: string,
-  options?: TaskStatusTransitionOptions,
-): void {
+export function assertValidTaskStatusTransition(from: string | null, to: string): void {
   if (from === null) return;
   if (from === to) return;
 
-  if (isBuiltInTaskStatus(from)) {
-    if (isValidTaskStatusTransition(from, to)) return;
-    const allowed = TASK_STATUS_TRANSITIONS[from];
-    throw new ContractError(
-      `Invalid task status transition from '${from}' to '${to}'. Allowed: ${allowed.join(", ") || "none"}`,
-      "precondition",
-    );
-  }
+  if (isBuiltInTaskStatus(from) && isValidTaskStatusTransition(from, to)) return;
 
-  const terminalSlugs = options?.terminalSlugs ?? TASK_TERMINAL_STATUSES;
-  if (terminalSlugs.includes(from)) {
-    throw new ContractError(`Cannot transition out of terminal task status '${from}'`, "precondition");
-  }
+  const allowed = isBuiltInTaskStatus(from) ? TASK_STATUS_TRANSITIONS[from] : [];
+  throw new ContractError(
+    `Invalid task status transition from '${from}' to '${to}'. Allowed: ${allowed.join(", ") || "none"}`,
+    "precondition",
+  );
 }
 
 /**
@@ -102,13 +79,13 @@ export function assertTaskNotCancelled(status: TaskStatus | null): void {
   }
 }
 
-/**
- * Assert valid task status. When allowedSlugs is provided (e.g. from task_statuses table), any slug in the list is valid.
- */
-export function assertValidTaskStatus(status: string, allowedSlugs?: readonly string[]): asserts status is TaskStatus {
-  const allowed = allowedSlugs?.length ? allowedSlugs : TASK_STATUSES;
-  if (!allowed.includes(status)) {
-    throw new ContractError(`Invalid task status: ${status}. Must be one of: ${allowed.join(", ")}`, "precondition");
+/** Assert the status is one of the built-in `TASK_STATUSES`. */
+export function assertValidTaskStatus(status: string): asserts status is TaskStatus {
+  if (!TASK_STATUS_SET.has(status)) {
+    throw new ContractError(
+      `Invalid task status: ${status}. Must be one of: ${TASK_STATUSES.join(", ")}`,
+      "precondition",
+    );
   }
 }
 
@@ -268,7 +245,7 @@ export interface TaskDependency {
 
 /**
  * Check if all dependencies are completed.
- * completedSlug: slug that means "completed" (default "completed", from task_statuses.is_completed when configurable).
+ * completedSlug: the status that counts as completed (defaults to `"completed"`).
  */
 export function areDependenciesMet(dependencies: TaskDependency[], completedSlug = "completed"): boolean {
   return dependencies.every((dep) => dep.status === completedSlug);
@@ -528,9 +505,9 @@ export function assertValidAdminResponsibility(task: AdminResponsibility): void 
 // =============================================================================
 
 /**
- * Check if task can be marked complete.
- * Both status slugs (completed/cancelled) are configurable so
- * callers with non-default workflows can keep the rule consistent.
+ * Check if task can be marked complete. The `completedSlug` / `cancelledSlug`
+ * parameters default to the built-in statuses; callers pass them only to keep
+ * the rule consistent when they track the statuses themselves.
  */
 export function canCompleteTask(
   task: {
