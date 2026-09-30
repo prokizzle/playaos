@@ -6,12 +6,15 @@ PLA-1217: recorded the port-or-drop call for Waffles' admin member-photo ZIP
 export (a `photo_export_jobs` table, a pgmq queue + `photo-export-drain` Edge
 worker, a bespoke ZIP/CSV builder, five routes, and a gallery UI). **Keep/port** —
 WaffleCamp admins use it for the roster/name-board workflow, and the per-member
-`/api/v1` photo (PLA-1263) does not replace one bulk artifact. Port shape: one
-org-scoped job table + admin RLS, a `photo-export` job on the ADR-089 Node path
-writing a ZIP to a camp-scoped object key, `/api/v1` create + presigned-download
-endpoints, and client wrappers (gallery UI optional). Tracked in
-`docs/plans/waffles-photo-export-decision.md`; the feature-freeze G7 rows stay
-`gap` pending the port. Reverses an earlier drop call.
+`/api/v1` photo (PLA-1263) does not replace one bulk artifact. Shape recorded in
+[ADR-098](../../docs/decisions/098-member-photo-export-jobs.md): a new **private
+`photo-exports` bucket** + signed downloads (the `photos` bucket is public,
+5 MiB-capped, image-only), an org-scoped `member_photo_export_jobs` row with admin
+`SELECT` RLS (writes via `dbAdmin`), and a producer → pgmq `photo_export` queue →
+Edge `process-queue` consumer (ADR-069/083, not the cron-only ADR-089 path) that
+streams the archive with `fflate`. Foundation (migration + Drizzle + RLS snapshot)
+landed; producer/API/consumer follow on PLA-1217. Feature-freeze G7 rows stay
+`gap`. Reverses an earlier drop call.
 
 ## [Configurable task status plumbing retired] - 2026-09-29
 

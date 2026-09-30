@@ -173,9 +173,13 @@ describe.skipIf(!hasDb || !requireRlsTests)("processDueRetries against Postgres 
   it("stops starting rows at the deadline and leaves the rest pending, not claimed", async () => {
     const camp = await createCamp();
     for (let i = 0; i < 3; i++) await seedRetry(camp);
-    sendDelayMs.value = 50;
+    // The deadline must land after the first row starts but before it finishes, so the
+    // window has to absorb the due-rows query + claim + sender lookup. A 20 ms budget was
+    // load-sensitive and flaked under the concurrent RLS suites (attempted: 0), so leave
+    // ~500 ms of headroom against a send that takes ~1.5 s.
+    sendDelayMs.value = 1_500;
 
-    const result = await processDueRetries(undefined, { deadlineAt: Date.now() + 20 });
+    const result = await processDueRetries(undefined, { deadlineAt: Date.now() + 500 });
 
     expect(result).toEqual({ attempted: 1, moreDue: true });
     expect((await rowsOf(camp)).map((r) => r.status).sort()).toEqual(["delivered", "pending", "pending"]);

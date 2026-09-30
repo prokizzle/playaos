@@ -1723,6 +1723,23 @@
       ]
     },
     {
+      "table": "member_photo_export_jobs",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": [
+        {
+          "name": "member_photo_export_jobs_select_admin",
+          "cmd": "SELECT",
+          "permissive": "PERMISSIVE",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((org_id = current_org_id()) AND current_is_org_admin(org_id))",
+          "with_check": null
+        }
+      ]
+    },
+    {
       "table": "member_tag_assignments",
       "rls_enabled": true,
       "realtime_published": false,
