@@ -24,6 +24,9 @@ export const QUEUE_CONFIG: Record<QueueName, QueueConfig> = {
   // One resource-year per tick: fetch + upsert of ~2k events can exceed 30s.
   bm_sync: { maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 300 },
   bm_embed: { maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 120 },
+  // One archive per invoke: building + uploading a ZIP can exceed the default lease,
+  // and a second worker on the same job would only redo the work.
+  photo_export: { maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 300 },
 };
 
 export function isQueueEnabled(queue: QueueName): boolean {
