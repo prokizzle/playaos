@@ -1,5 +1,12 @@
 # Changelog
 
+## [Summer-camp RSVP operations landed] - 2026-09-30
+
+PLA-1270, part two: `@playa-os/portal-data/summer-camp/rsvp` — list active events, read a member's
+RSVP, `upsertSummerCampRsvp` (locks the event row so the capacity check and insert cannot race;
+enforces the RSVP status machine from `contracts/summer-camp`), and `cancelSummerCampRsvp`. Four unit
+tests. `/api/v1` + client + portal page follow.
+
 ## [Summer-camp events + RSVP tables landed] - 2026-09-30
 
 PLA-1270: start of the summer-camp (work-weekend) port. Adds org-scoped `summer_camp_events` and
