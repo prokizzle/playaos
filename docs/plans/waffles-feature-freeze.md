@@ -91,7 +91,7 @@ is corrected in the same commit.
 | `/admin/meetings` | parity | read served: GET /meetings(/{id}); writes G11 |
 | `/admin/members` | parity | served: GET /members, /members/{id}; writes on embed-admin |
 | `/admin/members/[id]` | parity | served: GET /members, /members/{id}; writes on embed-admin |
-| `/admin/members/photos` | gap | G7 — admin photo jobs unspecced |
+| `/admin/members/photos` | drop | G7 bulk photo ZIP export dropped for cutover — [decision](waffles-photo-export-decision.md) (PLA-1217) |
 | `/admin/member-tags` | parity | served: GET/POST /tags, PATCH/DELETE /tags/{id}, member tags |
 | `/admin/notifications` | parity | served: GET/POST /notifications, GET /notifications/{id} |
 | `/admin/packing-list` | gap | G1 — camp packing list not on camp API |
@@ -168,11 +168,11 @@ is corrected in the same commit.
 | `/api/admin/interviews/feed/[interviewerId]` | parity | served: embed-admin scheduling calendar + booking feeds |
 | `/api/admin/members` | parity | served on v1 (reads) / embed-admin (writes) |
 | `/api/admin/members/[id]` | parity | served on v1 (reads) / embed-admin (writes) |
-| `/api/admin/members/photos/jobs` | gap | G7 — admin photo jobs unspecced |
-| `/api/admin/members/photos/jobs/[jobId]` | gap | G7 — admin photo jobs unspecced |
-| `/api/admin/members/photos/jobs/[jobId]/download` | gap | G7 — admin photo jobs unspecced |
-| `/api/admin/members/photos/jobs/[jobId]/download-url` | gap | G7 — admin photo jobs unspecced |
-| `/api/admin/members/photos/[memberId]` | gap | G7 — admin photo jobs unspecced |
+| `/api/admin/members/photos/jobs` | drop | G7 bulk photo ZIP export dropped — [decision](waffles-photo-export-decision.md) (PLA-1217) |
+| `/api/admin/members/photos/jobs/[jobId]` | drop | G7 bulk photo ZIP export dropped — [decision](waffles-photo-export-decision.md) (PLA-1217) |
+| `/api/admin/members/photos/jobs/[jobId]/download` | drop | G7 bulk photo ZIP export dropped — [decision](waffles-photo-export-decision.md) (PLA-1217) |
+| `/api/admin/members/photos/jobs/[jobId]/download-url` | drop | G7 bulk photo ZIP export dropped — [decision](waffles-photo-export-decision.md) (PLA-1217) |
+| `/api/admin/members/photos/[memberId]` | gap | G7 single member photo — served by `/api/v1` presigned photo (PLA-1263) |
 | `/api/admin/notifications` | parity | served on v1 (reads) / embed-admin (writes) |
 | `/api/auth/google/callback` | defer | Google OAuth for contacts sync — personal account, not camp credential (ADR anti-pattern) |
 | `/api/auth/google/disconnect` | defer | Google OAuth for contacts sync — personal account, not camp credential (ADR anti-pattern) |
