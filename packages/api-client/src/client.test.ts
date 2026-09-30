@@ -1423,3 +1423,47 @@ describe("shelter social flow (PLA-1260)", () => {
     expect(fetchMock.mock.calls[3][1].method).toBe("PUT");
   });
 });
+
+describe("photoExports (PLA-1217)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("create POSTs the filter and get/downloadUrl encode the job id", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "j1", status: "queued" }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "j1", status: "completed" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ url: "https://signed/x" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    await c.photoExports.create({ role: "member", search: "ada" });
+    await c.photoExports.get("j/1");
+    await c.photoExports.downloadUrl("j/1");
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/photo-exports");
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/photo-exports/j%2F1");
+    expect(fetchMock.mock.calls[2][0]).toBe("https://x/api/v1/photo-exports/j%2F1/download");
+  });
+});
