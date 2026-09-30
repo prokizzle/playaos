@@ -12,6 +12,7 @@ export const QUEUE_NAMES = [
   "givebutter_orphan_cleanup",
   "bm_sync",
   "bm_embed",
+  "photo_export",
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];
@@ -149,6 +150,14 @@ export const bmEmbedPayloadSchema = z.object({
   retryCount: z.number(),
 });
 
+/** One admin member-photo ZIP export (PLA-1217). Consumer rebuilds the archive. */
+export const photoExportPayloadSchema = z.object({
+  type: z.literal("photo_export"),
+  jobId: z.string().uuid(),
+  orgId: z.string().uuid(),
+  retryCount: z.number(),
+});
+
 // ---------------------------------------------------------------------------
 // Payload types — inferred from the schemas above (no drift possible).
 // ---------------------------------------------------------------------------
@@ -164,6 +173,7 @@ export type GivebutterReplayPayload = z.infer<typeof givebutterReplayPayloadSche
 export type GivebutterOrphanCleanupPayload = z.infer<typeof givebutterOrphanCleanupPayloadSchema>;
 export type BmSyncPayload = z.infer<typeof bmSyncPayloadSchema>;
 export type BmEmbedPayload = z.infer<typeof bmEmbedPayloadSchema>;
+export type PhotoExportPayload = z.infer<typeof photoExportPayloadSchema>;
 
 /** Discriminated union over `type` — validates any known queue payload. */
 export const queuePayloadSchema = z.discriminatedUnion("type", [
@@ -178,6 +188,7 @@ export const queuePayloadSchema = z.discriminatedUnion("type", [
   givebutterOrphanCleanupPayloadSchema,
   bmSyncPayloadSchema,
   bmEmbedPayloadSchema,
+  photoExportPayloadSchema,
 ]);
 
 export type QueuePayload = z.infer<typeof queuePayloadSchema>;
@@ -199,4 +210,5 @@ export const QUEUE_PAYLOAD_SCHEMAS: Record<QueueName, z.ZodType<QueuePayload>> =
   givebutter_orphan_cleanup: givebutterOrphanCleanupPayloadSchema,
   bm_sync: bmSyncPayloadSchema,
   bm_embed: bmEmbedPayloadSchema,
+  photo_export: photoExportPayloadSchema,
 };

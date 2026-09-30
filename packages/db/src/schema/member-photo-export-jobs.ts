@@ -29,6 +29,7 @@ export const memberPhotoExportJobs = pgTable(
     requestedByProfileId: uuid("requested_by_profile_id"),
     status: text().default("queued").notNull(),
     filters: jsonb().default({}).notNull(),
+    profileIds: uuid("profile_ids").array().default(sql`'{}'::uuid[]`).notNull(),
     totalMembers: integer("total_members").default(0).notNull(),
     photosIncluded: integer("photos_included").default(0).notNull(),
     photosMissing: integer("photos_missing").default(0).notNull(),
