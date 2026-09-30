@@ -19,7 +19,10 @@ export const RSVP_TERMINAL_STATUSES: RsvpStatus[] = ["cancelled"];
 export const RSVP_STATUS_TRANSITIONS: Record<RsvpStatus, RsvpStatus[]> = {
   pending: ["confirmed", "cancelled"],
   confirmed: ["cancelled"], // Can cancel after confirming
-  cancelled: ["pending"], // Can re-RSVP after cancelling
+  // Re-RSVPing confirms directly: the RSVP action IS the confirmation
+  // (Waffles parity — its route wrote status 'confirmed'). 'pending' stays
+  // reachable for a future explicit waitlist/pre-confirm flow.
+  cancelled: ["pending", "confirmed"],
 };
 
 /**
