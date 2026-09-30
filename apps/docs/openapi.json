@@ -4600,6 +4600,143 @@
           }
         }
       },
+      "SummerCampEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "tagline": {
+            "type": "string",
+            "nullable": true
+          },
+          "maxAttendees": {
+            "type": "integer",
+            "nullable": true
+          },
+          "registrationDeadline": {
+            "type": "string",
+            "nullable": true
+          },
+          "availableNights": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "costPerNight": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "year",
+          "startDate",
+          "endDate",
+          "location",
+          "description",
+          "tagline",
+          "maxAttendees",
+          "registrationDeadline",
+          "availableNights",
+          "costPerNight"
+        ]
+      },
+      "SummerCampError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": ["error", "code"]
+      },
+      "SummerCampRsvp": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "confirmed", "cancelled"]
+          },
+          "nightsAttending": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isDayTripOnly": {
+            "type": "boolean"
+          },
+          "dietaryRestrictions": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "eventId", "status", "nightsAttending", "isDayTripOnly", "dietaryRestrictions", "notes"]
+      },
+      "SummerCampRsvpBody": {
+        "type": "object",
+        "properties": {
+          "nightsAttending": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "isDayTripOnly": {
+            "type": "boolean",
+            "default": false
+          },
+          "dietaryRestrictions": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "MembersListResponse": {
         "type": "object",
         "properties": {
@@ -19024,6 +19161,354 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PhotoExportsError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/summer-camp/events": {
+      "get": {
+        "tags": ["Summer Camp"],
+        "summary": "List summer-camp events",
+        "description": "Active summer-camp (work-weekend) events for the org (PLA-1270).",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SummerCampEvent"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "At capacity / invalid transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/summer-camp/events/{eventId}/rsvp": {
+      "get": {
+        "tags": ["Summer Camp"],
+        "summary": "The acting member's RSVP",
+        "description": "PLA-1270. `null` when the member has not RSVP'd.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "eventId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "RSVP or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rsvp": {
+                      "$ref": "#/components/schemas/SummerCampRsvp"
+                    }
+                  },
+                  "required": ["rsvp"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "At capacity / invalid transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["Summer Camp"],
+        "summary": "Create or confirm the member's RSVP",
+        "description": "PLA-1270. Enforces the status machine and event capacity.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "eventId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummerCampRsvpBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "RSVP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampRsvp"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "At capacity / invalid transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Summer Camp"],
+        "summary": "Cancel the member's RSVP",
+        "description": "PLA-1270.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "eventId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled RSVP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampRsvp"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "At capacity / invalid transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummerCampError"
                 }
               }
             }

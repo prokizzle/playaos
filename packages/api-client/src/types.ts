@@ -116,6 +116,40 @@ export interface ImportantDate {
   year: number;
 }
 
+export interface SummerCampEvent {
+  id: string;
+  name: string;
+  year: number;
+  startDate: string;
+  endDate: string;
+  location: string | null;
+  description: string | null;
+  tagline: string | null;
+  maxAttendees: number | null;
+  registrationDeadline: string | null;
+  availableNights: string[];
+  costPerNight: string | null;
+}
+
+export type SummerCampRsvpStatus = "pending" | "confirmed" | "cancelled";
+
+export interface SummerCampRsvp {
+  id: string;
+  eventId: string;
+  status: SummerCampRsvpStatus;
+  nightsAttending: string[];
+  isDayTripOnly: boolean;
+  dietaryRestrictions: string | null;
+  notes: string | null;
+}
+
+export interface SummerCampRsvpInput {
+  nightsAttending?: string[];
+  isDayTripOnly?: boolean;
+  dietaryRestrictions?: string | null;
+  notes?: string | null;
+}
+
 export type PhotoExportJobStatus = "queued" | "processing" | "completed" | "failed";
 
 /** Admin member-photo ZIP export job (PLA-1217). */

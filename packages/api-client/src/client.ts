@@ -87,6 +87,9 @@ import type {
   SetAvailabilityResponse,
   Shelter,
   Shift,
+  SummerCampEvent,
+  SummerCampRsvp,
+  SummerCampRsvpInput,
   Ticket,
   TicketUpdateInput,
   UpdateSapAllocationInput,
@@ -485,6 +488,37 @@ export class PlayaOSClient {
 
     downloadUrl: (jobId: string, opts?: { signal?: AbortSignal }): Promise<{ url: string }> =>
       request(buildUrl(this.baseUrl, `/photo-exports/${encodeURIComponent(jobId)}/download`), this.auth, opts?.signal),
+  };
+
+  /** Summer-camp events + the acting member's RSVP (PLA-1270). */
+  readonly summerCamp = {
+    listEvents: (opts?: { signal?: AbortSignal }): Promise<SummerCampEvent[]> =>
+      request(buildUrl(this.baseUrl, "/summer-camp/events"), this.auth, opts?.signal),
+
+    getMyRsvp: (eventId: string, opts?: { signal?: AbortSignal }): Promise<SummerCampRsvp | null> =>
+      request<{ rsvp: SummerCampRsvp | null }>(
+        buildUrl(this.baseUrl, `/summer-camp/events/${encodeURIComponent(eventId)}/rsvp`),
+        this.auth,
+        opts?.signal,
+      ).then((r) => r.rsvp),
+
+    rsvp: (eventId: string, payload: SummerCampRsvpInput, opts?: { signal?: AbortSignal }): Promise<SummerCampRsvp> =>
+      sendV1(
+        "PUT",
+        buildUrl(this.baseUrl, `/summer-camp/events/${encodeURIComponent(eventId)}/rsvp`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+
+    cancelRsvp: (eventId: string, opts?: { signal?: AbortSignal }): Promise<SummerCampRsvp> =>
+      sendV1(
+        "DELETE",
+        buildUrl(this.baseUrl, `/summer-camp/events/${encodeURIComponent(eventId)}/rsvp`),
+        this.auth,
+        undefined,
+        opts?.signal,
+      ),
   };
 
   readonly applications = {
