@@ -167,6 +167,10 @@ const DENY_ALL_TABLES = new Set([
   // PLA-1185. Scheduled-job run ledger: written by services/api through dbAdmin, read by
   // cron_scheduled_job_alerts(). Exposes failure modes and whether the job key is configured.
   "scheduled_job_runs",
+  // PLA-1272. OTP challenges: the row holds an otp_code MAC, and a 6-digit code is
+  // brute-forceable from it, so no browser role may read it. Read/written only through
+  // dbAdmin by the phone-verification domain.
+  "phone_verifications",
 ]);
 
 /** Tables whose policies CAN be public-access (listings, communities, etc.). */
