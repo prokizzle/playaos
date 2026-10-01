@@ -97,6 +97,15 @@ describe("server.json ↔ package.json", () => {
     expect(npmPackageEntry(server).version, "server.json packages[].version").toBe(pkg.version);
   });
 
+  it("publishes the website as the non-redirecting apex, not www. (PLA-1235)", () => {
+    // The apex `playaos.app` serves 200; `www.playaos.app` 307-redirects to it. The manifest's
+    // `websiteUrl` is what directory UIs link — advertising the redirecting `www.` form wastes
+    // a hop and is the wrong canonical form (and the same rule keeps MCP clients from POSTing
+    // /mcp through a redirect).
+    expect(server.websiteUrl).toBe("https://playaos.app");
+    expect(String(server.websiteUrl), "websiteUrl must not use the redirecting www. form").not.toContain("www.");
+  });
+
   it("the description fits the registry's 100-character limit", () => {
     // The published schema caps this; exceeding it fails validation at publish time with no
     // other symptom. Caught exactly this way while authoring the manifest.

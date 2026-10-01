@@ -164,6 +164,29 @@ describe.each(DESCRIPTORS)("$label descriptor", ({ file }) => {
     expect(d.iconUrl, "iconUrl").toBe("https://playaos.app/icon-512.png");
     expect(d.privacyPolicyUrl, "privacyPolicyUrl").toBe("https://playaos.app/privacy");
   });
+
+  it("publishes legal and MCP/OAuth links in the non-redirecting form (PLA-1235)", () => {
+    // The apex `playaos.app` serves 200; `www.playaos.app` 307-redirects to it. A published URL
+    // pointing at the redirecting `www.` form is a compatibility hazard: MCP/OAuth clients are
+    // not required to follow redirects (many reject them outright, and an OAuth client must not
+    // chase a resource identifier across origins), and a directory reviewer expects a canonical
+    // URL. The published surface must therefore only ever use the non-redirecting hosts: the
+    // apex `playaos.app` for legal/marketing links, and `api.playaos.app` for the MCP endpoint
+    // and OAuth protected-resource metadata.
+    const raw = readFileSync(join(connectorsDir, file), "utf8");
+    expect(raw, `${file} publishes a redirecting www. URL`).not.toContain("www.");
+
+    const d = read(file);
+    for (const [label, value] of [
+      ["privacyPolicyUrl", d.privacyPolicyUrl],
+      ["termsOfServiceUrl", d.termsOfServiceUrl],
+      ["supportUrl", d.supportUrl],
+      ["websiteUrl", d.websiteUrl],
+      ["iconUrl", d.iconUrl],
+    ] as const) {
+      if (value) expect(new URL(value).hostname, `${label} must use the apex host`).toBe("playaos.app");
+    }
+  });
 });
 
 describe("ChatGPT app descriptor", () => {
