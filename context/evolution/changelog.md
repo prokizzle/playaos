@@ -1,5 +1,15 @@
 # Changelog
 
+## [Apex legal + MCP links regression guard] - 2026-10-01
+
+PLA-1235. Verified the published privacy/terms and MCP/OAuth endpoints already use the
+non-redirecting hosts — the apex `playaos.app` serves 200 while `www.playaos.app` 307-redirects to
+it, and `api.playaos.app/mcp` answers POSTs without a redirect — and locked it in with regression
+guards: `connector-descriptors.test.ts` now fails on any `www.` URL in either published descriptor
+and asserts every legal/icon URL uses the apex host, and `server-json.test.ts` asserts `websiteUrl`
+is the apex form. No published surface (descriptors, `server.json`, `llms.txt`, sitemap, robots)
+carries a redirecting `www.` link.
+
 ## [Phone verification domain + RLS hardening landed] - 2026-09-30
 
 PLA-1272, part one. The pulled `phone_verifications` table let any authenticated member read every
