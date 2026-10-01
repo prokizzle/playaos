@@ -1,10 +1,10 @@
 import { headers } from "next/headers";
 
-import { resolveOrgFromHost } from "@playa-os/portal-auth";
 import { APP_ICONS, APP_MANIFEST_PATH } from "@playa-os/shared";
 import type { Metadata } from "next";
 
 import { fontVars } from "@/lib/fonts/registry";
+import { getOrgForHost } from "@/lib/org-for-host";
 import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
 
 import "./globals.css";
@@ -23,7 +23,15 @@ const FONT_BOOT_SCRIPT = `(function(){try{var c=document.cookie.split("; ").find
 export async function generateMetadata(): Promise<Metadata> {
   const headersList = await headers();
   const host = headersList.get("x-org-host") ?? headersList.get("host") ?? "";
-  const org = host ? await resolveOrgFromHost(host) : null;
+
+  let org: Awaited<ReturnType<typeof getOrgForHost>>;
+  try {
+    org = host ? await getOrgForHost(host) : null;
+  } catch {
+    // Pooler stall — fall back to neutral metadata so pages can render their
+    // own fallback instead of the request 500ing on this shared metadata path.
+    org = null;
+  }
 
   if (org) {
     return {
