@@ -23,3 +23,25 @@ export function withFetchTimeout(
     return baseFetch(input, { ...init, signal });
   };
 }
+
+/**
+ * Bound a promise so it rejects after `timeoutMs` instead of hanging — the
+ * non-fetch counterpart to {@link withFetchTimeout} (e.g. Drizzle pooler
+ * queries, which have no abort signal). The abandoned work keeps running;
+ * the caller fails fast and can render a retry/error surface.
+ */
+export function withTimeout<T>(promise: Promise<T>, timeoutMs: number = SUPABASE_REQUEST_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs}ms`)), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}

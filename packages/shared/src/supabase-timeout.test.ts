@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { SUPABASE_REQUEST_TIMEOUT_MS, withFetchTimeout } from "./supabase-timeout";
+import { SUPABASE_REQUEST_TIMEOUT_MS, withFetchTimeout, withTimeout } from "./supabase-timeout";
 
 /** A fetch that never resolves on its own — it only settles when its signal aborts. */
 function hangingFetch(): typeof globalThis.fetch {
@@ -62,5 +62,30 @@ describe("withFetchTimeout", () => {
     controller.abort(new Error("request cancelled"));
 
     await expect(pending).rejects.toThrow("request cancelled");
+  });
+});
+
+describe("withTimeout", () => {
+  it("resolves with the promise's value when it settles in time", async () => {
+    await expect(withTimeout(Promise.resolve("ok"), 1_000)).resolves.toBe("ok");
+  });
+
+  it("rejects with the promise's error when it settles in time", async () => {
+    await expect(withTimeout(Promise.reject(new Error("boom")), 1_000)).rejects.toThrow("boom");
+  });
+
+  it("rejects after the timeout when the promise never settles", async () => {
+    const never = new Promise<never>(() => {
+      // Intentionally never settles — the timeout must win.
+    });
+    await expect(withTimeout(never, 20)).rejects.toThrow(/Timed out after 20ms/);
+  });
+
+  it("does not surface a late rejection from the abandoned promise", async () => {
+    // The underlying promise rejecting after the timeout must not become an
+    // unhandled rejection — the .then handler absorbs it.
+    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("late")), 40));
+    await expect(withTimeout(late, 10)).rejects.toThrow(/Timed out after 10ms/);
+    await new Promise((r) => setTimeout(r, 60));
   });
 });
