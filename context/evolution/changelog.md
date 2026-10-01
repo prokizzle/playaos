@@ -1,5 +1,16 @@
 # Changelog
 
+## [Phone verification domain + RLS hardening landed] - 2026-09-30
+
+PLA-1272, part one. The pulled `phone_verifications` table let any authenticated member read every
+member's OTP (`org_id = current_org_id()`); the table is now server-only (reads/writes via `dbAdmin`,
+ADR-013) and is intentionally policy-less (deny-all for every session) — a member who could read a row
+would have the OTP MAC and could brute-force the 6-digit code. `otp_code` is documented as an
+HMAC-SHA256 hash. Adds the
+`@playa-os/portal-data` phone-verification domain (Twilio adapter, hashed OTP, 10-min expiry, 5-attempt
+cap, 60s resend cooldown) — inert unless `PHONE_VERIFICATION_ENABLED` + Twilio creds + the HMAC secret
+are all set. 9 tests. `/api/v1` endpoints + client follow.
+
 ## [Summer-camp RSVP API + client landed] - 2026-09-30
 
 PLA-1270, part three: `/api/v1/summer-camp/events` (list) and

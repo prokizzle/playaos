@@ -33,6 +33,7 @@ details is the only approach that scales.
 - [x] Anonymous apply cannot mutate established camp profiles (member/admin/super_admin or non-submittable status) via email alone (PLA-1075)
 - [x] Admins see free-text applicant socials as clickable platform buttons when URLs or handles are recognized (PLA-1087)
 - [x] Profile status changes do not depend on a silent-skip pg_net GUC webhook; side effects stay on the portal approval path (PLA-1220)
+- [ ] Members can verify a phone number by SMS OTP — domain + provider landed (PLA-1272); `/api/v1` endpoints + member UI still to come
 
 ## Related
 
@@ -45,10 +46,12 @@ details is the only approach that scales.
 - [Anti-Pattern: Server Clock As Camp Year](../knowledge/anti-patterns/server-clock-as-camp-year.md)
 - [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md) — PLA-328 db webhook retired (PLA-1220)
 - [Decision: Admin member-photo exports run as a pgmq job into a private bucket](../decisions/040-member-photo-export-jobs.md) — PLA-1217
+- [Anti-Pattern: RLS keyed on a claim browser sessions don't carry](../knowledge/anti-patterns/rls-keyed-on-missing-claim.md) — why phone_verifications ended up server-only (no session policy) rather than on an OAuth-only claim (PLA-1272)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-09-16 (PLA-1087 applicant socials as clickable buttons)
 - **Updated**: 2026-09-17 (PLA-1220 retire silent-skip member-status pg_net webhook)
 - **Updated**: 2026-09-30 (PLA-1217 admin member-photo export: private bucket + pgmq job)
+- **Updated**: 2026-09-30 (PLA-1272 phone verification: Twilio OTP + server-only RLS)
 - **Status**: Active (already implemented)

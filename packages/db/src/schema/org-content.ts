@@ -520,14 +520,11 @@ export const phoneVerifications = pgTable(
       name: "phone_verifications_user_id_fkey",
     }).onDelete("cascade"),
     unique("phone_verifications_user_id_key").on(table.userId),
-    pgPolicy("phone_verifications_select_org", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
-    }),
+    // RLS is enabled on the table; it is intentionally policy-less (see the audit's
+    // DENY_ALL_TABLES) and read/written only by dbAdmin. `.enableRLS()` keeps the
+    // Drizzle schema honest now that the pulled pgPolicy is gone.
   ],
-);
+).enableRLS();
 
 export const profileEditLogs = pgTable(
   "profile_edit_logs",

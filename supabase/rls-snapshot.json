@@ -2293,18 +2293,7 @@
       "table": "phone_verifications",
       "rls_enabled": true,
       "realtime_published": false,
-      "policies": [
-        {
-          "name": "phone_verifications_select_org",
-          "cmd": "SELECT",
-          "permissive": "PERMISSIVE",
-          "roles": [
-            "authenticated"
-          ],
-          "using": "(org_id = current_org_id())",
-          "with_check": null
-        }
-      ]
+      "policies": []
     },
     {
       "table": "platform_staff",
