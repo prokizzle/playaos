@@ -208,7 +208,7 @@ and needs a port-or-drop call; **G11** needs its domain logic extracted to porta
 | G4 | **Shelter social flow** — invite / join / leave / respond / generate-name | `apps/portal/src/app/member/shelter/actions.ts` had the member actions; **no `generate-name` equivalent exists** | `POST /shelters/{shelterId}/join`, `POST /shelters/{shelterId}/invites`, `DELETE /shelter-assignments/{assignmentId}`, `PUT /shelter-assignments/{assignmentId}/response` — **PLA-1260** (served). `generate-name` **dropped** (naming nicety, no PlayaOS equivalent) |
 | G5 | **Notification read-state + devices** — `PATCH /member/notifications` (mark read), `GET/POST/DELETE /member/devices` (push tokens) | `notificationLog` + push schema exist (`packages/db/src/schema/push.ts`); portal has `GET/POST/DELETE /api/member/devices`. **There is no per-notification read state** — `notification_log` has no read column and the portal derives unread from the profile-level `profiles.notifications_last_seen_at` high-water mark (portal `PATCH /api/member/notifications` is topic subscriptions, not mark-read) | `PUT /notifications/seen` (high-water mark) rather than `PATCH /notifications/{id}` — per-item read state would need a new column, which is a schema call, not an API one; `GET/POST/DELETE /members/devices` |
 | G6 | **Member preferences** — `GET/PATCH /member/preferences` | portal has `/member/settings/preferences` | `GET`/`PATCH /members/me/preferences` |
-| G7 | **Member profile photo** — `POST`/`DELETE /member/profile/photo`, plus admin photo jobs (5 routes) | portal has `POST`/`DELETE /api/member/profile/photo` plus an `uploadPhoto` server action; both call `uploadFile` directly through `@playa-os/portal-infra/storage/client`, **not** the presigned `/api/storage/upload-url` route | **Not** a server-side upload: `services/api/src/index.ts` sets a global `bodyLimit({ maxSize: 256 * 1024 })`, and the portal route accepts 5 MiB, so a normal photo would be rejected before the handler ran. Either a presigned flow (`POST /members/me/photo/upload-url` → client `PUT` → `POST /members/me/photo` with the key) or an explicit per-route body-limit exemption. The five admin photo jobs are **not** specced here — decide port-or-drop for them separately |
+| G7 | **Member profile photo** — `POST`/`DELETE /member/profile/photo`, plus admin photo jobs (5 routes) | portal has `POST`/`DELETE /api/member/profile/photo` plus an `uploadPhoto` server action; both call `uploadFile` directly through `@playa-os/portal-infra/storage/client`, **not** the presigned `/api/storage/upload-url` route | **Not** a server-side upload: `services/api/src/index.ts` sets a global `bodyLimit({ maxSize: 256 * 1024 })`, and the portal route accepts 5 MiB, so a normal photo would be rejected before the handler ran. Either a presigned flow (`POST /members/me/photo/upload-url` → client `PUT` → `POST /members/me/photo` with the key) or an explicit per-route body-limit exemption. The five admin photo jobs are **Resolved** — `/api/v1/photo-exports` (PLA-1217) |
 | G8 | **Org settings writes, minus the part `admin/org` covers** — 11 `/admin/settings/*` pages | `PATCH /api/embed/v1/admin/org` covers part | Promote to `PATCH /org`; audit which settings it actually covers |
 | G9 | **Email templates, preview and retry state** — the `/admin/email` views that sending and `audit/email-logs` do not cover | Send is already exposed (`POST /announcements/send`, PLA-1203) and `GET /audit/email-logs` carries per-message `status`, `sentAt`, `openedAt`, `clickedAt` (`EmailLogSchema`, `services/api/src/routes/v1/audit.ts`). What remained unexposed was **templates, preview, and the `email_retries` dashboard state** — retry count, next retry, SMTP failure detail | `GET /email/templates`, `POST /email/templates/{id}/preview` (render-only, no send), `GET /email/retries` — **PLA-1265** (served) |
 | G10 | **Bike cancel (member)** — `DELETE /member/bikes/[id]` | rentals exist in `packages/db/src/queries/bikes.ts` | `DELETE /members/bikes/{rentalId}` — **served by PLA-1232** |
@@ -218,16 +218,17 @@ and needs a port-or-drop call; **G11** needs its domain logic extracted to porta
 
 ### Missing — no PlayaOS implementation (Phase 1 features, not API work)
 
-Eight rows. Seven have nothing behind them at all; the Expo push row is the exception — it is a
-missing delivery *slice* over a device API and schema that already exist. DustJunkie bike rentals
-(`src/lib/dustjunkie/*`, `/member/bikes`) were a ninth row at audit time; PLA-1180 ported them to
-`/api/v1/bike-rentals`, so they now sit under **Served**.
+Eight rows at audit time. Seven had nothing behind them at all; the Expo push row is the exception —
+it is a missing delivery *slice* over a device API and schema that already exist. DustJunkie bike
+rentals (`src/lib/dustjunkie/*`, `/member/bikes`) were a ninth row at audit time; PLA-1180 ported them
+to `/api/v1/bike-rentals`, so they now sit under **Served**. Rows are annotated with their later
+resolution — Event RSVP (PLA-1270) and member shopping (PLA-1271) are now resolved.
 
 | Feature | Waffles surface | Ticket |
 |---|---|---|
 | Rideshare | `/member/rideshare` + 7 API routes | PLA-1198 |
-| Event RSVP | `POST`/`DELETE /member/events/rsvp` | PLA-1198 — **browsing is not missing**, see Partial |
-| Member shopping / wanted-items | Waffles `/member/shopping` — members listing and finding gear | PLA-1198; the marketplace is the nearest analogue. **Not** the summer-camp shopping list (`packages/portal-data/src/contracts/summer-camp/shopping.ts`), which is event grocery procurement — produce, meat, dairy — and is a different feature under the same word |
+| Event RSVP | `POST`/`DELETE /member/events/rsvp` | **Resolved** — `/api/v1/summer-camp/events/{id}/rsvp` (PLA-1270); browsing was never missing, see Partial |
+| Member shopping / wanted-items | Waffles `/member/shopping` — members listing and finding gear | **Resolved (parity)** — it is a view over the packing personal layer, served by `/api/v1/packing/personal-items` (PLA-1271); the marketplace is the nearest analogue. **Not** the summer-camp shopping list (`packages/portal-data/src/contracts/summer-camp/shopping.ts`), which is event grocery procurement — produce, meat, dairy — and is a different feature under the same word |
 | Expo push **delivery worker** — a missing *slice*, not a missing feature; the device API and push schema exist (see G5) | the send/worker half of `/member/devices` | PLA-1182 |
 | SMS phone verification | `src/lib/sms` | PLA-1198 |
 | Apple auth webhook | waffles edge function | PLA-1184 |
@@ -236,12 +237,12 @@ missing delivery *slice* over a device API and schema that already exist. DustJu
 
 ### Partial — implemented in PlayaOS, unreachable from a camp-facing app
 
-None of these belongs under "missing": all five have PlayaOS implementations. What they lack is a
-published surface a camp app can reach.
+These had PlayaOS implementations but no camp-facing published surface at audit time. Most still
+need one; **summer camp is now resolved** (events + RSVP on `/api/v1/summer-camp`, PLA-1270).
 
 | Feature | PlayaOS implementation | What is missing |
 |---|---|---|
-| Summer camp | `packages/portal-data/src/contracts/summer-camp*` — arrival, attendance, costs, dietary, lodging, meals, RSVP, shopping, tasks | No `/api/v1` exposure; verify the contract set covers the Waffles page (PLA-1198) |
+| Summer camp | `packages/portal-data/src/contracts/summer-camp*` — arrival, attendance, costs, dietary, lodging, meals, RSVP, shopping, tasks | **Resolved** — events + RSVP exposed on `/api/v1/summer-camp` (PLA-1270) |
 | Gates | `packages/portal-data/src/gates/` (`index.ts`, `bulk.ts`, `route.ts`) and `apps/portal/src/app/api/member/gates/route.ts` | Portal-only route; no `/api/v1` equivalent. Do **not** port a second gating mechanism (PLA-1198) |
 | Event browsing | `apps/portal/src/app/member/playa/{page.tsx,actions.ts}`, portal `GET /api/member/playa/events`, and `GET /api/public/playa/events` | Only the RSVP mutation is genuinely missing; browsing needs a camp-credentialed surface, not an implementation (PLA-1198) |
 | Pack organizer | `src/app/(dashboard)/dashboard/packing/organizer/` over `packages/db/src/queries/packing-organizer.ts` (personal items, containers, placements, statuses) | The camp-scoped variant and a camp API surface — folds into G1, not a from-scratch feature |
@@ -268,10 +269,9 @@ published surface a camp app can reach.
    or the facade hardcodes a surface map that a later route move invalidates.
 3. **G1 (packing) is on the critical path** and is the one gap large enough to need its own ticket
    — **PLA-1197**.
-4. Four features had no ticket — **rideshare, events/RSVP, SMS verification, shopping**. Three have
-   no PlayaOS home at all; events is narrower than it first looked (browsing exists, only the RSVP
-   mutation is missing). They need a port/drop call before Phase 1 can claim to be scoped —
-   **PLA-1198**.
+4. Four features had no ticket — **rideshare, events/RSVP, SMS verification, shopping**. Resolved:
+   rideshare **dropped**, events/RSVP ported to `/api/v1/summer-camp` (PLA-1270), shopping is packing
+   parity (PLA-1271). Only SMS verification remains (PLA-1272, provider decision) — **PLA-1198**.
 5. The embed surface has **no wiring guard**, and it shows: an unmounted router, a stale SDK
    method, and an SDK method pointed at the wrong verb all survived to this audit — **PLA-1199**.
    The verb mismatch is the one that should worry us most: it is on a member-facing write path,

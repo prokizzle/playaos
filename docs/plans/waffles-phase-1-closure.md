@@ -18,7 +18,7 @@ waffles-admin swaps clients rather than re-implements. The frozen inventory labe
 | G4 shelter social flow | PLA-1260 | landed |
 | G5 notification read-state + member devices | PLA-1261 | landed |
 | G6 member preferences | PLA-1262 | landed |
-| G7 member profile photo (presigned) | PLA-1263 | landed; **admin photo jobs → PLA-1217** (Backlog, proposed defer) |
+| G7 member profile photo (presigned) | PLA-1263 | landed; **admin photo jobs → PLA-1217** (resolved) |
 | G8 org settings writes | PLA-1264 | landed |
 | G9 email templates / preview / retry state | PLA-1265 | landed |
 | G10 member bike-rental cancel | PLA-1232 | landed |
@@ -34,10 +34,10 @@ waffles-admin swaps clients rather than re-implements. The frozen inventory labe
 | Feature | Outcome |
 |---|---|
 | Rideshare | **drop** — `rideshare_*` tables empty; Phase 0 mesh already marked drop |
-| Events + RSVP | **keep/port** → PLA-1270 (Backlog) |
-| Member shopping / wanted-items | **keep/port** → PLA-1271 (Backlog) |
-| SMS phone verification | **keep/port** → PLA-1272 (Backlog) |
-| Summer camp | parity in `portal-data/contracts/summer-camp*`; no camp surface — **proposed defer** |
+| Events + RSVP | **keep** — ported to `/api/v1/summer-camp` (PLA-1270, resolved) |
+| Member shopping / wanted-items | **parity** — packing personal layer, served by `/api/v1/packing/personal-items` (PLA-1271, resolved) |
+| SMS phone verification | **keep/port** → PLA-1272 (Backlog; provider decision) |
+| Summer camp | **resolved** — events + RSVP on `/api/v1/summer-camp` (PLA-1270) |
 | Gates | PlayaOS has `portal-data/gates` + a portal route; do not add a second mechanism — **proposed defer** |
 | Account deletion / member account | no `/api/v1` equivalent — **proposed defer** |
 | Member RV fees (`/member/pay-rv-fees`) | no v1 surface (`rv_dues_payer` schema exists) — **proposed defer** |
@@ -59,14 +59,12 @@ waffles-admin swaps clients rather than re-implements. The frozen inventory labe
 
 ## What Phase 1 still needs from Nick
 
-The AC requires explicit deferral, not inference, for anything not landed. Proposed deferrals,
-each with a live ticket or a stated reason:
+The AC requires explicit deferral, not inference, for anything not landed. After the
+PLA-1217 / 1270 / 1271 ports, the remaining deferrals are:
 
-1. **Admin member photo ZIP export** — PLA-1217 (Backlog).
-2. **Events/RSVP, shopping, SMS ports** — PLA-1270 / PLA-1271 / PLA-1272 (Backlog).
-3. **Summer camp, gates, account deletion, member RV fees** — no camp surface; keep portal-only
-   until a port ticket exists.
-4. **Camp List removal** — PLA-1210 (cutover), **crons shim/delete** — PLA-1219 (cutover).
+1. **SMS phone verification** — PLA-1272 (Backlog; needs a provider decision — the flow is off today).
+2. **Gates, account deletion, member RV fees** — no camp surface; keep portal-only until a port ticket exists.
+3. **Camp List removal** — PLA-1210 (cutover), **crons shim/delete** — PLA-1219 (cutover).
 
 Phase 1 exits green when these deferrals carry Nick's initials on the checklist in
 [`waffles-feature-freeze.md`](waffles-feature-freeze.md), or the items are ticketed.
