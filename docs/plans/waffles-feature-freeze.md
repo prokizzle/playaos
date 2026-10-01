@@ -151,7 +151,7 @@ is corrected in the same commit.
 | `/member/settings/theme` | defer | appearance tokens — PLA-1190 |
 | `/member/shelter` | parity | view served: GET/PATCH /members/{id}/shelter; social flow is G4 |
 | `/member/shifts` | parity | served: GET /shifts; cancel served on embed. **Signup is broken at the pinned sources** — `routes/embed/shifts.ts` registers `POST /signup` while `client.members.shifts.signup()` sends `PUT`. PLA-1199 (unmerged at freeze time) fixes the verb |
-| `/member/shopping` | defer | member shopping/wanted-items — PLA-1198; not summer-camp procurement |
+| `/member/shopping` | parity | packing personal layer, served by `/api/v1/packing/personal-items` (PLA-1271) |
 | `/member/summer-camp` | parity | events + RSVP served: `/api/v1/summer-camp/events` + `…/rsvp` (PLA-1270) |
 
 ## API routes (`src/app/api/`)
@@ -280,7 +280,7 @@ PLA-1176 asks for these explicitly.
 | Crowded | drop | **Not present in waffles-admin @ `cada2f3`** — same check, no hits. The Linear project "Crowded Financial Integration" is PlayaOS-side and unrelated to this cut |
 | WAFW-224 behaviour-as-is | defer | Carried forward as-is per the ticket; no route of its own in this freeze |
 | SMS phone verification | defer | `src/lib/sms` — **PLA-1198** |
-| Shopping (member) | defer | `/member/shopping`. Distinct from summer-camp grocery procurement — **PLA-1198** |
+| Shopping (member) | keep | packing personal layer; served by `/api/v1/packing/personal-items` — **PLA-1271** |
 | Event RSVP | keep | Served by `/api/v1/summer-camp/events/{id}/rsvp` — **PLA-1270** |
 | Shelter `generate-name` | drop | Naming nicety, no data operation, no PlayaOS equivalent |
 | Google contacts OAuth | defer | `auth/google/*` authenticates a *person's* Google account; a camp API key identifies a camp, so this cannot move to `/api/v1` as-is |
@@ -293,11 +293,11 @@ Phase 1's AC needs explicit deferral, not inference. Items with a ticket are alr
 
 | Item | Disposition | Ticket | Nick |
 |---|---|---|---|
-| Admin member photo ZIP export | deferred | PLA-1217 | |
-| Events + RSVP port | deferred | PLA-1270 | |
-| Member shopping / wanted-items port | deferred | PLA-1271 | |
+| Admin member photo ZIP export | resolved | PLA-1217 | |
+| Events + RSVP port | resolved | PLA-1270 | |
+| Member shopping / wanted-items port | resolved (parity) | PLA-1271 | |
 | SMS phone verification port | deferred | PLA-1272 | |
-| Summer camp `/api/v1` exposure | deferred (portal-only) | — | |
+| Summer camp `/api/v1` exposure | resolved | PLA-1270 | |
 | Gates `/api/v1` exposure | deferred (portal-only; no second mechanism) | — | |
 | Account deletion / member account | deferred (portal-only) | — | |
 | Member RV fees (`/member/pay-rv-fees`) | deferred | — | |
