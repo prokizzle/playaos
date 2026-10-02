@@ -970,13 +970,13 @@
       "realtime_published": false,
       "policies": [
         {
-          "name": "email_logs_select_org",
+          "name": "email_logs_select_admin",
           "cmd": "SELECT",
           "permissive": "PERMISSIVE",
           "roles": [
             "authenticated"
           ],
-          "using": "(org_id = current_org_id())",
+          "using": "((org_id = current_org_id()) AND current_is_org_admin(org_id))",
           "with_check": null
         }
       ]
