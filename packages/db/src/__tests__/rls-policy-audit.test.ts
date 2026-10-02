@@ -241,6 +241,10 @@ function hasUserGuard(body: string): boolean {
 function hasAdminGuard(body: string): boolean {
   return (
     /exists\s*\(\s*select\s+1\s+from\s+(?:public\.)?profiles/i.test(body) ||
+    // The canonical admin helper. SECURITY DEFINER, resolves the caller's own profile by
+    // (supabase_sub, org) and returns true only for admin/super_admin (or a developer),
+    // so it is an admin guard, not merely an org scope.
+    /current_is_org_admin\s*\(/.test(body) ||
     /role\s*=\s*'super_admin'/.test(body) ||
     /role\s*=\s*'admin'/.test(body)
   );
@@ -382,12 +386,7 @@ describe("RLS policy audit (PLA-341)", () => {
     // api_keys and app_config are the known exceptions: they gate with super_admin role checks
     // that use the inline (auth.jwt() -> 'publicMetadata' ->> 'role') pattern, not hasAdminGuard.
     // Mark them as intentionally gated.
-    // `email_logs` is listed admin-only but its live policy is `org_id = current_org_id()`,
-    // i.e. readable by any authenticated member of the org. It is unreachable today — every
-    // reader uses dbAdmin, and current_org_id() is NULL for browser sessions (ADR-061) — so
-    // this records the real state instead of asserting a guard that does not exist. Whether
-    // to tighten it or accept org-wide read is a security-posture decision: PLA-1147.
-    const knownGated = ["api_keys", "app_config", "email_logs"];
+    const knownGated = ["api_keys", "app_config"];
     const relevantViolations = violations.filter((v) => !knownGated.some((t) => v.startsWith(t)));
 
     if (relevantViolations.length > 0) {
