@@ -1,0 +1,195 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Tier 2 coverage (PLA-211): givebutter-widget writes are contract-gated and run
+ * on `dbAdmin` (RLS bypassed), so every predicate must carry the session org.
+ */
+
+interface Condition {
+  type: string;
+  left?: unknown;
+  right?: unknown;
+  conditions?: Condition[];
+}
+
+const h = vi.hoisted(() => {
+  const state = {
+    insertValues: vi.fn(),
+    onConflict: [] as unknown[],
+    deleteWheres: [] as unknown[],
+    updateSets: vi.fn(),
+    updateWheres: [] as unknown[],
+  };
+  return {
+    state,
+    mockInsert: vi.fn(() => ({
+      values: (values: unknown) => {
+        state.insertValues(values);
+        return {
+          onConflictDoUpdate: (args: unknown) => {
+            state.onConflict.push(args);
+            return Promise.resolve(undefined);
+          },
+        };
+      },
+    })),
+    mockDelete: vi.fn(() => ({
+      where: (cond: unknown) => {
+        state.deleteWheres.push(cond);
+        return Promise.resolve(undefined);
+      },
+    })),
+    mockUpdate: vi.fn(() => ({
+      set: (values: unknown) => {
+        state.updateSets(values);
+        return {
+          where: (cond: unknown) => {
+            state.updateWheres.push(cond);
+            return Promise.resolve(undefined);
+          },
+        };
+      },
+    })),
+    mockRequireAdminContext: vi.fn(),
+    mockSettingsGivebutterWidgets: vi.fn(),
+  };
+});
+
+vi.mock("drizzle-orm", () => ({
+  and: (...conditions: Condition[]): Condition => ({ type: "and", conditions }),
+  eq: (left: unknown, right: unknown): Condition => ({ type: "eq", left, right }),
+}));
+
+const schema = vi.hoisted(
+  () =>
+    new Proxy({} as Record<string, unknown>, {
+      get: (target, prop: string | symbol) => {
+        if (typeof prop !== "string" || prop === "__esModule") return undefined;
+        if (!target[prop]) {
+          target[prop] = new Proxy(
+            { __table: prop },
+            { get: (_t, col: string | symbol) => (col === "__table" ? prop : `${prop}.${String(col)}`) },
+          );
+        }
+        return target[prop];
+      },
+      has: () => true,
+    }),
+);
+
+vi.mock("@playa-os/db/schema", () => schema);
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: { insert: h.mockInsert, delete: h.mockDelete, update: h.mockUpdate },
+}));
+
+vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
+vi.mock("@playa-os/portal-infra/cache", () => ({
+  invalidate: { settingsGivebutterWidgets: h.mockSettingsGivebutterWidgets },
+}));
+vi.mock("@playa-os/portal-data/contracts", () => ({
+  assertValidWidgetCategory: vi.fn(),
+  assertValidTierKey: vi.fn(),
+  assertValidWidgetId: vi.fn((id: string) => {
+    if (!id) throw new Error("Invalid widget id");
+  }),
+}));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
+  logError: vi.fn(),
+  logWarning: vi.fn(),
+  logInfo: vi.fn(),
+}));
+
+import { assertValidWidgetId } from "@playa-os/portal-data/contracts";
+import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+
+import { deleteWidget, toggleWidget, upsertWidget } from "./actions";
+
+function hasEq(condition: unknown, left: string, right: unknown): boolean {
+  const c = condition as Condition | undefined;
+  if (!c || typeof c !== "object") return false;
+  if (c.type === "and") return (c.conditions ?? []).some((sub) => hasEq(sub, left, right));
+  return c.type === "eq" && c.left === left && c.right === right;
+}
+
+function form(overrides: Record<string, string> = {}): FormData {
+  const fd = new FormData();
+  fd.set("category", overrides.category ?? "donation");
+  fd.set("tier_key", overrides.tier_key ?? "tier_1");
+  fd.set("widget_id", overrides.widget_id ?? "w-123");
+  if (overrides.label !== undefined) fd.set("label", overrides.label);
+  return fd;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.state.onConflict.length = 0;
+  h.state.deleteWheres.length = 0;
+  h.state.updateWheres.length = 0;
+  h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
+});
+
+describe("upsertWidget", () => {
+  it("stamps orgId and upserts on the org-scoped unique key", async () => {
+    const result = await upsertWidget(form({ label: "  Give  " }));
+
+    expect(result.success).toBe(true);
+    expect(h.state.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: "donation",
+        tierKey: "tier_1",
+        widgetId: "w-123",
+        label: "Give",
+        orgId: "org-1",
+        isActive: true,
+      }),
+    );
+    expect(h.state.onConflict[0]).toEqual(
+      expect.objectContaining({
+        target: [
+          "givebutterWidgets.orgId",
+          "givebutterWidgets.category",
+          "givebutterWidgets.tierKey",
+          "givebutterWidgets.year",
+        ],
+      }),
+    );
+    expect(h.mockSettingsGivebutterWidgets).toHaveBeenCalledOnce();
+  });
+
+  it("rejects an empty widget id via the contract", async () => {
+    const result = await upsertWidget(form({ widget_id: "" }));
+
+    expect(result.success).toBe(false);
+    expect(assertValidWidgetId).toHaveBeenCalled();
+    expect(h.state.insertValues).not.toHaveBeenCalled();
+  });
+
+  it("is admin-gated", async () => {
+    h.mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError());
+    const result = await upsertWidget(form());
+    expect(result.success).toBe(false);
+    expect(h.state.insertValues).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteWidget", () => {
+  it("scopes the delete to the id AND the session org", async () => {
+    const result = await deleteWidget("gw-1");
+
+    expect(result.success).toBe(true);
+    expect(hasEq(h.state.deleteWheres[0], "givebutterWidgets.id", "gw-1")).toBe(true);
+    expect(hasEq(h.state.deleteWheres[0], "givebutterWidgets.orgId", "org-1")).toBe(true);
+    expect(h.mockSettingsGivebutterWidgets).toHaveBeenCalledOnce();
+  });
+});
+
+describe("toggleWidget", () => {
+  it("scopes the update to the id AND the session org", async () => {
+    const result = await toggleWidget("gw-1", false);
+
+    expect(result.success).toBe(true);
+    expect(h.state.updateSets).toHaveBeenCalledWith(expect.objectContaining({ isActive: false }));
+    expect(hasEq(h.state.updateWheres[0], "givebutterWidgets.id", "gw-1")).toBe(true);
+    expect(hasEq(h.state.updateWheres[0], "givebutterWidgets.orgId", "org-1")).toBe(true);
+  });
+});
