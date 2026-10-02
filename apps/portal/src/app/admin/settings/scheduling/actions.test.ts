@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * may only touch their own interviewer row) and run on `dbAdmin` (RLS bypassed).
  * Lookups and deletes are asserted org-scoped via inspectable eq pairs.
  *
- * NOTE: the `interviewers` unique constraint is `UNIQUE (user_id)` alone, not
- * scoped to the org — a cross-tenant issue tracked in PLA-1300. The upsert
- * target below reflects that as-shipped behaviour.
+ * NOTE: `interviewers.user_id` is a FK to `profiles.id` (the per-org profile PK),
+ * so `UNIQUE (user_id)` is `UNIQUE (profile_id)` — already org-scoped by
+ * construction. The upsert conflict target matches that key.
  */
 
 interface Condition {
@@ -252,7 +252,7 @@ describe("updateSchedulingType", () => {
         orgId: "org-1",
       }),
     );
-    // PLA-1300: target is user_id-only as shipped.
+    // The upsert targets the profile-scoped unique key (`user_id` → profiles.id).
     expect(h.state.onConflict[0]).toEqual(expect.objectContaining({ target: ["interviewers.userId"] }));
     expect(h.mockLogInfo).toHaveBeenCalledOnce();
   });
