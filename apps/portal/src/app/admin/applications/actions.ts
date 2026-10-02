@@ -48,6 +48,16 @@ interface ApplicationFilters {
   hasReferral?: boolean;
 }
 
+/** An IANA zone `Intl` recognizes; empty/whitespace is handled by the caller. */
+function isValidTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function getApprovedCount() {
   return adminReadOrFallback(async () => {
     const { orgId } = await requireAdminContext();
@@ -875,8 +885,16 @@ export async function scheduleInterviewManually(
 ): Promise<{ success: true; bookingId: string } | { error: string }> {
   const { orgId, userId: actorUserId } = await requireAdminContext();
 
-  if (!applicationId || !input.interviewerId || !input.startsAt || !input.endsAt) {
+  // `timezone` is required AND must be a real IANA zone: an empty/whitespace or
+  // unknown value reaches createInterviewBooking, where `toZonedTime` throws
+  // after the booking row exists — an action failure with a booking already
+  // created. Validate (and normalize) before any database work.
+  const timezone = input.timezone?.trim();
+  if (!applicationId || !input.interviewerId || !input.startsAt || !input.endsAt || !timezone) {
     return { error: "Missing required fields" };
+  }
+  if (!isValidTimeZone(timezone)) {
+    return { error: "Invalid timezone" };
   }
 
   const startsAt = new Date(input.startsAt);
@@ -969,7 +987,7 @@ export async function scheduleInterviewManually(
     interviewerId: interviewer.id,
     candidateName: applicantProfile.name ?? "Applicant",
     candidateEmail: applicantProfile.email,
-    candidateTimezone: input.timezone,
+    candidateTimezone: timezone,
     startsAt,
     endsAt,
   });
