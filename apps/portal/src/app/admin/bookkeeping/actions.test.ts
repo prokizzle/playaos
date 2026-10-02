@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -250,6 +251,10 @@ describe("closeYear", () => {
     const result = await closeYear(2026);
     expect(result.success).toBe(true);
     expect(mockTransaction).toHaveBeenCalled();
+    // The rollover RPC is org-scoped (PLA-1295): it must receive the session org.
+    const rendered = new PgDialect().sqlToQuery(mockExecute.mock.calls[0][0] as never);
+    expect(rendered.sql).toContain("rollover_year");
+    expect(rendered.params).toEqual(["org-1", 2026, 2027]);
   });
 
   it("does not run rollover when active year changes before update", async () => {

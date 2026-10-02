@@ -53,8 +53,8 @@ export async function beginNewYear(currentYear: number): Promise<Result<void>> {
         `Camp year ${currentYear} must be finalized before starting a new year`,
       );
 
-      // Call the rollover_year RPC function via raw SQL
-      await dbAdmin.execute(sql`SELECT rollover_year(${currentYear}, ${currentYear + 1})`);
+      // Call the rollover_year RPC function via raw SQL (org-scoped, PLA-1295)
+      await dbAdmin.execute(sql`SELECT rollover_year(${orgId}::uuid, ${currentYear}, ${currentYear + 1})`);
 
       invalidate.settingsYears();
     },
