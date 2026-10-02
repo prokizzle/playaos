@@ -147,18 +147,15 @@ describe("finalizeYear", () => {
 });
 
 describe("beginNewYear", () => {
-  it("rolls over once the source year is finalized", async () => {
-    // NOTE: rollover_year itself is NOT org-scoped (a pre-existing RPC predating
-    // the (year, org_id) composite PK) — tracked in PLA-1295. The action scopes
-    // the finalized-status lookup, but the RPC still needs a migration.
+  it("rolls over once the source year is finalized, passing org + years to the RPC", async () => {
     h.state.campYearFindFirst.mockResolvedValue({ status: "finalized" });
 
     const result = await beginNewYear(2026);
 
     expect(result.success).toBe(true);
     expect(h.mockExecute).toHaveBeenCalledOnce();
-    // The RPC must roll over this year into the next, not an arbitrary pair.
-    expect((h.state.executeArgs[0] as { values: unknown[] }).values).toEqual([2026, 2027]);
+    // The RPC is org-scoped (PLA-1295) and must roll this year into the next.
+    expect((h.state.executeArgs[0] as { values: unknown[] }).values).toEqual(["org-1", 2026, 2027]);
     expect(h.mockSettingsYears).toHaveBeenCalledOnce();
   });
 

@@ -131,7 +131,7 @@ export async function closeYear(year: number): Promise<Result<void>> {
           throw new ConflictError(`Camp year ${year} is no longer active.`);
         }
 
-        await tx.execute(sql`SELECT rollover_year(${year}, ${year + 1})`);
+        await tx.execute(sql`SELECT rollover_year(${orgId}::uuid, ${year}, ${year + 1})`);
       });
 
       invalidate.adminBookkeeping();
