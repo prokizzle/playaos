@@ -88,7 +88,9 @@ export async function deleteAvailability(availabilityId: string) {
         throw new Error("Unauthorized");
       }
 
-      await dbAdmin.delete(interviewerAvailability).where(eq(interviewerAvailability.id, availabilityId));
+      await dbAdmin
+        .delete(interviewerAvailability)
+        .where(and(eq(interviewerAvailability.id, availabilityId), eq(interviewerAvailability.orgId, orgId)));
 
       invalidate.settingsScheduling();
     },
@@ -162,7 +164,9 @@ export async function deleteOverride(overrideId: string) {
         throw new Error("Unauthorized");
       }
 
-      await dbAdmin.delete(availabilityOverrides).where(eq(availabilityOverrides.id, overrideId));
+      await dbAdmin
+        .delete(availabilityOverrides)
+        .where(and(eq(availabilityOverrides.id, overrideId), eq(availabilityOverrides.orgId, orgId)));
 
       invalidate.settingsScheduling();
     },
