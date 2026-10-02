@@ -21,7 +21,9 @@ export async function createImportantDate(formData: FormData) {
       const category = formData.get("category") as string;
       const isVisible = formData.has("is_visible_checked");
       const notifyDays = formData.get("notify_days") as string;
-      const year = new Date().getFullYear();
+      // Derive the camp year from the submitted date, not the server clock —
+      // the two diverge around a camp-year boundary (AGENTS.md anti-pattern).
+      const year = Number(date.slice(0, 4));
 
       if (endDate && endDate < date) {
         throw new ValidationError("End date must be on or after the start date");
@@ -70,7 +72,17 @@ export async function updateImportantDate(id: string, formData: FormData) {
 
       await dbAdmin
         .update(importantDates)
-        .set({ title, description, date, endDate, category, isVisible })
+        .set({
+          title,
+          description,
+          date,
+          endDate,
+          category,
+          isVisible,
+          // Keep `year` consistent with `date`: editing a date into another camp
+          // year must move the row with it (the create path derives it too).
+          year: Number(date.slice(0, 4)),
+        })
         .where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId)));
 
       invalidate.settingsDates();
