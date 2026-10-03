@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { Bricolage_Grotesque } from "next/font/google";
 
+import type { Metadata } from "next";
+
 import { MarketingFooter } from "@/components/marketing/marketing-footer";
 import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { getMarketingSiteUrl } from "@/lib/marketing/app-url";
@@ -17,6 +19,11 @@ const bricolage = Bricolage_Grotesque({
 });
 
 const SITE_URL = getMarketingSiteUrl();
+
+// Resolve relative social/OG images (and the generated `opengraph-image` route)
+// against the marketing origin rather than the build host (`localhost`). Scoped to
+// the marketing layout so it never affects the portal/platform apps.
+export const metadata: Metadata = { metadataBase: new URL(SITE_URL) };
 
 // Organization + WebSite JSON-LD for entity recognition by search and answer
 // engines (see docs/ai-visibility-audit.md). Rendered once for every

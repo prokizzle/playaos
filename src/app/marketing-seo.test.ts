@@ -24,6 +24,7 @@ const REQUIRED_MARKETING_PATHS = [
   "/art",
   "/directory",
   "/about",
+  "/blog",
   "/support",
   "/terms",
   "/privacy",
@@ -35,8 +36,8 @@ describe("marketing sitemap", () => {
     mockGetMarketingSiteUrl.mockReturnValue("https://playaos.app");
   });
 
-  it("lists every public marketing page under the marketing origin", () => {
-    const entries = sitemap();
+  it("lists every public marketing page under the marketing origin", async () => {
+    const entries = await sitemap();
     const urls = entries.map((entry) => entry.url);
 
     for (const path of REQUIRED_MARKETING_PATHS) {
@@ -45,9 +46,9 @@ describe("marketing sitemap", () => {
     }
   });
 
-  it("never uses the platform console origin — sitemap base must be marketing-only", () => {
+  it("never uses the platform console origin — sitemap base must be marketing-only", async () => {
     mockGetMarketingSiteUrl.mockReturnValue("https://playaos.app");
-    const urls = sitemap().map((entry) => entry.url);
+    const urls = (await sitemap()).map((entry) => entry.url);
 
     expect(urls.every((url) => url.startsWith("https://playaos.app"))).toBe(true);
     expect(urls.some((url) => url.includes("app.playaos.app"))).toBe(false);

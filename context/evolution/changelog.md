@@ -1,5 +1,15 @@
 # Changelog
 
+## [The Build Log — static engineering blog] - 2026-10-03
+
+PLA-1224. Adds the public engineering blog on the marketing root app: `/blog` (newest-first index),
+`/blog/[slug]` (statically compiled), `/blog/rss.xml`, a generated Open Graph card per post, sitemap
++ `llms.txt` entries, and header/footer links. Posts are plain `.mdx` files under `src/content/blog/`
+with Zod-validated frontmatter; reading happens at build time (no CMS, no client component per post,
+no tracking). `next-mdx-remote` supplies `compileMDX`; `yaml` parses frontmatter because `gray-matter`
+relies on a removed `js-yaml` API. Marketing layout gained `metadataBase` so file-convention OG images
+resolve absolute. A new `context/intent/feature-engineering-blog.md` records the capability.
+
 ## [Apex legal + MCP links regression guard] - 2026-10-01
 
 PLA-1235. Verified the published privacy/terms and MCP/OAuth endpoints already use the
