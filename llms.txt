@@ -252,6 +252,9 @@ experience.
 
 ## Related References
 
+- The Build Log — the public engineering blog (https://playaos.app/blog,
+  RSS https://playaos.app/blog/rss.xml) for decisions and trade-offs made while
+  building PlayaOS.
 - `docs/glossary.md` for domain vocabulary.
 - `docs/PRD-configurable-custom-fields-jsonb.md` for configurable questions,
   profile mappings, and custom JSON fields.

@@ -78,6 +78,14 @@ export function MarketingFooter() {
             <ul className="space-y-2 text-sm">
               <li>
                 <Link
+                  href="/blog"
+                  className="text-[var(--playa-alkali)]/65 transition hover:text-[var(--playa-alkali)]"
+                >
+                  Blog
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/about"
                   className="text-[var(--playa-alkali)]/65 transition hover:text-[var(--playa-alkali)]"
                 >
