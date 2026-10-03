@@ -204,3 +204,118 @@
     }
   }
 }
+
+/* ── Blog reading prose ───────────────────────────
+   MDX body has no client runtime and no typography plugin, so the reading
+   styles live here. Mobile-first sizes; never wider than a comfortable measure. */
+
+.playa-prose {
+  font-size: 1.0625rem;
+  line-height: 1.75;
+  color: color-mix(in oklab, var(--playa-night) 88%, transparent);
+}
+
+.playa-prose > * + * {
+  margin-top: 1.25em;
+}
+
+.playa-prose h2,
+.playa-prose h3 {
+  font-family: var(--playa-display);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--playa-night);
+}
+
+.playa-prose h2 {
+  margin-top: 2em;
+  font-size: 1.5rem;
+}
+
+.playa-prose h3 {
+  margin-top: 1.75em;
+  font-size: 1.25rem;
+}
+
+.playa-prose a {
+  color: var(--playa-burnt-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.playa-prose a:hover {
+  color: var(--playa-burnt);
+}
+
+.playa-prose strong {
+  color: var(--playa-night);
+  font-weight: 600;
+}
+
+.playa-prose ul,
+.playa-prose ol {
+  padding-left: 1.4em;
+}
+
+.playa-prose ul {
+  list-style: disc;
+}
+
+.playa-prose ol {
+  list-style: decimal;
+}
+
+.playa-prose li + li {
+  margin-top: 0.5em;
+}
+
+.playa-prose blockquote {
+  border-left: 3px solid color-mix(in oklab, var(--playa-ember) 70%, transparent);
+  padding-left: 1em;
+  color: color-mix(in oklab, var(--playa-night) 72%, transparent);
+  font-style: italic;
+}
+
+.playa-prose code {
+  font-size: 0.9em;
+  background: color-mix(in oklab, var(--playa-night) 8%, transparent);
+  border-radius: 0.25rem;
+  padding: 0.15em 0.35em;
+}
+
+.playa-prose pre {
+  overflow-x: auto;
+  border-radius: 0.75rem;
+  background: var(--playa-night-deep);
+  color: var(--playa-alkali);
+  padding: 1rem 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.playa-prose pre code {
+  background: none;
+  padding: 0;
+}
+
+.playa-prose img {
+  border-radius: 0.75rem;
+  max-width: 100%;
+  height: auto;
+}
+
+.playa-prose hr {
+  height: 1px;
+  border: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklab, var(--playa-burnt) 40%, transparent) 50%,
+    transparent 100%
+  );
+}
+
+.playa-prose > :first-child {
+  margin-top: 0;
+}
