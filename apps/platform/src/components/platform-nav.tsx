@@ -25,7 +25,9 @@ const GLOBAL_SECTIONS: SidebarNavSection[] = [
     items: [
       { href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
       { href: "/orgs", label: "Organizations", icon: Building2 },
-      { href: "/settings", label: "Settings", icon: Settings, exact: true },
+      // No global /settings link: the platform account/session page was an all-TODO
+      // placeholder with no function (impeccable critique P2). Per-org settings live
+      // under `/orgs/[orgId]/settings`; re-add a global item when that surface is real.
     ],
   },
 ];

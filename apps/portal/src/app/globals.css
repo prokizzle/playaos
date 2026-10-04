@@ -224,3 +224,58 @@
     --font-sans: var(--font-great-vibes);
   }
 }
+
+/* ── Dusk chrome ──────────────────────────────────────────────────────────────
+   The app content keeps the "Black Rock" theme; the sidebar carries the marketing
+   brand — dust-dusk surface, alkali text, burnt active state, ember focus. The
+   critique found the app shells read as generic DaisyUI with no brand identity.
+   Scoped to `.playa-app` (the portal root) so `@playaos/ui` stays theme-neutral
+   and the platform console is unaffected. (impeccable critique P1) */
+.playa-app {
+  --playa-night-deep: #0e0d1c;
+  --playa-night: #1a1832;
+  --playa-dusk: #4b2e57;
+  --playa-burnt: #c2410c;
+  --playa-glow: #f97316;
+  --playa-alkali: #f5ede0;
+}
+
+.playa-app .drawer-side aside {
+  background-image: linear-gradient(165deg, var(--playa-night-deep), var(--playa-dusk));
+  color: var(--playa-alkali);
+}
+
+/* Descendants are authored for a light surface — remap the muted text and the
+   hover/active states onto the dusk surface. */
+.playa-app .drawer-side aside [class*="text-base-content"] {
+  color: color-mix(in oklab, var(--playa-alkali) 70%, transparent);
+}
+.playa-app .drawer-side aside nav a {
+  color: color-mix(in oklab, var(--playa-alkali) 72%, transparent);
+}
+.playa-app .drawer-side aside nav a:hover {
+  background-color: rgb(255 255 255 / 0.08);
+  color: var(--playa-alkali);
+}
+.playa-app .drawer-side aside nav a.bg-primary {
+  background-color: var(--playa-burnt);
+  color: var(--playa-alkali);
+}
+.playa-app .drawer-side aside .btn-outline {
+  border-color: color-mix(in oklab, var(--playa-alkali) 35%, transparent);
+  color: var(--playa-alkali);
+}
+.playa-app .drawer-side aside .btn-outline:hover {
+  background-color: rgb(255 255 255 / 0.12);
+  border-color: var(--playa-alkali);
+}
+.playa-app .drawer-side aside :focus-visible {
+  outline: 2px solid var(--playa-glow);
+  outline-offset: 2px;
+}
+
+/* Brand signals that read on any surface (craft floor: built, not assembled). */
+.playa-app ::selection {
+  background-color: color-mix(in oklab, var(--playa-glow) 32%, transparent);
+  color: var(--playa-night-deep);
+}

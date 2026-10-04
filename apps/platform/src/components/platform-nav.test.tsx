@@ -17,7 +17,8 @@ describe("PlatformNav", () => {
     render(<PlatformNav />);
     expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "Organizations" })).toHaveAttribute("href", "/orgs");
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    // No global Settings link — the platform account page was an empty placeholder (impeccable P2).
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /all organizations/i })).not.toBeInTheDocument();
   });
 

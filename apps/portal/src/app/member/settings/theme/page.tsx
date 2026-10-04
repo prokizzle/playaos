@@ -2,7 +2,7 @@ import { ThemeModeSelector } from "@/components/theme-mode-selector";
 
 export default function ThemeSettingsPage() {
   return (
-    <div className="container max-w-2xl py-8">
+    <div className="max-w-2xl">
       <div className="mb-8">
         <h1 className="font-bold text-3xl">Appearance</h1>
         <p className="mt-2 text-base-content/60">Choose how PlayaOS looks to you</p>

@@ -120,7 +120,7 @@ async function ApplicationsContent({ searchParams }: { searchParams: SearchParam
       <div className="space-y-8">
         {groupedApplications.map((group) => (
           <section key={group.value} id={group.value} className="scroll-mt-4">
-            <div className={`mb-4 flex items-center gap-3 border-l-4 ${group.sectionClass} rounded-r-lg px-4 py-3`}>
+            <div className={`mb-4 flex items-center gap-3 ${group.sectionClass} rounded-lg border px-4 py-3`}>
               <div>
                 <h2 className="font-semibold text-lg">{group.label}</h2>
                 <p className="text-base-content/60 text-sm">

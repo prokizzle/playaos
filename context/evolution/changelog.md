@@ -1,5 +1,27 @@
 # Changelog
 
+## [Portal/platform design pass: identity, rails, settings, onboarding] - 2026-10-04
+
+Applied the five fixes from the `impeccable` critique of the portal + platform settings.
+
+- **Brand identity (P1):** the app shells read as generic DaisyUI — the marketing "dusk" world never
+  reached them. The portal sidebar now carries the dusk surface (`.playa-app` scope in
+  `apps/portal/src/app/globals.css`): dust-dusk gradient, alkali text, burnt active nav item, ember
+  focus ring, branded `::selection`. Scoped to the portal root so `@playaos/ui` stays theme-neutral
+  and the platform console is unaffected. Content keeps the "Black Rock" theme.
+- **`side-tab` slop (P1):** 7 thick `border-l-4` accents (`arrival-departure-section.tsx` ×6,
+  `admin/applications/page.tsx` ×1) replaced with quiet 1px rules / tinted panels. Guard:
+  `apps/portal/src/__tests__/no-thick-border-rails.test.ts`.
+- **Settings architectures (P2):** member settings was a link hub that duplicated the sidebar.
+  Converted to the admin two-pane pattern (`member/settings/layout.tsx` + `member-settings-nav.tsx`),
+  with `/member/settings` redirecting to the Account pane. Settings now teaches one mental model.
+- **Platform `/settings` dead surface (P2):** the all-TODO global page was reachable from the
+  platform nav but did nothing. Nav entry removed and the dead route deleted; per-org settings live at
+  `/orgs/[orgId]/settings`.
+- **Forced onboarding funnel (P2):** the gate shell gains a step indicator
+  ("Step N of 5" + progress bar) so a member can see where they are in the sequence
+  (`GateShellLayout` `step` prop, wired from `member/layout.tsx`).
+
 ## [Waffles migration: value_map for CHECK-constrained columns] - 2026-10-04
 
 PLA-1307 follow-up. Execute failed for `important_dates` and `application_audit_logs` — 0 rows each.
