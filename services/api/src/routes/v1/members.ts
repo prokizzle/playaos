@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getProfileById, listProfiles } from "@playa-os/db";
+import { getMemberListEnrichment, getProfileById, listProfiles } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   createMemberForOrg,
@@ -14,6 +14,7 @@ import {
   setProfilePhoto,
 } from "@playa-os/portal-data/members/profile-photo";
 import { updateMemberSelf } from "@playa-os/portal-data/members/self-update";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getMemberPreferences, updateMemberPreferences } from "@playa-os/portal-data/settings/member-preferences";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
@@ -22,7 +23,12 @@ import { requireApiScope } from "../../middleware/api-key-auth";
 import { getMember, isAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
-import { presentMember, presentMemberForAdmin, presentMemberSummary } from "./member-presenter";
+import {
+  presentMember,
+  presentMemberForAdmin,
+  presentMemberSummary,
+  presentMemberSummaryForAdmin,
+} from "./member-presenter";
 import {
   CreatePhotoUploadUrlBodySchema,
   DeleteDeviceBodySchema,
@@ -362,7 +368,22 @@ membersRouter.openapi(listRoute, async (c) => {
   const offset = decodeCursor(cursor);
   const members = await listProfiles(orgId, { role, status, limit: limit + 1, offset });
   const page = paginate(members, limit, offset);
-  return c.json({ data: page.data.map(presentMemberSummary), nextCursor: page.nextCursor }, 200);
+
+  // Camp-year history / attendance / shelter state for this page, in one batch.
+  // The year is the org's active camp year, not the server clock (AGENTS).
+  const year = await getActiveCampYear(orgId);
+  const enrichment = await getMemberListEnrichment(
+    orgId,
+    page.data.map((m) => m.id),
+    year,
+  );
+
+  // Admin callers get contact + shelter state for the members table; the
+  // org-key-only directory summary stays free of PII (PLA-1312).
+  const caller = getMember(c);
+  const present = caller && isAdminMember(caller) ? presentMemberSummaryForAdmin : presentMemberSummary;
+
+  return c.json({ data: page.data.map((m) => present(m, enrichment.get(m.id))), nextCursor: page.nextCursor }, 200);
 });
 
 // Literal `/members/me` before `/members/{id}` so "me" is not treated as a uuid param.

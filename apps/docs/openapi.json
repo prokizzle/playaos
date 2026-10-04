@@ -4886,6 +4886,29 @@
           },
           "isTestAccount": {
             "type": "boolean"
+          },
+          "yearsAttended": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "attendanceResponse": {
+            "type": "string",
+            "nullable": true
+          },
+          "invitedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "shelterWizardDone": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "shelterAssignmentStatus": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["confirmed", "pending", null]
           }
         },
         "required": ["id", "firstName", "lastName", "name", "email", "role", "status", "orgId", "createdAt"]

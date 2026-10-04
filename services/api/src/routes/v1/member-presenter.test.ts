@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { presentMember, presentMemberForAdmin, presentMemberSummary } from "./member-presenter";
+import {
+  presentMember,
+  presentMemberForAdmin,
+  presentMemberSummary,
+  presentMemberSummaryForAdmin,
+} from "./member-presenter";
 
 const member = {
   id: "member-1",
@@ -35,6 +40,40 @@ describe("presentMemberSummary", () => {
     expect(summary).not.toHaveProperty("emergencyContactName");
     expect(summary).not.toHaveProperty("emergencyContactRelationship");
     expect(summary).not.toHaveProperty("emergencyContactPhone");
+  });
+
+  it("defaults the enrichment fields when none is supplied", () => {
+    const summary = presentMemberSummary(member);
+    expect(summary.yearsAttended).toEqual([]);
+    expect(summary.attendanceResponse).toBeNull();
+  });
+
+  it("carries the supplied enrichment", () => {
+    const summary = presentMemberSummary(member, { yearsAttended: [2024, 2025], attendanceResponse: "attending" });
+    expect(summary.yearsAttended).toEqual([2024, 2025]);
+    expect(summary.attendanceResponse).toBe("attending");
+  });
+});
+
+describe("presentMemberSummaryForAdmin", () => {
+  it("adds contact, admin and shelter fields the public summary omits", () => {
+    const out = presentMemberSummaryForAdmin(
+      { ...member, adminRoles: ["finance"], invitedAt: "2026-02-01T00:00:00.000Z" },
+      { shelterWizardDone: true, shelterAssignmentStatus: "confirmed" },
+    );
+    expect(out.phone).toBe("555-0100");
+    expect(out.adminRoles).toEqual(["finance"]);
+    expect(out.invitedAt).toBe("2026-02-01T00:00:00.000Z");
+    expect(out.shelterWizardDone).toBe(true);
+    expect(out.shelterAssignmentStatus).toBe("confirmed");
+  });
+
+  it("normalizes absent admin fields", () => {
+    const out = presentMemberSummaryForAdmin(member);
+    expect(out.adminRoles).toEqual([]);
+    expect(out.invitedAt).toBeNull();
+    expect(out.shelterWizardDone).toBeNull();
+    expect(out.shelterAssignmentStatus).toBeNull();
   });
 });
 
