@@ -1,16 +1,59 @@
-import { and, asc, desc, eq, ilike, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, notInArray, or, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
 import { campYears, memberCampYears, memberDuesStatus, profiles, shelterAssignments, shelters } from "../schema/schema";
 import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "./admin-teams";
 
+export type ProfileSortColumn = "name" | "email" | "role" | "status" | "createdAt";
+
 type ProfileFilters = {
   role?: "applicant" | "member" | "admin" | "super_admin";
   status?: string;
+  /** Case-insensitive substring match on name or email (admin member search). */
+  search?: string;
+  /** Sort column; defaults to `createdAt` (the stable newest-first order). */
+  sortBy?: ProfileSortColumn;
+  sortOrder?: "asc" | "desc";
+  /** Restrict to members attending (`true`) / not attending (`false`) `year`. */
+  attending?: boolean;
+  /** Camp year the `attending` filter reads; ignored otherwise. */
+  year?: number;
   limit?: number;
   offset?: number;
 };
+
+/** Shared WHERE for list/count so the two can never drift apart. */
+function profileWhere(orgId: string, filters: ProfileFilters): SQL {
+  const conditions: SQL[] = [eq(profiles.orgId, orgId)];
+
+  if (filters.role) conditions.push(eq(profiles.role, filters.role));
+  if (filters.status) conditions.push(eq(profiles.status, filters.status));
+
+  const search = filters.search?.trim();
+  if (search) {
+    const like = `%${search}%`;
+    conditions.push(or(ilike(profiles.name, like), ilike(profiles.email, like)) as SQL);
+  }
+
+  // Attendance is a function of a camp-year row, not a profiles column. A
+  // subquery keeps this one round trip and stays org-scoped.
+  if (filters.attending !== undefined && filters.year !== undefined) {
+    const attendingIds = dbAdmin
+      .select({ userId: memberCampYears.userId })
+      .from(memberCampYears)
+      .where(
+        and(
+          eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.year, filters.year),
+          eq(memberCampYears.attendanceResponse, "attending"),
+        ),
+      );
+    conditions.push(filters.attending ? inArray(profiles.id, attendingIds) : notInArray(profiles.id, attendingIds));
+  }
+
+  return and(...conditions) as SQL;
+}
 
 /**
  * Get a profile by user ID.
@@ -105,22 +148,35 @@ export async function getProfileByEmail(email: string, orgId: string) {
  * not a column on profiles. Use member_camp_years queries for attending filters.
  */
 export async function listProfiles(orgId: string, filters: ProfileFilters = {}) {
-  const conditions: SQL[] = [eq(profiles.orgId, orgId)];
+  const sortColumn = {
+    name: profiles.name,
+    email: profiles.email,
+    role: profiles.role,
+    status: profiles.status,
+    createdAt: profiles.createdAt,
+  }[filters.sortBy ?? "createdAt"];
+  const direction = filters.sortOrder === "asc" ? asc : desc;
 
-  if (filters.role) {
-    conditions.push(eq(profiles.role, filters.role));
-  }
-  if (filters.status) {
-    conditions.push(eq(profiles.status, filters.status));
-  }
-
-  // Stable order (newest first, id tiebreak) so cursor (offset) pagination is deterministic.
+  // Stable order (id tiebreak) so offset/cursor pagination is deterministic.
   return dbAdmin.query.profiles.findMany({
-    where: and(...conditions),
-    orderBy: [desc(profiles.createdAt), asc(profiles.id)],
+    where: profileWhere(orgId, filters),
+    orderBy: [direction(sortColumn), asc(profiles.id)],
     limit: filters.limit,
     offset: filters.offset,
   });
+}
+
+/**
+ * Total rows matching the same filters as {@link listProfiles}. The offset-mode
+ * list response needs a total for the members table's pager; cursor callers can
+ * ignore it. Shares `profileWhere` so list and count can never disagree.
+ */
+export async function countProfiles(orgId: string, filters: ProfileFilters = {}): Promise<number> {
+  const [row] = await dbAdmin
+    .select({ count: sql<number>`count(*)::int` })
+    .from(profiles)
+    .where(profileWhere(orgId, filters));
+  return row?.count ?? 0;
 }
 
 /** Per-member context the member list/directory needs but `profiles` does not carry. */

@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getMemberListEnrichment, getProfileById, listProfiles } from "@playa-os/db";
+import { countProfiles, getMemberListEnrichment, getProfileById, listProfiles } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   createMemberForOrg,
@@ -47,7 +47,9 @@ import {
 } from "./members-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
-const MembersListResponseSchema = paginatedResponse(MemberSchema, "MembersListResponse");
+const MembersListResponseSchema = paginatedResponse(MemberSchema, "MembersListResponse").extend({
+  total: z.number().int().openapi({ description: "Total rows matching the filters, across all pages" }),
+});
 
 function throwMemberWriteError(code: MemberWriteErrorCode, error: string): never {
   if (code === "validation") throw new ValidationError(error);
@@ -118,7 +120,23 @@ const listRoute = createRoute({
         .optional()
         .openapi({ description: "Filter by role" }),
       status: z.string().optional().openapi({ description: "Filter by status" }),
+      q: z.string().optional().openapi({ description: "Case-insensitive search on name or email" }),
+      sortBy: z
+        .enum(["name", "email", "role", "status", "createdAt"])
+        .optional()
+        .openapi({ description: "Sort column (default createdAt)" }),
+      sortOrder: z.enum(["asc", "desc"]).optional().openapi({ description: "Sort direction (default desc)" }),
+      attending: z
+        .enum(["true", "false"])
+        .optional()
+        .openapi({ description: "Filter by attendance in the org's active camp year" }),
       ...paginationQuery,
+      offset: z.coerce
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .openapi({ description: "Raw row offset, mutually exclusive with `cursor`" }),
     }),
   },
   responses: {
@@ -364,14 +382,30 @@ membersRouter.use("*", ...withApiKeyAndMember());
 
 membersRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const { role, status, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const members = await listProfiles(orgId, { role, status, limit: limit + 1, offset });
-  const page = paginate(members, limit, offset);
+  const { role, status, q, sortBy, sortOrder, attending, limit, cursor, offset: rawOffset } = c.req.valid("query");
+  if (cursor !== undefined && rawOffset !== undefined) {
+    throw new ValidationError("Provide either cursor or offset, not both");
+  }
+  const offset = rawOffset ?? decodeCursor(cursor);
 
   // Camp-year history / attendance / shelter state for this page, in one batch.
   // The year is the org's active camp year, not the server clock (AGENTS).
   const year = await getActiveCampYear(orgId);
+  const filters = {
+    role,
+    status,
+    search: q,
+    sortBy,
+    sortOrder,
+    // Attendance is only meaningful against a year, so the two travel together.
+    ...(attending !== undefined ? { attending: attending === "true", year } : {}),
+  };
+
+  const [members, total] = await Promise.all([
+    listProfiles(orgId, { ...filters, limit: limit + 1, offset }),
+    countProfiles(orgId, filters),
+  ]);
+  const page = paginate(members, limit, offset);
   const enrichment = await getMemberListEnrichment(
     orgId,
     page.data.map((m) => m.id),
@@ -383,7 +417,10 @@ membersRouter.openapi(listRoute, async (c) => {
   const caller = getMember(c);
   const present = caller && isAdminMember(caller) ? presentMemberSummaryForAdmin : presentMemberSummary;
 
-  return c.json({ data: page.data.map((m) => present(m, enrichment.get(m.id))), nextCursor: page.nextCursor }, 200);
+  return c.json(
+    { data: page.data.map((m) => present(m, enrichment.get(m.id))), nextCursor: page.nextCursor, total },
+    200,
+  );
 });
 
 // Literal `/members/me` before `/members/{id}` so "me" is not treated as a uuid param.
