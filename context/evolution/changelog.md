@@ -1,5 +1,18 @@
 # Changelog
 
+## [Waffles migration: bucket A camp data] - 2026-10-04
+
+PLA-1307 follow-up. Adds the remaining camp content/ops tables the cutover needs (31 tables): packing
+list categories/items, checklist categories/items, member tags + assignments, documents +
+signatures, shift types/shifts/signups, interviewers + availability + bookings, booking links,
+meetings + date options + RSVPs, scholarships, playa resources, SAP allocations/assignments/day
+allocations, bike types/inventory/rentals, email broadcasts + recipients, device tokens, dismissed
+duplicates, app config, and application audit logs. Each is a same-name copy with an `org_id` stamp
+plus member / cross-table (`table_id`) FK remaps; `TARGET_ORDER` is set parent-before-child. Excludes
+`listings` (FKs to `global_accounts`, not migrated) and the four no-`id`-PK tables
+(`camp_settings`/`camp_years`/`reminder_settings`/`transaction_reconciliation_skipped`) — both need
+follow-ups. Re-verified against the live source: 0 errors / 26 benign drops.
+
 ## [Waffles migration: dues tiers, givebutter widgets, important dates] - 2026-10-04
 
 PLA-1307 follow-up (cutover coverage). Extends the migrated set with the tables the camp actually
