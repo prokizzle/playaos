@@ -1,44 +1,28 @@
 // @vitest-environment node
-import {
-  applications,
-  discountsApplied,
-  duesPayments,
-  feeAssignments,
-  feeTiers,
-  givebutterWidgets,
-  importantDates,
-  memberCampYears,
-  payments,
-  profiles,
-  shelterAssignments,
-  shelters,
-} from "@playa-os/db";
+import * as db from "@playa-os/db";
 import { getTableColumns } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
 import type { ColumnMapping, TableMapping } from "./migration-mapping-types";
 import { WAFW_DEFAULT_PLAN } from "./wafw-default-mapping";
 
-/** Drizzle table objects keyed by the plan's snake_case target-table names. */
-const TABLE_OBJECTS = {
-  profiles,
-  applications,
-  member_camp_years: memberCampYears,
-  payments,
-  dues_payments: duesPayments,
-  shelters,
-  shelter_assignments: shelterAssignments,
-  fee_tiers: feeTiers,
-  fee_assignments: feeAssignments,
-  givebutter_widgets: givebutterWidgets,
-  important_dates: importantDates,
-  discounts_applied: discountsApplied,
-} as const;
+/** Drizzle table objects keyed by the plan's snake_case target-table names (derived, not hand-listed). */
+const TABLE_OBJECTS: Record<string, unknown> = {};
+for (const val of Object.values(db)) {
+  try {
+    const name = getTableConfig(val as never).name;
+    if (name) TABLE_OBJECTS[name] = val;
+  } catch {
+    // not a table export (relation, enum, function, …)
+  }
+}
 
 /** Real DB column names of a target table, from the live Drizzle schema. */
 function dbColumnNames(target: string): Set<string> {
-  const tbl = TABLE_OBJECTS[target as keyof typeof TABLE_OBJECTS];
-  return new Set(Object.values(getTableColumns(tbl)).map((c) => c.name));
+  const tbl = TABLE_OBJECTS[target];
+  if (!tbl) throw new Error(`no Drizzle table for ${target}`);
+  return new Set(Object.values(getTableColumns(tbl as never)).map((c) => (c as { name: string }).name));
 }
 
 /** Every target column a table mapping explicitly writes (columns + fk remaps). */
@@ -65,17 +49,49 @@ describe("WAFW_DEFAULT_PLAN", () => {
     expect(WAFW_DEFAULT_PLAN.sourceProfile).toBe("wafw");
     expect(WAFW_DEFAULT_PLAN.unmappedSourcePolicy).toBe("warn");
     expect(WAFW_DEFAULT_PLAN.tables.map((t) => t.targetTable).sort()).toEqual([
+      "app_config",
+      "application_audit_logs",
       "applications",
+      "bike_inventory",
+      "bike_rentals",
+      "bike_types",
+      "booking_links",
+      "checklist_categories",
+      "checklist_items",
+      "device_tokens",
+      "dismissed_duplicates",
+      "document_signatures",
+      "documents",
       "dues_payments",
+      "email_broadcast_recipients",
+      "email_broadcasts",
       "fee_assignments",
       "fee_tiers",
       "givebutter_widgets",
       "important_dates",
+      "interview_bookings",
+      "interviewer_availability",
+      "interviewers",
+      "meeting_date_options",
+      "meeting_rsvps",
+      "meetings",
       "member_camp_years",
+      "member_tag_assignments",
+      "member_tags",
+      "packing_list_categories",
+      "packing_list_items",
       "payments",
+      "playa_resources",
       "profiles",
+      "sap_allocations",
+      "sap_assignments",
+      "sap_day_allocations",
+      "scholarships",
       "shelter_assignments",
       "shelters",
+      "shift_signups",
+      "shift_types",
+      "shifts",
     ]);
   });
 
@@ -180,12 +196,11 @@ describe("WAFW_DEFAULT_PLAN", () => {
 
   it("never set_null-resolves a NOT NULL target FK column", () => {
     for (const t of WAFW_DEFAULT_PLAN.tables) {
-      const cols = getTableColumns(TABLE_OBJECTS[t.targetTable as keyof typeof TABLE_OBJECTS]);
-      const notNull = new Set(
-        Object.values(cols)
-          .filter((c) => c.notNull)
-          .map((c) => c.name),
-      );
+      const cols = Object.values(getTableColumns(TABLE_OBJECTS[t.targetTable] as never)) as {
+        name: string;
+        notNull: boolean;
+      }[];
+      const notNull = new Set(cols.filter((c) => c.notNull).map((c) => c.name));
       for (const fk of t.fkRemaps) {
         if (notNull.has(fk.targetColumn)) {
           expect(fk.onUnresolved, `${t.targetTable}.${fk.targetColumn} is NOT NULL — cannot set_null`).not.toBe(
