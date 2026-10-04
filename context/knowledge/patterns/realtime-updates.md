@@ -14,6 +14,11 @@ Views where several people act at once — check-in, shift signup, payments, not
 A `use-realtime-*` hook subscribes to a channel and calls `router.refresh()` on change, so the
 server re-renders with fresh data and there is a single source of truth.
 
+Keep `initialData` stable by reference. `useRealtimeTable` synchronizes a changed `initialData`
+reference into local state, so do not pass an inline array such as `initialData: []` from a
+rendering component. Use a module-level empty array for signal-only subscriptions or pass stable
+server data.
+
 ## Example
 
 ```ts
@@ -23,6 +28,16 @@ useRealtimeTable("shifts", orgId, () => router.refresh());
 
 Available hooks: `use-realtime-shifts`, `use-realtime-checkin`, `use-realtime-payments`,
 `use-realtime-notifications`, and the generic `use-realtime-table`.
+
+For an empty signal-only subscription:
+
+```tsx
+const EMPTY_ROWS: never[] = [];
+
+const changes = useRealtimePayments({ initialData: EMPTY_ROWS, orgId, maxBuffer: 1 });
+```
+
+See [Anti-pattern: Inline Initial Data for Realtime Hooks](../anti-patterns/inline-initial-data-for-realtime-hooks.md).
 
 ## Files Using This Pattern
 

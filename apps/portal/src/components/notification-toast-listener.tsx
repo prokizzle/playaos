@@ -30,13 +30,15 @@ interface NotificationToastListenerProps {
   orgId: string;
 }
 
+const EMPTY_NOTIFICATIONS: never[] = [];
+
 export function NotificationToastListener({ orgId }: NotificationToastListenerProps) {
   const { toast } = useToast();
   const router = useRouter();
   const seenIds = useRef(new Set<string>());
   const initialized = useRef(false);
 
-  const notifications = useRealtimeNotifications({ initialData: [], orgId });
+  const notifications = useRealtimeNotifications({ initialData: EMPTY_NOTIFICATIONS, orgId });
 
   useEffect(() => {
     // On first load, just record existing IDs without toasting

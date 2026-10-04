@@ -1,5 +1,13 @@
 # Changelog
 
+## [Stable portal realtime inputs] - 2026-10-04
+
+Fixed portal navigation getting stuck during member/admin client transitions. Realtime notification,
+payment, and check-in listeners now pass stable empty arrays to `useRealtimeTable`; inline arrays
+were being copied into state on every render and caused a React update loop. Documented the stable
+`initialData` requirement in the [Realtime Updates pattern](../knowledge/patterns/realtime-updates.md)
+and added the related [anti-pattern](../knowledge/anti-patterns/inline-initial-data-for-realtime-hooks.md).
+
 ## [Public API: member list carries camp-year + shelter context] - 2026-10-04
 
 PLA-1312 (gap 3). `GET /members` no longer returns bare profile rows. Each summary now carries
@@ -21,6 +29,7 @@ ever resolve their own id (`resolveMemberTarget`), keeps the curated `Member` sh
 excluded from both: `calendarFeedToken`, `referralCode`, Expo push tokens and the
 notification-preference blobs — response fields with no editor use are a leak surface. `Member` in
 `@playaos/api-client` gains the fields as optional, and `apps/docs/openapi.json` is regenerated.
+
 
 ## [Dusk sidebar light mode] - 2026-10-04
 

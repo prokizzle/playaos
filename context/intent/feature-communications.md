@@ -19,6 +19,7 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 ## Acceptance Criteria
 
 - [ ] Members are notified automatically at key lifecycle moments
+- [x] In-app notifications update live for an active portal session without blocking navigation
 - [ ] Administrators can send announcements to the camp or a subset
 - [ ] Administrators can see delivery outcomes and retry failures
 - [ ] Camps can maintain and customise message templates
