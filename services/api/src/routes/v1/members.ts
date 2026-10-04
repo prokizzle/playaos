@@ -19,10 +19,10 @@ import { getMemberPreferences, updateMemberPreferences } from "@playa-os/portal-
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
+import { getMember, isAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
-import { presentMember, presentMemberSummary } from "./member-presenter";
+import { presentMember, presentMemberForAdmin, presentMemberSummary } from "./member-presenter";
 import {
   CreatePhotoUploadUrlBodySchema,
   DeleteDeviceBodySchema,
@@ -477,7 +477,11 @@ membersRouter.openapi(getRoute, async (c) => {
   if (!m) {
     return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
   }
-  return c.json(presentMember(m), 200);
+  // Admin callers get the editable profile row the camp's member editor needs
+  // (PLA-1312); a member can only ever resolve themselves (resolveMemberTarget),
+  // so they get the curated shape.
+  const caller = getMember(c);
+  return c.json(caller && isAdminMember(caller) ? presentMemberForAdmin(m) : presentMember(m), 200);
 });
 
 membersRouter.openapi(createRouteDef, async (c) => {
