@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 
+import { useToast } from "@playa-os/portal-ui/ui/toast";
 import { Button } from "@playaos/ui-kit";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 
 import {
   addCustomChecklistItem,
@@ -34,6 +34,7 @@ interface ChecklistProps {
 }
 
 export function Checklist({ categories, items }: ChecklistProps) {
+  const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [pendingItems, setPendingItems] = useState<Set<string>>(new Set());
   const [expandedNotes, setExpandedNotes] = useState<Set<string>>(new Set());
@@ -64,7 +65,7 @@ export function Checklist({ categories, items }: ChecklistProps) {
       const result = isCustom
         ? await toggleCustomChecklistItem(itemId, completed)
         : await toggleChecklistItem(itemId, completed);
-      if (!result.success) toast.error(result.error);
+      if (!result.success) toast(result.error ?? "Something went wrong. Please try again.", "error");
       setPendingItems((prev) => {
         const next = new Set(prev);
         next.delete(itemId);
@@ -77,7 +78,7 @@ export function Checklist({ categories, items }: ChecklistProps) {
     startTransition(async () => {
       const result = await addCustomChecklistItem(formData);
       if (!result.success) {
-        toast.error(result.error);
+        toast(result.error ?? "Something went wrong. Please try again.", "error");
         return;
       }
       setShowAddForm(null);
@@ -88,7 +89,7 @@ export function Checklist({ categories, items }: ChecklistProps) {
     if (!confirm("Delete this item?")) return;
     startTransition(async () => {
       const result = await deleteCustomChecklistItem(itemId);
-      if (!result.success) toast.error(result.error);
+      if (!result.success) toast(result.error ?? "Something went wrong. Please try again.", "error");
     });
   }
 
