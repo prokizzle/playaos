@@ -36,7 +36,7 @@ export function CommunicationPreferences({ emailMarketingOptIn, onToggle }: Comm
         <h3 className="card-title text-lg">Communication Preferences</h3>
 
         {error && (
-          <div className="alert alert-error text-sm">
+          <div role="alert" className="alert alert-error text-sm">
             <span>{error}</span>
           </div>
         )}

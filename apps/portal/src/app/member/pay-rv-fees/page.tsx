@@ -109,7 +109,7 @@ export default async function PayRvFeesPage() {
 
       {/* Already paid */}
       {hasPaidRvDues && (
-        <div className="alert alert-success">
+        <div role="status" className="alert alert-success">
           <CheckCircle className="h-5 w-5" />
           <span>Your RV placement fee is paid. Thank you!</span>
         </div>
@@ -117,7 +117,7 @@ export default async function PayRvFeesPage() {
 
       {/* No RV registered */}
       {!hasRV && (
-        <div className="alert alert-info">
+        <div role="status" className="alert alert-info">
           <Info className="h-5 w-5" />
           <div>
             <p className="font-semibold">No RV registered</p>
@@ -172,7 +172,7 @@ export default async function PayRvFeesPage() {
           </Card>
 
           {/* Amperage warning */}
-          <div className="alert alert-warning">
+          <div role="status" className="alert alert-warning">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               className="h-6 w-6 shrink-0 stroke-current"

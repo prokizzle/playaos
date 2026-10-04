@@ -168,7 +168,11 @@ export function QuestionnaireGate({ definitions, values, actions, logoSrc }: Que
             );
           })}
 
-          {error && <div className="alert alert-error text-sm">{error}</div>}
+          {error && (
+            <div role="alert" className="alert alert-error text-sm">
+              {error}
+            </div>
+          )}
           <Button type="submit" variant="primary" className="w-full" loading={isSubmitting}>
             Save & Continue
           </Button>

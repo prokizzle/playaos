@@ -85,7 +85,7 @@ export function PasswordGate({
         </div>
 
         {error && (
-          <div className="alert alert-error text-sm">
+          <div role="alert" className="alert alert-error text-sm">
             <span>{error}</span>
           </div>
         )}
