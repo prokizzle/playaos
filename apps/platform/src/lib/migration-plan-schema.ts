@@ -80,6 +80,13 @@ const columnMappingSchema = z.union([
     generator: z.enum(["referral_code", "new_uuid"]),
   }),
   z.object({ kind: z.literal("org_id"), targetColumn: z.string() }),
+  z.object({
+    kind: z.literal("value_map"),
+    sourceColumn: z.string(),
+    targetColumn: z.string(),
+    map: z.record(z.string(), z.string()),
+    fallback: z.string(),
+  }),
   z.object({ kind: z.literal("drop"), sourceColumn: z.string(), reason: z.string().optional() }),
 ]);
 

@@ -174,6 +174,12 @@ function applyColumns(columns: ColumnMapping[], source: SourceRow, orgId: string
       case "org_id":
         out[c.targetColumn] = orgId;
         break;
+      case "value_map": {
+        const raw = source[c.sourceColumn];
+        // A source null stays null (a nullable target column); an unmapped non-null value falls back.
+        out[c.targetColumn] = raw == null ? null : (c.map[str(raw)] ?? c.fallback);
+        break;
+      }
       case "drop":
         break;
     }
