@@ -16,16 +16,22 @@ import type {
   TableMapping,
   TargetTableName,
 } from "./migration-mapping-types";
+import { targetColumnMeta } from "./migration-target-schema";
 import { applyGenerator, applySplit, deriveFanoutYear, generateUuid, resolveMemberFk } from "./migration-transforms";
 
 export type SourceRow = Record<string, unknown>;
 export type TargetRow = Record<string, unknown>;
 
-/** A source member with no PlayaOS auth user yet (`auth_user_id IS NULL`) — needs one provisioned. */
+/** A source member whose profile needs a target Supabase auth user (PLA-835). */
 export interface OrphanMember {
   sourceMemberId: string;
   email: string;
   name: string | null;
+  /**
+   * The auth id to preserve when creating the target user (the source auth id), or null to let
+   * Supabase generate one. Set by the `auth_provisioned` id strategy.
+   */
+  desiredId?: string | null;
 }
 
 /** Target FK-dependency order: profiles first, then rows that reference them, then join tables. */
@@ -144,6 +150,32 @@ function stampRouteOrg(row: TargetRow, orgId: string): void {
   row.org_id = orgId;
 }
 
+/**
+ * Source columns a mapping consumes explicitly (columns, FK remaps, fan-outs, the id strategy).
+ * Everything else falls through to the same-name target column via auto-copy.
+ */
+function consumedSourceColumns(mapping: TableMapping): Set<string> {
+  const consumed = new Set<string>();
+  for (const c of mapping.columns) {
+    if (c.kind === "rename" || c.kind === "copy" || c.kind === "split" || c.kind === "drop") {
+      consumed.add(c.sourceColumn);
+    }
+  }
+  for (const fk of mapping.fkRemaps) consumed.add(fk.sourceColumn);
+  for (const fan of mapping.fanouts ?? []) consumed.add(fan.sourceColumn);
+  if (mapping.idStrategy.kind === "source_column" || mapping.idStrategy.kind === "auth_provisioned") {
+    consumed.add(mapping.idStrategy.column);
+  }
+  return consumed;
+}
+
+/** Auto-copy context for one table: which source columns are consumed, and which target columns accept a same-name copy. */
+interface AutoCopyContext {
+  consumed: ReadonlySet<string>;
+  /** Target columns a same-name source column may copy into (excludes GENERATED columns). */
+  target: ReadonlySet<string>;
+}
+
 /** The PlayaOS id for an inserted row: the source column verbatim, or a fresh uuid. */
 function resolveTargetId(mapping: TableMapping, source: SourceRow): string {
   const strat = mapping.idStrategy;
@@ -162,8 +194,19 @@ function transformMain(
   memberLookup: ReadonlyMap<string, string>,
   targetId: string,
   isMemberSource: boolean,
+  autoCopy: AutoCopyContext,
 ): MainOutcome {
   const row = applyColumns(mapping.columns, source, orgId);
+  // Same-name auto-copy — the premise the validator's required-coverage check relies on, and without
+  // which every unmapped NOT NULL column (`referral_code`, `payment_id`, `amount`, …) would be absent
+  // from the INSERT. Copy any source column not otherwise consumed into its same-named target column,
+  // skipping GENERATED columns (`profiles.name`) and anything an explicit mapping already wrote.
+  for (const [srcCol, value] of Object.entries(source)) {
+    if (autoCopy.consumed.has(srcCol)) continue;
+    if (!autoCopy.target.has(srcCol)) continue;
+    if (srcCol in row) continue;
+    row[srcCol] = value;
+  }
   stampRouteOrg(row, orgId);
   for (const fk of mapping.fkRemaps) {
     const res = resolveMemberFk(str(source[fk.sourceColumn]) || null, memberLookup, fk.onUnresolved);
@@ -208,8 +251,6 @@ async function recordInserted(
   if (recorded.length > 0) await ports.recordMappings(mapKey, recorded);
 }
 
-const EMPTY_MAP: ReadonlyMap<string, string> = new Map();
-
 /**
  * Provision (or resolve existing) Supabase auth users for the newly-imported orphan members
  * (`auth_user_id IS NULL`, and with an email), emitting progress. Returns sourceMemberId → auth id.
@@ -231,6 +272,35 @@ async function provisionOrphans(
   return provisioned;
 }
 
+/**
+ * Provision/link a target Supabase auth user for EVERY not-already-imported member with an email
+ * (`auth_provisioned` id strategy), preserving the source auth id (`desiredIdColumn`) when it is
+ * free. A fresh target project holds none of the source auth users, so unlike {@link provisionOrphans}
+ * this covers members that already have a source auth id too — the resolved target id is what the
+ * profile PK and every child FK are keyed on. An unprovisionable member is absent from the map.
+ */
+async function provisionMembersForAuth(
+  sourceRows: SourceRow[],
+  alreadyImported: ReadonlyMap<string, string>,
+  ports: RunnerPorts,
+  emit: (event: ProgressEvent) => void,
+  desiredIdColumn: string,
+): Promise<Map<string, string>> {
+  const members: OrphanMember[] = sourceRows
+    .filter((s) => !alreadyImported.has(str(s.id)) && str(s.email).trim())
+    .map((s) => ({
+      sourceMemberId: str(s.id),
+      email: str(s.email).trim(),
+      name: (s.name as string | null) ?? null,
+      desiredId: str(s[desiredIdColumn]) || null,
+    }));
+  if (members.length === 0) return new Map();
+  emit({ type: "auth_provision_started", count: members.length });
+  const provisioned = await ports.provisionAuthUsers(members);
+  emit({ type: "auth_provision_done", provisioned: provisioned.size });
+  return provisioned;
+}
+
 async function runTable(
   mapping: TableMapping,
   orgId: string,
@@ -239,28 +309,33 @@ async function runTable(
   isMemberSource: boolean,
   emit: (event: ProgressEvent) => void,
 ): Promise<TableResult> {
-  // Auth provisioning + the supabase_user_id stamp are only correct when a member's profile id IS its
-  // auth user id — i.e. profiles uses a source_column id strategy (the WAFW auth_user_id). Fail fast on
-  // a misconfigured plan rather than importing profiles with fabricated auth ids (PLA-835).
-  if (isMemberSource && mapping.idStrategy.kind !== "source_column") {
-    throw new Error("profiles must use a source_column id strategy (the auth user id) for auth provisioning");
+  // Auth provisioning + the supabase_user_id stamp are only correct when a member's profile id IS a
+  // target auth user id — i.e. profiles uses `source_column` (source auth id already valid in the
+  // target) or `auth_provisioned` (provision/link one and use the resolved id). Fail fast on a
+  // misconfigured plan rather than importing profiles with fabricated auth ids (PLA-835).
+  if (isMemberSource && mapping.idStrategy.kind !== "source_column" && mapping.idStrategy.kind !== "auth_provisioned") {
+    throw new Error("profiles must use a source_column or auth_provisioned id strategy for auth provisioning");
   }
 
   const sourceRows = await ports.readSource(mapping.sourceTable);
   const alreadyImported = await ports.loadLookup(mapping.sourceTable);
 
-  // Orphan members (no auth user) get one provisioned before target ids are assigned — a member's
-  // profile id IS its auth user id (PLA-835). Unprovisionable orphans are absent from this map.
-  const provisioned = isMemberSource ? await provisionOrphans(sourceRows, alreadyImported, ports, emit) : EMPTY_MAP;
-
   // Deterministic target id per source row — computed once and reused for the lookup pre-seed, the
-  // row build, and the recorded mapping. For a member it is the WAFW `auth_user_id` or the
-  // just-provisioned id; an orphan we could not provision (or whose id is already claimed) resolves to
-  // "" and is skipped below.
+  // row build, and the recorded mapping.
   const targetIdBySource = new Map<string, string>();
   if (!isMemberSource) {
     for (const s of sourceRows) targetIdBySource.set(str(s.id), resolveTargetId(mapping, s));
+  } else if (mapping.idStrategy.kind === "auth_provisioned") {
+    // Fresh-target cutover: provision/link a target auth user for every member and key the profile on
+    // the RESOLVED auth id, so profiles.id = supabase_user_id = a real target auth user and every
+    // child `*_user_id` remaps to it. A member with no email or an unprovisionable one resolves to ""
+    // and is skipped (its children skip too, never merge).
+    const members = await provisionMembersForAuth(sourceRows, alreadyImported, ports, emit, mapping.idStrategy.column);
+    for (const s of sourceRows) targetIdBySource.set(str(s.id), members.get(str(s.id)) ?? "");
   } else {
+    // Legacy same-project path: a member's source `auth_user_id` is already a valid target auth id; only
+    // members with no auth id (orphans) get one provisioned.
+    const provisioned = await provisionOrphans(sourceRows, alreadyImported, ports, emit);
     // Two members must never write a profile with the same PK — dedupe, but deterministically: a
     // member with an explicit `auth_user_id` OWNS that id, so it claims first (pass 1) and an orphan's
     // provisioned link (pass 2) can't steal it regardless of source row order. Within a pass, first
@@ -288,6 +363,10 @@ async function runTable(
   if (isMemberSource) for (const [sid, tid] of targetIdBySource) if (tid) memberLookup.set(sid, tid);
 
   // ── Main rows ──
+  const autoCopy: AutoCopyContext = {
+    consumed: consumedSourceColumns(mapping),
+    target: targetColumnMeta(mapping.targetTable).autoCopyable,
+  };
   const rows: TargetRow[] = [];
   const mappings: { sourceUuid: string; targetId: string }[] = [];
   let skipped = 0;
@@ -304,7 +383,7 @@ async function runTable(
       skipped++;
       continue;
     }
-    const outcome = transformMain(mapping, s, orgId, memberLookup, targetId, isMemberSource);
+    const outcome = transformMain(mapping, s, orgId, memberLookup, targetId, isMemberSource, autoCopy);
     if (outcome.kind === "skip") {
       skipped++;
       continue;

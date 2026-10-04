@@ -12,29 +12,22 @@ function src(name: string, cols: string[]): SourceTableSchema {
   return { name, columns: cols.map((c) => ({ name: c, type: "text", nullable: true })) };
 }
 
-// A realistic source whose same-name columns satisfy the default plan's required targets.
+// A realistic live (post-port) source whose same-name columns satisfy the default plan's required targets.
 const VALID_SOURCES: SourceTableSchema[] = [
-  src("members", [
-    "email",
-    "auth_user_id",
-    "name",
-    "emergency_contact",
-    "referred_by_member_id",
-    "fee_tier_id",
-    "discount_code_id",
-  ]),
-  src("member_camp_years", ["year", "member_id"]),
+  src("profiles", ["id", "email", "name", "first_name", "last_name", "referral_code", "referred_by_user_id"]),
+  src("member_camp_years", ["year", "user_id"]),
   src("applications", [
     "year",
-    "member_id",
-    "referred_by_member_id",
-    "reviewed_by_member_id",
-    "decision_made_by_member_id",
+    "user_id",
+    "referred_by_user_id",
+    "reviewed_by_user_id",
+    "decision_made_by_user_id",
+    "assigned_interviewer_id",
   ]),
-  src("payments", ["amount", "member_id"]),
-  src("payment_line_items", ["payment_id", "description", "price", "total", "member_id", "paid_by_member_id"]),
-  src("shelters", ["shelter_type", "year", "owner_member_id", "rv_dues_payer_member_id"]),
-  src("shelter_assignments", ["shelter_id", "member_id"]),
+  src("payments", ["amount", "user_id"]),
+  src("dues_payments", ["payment_id", "description", "price", "total", "user_id", "paid_by_user_id"]),
+  src("shelters", ["shelter_type", "year", "owner_user_id", "rv_dues_payer_user_id"]),
+  src("shelter_assignments", ["shelter_id", "user_id"]),
 ];
 
 /** Seed a connection into the wizard, then render the panel (which reads `connection` from context). */
@@ -44,7 +37,7 @@ function Harness({ schemaAction }: { schemaAction: GetSourceSchemaAction }) {
     if (!connection) {
       setConnection({
         sessionHandle: "handle",
-        tables: [{ name: "members", count: 1 }],
+        tables: [{ name: "profiles", count: 1 }],
         totalTableCount: 1,
         truncated: false,
       });
@@ -69,17 +62,13 @@ describe("MapFieldsPanel", () => {
     expect(await screen.findByText(/ready to continue/i)).toBeInTheDocument();
     expect(schemaAction).toHaveBeenCalledWith("handle");
     // One row per mapped table, each labelled "source → target".
-    expect(screen.getByText(/members → profiles/)).toBeInTheDocument();
+    expect(screen.getByText(/profiles → profiles/)).toBeInTheDocument();
   });
 
   it("surfaces blocking errors when a required target column has no source to satisfy it", async () => {
-    // A source with only `auth_user_id` satisfies almost nothing, so every required
-    // target column with no mapping is reported — e.g. member_camp_years.year.
-    //
-    // This used to assert on profiles.email, which was the only required column on
-    // `profiles` in the WAFW plan (first_name/last_name carry defaults). Email became
-    // nullable in ADR-060, so it is no longer a required target and no longer blocks.
-    const schemaAction = vi.fn().mockResolvedValue({ ok: true, tables: [src("members", ["auth_user_id"])] });
+    // A source that matches none of the plan's source tables satisfies nothing, so required target
+    // columns with no explicit mapping are reported — e.g. member_camp_years.year.
+    const schemaAction = vi.fn().mockResolvedValue({ ok: true, tables: [src("legacy_members", ["id"])] });
     renderPanel(schemaAction);
 
     const alert = await screen.findByRole("alert");

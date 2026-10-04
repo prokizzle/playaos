@@ -148,6 +148,10 @@ async function provisionAuthUsers(orgId: string, members: OrphanMember[]): Promi
       email: m.email,
       email_confirm: true,
       user_metadata: buildSupabaseUserMetadata(firstName, lastName),
+      // Preserve the source auth id when the caller supplied one (`auth_provisioned`), so
+      // `profiles.id = supabase_user_id = target auth id` for a fresh-target cutover. Omitted for
+      // orphans, which let GoTrue generate an id.
+      ...(m.desiredId ? { id: m.desiredId } : {}),
     });
     if (error) {
       if (isDuplicateSupabaseUserError(error)) {

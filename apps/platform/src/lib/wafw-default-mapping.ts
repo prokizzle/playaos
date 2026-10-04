@@ -1,23 +1,31 @@
 /**
- * Seeded WAFW→PlayaOS default mapping plan (PLA-831), reconstructed from the port-time deltas.
- * The early migrations (00024/00025/00064) are now placeholder stubs — the load-bearing evidence
- * lives in the consolidated `supabase/migrations/20260420072325_remote_schema.sql` and the
- * constraint names that survived the renames:
- *   - members → profiles               (profiles.id = members.auth_user_id)
- *   - *_member_id → *_user_id           (value-remapped through profiles; `*_member_id` names survive
- *                                        on e.g. bike_rentals)
- *   - emergency_contact → 3 columns     (emergency_contact + the 3 split columns coexist in schema)
- *   - name → first_name/last_name       (name is GENERATED in PlayaOS — never written)
- *   - payment_line_items → dues_payments (the `payment_line_items_*_fkey` names survive on dues_payments)
+ * Seeded WAFW→PlayaOS default mapping plan (PLA-831), reconciled against the **live** Waffles source
+ * (2026-10-04 introspection of project `exampleprojectrefbbb`).
  *
- * It is a BEST-GUESS seed, not a final contract. Same-name source columns are auto-copied by the
- * engine, so this plan only encodes the non-trivial deltas (splits, generated, org_id stamps,
- * member-FK remaps, fan-outs). The operator reviews/overrides it against the live source schema
- * (captured by PLA-830). Assumptions an operator may need to fix:
- *   - WAFW table names for member_camp_years / applications / payments / shelters /
- *     shelter_assignments are assumed identical to PlayaOS (OPEN — needs a real WAFW project).
- *   - Parent→child id linkage (e.g. dues_payments.payment_id → the imported payment) is the execute
- *     engine's concern (PLA-835), not a member-FK remap, so it is intentionally absent here.
+ * The original seed was reconstructed from the port-time deltas (`members → profiles`,
+ * `*_member_id → *_user_id`, `payment_line_items → dues_payments`). But the live Waffles database has
+ * since applied those same renames itself (`00025_migrate_fks_to_user_id`,
+ * `00026_rename_members_to_backup`, `00058_restructure_dues_tracking`), so the source is already
+ * column-compatible with PlayaOS and the only universal delta is the missing `org_id`. Key facts:
+ *   - identity lives on `profiles`; `profiles.id` **is** the source auth user id
+ *   - `payment_line_items` is already `dues_payments`
+ *   - FK columns are already `*_user_id`, not `*_member_id`
+ *   - no discount tables exist in the source (the discount feature is PlayaOS-only)
+ * The old `members`-shaped assumptions produced "required column … has no mapping" errors and 12
+ * "will be dropped" warnings (the real `*_user_id` columns were being orphaned by remaps that pointed
+ * at non-existent `*_member_id` columns).
+ *
+ * Cross-cutting deltas that remain, and how this plan handles them:
+ *   - `org_id` (NOT NULL, no source) → stamped on every table ({@link ORG_ID_STAMP}).
+ *   - profile identity → {@link PROFILES} uses `auth_provisioned`: the execute engine provisions (or
+ *     links) a **target** auth user for every member and uses the resolved id as `profiles.id`, so
+ *     `profiles.id = supabase_user_id = target auth id`. Every `*_user_id` FK is remapped through that
+ *     id (same-name columns would otherwise copy the *source* id, which is not a target auth user).
+ *   - `profiles.name` is GENERATED in PlayaOS → never written; `first_name`/`last_name` auto-copy.
+ *
+ * Deliberately out of scope (flagged, not silently dropped): `fee_assignments` (needs a
+ * `fee_tiers` name/year → target-id mapping, which `fee_tiers` is not in the migrated set for),
+ * `user_profiles → suppressed_addresses` (dual-reason fan-out), and `discounts_applied`.
  */
 
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
@@ -26,54 +34,19 @@ import type { MappingPlan, TableMapping } from "./migration-mapping-types";
 const ORG_ID_STAMP = { kind: "org_id", targetColumn: "org_id" } as const;
 
 const PROFILES: TableMapping = {
-  sourceTable: "members",
+  sourceTable: "profiles",
   targetTable: "profiles",
   enabled: true,
-  // 00024: profiles.id is the member's existing Supabase auth user id (orphan fallback = create
-  // an auth user at execute time — PLA-835).
-  idStrategy: { kind: "source_column", column: "auth_user_id" },
-  columns: [
-    {
-      kind: "split",
-      sourceColumn: "name",
-      transform: "split_name_on_first_space",
-      targetColumns: ["first_name", "last_name"],
-    },
-    {
-      kind: "split",
-      sourceColumn: "emergency_contact",
-      transform: "parse_emergency_contact",
-      targetColumns: ["emergency_contact_name", "emergency_contact_relationship", "emergency_contact_phone"],
-    },
-    { kind: "generated", targetColumn: "referral_code", generator: "referral_code" },
-    ORG_ID_STAMP,
-  ],
+  // The source `profiles.id` is the WAFW auth user id. Provision/link a target auth user per member
+  // and key the profile on the resolved id (see the plan header).
+  idStrategy: { kind: "auth_provisioned", column: "id" },
+  columns: [ORG_ID_STAMP],
   fkRemaps: [
     {
-      sourceColumn: "referred_by_member_id",
+      sourceColumn: "referred_by_user_id",
       targetColumn: "referred_by_user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "set_null",
-    },
-  ],
-  fanouts: [
-    {
-      sourceColumn: "fee_tier_id",
-      targetTable: "fee_assignments",
-      whenNull: "skip",
-      parentUserIdColumn: "user_id",
-      yearColumn: "year",
-      yearFrom: "year_joined_or_created_at",
-      columns: [{ kind: "copy", sourceColumn: "fee_tier_id", targetColumn: "fee_tier_id" }, ORG_ID_STAMP],
-    },
-    {
-      sourceColumn: "discount_code_id",
-      targetTable: "discounts_applied",
-      whenNull: "skip",
-      parentUserIdColumn: "user_id",
-      yearColumn: "year",
-      yearFrom: "year_joined_or_created_at",
-      columns: [{ kind: "copy", sourceColumn: "discount_code_id", targetColumn: "discount_code_id" }, ORG_ID_STAMP],
     },
   ],
 };
@@ -87,7 +60,7 @@ const MEMBER_CAMP_YEARS: TableMapping = {
   // A year row without its member is meaningless — skip if the member can't be resolved.
   fkRemaps: [
     {
-      sourceColumn: "member_id",
+      sourceColumn: "user_id",
       targetColumn: "user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "skip_row",
@@ -103,26 +76,32 @@ const APPLICATIONS: TableMapping = {
   columns: [ORG_ID_STAMP],
   fkRemaps: [
     {
-      sourceColumn: "member_id",
+      sourceColumn: "user_id",
       targetColumn: "user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "skip_row",
     },
     {
-      sourceColumn: "referred_by_member_id",
+      sourceColumn: "referred_by_user_id",
       targetColumn: "referred_by_user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "set_null",
     },
     {
-      sourceColumn: "reviewed_by_member_id",
+      sourceColumn: "reviewed_by_user_id",
       targetColumn: "reviewed_by_user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "set_null",
     },
     {
-      sourceColumn: "decision_made_by_member_id",
+      sourceColumn: "decision_made_by_user_id",
       targetColumn: "decision_made_by_user_id",
+      resolveVia: "member_id_to_profile_id",
+      onUnresolved: "set_null",
+    },
+    {
+      sourceColumn: "assigned_interviewer_id",
+      targetColumn: "assigned_interviewer_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "set_null",
     },
@@ -138,7 +117,7 @@ const PAYMENTS: TableMapping = {
   // payments.user_id is nullable — a payment with an unresolvable member keeps a null member.
   fkRemaps: [
     {
-      sourceColumn: "member_id",
+      sourceColumn: "user_id",
       targetColumn: "user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "set_null",
@@ -147,20 +126,20 @@ const PAYMENTS: TableMapping = {
 };
 
 const DUES_PAYMENTS: TableMapping = {
-  sourceTable: "payment_line_items", // renamed to dues_payments during the port
+  sourceTable: "dues_payments", // renamed from payment_line_items in the live Waffles source already
   targetTable: "dues_payments",
   enabled: true,
   idStrategy: { kind: "auto" },
   columns: [ORG_ID_STAMP],
   fkRemaps: [
     {
-      sourceColumn: "member_id",
+      sourceColumn: "user_id",
       targetColumn: "user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "set_null",
     },
     {
-      sourceColumn: "paid_by_member_id",
+      sourceColumn: "paid_by_user_id",
       targetColumn: "paid_by_user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "set_null",
@@ -178,14 +157,14 @@ const SHELTERS: TableMapping = {
     // owner_user_id is NOT NULL — a shelter whose owner can't be resolved can't be inserted, so
     // skip the row (the FK's ON DELETE SET NULL governs deletes, not insert nullability).
     {
-      sourceColumn: "owner_member_id",
+      sourceColumn: "owner_user_id",
       targetColumn: "owner_user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "skip_row",
     },
     // rv_dues_payer_user_id is nullable — set_null is fine.
     {
-      sourceColumn: "rv_dues_payer_member_id",
+      sourceColumn: "rv_dues_payer_user_id",
       targetColumn: "rv_dues_payer_user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "set_null",
@@ -202,7 +181,7 @@ const SHELTER_ASSIGNMENTS: TableMapping = {
   // user_id is NOT NULL and CASCADE — an assignment without its member can't exist.
   fkRemaps: [
     {
-      sourceColumn: "member_id",
+      sourceColumn: "user_id",
       targetColumn: "user_id",
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "skip_row",
@@ -210,7 +189,7 @@ const SHELTER_ASSIGNMENTS: TableMapping = {
   ],
 };
 
-/** The seeded WAFW default mapping plan. */
+/** The seeded WAFW default mapping plan, reconciled to the live (post-port) Waffles source. */
 export const WAFW_DEFAULT_PLAN: MappingPlan = {
   version: 1,
   sourceProfile: "wafw",

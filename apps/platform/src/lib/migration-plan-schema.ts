@@ -69,6 +69,7 @@ const idStrategySchema = z.union([
   z.object({ kind: z.literal("source_column"), column: z.string() }),
   z.object({ kind: z.literal("remap_table") }),
   z.object({ kind: z.literal("auto") }),
+  z.object({ kind: z.literal("auth_provisioned"), column: z.string() }),
 ]);
 
 const tableMappingSchema = z.object({
