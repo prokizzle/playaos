@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const validateApiKeyMock = vi.fn();
 const listProfilesMock = vi.fn();
 const getProfileByIdMock = vi.fn();
+const getMemberListEnrichmentMock = vi.fn();
 
 const { createMemberForOrgMock, updateMemberForOrgMock, deactivateMemberForOrgMock, updateMemberSelfMock } = vi.hoisted(
   () => ({
@@ -24,11 +25,16 @@ vi.mock("@playa-os/db", async () => {
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listProfiles: listProfilesMock,
     getProfileById: getProfileByIdMock,
+    getMemberListEnrichment: getMemberListEnrichmentMock,
   };
 });
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {},
+}));
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: vi.fn().mockResolvedValue(2026),
 }));
 
 vi.mock("@playa-os/portal-data/members/admin", () => ({
@@ -83,6 +89,7 @@ function profileRow(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
+  getMemberListEnrichmentMock.mockResolvedValue(new Map());
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-4222-8222-222222222222",
@@ -101,6 +108,62 @@ describe("GET /members", () => {
     // The summary omits the private contact fields.
     expect(body.data[0]).not.toHaveProperty("phone");
     expect(body.data[0]).not.toHaveProperty("emergencyContactPhone");
+    // PII-free: no shelter/admin fields on the org-key-only summary either.
+    expect(body.data[0]).not.toHaveProperty("invitedAt");
+    expect(body.data[0]).not.toHaveProperty("shelterAssignmentStatus");
+  });
+
+  it("carries camp-year history and this year's attendance on the summary (PLA-1312)", async () => {
+    listProfilesMock.mockResolvedValue([profileRow()]);
+    getMemberListEnrichmentMock.mockResolvedValue(
+      new Map([
+        [
+          SELF_PROFILE_ID,
+          {
+            yearsAttended: [2023, 2024, 2026],
+            attendanceResponse: "attending",
+            shelterWizardDone: true,
+            shelterAssignmentStatus: "confirmed",
+          },
+        ],
+      ]),
+    );
+
+    const res = await membersRouter.request("/members", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<Record<string, unknown>> };
+    expect(body.data[0].yearsAttended).toEqual([2023, 2024, 2026]);
+    expect(body.data[0].attendanceResponse).toBe("attending");
+    expect(getMemberListEnrichmentMock).toHaveBeenCalledWith(ORG_ID, [SELF_PROFILE_ID], 2026);
+  });
+
+  it("returns the admin list projection to an admin caller (PLA-1312)", async () => {
+    listProfilesMock.mockResolvedValue([
+      profileRow({ adminRoles: ["finance"], invitedAt: "2026-02-01T00:00:00.000Z" }),
+    ]);
+    getMemberListEnrichmentMock.mockResolvedValue(
+      new Map([
+        [
+          SELF_PROFILE_ID,
+          {
+            yearsAttended: [2026],
+            attendanceResponse: "attending",
+            shelterWizardDone: true,
+            shelterAssignmentStatus: "pending",
+          },
+        ],
+      ]),
+    );
+    asAdmin();
+
+    const res = await membersRouter.request("/members", { headers: ADMIN_HEADER });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<Record<string, unknown>> };
+    expect(body.data[0].phone).toBe("+15555550100");
+    expect(body.data[0].adminRoles).toEqual(["finance"]);
+    expect(body.data[0].invitedAt).toBe("2026-02-01T00:00:00.000Z");
+    expect(body.data[0].shelterWizardDone).toBe(true);
+    expect(body.data[0].shelterAssignmentStatus).toBe("pending");
   });
 });
 

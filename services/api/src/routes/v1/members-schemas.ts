@@ -36,6 +36,14 @@ export const MemberSchema = z
     homeCity: z.string().nullable().optional(),
     directoryNameDisplay: z.string().nullable().optional(),
     isTestAccount: z.boolean().optional(),
+    // List enrichment (PLA-1312): camp-year history, this year's attendance, and
+    // shelter state. `yearsAttended`/`attendanceResponse` are on every summary;
+    // `invitedAt` and the shelter fields are the admin list projection.
+    yearsAttended: z.array(z.number().int()).optional(),
+    attendanceResponse: z.string().nullable().optional(),
+    invitedAt: z.string().nullable().optional(),
+    shelterWizardDone: z.boolean().nullable().optional(),
+    shelterAssignmentStatus: z.enum(["confirmed", "pending"]).nullable().optional(),
   })
   .openapi("Member");
 

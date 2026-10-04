@@ -1,5 +1,16 @@
 # Changelog
 
+## [Public API: member list carries camp-year + shelter context] - 2026-10-04
+
+PLA-1312 (gap 3). `GET /members` no longer returns bare profile rows. Each summary now carries
+`directoryNameDisplay`, `yearsAttended`, and this year's `attendanceResponse`, resolved in one batch
+per page by `getMemberListEnrichment` — org-scoped camp-year and shelter reads, with the year taken
+from the org's active camp year, not the server clock (AGENTS). When the caller is an admin the
+summary additionally includes `phone`, `adminRoles`, `invitedAt`, `shelterWizardDone` and
+`shelterAssignmentStatus`: the columns the camp admin members table shows and the member-facing
+directory deliberately omits. `Member` in `@playaos/api-client` gains the fields, and
+`apps/docs/openapi.json` is regenerated.
+
 ## [Public API: admin projection on GET /members/{id}] - 2026-10-04
 
 PLA-1312. `GET /members/{id}` gained an admin-only projection. When the caller holds an admin role the

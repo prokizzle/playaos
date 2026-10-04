@@ -2,7 +2,7 @@ import { and, asc, desc, eq, ilike, inArray, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
-import { campYears, memberCampYears, memberDuesStatus, profiles } from "../schema/schema";
+import { campYears, memberCampYears, memberDuesStatus, profiles, shelterAssignments, shelters } from "../schema/schema";
 import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "./admin-teams";
 
 type ProfileFilters = {
@@ -121,6 +121,90 @@ export async function listProfiles(orgId: string, filters: ProfileFilters = {}) 
     limit: filters.limit,
     offset: filters.offset,
   });
+}
+
+/** Per-member context the member list/directory needs but `profiles` does not carry. */
+export interface MemberListEnrichment {
+  yearsAttended: number[];
+  attendanceResponse: string | null;
+  shelterWizardDone: boolean | null;
+  shelterAssignmentStatus: "confirmed" | "pending" | null;
+}
+
+/**
+ * Batch enrichment for a page of `GET /members` rows (PLA-1312): camp-year
+ * history + this year's attendance, and the current shelter assignment status.
+ * One pair of queries per page rather than per row — ADR-085's chattiness note
+ * applies, so the fan-out is deliberate and bounded.
+ *
+ * Org-scoped throughout: both the camp-year and shelter-assignment reads filter
+ * on `orgId`, and the shelter lookup is restricted to the org's own year shelters
+ * so an id from another tenant can never match (AGENTS multi-tenancy rule).
+ */
+export async function getMemberListEnrichment(
+  orgId: string,
+  profileIds: string[],
+  year: number,
+): Promise<Map<string, MemberListEnrichment>> {
+  const out = new Map<string, MemberListEnrichment>();
+  if (profileIds.length === 0) return out;
+
+  for (const id of profileIds) {
+    out.set(id, {
+      yearsAttended: [],
+      attendanceResponse: null,
+      shelterWizardDone: null,
+      shelterAssignmentStatus: null,
+    });
+  }
+
+  const campYearRows = await dbAdmin
+    .select({
+      userId: memberCampYears.userId,
+      year: memberCampYears.year,
+      attendanceResponse: memberCampYears.attendanceResponse,
+      shelterWizardDone: memberCampYears.shelterWizardDone,
+    })
+    .from(memberCampYears)
+    .where(and(eq(memberCampYears.orgId, orgId), inArray(memberCampYears.userId, profileIds)))
+    .orderBy(asc(memberCampYears.year));
+
+  for (const row of campYearRows) {
+    const entry = out.get(row.userId);
+    if (!entry) continue;
+    entry.yearsAttended.push(row.year);
+    if (row.year === year) {
+      entry.attendanceResponse = row.attendanceResponse ?? null;
+      entry.shelterWizardDone = row.shelterWizardDone ?? null;
+    }
+  }
+
+  const yearShelters = await dbAdmin
+    .select({ id: shelters.id })
+    .from(shelters)
+    .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)));
+  const shelterIds = yearShelters.map((s) => s.id);
+  if (shelterIds.length === 0) return out;
+
+  const assignments = await dbAdmin
+    .select({ userId: shelterAssignments.userId, status: shelterAssignments.status })
+    .from(shelterAssignments)
+    .where(
+      and(
+        eq(shelterAssignments.orgId, orgId),
+        inArray(shelterAssignments.userId, profileIds),
+        inArray(shelterAssignments.shelterId, shelterIds),
+      ),
+    );
+
+  for (const assignment of assignments) {
+    const entry = out.get(assignment.userId);
+    if (!entry || entry.shelterAssignmentStatus === "confirmed") continue;
+    // "confirmed" wins over "pending" when a member has several assignments.
+    entry.shelterAssignmentStatus = assignment.status === "confirmed" ? "confirmed" : "pending";
+  }
+
+  return out;
 }
 
 /**
