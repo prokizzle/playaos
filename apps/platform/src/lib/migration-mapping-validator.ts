@@ -9,19 +9,6 @@
  * twice. Warnings: extra source columns that will be dropped (per the unmapped-source policy).
  */
 
-import {
-  applications,
-  discountsApplied,
-  duesPayments,
-  feeAssignments,
-  memberCampYears,
-  payments,
-  profiles,
-  shelterAssignments,
-  shelters,
-} from "@playa-os/db/schema"; // schema-only subpath — avoids pulling the postgres client into the bundle
-import { getTableColumns } from "drizzle-orm";
-
 import type {
   ColumnMapping,
   FanoutMapping,
@@ -29,6 +16,7 @@ import type {
   TableMapping,
   TargetTableName,
 } from "./migration-mapping-types";
+import { type TargetColumnMeta, targetColumnMeta } from "./migration-target-schema";
 import type { SourceTableSchema } from "./migration-types";
 
 export interface ValidationIssue {
@@ -40,38 +28,6 @@ export interface ValidationIssue {
 export interface ValidationResult {
   errors: ValidationIssue[];
   warnings: ValidationIssue[];
-}
-
-const TABLE_OBJECTS = {
-  profiles,
-  applications,
-  member_camp_years: memberCampYears,
-  payments,
-  dues_payments: duesPayments,
-  shelters,
-  shelter_assignments: shelterAssignments,
-  fee_assignments: feeAssignments,
-  discounts_applied: discountsApplied,
-} as const satisfies Record<TargetTableName, unknown>;
-
-interface ColumnMeta {
-  all: Set<string>;
-  /** NOT NULL, no default, not generated (the PK `id` is handled via idStrategy). */
-  required: Set<string>;
-  generated: Set<string>;
-}
-
-function columnMeta(target: TargetTableName): ColumnMeta {
-  const all = new Set<string>();
-  const required = new Set<string>();
-  const generated = new Set<string>();
-  for (const c of Object.values(getTableColumns(TABLE_OBJECTS[target]))) {
-    all.add(c.name);
-    const isGenerated = (c as { generated?: unknown }).generated != null;
-    if (isGenerated) generated.add(c.name);
-    if (c.notNull && !c.hasDefault && !isGenerated) required.add(c.name);
-  }
-  return { all, required, generated };
 }
 
 function columnTargets(c: ColumnMapping): string[] {
@@ -88,7 +44,7 @@ function columnSource(c: ColumnMapping): string | null {
 function checkTargets(
   table: TargetTableName,
   written: string[],
-  meta: ColumnMeta,
+  meta: TargetColumnMeta,
   errors: ValidationIssue[],
 ): Set<string> {
   const seen = new Set<string>();
@@ -108,7 +64,7 @@ function checkTargets(
 }
 
 function validateFanout(fan: FanoutMapping, errors: ValidationIssue[]): void {
-  const meta = columnMeta(fan.targetTable);
+  const meta = targetColumnMeta(fan.targetTable);
   const written = [fan.parentUserIdColumn, fan.yearColumn, ...fan.columns.flatMap(columnTargets)];
   const writtenSet = checkTargets(fan.targetTable, written, meta, errors);
   for (const req of meta.required) {
@@ -129,11 +85,17 @@ function validateTableMapping(
   errors: ValidationIssue[],
   warnings: ValidationIssue[],
 ): void {
-  const meta = columnMeta(t.targetTable);
+  const meta = targetColumnMeta(t.targetTable);
 
   const written = [...t.columns.flatMap(columnTargets), ...t.fkRemaps.map((fk) => fk.targetColumn)];
-  // A source_column / remap_table id strategy supplies the PK `id`.
-  if (t.idStrategy.kind === "source_column" || t.idStrategy.kind === "remap_table") written.push("id");
+  // A source_column / remap_table / auth_provisioned id strategy supplies the PK `id`.
+  if (
+    t.idStrategy.kind === "source_column" ||
+    t.idStrategy.kind === "remap_table" ||
+    t.idStrategy.kind === "auth_provisioned"
+  ) {
+    written.push("id");
+  }
   const writtenSet = checkTargets(t.targetTable, written, meta, errors);
 
   const source = sourceCols.get(t.sourceTable);
@@ -154,7 +116,9 @@ function validateTableMapping(
     }
     for (const fk of t.fkRemaps) consumed.add(fk.sourceColumn);
     for (const fan of t.fanouts ?? []) consumed.add(fan.sourceColumn);
-    if (t.idStrategy.kind === "source_column") consumed.add(t.idStrategy.column);
+    if (t.idStrategy.kind === "source_column" || t.idStrategy.kind === "auth_provisioned") {
+      consumed.add(t.idStrategy.column);
+    }
 
     const policy = t.unmappedSourcePolicy ?? planPolicy;
     if (policy !== "drop") {

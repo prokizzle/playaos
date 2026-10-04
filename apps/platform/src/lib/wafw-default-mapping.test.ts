@@ -80,78 +80,66 @@ describe("WAFW_DEFAULT_PLAN", () => {
   it("never writes to the GENERATED profiles.name column", () => {
     for (const t of WAFW_DEFAULT_PLAN.tables) {
       expect(targetColumnsWritten(t).has("name")).toBe(false);
-      for (const fan of t.fanouts ?? []) {
-        for (const c of fan.columns) {
-          if (c.kind !== "drop" && c.kind !== "split") expect(c.targetColumn).not.toBe("name");
-        }
-      }
     }
   });
 
-  it("resolves the port's member→profile FK renames consistently", () => {
+  it("uses the live (post-port) source table names", () => {
+    // The live Waffles source has already applied the port renames, so every source table matches the
+    // target name — the stale `members` / `payment_line_items` names made the plan unvalidatable.
+    for (const t of WAFW_DEFAULT_PLAN.tables) {
+      expect(t.sourceTable, `${t.targetTable} source table`).toBe(t.targetTable);
+    }
+  });
+
+  it("keys profiles on the resolved target auth id and remaps its self-referential FK", () => {
+    const p = table("profiles");
+    expect(p.idStrategy).toEqual({ kind: "auth_provisioned", column: "id" });
+    // referral_code / first_name / last_name auto-copy from the same-name source columns.
+    expect(p.columns).toEqual([{ kind: "org_id", targetColumn: "org_id" }]);
+    expect(p.fkRemaps).toContainEqual({
+      sourceColumn: "referred_by_user_id",
+      targetColumn: "referred_by_user_id",
+      resolveVia: "member_id_to_profile_id",
+      onUnresolved: "set_null",
+    });
+  });
+
+  it("remaps every profile FK through the resolved profile id (source and target names agree)", () => {
     for (const t of WAFW_DEFAULT_PLAN.tables) {
       for (const fk of t.fkRemaps) {
         expect(fk.resolveVia).toBe("member_id_to_profile_id");
-        expect(fk.sourceColumn).toMatch(/member_id$/);
-        expect(fk.targetColumn).toMatch(/user_id$/);
+        // the live source already uses the same FK column names as the target.
+        expect(fk.sourceColumn).toBe(fk.targetColumn);
       }
     }
   });
 
-  it("maps members → profiles with id = auth_user_id, the splits, and the referral_code generator", () => {
-    const profiles = table("profiles");
-    expect(profiles.sourceTable).toBe("members");
-    expect(profiles.idStrategy).toEqual({ kind: "source_column", column: "auth_user_id" });
-
-    const written = targetColumnsWritten(profiles);
-    // The genuine blockers (no same-name source / needs transform) are all satisfied.
-    for (const required of ["first_name", "last_name", "referral_code", "org_id", "referred_by_user_id"]) {
-      expect(written.has(required), `profiles missing ${required}`).toBe(true);
-    }
-    // name → first/last split; emergency_contact → 3-column split.
-    expect(profiles.columns).toContainEqual({
-      kind: "split",
-      sourceColumn: "name",
-      transform: "split_name_on_first_space",
-      targetColumns: ["first_name", "last_name"],
-    });
-    expect(profiles.columns).toContainEqual({
-      kind: "split",
-      sourceColumn: "emergency_contact",
-      transform: "parse_emergency_contact",
-      targetColumns: ["emergency_contact_name", "emergency_contact_relationship", "emergency_contact_phone"],
-    });
-    expect(profiles.columns).toContainEqual({
-      kind: "generated",
-      targetColumn: "referral_code",
-      generator: "referral_code",
-    });
-  });
-
-  it("fans out members.fee_tier_id / discount_code_id into junction rows", () => {
-    const profiles = table("profiles");
-    const targets = (profiles.fanouts ?? []).map((f) => f.targetTable).sort();
-    expect(targets).toEqual(["discounts_applied", "fee_assignments"]);
-    for (const fan of profiles.fanouts ?? []) {
-      expect(fan.whenNull).toBe("skip");
-      expect(fan.yearFrom).toBe("year_joined_or_created_at");
-      // the engine fills the junction row's user_id (parent profile) + year explicitly.
-      expect(fan.parentUserIdColumn).toBe("user_id");
-      expect(fan.yearColumn).toBe("year");
-      // each fan-out row carries the org_id stamp.
-      expect(fan.columns).toContainEqual({ kind: "org_id", targetColumn: "org_id" });
+  it("covers every profile-referencing FK column with a remap", () => {
+    // Source columns holding a source profile id MUST be remapped, or they'd carry a stale id past the
+    // resolved profile PK. (Enumerated from the live Drizzle FK graph.)
+    const expected: Record<string, string[]> = {
+      profiles: ["referred_by_user_id"],
+      applications: [
+        "user_id",
+        "referred_by_user_id",
+        "reviewed_by_user_id",
+        "decision_made_by_user_id",
+        "assigned_interviewer_id",
+      ],
+      member_camp_years: ["user_id"],
+      payments: ["user_id"],
+      dues_payments: ["user_id", "paid_by_user_id"],
+      shelters: ["owner_user_id", "rv_dues_payer_user_id"],
+      shelter_assignments: ["user_id"],
+    };
+    for (const [target, cols] of Object.entries(expected)) {
+      const remapped = new Set(table(target).fkRemaps.map((fk) => fk.targetColumn));
+      for (const col of cols) expect(remapped, `${target}.${col} not remapped`).toContain(col);
     }
   });
 
-  it("renames the source table for the port's table renames + resolves the member FK per table", () => {
-    expect(table("dues_payments").sourceTable).toBe("payment_line_items");
-    // every non-profiles table resolves its member→user_id FK.
-    for (const target of ["member_camp_years", "applications", "payments", "dues_payments", "shelter_assignments"]) {
-      const t = table(target);
-      expect(t.fkRemaps.some((fk) => fk.targetColumn === "user_id")).toBe(true);
-    }
-    // shelters keys its member FK as owner_user_id, not user_id.
-    expect(table("shelters").fkRemaps.some((fk) => fk.targetColumn === "owner_user_id")).toBe(true);
+  it("does not fan out from members (the live source has real junction tables; discounts don't exist)", () => {
+    for (const t of WAFW_DEFAULT_PLAN.tables) expect(t.fanouts ?? []).toEqual([]);
   });
 
   it("never set_null-resolves a NOT NULL target FK column", () => {
@@ -177,17 +165,6 @@ describe("WAFW_DEFAULT_PLAN", () => {
       const valid = dbColumnNames(t.targetTable);
       for (const col of targetColumnsWritten(t)) {
         expect(valid, `${t.targetTable}.${col} is not a real column`).toContain(col);
-      }
-      for (const fan of t.fanouts ?? []) {
-        const fanValid = dbColumnNames(fan.targetTable);
-        const written = new Set<string>([fan.parentUserIdColumn, fan.yearColumn]);
-        for (const c of fan.columns) {
-          if (c.kind === "split") for (const tc of c.targetColumns) written.add(tc);
-          else if (c.kind !== "drop") written.add(c.targetColumn);
-        }
-        for (const col of written) {
-          expect(fanValid, `${fan.targetTable}.${col} is not a real column`).toContain(col);
-        }
       }
     }
   });

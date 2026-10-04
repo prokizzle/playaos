@@ -38,8 +38,8 @@ membership (already wired), then the new domains.
 
 | Source | Rows | Target | ID strategy / notes |
 |---|---:|---|---|
-| `auth.users` (source project) | — | `auth.users` (target project) | **existing** `provisionAuthUsers` (PLA-835): orphan members get a target auth user; duplicate-email members link to the existing one. Idempotent via id-map key `authuser:members`. **Add an invite-reset fallback doc** for members whose email cannot be provisioned (AC "Auth users imported or invite-reset fallback documented"). |
-| `profiles` | 1,078 | `profiles` | `idStrategy: source_column` → `profiles.id = source.auth_user_id` (the 00024 behavior), orphan fallback = provisioned auth id. **Prerequisite:** reconcile the seeded WAFW plan's `members` source-table name against the live source, which the 2026-09-10 audit measured as `profiles` (no two-profile-table problem — `user_profiles` is *not* identity, see below). |
+| `auth.users` (source project) | — | `auth.users` (target project) | **Done (PLA-1307):** the `auth_provisioned` id strategy provisions/links a target auth user for **every** member (id preserved when free, else linked by email) and keys `profiles.id` on the resolved id. Idempotent via id-map key `authuser:profiles`. **Invite-reset fallback doc still pending** for members whose email cannot be provisioned (AC "Auth users imported or invite-reset fallback documented"). |
+| `profiles` | 1,078 | `profiles` | **Done (PLA-1307):** `idStrategy: auth_provisioned` → `profiles.id` = the **resolved target auth id** (source `profiles.id` preserved when free, else the linked existing user), with every child `*_user_id` remapped to it. The seed now targets the live `profiles` source (no two-profile-table problem — `user_profiles` is *not* identity, see below). |
 | `user_profiles` | 971 | `suppressed_addresses` | **Fan-out, not identity.** Columns `{id, email, unsubscribed_at, bounced_at, …}` are an email suppression list. `email→address`; `unsubscribed_at→suppressed_at, reason='unsubscribed'`; `bounced_at→suppressed_at, reason='bounced'`; stamp `org_id`. **Hazard:** a row with *both* timestamps fans out to **two** rows — the ETL must not silently drop one reason (dropping `unsubscribed_at` = mailing an opted-out person). |
 
 ### Membership — already wired (9 tables)
@@ -91,8 +91,10 @@ is a strict superset. No coercion step.
 
 1. **Widen `TargetTableName` + `TARGET_ORDER` + `TARGET_TABLES`** to the new domains (documents,
    shifts, shift_signups, bikes, bike_rentals, packing tables, and any kept new table).
-2. **Update the seeded WAFW plan** to the live 2026-09-10 source (`profiles` identity, not `members`;
-   add the `user_profiles → suppressed_addresses` fan-out with the dual-reason rule).
+2. **Update the seeded WAFW plan** to the live source — **done for the 7 core tables (PLA-1307):**
+   same table/column names + `org_id` stamps + `auth_provisioned` identity. Still open: the
+   `user_profiles → suppressed_addresses` fan-out with the dual-reason rule, `fee_assignments`
+   (needs a `fee_tiers` mapping), and `discounts_applied`.
 3. **Add the `user_profiles` fan-out transform** as a named transform (not free-form), with a test
    for the both-timestamps case.
 4. **Forward-migrate the kept new tables** (schema only) before the ETL references them.
@@ -111,8 +113,8 @@ is a strict superset. No coercion step.
 
 1. **Finalize the 16-table disposition** (port-or-drop) — the unresolved ones block forward
    migrations. Carry this as a checklist on the ticket.
-2. **Reconcile source identity-table naming** (`members` in the seeded plan vs `profiles` measured
-   live) — introspection degrades gracefully, but the seeded default should match reality.
+2. ~~**Reconcile source identity-table naming** (`members` in the seeded plan vs `profiles` measured
+   live)~~ — **done (PLA-1307).**
 3. **`user_profiles` dual-reason fan-out** is compliance-relevant — spell the rule (both timestamps
    → two rows) and test it explicitly.
 4. **Webhook dual-write mechanics** — sequence the cutover so no webhook delivery is double-counted

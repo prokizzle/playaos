@@ -62,6 +62,33 @@ const MEMBER_CAMP_YEARS: TableMapping = {
   ],
 };
 
+// The live-source shape: profile id IS the source auth id, and children carry `user_id` (a profile id)
+// that must be remapped to the RESOLVED target auth id.
+const PROFILES_AUTH_PROVISIONED: TableMapping = {
+  sourceTable: "profiles",
+  targetTable: "profiles",
+  enabled: true,
+  idStrategy: { kind: "auth_provisioned", column: "id" },
+  columns: [{ kind: "org_id", targetColumn: "org_id" }],
+  fkRemaps: [],
+};
+
+const MEMBER_CAMP_YEARS_AUTH: TableMapping = {
+  sourceTable: "member_camp_years",
+  targetTable: "member_camp_years",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  columns: [{ kind: "org_id", targetColumn: "org_id" }],
+  fkRemaps: [
+    {
+      sourceColumn: "user_id",
+      targetColumn: "user_id",
+      resolveVia: "member_id_to_profile_id",
+      onUnresolved: "skip_row",
+    },
+  ],
+};
+
 function plan(tables: TableMapping[]): MappingPlan {
   return { version: 1, sourceProfile: "wafw", unmappedSourcePolicy: "warn", tables };
 }
@@ -507,12 +534,134 @@ describe("runMigration", () => {
     expect(campRows[0]).toMatchObject({ user_id: "AUTH1" });
   });
 
-  it("errors the profiles table when its id strategy is not source_column (auth-provision invariant)", async () => {
+  it("errors the profiles table when its id strategy is not source_column/auth_provisioned", async () => {
     const badProfiles: TableMapping = { ...PROFILES, idStrategy: { kind: "auto" } };
     const { ports } = fakePorts({ members: [{ id: "m1", auth_user_id: null, email: "a@x.co", name: "A" }] });
 
     const result = await runMigration(plan([badProfiles]), "org-1", ports);
 
     expect(result.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ status: "error" });
+  });
+
+  // ── auth_provisioned (fresh-target cutover) ──
+
+  it("auth_provisioned provisions EVERY member and keys the profile + child FK on the resolved id", async () => {
+    const { ports, writes, provisionCalls } = fakePorts(
+      {
+        profiles: [
+          { id: "src-auth-1", email: "a@x.co", name: "A" },
+          { id: "src-auth-2", email: "b@x.co", name: "B" },
+        ],
+        member_camp_years: [
+          { id: "y1", user_id: "src-auth-1", year: 2024 },
+          { id: "y2", user_id: "src-auth-2", year: 2024 },
+        ],
+      },
+      {},
+      (members) => new Map(members.map((m) => [m.sourceMemberId, `tgt-${m.sourceMemberId}`])),
+    );
+
+    await runMigration(plan([PROFILES_AUTH_PROVISIONED, MEMBER_CAMP_YEARS_AUTH]), "org-1", ports);
+
+    // Unlike the orphan path, BOTH members are sent to provisioning, each carrying its source auth id
+    // as the desired target id.
+    expect(provisionCalls[0].map((m) => m.desiredId)).toEqual(["src-auth-1", "src-auth-2"]);
+    // profile.id = resolved target auth id; supabase_user_id is the same.
+    const profileRows = writes.find((w) => w.table === "profiles")?.rows ?? [];
+    expect(profileRows[0]).toMatchObject({ id: "tgt-src-auth-1", supabase_user_id: "tgt-src-auth-1" });
+    expect(profileRows[1]).toMatchObject({ id: "tgt-src-auth-2", supabase_user_id: "tgt-src-auth-2" });
+    // children remap the source profile id to the RESOLVED target id.
+    const campRows = writes.find((w) => w.table === "member_camp_years")?.rows ?? [];
+    expect(campRows[0]).toMatchObject({ user_id: "tgt-src-auth-1" });
+    expect(campRows[1]).toMatchObject({ user_id: "tgt-src-auth-2" });
+  });
+
+  it("auth_provisioned follows a linked existing target user and remaps children to the linked id", async () => {
+    // The 4 pre-existing target accounts: the source auth id is already taken by a DIFFERENT target
+    // user, so provisioning links the existing one — profiles.id and the child FK must use the LINKED id,
+    // not the source id, or the member's rows point at a non-existent target auth user.
+    const { ports, writes } = fakePorts(
+      {
+        profiles: [{ id: "src-auth-1", email: "existing@x.co", name: "A" }],
+        member_camp_years: [{ id: "y1", user_id: "src-auth-1", year: 2024 }],
+      },
+      {},
+      () => new Map([["src-auth-1", "existing-target-id"]]),
+    );
+
+    await runMigration(plan([PROFILES_AUTH_PROVISIONED, MEMBER_CAMP_YEARS_AUTH]), "org-1", ports);
+
+    expect(writes.find((w) => w.table === "profiles")?.rows[0]).toMatchObject({
+      id: "existing-target-id",
+      supabase_user_id: "existing-target-id",
+    });
+    expect(writes.find((w) => w.table === "member_camp_years")?.rows[0]).toMatchObject({
+      user_id: "existing-target-id",
+    });
+  });
+
+  it("auth_provisioned skips a member that cannot be provisioned and its children", async () => {
+    const { ports, writes } = fakePorts(
+      {
+        profiles: [{ id: "src-auth-1", email: "bad@x.co", name: "A" }],
+        member_camp_years: [{ id: "y1", user_id: "src-auth-1", year: 2024 }],
+      },
+      {},
+      () => new Map(), // provisioner resolves nothing
+    );
+
+    const result = await runMigration(plan([PROFILES_AUTH_PROVISIONED, MEMBER_CAMP_YEARS_AUTH]), "org-1", ports);
+
+    expect(writes.find((w) => w.table === "profiles")?.rows ?? []).toHaveLength(0);
+    expect(result.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ inserted: 0, skipped: 1 });
+    expect(writes.find((w) => w.table === "member_camp_years")?.rows ?? []).toHaveLength(0);
+  });
+
+  // ── Same-name auto-copy (PLA-1307) ──
+
+  it("auto-copies same-name source columns the plan does not map explicitly", async () => {
+    // PROFILES maps only org_id + email; role/status have same-named target columns and must copy, or
+    // the INSERT fails on profiles' NOT NULL columns (the validator assumes this auto-copy).
+    const mapping: TableMapping = {
+      sourceTable: "members",
+      targetTable: "profiles",
+      enabled: true,
+      idStrategy: { kind: "source_column", column: "auth_user_id" },
+      columns: [
+        { kind: "org_id", targetColumn: "org_id" },
+        { kind: "copy", sourceColumn: "email", targetColumn: "email" },
+      ],
+      fkRemaps: [],
+    };
+    const { ports, writes } = fakePorts({
+      members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co", role: "member", status: "active" }],
+    });
+
+    await runMigration(plan([mapping]), "org-1", ports);
+
+    expect(writes.find((w) => w.table === "profiles")?.rows[0]).toMatchObject({
+      email: "a@x.co",
+      role: "member",
+      status: "active",
+    });
+  });
+
+  it("does not auto-copy into a GENERATED target column", async () => {
+    // profiles.name is GENERATED — copying the source name would fail the INSERT.
+    const mapping: TableMapping = {
+      sourceTable: "members",
+      targetTable: "profiles",
+      enabled: true,
+      idStrategy: { kind: "source_column", column: "auth_user_id" },
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
+      fkRemaps: [],
+    };
+    const { ports, writes } = fakePorts({
+      members: [{ id: "m1", auth_user_id: "u1", name: "Gen Name", email: "a@x.co" }],
+    });
+
+    await runMigration(plan([mapping]), "org-1", ports);
+
+    expect(writes.find((w) => w.table === "profiles")?.rows[0]).not.toHaveProperty("name");
   });
 });

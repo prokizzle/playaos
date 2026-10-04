@@ -78,7 +78,24 @@ export interface FanoutMapping {
 
 export type UnmappedSourcePolicy = "drop" | "warn" | "fail";
 
-export type IdStrategy = { kind: "source_column"; column: string } | { kind: "remap_table" } | { kind: "auto" };
+/**
+ * How a target row's `id` is chosen.
+ *
+ * - `source_column` — copy the named source column verbatim (the pre-port WAFW `members.auth_user_id`).
+ * - `remap_table` — fresh uuid + an id-remap record.
+ * - `auto` — a fresh uuid (child PKs).
+ * - `auth_provisioned` — **member source only.** The execute engine provisions or links a Supabase
+ *   auth user in the target project for every member (`column` names the source column holding the
+ *   desired auth id; its value is preserved when free, otherwise the existing user is linked by
+ *   email) and uses the RESOLVED auth id as `profiles.id`. This is what makes a fresh-target cutover
+ *   correct: `profiles.id = supabase_user_id = target auth id`, and every child `*_user_id` remaps to
+ *   it (PLA-829 follow-up).
+ */
+export type IdStrategy =
+  | { kind: "source_column"; column: string }
+  | { kind: "remap_table" }
+  | { kind: "auto" }
+  | { kind: "auth_provisioned"; column: string };
 
 /** One source table → one target table. */
 export interface TableMapping {
