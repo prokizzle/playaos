@@ -40,6 +40,8 @@ interface PaymentsDashboardWrapperProps {
   orgId: string;
 }
 
+const EMPTY_REALTIME_ROWS: never[] = [];
+
 export function PaymentsDashboardWrapper({
   initialTransactions,
   initialStats,
@@ -53,7 +55,7 @@ export function PaymentsDashboardWrapper({
   // orgId scopes the subscription to this org; maxBuffer caps the internal
   // buffer so the signal-only consumer doesn't accumulate every INSERT.
   // Detect changes via array-reference (catches INSERT/UPDATE/DELETE).
-  const realtimeSignal = useRealtimePayments({ initialData: [], orgId, maxBuffer: 1 });
+  const realtimeSignal = useRealtimePayments({ initialData: EMPTY_REALTIME_ROWS, orgId, maxBuffer: 1 });
   const [hasNewPayments, setHasNewPayments] = useState(false);
   const initialSignalRef = useRef(realtimeSignal);
 
