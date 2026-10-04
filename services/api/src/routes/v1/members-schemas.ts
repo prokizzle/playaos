@@ -36,6 +36,8 @@ export const MemberSchema = z
     homeCity: z.string().nullable().optional(),
     directoryNameDisplay: z.string().nullable().optional(),
     isTestAccount: z.boolean().optional(),
+    // Display-safe 747-alumni flag carried on every summary (PLA-1189).
+    is747Alumni: z.boolean().optional(),
     // List enrichment (PLA-1312): camp-year history, this year's attendance, and
     // shelter state. `yearsAttended`/`attendanceResponse` are on every summary;
     // `invitedAt` and the shelter fields are the admin list projection.
