@@ -41,6 +41,19 @@ export interface Member {
   yearJoined?: number | null;
   adminRoles?: string[] | null;
   isDeveloper?: boolean | null;
+  // Admin-only projection of `GET /members/{id}` (PLA-1312): present only when
+  // the caller is an admin. The camp's admin member editor edits the full
+  // profile row; these are the editable fields the curated shape omits.
+  referredByUserId?: string | null;
+  birthday?: string | null;
+  dietaryRestrictions?: string[] | null;
+  otherAllergies?: string | null;
+  hasEpipen?: boolean | null;
+  tshirtSize?: string | null;
+  teamInterests?: string[] | null;
+  homeCity?: string | null;
+  directoryNameDisplay?: string | null;
+  isTestAccount?: boolean;
 }
 
 export interface Application {

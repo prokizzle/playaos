@@ -34,6 +34,7 @@ automate the parts specific to them.
 - [x] Member groups on `/api/v1`; tags already existed (PLA-1113)
 - [x] api-client + MCP coverage for contacts, notifications, payments list, accounts, documents, shelters, bikes (PLA-1114–1117)
 - [x] A member-facing app cannot over-fetch: endpoints that return one member's own data require that member's token and fail with 401 without it; non-admin members are pinned to their own records, admins see the camp (PLA-1195)
+- [x] `GET /members/{id}` carries an admin-only projection: an admin caller gets the editable profile fields the camp admin member editor needs (t-shirt size, dietary restrictions, referral, birthday, …); a member fetching themselves keeps the curated shape. Credentials (calendar feed token, referral code, push tokens) are never included (PLA-1312)
 - [x] Notifications can be listed per recipient (PLA-1195)
 - [x] Org API key auth and plan rate limits run once per `/api/v1` request even though domain routers mount at `/` with shared `use("*")` middleware — published plan limits are no longer diluted by mount order (PLA-1207)
 - [x] Authenticated admin and member writes that ADR-087 moves off embed are published on `/api/v1` (org key + `X-PlayaOS-Member-Token`): members create/patch/self, applications transition/annotations, dues/org/announcements, givebutter, scheduling/calendar/booking-tokens, shift signup cancel. Embed-admin and embed member-write paths remain as deprecated aliases; `@playaos/api-client` prefers v1 when `withMember()` is used (PLA-1203)

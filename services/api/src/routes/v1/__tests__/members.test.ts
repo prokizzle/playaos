@@ -138,6 +138,29 @@ describe("GET /members/:id (member scoping, PLA-1195)", () => {
     expect(getProfileByIdMock).toHaveBeenCalledWith(OTHER_PROFILE_ID, ORG_ID);
   });
 
+  it("returns the admin projection of the editable row to an admin caller (PLA-1312)", async () => {
+    getProfileByIdMock.mockResolvedValue(
+      profileRow({ id: OTHER_PROFILE_ID, tshirtSize: "M", dietaryRestrictions: ["vegan"], isTestAccount: true }),
+    );
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}`, { headers: ADMIN_HEADER });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.tshirtSize).toBe("M");
+    expect(body.dietaryRestrictions).toEqual(["vegan"]);
+    expect(body.isTestAccount).toBe(true);
+  });
+
+  it("does not expose the admin fields to a member fetching themselves (PLA-1312)", async () => {
+    getProfileByIdMock.mockResolvedValue(profileRow({ tshirtSize: "M", isTestAccount: true }));
+    const res = await membersRouter.request(`/members/${SELF_PROFILE_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).not.toHaveProperty("tshirtSize");
+    expect(body).not.toHaveProperty("isTestAccount");
+  });
+
   it("returns 404 when the profile is not in the key's org", async () => {
     getProfileByIdMock.mockResolvedValue(undefined);
     const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}`, { headers: ADMIN_HEADER });

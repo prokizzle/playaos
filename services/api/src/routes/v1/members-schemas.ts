@@ -23,6 +23,19 @@ export const MemberSchema = z
     yearJoined: z.number().int().nullable().optional(),
     adminRoles: z.array(z.string()).nullable().optional(),
     isDeveloper: z.boolean().nullable().optional(),
+    // Admin-only projection (PLA-1312): present only when the caller is an admin.
+    // The camp's admin member editor edits the whole profile row; these are the
+    // editable fields the curated member shape omits. No credentials are included.
+    referredByUserId: z.string().nullable().optional(),
+    birthday: z.string().nullable().optional(),
+    dietaryRestrictions: z.array(z.string()).nullable().optional(),
+    otherAllergies: z.string().nullable().optional(),
+    hasEpipen: z.boolean().nullable().optional(),
+    tshirtSize: z.string().nullable().optional(),
+    teamInterests: z.array(z.string()).nullable().optional(),
+    homeCity: z.string().nullable().optional(),
+    directoryNameDisplay: z.string().nullable().optional(),
+    isTestAccount: z.boolean().optional(),
   })
   .openapi("Member");
 
