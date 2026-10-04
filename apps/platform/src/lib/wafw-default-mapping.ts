@@ -29,7 +29,7 @@
  * belong in the target's own integration config, not a data copy.
  */
 
-import type { FkRemap, MappingPlan, TableMapping, TargetTableName } from "./migration-mapping-types";
+import type { ColumnMapping, FkRemap, MappingPlan, TableMapping, TargetTableName } from "./migration-mapping-types";
 
 /** org_id is NOT NULL on every tenant table and has no WAFW source — the engine stamps the org. */
 const ORG_ID_STAMP = { kind: "org_id", targetColumn: "org_id" } as const;
@@ -38,13 +38,13 @@ const ORG_ID_STAMP = { kind: "org_id", targetColumn: "org_id" } as const;
  * A same-name, org-stamped table with `auto` PKs and the given FK remaps — the shape of almost every
  * bucket-A camp table (the source and target column names agree, so the rest auto-copies).
  */
-function same(name: TargetTableName, fkRemaps: FkRemap[] = []): TableMapping {
+function same(name: TargetTableName, fkRemaps: FkRemap[] = [], columns: ColumnMapping[] = []): TableMapping {
   return {
     sourceTable: name,
     targetTable: name,
     enabled: true,
     idStrategy: { kind: "auto" },
-    columns: [ORG_ID_STAMP],
+    columns: [ORG_ID_STAMP, ...columns],
     fkRemaps,
   };
 }
@@ -296,8 +296,28 @@ const IMPORTANT_DATES: TableMapping = {
   targetTable: "important_dates",
   enabled: true,
   idStrategy: { kind: "auto" },
-  columns: [ORG_ID_STAMP],
-  // title / description / date / category / year / is_visible / notify_days_before / slug / … all copy.
+  columns: [
+    ORG_ID_STAMP,
+    // title / description / date / year / is_visible / notify_days_before / end_date all copy. The
+    // target CHECK allows dues|documents|tickets|event|other|system; Waffles also used meeting/burn.
+    {
+      kind: "value_map",
+      sourceColumn: "category",
+      targetColumn: "category",
+      // Identity-map the target's own values so a valid source value is never lossily folded.
+      map: {
+        dues: "dues",
+        documents: "documents",
+        tickets: "tickets",
+        event: "event",
+        other: "other",
+        system: "system",
+        meeting: "event",
+        burn: "other",
+      },
+      fallback: "other",
+    },
+  ],
   fkRemaps: [],
 };
 
@@ -374,10 +394,29 @@ const DISMISSED_DUPLICATES = same("dismissed_duplicates", [
   member("dismissed_by"),
 ]);
 const APP_CONFIG = same("app_config");
-const APPLICATION_AUDIT_LOGS = same("application_audit_logs", [
-  ref("application_id", "applications"),
-  member("actor_user_id"),
-]);
+const APPLICATION_AUDIT_LOGS = same(
+  "application_audit_logs",
+  [ref("application_id", "applications"), member("actor_user_id")],
+  [
+    // The target CHECK allows only 7 action values; Waffles also logged lifecycle events
+    // (application_started, interviewer_assigned, interview_*), which fold to status_changed.
+    {
+      kind: "value_map",
+      sourceColumn: "action",
+      targetColumn: "action",
+      map: {
+        status_changed: "status_changed",
+        note_added: "note_added",
+        message_sent: "message_sent",
+        message_received: "message_received",
+        approved: "approved",
+        rejected: "rejected",
+        interview_invite_sent: "interview_invite_sent",
+      },
+      fallback: "status_changed",
+    },
+  ],
+);
 
 /** The seeded WAFW default mapping plan, reconciled to the live (post-port) Waffles source. */
 export const WAFW_DEFAULT_PLAN: MappingPlan = {

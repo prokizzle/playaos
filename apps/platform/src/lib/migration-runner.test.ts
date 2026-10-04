@@ -738,4 +738,40 @@ describe("runMigration", () => {
 
     expect(result.tables.find((t) => t.targetTable === "dues_payments")).toMatchObject({ status: "error" });
   });
+
+  it("maps source values onto the target's allowed set and falls back for unknowns (value_map)", async () => {
+    const M: TableMapping = {
+      sourceTable: "important_dates",
+      targetTable: "important_dates",
+      enabled: true,
+      idStrategy: { kind: "auto" },
+      columns: [
+        { kind: "org_id", targetColumn: "org_id" },
+        {
+          kind: "value_map",
+          sourceColumn: "category",
+          targetColumn: "category",
+          map: { meeting: "event", tickets: "tickets" },
+          fallback: "other",
+        },
+      ],
+      fkRemaps: [],
+    };
+    const { ports, writes } = fakePorts({
+      important_dates: [
+        { id: "d1", category: "meeting" },
+        { id: "d2", category: "tickets" },
+        { id: "d3", category: "weird" },
+        { id: "d4", category: null },
+      ],
+    });
+
+    await runMigration(plan([M]), "org-1", ports);
+
+    const rows = writes.find((w) => w.table === "important_dates")?.rows ?? [];
+    expect(rows[0]).toMatchObject({ category: "event" });
+    expect(rows[1]).toMatchObject({ category: "tickets" });
+    expect(rows[2]).toMatchObject({ category: "other" });
+    expect(rows[3]).toMatchObject({ category: null });
+  });
 });
