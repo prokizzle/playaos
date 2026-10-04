@@ -5,7 +5,7 @@ import { scholarshipBannerBodyHtml, scholarshipBannerTitle } from "../copy";
 
 export function ScholarshipBanner({ promoCode, discountAmount }: { promoCode: string; discountAmount: string }) {
   return (
-    <div role="status" className="alert alert-success">
+    <div className="alert alert-success">
       <svg
         xmlns="http://www.w3.org/2000/svg"
         className="h-6 w-6 shrink-0 stroke-current"

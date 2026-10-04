@@ -5,10 +5,17 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * PLA-1302 — WCAG 4.1.3 (Status Messages). Member-path error banners must carry
- * role="alert" so a screen reader announces a failed action instead of silence.
- * The admin surface has the same gap and is tracked separately; this guard is
- * deliberately scoped to the member paths named in PLA-1302 so it stays honest.
+ * PLA-1302 — WCAG 4.1.3 (Status Messages). A member-path error that fails an
+ * action must reach a live region so a screen reader announces it instead of
+ * silence.
+ *
+ * Two error idioms exist on the member surface and both are covered:
+ *   - the daisyUI `alert alert-error` banner
+ *   - a plain `text-error` paragraph/div
+ *
+ * The admin surface has the same gap and is tracked separately (PLA-1306); this
+ * guard is deliberately scoped to the member paths named in PLA-1302 so it does
+ * not fail CI on that pre-existing gap.
  */
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(__dirname, "..");
@@ -32,11 +39,14 @@ function listTsx(dir: string): string[] {
   return out;
 }
 
-// An opening JSX tag carrying the daisyUI error class. Single-tag match — the
-// `[^>]*` bounds stop at the tag's closing `>`.
-const ERROR_TAG_RE = /<[a-zA-Z][^>]*className="alert alert-error[^"]*"[^>]*>/g;
+// Opening JSX tags that present an error. `[^>]*` bounds stop at the tag's
+// closing `>`. The role is asserted with a word boundary below, so a stray
+// `data-role=` or a non-alert role cannot satisfy it.
+const ERROR_TAG_PATTERNS = [/<[a-zA-Z][^>]*alert alert-error[^>]*>/g, /<(?:p|div)[^>]*text-error[^>]*>/g];
 
-describe("member-path error banners carry a role attribute (PLA-1302)", () => {
+const ROLE_ALERT_RE = /\brole="alert"/;
+
+describe("member-path error banners carry role=alert (PLA-1302)", () => {
   const files = [...MEMBER_DIRS.flatMap(listTsx), ...EXTRA_FILES];
 
   it("found the member surface to scan (guard is not vacuous)", () => {
@@ -44,23 +54,25 @@ describe("member-path error banners carry a role attribute (PLA-1302)", () => {
     for (const file of EXTRA_FILES) expect(files).toContain(file);
   });
 
-  it("every `alert alert-error` tag declares a role and there are none left orphaned", () => {
+  it("every member error banner declares role=alert", () => {
     let seen = 0;
     const offenders: string[] = [];
 
     for (const file of files) {
       const source = readFileSync(file, "utf8");
-      for (const match of source.matchAll(ERROR_TAG_RE)) {
-        seen += 1;
-        if (!match[0].includes("role=")) {
-          offenders.push(`${file.replace(`${SRC}/`, "")}: ${match[0].slice(0, 100)}`);
+      for (const pattern of ERROR_TAG_PATTERNS) {
+        for (const match of source.matchAll(pattern)) {
+          seen += 1;
+          if (!ROLE_ALERT_RE.test(match[0])) {
+            offenders.push(`${file.replace(`${SRC}/`, "")}: ${match[0].slice(0, 100)}`);
+          }
         }
       }
     }
 
-    // A refactor that deletes every error banner should update this guard, not
-    // silently pass it. 13 orphaned banners existed when PLA-1302 was filed.
-    expect(seen).toBeGreaterThanOrEqual(10);
+    // A refactor that deletes every error banner should update this guard rather
+    // than silently pass it. ~20 error tags existed when PLA-1302 landed.
+    expect(seen).toBeGreaterThanOrEqual(15);
     expect(offenders).toEqual([]);
   });
 });

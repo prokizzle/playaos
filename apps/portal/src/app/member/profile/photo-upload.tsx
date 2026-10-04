@@ -83,7 +83,11 @@ export function PhotoUpload({ currentPhotoUrl, gravatarUrl, name }: PhotoUploadP
         {photoUrl ? "Change Photo" : "Upload Photo"}
       </Button>
 
-      {error && <p className="text-error text-sm">{error}</p>}
+      {error && (
+        <p role="alert" className="text-error text-sm">
+          {error}
+        </p>
+      )}
 
       <p className="text-center text-base-content/60 text-xs">
         Playa photo preferred

@@ -48,7 +48,11 @@ export function LeaveGroupButton({ action }: Props) {
   if (!confirming) {
     return (
       <div className="space-y-2">
-        {error ? <p className="text-error text-sm">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-error text-sm">
+            {error}
+          </p>
+        ) : null}
         <Button type="button" variant="ghost" onClick={() => setConfirming(true)}>
           Leave this group
         </Button>
@@ -62,7 +66,11 @@ export function LeaveGroupButton({ action }: Props) {
         Your group leader will no longer be able to update your details or sign you up for shifts. You'll stay in the
         camp, and you can manage everything yourself.
       </p>
-      {error ? <p className="text-error text-sm">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-error text-sm">
+          {error}
+        </p>
+      ) : null}
       <div className="flex gap-2">
         <Button type="button" variant="ghost" loading={isPending} disabled={isPending} onClick={handleLeave}>
           Yes, leave the group

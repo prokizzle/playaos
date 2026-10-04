@@ -33,7 +33,7 @@ export async function withSectionBoundary<T extends ReactNode>(
 
 function SectionError() {
   return (
-    <div className="rounded-lg border border-error/20 bg-error/5 p-4 text-error text-sm">
+    <div role="alert" className="rounded-lg border border-error/20 bg-error/5 p-4 text-error text-sm">
       Unable to load dashboard data. Please refresh the page.
     </div>
   );
