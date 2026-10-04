@@ -23,7 +23,7 @@ import {
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
-import { getTableColumns } from "drizzle-orm";
+import { getTableColumns, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
 import { toDrizzleRow } from "./migration-column-remap";
@@ -244,6 +244,12 @@ async function writeTargetRows(targetTable: TargetTableName, rows: TargetRow[]):
   const table = TARGET_TABLES[targetTable];
   const insertedIds: string[] = [];
   await dbAdmin.transaction(async (tx) => {
+    // Defer deferrable FK checks to COMMIT. The self-referential `profiles.referred_by_user_id` (made
+    // DEFERRABLE by the PLA-1307 migration) crosses the 500-row chunk boundary: chunk 0 can hold a row
+    // whose referrer is in chunk 1, which an immediate, per-statement check rejects and rolls the whole
+    // table back. Deferring lets it resolve once every profile row is present. Non-deferrable
+    // constraints (every other FK here) still check immediately, so enforcement is unchanged.
+    await tx.execute(sql`set constraints all deferred`);
     for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
       insertedIds.push(...(await insertChunk(tx, table, rows.slice(i, i + WRITE_CHUNK))));
     }
