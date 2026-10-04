@@ -36,6 +36,8 @@ export interface MemberPresenterSource {
   homeCity?: string | null;
   directoryNameDisplay?: string | null;
   isTestAccount?: boolean | null;
+  /** 747 alumni flag — display-safe, shown on the camp directory (PLA-1189). */
+  is747Alumni?: boolean | null;
   /** ISO timestamp; set when the member was invited (admin list, PLA-1312). */
   invitedAt?: string | null;
 }
@@ -69,6 +71,7 @@ export function presentMemberSummary(member: MemberPresenterSource, enrichment: 
     profilePhotoPath: member.profilePhotoPath,
     yearJoined: member.yearJoined,
     directoryNameDisplay: member.directoryNameDisplay,
+    is747Alumni: member.is747Alumni ?? false,
     yearsAttended: enrichment.yearsAttended ?? [],
     attendanceResponse: enrichment.attendanceResponse ?? null,
   };

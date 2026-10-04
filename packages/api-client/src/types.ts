@@ -54,6 +54,8 @@ export interface Member {
   homeCity?: string | null;
   directoryNameDisplay?: string | null;
   isTestAccount?: boolean;
+  /** Display-safe 747-alumni flag, shown on the camp directory (PLA-1189). */
+  is747Alumni?: boolean;
   // List enrichment (PLA-1312): camp-year history + this year's attendance on
   // every member summary; `invitedAt` and the shelter fields are the admin
   // list projection (present only to an admin caller).

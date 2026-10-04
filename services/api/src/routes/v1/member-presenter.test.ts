@@ -53,6 +53,11 @@ describe("presentMemberSummary", () => {
     expect(summary.yearsAttended).toEqual([2024, 2025]);
     expect(summary.attendanceResponse).toBe("attending");
   });
+
+  it("carries the 747 alumni flag, defaulting to false (PLA-1189)", () => {
+    expect(presentMemberSummary(member).is747Alumni).toBe(false);
+    expect(presentMemberSummary({ ...member, is747Alumni: true }).is747Alumni).toBe(true);
+  });
 });
 
 describe("presentMemberSummaryForAdmin", () => {

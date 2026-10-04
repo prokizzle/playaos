@@ -4870,6 +4870,9 @@
           "isTestAccount": {
             "type": "boolean"
           },
+          "is747Alumni": {
+            "type": "boolean"
+          },
           "yearsAttended": {
             "type": "array",
             "items": {
