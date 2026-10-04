@@ -1,5 +1,14 @@
 # Changelog
 
+## [Member checklist failures now surface] - 2026-10-03
+
+PLA-1305. The member checklist called `sonner`'s `toast.error` on every failure path, but no
+`<Toaster/>` is mounted in `apps/portal` — so failed toggles/adds/deletes were silent for every user
+(WCAG 3.3.1). It now uses the mounted `@playa-os/portal-ui` toast (`useToast`), which already renders
+`role="alert"`. No behavior-intent change; a defect + accessibility fix. New `checklist.test.tsx`
+renders the real `ToastProvider` and asserts each failure path reaches the live region (mutation-
+checked against the old sonner code).
+
 ## [The Build Log — static engineering blog] - 2026-10-03
 
 PLA-1224. Adds the public engineering blog on the marketing root app: `/blog` (newest-first index),
