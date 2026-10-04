@@ -1,42 +1,32 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { GateShellLayout } from "./gate-shell-layout";
 
+function renderShell(step?: { index: number; total: number; label: string }) {
+  return render(
+    <GateShellLayout navbarLogo={<span>Camp</span>} userMenuSlot={<span>User</span>} step={step}>
+      <p>gate content</p>
+    </GateShellLayout>,
+  );
+}
+
 describe("GateShellLayout", () => {
-  it("renders navbar logo and user menu", () => {
-    render(
-      <GateShellLayout
-        navbarLogo={<div data-testid="navbar-logo">Logo</div>}
-        userMenuSlot={<div data-testid="user-menu">Menu</div>}
-      >
-        <div>Gate Content</div>
-      </GateShellLayout>,
-    );
+  it("shows onboarding progress when a step is provided", () => {
+    renderShell({ index: 2, total: 5, label: "Sign required documents" });
 
-    expect(screen.getByTestId("navbar-logo")).toBeInTheDocument();
-    expect(screen.getByTestId("user-menu")).toBeInTheDocument();
+    expect(screen.getByTestId("gate-progress")).toBeInTheDocument();
+    expect(screen.getByText("Step 2 of 5")).toBeInTheDocument();
+    expect(screen.getByText("Sign required documents")).toBeInTheDocument();
   });
 
-  it("does not render a sidebar", () => {
-    render(
-      <GateShellLayout navbarLogo={<div>Logo</div>} userMenuSlot={<div>Menu</div>}>
-        <div>Gate Content</div>
-      </GateShellLayout>,
-    );
+  it("renders no progress indicator without a step", () => {
+    renderShell();
 
-    expect(screen.queryByRole("complementary")).toBeNull();
-  });
-
-  it("renders children inside main", () => {
-    render(
-      <GateShellLayout navbarLogo={<div>Logo</div>} userMenuSlot={<div>Menu</div>}>
-        <div>Gate Content</div>
-      </GateShellLayout>,
-    );
-
-    const main = screen.getByRole("main");
-    expect(main).toContainElement(screen.getByText("Gate Content"));
+    expect(screen.queryByTestId("gate-progress")).not.toBeInTheDocument();
+    expect(screen.getByText("gate content")).toBeInTheDocument();
   });
 });

@@ -193,6 +193,32 @@ export default async function MemberLayout({ children }: { children: React.React
     hasIncompleteQuestionnaire ||
     needsShelterWizard;
 
+  // Onboarding gate order (password setup is no longer part of it, PLA-815+). Only the first unmet
+  // gate renders, so its position tells the member where they are in the sequence.
+  const gateSequence = ["attendance", "documents", "profile", "questionnaire", "shelter"] as const;
+  const GATE_LABELS: Record<(typeof gateSequence)[number], string> = {
+    attendance: "Confirm your attendance",
+    documents: "Sign required documents",
+    profile: "Complete your profile",
+    questionnaire: "Answer the questionnaire",
+    shelter: "Tell us about your shelter",
+  };
+  const activeGate = !isGateActive
+    ? null
+    : needsAttendanceConfirmation
+      ? "attendance"
+      : hasUnsignedDocs
+        ? "documents"
+        : hasIncompleteProfile
+          ? "profile"
+          : hasIncompleteQuestionnaire
+            ? "questionnaire"
+            : "shelter";
+  const gateStep =
+    activeGate !== null
+      ? { index: gateSequence.indexOf(activeGate) + 1, total: gateSequence.length, label: GATE_LABELS[activeGate] }
+      : undefined;
+
   // Determine what to render in the main content area
   let mainContent: React.ReactNode;
   if (needsPasswordSetup) {
@@ -258,7 +284,7 @@ export default async function MemberLayout({ children }: { children: React.React
       <ToastProvider>
         <NotificationToastListener orgId={orgId} />
         {isGateActive ? (
-          <GateShellLayout navbarLogo={navbarLogo} userMenuSlot={userMenuSlot}>
+          <GateShellLayout navbarLogo={navbarLogo} userMenuSlot={userMenuSlot} step={gateStep}>
             {mainContent}
           </GateShellLayout>
         ) : (

@@ -59,7 +59,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: pre-hydration font preference restore */}
         <script dangerouslySetInnerHTML={{ __html: FONT_BOOT_SCRIPT }} />
       </head>
-      <body className={`${fontVars} min-h-screen bg-base-200`}>{children}</body>
+      <body className={`${fontVars} playa-app min-h-screen bg-base-200`}>{children}</body>
     </html>
   );
 }

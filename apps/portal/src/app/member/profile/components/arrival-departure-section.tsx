@@ -256,7 +256,7 @@ export function ArrivalDepartureSection({ form }: ArrivalDepartureSectionProps) 
           )}
 
           {transportMode === "burner_bus" && (
-            <div className="grid gap-4 border-primary/20 border-l-4 pl-4 md:grid-cols-2">
+            <div className="grid gap-4 border-primary/30 border-l pl-4 md:grid-cols-2">
               <form.Field name="burner_bus_arrival_date">
                 {({ state, handleChange, handleBlur }) => (
                   <fieldset className="fieldset">
@@ -295,7 +295,7 @@ export function ArrivalDepartureSection({ form }: ArrivalDepartureSectionProps) 
           )}
 
           {transportMode === "burner_air" && (
-            <div className="grid gap-4 border-info/20 border-l-4 pl-4 md:grid-cols-2">
+            <div className="grid gap-4 border-info/30 border-l pl-4 md:grid-cols-2">
               <form.Field name="burner_air_arrival_date">
                 {({ state, handleChange, handleBlur }) => (
                   <fieldset className="fieldset">
@@ -334,7 +334,7 @@ export function ArrivalDepartureSection({ form }: ArrivalDepartureSectionProps) 
           )}
 
           {transportMode === "private_plane" && (
-            <div className="grid gap-4 border-info/20 border-l-4 pl-4 md:grid-cols-2">
+            <div className="grid gap-4 border-info/30 border-l pl-4 md:grid-cols-2">
               <form.Field name="private_plane_arrival_date">
                 {({ state, handleChange, handleBlur }) => (
                   <fieldset className="fieldset">
@@ -400,7 +400,7 @@ export function ArrivalDepartureSection({ form }: ArrivalDepartureSectionProps) 
           </fieldset>
 
           {departureTransportMode === "burner_bus" && (
-            <div className="grid gap-4 border-primary/20 border-l-4 pl-4 md:grid-cols-2">
+            <div className="grid gap-4 border-primary/30 border-l pl-4 md:grid-cols-2">
               <form.Field name="burner_bus_departure_date">
                 {({ state, handleChange, handleBlur }) => (
                   <fieldset className="fieldset">
@@ -439,7 +439,7 @@ export function ArrivalDepartureSection({ form }: ArrivalDepartureSectionProps) 
           )}
 
           {departureTransportMode === "burner_air" && (
-            <div className="grid gap-4 border-info/20 border-l-4 pl-4 md:grid-cols-2">
+            <div className="grid gap-4 border-info/30 border-l pl-4 md:grid-cols-2">
               <form.Field name="burner_air_departure_date">
                 {({ state, handleChange, handleBlur }) => (
                   <fieldset className="fieldset">
@@ -478,7 +478,7 @@ export function ArrivalDepartureSection({ form }: ArrivalDepartureSectionProps) 
           )}
 
           {departureTransportMode === "private_plane" && (
-            <div className="grid gap-4 border-info/20 border-l-4 pl-4 md:grid-cols-2">
+            <div className="grid gap-4 border-info/30 border-l pl-4 md:grid-cols-2">
               <form.Field name="private_plane_departure_date">
                 {({ state, handleChange, handleBlur }) => (
                   <fieldset className="fieldset">

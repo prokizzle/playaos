@@ -1,11 +1,7 @@
-import Link from "next/link";
-
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { Button } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
-import { ArrowLeft } from "lucide-react";
 
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 
@@ -30,14 +26,8 @@ export default async function AccountSettingsPage() {
   const email = profile?.email ?? userResult.data.user?.email ?? "";
 
   return (
-    <div className="container max-w-2xl py-8">
+    <div className="max-w-2xl">
       <div className="mb-8">
-        <Button asChild variant="ghost" size="sm" className="mb-4 gap-1">
-          <Link href="/member/settings">
-            <ArrowLeft className="h-4 w-4" />
-            Settings
-          </Link>
-        </Button>
         <h1 className="font-bold text-3xl">Account Settings</h1>
         <p className="mt-2 text-base-content/60">Manage your password, email, and connected accounts</p>
       </div>

@@ -24,7 +24,7 @@ export default async function PreferencesPage() {
   const isAdmin = memberWithExtras.role === "admin" || memberWithExtras.role === "super_admin";
 
   return (
-    <div className="container max-w-2xl py-8">
+    <div className="max-w-2xl">
       <div className="mb-8">
         <h1 className="font-bold text-3xl">Preferences</h1>
       </div>
