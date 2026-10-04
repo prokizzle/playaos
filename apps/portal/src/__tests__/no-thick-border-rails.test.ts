@@ -5,10 +5,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * Design-rail guard (impeccable critique). A thick colored `border-l-4` /
- * `border-r-4` accent on a container is a templated "slop" tell — it was used as
- * a stand-in for hierarchy in 7 places. The fix is a quiet 1px rule or a tinted
- * panel; a 4px rail should not come back.
+ * Design-rail guard (impeccable critique). A thick colored `border-[lr]-4`
+ * accent on a container is a templated "slop" tell — it was used as a stand-in
+ * for hierarchy in 7 places. The fix is a quiet 1px rule or a tinted panel; a
+ * 4px rail should not come back.
  */
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(__dirname, "..");
@@ -35,7 +35,7 @@ describe("portal uses no thick border rails as hierarchy (impeccable side-tab)",
     expect(files.length).toBeGreaterThan(50);
   });
 
-  it("no `border-l-4` / `border-r-4` accents remain", () => {
+  it("no `border-[lr]-4` accents remain", () => {
     const offenders = files
       .filter((file) => THICK_RAIL_RE.test(readFileSync(file, "utf8")))
       .map((file) => file.replace(`${SRC}/`, ""));

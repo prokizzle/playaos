@@ -227,50 +227,77 @@
 
 /* ── Dusk chrome ──────────────────────────────────────────────────────────────
    The app content keeps the "Black Rock" theme; the sidebar carries the marketing
-   brand — dust-dusk surface, alkali text, burnt active state, ember focus. The
-   critique found the app shells read as generic DaisyUI with no brand identity.
-   Scoped to `.playa-app` (the portal root) so `@playaos/ui` stays theme-neutral
-   and the platform console is unaffected. (impeccable critique P1) */
+   brand in both theme modes — a light dust surface in light mode, the dust-dusk
+   night in dark mode. The critique found the app shells read as generic DaisyUI
+   with no brand identity. Scoped to `.playa-app` (the portal root) so `@playaos/ui`
+   stays theme-neutral and the platform console is unaffected. (impeccable P1) */
 .playa-app {
   --playa-night-deep: #0e0d1c;
   --playa-night: #1a1832;
   --playa-dusk: #4b2e57;
   --playa-burnt: #c2410c;
   --playa-glow: #f97316;
+  --playa-sand: #e8c39e;
   --playa-alkali: #f5ede0;
+
+  /* Light-mode sidebar (default). A warm dust surface, not flat white. */
+  --sidebar-surface: linear-gradient(
+    168deg,
+    var(--playa-alkali) 0%,
+    color-mix(in oklab, var(--playa-sand) 45%, var(--playa-alkali)) 100%
+  );
+  --sidebar-text: var(--playa-night);
+  --sidebar-muted: color-mix(in oklab, var(--playa-night) 72%, var(--playa-alkali));
+  --sidebar-hover: rgb(26 24 50 / 0.07);
+  --sidebar-active-bg: var(--playa-burnt);
+  --sidebar-active-text: var(--playa-alkali);
+  --sidebar-focus: var(--playa-burnt);
+  --sidebar-hairline: color-mix(in oklab, var(--playa-night) 12%, transparent);
+}
+
+/* Dark-mode sidebar. `.dark` + `data-theme="blackrock-dark"` are set on <html>
+   by the preferences provider (theme-utils.ts). */
+.dark .playa-app {
+  --sidebar-surface: linear-gradient(165deg, var(--playa-night-deep), var(--playa-dusk));
+  --sidebar-text: var(--playa-alkali);
+  --sidebar-muted: color-mix(in oklab, var(--playa-alkali) 70%, transparent);
+  --sidebar-hover: rgb(255 255 255 / 0.08);
+  --sidebar-focus: var(--playa-glow);
+  --sidebar-hairline: color-mix(in oklab, var(--playa-alkali) 14%, transparent);
 }
 
 .playa-app .drawer-side aside {
-  background-image: linear-gradient(165deg, var(--playa-night-deep), var(--playa-dusk));
-  color: var(--playa-alkali);
+  background-image: var(--sidebar-surface);
+  border-right: 1px solid var(--sidebar-hairline);
+  color: var(--sidebar-text);
 }
 
-/* Descendants are authored for a light surface — remap the muted text and the
-   hover/active states onto the dusk surface. */
+/* Descendants are authored for a base surface — remap the muted text and the
+   hover/active states onto the sidebar surface. */
 .playa-app .drawer-side aside [class*="text-base-content"] {
-  color: color-mix(in oklab, var(--playa-alkali) 70%, transparent);
+  color: var(--sidebar-muted);
 }
 .playa-app .drawer-side aside nav a {
-  color: color-mix(in oklab, var(--playa-alkali) 72%, transparent);
+  color: var(--sidebar-muted);
 }
 .playa-app .drawer-side aside nav a:hover {
-  background-color: rgb(255 255 255 / 0.08);
-  color: var(--playa-alkali);
+  background-color: var(--sidebar-hover);
+  color: var(--sidebar-text);
 }
 .playa-app .drawer-side aside nav a.bg-primary {
-  background-color: var(--playa-burnt);
-  color: var(--playa-alkali);
+  background-color: var(--sidebar-active-bg);
+  color: var(--sidebar-active-text);
 }
 .playa-app .drawer-side aside .btn-outline {
-  border-color: color-mix(in oklab, var(--playa-alkali) 35%, transparent);
-  color: var(--playa-alkali);
+  border-color: color-mix(in oklab, var(--sidebar-text) 35%, transparent);
+  color: var(--sidebar-text);
 }
 .playa-app .drawer-side aside .btn-outline:hover {
-  background-color: rgb(255 255 255 / 0.12);
-  border-color: var(--playa-alkali);
+  background-color: var(--sidebar-hover);
+  border-color: var(--sidebar-text);
 }
 .playa-app .drawer-side aside :focus-visible {
-  outline: 2px solid var(--playa-glow);
+  outline: 2px solid var(--sidebar-focus);
   outline-offset: 2px;
 }
 

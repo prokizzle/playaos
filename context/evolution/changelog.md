@@ -1,5 +1,15 @@
 # Changelog
 
+## [Dusk sidebar light mode] - 2026-10-04
+
+Follow-up to the design pass. The dusk sidebar was unconditionally dark, so a camp in
+light mode got a dark rail regardless. The chrome now follows the theme via semantic
+`--sidebar-*` tokens in `apps/portal/src/app/globals.css`: a warm dust surface (alkali →
+sand) with night text and the burnt active pill in light mode, and the dust-dusk night
+with alkali text in dark mode (`.dark .playa-app`, set on `<html>` by `theme-utils.ts`).
+The camp logo (own tan background) stays legible on both. Guard:
+`apps/portal/src/__tests__/sidebar-theme-modes.test.ts`.
+
 ## [Portal/platform design pass: identity, rails, settings, onboarding] - 2026-10-04
 
 Applied the five fixes from the `impeccable` critique of the portal + platform settings.
