@@ -83,7 +83,12 @@ export function SignUpMemberForShiftForm({ targetProfileId, memberLabel, openShi
         Sign up
       </Button>
       {message ? (
-        <span className={isError ? "text-error text-xs" : "text-base-content/60 text-xs"}>{message}</span>
+        <span
+          role={isError ? "alert" : "status"}
+          className={isError ? "text-error text-xs" : "text-base-content/60 text-xs"}
+        >
+          {message}
+        </span>
       ) : null}
     </form>
   );

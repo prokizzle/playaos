@@ -6,9 +6,10 @@ PLA-1302. The member surface rendered error banners with no live-region semantic
 reader heard nothing when a member failed to sign up for a shift, submit an onboarding gate, save
 preferences, or sign a waiver (WCAG 4.1.3, AA). Fixed both error idioms — the daisyUI
 `alert alert-error` banner (13 sites + 2 document dialogs) and the plain `text-error`
-paragraph/div (7 more sites) — with `role="alert"`; the one dynamic success notice
-(`profile-form`) carries `role="status"`. Static server-rendered notices were left alone: a live
-region announces changes, not initial content. No visual change. A source-scanning guard
+paragraph/div/span (8 more sites) — with `role="alert"`; the one dynamic success notice
+(`profile-form`) carries `role="status"`. The review also removed `role="status"` from the static
+server-rendered notices #2074 had added: a live region announces changes, not initial content. No
+visual change. A source-scanning guard
 (`apps/portal/src/__tests__/member-alert-live-regions.test.ts`) fails if a member error banner loses
 its role or is downgraded to a non-alert role. The audit's claim that the admin half was already
 correct is false — 25 admin banners share the gap, filed as PLA-1306.
