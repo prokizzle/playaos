@@ -1,5 +1,17 @@
 # Changelog
 
+## [Waffles migration: self-referential profiles FK deferred] - 2026-10-04
+
+PLA-1307 follow-up. Running Execute failed every table. Root cause: the `profiles` import inserts in
+500-row chunks, and `profiles.referred_by_user_id` is a self-referential FK — a row in an earlier chunk
+referring to a profile in a later chunk violated the immediate FK check, rolling back the whole table
+(0 profiles), after which the dependent tables skipped or errored. Fixed by making
+`profiles_referred_by_user_id_fkey` `DEFERRABLE INITIALLY IMMEDIATE` (migration
+`20261004000000_pla1307_profiles_referred_by_deferrable.sql`, metadata-only) and running
+`SET CONSTRAINTS ALL DEFERRED` inside the migration's write transaction so deferrable FKs are checked
+once at COMMIT, after every profile row exists. Verified against the live target: the full chunked
+profiles insert now succeeds. Non-deferrable FKs still check immediately.
+
 ## [Waffles migration default mapping reconciled to the live source] - 2026-10-04
 
 PLA-1307. The seeded WAFW→PlayaOS mapping (`wafw-default-mapping.ts`) was reconstructed from the

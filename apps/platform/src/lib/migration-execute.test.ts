@@ -12,7 +12,8 @@ const values = vi.fn((chunk: { id?: unknown }[]) => {
   return { onConflictDoNothing };
 });
 txInsert.mockReturnValue({ values });
-const fakeTx = { insert: txInsert };
+const txExecute = vi.fn(async (_query: unknown) => undefined);
+const fakeTx = { insert: txInsert, execute: txExecute };
 
 vi.mock("@playa-os/db", () => {
   const table = (name: string) => ({ __table: name });
@@ -37,7 +38,10 @@ vi.mock("./migration-id-map", () => ({
 
 // The fake @playa-os/db tables aren't real Drizzle tables, so stub getTableColumns to hand back an
 // `id` column object the insert chain can project (the fake `returning` ignores the projection).
-vi.mock("drizzle-orm", () => ({ getTableColumns: (t: unknown) => ({ id: t }) }));
+vi.mock("drizzle-orm", () => ({
+  getTableColumns: (t: unknown) => ({ id: t }),
+  sql: (strings: TemplateStringsArray) => strings.join(""),
+}));
 
 import { dbAdmin } from "@playa-os/db";
 
@@ -161,6 +165,15 @@ describe("writeRows", () => {
     expect(txInsert).toHaveBeenCalledTimes(2);
     expect(txInsert).toHaveBeenCalledWith({ __table: "profiles" });
     expect(onConflictDoNothing).toHaveBeenCalledTimes(2);
+  });
+
+  it("defers deferrable FK checks inside the write transaction (self-referential profiles)", async () => {
+    // The chunked profiles insert can place a referrer before its referee; the DEFERRABLE self-FK must
+    // be deferred to COMMIT or the whole table rolls back. See the PLA-1307 migration (DE-1307).
+    const ports = createRunnerPorts(CONFIG);
+    await ports.writeRows("profiles", [{ id: "1" }]);
+    expect(txExecute).toHaveBeenCalledTimes(1);
+    expect(String(txExecute.mock.calls[0][0])).toMatch(/set constraints all deferred/i);
   });
 
   it("returns only the inserted ids when conflict-ignore drops some rows", async () => {
