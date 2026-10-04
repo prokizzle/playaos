@@ -39,13 +39,16 @@ function listTsx(dir: string): string[] {
   return out;
 }
 
-// Opening JSX tags that present an error. `[^>]*` bounds stop at the tag's
-// closing `>`. The role must be a real `role` attribute (not `data-role`) whose
-// value is or contains "alert" — a literal `role="alert"` or a conditional
+// Opening JSX tags that present an error, best-effort over the literal forms in
+// this codebase. `[^>]*` stops at the first `>` — a `>` inside a JSX expression
+// in the tag would truncate the match, so a banner written that way is not
+// scanned (no such site exists today; the guard is a tripwire, not a parser).
+// The role must be a real `role` attribute (not `data-role`) whose value is or
+// contains "alert" — literal `role="alert"`/`role='alert'` or a conditional
 // `role={isError ? "alert" : "status"}`.
 const ERROR_TAG_PATTERNS = [/<[a-zA-Z][^>]*alert alert-error[^>]*>/g, /<(?:p|div|span)[^>]*text-error[^>]*>/g];
 
-const ROLE_ALERT_RE = /(?:^|\s)role=(?:"alert"|\{[^}]*"alert")/;
+const ROLE_ALERT_RE = /(?:^|\s)role=(?:"alert"|'alert'|\{[^}]*["']alert["'])/;
 
 describe("member-path error banners carry role=alert (PLA-1302)", () => {
   const files = [...MEMBER_DIRS.flatMap(listTsx), ...EXTRA_FILES];
