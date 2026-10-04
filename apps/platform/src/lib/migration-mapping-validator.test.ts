@@ -177,32 +177,32 @@ describe("validateMappingPlan — rules", () => {
 describe("validateMappingPlan — WAFW default", () => {
   // A realistic source whose same-name columns satisfy the required targets the default plan
   // doesn't explicitly map, and whose renamed columns the plan consumes.
+  // The live (post-port) Waffles source: source table + FK column names already match PlayaOS, so the
+  // plan only needs the org_id stamp + the resolved-auth-id remaps.
   const SOURCES: SourceTableSchema[] = [
-    src("members", [
-      "email",
-      "auth_user_id",
-      "name",
-      "emergency_contact",
-      "referred_by_member_id",
-      "fee_tier_id",
-      "discount_code_id",
-    ]),
-    src("member_camp_years", ["year", "member_id"]),
+    src("profiles", ["id", "email", "name", "first_name", "last_name", "referral_code", "referred_by_user_id"]),
+    src("member_camp_years", ["year", "user_id"]),
     src("applications", [
       "year",
-      "member_id",
-      "referred_by_member_id",
-      "reviewed_by_member_id",
-      "decision_made_by_member_id",
+      "user_id",
+      "referred_by_user_id",
+      "reviewed_by_user_id",
+      "decision_made_by_user_id",
+      "assigned_interviewer_id",
     ]),
-    src("payments", ["amount", "member_id"]),
-    src("payment_line_items", ["payment_id", "description", "price", "total", "member_id", "paid_by_member_id"]),
-    src("shelters", ["shelter_type", "year", "owner_member_id", "rv_dues_payer_member_id"]),
-    src("shelter_assignments", ["shelter_id", "member_id"]),
+    src("payments", ["amount", "user_id"]),
+    src("dues_payments", ["payment_id", "description", "price", "total", "user_id", "paid_by_user_id"]),
+    src("shelters", ["shelter_type", "year", "owner_user_id", "rv_dues_payer_user_id"]),
+    src("shelter_assignments", ["shelter_id", "user_id"]),
   ];
 
   it("validates with zero errors against a realistic source", () => {
     const { errors } = validateMappingPlan(WAFW_DEFAULT_PLAN, SOURCES);
     expect(errors).toEqual([]);
+  });
+
+  it("treats the auth_provisioned id column as consumed, not dropped", () => {
+    const { warnings } = validateMappingPlan(WAFW_DEFAULT_PLAN, SOURCES);
+    expect(warnings.find((w) => w.table === "profiles" && w.column === "id")).toBeUndefined();
   });
 });

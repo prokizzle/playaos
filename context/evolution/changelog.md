@@ -1,5 +1,22 @@
 # Changelog
 
+## [Waffles migration default mapping reconciled to the live source] - 2026-10-04
+
+PLA-1307. The seeded WAFW→PlayaOS mapping (`wafw-default-mapping.ts`) was reconstructed from the
+port-time deltas (`members → profiles`, `*_member_id → *_user_id`, `payment_line_items →
+dues_payments`), but the live Waffles source (`exampleprojectrefbbb`) has already applied those same
+renames. Result: the Map-fields step blocked on four `dues_payments` required columns (its source
+table `payment_line_items` no longer exists) and warned that the real `*_user_id` columns would be
+dropped (they were orphaned by remaps pointing at non-existent `*_member_id` columns — a data-loss
+path at Execute). The plan is now reconciled to the live source: same table/column names, `org_id`
+stamps, and FK remaps on the real `*_user_id` columns. A new `auth_provisioned` id strategy
+provisions/links a **target** auth user for every member and keys `profiles.id` on the resolved id
+(the target project holds none of the source auth users, and 4 emails already exist there with
+different ids), with children remapped to it. Validated 0 errors / 7 expected drops against the live
+source. `fee_assignments`/`fee_tiers`, `user_profiles → suppressed_addresses`, and `discounts_applied`
+remain flagged follow-ups; `context` docs note the open items in
+`docs/plans/waffles-phase-3-migration-plan.md`.
+
 ## [Member-path banners announce to screen readers] - 2026-10-03
 
 PLA-1302. The member surface rendered error banners with no live-region semantics, so a screen
