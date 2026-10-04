@@ -95,3 +95,15 @@
 html {
   overscroll-behavior: none;
 }
+
+/* DaisyUI fixes badge height to one line; let wrapped labels expand cleanly. */
+@layer utilities {
+  .badge {
+    height: auto;
+    min-height: var(--size);
+    max-width: 100%;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+}
