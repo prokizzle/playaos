@@ -186,12 +186,36 @@ function resolveTargetId(mapping: TableMapping, source: SourceRow): string {
 
 type MainOutcome = { kind: "row"; row: TargetRow } | { kind: "skip" };
 
+const EMPTY_LOOKUP: ReadonlyMap<string, string> = new Map();
+
+/**
+ * Load the id-maps a table's `table_id` FK remaps resolve through (e.g. `payments` for
+ * `dues_payments.payment_id`). Keyed by the id-map key so one lookup serves every remap that names it.
+ */
+async function loadFkRemapLookups(
+  mapping: TableMapping,
+  ports: RunnerPorts,
+): Promise<Map<string, ReadonlyMap<string, string>>> {
+  const lookups = new Map<string, ReadonlyMap<string, string>>();
+  for (const fk of mapping.fkRemaps) {
+    if (fk.resolveVia !== "table_id") continue;
+    // Fail fast rather than silently resolving through an empty map (which would skip/null every FK
+    // under this remap). The map-fields step validates this too; the execute route does not run the
+    // semantic validator, so guard here as well.
+    if (!fk.mapKey) throw new Error(`table_id remap for "${fk.targetColumn}" is missing mapKey`);
+    if (lookups.has(fk.mapKey)) continue;
+    lookups.set(fk.mapKey, await ports.loadLookup(fk.mapKey));
+  }
+  return lookups;
+}
+
 /** Transform one source row into a main target row, or skip it (FK `skip_row`). */
 function transformMain(
   mapping: TableMapping,
   source: SourceRow,
   orgId: string,
   memberLookup: ReadonlyMap<string, string>,
+  fkRemapLookups: ReadonlyMap<string, ReadonlyMap<string, string>>,
   targetId: string,
   isMemberSource: boolean,
   autoCopy: AutoCopyContext,
@@ -209,7 +233,9 @@ function transformMain(
   }
   stampRouteOrg(row, orgId);
   for (const fk of mapping.fkRemaps) {
-    const res = resolveMemberFk(str(source[fk.sourceColumn]) || null, memberLookup, fk.onUnresolved);
+    // Member FKs resolve through the member map; table FKs through the referenced table's id-map.
+    const lookup = fk.resolveVia === "table_id" ? (fkRemapLookups.get(fk.mapKey ?? "") ?? EMPTY_LOOKUP) : memberLookup;
+    const res = resolveMemberFk(str(source[fk.sourceColumn]) || null, lookup, fk.onUnresolved);
     if (res.kind === "skip") return { kind: "skip" };
     row[fk.targetColumn] = res.value;
   }
@@ -367,6 +393,7 @@ async function runTable(
     consumed: consumedSourceColumns(mapping),
     target: targetColumnMeta(mapping.targetTable).autoCopyable,
   };
+  const fkRemapLookups = await loadFkRemapLookups(mapping, ports);
   const rows: TargetRow[] = [];
   const mappings: { sourceUuid: string; targetId: string }[] = [];
   let skipped = 0;
@@ -383,7 +410,7 @@ async function runTable(
       skipped++;
       continue;
     }
-    const outcome = transformMain(mapping, s, orgId, memberLookup, targetId, isMemberSource, autoCopy);
+    const outcome = transformMain(mapping, s, orgId, memberLookup, fkRemapLookups, targetId, isMemberSource, autoCopy);
     if (outcome.kind === "skip") {
       skipped++;
       continue;

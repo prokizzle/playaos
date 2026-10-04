@@ -87,6 +87,17 @@ function validateTableMapping(
 ): void {
   const meta = targetColumnMeta(t.targetTable);
 
+  // A `table_id` remap can only resolve through a named id-map; a missing mapKey silently skips rows.
+  for (const fk of t.fkRemaps) {
+    if (fk.resolveVia === "table_id" && !fk.mapKey) {
+      errors.push({
+        table: t.targetTable,
+        column: fk.targetColumn,
+        message: `table_id remap for "${fk.targetColumn}" is missing mapKey`,
+      });
+    }
+  }
+
   const written = [...t.columns.flatMap(columnTargets), ...t.fkRemaps.map((fk) => fk.targetColumn)];
   // A source_column / remap_table / auth_provisioned id strategy supplies the PK `id`.
   if (

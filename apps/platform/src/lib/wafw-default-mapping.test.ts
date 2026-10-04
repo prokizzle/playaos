@@ -106,12 +106,30 @@ describe("WAFW_DEFAULT_PLAN", () => {
 
   it("remaps every profile FK through the resolved profile id (source and target names agree)", () => {
     for (const t of WAFW_DEFAULT_PLAN.tables) {
-      for (const fk of t.fkRemaps) {
-        expect(fk.resolveVia).toBe("member_id_to_profile_id");
+      for (const fk of t.fkRemaps.filter((f) => f.resolveVia === "member_id_to_profile_id")) {
         // the live source already uses the same FK column names as the target.
         expect(fk.sourceColumn).toBe(fk.targetColumn);
       }
     }
+  });
+
+  it("resolves cross-table FKs through the referenced table's id-map", () => {
+    // payments/shelters get fresh PKs, so a child's FK to them must resolve through their id-map
+    // rather than auto-copy the stale source id.
+    expect(table("dues_payments").fkRemaps).toContainEqual({
+      sourceColumn: "payment_id",
+      targetColumn: "payment_id",
+      resolveVia: "table_id",
+      mapKey: "payments",
+      onUnresolved: "skip_row",
+    });
+    expect(table("shelter_assignments").fkRemaps).toContainEqual({
+      sourceColumn: "shelter_id",
+      targetColumn: "shelter_id",
+      resolveVia: "table_id",
+      mapKey: "shelters",
+      onUnresolved: "skip_row",
+    });
   });
 
   it("covers every profile-referencing FK column with a remap", () => {
