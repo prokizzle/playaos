@@ -8,6 +8,16 @@ were being copied into state on every render and caused a React update loop. Doc
 `initialData` requirement in the [Realtime Updates pattern](../knowledge/patterns/realtime-updates.md)
 and added the related [anti-pattern](../knowledge/anti-patterns/inline-initial-data-for-realtime-hooks.md).
 
+## [Public API: GET /members offset pagination + admin list filters] - 2026-10-04
+
+PLA-1312 (gap 2). `GET /members` now serves the camp admin members table's list contract alongside
+cursor pagination: a raw `offset` query param (mutually exclusive with `cursor` — both together is a
+400), a `total` in the response envelope, plus `q` (name/email search), `sortBy`/`sortOrder`
+(`name|email|role|status|createdAt`), and `attending=true|false` against the org's active camp year.
+`listProfiles` gains the matching filters, and a new `countProfiles` shares the same WHERE through
+`profileWhere` so the page and the total can never disagree. `@playaos/api-client`'s `members.list`
+takes the new params and returns `MembersListResponse`; `apps/docs/openapi.json` is regenerated.
+
 ## [Public API: member list carries camp-year + shelter context] - 2026-10-04
 
 PLA-1312 (gap 3). `GET /members` no longer returns bare profile rows. Each summary now carries

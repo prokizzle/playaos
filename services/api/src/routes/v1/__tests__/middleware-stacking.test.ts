@@ -12,6 +12,7 @@ const validateApiKeyMock = vi.fn();
 const checkRateLimitMock = vi.fn();
 const listAccountsMock = vi.fn();
 const listProfilesMock = vi.fn();
+const countProfilesMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -21,6 +22,7 @@ vi.mock("@playa-os/db", async () => {
     checkRateLimit: checkRateLimitMock,
     listAccounts: listAccountsMock,
     listProfiles: listProfilesMock,
+    countProfiles: countProfilesMock,
   };
 });
 
@@ -49,6 +51,7 @@ beforeEach(() => {
   checkRateLimitMock.mockResolvedValue({ allowed: true, count: 1, limit: 100, remaining: 99, retryAfter: null });
   listAccountsMock.mockResolvedValue([]);
   listProfilesMock.mockResolvedValue([]);
+  countProfilesMock.mockResolvedValue(0);
 });
 
 describe("v1Router middleware stacking (PLA-1207)", () => {

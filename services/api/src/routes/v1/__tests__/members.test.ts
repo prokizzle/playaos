@@ -6,6 +6,7 @@ const validateApiKeyMock = vi.fn();
 const listProfilesMock = vi.fn();
 const getProfileByIdMock = vi.fn();
 const getMemberListEnrichmentMock = vi.fn();
+const countProfilesMock = vi.fn();
 
 const { createMemberForOrgMock, updateMemberForOrgMock, deactivateMemberForOrgMock, updateMemberSelfMock } = vi.hoisted(
   () => ({
@@ -26,6 +27,7 @@ vi.mock("@playa-os/db", async () => {
     listProfiles: listProfilesMock,
     getProfileById: getProfileByIdMock,
     getMemberListEnrichment: getMemberListEnrichmentMock,
+    countProfiles: countProfilesMock,
   };
 });
 
@@ -90,6 +92,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
   getMemberListEnrichmentMock.mockResolvedValue(new Map());
+  countProfilesMock.mockResolvedValue(0);
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-4222-8222-222222222222",
@@ -164,6 +167,37 @@ describe("GET /members", () => {
     expect(body.data[0].invitedAt).toBe("2026-02-01T00:00:00.000Z");
     expect(body.data[0].shelterWizardDone).toBe(true);
     expect(body.data[0].shelterAssignmentStatus).toBe("pending");
+  });
+
+  it("supports offset mode and returns a total (PLA-1312)", async () => {
+    listProfilesMock.mockResolvedValue([profileRow()]);
+    countProfilesMock.mockResolvedValue(137);
+
+    const res = await membersRouter.request("/members?limit=10&offset=50", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: unknown[]; total: number; nextCursor: string | null };
+    expect(body.total).toBe(137);
+    expect(body.data).toHaveLength(1);
+    // offset mode: the caller advances by (offset + limit); no cursor is issued.
+    expect(body.nextCursor).toBeNull();
+    expect(listProfilesMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ offset: 50, limit: 11 }));
+  });
+
+  it("forwards search, sort and attending to the list query", async () => {
+    listProfilesMock.mockResolvedValue([]);
+    const res = await membersRouter.request("/members?q=ada&sortBy=name&sortOrder=asc&attending=true", {
+      headers: ORG_KEY_ONLY,
+    });
+    expect(res.status).toBe(200);
+    expect(listProfilesMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ search: "ada", sortBy: "name", sortOrder: "asc", attending: true, year: 2026 }),
+    );
+  });
+
+  it("rejects cursor and offset together", async () => {
+    const res = await membersRouter.request("/members?cursor=o%3A10&offset=10", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(400);
   });
 });
 

@@ -90,7 +90,7 @@ function makeQC() {
 describe("useMembers", () => {
   it("returns members on success", async () => {
     const client = makeClient();
-    vi.spyOn(client.members, "list").mockResolvedValue({ data: [MEMBER], nextCursor: null });
+    vi.spyOn(client.members, "list").mockResolvedValue({ data: [MEMBER], nextCursor: null, total: 1 });
     const qc = makeQC();
 
     const { result } = renderHook(() => useMembers(), { wrapper: makeWrapper(client, qc) });
@@ -113,7 +113,7 @@ describe("useMembers", () => {
 
   it("refetches when params change", async () => {
     const client = makeClient();
-    const listSpy = vi.spyOn(client.members, "list").mockResolvedValue({ data: [MEMBER], nextCursor: null });
+    const listSpy = vi.spyOn(client.members, "list").mockResolvedValue({ data: [MEMBER], nextCursor: null, total: 1 });
     const qc = makeQC();
     let role: "member" | "admin" = "member";
 
@@ -128,7 +128,7 @@ describe("useMembers", () => {
 
   it("normalizes params before fetching", async () => {
     const client = makeClient();
-    const listSpy = vi.spyOn(client.members, "list").mockResolvedValue({ data: [MEMBER], nextCursor: null });
+    const listSpy = vi.spyOn(client.members, "list").mockResolvedValue({ data: [MEMBER], nextCursor: null, total: 1 });
     const qc = makeQC();
     const params = { role: "admin" as const, ignored: "runtime-extra" };
 

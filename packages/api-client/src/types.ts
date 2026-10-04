@@ -64,6 +64,15 @@ export interface Member {
   shelterAssignmentStatus?: "confirmed" | "pending" | null;
 }
 
+/**
+ * `GET /members` list envelope. A cursor page plus `total` — the members table
+ * uses offset mode (`limit` + `offset`) and needs the count for its pager
+ * (PLA-1312); cursor callers can ignore it.
+ */
+export interface MembersListResponse extends Paginated<Member> {
+  total: number;
+}
+
 export interface Application {
   id: string;
   userId: string;

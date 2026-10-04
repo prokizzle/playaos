@@ -4737,23 +4737,6 @@
           }
         }
       },
-      "MembersListResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Member"
-            }
-          },
-          "nextCursor": {
-            "type": "string",
-            "nullable": true,
-            "description": "Cursor for the next page, or null if this is the last page"
-          }
-        },
-        "required": ["data", "nextCursor"]
-      },
       "Member": {
         "type": "object",
         "properties": {
@@ -4912,6 +4895,23 @@
           }
         },
         "required": ["id", "firstName", "lastName", "name", "email", "role", "status", "orgId", "createdAt"]
+      },
+      "MembersListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor for the next page, or null if this is the last page"
+          }
+        },
+        "required": ["data", "nextCursor"]
       },
       "MembersError": {
         "type": "object",
@@ -19618,6 +19618,49 @@
           },
           {
             "schema": {
+              "type": "string",
+              "description": "Case-insensitive search on name or email"
+            },
+            "required": false,
+            "description": "Case-insensitive search on name or email",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["name", "email", "role", "status", "createdAt"],
+              "description": "Sort column (default createdAt)"
+            },
+            "required": false,
+            "description": "Sort column (default createdAt)",
+            "name": "sortBy",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["asc", "desc"],
+              "description": "Sort direction (default desc)"
+            },
+            "required": false,
+            "description": "Sort direction (default desc)",
+            "name": "sortOrder",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"],
+              "description": "Filter by attendance in the org's active camp year"
+            },
+            "required": false,
+            "description": "Filter by attendance in the org's active camp year",
+            "name": "attending",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
@@ -19638,6 +19681,18 @@
             "description": "Opaque pagination cursor from a previous response's nextCursor",
             "name": "cursor",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": 0,
+              "description": "Raw row offset, mutually exclusive with `cursor`"
+            },
+            "required": false,
+            "description": "Raw row offset, mutually exclusive with `cursor`",
+            "name": "offset",
+            "in": "query"
           }
         ],
         "responses": {
@@ -19646,7 +19701,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MembersListResponse"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/MembersListResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "description": "Total rows matching the filters, across all pages"
+                        }
+                      },
+                      "required": ["total"]
+                    }
+                  ]
                 }
               }
             }

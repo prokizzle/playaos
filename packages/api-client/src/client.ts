@@ -59,6 +59,7 @@ import type {
   MemberGroupRosterRow,
   MemberPreferences,
   MemberRole,
+  MembersListResponse,
   MemberTag,
   MemberUpdatePayload,
   MemberUpdateResponse,
@@ -407,9 +408,19 @@ export class PlayaOSClient {
       sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/preferences"), this.auth, payload, opts?.signal),
 
     list: (
-      params?: { role?: MemberRole; status?: string } & PaginationParams,
+      params?: {
+        role?: MemberRole;
+        status?: string;
+        q?: string;
+        sortBy?: "name" | "email" | "role" | "status" | "createdAt";
+        sortOrder?: "asc" | "desc";
+        attending?: "true" | "false";
+      } & PaginationParams & {
+          /** Raw row offset — the members table's pager. Mutually exclusive with `cursor`. */
+          offset?: number;
+        },
       opts?: { signal?: AbortSignal },
-    ): Promise<Paginated<Member>> => request(buildUrl(this.baseUrl, "/members", params), this.auth, opts?.signal),
+    ): Promise<MembersListResponse> => request(buildUrl(this.baseUrl, "/members", params), this.auth, opts?.signal),
 
     /**
      * Full profile (phone, emergency contact). Requires a member token; pass
