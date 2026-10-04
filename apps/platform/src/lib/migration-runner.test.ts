@@ -664,4 +664,78 @@ describe("runMigration", () => {
 
     expect(writes.find((w) => w.table === "profiles")?.rows[0]).not.toHaveProperty("name");
   });
+
+  // ── Cross-table FK remap (PLA-1307) ──
+
+  it("resolves a table_id FK remap through the referenced table's id-map", async () => {
+    // dues_payments.payment_id → payments.id; payments gets a fresh PK, so the source value must
+    // resolve through the payments id-map rather than auto-copy the stale source id.
+    const DUES: TableMapping = {
+      sourceTable: "dues_payments",
+      targetTable: "dues_payments",
+      enabled: true,
+      idStrategy: { kind: "auto" },
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
+      fkRemaps: [
+        {
+          sourceColumn: "payment_id",
+          targetColumn: "payment_id",
+          resolveVia: "table_id",
+          mapKey: "payments",
+          onUnresolved: "skip_row",
+        },
+      ],
+    };
+    const { ports, writes } = fakePorts(
+      { dues_payments: [{ id: "d1", payment_id: "pay1" }] },
+      { payments: new Map([["pay1", "tgt-pay1"]]) },
+    );
+
+    await runMigration(plan([DUES]), "org-1", ports);
+
+    expect(writes.find((w) => w.table === "dues_payments")?.rows[0]).toMatchObject({ payment_id: "tgt-pay1" });
+  });
+
+  it("skips a row whose table_id FK is not in the referenced id-map", async () => {
+    const DUES: TableMapping = {
+      sourceTable: "dues_payments",
+      targetTable: "dues_payments",
+      enabled: true,
+      idStrategy: { kind: "auto" },
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
+      fkRemaps: [
+        {
+          sourceColumn: "payment_id",
+          targetColumn: "payment_id",
+          resolveVia: "table_id",
+          mapKey: "payments",
+          onUnresolved: "skip_row",
+        },
+      ],
+    };
+    const { ports, writes } = fakePorts({ dues_payments: [{ id: "d1", payment_id: "missing" }] }, {});
+
+    const result = await runMigration(plan([DUES]), "org-1", ports);
+
+    expect(writes.find((w) => w.table === "dues_payments")?.rows ?? []).toHaveLength(0);
+    expect(result.tables.find((t) => t.targetTable === "dues_payments")).toMatchObject({ inserted: 0, skipped: 1 });
+  });
+
+  it("errors the table when a table_id remap omits mapKey (fail fast, no silent skip)", async () => {
+    const BAD: TableMapping = {
+      sourceTable: "dues_payments",
+      targetTable: "dues_payments",
+      enabled: true,
+      idStrategy: { kind: "auto" },
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
+      fkRemaps: [
+        { sourceColumn: "payment_id", targetColumn: "payment_id", resolveVia: "table_id", onUnresolved: "skip_row" },
+      ],
+    };
+    const { ports } = fakePorts({ dues_payments: [{ id: "d1", payment_id: "p1" }] });
+
+    const result = await runMigration(plan([BAD]), "org-1", ports);
+
+    expect(result.tables.find((t) => t.targetTable === "dues_payments")).toMatchObject({ status: "error" });
+  });
 });

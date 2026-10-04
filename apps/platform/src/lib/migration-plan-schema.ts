@@ -51,7 +51,9 @@ const columnMappingSchema = z.union([
 const fkRemapSchema = z.object({
   sourceColumn: z.string(),
   targetColumn: z.string(),
-  resolveVia: z.literal("member_id_to_profile_id"),
+  resolveVia: z.enum(["member_id_to_profile_id", "table_id"]),
+  // Required for `table_id` (validated at run time); the source table whose id-map to resolve through.
+  mapKey: z.string().optional(),
   onUnresolved: z.enum(["set_null", "skip_row", "fail"]),
 });
 
