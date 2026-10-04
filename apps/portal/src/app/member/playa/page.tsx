@@ -144,7 +144,7 @@ export default async function PlayaResourcesPage() {
           </div>
         </Card>
       ) : (
-        <div className="alert alert-warning">
+        <div role="status" className="alert alert-warning">
           <div>
             <h3 className="font-semibold">API Key Required</h3>
             <p className="text-sm">
