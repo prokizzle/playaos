@@ -36,9 +36,22 @@ export interface MemberPresenterSource {
   homeCity?: string | null;
   directoryNameDisplay?: string | null;
   isTestAccount?: boolean | null;
+  /** ISO timestamp; set when the member was invited (admin list, PLA-1312). */
+  invitedAt?: string | null;
 }
 
-export function presentMemberSummary(member: MemberPresenterSource) {
+/**
+ * Per-member context the list/directory needs that a `profiles` row does not
+ * carry, resolved in one batch per page by `getMemberListEnrichment` (PLA-1312).
+ */
+export interface MemberEnrichment {
+  yearsAttended?: number[];
+  attendanceResponse?: string | null;
+  shelterWizardDone?: boolean | null;
+  shelterAssignmentStatus?: "confirmed" | "pending" | null;
+}
+
+export function presentMemberSummary(member: MemberPresenterSource, enrichment: MemberEnrichment = {}) {
   return {
     id: member.id,
     firstName: member.firstName,
@@ -55,6 +68,26 @@ export function presentMemberSummary(member: MemberPresenterSource) {
     showSocialsInDirectory: member.showSocialsInDirectory ?? undefined,
     profilePhotoPath: member.profilePhotoPath,
     yearJoined: member.yearJoined,
+    directoryNameDisplay: member.directoryNameDisplay,
+    yearsAttended: enrichment.yearsAttended ?? [],
+    attendanceResponse: enrichment.attendanceResponse ?? null,
+  };
+}
+
+/**
+ * Admin projection of the list/directory summary (PLA-1312). The camp's admin
+ * members table shows contact + attendance/shelter state that the member-facing
+ * directory summary deliberately omits; the route applies this only when the
+ * caller is an admin. `phone` is PII, so it stays out of the public summary.
+ */
+export function presentMemberSummaryForAdmin(member: MemberPresenterSource, enrichment: MemberEnrichment = {}) {
+  return {
+    ...presentMemberSummary(member, enrichment),
+    phone: member.phone,
+    adminRoles: normalizeAdminRoles(member.adminRoles),
+    invitedAt: member.invitedAt ?? null,
+    shelterWizardDone: enrichment.shelterWizardDone ?? null,
+    shelterAssignmentStatus: enrichment.shelterAssignmentStatus ?? null,
   };
 }
 
