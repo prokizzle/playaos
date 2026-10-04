@@ -24,6 +24,18 @@ export interface MemberPresenterSource {
   adminRoles?: unknown;
   /** Developer flag grants admin surfaces without an admin role (PLA-1189). Full member only. */
   isDeveloper?: boolean | null;
+  // Admin-only editable profile fields (PLA-1312). Returned only to an admin
+  // caller; none are credentials — see presentMemberForAdmin.
+  referredByUserId?: string | null;
+  birthday?: string | null;
+  dietaryRestrictions?: string[] | null;
+  otherAllergies?: string | null;
+  hasEpipen?: boolean | null;
+  tshirtSize?: string | null;
+  teamInterests?: string[] | null;
+  homeCity?: string | null;
+  directoryNameDisplay?: string | null;
+  isTestAccount?: boolean | null;
 }
 
 export function presentMemberSummary(member: MemberPresenterSource) {
@@ -55,5 +67,30 @@ export function presentMember(member: MemberPresenterSource) {
     emergencyContactPhone: member.emergencyContactPhone,
     adminRoles: normalizeAdminRoles(member.adminRoles),
     isDeveloper: member.isDeveloper ?? null,
+  };
+}
+
+/**
+ * Admin projection of `GET /members/{id}` (PLA-1312).
+ *
+ * The camp's admin member editor edits the whole profile row, so an admin caller
+ * gets the editable fields the curated member shape omits. Deliberately **not**
+ * included: `calendarFeedToken`, `referralCode`, Expo push tokens and the
+ * notification-preference blobs — response fields with no editor use are a leak
+ * surface, and a member caller never reaches this projection anyway.
+ */
+export function presentMemberForAdmin(member: MemberPresenterSource) {
+  return {
+    ...presentMember(member),
+    referredByUserId: member.referredByUserId ?? null,
+    birthday: member.birthday ?? null,
+    dietaryRestrictions: member.dietaryRestrictions ?? null,
+    otherAllergies: member.otherAllergies ?? null,
+    hasEpipen: member.hasEpipen ?? null,
+    tshirtSize: member.tshirtSize ?? null,
+    teamInterests: member.teamInterests ?? null,
+    homeCity: member.homeCity ?? null,
+    directoryNameDisplay: member.directoryNameDisplay ?? null,
+    isTestAccount: member.isTestAccount ?? false,
   };
 }

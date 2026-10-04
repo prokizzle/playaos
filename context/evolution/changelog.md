@@ -1,5 +1,16 @@
 # Changelog
 
+## [Public API: admin projection on GET /members/{id}] - 2026-10-04
+
+PLA-1312. `GET /members/{id}` gained an admin-only projection. When the caller holds an admin role the
+response now includes the editable profile-row fields the camp admin member editor needs —
+`referredByUserId`, `birthday`, `dietaryRestrictions`, `otherAllergies`, `hasEpipen`, `tshirtSize`,
+`teamInterests`, `homeCity`, `directoryNameDisplay`, `isTestAccount`. A member caller, who can only
+ever resolve their own id (`resolveMemberTarget`), keeps the curated `Member` shape. Deliberately
+excluded from both: `calendarFeedToken`, `referralCode`, Expo push tokens and the
+notification-preference blobs — response fields with no editor use are a leak surface. `Member` in
+`@playaos/api-client` gains the fields as optional, and `apps/docs/openapi.json` is regenerated.
+
 ## [Dusk sidebar light mode] - 2026-10-04
 
 Follow-up to the design pass. The dusk sidebar was unconditionally dark, so a camp in

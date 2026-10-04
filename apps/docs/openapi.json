@@ -4841,6 +4841,51 @@
           "isDeveloper": {
             "type": "boolean",
             "nullable": true
+          },
+          "referredByUserId": {
+            "type": "string",
+            "nullable": true
+          },
+          "birthday": {
+            "type": "string",
+            "nullable": true
+          },
+          "dietaryRestrictions": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "otherAllergies": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasEpipen": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "tshirtSize": {
+            "type": "string",
+            "nullable": true
+          },
+          "teamInterests": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "homeCity": {
+            "type": "string",
+            "nullable": true
+          },
+          "directoryNameDisplay": {
+            "type": "string",
+            "nullable": true
+          },
+          "isTestAccount": {
+            "type": "boolean"
           }
         },
         "required": ["id", "firstName", "lastName", "name", "email", "role", "status", "orgId", "createdAt"]
