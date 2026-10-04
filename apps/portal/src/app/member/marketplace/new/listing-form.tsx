@@ -73,7 +73,11 @@ export function ListingForm({ defaultReplyEmail }: { defaultReplyEmail: string }
           <Input id="replyEmail" name="replyEmail" type="email" required defaultValue={defaultReplyEmail} />
         </Field>
 
-        {error && <p className="text-error text-sm">{error}</p>}
+        {error && (
+          <p role="alert" className="text-error text-sm">
+            {error}
+          </p>
+        )}
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => router.back()}>
