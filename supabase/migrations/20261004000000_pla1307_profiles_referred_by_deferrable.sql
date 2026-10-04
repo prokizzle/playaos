@@ -7,5 +7,8 @@
 -- transaction and have it checked once at COMMIT, after every profile row is present. This is a
 -- metadata-only change (no table rewrite); normal behavior is unchanged because it stays
 -- INITIALLY IMMEDIATE — checks are only deferred when a transaction explicitly asks.
+set lock_timeout = '2s';
+set statement_timeout = '20s';
+
 ALTER TABLE "public"."profiles"
   ALTER CONSTRAINT "profiles_referred_by_user_id_fkey" DEFERRABLE INITIALLY IMMEDIATE;
