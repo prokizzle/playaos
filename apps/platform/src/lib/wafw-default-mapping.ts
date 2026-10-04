@@ -23,9 +23,10 @@
  *     id (same-name columns would otherwise copy the *source* id, which is not a target auth user).
  *   - `profiles.name` is GENERATED in PlayaOS → never written; `first_name`/`last_name` auto-copy.
  *
- * Deliberately out of scope (flagged, not silently dropped): `fee_assignments` (needs a
- * `fee_tiers` name/year → target-id mapping, which `fee_tiers` is not in the migrated set for),
- * `user_profiles → suppressed_addresses` (dual-reason fan-out), and `discounts_applied`.
+ * Deliberately out of scope (flagged, not silently dropped): `user_profiles → suppressed_addresses`
+ * (dual-reason fan-out) and `discounts_applied` (the source has no discount tables).
+ * `givebutter_integrations` is also excluded deliberately — it holds API keys/webhook secrets, which
+ * belong in the target's own integration config, not a data copy.
  */
 
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
@@ -207,10 +208,83 @@ const SHELTER_ASSIGNMENTS: TableMapping = {
   ],
 };
 
+const FEE_TIERS: TableMapping = {
+  sourceTable: "fee_tiers",
+  targetTable: "fee_tiers",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  columns: [ORG_ID_STAMP],
+  // name / display_name / amount / year auto-copy; the target's guideline / description /
+  // eligibility_rules are nullable and left unset.
+  fkRemaps: [],
+};
+
+const FEE_ASSIGNMENTS: TableMapping = {
+  sourceTable: "fee_assignments",
+  targetTable: "fee_assignments",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  columns: [ORG_ID_STAMP],
+  fkRemaps: [
+    // user_id / fee_tier_id are NOT NULL — skip a row whose member or tier didn't import.
+    {
+      sourceColumn: "user_id",
+      targetColumn: "user_id",
+      resolveVia: "member_id_to_profile_id",
+      onUnresolved: "skip_row",
+    },
+    {
+      sourceColumn: "fee_tier_id",
+      targetColumn: "fee_tier_id",
+      resolveVia: "table_id",
+      mapKey: "fee_tiers",
+      onUnresolved: "skip_row",
+    },
+    // assigned_by is nullable.
+    {
+      sourceColumn: "assigned_by",
+      targetColumn: "assigned_by",
+      resolveVia: "member_id_to_profile_id",
+      onUnresolved: "set_null",
+    },
+  ],
+};
+
+const GIVEBUTTER_WIDGETS: TableMapping = {
+  sourceTable: "givebutter_widgets",
+  targetTable: "givebutter_widgets",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  columns: [ORG_ID_STAMP],
+  fkRemaps: [],
+};
+
+const IMPORTANT_DATES: TableMapping = {
+  sourceTable: "important_dates",
+  targetTable: "important_dates",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  columns: [ORG_ID_STAMP],
+  // title / description / date / category / year / is_visible / notify_days_before / slug / … all copy.
+  fkRemaps: [],
+};
+
 /** The seeded WAFW default mapping plan, reconciled to the live (post-port) Waffles source. */
 export const WAFW_DEFAULT_PLAN: MappingPlan = {
   version: 1,
   sourceProfile: "wafw",
   unmappedSourcePolicy: "warn",
-  tables: [PROFILES, MEMBER_CAMP_YEARS, APPLICATIONS, PAYMENTS, DUES_PAYMENTS, SHELTERS, SHELTER_ASSIGNMENTS],
+  tables: [
+    PROFILES,
+    MEMBER_CAMP_YEARS,
+    APPLICATIONS,
+    PAYMENTS,
+    DUES_PAYMENTS,
+    SHELTERS,
+    SHELTER_ASSIGNMENTS,
+    FEE_TIERS,
+    FEE_ASSIGNMENTS,
+    GIVEBUTTER_WIDGETS,
+    IMPORTANT_DATES,
+  ],
 };

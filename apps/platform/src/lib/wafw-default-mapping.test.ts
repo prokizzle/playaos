@@ -4,6 +4,9 @@ import {
   discountsApplied,
   duesPayments,
   feeAssignments,
+  feeTiers,
+  givebutterWidgets,
+  importantDates,
   memberCampYears,
   payments,
   profiles,
@@ -25,7 +28,10 @@ const TABLE_OBJECTS = {
   dues_payments: duesPayments,
   shelters,
   shelter_assignments: shelterAssignments,
+  fee_tiers: feeTiers,
   fee_assignments: feeAssignments,
+  givebutter_widgets: givebutterWidgets,
+  important_dates: importantDates,
   discounts_applied: discountsApplied,
 } as const;
 
@@ -61,6 +67,10 @@ describe("WAFW_DEFAULT_PLAN", () => {
     expect(WAFW_DEFAULT_PLAN.tables.map((t) => t.targetTable).sort()).toEqual([
       "applications",
       "dues_payments",
+      "fee_assignments",
+      "fee_tiers",
+      "givebutter_widgets",
+      "important_dates",
       "member_camp_years",
       "payments",
       "profiles",
@@ -130,6 +140,13 @@ describe("WAFW_DEFAULT_PLAN", () => {
       mapKey: "shelters",
       onUnresolved: "skip_row",
     });
+    expect(table("fee_assignments").fkRemaps).toContainEqual({
+      sourceColumn: "fee_tier_id",
+      targetColumn: "fee_tier_id",
+      resolveVia: "table_id",
+      mapKey: "fee_tiers",
+      onUnresolved: "skip_row",
+    });
   });
 
   it("covers every profile-referencing FK column with a remap", () => {
@@ -147,6 +164,7 @@ describe("WAFW_DEFAULT_PLAN", () => {
       member_camp_years: ["user_id"],
       payments: ["user_id"],
       dues_payments: ["user_id", "paid_by_user_id"],
+      fee_assignments: ["user_id", "assigned_by"],
       shelters: ["owner_user_id", "rv_dues_payer_user_id"],
       shelter_assignments: ["user_id"],
     };
