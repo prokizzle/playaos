@@ -13,6 +13,9 @@ import {
   discountsApplied,
   duesPayments,
   feeAssignments,
+  feeTiers,
+  givebutterWidgets,
+  importantDates,
   memberCampYears,
   payments,
   profiles,
@@ -42,7 +45,10 @@ const TARGET_TABLES: Record<TargetTableName, PgTable> = {
   dues_payments: duesPayments,
   shelters,
   shelter_assignments: shelterAssignments,
+  fee_tiers: feeTiers,
   fee_assignments: feeAssignments,
+  givebutter_widgets: givebutterWidgets,
+  important_dates: importantDates,
   discounts_applied: discountsApplied,
 };
 

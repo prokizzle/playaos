@@ -28,6 +28,10 @@ const VALID_SOURCES: SourceTableSchema[] = [
   src("dues_payments", ["payment_id", "description", "price", "total", "user_id", "paid_by_user_id"]),
   src("shelters", ["shelter_type", "year", "owner_user_id", "rv_dues_payer_user_id"]),
   src("shelter_assignments", ["shelter_id", "user_id"]),
+  src("fee_tiers", ["name", "display_name", "amount", "year"]),
+  src("fee_assignments", ["user_id", "year", "fee_tier_id", "assigned_by"]),
+  src("givebutter_widgets", ["category", "widget_id"]),
+  src("important_dates", ["title", "date", "year"]),
 ];
 
 /** Seed a connection into the wizard, then render the panel (which reads `connection` from context). */

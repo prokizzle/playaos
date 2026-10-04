@@ -1,5 +1,14 @@
 # Changelog
 
+## [Waffles migration: dues tiers, givebutter widgets, important dates] - 2026-10-04
+
+PLA-1307 follow-up (cutover coverage). Extends the migrated set with the tables the camp actually
+needs that the original 7 + follow-ups omitted: `fee_tiers` (dues tiers) and `fee_assignments`
+(which FKs to `fee_tiers`, resolved through its id-map), `givebutter_widgets`, and
+`important_dates`. Adds them to `TargetTableName`, `TARGET_ORDER`, `TARGET_TABLES`, the shared target
+schema, the seed, and the Zod enum. Re-verified against the live source: 0 errors / 9 benign drops
+(`important_dates.slug`/`is_system` are not target columns).
+
 ## [Waffles migration: cross-table FKs resolve through the referenced id-map] - 2026-10-04
 
 PLA-1307 follow-up. After the profiles fix, Execute still failed on `dues_payments` and
