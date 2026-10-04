@@ -1,5 +1,13 @@
 # Changelog
 
+## [Public API: 747-alumni flag on the member summary] - 2026-10-04
+
+PLA-1189. `GET /members` summaries now carry `is747Alumni` (from `profiles.is_747_alumni`), the
+display-safe flag the camp directory renders as its 747 badge. It sits on the summary for every
+caller — unlike `isTestAccount`, it is not sensitive. `Member` in `@playaos/api-client` gains the
+field, and this change bumps the package to **0.33.0** so it actually publishes (the publish
+workflow only ships a bumped version); `apps/docs/openapi.json` is regenerated.
+
 ## [Stable portal realtime inputs] - 2026-10-04
 
 Fixed portal navigation getting stuck during member/admin client transitions. Realtime notification,
