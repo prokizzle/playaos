@@ -15,7 +15,10 @@ export type TargetTableName =
   | "dues_payments"
   | "shelters"
   | "shelter_assignments"
+  | "fee_tiers"
   | "fee_assignments"
+  | "givebutter_widgets"
+  | "important_dates"
   | "discounts_applied";
 
 /** Named 1→N split transforms (not free-form expressions — keeps each unit-testable). */

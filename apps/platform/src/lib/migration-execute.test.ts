@@ -26,7 +26,10 @@ vi.mock("@playa-os/db", () => {
     duesPayments: table("dues_payments"),
     shelters: table("shelters"),
     shelterAssignments: table("shelter_assignments"),
+    feeTiers: table("fee_tiers"),
     feeAssignments: table("fee_assignments"),
+    givebutterWidgets: table("givebutter_widgets"),
+    importantDates: table("important_dates"),
     discountsApplied: table("discounts_applied"),
   };
 });

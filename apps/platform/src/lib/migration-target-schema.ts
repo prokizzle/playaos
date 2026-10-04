@@ -10,6 +10,9 @@ import {
   discountsApplied,
   duesPayments,
   feeAssignments,
+  feeTiers,
+  givebutterWidgets,
+  importantDates,
   memberCampYears,
   payments,
   profiles,
@@ -29,7 +32,10 @@ export const TARGET_TABLE_OBJECTS = {
   dues_payments: duesPayments,
   shelters,
   shelter_assignments: shelterAssignments,
+  fee_tiers: feeTiers,
   fee_assignments: feeAssignments,
+  givebutter_widgets: givebutterWidgets,
+  important_dates: importantDates,
   discounts_applied: discountsApplied,
 } as const satisfies Record<TargetTableName, unknown>;
 

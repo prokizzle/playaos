@@ -17,7 +17,10 @@ export const targetTableNameSchema = z.enum([
   "dues_payments",
   "shelters",
   "shelter_assignments",
+  "fee_tiers",
   "fee_assignments",
+  "givebutter_widgets",
+  "important_dates",
   "discounts_applied",
 ]);
 
