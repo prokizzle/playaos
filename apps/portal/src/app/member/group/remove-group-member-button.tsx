@@ -50,7 +50,11 @@ export function RemoveGroupMemberButton({ targetProfileId, memberLabel, action }
   if (!confirming) {
     return (
       <div className="space-y-1">
-        {error ? <p className="text-error text-xs">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-error text-xs">
+            {error}
+          </p>
+        ) : null}
         <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(true)}>
           Remove from group
         </Button>
@@ -64,7 +68,11 @@ export function RemoveGroupMemberButton({ targetProfileId, memberLabel, action }
         Remove {memberLabel}? They'll stay in the camp, but you won't be able to manage their details or shifts. You
         can't add them back — rejoining is their own action.
       </p>
-      {error ? <p className="text-error text-xs">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-error text-xs">
+          {error}
+        </p>
+      ) : null}
       <div className="flex gap-2">
         <Button type="button" variant="ghost" size="sm" loading={isPending} disabled={isPending} onClick={handleRemove}>
           Yes, remove
