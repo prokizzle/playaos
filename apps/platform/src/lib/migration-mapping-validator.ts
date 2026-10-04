@@ -37,7 +37,9 @@ function columnTargets(c: ColumnMapping): string[] {
 }
 
 function columnSource(c: ColumnMapping): string | null {
-  return c.kind === "rename" || c.kind === "copy" || c.kind === "split" || c.kind === "drop" ? c.sourceColumn : null;
+  return c.kind === "rename" || c.kind === "copy" || c.kind === "split" || c.kind === "value_map" || c.kind === "drop"
+    ? c.sourceColumn
+    : null;
 }
 
 /** Validate the target side of a written-column set against a table's metadata. */

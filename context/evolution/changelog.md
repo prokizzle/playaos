@@ -1,5 +1,17 @@
 # Changelog
 
+## [Waffles migration: value_map for CHECK-constrained columns] - 2026-10-04
+
+PLA-1307 follow-up. Execute failed for `important_dates` and `application_audit_logs` — 0 rows each.
+Root cause: their source values fall outside the target CHECK constraints
+(`important_dates_category_check`: Waffles also used `meeting`/`burn`; `application_audit_logs_action_check`:
+Waffles logged lifecycle events like `application_started`/`interviewer_assigned`), which rejects the
+whole table on a single bad row. Adds a `value_map` `ColumnMapping` that translates a source column's
+discrete values onto the target's allowed set, with a fallback for unmapped non-null values
+(a source null stays null). Applied to `important_dates.category` (`meeting`→`event`, `burn`→`other`) and
+`application_audit_logs.action` (lifecycle events→`status_changed`). Verified against the live target:
+both tables now insert cleanly (50 / 546 rows).
+
 ## [Waffles migration: bucket A camp data] - 2026-10-04
 
 PLA-1307 follow-up. Adds the remaining camp content/ops tables the cutover needs (31 tables): packing

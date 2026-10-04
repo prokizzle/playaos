@@ -78,6 +78,13 @@ export type ColumnMapping =
   | { kind: "constant"; targetColumn: string; value: string }
   | { kind: "generated"; targetColumn: string; generator: GeneratorId }
   | { kind: "org_id"; targetColumn: string }
+  /**
+   * Map a source column's discrete values onto a target's allowed set (e.g. a CHECK-constrained
+   * enum). `map` translates known source values; `fallback` is used for any unmapped non-null value
+   * (a source null stays null). Use this instead of a bare copy when the source has values the
+   * target rejects.
+   */
+  | { kind: "value_map"; sourceColumn: string; targetColumn: string; map: Record<string, string>; fallback: string }
   | { kind: "drop"; sourceColumn: string; reason?: string };
 
 /**
