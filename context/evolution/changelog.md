@@ -1,5 +1,16 @@
 # Changelog
 
+## [Waffles migration: cross-table FKs resolve through the referenced id-map] - 2026-10-04
+
+PLA-1307 follow-up. After the profiles fix, Execute still failed on `dues_payments` and
+`shelter_assignments` (0 rows each): their FK columns (`payment_id → payments.id`,
+`shelter_id → shelters.id`) were auto-copied as *source* ids, but `payments`/`shelters` get fresh
+PKs, so every insert violated the target FK. Adds a `table_id` `FkRemap` variant that resolves a
+column through another migrated table's recorded id-map (`mapKey`), and wires
+`dues_payments.payment_id → payments` and `shelter_assignments.shelter_id → shelters`. The validator
+now errors on a `table_id` remap without `mapKey`. Re-verified against the live source: 0 errors / 7
+expected drops.
+
 ## [Waffles migration: self-referential profiles FK deferred] - 2026-10-04
 
 PLA-1307 follow-up. Running Execute failed every table. Root cause: the `profiles` import inserts in

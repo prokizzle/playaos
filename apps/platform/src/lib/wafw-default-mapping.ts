@@ -144,6 +144,15 @@ const DUES_PAYMENTS: TableMapping = {
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "set_null",
     },
+    // payment_id is a FK to payments(id); payments gets a fresh PK, so the source value must resolve
+    // through the payments id-map or the FK fails.
+    {
+      sourceColumn: "payment_id",
+      targetColumn: "payment_id",
+      resolveVia: "table_id",
+      mapKey: "payments",
+      onUnresolved: "skip_row",
+    },
   ],
 };
 
@@ -184,6 +193,15 @@ const SHELTER_ASSIGNMENTS: TableMapping = {
       sourceColumn: "user_id",
       targetColumn: "user_id",
       resolveVia: "member_id_to_profile_id",
+      onUnresolved: "skip_row",
+    },
+    // shelter_id is a FK to shelters(id); shelters gets a fresh PK, so resolve through the shelters
+    // id-map (a NOT NULL FK — skip the row if the shelter wasn't imported).
+    {
+      sourceColumn: "shelter_id",
+      targetColumn: "shelter_id",
+      resolveVia: "table_id",
+      mapKey: "shelters",
       onUnresolved: "skip_row",
     },
   ],

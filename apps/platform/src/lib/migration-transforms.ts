@@ -139,7 +139,7 @@ export function resolveMemberFk(
     case "skip_row":
       return { kind: "skip" };
     case "fail":
-      throw new Error(`Could not resolve source member "${sourceMemberId ?? ""}" to a PlayaOS profile`);
+      throw new Error(`Could not resolve source reference "${sourceMemberId ?? ""}" to a target id`);
     default:
       return assertNever(onUnresolved);
   }

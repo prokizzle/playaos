@@ -45,14 +45,26 @@ export type ColumnMapping =
   | { kind: "org_id"; targetColumn: string }
   | { kind: "drop"; sourceColumn: string; reason?: string };
 
-/** Resolve a source FK column to a PlayaOS `profiles.id` (the map-users output). */
+/**
+ * How an FK value is remapped to its PlayaOS target id.
+ *
+ * - `member_id_to_profile_id` — through the member map (source member/profile id → resolved
+ *   `profiles.id`), the map-users output.
+ * - `table_id` — through another migrated table's id-map (source id → its inserted target id), for an
+ *   FK to a table whose own PK is not preserved. `mapKey` names the source table whose id-map to use
+ *   (e.g. `payments` for `dues_payments.payment_id`, `shelters` for `shelter_assignments.shelter_id`).
+ */
+export type FkResolveVia = "member_id_to_profile_id" | "table_id";
+
+/** Resolve a source FK column to the target row's id. */
 export interface FkRemap {
-  /** WAFW source column, e.g. `member_id`, `owner_member_id`, `referred_by_member_id`. */
+  /** Source column, e.g. `member_id`, `owner_member_id`, `referred_by_member_id`, `payment_id`. */
   sourceColumn: string;
-  /** PlayaOS target column, e.g. `user_id`, `owner_user_id`, `referred_by_user_id`. */
+  /** PlayaOS target column, e.g. `user_id`, `owner_user_id`, `referred_by_user_id`, `payment_id`. */
   targetColumn: string;
-  /** members.id → members.auth_user_id → profiles.id. */
-  resolveVia: "member_id_to_profile_id";
+  resolveVia: FkResolveVia;
+  /** Required when `resolveVia` is `table_id`: the id-map key (source table name) to resolve through. */
+  mapKey?: string;
   onUnresolved: "set_null" | "skip_row" | "fail";
 }
 
