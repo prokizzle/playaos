@@ -4,7 +4,7 @@ import { paidMessagePrefix, paidMessageSuffix } from "../copy";
 
 export function PaidAlert({ selectedTierName }: { selectedTierName: string | null }) {
   return (
-    <div className="alert alert-success">
+    <div role="status" className="alert alert-success">
       <CheckCircle className="h-5 w-5" />
       <span>
         {paidMessagePrefix}

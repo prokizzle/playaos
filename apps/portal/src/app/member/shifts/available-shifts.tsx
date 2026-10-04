@@ -66,7 +66,7 @@ export function AvailableShifts({ shifts, actions }: AvailableShiftsProps) {
   return (
     <Card title="Available Shifts" subtitle="Sign up for shifts that fit your schedule">
       {error && (
-        <div className="alert alert-error mb-4">
+        <div role="alert" className="alert alert-error mb-4">
           <span>{error}</span>
         </div>
       )}

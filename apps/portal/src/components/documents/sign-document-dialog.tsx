@@ -60,7 +60,11 @@ export function SignDocumentDialog({
             </section>
           )}
 
-          {error && <div className="rounded bg-error/10 p-3 text-error text-sm">{error}</div>}
+          {error && (
+            <div role="alert" className="rounded bg-error/10 p-3 text-error text-sm">
+              {error}
+            </div>
+          )}
 
           {document.requires_esignature && (
             <SignaturePad
