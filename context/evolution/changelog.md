@@ -1,5 +1,14 @@
 # Changelog
 
+## [Marketing search positioning] - 2026-10-05
+
+Made the homepage and `/features` page identify PlayaOS as free camp management software for
+Burning Man theme camps, with rosters, applications, dues, shelter, shifts, and kitchen operations
+named up front. Moved the existing camp workflow section directly below the homepage hero and
+aligned the homepage metadata, `Organization` description, and `llms.txt`. Burner tools and
+developer access remain available as secondary paths. Feature intents are unchanged: this clarifies
+the existing product, without adding capability.
+
 ## [Public API: application capacity on /api/v1] - 2026-10-05
 
 PLA-1328. The camp admin applications page renders a capacity badge from `checkCapacity()`, which
