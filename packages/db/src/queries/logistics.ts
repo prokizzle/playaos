@@ -4,7 +4,7 @@ import { dbAdmin } from "../client";
 import { memberCampYears } from "../schema/camp-years";
 import { profiles } from "../schema/profiles";
 import { sapAllocations, sapAssignments, sapDayAllocations } from "../schema/sap";
-import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount } from "../schema/views";
+import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount, tshirtSizeTotals } from "../schema/views";
 
 export interface LogisticsSummary {
   year: number;
@@ -211,4 +211,9 @@ export async function listUnsureDateMembers(orgId: string, filters: UnsureDateFi
     .orderBy(memberCampYears.year, memberCampYears.userId)
     .limit(filters.limit ?? 50)
     .offset(filters.offset ?? 0);
+}
+
+/** T-shirt size totals for the org's active camp year (PLA-1342). */
+export async function getTshirtSizeTotals(orgId: string) {
+  return dbAdmin.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId));
 }
