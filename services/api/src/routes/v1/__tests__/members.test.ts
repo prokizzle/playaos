@@ -195,6 +195,18 @@ describe("GET /members", () => {
     );
   });
 
+  it("parses comma-separated roles/statuses and forwards them as arrays (PLA-1189)", async () => {
+    listProfilesMock.mockResolvedValue([]);
+    const res = await membersRouter.request("/members?roles=admin,member&statuses=active,inactive", {
+      headers: ORG_KEY_ONLY,
+    });
+    expect(res.status).toBe(200);
+    expect(listProfilesMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ roles: ["admin", "member"], statuses: ["active", "inactive"] }),
+    );
+  });
+
   it("rejects cursor and offset together", async () => {
     const res = await membersRouter.request("/members?cursor=o%3A10&offset=10", { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(400);

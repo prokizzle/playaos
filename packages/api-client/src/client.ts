@@ -411,6 +411,10 @@ export class PlayaOSClient {
       params?: {
         role?: MemberRole;
         status?: string;
+        /** Comma-separated roles; wins over `role` (e.g. `admin,member`). */
+        roles?: string;
+        /** Comma-separated statuses; wins over `status` (e.g. `active,inactive`). */
+        statuses?: string;
         q?: string;
         sortBy?: "name" | "email" | "role" | "status" | "createdAt";
         sortOrder?: "asc" | "desc";
