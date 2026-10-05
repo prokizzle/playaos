@@ -2726,6 +2726,12 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 *This changelog documents the state when Context Mesh was added and subsequent mesh updates.*
 *Add new entries at the top (newest first), above the currency sweep.*
 
+## 2026-10-05 — First-party developer docs
+
+- Added a searchable Fumadocs section at `/docs` in the root Next.js app with an interactive API reference generated from the existing OpenAPI contract, focused SDK/auth/MCP guides, and a developer changelog.
+- Pointed marketing navigation and coding-agent setup links at the first-party docs. Endpoint MDX is generated at dev/build time; general camp portal help is outside this docs section.
+- ADR-100 records the publication decision; the public API contract and feature scope are unchanged.
+
 ## 2026-10-05 — Application action decomposition
 
 - Split portal admin application actions into query, invite, decision, and interview modules; retain the existing action import surface and per-module server directives.

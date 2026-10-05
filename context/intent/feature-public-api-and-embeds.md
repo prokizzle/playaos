@@ -61,6 +61,7 @@ automate the parts specific to them.
 ## Related
 
 - [Decision: Generated Developer Documentation](../decisions/039-generated-developer-documentation.md)
+- [Decision: First-party Developer Documentation](../decisions/041-first-party-developer-documentation.md)
 
 - [Waffles ↔ PlayaOS API coverage](../../docs/plans/waffles-api-coverage.md)
 
@@ -78,5 +79,5 @@ automate the parts specific to them.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-28 (PLA-1149 tsdown type-only export guard); 2026-09-28 (PLA-1233 SAP slot-reduction/assignment-write serialization); 2026-09-15 (PLA-1202 SAP on `/api/v1`, gap G14; G15 contacts sync resolved as portal-only, no code); 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
+- **Updated**: 2026-10-05 (PLA-1323 first-party developer docs); 2026-09-28 (PLA-1149 tsdown type-only export guard); 2026-09-28 (PLA-1233 SAP slot-reduction/assignment-write serialization); 2026-09-15 (PLA-1202 SAP on `/api/v1`, gap G14; G15 contacts sync resolved as portal-only, no code); 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
 - **Status**: Active (already implemented)

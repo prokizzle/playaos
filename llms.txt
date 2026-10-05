@@ -52,7 +52,7 @@ API, database, and auth: a typed REST API at https://api.playaos.app/api/v1
 (OpenAPI spec, per-camp scoped keys), @playaos/api-client, @playaos/react,
 @playaos/sdk, the @playaos/ui-kit component library, and @playaos/embed-sdk
 web components for framework-free embedding. Developer docs at
-https://docs.playaos.app; a kickoff prompt for AI coding agents lives at
+https://playaos.app/docs; a kickoff prompt for AI coding agents lives at
 https://playaos.app/developers. Data flows into the same camp org either way,
 so the hosted portal keeps working alongside a custom one.
 
@@ -182,9 +182,9 @@ from the server and confirm intended writes.
 The local `@playaos/mcp` stdio package is a separate camp integration using an
 org API key plus `PLAYAOS_API_URL` pointing to the camp portal. Respect its
 scopes and camp boundaries. Full connector and local setup instructions:
-https://docs.playaos.app/sdks/mcp.
+https://playaos.app/docs/mcp.
 
-For custom camp sites, use https://docs.playaos.app/external-camps/quickstart
+For custom camp sites, use https://playaos.app/docs/sdk-setup
 and https://playaos.app/skills/playaos-sdk-setup.md. The marketing and platform
 coding prompts use the same instructions. Org REST keys are server-only;
 public camp embed keys are separately provisioned for browser embeds even
