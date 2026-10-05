@@ -2,8 +2,10 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getApplicationById, getProfileById, listApplications } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { addNote, getAnnotations, setScore, setTags } from "@playa-os/portal-data/applications/annotations";
+import { getApplicationCapacityForOrg } from "@playa-os/portal-data/applications/capacity";
 import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
 import { APPLICATION_STATUSES } from "@playa-os/portal-data/contracts/application-status";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
@@ -11,7 +13,7 @@ import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { presentApplicationAdmin } from "./application-presenter";
-import { ApplicationAdminSchema } from "./applications-schemas";
+import { ApplicationAdminSchema, ApplicationCapacitySchema } from "./applications-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("ApplicationsAdminError");
@@ -100,6 +102,29 @@ const listAdminRoute = createRoute({
       content: { "application/json": { schema: ApplicationsAdminListResponseSchema } },
       description: "List of applications",
     },
+    ...authResponses,
+  },
+});
+
+const capacityRoute = createRoute({
+  method: "get",
+  path: "/admin/applications/capacity",
+  tags: ["Applications"],
+  summary: "Application capacity for a camp year",
+  description:
+    "Admin-only (PLA-1328). The approved-application count against the camp cap for the given year, defaulting to the org's active camp year. Requires applications:read and a member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    query: z.object({
+      year: z.coerce
+        .number()
+        .int()
+        .optional()
+        .openapi({ description: "Camp year (defaults to the org's active camp year)" }),
+    }),
+  },
+  responses: {
+    200: { content: { "application/json": { schema: ApplicationCapacitySchema } }, description: "Capacity" },
     ...authResponses,
   },
 });
@@ -246,6 +271,15 @@ applicationsAdminRouter.openapi(listAdminRoute, async (c) => {
   });
   const page = paginate(apps, limit, offset);
   return c.json({ data: page.data.map(presentApplicationAdmin), nextCursor: page.nextCursor }, 200);
+});
+
+// Registered before the `{id}` detail route so `capacity` is not read as an id.
+applicationsAdminRouter.openapi(capacityRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:read");
+  requireAdminMember(c);
+  const { year } = c.req.valid("query");
+  const resolvedYear = year ?? (await getActiveCampYear(orgId));
+  return c.json(await getApplicationCapacityForOrg(orgId, dbAdmin, resolvedYear), 200);
 });
 
 applicationsAdminRouter.openapi(getDetailRoute, async (c) => {
