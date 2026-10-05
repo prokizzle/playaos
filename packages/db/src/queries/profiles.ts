@@ -10,6 +10,10 @@ export type ProfileSortColumn = "name" | "email" | "role" | "status" | "createdA
 type ProfileFilters = {
   role?: "applicant" | "member" | "admin" | "super_admin";
   status?: string;
+  /** Multi-value role filter — the admin members table's "all" means admin+member. Wins over `role`. */
+  roles?: string[];
+  /** Multi-value status filter — "all" means active+inactive. Wins over `status`. */
+  statuses?: string[];
   /** Case-insensitive substring match on name or email (admin member search). */
   search?: string;
   /** Sort column; defaults to `createdAt` (the stable newest-first order). */
@@ -29,6 +33,8 @@ function profileWhere(orgId: string, filters: ProfileFilters): SQL {
 
   if (filters.role) conditions.push(eq(profiles.role, filters.role));
   if (filters.status) conditions.push(eq(profiles.status, filters.status));
+  if (filters.roles && filters.roles.length > 0) conditions.push(inArray(profiles.role, filters.roles));
+  if (filters.statuses && filters.statuses.length > 0) conditions.push(inArray(profiles.status, filters.statuses));
 
   const search = filters.search?.trim();
   if (search) {

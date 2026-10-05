@@ -120,6 +120,14 @@ const listRoute = createRoute({
         .optional()
         .openapi({ description: "Filter by role" }),
       status: z.string().optional().openapi({ description: "Filter by status" }),
+      roles: z
+        .string()
+        .optional()
+        .openapi({ description: "Comma-separated roles; wins over `role` (e.g. admin,member)" }),
+      statuses: z
+        .string()
+        .optional()
+        .openapi({ description: "Comma-separated statuses; wins over `status` (e.g. active,inactive)" }),
       q: z.string().optional().openapi({ description: "Case-insensitive search on name or email" }),
       sortBy: z
         .enum(["name", "email", "role", "status", "createdAt"])
@@ -382,11 +390,29 @@ membersRouter.use("*", ...withApiKeyAndMember());
 
 membersRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const { role, status, q, sortBy, sortOrder, attending, limit, cursor, offset: rawOffset } = c.req.valid("query");
+  const {
+    role,
+    status,
+    roles,
+    statuses,
+    q,
+    sortBy,
+    sortOrder,
+    attending,
+    limit,
+    cursor,
+    offset: rawOffset,
+  } = c.req.valid("query");
   if (cursor !== undefined && rawOffset !== undefined) {
     throw new ValidationError("Provide either cursor or offset, not both");
   }
   const offset = rawOffset ?? decodeCursor(cursor);
+
+  const parseList = (value: string | undefined) =>
+    value
+      ?.split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
 
   // Camp-year history / attendance / shelter state for this page, in one batch.
   // The year is the org's active camp year, not the server clock (AGENTS).
@@ -394,6 +420,8 @@ membersRouter.openapi(listRoute, async (c) => {
   const filters = {
     role,
     status,
+    roles: parseList(roles),
+    statuses: parseList(statuses),
     search: q,
     sortBy,
     sortOrder,
