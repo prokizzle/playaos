@@ -4,6 +4,9 @@ const validateApiKeyMock = vi.fn();
 const getLogisticsSummaryMock = vi.fn();
 const listDailyHeadcountMock = vi.fn();
 const listUnsureDateMembersMock = vi.fn();
+const getRvAmperageTotalsMock = vi.fn();
+const getShelterTypeDistributionMock = vi.fn();
+const getTshirtSizeTotalsMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -14,6 +17,9 @@ vi.mock("@playa-os/db", async () => {
     getLogisticsSummary: getLogisticsSummaryMock,
     listDailyHeadcount: listDailyHeadcountMock,
     listUnsureDateMembers: listUnsureDateMembersMock,
+    getRvAmperageTotals: getRvAmperageTotalsMock,
+    getShelterTypeDistribution: getShelterTypeDistributionMock,
+    getTshirtSizeTotals: getTshirtSizeTotalsMock,
   };
 });
 
@@ -109,5 +115,33 @@ describe("GET /logistics/unsure-dates", () => {
       ORG,
       expect.objectContaining({ year: 2026, limit: 51, offset: 0 }),
     );
+  });
+});
+
+describe("GET /logistics/breakdowns (PLA-1342)", () => {
+  it("bundles the RV, shelter and t-shirt views", async () => {
+    getRvAmperageTotalsMock.mockResolvedValueOnce([{ orgId: ORG, amperage: "30", rvCount: 2, totalLengthFt: 40 }]);
+    getShelterTypeDistributionMock.mockResolvedValueOnce([
+      { orgId: ORG, shelterType: "rv", shelterCount: 2, totalCapacity: 4, currentOccupants: 3 },
+    ]);
+    getTshirtSizeTotalsMock.mockResolvedValueOnce([{ orgId: ORG, size: "M", count: 5 }]);
+
+    const res = await logisticsRouter.request("/logistics/breakdowns", { headers: AUTH_HEADER });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      rvAmperage: [{ orgId: ORG, amperage: "30", rvCount: 2, totalLengthFt: 40 }],
+      shelterTypes: [{ orgId: ORG, shelterType: "rv", shelterCount: 2, totalCapacity: 4, currentOccupants: 3 }],
+      tshirtSizes: [{ orgId: ORG, size: "M", count: 5 }],
+    });
+    expect(getRvAmperageTotalsMock).toHaveBeenCalledWith(ORG);
+    expect(getShelterTypeDistributionMock).toHaveBeenCalledWith(ORG);
+    expect(getTshirtSizeTotalsMock).toHaveBeenCalledWith(ORG);
+  });
+
+  it("returns 403 without the logistics:read scope", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    const res = await logisticsRouter.request("/logistics/breakdowns", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
   });
 });

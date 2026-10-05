@@ -158,6 +158,7 @@
       "pages": [
         "api-reference/logistics/get-logistics-summary",
         "api-reference/logistics/get-logistics-headcount",
+        "api-reference/logistics/get-logistics-breakdowns",
         "api-reference/logistics/get-logistics-unsure-dates"
       ]
     },

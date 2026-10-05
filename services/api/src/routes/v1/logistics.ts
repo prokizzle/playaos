@@ -1,5 +1,12 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getLogisticsSummary, listDailyHeadcount, listUnsureDateMembers } from "@playa-os/db";
+import {
+  getLogisticsSummary,
+  getRvAmperageTotals,
+  getShelterTypeDistribution,
+  getTshirtSizeTotals,
+  listDailyHeadcount,
+  listUnsureDateMembers,
+} from "@playa-os/db";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -49,6 +56,41 @@ const UnsureDateMemberSchema = z
   })
   .openapi("UnsureDateMember");
 
+const RvAmperageTotalSchema = z
+  .object({
+    orgId: z.string().nullable(),
+    amperage: z.string().nullable(),
+    rvCount: z.number().int().nullable(),
+    totalLengthFt: z.number().int().nullable(),
+  })
+  .openapi("RvAmperageTotal");
+
+const ShelterTypeDistributionSchema = z
+  .object({
+    orgId: z.string().nullable(),
+    shelterType: z.string().nullable(),
+    shelterCount: z.number().int().nullable(),
+    totalCapacity: z.number().int().nullable(),
+    currentOccupants: z.number().int().nullable(),
+  })
+  .openapi("ShelterTypeDistribution");
+
+const TshirtSizeTotalSchema = z
+  .object({
+    orgId: z.string().nullable(),
+    size: z.string().nullable(),
+    count: z.number().int().nullable(),
+  })
+  .openapi("TshirtSizeTotal");
+
+const LogisticsBreakdownsSchema = z
+  .object({
+    rvAmperage: z.array(RvAmperageTotalSchema),
+    shelterTypes: z.array(ShelterTypeDistributionSchema),
+    tshirtSizes: z.array(TshirtSizeTotalSchema),
+  })
+  .openapi("LogisticsBreakdowns");
+
 const DailyHeadcountListResponseSchema = paginatedResponse(DailyHeadcountSchema, "DailyHeadcountListResponse");
 const UnsureDateListResponseSchema = paginatedResponse(UnsureDateMemberSchema, "UnsureDateListResponse");
 
@@ -90,6 +132,25 @@ const headcountRoute = createRoute({
     200: {
       content: { "application/json": { schema: DailyHeadcountListResponseSchema } },
       description: "Daily headcount rows",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const breakdownsRoute = createRoute({
+  method: "get",
+  path: "/logistics/breakdowns",
+  tags: ["Logistics"],
+  summary: "Get the logistics breakdown views",
+  description:
+    "RV amperage totals, shelter-type distribution, and t-shirt size totals for the org's active camp year. Requires the logistics:read scope.",
+  security: [{ apiKey: [] }],
+  responses: {
+    200: {
+      content: { "application/json": { schema: LogisticsBreakdownsSchema } },
+      description: "Logistics breakdowns",
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
@@ -140,6 +201,16 @@ logisticsRouter.openapi(headcountRoute, async (c) => {
   const rows = await listDailyHeadcount(orgId, { limit: limit + 1, offset });
   const page = paginate(rows, limit, offset);
   return c.json({ data: page.data, nextCursor: page.nextCursor }, 200);
+});
+
+logisticsRouter.openapi(breakdownsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "logistics:read");
+  const [rvAmperage, shelterTypes, tshirtSizes] = await Promise.all([
+    getRvAmperageTotals(orgId),
+    getShelterTypeDistribution(orgId),
+    getTshirtSizeTotals(orgId),
+  ]);
+  return c.json({ rvAmperage, shelterTypes, tshirtSizes }, 200);
 });
 
 logisticsRouter.openapi(unsureDatesRoute, async (c) => {
