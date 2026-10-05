@@ -1,9 +1,10 @@
 # PlayaOS
 
-PlayaOS is a camp operating system for Burning Man camps and other temporary
-communities. It combines a public camp site, member portal, admin operations,
-organization management, a typed API, embeddable React components, and AI
-agent access.
+PlayaOS is free camp management software for Burning Man theme camps and other
+temporary communities. Camp leads use its hosted portal for rosters,
+applications, dues, shelters, shifts, and kitchen operations. PlayaOS also
+offers free playa tools for burners, a typed API, embeddable components, and
+AI-agent access.
 
 This file is a product and usage guide for AI agents. Use it to understand what
 PlayaOS can do for a camp, member, administrator, developer, or AI assistant.
