@@ -57,6 +57,7 @@ import type {
   Member,
   MemberCreatePayload,
   MemberCreateResponse,
+  MemberCustomChecklistItem,
   MemberDeactivateResponse,
   MemberDevice,
   MemberDuesStatus,
@@ -69,6 +70,7 @@ import type {
   MemberUpdatePayload,
   MemberUpdateResponse,
   NotificationLog,
+  OnboardingChecklistItem,
   OnboardingProgress,
   OrgConfig,
   OrgUpdatePayload,
@@ -1068,6 +1070,24 @@ export class PlayaOSClient {
   };
 
   readonly onboarding = {
+    /** The camp's onboarding checklist template (PLA-1340 adds `priority`). */
+    checklist: (
+      params?: PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<OnboardingChecklistItem>> =>
+      request(buildUrl(this.baseUrl, "/onboarding/checklist", params), this.auth, opts?.signal),
+    /** Per-member checklist completion; non-admins are pinned to themselves. */
+    progress: (
+      params?: { userId?: string; year?: number } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<OnboardingProgress>> =>
+      request(buildUrl(this.baseUrl, "/onboarding/progress", params), this.auth, opts?.signal),
+    /** The acting member's own custom checklist items for a year (PLA-1340). */
+    customItems: (
+      params?: { userId?: string; year?: number } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<MemberCustomChecklistItem>> =>
+      request(buildUrl(this.baseUrl, "/onboarding/custom-items", params), this.auth, opts?.signal),
     /** Tick a checklist item for the acting member (PLA-1259). */
     setProgress: (
       itemId: string,

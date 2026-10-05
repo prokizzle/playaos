@@ -1,5 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { listChecklistItems, listOnboardingProgress, upsertOnboardingProgress } from "@playa-os/db";
+import {
+  listChecklistItems,
+  listMemberCustomChecklistItems,
+  listOnboardingProgress,
+  upsertOnboardingProgress,
+} from "@playa-os/db";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
@@ -22,11 +27,25 @@ const ChecklistItemSchema = z
     orgId: z.string(),
     name: z.string(),
     notes: z.string().nullable(),
+    /** must | nice | optional | na (PLA-1340). */
+    priority: z.string().nullable(),
     firstTimerOnly: z.boolean().nullable(),
     sortOrder: z.number().int().nullable(),
     category: ChecklistCategorySchema.nullable(),
   })
   .openapi("OnboardingChecklistItem");
+
+const MemberCustomChecklistItemSchema = z
+  .object({
+    id: z.string(),
+    orgId: z.string(),
+    userId: z.string(),
+    categoryId: z.string(),
+    name: z.string(),
+    completed: z.boolean().nullable(),
+    year: z.number().int(),
+  })
+  .openapi("MemberCustomChecklistItem");
 
 const OnboardingProgressSchema = z
   .object({
@@ -43,6 +62,10 @@ const ChecklistItemListResponseSchema = paginatedResponse(ChecklistItemSchema, "
 const OnboardingProgressListResponseSchema = paginatedResponse(
   OnboardingProgressSchema,
   "OnboardingProgressListResponse",
+);
+const MemberCustomChecklistListResponseSchema = paginatedResponse(
+  MemberCustomChecklistItemSchema,
+  "MemberCustomChecklistItemListResponse",
 );
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("OnboardingError");
@@ -85,6 +108,32 @@ const progressRoute = createRoute({
     200: {
       content: { "application/json": { schema: OnboardingProgressListResponseSchema } },
       description: "List of progress rows",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const customItemsRoute = createRoute({
+  method: "get",
+  path: "/onboarding/custom-items",
+  tags: ["Onboarding"],
+  summary: "List the acting member's custom checklist items",
+  description:
+    "Member-scoped (PLA-1340). Custom checklist items a member added for a camp year. Requires the onboarding:read scope and a member token; non-admins see only their own rows.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    query: z.object({
+      userId: z.string().uuid().optional().openapi({ description: "Filter to a single member (admins only)" }),
+      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      ...paginationQuery,
+    }),
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: MemberCustomChecklistListResponseSchema } },
+      description: "List of custom checklist items",
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
@@ -150,6 +199,7 @@ onboardingRouter.openapi(checklistRoute, async (c) => {
         name: row.name,
         notes: row.notes,
         firstTimerOnly: row.firstTimerOnly,
+        priority: row.priority,
         sortOrder: row.sortOrder,
         category: row.checklistCategory,
       })),
@@ -180,6 +230,35 @@ onboardingRouter.openapi(progressRoute, async (c) => {
         itemId: row.itemId,
         year: row.year,
         completed: row.completed,
+      })),
+      nextCursor: page.nextCursor,
+    },
+    200,
+  );
+});
+
+onboardingRouter.openapi(customItemsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "onboarding:read");
+  const { userId, year, limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
+  const rows = await listMemberCustomChecklistItems(orgId, {
+    userId: scopeToMember(c, userId),
+    year,
+    limit: limit + 1,
+    offset,
+  });
+  const page = paginate(rows, limit, offset);
+  return c.json(
+    {
+      data: page.data.map((row) => ({
+        id: row.id,
+        orgId: row.orgId,
+        userId: row.userId,
+        categoryId: row.categoryId,
+        name: row.name,
+        completed: row.completed,
+        year: row.year,
       })),
       nextCursor: page.nextCursor,
     },
