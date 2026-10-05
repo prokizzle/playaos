@@ -1,5 +1,16 @@
 # Changelog
 
+## [Public API: reports build/strike + dues login flag] - 2026-10-05
+
+PLA-1343. The camp reports pages read per-report, not the `/reports/dashboard` rollup. Two gaps:
+`/admin/reports/build-strike` needed its own read, and `/admin/reports/engagement` filters on
+`has_logged_in`, absent from playa-os's `member_dues_status`. A migration adds a SECURITY DEFINER
+`has_user_logged_in(uid)` (matching `get_auth_metadata`) and appends `has_logged_in` to the view;
+`GET /admin/dues/status` now carries it. A new `GET /reports/build-strike?year=` returns the
+build/strike members with their profile and application answers. `@playaos/api-client` gains a
+`reports` namespace (`dashboard`/`buildStrike`) + `DashboardMetrics`/`BuildStrikeReportRow`,
+bumping to **0.42.0**. `/admin/reports/readiness` stays on the gates domain (portal-only).
+
 ## [Public API: logistics breakdowns] - 2026-10-05
 
 PLA-1342. The camp logistics dashboard renders three breakdown views — `rv_amperage_totals`,

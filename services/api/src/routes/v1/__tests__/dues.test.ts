@@ -164,10 +164,10 @@ describe("member scoping (PLA-1195)", () => {
 
 describe("admin dues views (PLA-1336)", () => {
   it("returns the member dues status view (the view is active-year scoped)", async () => {
-    listMemberDuesStatusMock.mockResolvedValue([{ userId: USER_ID, name: "Ada", year: 2026 }]);
+    listMemberDuesStatusMock.mockResolvedValue([{ userId: USER_ID, name: "Ada", year: 2026, hasLoggedIn: true }]);
     const res = await duesRouter.request("/admin/dues/status", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ data: [{ userId: USER_ID, name: "Ada", year: 2026 }] });
+    expect(await res.json()).toEqual({ data: [{ userId: USER_ID, name: "Ada", year: 2026, hasLoggedIn: true }] });
     expect(activeYearMock).not.toHaveBeenCalled();
     expect(listMemberDuesStatusMock).toHaveBeenCalledWith(ORG_ID);
   });

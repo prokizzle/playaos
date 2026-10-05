@@ -234,6 +234,40 @@ export interface OnboardingProgress {
   completed: boolean | null;
 }
 
+/** Admin dashboard rollup (`GET /reports/dashboard`). */
+export interface DashboardMetrics {
+  year: number;
+  asOf: string;
+  totalHeadcount: number;
+  memberCount: number;
+  adminCount: number;
+  pendingApplications: number;
+  totalCollected: number;
+  unpaidMembers: number;
+  upcomingShifts: number;
+  availableShelters: number;
+  openInvites: number;
+  confirmedBuildWeek: number;
+  strikeCrewCount: number;
+  nextUpCount: number;
+  nextUpTitle: string | null;
+}
+
+/** A build/strike availability row (`GET /reports/build-strike`, PLA-1343). */
+export interface BuildStrikeReportRow {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  isBuildWeek: boolean | null;
+  isStrike: boolean | null;
+  buildArrivalDate: string | null;
+  departureDate: string | null;
+  appBuildArrival: string | null;
+  appBuildSkills: string | null;
+  appStrikeDeparture: string | null;
+  appStrikeHelp: string | null;
+}
+
 /** Logistics dashboard rollup (`GET /logistics/summary`, PLA-1342). */
 export interface LogisticsSummary {
   year: number;
@@ -359,6 +393,8 @@ export interface MemberDuesStatus {
   ownsRvShelter: boolean | null;
   rvAmperage: number | null;
   attendanceResponse: string | null;
+  /** Whether the member has ever signed in (PLA-1343). */
+  hasLoggedIn: boolean | null;
 }
 
 /** Per-tier dues totals from `dues_summary` (PLA-1336). */

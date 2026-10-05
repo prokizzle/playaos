@@ -247,7 +247,10 @@
         "api-reference/referrals/get-referrals-id"
       ]
     },
-    { "group": "Reports", "pages": ["api-reference/reports/get-reports-dashboard"] },
+    {
+      "group": "Reports",
+      "pages": ["api-reference/reports/get-reports-dashboard", "api-reference/reports/get-reports-build-strike"]
+    },
     {
       "group": "SAP",
       "pages": [
