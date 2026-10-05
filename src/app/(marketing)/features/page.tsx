@@ -3,8 +3,8 @@ import { MarketingCta } from "@/components/marketing/marketing-cta";
 import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
-  "Features",
-  "Roster, vibe checks, shelter, shifts, dues, and kitchen ops in one place for theme camp leads, from build week to strike.",
+  "Burning Man Theme Camp Management Features",
+  "See how PlayaOS helps Burning Man theme camp leads manage rosters, applications, dues, shelters, shifts, and kitchen operations in one free portal.",
 );
 
 export default function FeaturesPage() {
@@ -19,8 +19,9 @@ export default function FeaturesPage() {
             From the first application to the final MOOP sweep
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-[var(--playa-alkali)]/75 text-lg">
-            PlayaOS covers the whole arc of running a theme camp, so the work is in one place instead of scattered
-            across a dozen tools.
+            PlayaOS is free camp management software for Burning Man theme camps. Manage member rosters, applications,
+            dues, shelter assignments, shifts, and kitchen operations in one branded portal. Every feature is included
+            for camps of any size, with no paid tiers or member caps.
           </p>
         </div>
       </section>
