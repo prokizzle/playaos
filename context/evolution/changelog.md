@@ -1,5 +1,16 @@
 # Changelog
 
+## [Public API: admin dues views] - 2026-10-05
+
+PLA-1336. The camp admin dues page reads two Supabase views (`member_dues_status`,
+`dues_summary`) and a dues-type payors join, none of which `/api/v1` served — the existing `GET /dues`
+is the `user_payment_status` projection, a different shape. Three admin-only reads now wrap the same
+views/queries the playa-os portal `/admin/dues` page already uses:
+`GET /admin/dues/status`, `GET /admin/dues/summary`, and `GET /admin/dues/payors?duesType=&year=`
+(`dues:read` + member token). The first two default to the org's active camp year. `@playaos/api-client`
+gains `admin.dues.status` / `.summary` / `.payors` and bumps to **0.38.0**; `apps/docs/openapi.json`
+is regenerated.
+
 ## [Portal application wizard polish] - 2026-10-05
 
 Aligned the hosted application wizard with the active portal theme, improved page and form

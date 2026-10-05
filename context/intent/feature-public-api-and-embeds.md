@@ -40,6 +40,7 @@ automate the parts specific to them.
 - [x] `GET /admin/applications` serves the camp admin applications list contract: the member-safe shape plus the applicant `phone`, the referrer's name, and admin-managed metadata, with `status`/`year`/`virginBurner`/`hasReferral`/`q` filters. The member-scoped `GET /applications` stays member-safe (PLA-1322)
 - [x] `GET /admin/applications/capacity` serves the admin capacity badge: `{ current, limit, atCapacity }` for an explicit year or the org's active camp year, sharing the primitive the approval-time gate uses (PLA-1328)
 - [x] `GET /admin/applications/{id}` carries the applicant `birthday` plus the application's `socials`, `interviewerNotes`, and `interviewRedFlags`, so the admin detail page can read through the facade. The member-scoped projection still omits them (PLA-1332)
+- [x] `GET /admin/dues/status`, `GET /admin/dues/summary`, and `GET /admin/dues/payors` serve the admin dues page's `member_dues_status` / `dues_summary` views and dues-type payors, defaulting to the org's active camp year (PLA-1336)
 - [x] `GET /members` summaries carry the display-safe `is747Alumni` flag the camp directory renders as its 747 badge (PLA-1189)
 - [x] `GET /members` accepts multi-value `roles`/`statuses` (comma-separated), so the admin members table's "all" (admin+member, active+inactive) is expressible over v1 (PLA-1189)
 - [x] Notifications can be listed per recipient (PLA-1195)

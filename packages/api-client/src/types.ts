@@ -243,6 +243,44 @@ export interface DuesStatus {
   balance: string | null;
 }
 
+/** Per-member dues state from `member_dues_status` (PLA-1336). */
+export interface MemberDuesStatus {
+  userId: string | null;
+  name: string | null;
+  email: string | null;
+  memberStatus: string | null;
+  year: number | null;
+  hasPaidBaseDues: boolean | null;
+  hasPaidRvDues: boolean | null;
+  rvType: string | null;
+  totalPaid: string | null;
+  totalDonations: string | null;
+  ownsRvShelter: boolean | null;
+  rvAmperage: number | null;
+  attendanceResponse: string | null;
+}
+
+/** Per-tier dues totals from `dues_summary` (PLA-1336). */
+export interface DuesSummaryRow {
+  year: number | null;
+  duesType: string | null;
+  displayName: string | null;
+  tierPrice: string | null;
+  memberCount: number | null;
+  totalCollected: string | null;
+  paymentCount: number | null;
+}
+
+/** A member who paid a given dues type (PLA-1336). */
+export interface DuesTypePayor {
+  id: string;
+  userId: string | null;
+  name: string | null;
+  email: string | null;
+  amount: string | null;
+  paidAt: string | null;
+}
+
 export interface ShiftSignup {
   id: string;
   userId: string;
