@@ -1,10 +1,11 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getApplicationById, getProfileById } from "@playa-os/db";
+import { getApplicationById, getProfileById, listApplications } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { addNote, getAnnotations, setScore, setTags } from "@playa-os/portal-data/applications/annotations";
 import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
 import { APPLICATION_STATUSES } from "@playa-os/portal-data/contracts/application-status";
 
+import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -64,6 +65,41 @@ const transitionRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
     409: { content: { "application/json": { schema: ErrorSchema } }, description: "Conflict" },
+    ...authResponses,
+  },
+});
+
+const ApplicationsAdminListResponseSchema = paginatedResponse(ApplicationAdminSchema, "ApplicationsAdminListResponse");
+
+const listAdminRoute = createRoute({
+  method: "get",
+  path: "/admin/applications",
+  tags: ["Applications"],
+  summary: "List applications (admin)",
+  description:
+    "Admin-only (PLA-1322). The member-safe application shape plus the applicant phone, referrer name and admin-managed metadata. Requires applications:read and a member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    query: z.object({
+      status: z.enum(APPLICATION_STATUSES).optional().openapi({ description: "Filter by status" }),
+      year: z.coerce.number().int().optional().openapi({ description: "Filter by year (e.g. 2025)" }),
+      virginBurner: z
+        .enum(["true", "false"])
+        .optional()
+        .openapi({ description: "Filter to first-time / returning burners" }),
+      hasReferral: z
+        .enum(["true", "false"])
+        .optional()
+        .openapi({ description: "Filter to applications with / without a referrer" }),
+      q: z.string().optional().openapi({ description: "Case-insensitive search on the applicant's name or email" }),
+      ...paginationQuery,
+    }),
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: ApplicationsAdminListResponseSchema } },
+      description: "List of applications",
+    },
     ...authResponses,
   },
 });
@@ -192,6 +228,24 @@ applicationsAdminRouter.openapi(transitionRoute, async (c) => {
   });
   if (!result.ok) throwResultError(result.code, result.error);
   return c.json({ applicationId: result.value.applicationId, status: result.value.status }, 200);
+});
+
+applicationsAdminRouter.openapi(listAdminRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:read");
+  requireAdminMember(c);
+  const { status, year, virginBurner, hasReferral, q, limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  const apps = await listApplications(orgId, {
+    status,
+    year,
+    search: q,
+    virginBurner: virginBurner === undefined ? undefined : virginBurner === "true",
+    hasReferral: hasReferral === undefined ? undefined : hasReferral === "true",
+    limit: limit + 1,
+    offset,
+  });
+  const page = paginate(apps, limit, offset);
+  return c.json({ data: page.data.map(presentApplicationAdmin), nextCursor: page.nextCursor }, 200);
 });
 
 applicationsAdminRouter.openapi(getDetailRoute, async (c) => {

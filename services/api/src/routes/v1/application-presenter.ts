@@ -15,6 +15,8 @@ export interface ApplicationPresenterSource {
   burningManBefore?: boolean | null;
   customFields?: unknown;
   profile_userId?: { id: string; name: string | null; email: string | null; phone: string | null } | null;
+  /** Referrer profile (PLA-1322 admin shape). */
+  profile_referredByUserId?: { id: string; name: string | null } | null;
   // Application form + decision fields (PLA-1189). This presenter serves both
   // the member-scoped and admin GET /applications, so it intentionally omits
   // admin-managed metadata (tags, referredByUserId, assignedInterviewerId,
@@ -81,12 +83,16 @@ export function presentApplication(app: ApplicationPresenterSource) {
 }
 
 /**
- * Admin-scoped application detail (PLA-1269). Adds the admin-managed metadata
- * that `presentApplication` (shared by the member-scoped GET) must not expose.
+ * Admin-scoped application detail/list (PLA-1269, PLA-1322). Adds the
+ * admin-managed metadata plus the applicant phone and referrer name that
+ * `presentApplication` (shared by the member-scoped GET) must not expose.
  */
 export function presentApplicationAdmin(app: ApplicationPresenterSource) {
+  const referrer = app.profile_referredByUserId;
   return {
     ...presentApplication(app),
+    phone: app.profile_userId?.phone ?? null,
+    referrer: referrer ? { id: referrer.id, name: referrer.name } : null,
     tags: app.tags ?? [],
     referredByUserId: app.referredByUserId ?? null,
     assignedInterviewerId: app.assignedInterviewerId ?? null,

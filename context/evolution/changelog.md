@@ -1,5 +1,17 @@
 # Changelog
 
+## [Public API: admin applications list with phone + referrer] - 2026-10-04
+
+PLA-1322. The camp admin applications list could not swap onto v1: `GET /applications` is
+member-safe, so it carried neither the applicant `phone` nor the referrer's name, and the admin
+page renders its own `referred_by`/`profile` joins. A new admin-only `GET /admin/applications`
+(`applications:read` + member token) returns the same `presentApplicationAdmin` shape the detail
+endpoint uses — now with `phone` and `referrer: { id, name } | null` alongside the PLA-1269
+metadata — and serves the legacy list's `status`/`year`/`virginBurner`/`hasReferral` filters plus
+`q` (case-insensitive applicant name/email search, wired into the previously-unused
+`ApplicationFilters.search`). The member-scoped `GET /applications` stays member-safe. This change
+bumps `@playaos/api-client` to **0.35.0** and regenerates `apps/docs/openapi.json`.
+
 ## [Public API: multi-value role/status filters on GET /members] - 2026-10-04
 
 PLA-1189. `GET /members` gains `roles` and `statuses` (comma-separated) alongside the single-value
