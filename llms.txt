@@ -170,20 +170,25 @@ build a custom camp experience without recreating PlayaOS data contracts.
 
 ### AI and MCP
 
-`@playaos/mcp` exposes PlayaOS to MCP-compatible AI clients. An AI assistant can
-use a camp API key to:
+The hosted MCP endpoint is https://api.playaos.app/mcp (Streamable HTTP).
+Connect ChatGPT, Claude, VS Code, or an agent using OAuth discovery and PlayaOS
+sign-in. Clients without OAuth may use a personal `pk_user_*` key from
+https://playaos.app/dashboard/developer. Org `pk_live_*` keys do not authenticate
+this hosted endpoint. Gift-layer tools include events, art, personal packing,
+and the marketplace. Camp tools inherit the signed-in account's membership
+and role; connecting does not grant extra permissions. Discover current tools
+from the server and confirm intended writes.
 
-- Read organization context, member lists and profiles, applications, dues,
-  and shifts.
-- Update application status, sign members up for shifts, and return dues
-  payment links.
-- Read camp snapshots through `playaos://org`, `playaos://members`,
-  `playaos://applications`, and `playaos://dues` resources.
+The local `@playaos/mcp` stdio package is a separate camp integration using an
+org API key plus `PLAYAOS_API_URL` pointing to the camp portal. Respect its
+scopes and camp boundaries. Full connector and local setup instructions:
+https://docs.playaos.app/sdks/mcp.
 
-The MCP server is configured with the camp URL and an API key. Respect API key
-scopes, camp boundaries, member privacy, and confirmation requirements before
-performing writes. Email sending is reserved for a future MCP tool and should
-not be assumed to be available.
+For custom camp sites, use https://docs.playaos.app/external-camps/quickstart
+and https://playaos.app/skills/playaos-sdk-setup.md. The marketing and platform
+coding prompts use the same instructions. Org REST keys are server-only;
+public camp embed keys are separately provisioned for browser embeds even
+though both have the `pk_live_*` prefix.
 
 ## Packages and Reusable Capabilities
 

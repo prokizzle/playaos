@@ -1,220 +1,114 @@
 ---
 title: "Quickstart"
-description: "Embed the PlayaOS camp application into your own website in under 5 minutes."
+description: "Build a camp website with public embeds and authenticated server-side data."
 ---
 
-External camps can embed the PlayaOS application form directly into their own website. Applicants never leave your domain, and submissions flow into your PlayaOS admin dashboard. This guide uses **BRC Pickleball Club** (`brcpickleballclub.com`) as the reference camp.
+## Choose the integration
 
-## Prerequisites
+Use `@playaos/api-client` on your server for authenticated REST data. Public application forms use `@playaos/react` and the browser-safe **camp key from the Embed origins section**. The React hooks Provider accepts a `client`; the separate `@playaos/sdk` widget Provider accepts widget configuration. They are not interchangeable.
 
-- A PlayaOS org with an API key. Create one in the platform console under **Developer → API Keys**.
-- An OAuth client secret for SDK session persistence. Generate one from **Developer → SDK setup**.
-- React 18+ in your frontend app (the embed widgets are React components).
-- A server-side environment to store the `PLAYAOS_CLIENT_SECRET` (never expose it to the browser).
+Create an org API key on **Developer → API Keys**. Its freshly generated setup prompt contains the key. Generate the confidential SDK client on the same page or **Developer → SDK setup**; the prompt fills in its ID and secret immediately. Previously generated secrets cannot be retrieved: paste your saved API key or use the secret you stored when provisioning.
 
-## 1. Install the SDK
+## Environment variables
 
 ```bash
-pnpm add @playaos/react @playaos/api-client @playaos/sdk @tanstack/react-query zod
-```
+# Server-only
+PLAYAOS_API_KEY=pk_live_YOUR_CAMP_KEY
+PLAYAOS_API_BASE_URL=https://api.playaos.app
+PLAYAOS_EMBED_BASE_URL=https://your-camp.playaos.app
+PLAYAOS_CLIENT_SECRET=<saved confidential SDK client secret>
+PLAYAOS_ORG_ID=<org UUID>
 
-## 2. Add environment variables
-
-Copy these from your PlayaOS platform console under **Developer → SDK setup**:
-
-```bash
-# Server-only — never expose to the browser
-PLAYAOS_API_KEY=pk_live_...
-PLAYAOS_API_BASE_URL=https://your-camp.playaos.app
-PLAYAOS_CLIENT_SECRET=<your OAuth client secret>
-PLAYAOS_ORG_ID=00000000-0000-0000-0000-000000000000
-
-# Public — safe to expose (must be NEXT_PUBLIC_ in Next.js)
-NEXT_PUBLIC_PLAYAOS_CLIENT_ID=<your client id>
+# Public configuration
+NEXT_PUBLIC_PLAYAOS_CLIENT_ID=<Camp portal public client ID>
+NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID=<matching confidential SDK client ID>
 NEXT_PUBLIC_PLAYAOS_ORG_SLUG=your-camp
 NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=https://auth.playaos.app
+NEXT_PUBLIC_PLAYAOS_EMBED_KEY=pk_live_YOUR_EMBED_CAMP_KEY
 ```
 
-The `PLAYAOS_CLIENT_SECRET` enables SDK session persistence — authenticated users stay logged in via refresh tokens.
+`createClient` appends `/api/v1` itself: pass the origin as `baseUrl`. Its `embedBaseUrl` is the camp portal origin. An org API key must never appear in a browser bundle, browser Provider, URL, or public env variable.
 
-## 3. Set up auth exchange
+## Authenticated server data
 
-Add two API routes to your Next.js app so the SDK can exchange auth codes server-side (keeping the client secret secure) and refresh sessions:
+```bash
+pnpm add @playaos/api-client
+```
 
-<CodeGroup>
-```ts app/api/auth/exchange/route.ts
-import { NextResponse } from "next/server";
-import { exchangeCode } from "@playaos/api-client";
-import { z } from "zod";
+```ts
+import { createClient } from "@playaos/api-client";
 
-export const dynamic = "force-dynamic";
-
-const bodySchema = z.object({
-  code: z.string().min(1),
-  code_verifier: z.string().min(1),
-  client_id: z.string().min(1),
-  redirect_uri: z.string().url(),
+const client = createClient({
+  apiKey: process.env.PLAYAOS_API_KEY!,
+  baseUrl: process.env.PLAYAOS_API_BASE_URL!,
+  embedBaseUrl: process.env.PLAYAOS_EMBED_BASE_URL!,
 });
 
-export async function POST(request: Request) {
-  const parsed = bodySchema.safeParse(await request.json());
-  if (!parsed.success) {
-    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
-  }
-
-  const clientSecret = process.env.PLAYAOS_CLIENT_SECRET;
-  if (!clientSecret) {
-    return NextResponse.json({ error: "server_misconfigured" }, { status: 500 });
-  }
-
-  const expectedClientId = process.env.NEXT_PUBLIC_PLAYAOS_CLIENT_ID;
-  const clientId = parsed.data.client_id;
-  if (expectedClientId && clientId !== expectedClientId) {
-    return NextResponse.json({ error: "client_id_mismatch" }, { status: 400 });
-  }
-
-  const result = await exchangeCode({
-    code: parsed.data.code,
-    codeVerifier: parsed.data.code_verifier,
-    clientId,
-    redirectUri: parsed.data.redirect_uri,
-    clientSecret,
-  });
-
-  const response = NextResponse.json(
-    { idToken: result.idToken, expiresAt: result.expiresAt },
-    { headers: { "Cache-Control": "no-store" } },
-  );
-
-  if (result.refreshToken) {
-    response.cookies.set("playaos_refresh_token", result.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 30 * 24 * 60 * 60,
-    });
-  }
-
-  return response;
-}
+// Use the acting member's verified Supabase session JWT on each request.
+const memberClient = client.withMember(memberSessionJwt);
+const dues = await memberClient.dues.list();
 ```
 
-```ts app/api/auth/refresh/route.ts
-import { type NextRequest, NextResponse } from "next/server";
+Resolve `memberSessionJwt` from the signed-in user's session in your server code. Member-scoped reads and admin writes require that identity in addition to the org key; the [authentication guide](/authentication) explains both credentials. Render server-fetched data through your own UI.
 
-export const dynamic = "force-dynamic";
+## Public application form
 
-export async function GET(request: NextRequest) {
-  const refreshToken = request.cookies.get("playaos_refresh_token")?.value;
-  if (!refreshToken) {
-    return NextResponse.json({ error: "no_refresh_token" }, { status: 401 });
-  }
+Install React 19+ and the React integration:
 
-  const clientSecret = process.env.PLAYAOS_CLIENT_SECRET;
-  const clientId = process.env.NEXT_PUBLIC_PLAYAOS_CLIENT_ID;
-  if (!clientSecret || !clientId) {
-    return NextResponse.json({ error: "server_misconfigured" }, { status: 500 });
-  }
-
-  const res = await fetch(`${process.env.NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL ?? "https://auth.playaos.app"}/api/auth/v1/refresh`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ refresh_token: refreshToken, client_id: clientId, client_secret: clientSecret }),
-  });
-
-  if (!res.ok) {
-    const response = NextResponse.json({ error: "refresh_failed" }, { status: 401 });
-    if (res.status === 401 || res.status === 400) {
-      response.cookies.delete("playaos_refresh_token");
-    }
-    return response;
-  }
-
-  const body = await res.json();
-  const response = NextResponse.json(
-    { idToken: body.idToken, expiresAt: body.expiresAt },
-    { headers: { "Cache-Control": "no-store" } },
-  );
-
-  if (body.refreshToken) {
-    response.cookies.set("playaos_refresh_token", body.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 30 * 24 * 60 * 60,
-    });
-  }
-
-  return response;
-}
+```bash
+pnpm add @playaos/react @playaos/api-client @tanstack/react-query
 ```
-</CodeGroup>
 
-## 4. Embed the application form
+Use your separately provisioned camp embed key and allow your website origin in the platform's Developer page. This key is deliberately public and separate from the server's org API key.
 
-Create a page component that wraps the form:
-
-```tsx app/apply/page.tsx
+```tsx
 "use client";
 
-import { PlayaOSProvider } from "@playaos/sdk";
-import { ApplicationForm } from "@playaos/react";
+import { createClient } from "@playaos/api-client";
+import { ApplicationForm, PlayaOSProvider } from "@playaos/react";
+
+const client = createClient({
+  apiKey: process.env.NEXT_PUBLIC_PLAYAOS_EMBED_KEY!,
+  baseUrl: "https://api.playaos.app",
+  embedBaseUrl: "https://your-camp.playaos.app",
+});
 
 export default function ApplyPage() {
   return (
-    <PlayaOSProvider
-      apiKey={process.env.NEXT_PUBLIC_PLAYAOS_API_KEY ?? "pk_live_..."}
-      organization="brc-pickleball-club"
-      clientId={process.env.NEXT_PUBLIC_PLAYAOS_CLIENT_ID}
-      authBaseUrl={process.env.NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL}
-    >
-      <ApplicationForm
-        orgId="brc-pickleball-club"
-        onSubmitted={(res) =>
-          console.log("Application submitted!", res.applicationId)
-        }
-      />
+    <PlayaOSProvider client={client}>
+      <ApplicationForm orgId="your-org-uuid" />
     </PlayaOSProvider>
   );
 }
 ```
 
-The form handles all validation steps, submission, and confirmation UI. Customize the look with the `theme` prop.
+See the [application form guide](/sdks/application-form) for its props and custom fields.
 
-## 5. Custom form fields
+## OAuth session persistence
 
-If your camp's application needs different fields than the standard PlayaOS wizard, pass `custom_fields` in the submission payload:
+Use the **confidential SDK client ID and its matching secret** for server-side code exchange and refresh. The separate public Camp portal client uses browser PKCE without a secret. Register your app's callback URL on the OAuth client under Integrations.
 
-```json
-{
-  "first_name": "Jane",
-  "last_name": "Doe",
-  "email": "jane@example.com",
-  "custom_fields": {
-    "skill_level": "intermediate",
-    "preferred_position": "doubles",
-    "availability": ["weekends", "weeknights"]
-  }
-}
-```
+The [auth guide](/external-camps/auth) explains exchange and refresh. Keep refresh tokens in HttpOnly cookies and return short-lived access tokens only to the owning session. Validate request bodies and callback URLs before exchanging a code.
 
-Custom fields are stored in a `customFields` JSONB column on the application record (the wire field is `custom_fields` in snake_case, mapped to `customFields` in Drizzle's camelCase convention). Custom fields are queryable in your admin dashboard.
+## Coding agent instructions
 
-<Info>
-**BRC Pickleball Club** uses this pattern: their interest form collects `skill_level`, `preferred_position`, and `availability` as custom fields, while using the standard PlayaOS fields for name, email, and phone.
-</Info>
+{/* BEGIN GENERATED DEVELOPER_PROMPT */}
+Build a custom camp portal using PlayaOS for the API, database, and authentication.
+Read https://docs.playaos.app/external-camps/quickstart and https://docs.playaos.app/authentication before coding.
+Use @playaos/api-client in server code for authenticated REST calls at https://api.playaos.app/api/v1.
+Pass the origin (https://api.playaos.app, without /api/v1) as createClient's baseUrl, and the camp portal origin as embedBaseUrl.
+For member-scoped reads and admin writes, derive a per-request client with withMember(the signed-in member's Supabase session JWT).
+Keep PLAYAOS_API_KEY and PLAYAOS_CLIENT_SECRET in server-only environment variables. Never pass an org key to a browser Provider.
+For a public application form, use @playaos/react's PlayaOSProvider with a createClient configured with the browser-safe camp key from the Embed origins section, then render ApplicationForm. The @playaos/sdk Provider is a separate widget API, not the React hooks Provider.
+The SDK exchange idToken is for legacy embed auth, not a Supabase session JWT; never send it as X-PlayaOS-Member-Token.
+For OAuth session persistence, use the confidential client ID together with its matching secret in server-side exchange/refresh routes; keep refresh tokens in HttpOnly cookies. The Camp portal public client ID is for browser PKCE without a secret.
+Use @playaos/ui-kit only if its design fits. Verify a public application submission, a signed-in member read, and that neither server secret appears in browser bundles.
+{/* END GENERATED DEVELOPER_PROMPT */}
 
-## 6. Verify
+## Verify
 
-- [ ] Your app boots and shows the embedded application form.
-- [ ] You can step through the form and submit a test application.
-- [ ] The submission appears in your PlayaOS admin dashboard under Applications.
-- [ ] (Optional) Log in via the SDK login flow — your session persists across page refreshes.
+- Submit a public application and confirm it appears in your camp's admin portal.
+- Read a member's dues using their signed-in session and the appropriate org key scope.
+- Verify OAuth session refresh uses the confidential client and that neither server secret reaches browser bundles.
 
-## Next steps
-
-- [Set up webhooks](/external-camps/webhooks) to receive real-time application events.
-- [Read the auth model](/external-camps/auth) for deep dive on tokens and session management.
-- [Customize the form](/sdks/application-form) — theme, layout, and validation.
+[API reference](/introduction#what-you-can-do) · [Scopes](/scopes) · [Embeds](/embed-widgets/quickstart)

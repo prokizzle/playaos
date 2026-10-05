@@ -34,7 +34,11 @@ for a member must not become a way to read the whole camp.
 - [x] An assistant can read a camp-composed packing list and packing bins for a camp the person belongs to; a wrong camp is refused (PLA-1209)
 - [x] A brief database pool rejection does not read as a failed authorization (PLAYA-OS-15)
 
+- [x] Assistant onboarding distinguishes personal account access from camp integrations and provides consistent hosted-connector instructions and freshly generated personal-key prompts (PLA-1323).
+
 ## Related
+
+- [Decision: Generated Developer Documentation](../decisions/039-generated-developer-documentation.md)
 
 - [Project Intent](project-intent.md)
 - [Decision: MCP and Agent Access](../decisions/011-mcp-agent-access.md)

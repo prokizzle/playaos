@@ -10,6 +10,10 @@ const mockGetProfileIdBySupabaseUser = vi.hoisted(() => vi.fn());
 const mockRevalidatePath = vi.hoisted(() => vi.fn());
 const mockFindManyOauthClients = vi.hoisted(() => vi.fn());
 const mockFindManyCampKeys = vi.hoisted(() => vi.fn());
+const mockProvisionOAuthClient = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/auth-admin-client", () => ({ provisionOAuthClient: mockProvisionOAuthClient }));
+
 const mockDbUpdate = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/platform-auth", () => ({
@@ -43,6 +47,7 @@ import {
   createApiKeyAction,
   loadDeveloperPageData,
   loadSdkConfig,
+  provisionSdkClientSecret,
   revokeApiKeyAction,
   updateAllowedEmbedOriginsAction,
 } from "./actions";
@@ -435,7 +440,8 @@ describe("loadSdkConfig", () => {
       clientId: "sb-client-123",
       hasConfidentialClient: false,
       confidentialClientId: null,
-      apiBaseUrl: "https://test-camp.playaos.app",
+      apiBaseUrl: "https://api.playaos.app",
+      embedBaseUrl: "https://test-camp.playaos.app",
       authBaseUrl: "https://auth.playaos.app",
       skillUrl: "https://playaos.app/skills/playaos-sdk-setup.md",
     });
@@ -449,22 +455,23 @@ describe("loadSdkConfig", () => {
     expect(config?.clientId).toBe("raw-client-123");
   });
 
-  it("prefers customDomain over slug-based URL for apiBaseUrl", async () => {
+  it("prefers customDomain over slug-based URL for embedBaseUrl", async () => {
     mockGetOrgConfig.mockResolvedValueOnce({ id: ORG_ID, slug: "test-camp", customDomain: "camp.example.com" });
     const config = await loadSdkConfig(ORG_ID);
-    expect(config?.apiBaseUrl).toBe("https://camp.example.com");
+    expect(config?.embedBaseUrl).toBe("https://camp.example.com");
   });
 
-  it("uses http:// for local dev hosts in apiBaseUrl", async () => {
+  it("uses http:// for local dev hosts in embedBaseUrl", async () => {
     mockGetOrgConfig.mockResolvedValueOnce({ id: ORG_ID, slug: "test-camp", customDomain: "localhost:3000" });
     const config = await loadSdkConfig(ORG_ID);
-    expect(config?.apiBaseUrl).toBe("http://localhost:3000");
+    expect(config?.embedBaseUrl).toBe("http://localhost:3000");
   });
 
   it("flows NEXT_PUBLIC_BASE_DOMAIN into apiBaseUrl host, authBaseUrl, and skillUrl", async () => {
     process.env.NEXT_PUBLIC_BASE_DOMAIN = "staging.example.com";
     const config = await loadSdkConfig(ORG_ID);
-    expect(config?.apiBaseUrl).toBe("https://test-camp.staging.example.com");
+    expect(config?.apiBaseUrl).toBe("https://api.staging.example.com");
+    expect(config?.embedBaseUrl).toBe("https://test-camp.staging.example.com");
     expect(config?.authBaseUrl).toBe("https://auth.staging.example.com");
     expect(config?.skillUrl).toBe("https://staging.example.com/skills/playaos-sdk-setup.md");
   });
@@ -482,7 +489,7 @@ describe("loadSdkConfig", () => {
     const config = await loadSdkConfig(ORG_ID);
     expect(config?.clientId).toBeNull();
     expect(config?.orgSlug).toBe("test-camp");
-    expect(config?.apiBaseUrl).toBe("https://test-camp.playaos.app");
+    expect(config?.embedBaseUrl).toBe("https://test-camp.playaos.app");
   });
 
   it("returns null when the caller is not super_admin of the org", async () => {
@@ -490,5 +497,40 @@ describe("loadSdkConfig", () => {
     const config = await loadSdkConfig(ORG_ID);
     expect(config).toBeNull();
     expect(mockFindManyOauthClients).not.toHaveBeenCalled();
+  });
+});
+
+describe("provisionSdkClientSecret", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetPlatformUser.mockResolvedValue(USER);
+    mockRequireOrgAccess.mockResolvedValue({ id: ORG_ID });
+    mockGetOrgConfig.mockResolvedValue({ id: ORG_ID, slug: "camp", customDomain: null });
+    mockFindManyOauthClients.mockReset().mockResolvedValue([]);
+  });
+
+  it.each(["supabase-sdk-client", null])(
+    "returns the matching newly provisioned client ID (%s) alongside the one-time secret",
+    async (supabaseClientId) => {
+      mockProvisionOAuthClient.mockResolvedValue({
+        clientId: "local-sdk-client",
+        supabaseClientId,
+        clientSecret: "fresh-sdk-secret",
+      });
+      expect(await provisionSdkClientSecret(ORG_ID, { success: false }, new FormData())).toEqual({
+        success: true,
+        clientSecret: "fresh-sdk-secret",
+        confidentialClientId: supabaseClientId ?? "local-sdk-client",
+      });
+    },
+  );
+
+  it("does not provision another client or return credentials when an active SDK client exists", async () => {
+    mockFindManyOauthClients.mockResolvedValue([{ name: "Camp portal SDK", revokedAt: null }]);
+    expect(await provisionSdkClientSecret(ORG_ID, { success: false }, new FormData())).toEqual({
+      success: false,
+      error: expect.stringContaining("already exists"),
+    });
+    expect(mockProvisionOAuthClient).not.toHaveBeenCalled();
   });
 });

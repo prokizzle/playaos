@@ -313,6 +313,14 @@ jobs:
         if: env.DOCS_ONLY != 'true'
         run: pnpm export-openapi --check
 
+      - name: Verify generated API navigation and scopes
+        if: env.DOCS_ONLY != 'true'
+        run: pnpm generate:docs --check
+
+      - name: Validate developer documentation
+        if: env.DOCS_ONLY != 'true'
+        run: pnpm --filter @playa-os/docs build
+
       # PLA-210: same suite as before, plus v8 coverage with the 80% floor from
       # vitest.config.ts. Thresholds fail the job when gated packages regress.
       - name: Run unit tests with coverage

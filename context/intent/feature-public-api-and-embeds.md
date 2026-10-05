@@ -55,7 +55,11 @@ automate the parts specific to them.
 - [x] Every waffles-admin route (194: 66 admin, 27 member, 78 api, 23 other) carries a `parity | gap | defer | drop` status, so later phases execute against a frozen list instead of re-deriving it (PLA-1176)
 - [x] A camp's vendor bike rentals are reachable over the versioned API as their own bike-rentals resource, separate from the in-house bike fleet, and the published client wraps them. That covers the catalog, the waiver, a member's reservation request, reservations, and members who want a bike but have none. A reservation request is only ever for the member making it. Reservations follow the member-token rule above: an admin sees the camp, a member sees their own. A camp without vendor rentals switched on is refused (PLA-1180)
 
+- [x] Developers can browse every published REST operation and supported scope, and copy consistent setup instructions containing credentials they have just generated (PLA-1323).
+
 ## Related
+
+- [Decision: Generated Developer Documentation](../decisions/039-generated-developer-documentation.md)
 
 - [Waffles ↔ PlayaOS API coverage](../../docs/plans/waffles-api-coverage.md)
 

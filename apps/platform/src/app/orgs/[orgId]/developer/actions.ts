@@ -104,6 +104,7 @@ export interface SdkConfig {
   hasConfidentialClient: boolean;
   confidentialClientId: string | null;
   apiBaseUrl: string;
+  embedBaseUrl: string;
   authBaseUrl: string;
   skillUrl: string;
 }
@@ -378,7 +379,8 @@ export async function loadSdkConfig(orgId: string): Promise<SdkConfig | null> {
     confidentialClientId: confidentialClient
       ? (confidentialClient.supabaseClientId ?? confidentialClient.clientId)
       : null,
-    apiBaseUrl: hostUrl(orgHost(org)),
+    apiBaseUrl: `https://api.${baseDomain()}`,
+    embedBaseUrl: hostUrl(orgHost(org)),
     authBaseUrl: `https://auth.${baseDomain()}`,
     skillUrl: `https://${baseDomain()}/skills/playaos-sdk-setup.md`,
   };
@@ -386,6 +388,7 @@ export async function loadSdkConfig(orgId: string): Promise<SdkConfig | null> {
 
 export interface ProvisionSdkSecretResult {
   success: boolean;
+  confidentialClientId?: string;
   clientSecret?: string;
   error?: string;
 }
@@ -440,6 +443,7 @@ export async function provisionSdkClientSecret(
     return {
       success: true,
       clientSecret: client.clientSecret ?? undefined,
+      confidentialClientId: client.supabaseClientId ?? client.clientId,
     };
   } catch (err) {
     const error = err instanceof Error ? err.message : "Provisioning failed";
