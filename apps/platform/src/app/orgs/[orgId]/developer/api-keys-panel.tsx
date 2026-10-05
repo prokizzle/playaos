@@ -8,7 +8,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@playaos/ui-kit";
 import { Check, Copy, Eye, EyeOff, KeyRound, Trash2 } from "lucide-react";
 
-import type { ApiKeyRow, CreateApiKeyResult, RevokeApiKeyResult } from "./actions";
+import type { ApiKeyRow, CreateApiKeyResult, RevokeApiKeyResult, SdkConfig } from "./actions";
+import { SdkSetupPanel } from "./sdk-setup-panel";
 
 interface ApiKeysPanelActions {
   createKey: (input: {
@@ -28,6 +29,7 @@ interface ApiKeysPanelProps {
   /** Scope strings passed from the server (not imported from @playa-os/db — that pulls `postgres` into the client bundle). */
   availableScopes: readonly string[];
   actions: ApiKeysPanelActions;
+  sdkConfig?: SdkConfig | null;
 }
 
 function formatDate(iso: string | null): string {
@@ -35,7 +37,15 @@ function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-export function ApiKeysPanel({ orgId, oauthClientsHref, keys, mcpUrl, availableScopes, actions }: ApiKeysPanelProps) {
+export function ApiKeysPanel({
+  orgId,
+  oauthClientsHref,
+  keys,
+  mcpUrl,
+  availableScopes,
+  actions,
+  sdkConfig,
+}: ApiKeysPanelProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
@@ -98,7 +108,7 @@ export function ApiKeysPanel({ orgId, oauthClientsHref, keys, mcpUrl, availableS
           mcpServers: {
             playaos: {
               command: "npx",
-              args: ["@playaos/mcp"],
+              args: ["-y", "--package=@playaos/mcp", "playaos-mcp"],
               env: { PLAYAOS_API_KEY: newKey.rawKey, PLAYAOS_API_URL: mcpUrl },
             },
           },
@@ -168,6 +178,8 @@ export function ApiKeysPanel({ orgId, oauthClientsHref, keys, mcpUrl, availableS
           </div>
         </div>
       )}
+
+      {newKey && sdkConfig && <SdkSetupPanel key={newKey.rawKey} config={sdkConfig} apiKey={newKey.rawKey} />}
 
       <div className="card bg-base-100 shadow">
         <div className="card-body">

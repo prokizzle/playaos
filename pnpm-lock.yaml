@@ -47,6 +47,11 @@ overrides:
   tmp: '>=0.2.6'
   sharp: '>=0.35.4 <1.0.0'
 
+patchedDependencies:
+  front-matter@4.0.2:
+    hash: 11ceb543897d4c780d908538c20223b1299c03a4765db2f207306cffa21031dc
+    path: patches/front-matter@4.0.2.patch
+
 importers:
 
   .:
@@ -12161,7 +12166,7 @@ snapshots:
       acorn-jsx: 5.3.2(acorn@8.11.2)
       estree-util-to-js: 2.0.0
       estree-walker: 3.0.3
-      front-matter: 4.0.2
+      front-matter: 4.0.2(patch_hash=11ceb543897d4c780d908538c20223b1299c03a4765db2f207306cffa21031dc)
       hast-util-from-html: 2.0.3
       hast-util-to-estree: 3.1.0
       hast-util-to-html: 9.0.4
@@ -15948,7 +15953,7 @@ snapshots:
   fresh@2.0.0:
     optional: true
 
-  front-matter@4.0.2:
+  front-matter@4.0.2(patch_hash=11ceb543897d4c780d908538c20223b1299c03a4765db2f207306cffa21031dc):
     dependencies:
       js-yaml: 4.3.2
 

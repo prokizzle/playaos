@@ -2,9 +2,23 @@
 
 import { useCallback, useState, useTransition } from "react";
 
+import { buildAgentPrompt } from "@playa-os/shared/developer-setup";
+
 export function CreateKeyButton() {
   const [pending, startTransition] = useTransition();
   const [newKey, setNewKey] = useState<string | null>(null);
+  const [copied, setCopied] = useState<"key" | "prompt" | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+
+  const copyToClipboard = async (text: string, kind: "key" | "prompt") => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(kind);
+      setCopyError(null);
+    } catch {
+      setCopyError("Could not copy. Select the text and copy it manually.");
+    }
+  };
 
   const handleCreate = useCallback(() => {
     const label = window.prompt("Key label (e.g., 'my-cli'):");
@@ -30,15 +44,22 @@ export function CreateKeyButton() {
             <code>{newKey}</code>
           </pre>
         </div>
+        <button type="button" onClick={() => void copyToClipboard(newKey, "key")} className="btn btn-xs btn-outline">
+          {copied === "key" ? "Copied!" : "Copy"}
+        </button>
+        <pre className="whitespace-pre-wrap rounded bg-base-200 p-4 text-xs">{buildAgentPrompt("MCP", newKey)}</pre>
         <button
           type="button"
-          onClick={() => {
-            void navigator.clipboard.writeText(newKey);
-          }}
+          onClick={() => void copyToClipboard(buildAgentPrompt("MCP", newKey), "prompt")}
           className="btn btn-xs btn-outline"
         >
-          Copy
+          {copied === "prompt" ? "Copied!" : "Copy setup prompt"}
         </button>
+        {copyError && (
+          <p role="alert" className="text-error text-sm">
+            {copyError}
+          </p>
+        )}
       </div>
     );
   }

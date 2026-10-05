@@ -7,6 +7,7 @@ import { requirePlatformUser } from "@/lib/platform-auth";
 import {
   createApiKeyAction,
   loadDeveloperPageData,
+  loadSdkConfig,
   revokeApiKeyAction,
   updateAllowedEmbedOriginsAction,
 } from "./actions";
@@ -42,6 +43,8 @@ export default async function OrgDeveloperPage({ params }: OrgDeveloperProps) {
     );
   }
 
+  const sdkConfig = await loadSdkConfig(orgId);
+
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
@@ -59,6 +62,7 @@ export default async function OrgDeveloperPage({ params }: OrgDeveloperProps) {
         orgId={orgId}
         oauthClientsHref={`/orgs/${orgId}/integrations`}
         keys={data.keys}
+        sdkConfig={sdkConfig}
         mcpUrl={data.mcpUrl}
         availableScopes={data.availableScopes}
         actions={{ createKey: createApiKeyAction, revokeKey: revokeApiKeyAction }}

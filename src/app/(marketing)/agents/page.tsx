@@ -1,3 +1,5 @@
+import { buildAgentPrompt, HOSTED_MCP_URL } from "@playa-os/shared/developer-setup";
+
 import { CopyButton } from "@/components/marketing/copy-button";
 import { MarketingCta } from "@/components/marketing/marketing-cta";
 import { marketingMetadata } from "@/lib/marketing/metadata";
@@ -7,32 +9,13 @@ export const metadata = marketingMetadata(
   "Set up PlayaOS in OpenClaw, Hermes, or any agent harness: connect the MCP server at api.playaos.app/mcp with a free personal key, or install the skill pack and CLI from the open-source ai-toolkit repo. Copyable setup prompts included.",
 );
 
-const MCP_URL = "https://api.playaos.app/mcp";
+const MCP_URL = HOSTED_MCP_URL;
 const TOOLKIT_REPO = "https://github.com/playaos/ai-toolkit";
-
-function harnessPrompt(harness: string): string {
-  return `Set up PlayaOS access for this ${harness} agent.
-
-Preferred path — connect the PlayaOS MCP server:
-- Endpoint: ${MCP_URL} (streamable HTTP)
-- Auth: send the header "Authorization: Bearer pk_user_..." — I'll paste my
-  personal key (free, from https://playaos.app/dashboard/developer)
-- Then list the available playaos_* tools and confirm access by reading my
-  packing list.
-
-If this harness can't attach an MCP server, use the skill pack instead:
-clone ${TOOLKIT_REPO} and follow skills/playaos/SKILL.md —
-it documents key setup and the @playaos/cli commands that wrap the same API.
-
-Once connected you can search Burning Man events and art, manage my packing
-list (statuses and containers), browse and post to the marketplace, and answer
-questions about camps I belong to. You only ever see what my account can see.`;
-}
 
 const FAQS = [
   {
     q: "Do OpenClaw and Hermes work with PlayaOS?",
-    a: "Yes. Both harnesses speak MCP natively, so the recommended setup is the remote PlayaOS MCP server at api.playaos.app/mcp with a personal key — no install, always current. For harnesses or scripts that can't attach an MCP server, the open-source ai-toolkit repo ships a skill pack (skills/playaos/SKILL.md) and the @playaos/cli that wrap the same API.",
+    a: "Yes. Both harnesses speak MCP natively, so the recommended setup is the remote PlayaOS MCP server at api.playaos.app/mcp with OAuth or a personal key — no install, always current. For harnesses or scripts that can't attach an MCP server, the open-source ai-toolkit repo ships a skill pack (skills/playaos/SKILL.md) and the @playaos/cli that wrap the same API.",
   },
   {
     q: "What can an agent do once it's connected?",
@@ -49,7 +32,7 @@ const FAQS = [
 ] as const;
 
 function PromptCard({ harness }: { harness: string }) {
-  const prompt = harnessPrompt(harness);
+  const prompt = buildAgentPrompt(harness);
   return (
     <div className="playa-card-glass rounded-2xl p-6">
       <h3 className="font-semibold text-[var(--playa-alkali)] text-lg">{harness}</h3>

@@ -43,7 +43,7 @@ Org-level endpoints (the schedule, documents, contacts, reports, settings, …) 
 3. Click **New Key**, enter a description, and select the [scopes](/scopes) you need
 4. Copy the key — it's only shown once
 
-Keys follow the format `pk_live_*` for production and `pk_test_*` for sandbox environments.
+REST API keys use `pk_live_*` with 48 hex characters. The separate public camp keys used by embeds also start with `pk_live_*`, with 32 hex characters; select the key by its purpose, not its prefix. Do not use an embed key for the REST API.
 
 ## Security Best Practices
 

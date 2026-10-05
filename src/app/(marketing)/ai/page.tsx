@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { HOSTED_MCP_URL } from "@playa-os/shared/developer-setup";
+
 import { MarketingCta } from "@/components/marketing/marketing-cta";
 import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
 import { marketingMetadata } from "@/lib/marketing/metadata";
@@ -9,7 +11,7 @@ export const metadata = marketingMetadata(
   "Bring the playa into your AI assistant. The PlayaOS beta connects ChatGPT, Claude, and any MCP client to Burning Man events, art, the packing list, the marketplace, and your camps — free.",
 );
 
-const MCP_URL = "https://api.playaos.app/mcp";
+const MCP_URL = HOSTED_MCP_URL;
 
 const CAPABILITIES = [
   {
@@ -169,8 +171,10 @@ export default function AiBetaPage() {
                     <h4 className="font-semibold text-[var(--playa-alkali)]">ChatGPT</h4>
                     <p className="mt-1">
                       Enable developer mode under{" "}
-                      <span className="text-[var(--playa-alkali)]/90">Settings &rarr; Connectors &rarr; Advanced</span>,
-                      add a connector with the URL below, and pick OAuth — ChatGPT walks you through signing in. Packing
+                      <span className="text-[var(--playa-alkali)]/90">
+                        Settings &rarr; Apps &rarr; Advanced settings
+                      </span>
+                      , create an app with the URL below, and pick OAuth — ChatGPT walks you through signing in. Packing
                       items even render as rich interactive cards.
                     </p>
                   </div>
@@ -179,7 +183,7 @@ export default function AiBetaPage() {
                     <p className="mt-1">
                       In Claude.ai or Claude Desktop, go to{" "}
                       <span className="text-[var(--playa-alkali)]/90">
-                        Settings &rarr; Connectors &rarr; Add custom connector
+                        Customize &rarr; Connectors &rarr; Add custom connector
                       </span>
                       , name it <span className="text-[var(--playa-alkali)]/90">PlayaOS</span>, and paste the URL below.
                     </p>

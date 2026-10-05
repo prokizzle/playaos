@@ -2726,3 +2726,11 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 - Application action modules now have a dedicated 100% per-file statement, branch, function, and line coverage check in CI (`pnpm test:application-actions`).
 - Added scheduling prerequisite, cancellation/booking failure, authorization, notification fallback, and webhook failure tests, plus 100 generated nonpositive-duration cases with a reproducible seed.
 - Removed the unreachable empty interviewer-name lookup branch: null-to-null assignment returns before reaching it. Membership lifecycle intent is unchanged; this preserves existing behavior.
+
+
+## 2026-10-05 — Developer docs and prompt drift (PLA-1323)
+
+- Generate all REST reference pages, navigation, resource links and canonical scopes; CI checks drift and validates Mintlify.
+- Share developer instructions across marketing, platform, quickstart and public agent guide. Distinguish REST/embed hosts and keys, and legacy SDK identity tokens from Supabase member JWTs.
+- Populate newly created API keys and matching OAuth client credentials in the same page's setup prompt without storing secrets outside component memory. Align personal agent prompts and hosted MCP onboarding.
+- ADR-099 records the generation boundary and source of truth. Patch Mintlify's front-matter parser for the security-pinned js-yaml 4 API.

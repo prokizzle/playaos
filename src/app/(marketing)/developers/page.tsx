@@ -1,3 +1,5 @@
+import { DEVELOPER_SETUP_INSTRUCTIONS } from "@playa-os/shared/developer-setup";
+
 import { CopyButton } from "@/components/marketing/copy-button";
 import { MarketingCta } from "@/components/marketing/marketing-cta";
 import { marketingMetadata } from "@/lib/marketing/metadata";
@@ -10,24 +12,7 @@ export const metadata = marketingMetadata(
 const DOCS_URL = "https://docs.playaos.app";
 const APP_URL = "https://app.playaos.app";
 
-const AGENT_PROMPT = `I'm building a custom web portal for my Burning Man theme camp on top of PlayaOS.
-PlayaOS hosts the REST API, database, and auth — I only build and deploy the frontend.
-
-Before writing code, read these docs:
-- https://docs.playaos.app/introduction              REST API overview (base URL https://api.playaos.app/api/v1)
-- https://docs.playaos.app/external-camps/quickstart Running a camp site on your own domain
-- https://docs.playaos.app/authentication            API keys and scopes
-
-Scaffold a Next.js app that uses:
-- @playaos/api-client  — typed REST client (server-side, authenticated with PLAYAOS_API_KEY)
-- @playaos/sdk + @playaos/react — Provider, auth-exchange routes, and data hooks
-- @playaos/ui-kit      — ready-made PlayaOS components (optional; we may bring our own design)
-
-I'll supply the env vars from the PlayaOS platform console (Developer -> API Keys and
-Developer -> SDK setup). Keep PLAYAOS_API_KEY and PLAYAOS_CLIENT_SECRET server-side only.
-
-Start with three pages: a public camp page with the embedded application form,
-a members' dues status page, and the shift schedule.`;
+const AGENT_PROMPT = `${DEVELOPER_SETUP_INSTRUCTIONS}\n\nI will supply configuration from the platform console under Developer → API Keys and SDK setup.`;
 
 const STACK = [
   {
@@ -37,7 +22,7 @@ const STACK = [
   },
   {
     title: "SDKs and hooks",
-    body: "npm install @playaos/api-client for the typed client, @playaos/react for data hooks, and @playaos/sdk for the Provider, auth exchange, and drop-in components on your own Next.js site.",
+    body: "npm install @playaos/api-client for the typed client, @playaos/react for data hooks, and @playaos/sdk for optional drop-in widgets on your own Next.js site.",
     icon: "M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4",
   },
   {

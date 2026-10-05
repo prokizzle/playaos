@@ -33,6 +33,10 @@
     "./supabase-timeout": {
       "types": "./src/supabase-timeout.ts",
       "default": "./dist/supabase-timeout.js"
+    },
+    "./developer-setup": {
+      "types": "./src/developer-setup.ts",
+      "default": "./dist/developer-setup.js"
     }
   },
   "scripts": {

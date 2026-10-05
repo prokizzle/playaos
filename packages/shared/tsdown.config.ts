@@ -6,6 +6,7 @@ import { defineConfig } from "tsdown";
 export default defineConfig({
   entry: [
     "src/index.ts",
+    "src/developer-setup.ts",
     "src/shifts.ts",
     "src/playa.ts",
     "src/storage.ts",

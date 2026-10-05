@@ -4,82 +4,36 @@ import { useActionState, useState } from "react";
 
 import Link from "next/link";
 
+import { buildDeveloperEnv, buildDeveloperPrompt } from "@playa-os/shared/developer-setup";
 import { Button, Card } from "@playaos/ui-kit";
 import { Check, Copy, Key } from "lucide-react";
 
 import { provisionSdkClientSecret, type SdkConfig } from "./actions";
 
-const API_KEY_PLACEHOLDER = "<create a key on the Developer page>";
-const CLIENT_ID_PLACEHOLDER = "<provision the Camp portal OAuth client first>";
-const CLIENT_SECRET_PLACEHOLDER = "<generate the OAuth client secret>";
-const CONFIDENTIAL_CLIENT_ID_PLACEHOLDER = "<generate the SDK client secret first>";
-const CLIENT_SECRET_NOTE =
-  "Server-side only. Required for SDK session persistence (refresh tokens). Generate it once — the raw secret is never shown again.";
-
 interface SdkSetupPanelProps {
   config: SdkConfig;
+  apiKey?: string;
 }
 
-function clientIdValue(clientId: string | null): string {
-  return clientId ?? CLIENT_ID_PLACEHOLDER;
-}
-
-function buildEnvBlock(config: SdkConfig, hasSecret: boolean): string {
-  const lines = [
-    `PLAYAOS_API_KEY=${API_KEY_PLACEHOLDER}`,
-    `PLAYAOS_API_BASE_URL=${config.apiBaseUrl}`,
-    `PLAYAOS_CLIENT_SECRET=${hasSecret ? "<set during provisioning>" : CLIENT_SECRET_PLACEHOLDER}`,
-    `PLAYAOS_ORG_ID=${config.orgId}`,
-    `NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}`,
-  ];
-  if (hasSecret) {
-    lines.push(
-      `NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID=${config.confidentialClientId ?? CONFIDENTIAL_CLIENT_ID_PLACEHOLDER}`,
-    );
-  }
-  lines.push(
-    `NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}`,
-    `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=${config.authBaseUrl}`,
-  );
-  return lines.join("\n");
-}
-
-function buildAiBlock(config: SdkConfig, hasSecret: boolean): string {
-  const lines = [
-    `Set up the PlayaOS developer SDK (@playaos/sdk) in this app. Full instructions: ${config.skillUrl}`,
-    "",
-    "Config (create PLAYAOS_API_KEY on the PlayaOS Developer page):",
-    `PLAYAOS_API_BASE_URL=${config.apiBaseUrl}`,
-    `PLAYAOS_ORG_ID=${config.orgId}`,
-    `PLAYAOS_CLIENT_SECRET=${hasSecret ? "<set during provisioning>" : CLIENT_SECRET_PLACEHOLDER}  # ${CLIENT_SECRET_NOTE}`,
-    `NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}`,
-  ];
-  if (hasSecret) {
-    lines.push(
-      `NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID=${config.confidentialClientId ?? CONFIDENTIAL_CLIENT_ID_PLACEHOLDER}`,
-    );
-  }
-  lines.push(
-    `NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}`,
-    `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=${config.authBaseUrl}`,
-  );
-  return lines.join("\n");
-}
-
-export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
+export function SdkSetupPanel({ config, apiKey }: SdkSetupPanelProps) {
+  const [savedApiKey, setSavedApiKey] = useState("");
   const [copied, setCopied] = useState<"env" | "ai" | "secret" | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
   const boundAction = provisionSdkClientSecret.bind(null, config.orgId);
   const [generateState, generateAction, isGenerating] = useActionState(boundAction, {
     success: false,
     error: "",
-  } as { success: boolean; clientSecret?: string; error?: string });
+  });
 
   const missingClient = config.clientId === null;
   const hasSecret = config.hasConfidentialClient || generateState.success;
 
-  const envBlock = buildEnvBlock(config, hasSecret);
-  const aiBlock = buildAiBlock(config, hasSecret);
+  const currentConfig = {
+    ...config,
+    confidentialClientId: generateState.confidentialClientId ?? config.confidentialClientId,
+  };
+  const envBlock = buildDeveloperEnv(currentConfig, apiKey ?? savedApiKey, generateState.clientSecret);
+  const aiBlock = buildDeveloperPrompt(currentConfig, apiKey ?? savedApiKey, generateState.clientSecret);
 
   const copyToClipboard = async (text: string, kind: "env" | "ai") => {
     try {
@@ -176,33 +130,41 @@ export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
           </Button>
         }
       >
-        <div className="space-y-4">
-          <div>
-            <div className="font-medium text-sm">Server-side (never expose to the browser)</div>
-            <pre className="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 font-mono text-xs">
-              <code>
-                {`PLAYAOS_API_KEY=${API_KEY_PLACEHOLDER}\n`}
-                {`PLAYAOS_API_BASE_URL=${config.apiBaseUrl}\n`}
-                {`PLAYAOS_CLIENT_SECRET=${hasSecret ? "<set during provisioning>" : CLIENT_SECRET_PLACEHOLDER}\n`}
-                {`PLAYAOS_ORG_ID=${config.orgId}`}
-              </code>
-            </pre>
-            <p className="mt-1 text-base-content/50 text-xs">{CLIENT_SECRET_NOTE}</p>
-          </div>
-          <div>
-            <div className="font-medium text-sm">Public (safe to expose)</div>
-            <pre className="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 font-mono text-xs">
-              <code>
-                {`NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}\n`}
-                {hasSecret
-                  ? `NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID=${config.confidentialClientId ?? CONFIDENTIAL_CLIENT_ID_PLACEHOLDER}\n`
-                  : ""}
-                {`NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}\n`}
-                {`NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=${config.authBaseUrl}`}
-              </code>
-            </pre>
-          </div>
-        </div>
+        {!apiKey && (
+          <label className="block text-sm">
+            API key (held only on this page)
+            <input
+              type="password"
+              autoComplete="off"
+              className="input mt-2 w-full"
+              value={savedApiKey}
+              onChange={(event) => setSavedApiKey(event.target.value)}
+              placeholder="Paste your saved pk_live_* key"
+            />
+          </label>
+        )}
+        <h3 className="mt-3 font-medium text-sm">Server-side (never expose to the browser)</h3>
+        <pre className="mt-2 overflow-x-auto rounded bg-base-200 px-3 py-2 font-mono text-xs">
+          <code>
+            {envBlock
+              .split("\n")
+              .filter((line) => !line.startsWith("NEXT_PUBLIC_"))
+              .join("\n")}
+          </code>
+        </pre>
+        <h3 className="mt-3 font-medium text-sm">Public (safe to expose)</h3>
+        <pre className="mt-2 overflow-x-auto rounded bg-base-200 px-3 py-2 font-mono text-xs">
+          <code>
+            {envBlock
+              .split("\n")
+              .filter((line) => line.startsWith("NEXT_PUBLIC_"))
+              .join("\n")}
+          </code>
+        </pre>
+        <p className="mt-2 text-base-content/50 text-xs">
+          API keys and client secrets are server-side only. Generated credentials are filled in until you leave this
+          page.
+        </p>
       </Card>
 
       <Card
