@@ -37,7 +37,7 @@ export function MarketingHeader() {
             </Link>
           ))}
           <a
-            href="https://docs.playaos.app"
+            href="https://playaos.app/docs"
             target="_blank"
             rel="noopener noreferrer"
             className="font-medium text-[var(--playa-alkali)]/75 text-sm transition hover:text-[var(--playa-alkali)]"
@@ -84,7 +84,7 @@ export function MarketingHeader() {
               </li>
             ))}
             <li>
-              <a href="https://docs.playaos.app" target="_blank" rel="noopener noreferrer">
+              <a href="https://playaos.app/docs" target="_blank" rel="noopener noreferrer">
                 Developer Docs
               </a>
             </li>

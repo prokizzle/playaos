@@ -39,6 +39,7 @@ for a member must not become a way to read the whole camp.
 ## Related
 
 - [Decision: Generated Developer Documentation](../decisions/039-generated-developer-documentation.md)
+- [Decision: First-party Developer Documentation](../decisions/041-first-party-developer-documentation.md)
 
 - [Project Intent](project-intent.md)
 - [Decision: MCP and Agent Access](../decisions/011-mcp-agent-access.md)

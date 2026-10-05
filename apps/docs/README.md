@@ -1,5 +1,6 @@
 # Developer documentation
 
+The published developer docs now live at `/docs` in the root PlayaOS Next.js app. The root build generates its interactive OpenAPI pages from this directory's `openapi.json` with Fumadocs. This directory remains the source for the OpenAPI export and legacy Mintlify validation; that validation does not publish the first-party docs.
 
 ## Update and validate
 
