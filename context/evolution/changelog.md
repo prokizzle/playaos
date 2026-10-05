@@ -2695,3 +2695,14 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 *Currency sweep: 2026-08-04*
 *This changelog documents the state when Context Mesh was added and subsequent mesh updates.*
 *Add new entries at the top (newest first), above the currency sweep.*
+
+## 2026-10-05 — Application action decomposition
+
+- Split portal admin application actions into query, invite, decision, and interview modules; retain the existing action import surface and per-module server directives.
+- Membership lifecycle intent unchanged: authorization, tenant scoping, transitions, notifications, and return shapes are preserved. This is local file organization; no new architectural decision.
+
+## 2026-10-05 — Application action coverage gate
+
+- Application action modules now have a dedicated 100% per-file statement, branch, function, and line coverage check in CI (`pnpm test:application-actions`).
+- Added scheduling prerequisite, cancellation/booking failure, authorization, notification fallback, and webhook failure tests, plus 100 generated nonpositive-duration cases with a reproducible seed.
+- Removed the unreachable empty interviewer-name lookup branch: null-to-null assignment returns before reaching it. Membership lifecycle intent is unchanged; this preserves existing behavior.
