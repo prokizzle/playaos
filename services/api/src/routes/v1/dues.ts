@@ -116,6 +116,8 @@ const MemberDuesStatusSchema = z
     ownsRvShelter: z.boolean().nullable(),
     rvAmperage: z.number().nullable(),
     attendanceResponse: z.string().nullable(),
+    /** Whether the member has ever signed in (PLA-1343). */
+    hasLoggedIn: z.boolean().nullable(),
   })
   .openapi("MemberDuesStatus");
 

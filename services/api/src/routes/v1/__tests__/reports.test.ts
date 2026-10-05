@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
 const getDashboardMetricsMock = vi.fn();
+const getBuildStrikeReportMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -10,6 +11,7 @@ vi.mock("@playa-os/db", async () => {
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getDashboardMetrics: getDashboardMetricsMock,
+    getBuildStrikeReport: getBuildStrikeReportMock,
   };
 });
 
@@ -63,5 +65,39 @@ describe("GET /reports/dashboard", () => {
     const res = await reportsRouter.request("/reports/dashboard?year=2026&asOf=2026-08-17", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getDashboardMetricsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /reports/build-strike (PLA-1343)", () => {
+  it("lists build/strike availability scoped to the key's org", async () => {
+    getBuildStrikeReportMock.mockResolvedValueOnce([
+      {
+        userId: "44444444-4444-4444-8444-444444444444",
+        name: "Ada Lovelace",
+        email: "ada@example.com",
+        isBuildWeek: true,
+        isStrike: null,
+        buildArrivalDate: "2026-08-24",
+        departureDate: null,
+        appBuildArrival: "2026-08-24",
+        appBuildSkills: "Carpentry",
+        appStrikeDeparture: null,
+        appStrikeHelp: null,
+      },
+    ]);
+
+    const res = await reportsRouter.request("/reports/build-strike?year=2026", { headers: AUTH_HEADER });
+
+    expect(res.status).toBe(200);
+    expect(getBuildStrikeReportMock).toHaveBeenCalledWith(ORG, 2026);
+    const body = (await res.json()) as { data: Array<{ name: string; isBuildWeek: boolean | null }> };
+    expect(body.data[0]).toMatchObject({ name: "Ada Lovelace", isBuildWeek: true });
+  });
+
+  it("returns 403 without the reports:read scope", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    const res = await reportsRouter.request("/reports/build-strike?year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(getBuildStrikeReportMock).not.toHaveBeenCalled();
   });
 });
