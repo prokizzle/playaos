@@ -235,6 +235,12 @@ vi.mock("@playa-os/db/client", () => {
       applications: {
         findFirst: vi.fn(async () => drizzleFindFirstQueue.shift() ?? null),
       },
+      bookingLinks: {
+        findFirst: vi.fn(async () => drizzleFindFirstQueue.shift() ?? null),
+      },
+      interviewBookings: {
+        findFirst: vi.fn(async () => drizzleFindFirstQueue.shift() ?? null),
+      },
       interviewers: {
         findFirst: vi.fn(async () => drizzleFindFirstQueue.shift() ?? null),
       },

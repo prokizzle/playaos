@@ -33,7 +33,7 @@ const REPO_ROOT = resolve(__dirname, "../../../..");
 
 const ALLOWED_CONSUMERS = [
   "apps/portal/src/app/admin/applications/actions.test-harness.ts",
-  "apps/portal/src/app/admin/applications/actions.ts",
+  "apps/portal/src/app/admin/applications/invite-actions.ts", // Moved unchanged: global inboundDomain for reply routing.
   "packages/portal-data/src/applications/transition.ts",
   "packages/portal-data/src/config/app-url.ts",
   "packages/portal-data/src/config/org-branding.ts",
