@@ -3329,6 +3329,96 @@
           "projectedPresent"
         ]
       },
+      "LogisticsBreakdowns": {
+        "type": "object",
+        "properties": {
+          "rvAmperage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RvAmperageTotal"
+            }
+          },
+          "shelterTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShelterTypeDistribution"
+            }
+          },
+          "tshirtSizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TshirtSizeTotal"
+            }
+          }
+        },
+        "required": ["rvAmperage", "shelterTypes", "tshirtSizes"]
+      },
+      "RvAmperageTotal": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "nullable": true
+          },
+          "amperage": {
+            "type": "string",
+            "nullable": true
+          },
+          "rvCount": {
+            "type": "integer",
+            "nullable": true
+          },
+          "totalLengthFt": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": ["orgId", "amperage", "rvCount", "totalLengthFt"]
+      },
+      "ShelterTypeDistribution": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "nullable": true
+          },
+          "shelterType": {
+            "type": "string",
+            "nullable": true
+          },
+          "shelterCount": {
+            "type": "integer",
+            "nullable": true
+          },
+          "totalCapacity": {
+            "type": "integer",
+            "nullable": true
+          },
+          "currentOccupants": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": ["orgId", "shelterType", "shelterCount", "totalCapacity", "currentOccupants"]
+      },
+      "TshirtSizeTotal": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "nullable": true
+          },
+          "size": {
+            "type": "string",
+            "nullable": true
+          },
+          "count": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": ["orgId", "size", "count"]
+      },
       "UnsureDateListResponse": {
         "type": "object",
         "properties": {
@@ -15756,6 +15846,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DailyHeadcountListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogisticsError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogisticsError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogisticsError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/logistics/breakdowns": {
+      "get": {
+        "tags": ["Logistics"],
+        "summary": "Get the logistics breakdown views",
+        "description": "RV amperage totals, shelter-type distribution, and t-shirt size totals for the org's active camp year. Requires the logistics:read scope.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Logistics breakdowns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogisticsBreakdowns"
                 }
               }
             }

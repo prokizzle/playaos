@@ -1,5 +1,16 @@
 # Changelog
 
+## [Public API: logistics breakdowns] - 2026-10-05
+
+PLA-1342. The camp logistics dashboard renders three breakdown views — `rv_amperage_totals`,
+`shelter_type_distribution`, `tshirt_size_totals` — that `/api/v1` didn't serve (the summary and
+headcount endpoints already existed). A new `GET /logistics/breakdowns` bundles all three
+(`{ rvAmperage, shelterTypes, tshirtSizes }`), backed by the existing `getRvAmperageTotals` /
+`getShelterTypeDistribution` helpers plus a new `getTshirtSizeTotals`. `@playaos/api-client` gains
+a `logistics` namespace (`summary`/`headcount`/`unsureDates`/`breakdowns`) and the matching types,
+bumping to **0.41.0**; `apps/docs/openapi.json` is regenerated. The waffles shelter-slot-limits
+editor stays on Supabase — playa-os has no equivalent `camp_settings` setting.
+
 ## [Public API: onboarding checklist parity] - 2026-10-05
 
 PLA-1340. The camp member checklist couldn't swap onto `/api/v1`: playa-os dropped the waffles

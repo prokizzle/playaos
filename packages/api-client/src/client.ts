@@ -39,6 +39,7 @@ import type {
   CreatePhotoExportInput,
   CreateSapAssignmentInput,
   CreateScholarshipInput,
+  DailyHeadcount,
   DuesCreatePayload,
   DuesCreateResponse,
   DuesStatus,
@@ -52,6 +53,8 @@ import type {
   GetAvailabilityResponse,
   GoogleCalendar,
   ImportantDate,
+  LogisticsBreakdowns,
+  LogisticsSummary,
   Meeting,
   MeetingListResponse,
   Member,
@@ -85,6 +88,7 @@ import type {
   PaymentPageResponse,
   PhotoExportJob,
   RescheduleInput,
+  RvAmperageTotal,
   SapAllocation,
   SapAssignment,
   SapDayAllocation,
@@ -94,12 +98,15 @@ import type {
   SetAvailabilityInput,
   SetAvailabilityResponse,
   Shelter,
+  ShelterTypeDistribution,
   Shift,
   SummerCampEvent,
   SummerCampRsvp,
   SummerCampRsvpInput,
   Ticket,
   TicketUpdateInput,
+  TshirtSizeTotal,
+  UnsureDateMember,
   UpdateSapAllocationInput,
   UpdateSapAssignmentInput,
   UpsertPackingCampItemInput,
@@ -671,6 +678,21 @@ export class PlayaOSClient {
       },
       opts?: { signal?: AbortSignal },
     ): Promise<Contact[]> => request(buildUrl(this.baseUrl, "/contacts", params), this.auth, opts?.signal),
+  };
+
+  /** Logistics dashboard reads (PLA-1342): rollup, daily headcount, unsure dates, area breakdowns. */
+  readonly logistics = {
+    summary: (params: { year: number }, opts?: { signal?: AbortSignal }): Promise<LogisticsSummary> =>
+      request(buildUrl(this.baseUrl, "/logistics/summary", params), this.auth, opts?.signal),
+    headcount: (params?: PaginationParams, opts?: { signal?: AbortSignal }): Promise<Paginated<DailyHeadcount>> =>
+      request(buildUrl(this.baseUrl, "/logistics/headcount", params), this.auth, opts?.signal),
+    unsureDates: (
+      params?: { year?: number } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<UnsureDateMember>> =>
+      request(buildUrl(this.baseUrl, "/logistics/unsure-dates", params), this.auth, opts?.signal),
+    breakdowns: (opts?: { signal?: AbortSignal }): Promise<LogisticsBreakdowns> =>
+      request(buildUrl(this.baseUrl, "/logistics/breakdowns"), this.auth, opts?.signal),
   };
 
   /** Operational audit logs (PLA-1338): outbound email sends and inbound webhooks. */

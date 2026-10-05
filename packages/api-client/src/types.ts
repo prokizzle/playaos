@@ -234,6 +234,77 @@ export interface OnboardingProgress {
   completed: boolean | null;
 }
 
+/** Logistics dashboard rollup (`GET /logistics/summary`, PLA-1342). */
+export interface LogisticsSummary {
+  year: number;
+  buildWeekCount: number;
+  confirmedBuildWeek: number;
+  strikeCrewCount: number;
+  sapAllocated: number;
+  sapAssigned: number;
+  sapRemaining: number;
+  peakAttendance: number;
+  unsureDateCount: number;
+  ticketGapCount: number;
+  vehiclePassGapCount: number;
+}
+
+/** One day of the daily headcount view (`GET /logistics/headcount`). */
+export interface DailyHeadcount {
+  orgId: string | null;
+  dateValue: string | null;
+  totalPresent: number | null;
+  vegans: number | null;
+  vegetarians: number | null;
+  glutenFree: number | null;
+  dairyFree: number | null;
+  nutAllergies: number | null;
+  otherRestrictions: number | null;
+  unknownDates: number | null;
+  projectedPresent: number | null;
+}
+
+/** An attending member missing a travel date (`GET /logistics/unsure-dates`). */
+export interface UnsureDateMember {
+  id: string;
+  orgId: string;
+  userId: string;
+  year: number;
+  arrivalDate: string | null;
+  departureDate: string | null;
+}
+
+/** RV amperage totals (`GET /logistics/breakdowns`). */
+export interface RvAmperageTotal {
+  orgId: string | null;
+  amperage: string | null;
+  rvCount: number | null;
+  totalLengthFt: number | null;
+}
+
+/** Shelter-type distribution (`GET /logistics/breakdowns`). */
+export interface ShelterTypeDistribution {
+  orgId: string | null;
+  shelterType: string | null;
+  shelterCount: number | null;
+  totalCapacity: number | null;
+  currentOccupants: number | null;
+}
+
+/** T-shirt size totals (`GET /logistics/breakdowns`). */
+export interface TshirtSizeTotal {
+  orgId: string | null;
+  size: string | null;
+  count: number | null;
+}
+
+/** The three logistics breakdown views, bundled (`GET /logistics/breakdowns`). */
+export interface LogisticsBreakdowns {
+  rvAmperage: RvAmperageTotal[];
+  shelterTypes: ShelterTypeDistribution[];
+  tshirtSizes: TshirtSizeTotal[];
+}
+
 export interface OnboardingChecklistCategory {
   id: string;
   name: string;
