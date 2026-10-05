@@ -1,8 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getDuesStatus, getProfileById } from "@playa-os/db";
+import { getDuesStatus, getProfileById, listDuesSummary, listDuesTypePayors, listMemberDuesStatus } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
+import { duesType } from "@playa-os/db/schema";
 import { ContractError } from "@playa-os/portal-data/contracts";
 import { createDuesRecord, updateDuesRecord } from "@playa-os/portal-data/dues/admin";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, NotFoundError, ValidationError } from "../../lib/errors";
@@ -99,6 +101,120 @@ const createRouteDef = createRoute({
   },
 });
 
+const MemberDuesStatusSchema = z
+  .object({
+    userId: z.string().nullable(),
+    name: z.string().nullable(),
+    email: z.string().nullable(),
+    memberStatus: z.string().nullable(),
+    year: z.number().nullable(),
+    hasPaidBaseDues: z.boolean().nullable(),
+    hasPaidRvDues: z.boolean().nullable(),
+    rvType: z.string().nullable(),
+    totalPaid: z.string().nullable(),
+    totalDonations: z.string().nullable(),
+    ownsRvShelter: z.boolean().nullable(),
+    rvAmperage: z.number().nullable(),
+    attendanceResponse: z.string().nullable(),
+  })
+  .openapi("MemberDuesStatus");
+
+const DuesSummaryRowSchema = z
+  .object({
+    year: z.number().nullable(),
+    duesType: z.string().nullable(),
+    displayName: z.string().nullable(),
+    tierPrice: z.string().nullable(),
+    memberCount: z.number().nullable(),
+    totalCollected: z.string().nullable(),
+    paymentCount: z.number().nullable(),
+  })
+  .openapi("DuesSummaryRow");
+
+const DuesTypePayorSchema = z
+  .object({
+    id: z.string(),
+    userId: z.string().nullable(),
+    name: z.string().nullable(),
+    email: z.string().nullable(),
+    amount: z.string().nullable(),
+    paidAt: z.string().nullable(),
+  })
+  .openapi("DuesTypePayor");
+
+const yearQuery = {
+  year: z.coerce
+    .number()
+    .int()
+    .optional()
+    .openapi({ description: "Camp year (defaults to the org's active camp year)" }),
+};
+
+const duesStatusRoute = createRoute({
+  method: "get",
+  path: "/admin/dues/status",
+  tags: ["Dues"],
+  summary: "List the per-member dues status view (admin)",
+  description:
+    "Admin-only (PLA-1336). The `member_dues_status` projection: paid base/RV dues, RV shelter state, donation totals and attendance for the org's active camp year (the view is active-year by construction). Requires dues:read and a member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ data: z.array(MemberDuesStatusSchema) }) } },
+      description: "Dues status rows",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const duesSummaryRoute = createRoute({
+  method: "get",
+  path: "/admin/dues/summary",
+  tags: ["Dues"],
+  summary: "List the per-tier dues summary view (admin)",
+  description:
+    "Admin-only (PLA-1336). The `dues_summary` projection: member count and amount collected per active tier, plus donation/other rollups. Requires dues:read and a member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { query: z.object({ ...yearQuery }) },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ data: z.array(DuesSummaryRowSchema) }) } },
+      description: "Dues summary rows",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const duesPayorsRoute = createRoute({
+  method: "get",
+  path: "/admin/dues/payors",
+  tags: ["Dues"],
+  summary: "List who paid a given dues type (admin)",
+  description:
+    "Admin-only (PLA-1336). Non-refunded `dues_payments` lines for one dues type and year, joined to the payer profile and payment date. Requires dues:read and a member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    query: z.object({
+      duesType: z.enum(duesType.enumValues).openapi({ description: "Dues type to list payors for" }),
+      ...yearQuery,
+    }),
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ data: z.array(DuesTypePayorSchema) }) } },
+      description: "Dues type payors",
+    },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
 const patchRouteDef = createRoute({
   method: "patch",
   path: "/dues/{id}",
@@ -168,4 +284,27 @@ duesRouter.openapi(patchRouteDef, async (c) => {
   } catch (err) {
     mapDuesWriteError(err, "Failed to update dues record");
   }
+});
+
+duesRouter.openapi(duesStatusRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "dues:read");
+  requireAdminMember(c);
+  // The view is scoped to the org's active camp year; there is no year filter.
+  return c.json({ data: await listMemberDuesStatus(orgId) }, 200);
+});
+
+duesRouter.openapi(duesSummaryRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "dues:read");
+  requireAdminMember(c);
+  const { year } = c.req.valid("query");
+  const resolvedYear = year ?? (await getActiveCampYear(orgId));
+  return c.json({ data: await listDuesSummary(orgId, { year: resolvedYear }) }, 200);
+});
+
+duesRouter.openapi(duesPayorsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "dues:read");
+  requireAdminMember(c);
+  const { duesType: type, year } = c.req.valid("query");
+  const resolvedYear = year ?? (await getActiveCampYear(orgId));
+  return c.json({ data: await listDuesTypePayors(orgId, { duesType: type, year: resolvedYear }) }, 200);
 });

@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // handler calls our getDuesStatus stub instead of the real DB.
 const validateApiKeyMock = vi.fn();
 const getDuesStatusMock = vi.fn();
+const listMemberDuesStatusMock = vi.fn();
+const listDuesSummaryMock = vi.fn();
+const listDuesTypePayorsMock = vi.fn();
+const activeYearMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -13,8 +17,15 @@ vi.mock("@playa-os/db", async () => {
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     getDuesStatus: getDuesStatusMock,
+    listMemberDuesStatus: listMemberDuesStatusMock,
+    listDuesSummary: listDuesSummaryMock,
+    listDuesTypePayors: listDuesTypePayorsMock,
   };
 });
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: activeYearMock,
+}));
 
 // Member token (PLA-1195): route the JWT verify + profile lookup through the
 // shared helpers so `asMember()` / `asAdmin()` can prime them per test.
@@ -51,6 +62,7 @@ function duesRow(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
+  activeYearMock.mockResolvedValue(2026);
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -147,5 +159,63 @@ describe("member scoping (PLA-1195)", () => {
     getDuesStatusMock.mockResolvedValue([]);
     await duesRouter.request("/dues", { headers: AUTH_HEADER });
     expect(getDuesStatusMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ userId: undefined }));
+  });
+});
+
+describe("admin dues views (PLA-1336)", () => {
+  it("returns the member dues status view (the view is active-year scoped)", async () => {
+    listMemberDuesStatusMock.mockResolvedValue([{ userId: USER_ID, name: "Ada", year: 2026 }]);
+    const res = await duesRouter.request("/admin/dues/status", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: [{ userId: USER_ID, name: "Ada", year: 2026 }] });
+    expect(activeYearMock).not.toHaveBeenCalled();
+    expect(listMemberDuesStatusMock).toHaveBeenCalledWith(ORG_ID);
+  });
+
+  it("uses an explicit year without resolving the active year", async () => {
+    listDuesSummaryMock.mockResolvedValue([]);
+    await duesRouter.request("/admin/dues/summary?year=2025", { headers: AUTH_HEADER });
+    expect(activeYearMock).not.toHaveBeenCalled();
+    expect(listDuesSummaryMock).toHaveBeenCalledWith(ORG_ID, { year: 2025 });
+  });
+
+  it("returns the dues summary view", async () => {
+    listDuesSummaryMock.mockResolvedValue([{ duesType: "base_dues", memberCount: 3 }]);
+    const res = await duesRouter.request("/admin/dues/summary", { headers: AUTH_HEADER });
+    expect(await res.json()).toEqual({ data: [{ duesType: "base_dues", memberCount: 3 }] });
+  });
+
+  it("returns dues-type payors for a type and year", async () => {
+    listDuesTypePayorsMock.mockResolvedValue([
+      { id: "dp-1", userId: USER_ID, name: "Ada", email: null, amount: "100", paidAt: null },
+    ]);
+    const res = await duesRouter.request("/admin/dues/payors?duesType=base_dues&year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listDuesTypePayorsMock).toHaveBeenCalledWith(ORG_ID, { duesType: "base_dues", year: 2026 });
+  });
+
+  it("defaults payors to the active camp year when year is omitted", async () => {
+    listDuesTypePayorsMock.mockResolvedValue([]);
+    await duesRouter.request("/admin/dues/payors?duesType=base_dues", { headers: AUTH_HEADER });
+    expect(activeYearMock).toHaveBeenCalledWith(ORG_ID);
+    expect(listDuesTypePayorsMock).toHaveBeenCalledWith(ORG_ID, { duesType: "base_dues", year: 2026 });
+  });
+
+  it("rejects an unknown dues type with 400", async () => {
+    const res = await duesRouter.request("/admin/dues/payors?duesType=bogus&year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(listDuesTypePayorsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 for a non-admin member", async () => {
+    const res = await duesRouter.request("/admin/dues/status", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(res.status).toBe(403);
+    expect(listMemberDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 without a member token", async () => {
+    const res = await duesRouter.request("/admin/dues/status", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(listMemberDuesStatusMock).not.toHaveBeenCalled();
   });
 });

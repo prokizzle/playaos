@@ -106,7 +106,14 @@
     },
     {
       "group": "Dues",
-      "pages": ["api-reference/dues/list", "api-reference/dues/post-dues", "api-reference/dues/patch-dues-id"]
+      "pages": [
+        "api-reference/dues/list",
+        "api-reference/dues/post-dues",
+        "api-reference/dues/patch-dues-id",
+        "api-reference/dues/get-admin-dues-status",
+        "api-reference/dues/get-admin-dues-summary",
+        "api-reference/dues/get-admin-dues-payors"
+      ]
     },
     {
       "group": "Emails",
