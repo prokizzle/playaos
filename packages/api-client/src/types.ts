@@ -234,6 +234,36 @@ export interface OnboardingProgress {
   completed: boolean | null;
 }
 
+export interface OnboardingChecklistCategory {
+  id: string;
+  name: string;
+  sortOrder: number | null;
+}
+
+/** A camp onboarding checklist template item (PLA-1340 adds `priority`). */
+export interface OnboardingChecklistItem {
+  id: string;
+  orgId: string;
+  name: string;
+  notes: string | null;
+  /** must | nice | optional | na */
+  priority: string | null;
+  firstTimerOnly: boolean | null;
+  sortOrder: number | null;
+  category: OnboardingChecklistCategory | null;
+}
+
+/** A member's own checklist item for a camp year (PLA-1340). */
+export interface MemberCustomChecklistItem {
+  id: string;
+  orgId: string;
+  userId: string;
+  categoryId: string;
+  name: string;
+  completed: boolean | null;
+  year: number;
+}
+
 export interface DuesStatus {
   userId: string | null;
   year: number | null;

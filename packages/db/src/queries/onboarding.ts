@@ -1,7 +1,7 @@
 import { and, eq, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import { checklistItems, memberChecklistProgress } from "../schema/checklists";
+import { checklistItems, memberChecklistProgress, memberCustomChecklistItems } from "../schema/checklists";
 
 type ChecklistItemFilters = {
   /** Max rows to return (pagination). */
@@ -46,6 +46,23 @@ export async function listOnboardingProgress(orgId: string, filters: OnboardingP
   return dbAdmin.query.memberChecklistProgress.findMany({
     where: and(...conditions),
     orderBy: [memberChecklistProgress.year, memberChecklistProgress.userId, memberChecklistProgress.id],
+    limit: filters.limit,
+    offset: filters.offset,
+  });
+}
+
+/** List a member's custom checklist items for a year, scoped to org (PLA-1340). */
+export async function listMemberCustomChecklistItems(
+  orgId: string,
+  filters: { userId?: string; year?: number; limit?: number; offset?: number } = {},
+) {
+  const conditions: SQL[] = [eq(memberCustomChecklistItems.orgId, orgId)];
+  if (filters.userId !== undefined) conditions.push(eq(memberCustomChecklistItems.userId, filters.userId));
+  if (filters.year !== undefined) conditions.push(eq(memberCustomChecklistItems.year, filters.year));
+
+  return dbAdmin.query.memberCustomChecklistItems.findMany({
+    where: and(...conditions),
+    orderBy: [memberCustomChecklistItems.year, memberCustomChecklistItems.categoryId, memberCustomChecklistItems.id],
     limit: filters.limit,
     offset: filters.offset,
   });
