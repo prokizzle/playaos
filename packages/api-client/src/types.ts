@@ -234,6 +234,28 @@ export interface OnboardingProgress {
   completed: boolean | null;
 }
 
+/** A camp year with its per-year member/date counts (`GET /bookkeeping/years`, PLA-1345). */
+export interface CampYearWithCounts {
+  year: number;
+  status: "planning" | "active" | "finalized";
+  startedAt: string | null;
+  finalizedAt: string | null;
+  rolledFromYear: number | null;
+  lessonsLearned: string | null;
+  createdAt: string | null;
+  orgId: string;
+  memberCount: number;
+  dateCount: number;
+}
+
+/** Ops-binder export preview counts (`GET /bookkeeping/export-preview`, PLA-1345). */
+export interface BookkeepingExportPreview {
+  year: number | null;
+  memberCount: number;
+  menuCount: number;
+  shelterCount: number;
+}
+
 /** Admin dashboard rollup (`GET /reports/dashboard`). */
 export interface DashboardMetrics {
   year: number;

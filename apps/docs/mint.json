@@ -76,7 +76,14 @@
         "api-reference/bikes/delete-members-bikes-rentalid"
       ]
     },
-    { "group": "Bookkeeping", "pages": ["api-reference/bookkeeping/get-bookkeeping-summary"] },
+    {
+      "group": "Bookkeeping",
+      "pages": [
+        "api-reference/bookkeeping/get-bookkeeping-summary",
+        "api-reference/bookkeeping/get-bookkeeping-years",
+        "api-reference/bookkeeping/get-bookkeeping-export-preview"
+      ]
+    },
     {
       "group": "Budget",
       "pages": ["api-reference/budget/get-budget-items", "api-reference/budget/get-budget-items-id"]

@@ -677,6 +677,78 @@
         },
         "required": ["error", "code"]
       },
+      "CampYearWithCounts": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["planning", "active", "finalized"]
+          },
+          "startedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "finalizedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "rolledFromYear": {
+            "type": "integer",
+            "nullable": true
+          },
+          "lessonsLearned": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "memberCount": {
+            "type": "integer"
+          },
+          "dateCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "status",
+          "startedAt",
+          "finalizedAt",
+          "rolledFromYear",
+          "lessonsLearned",
+          "createdAt",
+          "orgId",
+          "memberCount",
+          "dateCount"
+        ]
+      },
+      "BookkeepingExportPreview": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer",
+            "nullable": true
+          },
+          "memberCount": {
+            "type": "integer"
+          },
+          "menuCount": {
+            "type": "integer"
+          },
+          "shelterCount": {
+            "type": "integer"
+          }
+        },
+        "required": ["year", "memberCount", "menuCount", "shelterCount"]
+      },
       "Contact": {
         "type": "object",
         "properties": {
@@ -7051,6 +7123,136 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/YearFinanceSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookkeepingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookkeepingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookkeepingError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bookkeeping/years": {
+      "get": {
+        "tags": ["Bookkeeping"],
+        "summary": "List camp years with member/date counts",
+        "description": "Every camp year for the org with its status plus per-year member and important-date counts. Requires the bookkeeping:read scope.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Camp years",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CampYearWithCounts"
+                      }
+                    }
+                  },
+                  "required": ["data"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookkeepingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookkeepingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookkeepingError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bookkeeping/export-preview": {
+      "get": {
+        "tags": ["Bookkeeping"],
+        "summary": "Preview counts for the ops-binder export",
+        "description": "Member, menu and shelter counts for a camp year (defaults to the org's operational year). Requires the bookkeeping:read scope.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "description": "Camp year (defaults to the operational year)"
+            },
+            "required": false,
+            "description": "Camp year (defaults to the operational year)",
+            "name": "year",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Export preview counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookkeepingExportPreview"
                 }
               }
             }
