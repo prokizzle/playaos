@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.feeling-mindful/playaos-mcp",
   "title": "PlayaOS",
-  "description": "Manage a Burning Man theme camp by chat: roster, dues, applications, shifts.",
+  "description": "Hosted personal MCP via OAuth or pk_user_*; local camp integrations via scoped org keys.",
   "version": "0.3.0",
   "websiteUrl": "https://playaos.app",
   "packages": [
@@ -17,7 +17,7 @@
       "environmentVariables": [
         {
           "name": "PLAYAOS_API_KEY",
-          "description": "API key from the platform org Developer → API Keys page (owners and super admins only). Scoped per key.",
+          "description": "Org pk_live_* key for the local stdio camp integration, from platform Developer → API Keys. Hosted /mcp uses OAuth or a personal pk_user_* key instead.",
           "isRequired": true,
           "isSecret": true
         },

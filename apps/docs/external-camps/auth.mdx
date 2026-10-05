@@ -36,7 +36,11 @@ The `PLAYAOS_CLIENT_SECRET` must never reach the browser. Use server-side API ro
 - `POST /api/auth/exchange` — receives `{ code, code_verifier, client_id, redirect_uri }`, calls the PlayaOS auth server with `PLAYAOS_CLIENT_SECRET`, returns `{ idToken }` and sets the refresh cookie.
 - `GET /api/auth/refresh` — reads the refresh cookie, calls the auth server to rotate the token, returns a fresh `{ idToken }` and new refresh cookie.
 
-These routes are pre-built — see the [Quickstart](/external-camps/quickstart) for the copy-paste implementation.
+Implement these routes in your own app. In both exchange and refresh, use `NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID` with its matching `PLAYAOS_CLIENT_SECRET`; do not pair a public client ID with a confidential client's secret. Validate `client_id` and `redirect_uri` against your configured client and registered callback before exchanging codes.
+
+`exchangeCode` from `@playaos/api-client` targets `https://auth.playaos.app/api/auth/v1/exchange`. Refresh targets `/api/auth/v1/refresh` on that same auth host. Store the rotating refresh token in an HttpOnly, Secure cookie and send responses with `Cache-Control: no-store`.
+
+These SDK exchange routes return a PlayaOS `idToken` for the legacy embed auth flow. It is **not** a Supabase session JWT: do not send it as `X-PlayaOS-Member-Token` to `/api/v1`. Current REST member calls require a Supabase session obtained through Supabase Auth. Read the [REST authentication guide](/authentication) before choosing the auth flow for your app.
 
 ## BRC Pickleball Club
 

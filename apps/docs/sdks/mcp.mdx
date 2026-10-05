@@ -1,50 +1,80 @@
 ---
-title: "@playaos/mcp"
-description: MCP server for PlayaOS — lets AI agents manage camp data via natural language.
+title: "MCP: connect an AI assistant"
+description: Connect ChatGPT, Claude, VS Code, or a local MCP client to PlayaOS.
 ---
 
-## Overview
+## Hosted MCP (recommended)
 
-`@playaos/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that exposes PlayaOS data as tools your AI agents can call. Instead of writing code to query the API, your agent can ask "who are the camp admins?" or "sign up member X for the Saturday morning shift."
+Connect to **`https://api.playaos.app/mcp`** using Streamable HTTP. No package installation is required.
+Create a free PlayaOS account first. OAuth-capable clients discover the authorization server and walk you through sign-in and consent.
 
-## Installation
+The hosted server accepts a client-bound OAuth token or a **personal `pk_user_*` key**, created on your [personal developer dashboard](https://playaos.app/dashboard/developer). A camp API key (`pk_live_*`) does not authenticate this endpoint.
+
+### ChatGPT
+
+1. Open **Settings → Apps → Advanced settings** and enable developer mode. Availability depends on your plan and workspace permissions.
+2. Create an app with the URL `https://api.playaos.app/mcp` and select **OAuth**.
+3. Scan tools, sign in to PlayaOS, complete consent, and finish creating the app.
+4. Enable the app in a conversation and ask it to read your packing list.
+
+See OpenAI's [developer mode and MCP apps guide](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt) for current workspace controls.
+
+### Claude
+
+1. Open **Customize → Connectors** in Claude (older clients expose this under Settings), then choose **Add custom connector**.
+2. Name it **PlayaOS** and enter `https://api.playaos.app/mcp`.
+3. Connect and complete the PlayaOS sign-in and consent flow.
+4. Enable the connector in your conversation, then ask it to read your packing list.
+
+See Anthropic's [custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) for plan availability and organization settings.
+
+For Claude Code:
 
 ```bash
-npx --package=@playaos/mcp playaos-mcp
+claude mcp add --transport http playaos https://api.playaos.app/mcp
 ```
 
-Or install globally:
+Run `/mcp` to complete OAuth authentication before asking it to use PlayaOS tools.
 
-```bash
-npm install -g @playaos/mcp
-playaos-mcp
+### VS Code
+
+1. Run **MCP: Add Server** from the Command Palette.
+2. Choose an HTTP server and enter `https://api.playaos.app/mcp`.
+3. Name it **PlayaOS**, choose the configuration location, and start it.
+4. Complete the OAuth sign-in when prompted, enable its tools in agent chat, and ask for your packing list.
+
+Use the [VS Code MCP server guide](https://code.visualstudio.com/docs/agent-customization/mcp-servers) for current configuration formats and trust controls.
+
+### Clients without OAuth
+
+Configure the same remote endpoint with the header below. Substitute a personal key and keep it out of source control and logs:
+
+```text
+Authorization: Bearer pk_user_YOUR_PERSONAL_KEY
 ```
 
-## Configuration
+[Copy an agent setup prompt](https://playaos.app/agents), or generate a personal key to get a prompt with the key filled in.
 
-The server reads these environment variables:
+## Access and tool discovery
 
-```bash
-PLAYAOS_API_KEY=pk_live_YOUR_KEY         # required for all tools
-PLAYAOS_API_URL=https://your-camp.playaos.app  # required for write tools
-```
+The hosted gift layer includes Burning Man events and art, packing sources, your personal packing list, the marketplace, and camp discovery. Public data is free, but every caller needs an account.
 
-`PLAYAOS_API_URL` must point to your camp's subdomain. Write tools (dues collection, shift signup, etc.) construct action URLs from this base and will error if it is not set.
+Camp tools resolve your membership and role for the selected organization. Use `playaos_my_camps` to discover camps, then pass the chosen org to camp tools. Admin operations are permission-gated; connecting an assistant never grants extra camp access. Confirm intended writes before executing them.
 
-The key must have the scopes for the tools your agent will use. See [Scopes](/scopes) for details.
+Use the client's tool listing to discover the current capabilities instead of relying on a fixed tool count. REST operations are documented in the [API Reference](/introduction#what-you-can-do), and camp keys use the [canonical scope list](/scopes).
 
-## Claude Desktop Setup
+## Local camp integration (stdio)
 
-Add the following to your `claude_desktop_config.json`:
+`@playaos/mcp` also provides a local stdio server for a camp integration. This is a different authentication path: it uses an **org `pk_live_*` API key**, with only the [scopes](/scopes) the integration needs.
 
 ```json
 {
   "mcpServers": {
-    "playaos": {
+    "playaos-camp": {
       "command": "npx",
-      "args": ["--package=@playaos/mcp", "playaos-mcp"],
+      "args": ["-y", "--package=@playaos/mcp", "playaos-mcp"],
       "env": {
-        "PLAYAOS_API_KEY": "pk_live_YOUR_KEY",
+        "PLAYAOS_API_KEY": "pk_live_YOUR_CAMP_KEY",
         "PLAYAOS_API_URL": "https://your-camp.playaos.app"
       }
     }
@@ -52,64 +82,11 @@ Add the following to your `claude_desktop_config.json`:
 }
 ```
 
-Config file locations:
-- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
-- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+`PLAYAOS_API_URL` is the camp portal origin used by the local server's camp actions. It is not the hosted `/mcp` endpoint. Store this config privately. The npm package and hosted transport metadata are listed in [server.json](https://github.com/feeling-mindful/playa-os/blob/main/packages/mcp/server.json).
 
-## Cursor / VS Code Setup
+## Troubleshooting
 
-In your MCP settings, add:
-
-```json
-{
-  "playaos": {
-    "command": "npx",
-    "args": ["--package=@playaos/mcp", "playaos-mcp"],
-    "env": {
-      "PLAYAOS_API_KEY": "pk_live_YOUR_KEY",
-      "PLAYAOS_API_URL": "https://your-camp.playaos.app"
-    }
-  }
-}
-```
-
-## Available Tools
-
-### Read Tools
-
-| Tool | Description | Scope |
-|------|-------------|-------|
-| `playaos_list_members` | List camp members, filter by role or status | `members:read` |
-| `playaos_get_member` | Get a single member profile by ID | `members:read` |
-| `playaos_list_applications` | List applications, filter by status or year | `applications:read` |
-| `playaos_list_dues` | List dues records, filter by member or year | `dues:read` |
-| `playaos_list_shifts` | List shifts with their type and signups | `shifts:read` |
-| `playaos_get_org` | Get camp org config (name, settings, features) | `org:read` |
-
-### Write Tools
-
-| Tool | Description | Scope |
-|------|-------------|-------|
-| `playaos_update_application` | Approve, reject, or update an application status | `applications:write` |
-| `playaos_signup_shift` | Sign a member up for a shift | `shifts:write` |
-| `playaos_collect_dues` | Collect dues payment from a member | `dues:write` |
-| `playaos_send_email` | Send an email to a member | `emails:write` |
-
-## Example Prompts
-
-Once connected, you can ask your AI agent:
-
-- *"List all admin members at the camp"*
-- *"Who has pending applications this year?"*
-- *"How many members still owe dues for 2025?"*
-- *"Sign up Jane Doe for the Saturday grill shift"*
-- *"What shifts are available on August 30th?"*
-- *"Approve the application for user ID abc-123"*
-
-## Security
-
-The MCP server uses your API key to authenticate with your camp's PlayaOS instance. Each tool call re-validates the key against the database so revocations take effect immediately — there is no credential caching.
-
-<Warning>
-  Only share your `PLAYAOS_API_KEY` with trusted AI clients and agents. A key with write scopes can modify member data.
-</Warning>
+- **401 before sign-in:** expected. The hosted server advertises its protected-resource metadata in `WWW-Authenticate`; let your client complete OAuth or supply a personal key.
+- **401 with a camp key on the hosted endpoint:** use a personal key or OAuth. Camp keys belong to the local camp integration and REST API.
+- **403 on a camp tool:** check the signed-in account's camp membership and role; reconnecting does not elevate access.
+- **OAuth discovery:** the resource metadata is at `https://api.playaos.app/.well-known/oauth-protected-resource/mcp`. Follow its `authorization_servers` entry rather than hardcoding the issuer.

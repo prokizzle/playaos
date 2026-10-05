@@ -53,7 +53,8 @@
     "export-openapi": "tsx scripts/export-openapi.ts",
     "dev:packages": "pnpm --filter './packages/**' dev",
     "clean:all": "pnpm -r exec rm -rf dist",
-    "lint:prose": "node scripts/prose/lint.mjs"
+    "lint:prose": "node scripts/prose/lint.mjs",
+    "generate:docs": "tsx scripts/generate-docs.ts"
   },
   "lint-staged": {
     "*.{js,ts,jsx,tsx}": ["biome check --write --no-errors-on-unmatched"]
@@ -220,6 +221,9 @@
       "js-cookie": ">=3.0.7",
       "tmp": ">=0.2.6",
       "sharp": ">=0.35.4 <1.0.0"
+    },
+    "patchedDependencies": {
+      "front-matter@4.0.2": "patches/front-matter@4.0.2.patch"
     }
   }
 }

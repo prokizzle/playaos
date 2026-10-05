@@ -45,9 +45,9 @@ If an applicant with the same email already has an application for the current y
 If you prefer to handle form logic yourself (rather than using the drop-in `<ApplicationForm>` component), POST directly to the embed API:
 
 ```bash
-curl -X POST https://api.playaos.app/api/embed/v1/applications \
+curl -X POST https://your-camp.playaos.app/api/embed/v1/applications \
   -H "Content-Type: application/json" \
-  -H "X-Camp-Key: pk_live_..." \
+  -H "X-Camp-Key: pk_live_YOUR_EMBED_CAMP_KEY" \
   -d '{
     "first_name": "Jane",
     "last_name": "Doe",

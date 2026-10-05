@@ -9,25 +9,47 @@ API keys are permission-scoped. When you create a key, you choose which scopes t
 
 ## Available Scopes
 
-### Read Scopes
-
+{/* BEGIN GENERATED SCOPES */}
 | Scope | Grants access to |
-|-------|-----------------|
-| `members:read` | `GET /members`, `GET /members/{id}` |
-| `applications:read` | `GET /applications` |
-| `dues:read` | `GET /dues` |
-| `shifts:read` | `GET /shifts` |
-| `org:read` | `GET /org` |
-
-### Write Scopes
-
-| Scope | Grants access to |
-|-------|-----------------|
-| `members:write` | Update member records |
-| `applications:write` | Approve, reject, or update applications |
-| `dues:write` | Collect dues payments |
-| `shifts:write` | Sign members up for shifts |
-| `emails:write` | Send emails to members |
+|-------|------------------|
+| `applications:read` | Read camp applications |
+| `applications:write` | Manage camp applications |
+| `audit:read` | Read audit logs |
+| `bookkeeping:read` | Read bookkeeping records |
+| `budget:read` | Read camp budget |
+| `checkins:read` | Read member check-ins |
+| `checkins:write` | Manage member check-ins |
+| `documents:read` | Read camp documents and signatures |
+| `documents:write` | Manage camp documents and signatures |
+| `dues:read` | Read dues records |
+| `dues:write` | Manage dues records |
+| `emails:read` | Read camp email |
+| `emails:write` | Manage camp email |
+| `export:read` | Read camp data exports |
+| `inventory:read` | Read camp inventory |
+| `kitchen:read` | Read kitchen assignments |
+| `logistics:read` | Read camp logistics |
+| `meetings:read` | Read camp meetings |
+| `meetings:write` | Manage camp meetings |
+| `members:read` | Read member records |
+| `members:write` | Manage member records |
+| `onboarding:read` | Read member onboarding progress |
+| `onboarding:write` | Manage member onboarding progress |
+| `org:read` | Read organization configuration |
+| `reports:read` | Read camp reports |
+| `sap:read` | Read Setup Access Pass allocations and assignments |
+| `sap:write` | Manage Setup Access Pass allocations and assignments |
+| `scholarships:read` | Read scholarship requests |
+| `scholarships:write` | Manage scholarship requests |
+| `shifts:read` | Read shift schedules and signups |
+| `shifts:write` | Manage shift schedules and signups |
+| `tasks:read` | Read camp tasks |
+| `tickets:read` | Read camp tickets |
+| `tickets:write` | Manage camp tickets |
+| `vehicle-passes:read` | Read vehicle passes |
+| `vehicle-passes:write` | Manage vehicle passes |
+| `vendors:read` | Read camp vendors |
+{/* END GENERATED SCOPES */}
 
 ## Principle of Least Privilege
 

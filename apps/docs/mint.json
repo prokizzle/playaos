@@ -1,48 +1,16 @@
 {
   "$schema": "https://mintlify.com/schema.json",
   "name": "PlayaOS Developer Docs",
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
+  "logo": { "light": "/logo/light.svg", "dark": "/logo/dark.svg" },
   "favicon": "/favicon.svg",
-  "colors": {
-    "primary": "#E85D04",
-    "light": "#FF8C42",
-    "dark": "#C14B00"
-  },
-  "topbarLinks": [
-    {
-      "name": "PlayaOS",
-      "url": "https://playaos.app"
-    }
-  ],
-  "topbarCtaButton": {
-    "name": "Get API Key",
-    "url": "https://app.playaos.app"
-  },
-  "tabs": [
-    {
-      "name": "API Reference",
-      "url": "api-reference"
-    }
-  ],
-  "anchors": [
-    {
-      "name": "GitHub",
-      "icon": "github",
-      "url": "https://github.com/feeling-mindful/playa-os"
-    }
-  ],
+  "colors": { "primary": "#E85D04", "light": "#FF8C42", "dark": "#C14B00" },
+  "topbarLinks": [{ "name": "PlayaOS", "url": "https://playaos.app" }],
+  "topbarCtaButton": { "name": "Get API Key", "url": "https://app.playaos.app" },
+  "tabs": [{ "name": "API Reference", "url": "api-reference" }],
+  "anchors": [{ "name": "GitHub", "icon": "github", "url": "https://github.com/feeling-mindful/playa-os" }],
   "navigation": [
-    {
-      "group": "Getting Started",
-      "pages": ["introduction", "authentication", "scopes", "errors"]
-    },
-    {
-      "group": "SDKs",
-      "pages": ["sdks/sdk", "sdks/application-form", "sdks/api-client", "sdks/mcp"]
-    },
+    { "group": "Getting Started", "pages": ["introduction", "authentication", "scopes", "errors"] },
+    { "group": "SDKs", "pages": ["sdks/sdk", "sdks/application-form", "sdks/api-client", "sdks/mcp"] },
     {
       "group": "External Camps",
       "pages": [
@@ -57,25 +25,324 @@
       "pages": ["embed-widgets/quickstart", "embed-widgets/dues", "embed-widgets/directory", "embed-widgets/reference"]
     },
     {
-      "group": "Members",
-      "pages": ["api-reference/members/list", "api-reference/members/get"]
+      "group": "Accounts",
+      "pages": ["api-reference/accounts/get-accounts", "api-reference/accounts/post-accounts-bulk-invite"]
     },
+    { "group": "Announcements", "pages": ["api-reference/announcements/post-announcements-send"] },
     {
       "group": "Applications",
-      "pages": ["api-reference/applications/list"]
+      "pages": [
+        "api-reference/applications/list",
+        "api-reference/applications/get-applications-id",
+        "api-reference/applications/patch-applications-id",
+        "api-reference/applications/get-admin-applications",
+        "api-reference/applications/get-admin-applications-capacity",
+        "api-reference/applications/get-admin-applications-id",
+        "api-reference/applications/get-applications-id-annotations",
+        "api-reference/applications/post-applications-id-notes",
+        "api-reference/applications/put-applications-id-tags",
+        "api-reference/applications/put-applications-id-scores"
+      ]
+    },
+    {
+      "group": "Audit",
+      "pages": [
+        "api-reference/audit/get-audit-application-logs",
+        "api-reference/audit/get-audit-application-logs-id",
+        "api-reference/audit/get-audit-email-logs",
+        "api-reference/audit/get-audit-webhook-logs"
+      ]
+    },
+    {
+      "group": "Bike Rentals",
+      "pages": [
+        "api-reference/bike-rentals/get-bike-rentals-catalog",
+        "api-reference/bike-rentals/get-bike-rentals-waiver",
+        "api-reference/bike-rentals/post-bike-rentals-requests",
+        "api-reference/bike-rentals/get-bike-rentals-reservations",
+        "api-reference/bike-rentals/get-bike-rentals-interested-not-reserved"
+      ]
+    },
+    {
+      "group": "Bikes",
+      "pages": [
+        "api-reference/bikes/get-bikes",
+        "api-reference/bikes/post-bikes",
+        "api-reference/bikes/get-bikes-id",
+        "api-reference/bikes/patch-bikes-id",
+        "api-reference/bikes/post-bikes-id-assign",
+        "api-reference/bikes/post-members-bikes-interest",
+        "api-reference/bikes/get-members-bikes-status",
+        "api-reference/bikes/delete-members-bikes-rentalid"
+      ]
+    },
+    { "group": "Bookkeeping", "pages": ["api-reference/bookkeeping/get-bookkeeping-summary"] },
+    {
+      "group": "Budget",
+      "pages": ["api-reference/budget/get-budget-items", "api-reference/budget/get-budget-items-id"]
+    },
+    {
+      "group": "Checkins",
+      "pages": [
+        "api-reference/checkins/get-checkins",
+        "api-reference/checkins/post-checkins",
+        "api-reference/checkins/post-checkins-id-checkout"
+      ]
+    },
+    { "group": "Contacts", "pages": ["api-reference/contacts/get-contacts"] },
+    {
+      "group": "Documents",
+      "pages": [
+        "api-reference/documents/get-documents",
+        "api-reference/documents/post-documents",
+        "api-reference/documents/patch-documents-id",
+        "api-reference/documents/delete-documents-id",
+        "api-reference/documents/post-documents-id-publish",
+        "api-reference/documents/get-members-documents",
+        "api-reference/documents/get-members-documents-id",
+        "api-reference/documents/post-members-documents-id-sign",
+        "api-reference/documents/get-members-documents-id-download-url"
+      ]
     },
     {
       "group": "Dues",
-      "pages": ["api-reference/dues/list"]
+      "pages": ["api-reference/dues/list", "api-reference/dues/post-dues", "api-reference/dues/patch-dues-id"]
+    },
+    {
+      "group": "Emails",
+      "pages": [
+        "api-reference/emails/get-email-templates",
+        "api-reference/emails/post-email-templates-id-preview",
+        "api-reference/emails/get-email-retries"
+      ]
+    },
+    {
+      "group": "Export",
+      "pages": ["api-reference/export/get-export-members", "api-reference/export/get-export-shifts"]
+    },
+    {
+      "group": "Givebutter",
+      "pages": [
+        "api-reference/givebutter/get-givebutter-campaigns",
+        "api-reference/givebutter/get-givebutter-campaigns-campaignid-discount-codes",
+        "api-reference/givebutter/post-givebutter-campaigns-campaignid-discount-codes",
+        "api-reference/givebutter/post-givebutter-campaigns-campaignid-tickets"
+      ]
+    },
+    {
+      "group": "Groups",
+      "pages": [
+        "api-reference/groups/get-groups",
+        "api-reference/groups/post-groups",
+        "api-reference/groups/get-groups-id"
+      ]
+    },
+    { "group": "Important Dates", "pages": ["api-reference/important-dates/get-important-dates"] },
+    {
+      "group": "Inventory",
+      "pages": ["api-reference/inventory/get-inventory-items", "api-reference/inventory/get-inventory-items-id"]
+    },
+    {
+      "group": "Kitchen",
+      "pages": ["api-reference/kitchen/get-kitchen-menu-items", "api-reference/kitchen/get-kitchen-menu-items-id"]
+    },
+    {
+      "group": "Logistics",
+      "pages": [
+        "api-reference/logistics/get-logistics-summary",
+        "api-reference/logistics/get-logistics-headcount",
+        "api-reference/logistics/get-logistics-unsure-dates"
+      ]
+    },
+    {
+      "group": "Meetings",
+      "pages": [
+        "api-reference/meetings/get-meetings",
+        "api-reference/meetings/post-meetings",
+        "api-reference/meetings/get-meetings-id",
+        "api-reference/meetings/delete-meetings-id"
+      ]
+    },
+    {
+      "group": "Members",
+      "pages": [
+        "api-reference/members/list",
+        "api-reference/members/post-members",
+        "api-reference/members/put-members-me",
+        "api-reference/members/get-members-me-preferences",
+        "api-reference/members/patch-members-me-preferences",
+        "api-reference/members/post-members-me-photo-upload-url",
+        "api-reference/members/post-members-me-photo",
+        "api-reference/members/delete-members-me-photo",
+        "api-reference/members/get-members-devices",
+        "api-reference/members/post-members-devices",
+        "api-reference/members/delete-members-devices",
+        "api-reference/members/get",
+        "api-reference/members/patch-members-id"
+      ]
+    },
+    {
+      "group": "Notifications",
+      "pages": [
+        "api-reference/notifications/put-notifications-seen",
+        "api-reference/notifications/get-notifications",
+        "api-reference/notifications/post-notifications",
+        "api-reference/notifications/get-notifications-id"
+      ]
+    },
+    {
+      "group": "Onboarding",
+      "pages": [
+        "api-reference/onboarding/get-onboarding-checklist",
+        "api-reference/onboarding/get-onboarding-progress",
+        "api-reference/onboarding/put-onboarding-progress-itemid"
+      ]
+    },
+    { "group": "Org", "pages": ["api-reference/org/get", "api-reference/org/patch-org"] },
+    {
+      "group": "Packing",
+      "pages": [
+        "api-reference/packing/get-packing-camp-items",
+        "api-reference/packing/put-packing-camp-items",
+        "api-reference/packing/get-packing",
+        "api-reference/packing/put-packing-items-status",
+        "api-reference/packing/get-packing-personal-items",
+        "api-reference/packing/post-packing-personal-items",
+        "api-reference/packing/patch-packing-personal-items-id",
+        "api-reference/packing/delete-packing-personal-items-id"
+      ]
+    },
+    {
+      "group": "Payments",
+      "pages": [
+        "api-reference/payments/post-payments-page",
+        "api-reference/payments/get-payments",
+        "api-reference/payments/get-payments-id"
+      ]
+    },
+    {
+      "group": "Photo Exports",
+      "pages": [
+        "api-reference/photo-exports/post-photo-exports",
+        "api-reference/photo-exports/get-photo-exports",
+        "api-reference/photo-exports/get-photo-exports-jobid",
+        "api-reference/photo-exports/get-photo-exports-jobid-download"
+      ]
+    },
+    { "group": "Realtime", "pages": ["api-reference/realtime/get-realtime-channel"] },
+    {
+      "group": "Referrals",
+      "pages": [
+        "api-reference/referrals/post-members-referrals",
+        "api-reference/referrals/get-referrals",
+        "api-reference/referrals/get-referrals-id"
+      ]
+    },
+    { "group": "Reports", "pages": ["api-reference/reports/get-reports-dashboard"] },
+    {
+      "group": "SAP",
+      "pages": [
+        "api-reference/sap/get-sap-allocation",
+        "api-reference/sap/put-sap-allocation",
+        "api-reference/sap/get-sap-day-allocations",
+        "api-reference/sap/put-sap-day-allocations",
+        "api-reference/sap/get-sap-assignments",
+        "api-reference/sap/post-sap-assignments",
+        "api-reference/sap/patch-sap-assignments",
+        "api-reference/sap/delete-sap-assignments"
+      ]
+    },
+    {
+      "group": "Scheduling",
+      "pages": [
+        "api-reference/scheduling/get-scheduling-availability-userid",
+        "api-reference/scheduling/put-scheduling-availability-userid",
+        "api-reference/scheduling/get-scheduling-calendar-interviewerid-status",
+        "api-reference/scheduling/get-scheduling-calendar-interviewerid-calendars",
+        "api-reference/scheduling/put-scheduling-calendar-interviewerid-select",
+        "api-reference/scheduling/post-scheduling-calendar-interviewerid-disconnect",
+        "api-reference/scheduling/post-booking-tokens",
+        "api-reference/scheduling/get-booking-tokens-applicationid"
+      ]
+    },
+    {
+      "group": "Scholarships",
+      "pages": [
+        "api-reference/scholarships/get-scholarships",
+        "api-reference/scholarships/post-scholarships",
+        "api-reference/scholarships/get-scholarships-id",
+        "api-reference/scholarships/patch-scholarships-id",
+        "api-reference/scholarships/delete-scholarships-id"
+      ]
+    },
+    {
+      "group": "Shelters",
+      "pages": [
+        "api-reference/shelters/get-shelters",
+        "api-reference/shelters/post-shelters",
+        "api-reference/shelters/get-shelters-id",
+        "api-reference/shelters/patch-shelters-id",
+        "api-reference/shelters/post-shelters-id-assign",
+        "api-reference/shelters/get-members-memberid-shelter",
+        "api-reference/shelters/patch-members-memberid-shelter",
+        "api-reference/shelters/post-shelters-shelterid-join",
+        "api-reference/shelters/post-shelters-shelterid-invites",
+        "api-reference/shelters/delete-shelter-assignments-assignmentid",
+        "api-reference/shelters/put-shelter-assignments-assignmentid-response"
+      ]
     },
     {
       "group": "Shifts",
-      "pages": ["api-reference/shifts/list"]
+      "pages": [
+        "api-reference/shifts/list",
+        "api-reference/shifts/post-shifts",
+        "api-reference/shifts/patch-shifts-id",
+        "api-reference/shifts/delete-shifts-id",
+        "api-reference/shifts/post-shifts-id-publish",
+        "api-reference/shifts/post-shifts-id-unpublish",
+        "api-reference/shifts/post-shifts-id-assign",
+        "api-reference/shifts/get-shifts-id-roster",
+        "api-reference/shifts/delete-shifts-signups-signupid"
+      ]
     },
     {
-      "group": "Org",
-      "pages": ["api-reference/org/get"]
-    }
+      "group": "Summer Camp",
+      "pages": [
+        "api-reference/summer-camp/get-summer-camp-events",
+        "api-reference/summer-camp/get-summer-camp-events-eventid-rsvp",
+        "api-reference/summer-camp/put-summer-camp-events-eventid-rsvp",
+        "api-reference/summer-camp/delete-summer-camp-events-eventid-rsvp"
+      ]
+    },
+    {
+      "group": "Tags",
+      "pages": [
+        "api-reference/tags/get-tags",
+        "api-reference/tags/post-tags",
+        "api-reference/tags/patch-tags-id",
+        "api-reference/tags/delete-tags-id",
+        "api-reference/tags/get-members-memberid-tags",
+        "api-reference/tags/put-members-memberid-tags"
+      ]
+    },
+    { "group": "Tasks", "pages": ["api-reference/tasks/get-tasks", "api-reference/tasks/get-tasks-id"] },
+    {
+      "group": "Tickets",
+      "pages": [
+        "api-reference/tickets/get-tickets",
+        "api-reference/tickets/get-tickets-id",
+        "api-reference/tickets/patch-tickets-id"
+      ]
+    },
+    {
+      "group": "Vehicle Passes",
+      "pages": [
+        "api-reference/vehicle-passes/get-vehicle-passes",
+        "api-reference/vehicle-passes/get-vehicle-passes-id",
+        "api-reference/vehicle-passes/patch-vehicle-passes-id"
+      ]
+    },
+    { "group": "Vendors", "pages": ["api-reference/vendors/get-vendors", "api-reference/vendors/get-vendors-id"] }
   ],
   "openapi": "openapi.json",
   "footerSocials": {}
