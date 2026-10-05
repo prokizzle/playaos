@@ -53,6 +53,7 @@ export type {
   DuesStatus,
   DuesSummaryRow,
   DuesTypePayor,
+  EmailLog,
   EmailRetry,
   EmailRetryCount,
   EmailRetryListResponse,
@@ -104,4 +105,5 @@ export type {
   WaiverSignPayload,
   WaiverSignResponse,
   WaiverStatus,
+  WebhookLog,
 } from "./types.js";

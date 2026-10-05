@@ -46,6 +46,7 @@ import type {
   DuesTypePayor,
   DuesUpdatePayload,
   DuesUpdateResponse,
+  EmailLog,
   EmailRetryListResponse,
   EmailTemplate,
   GetAvailabilityResponse,
@@ -107,6 +108,7 @@ import type {
   WaiverSignPayload,
   WaiverSignResponse,
   WaiverStatus,
+  WebhookLog,
 } from "./types.js";
 
 export type { ApiClientError };
@@ -667,6 +669,20 @@ export class PlayaOSClient {
       },
       opts?: { signal?: AbortSignal },
     ): Promise<Contact[]> => request(buildUrl(this.baseUrl, "/contacts", params), this.auth, opts?.signal),
+  };
+
+  /** Operational audit logs (PLA-1338): outbound email sends and inbound webhooks. */
+  readonly audit = {
+    emailLogs: (
+      params?: { emailType?: string } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<EmailLog>> =>
+      request(buildUrl(this.baseUrl, "/audit/email-logs", params), this.auth, opts?.signal),
+    webhookLogs: (
+      params?: { provider?: string } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<WebhookLog>> =>
+      request(buildUrl(this.baseUrl, "/audit/webhook-logs", params), this.auth, opts?.signal),
   };
 
   readonly notifications = {
