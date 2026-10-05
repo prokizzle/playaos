@@ -1,5 +1,14 @@
 # Changelog
 
+## [Public API: multi-value role/status filters on GET /members] - 2026-10-04
+
+PLA-1189. `GET /members` gains `roles` and `statuses` (comma-separated) alongside the single-value
+`role`/`status`. The camp admin members table's "all" filter means roles `admin,member` and statuses
+`active,inactive` (applicants and pending members are excluded, they have their own page) — that was
+not expressible over v1 with one role. `listProfiles` gained `roles`/`statuses` multi-value
+predicates, and `@playaos/api-client`'s `members.list` params take the comma-separated strings. This
+change bumps the package to **0.34.0**; `apps/docs/openapi.json` is regenerated.
+
 ## [Public API: 747-alumni flag on the member summary] - 2026-10-04
 
 PLA-1189. `GET /members` summaries now carry `is747Alumni` (from `profiles.is_747_alumni`), the

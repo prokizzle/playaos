@@ -19622,6 +19622,26 @@
           {
             "schema": {
               "type": "string",
+              "description": "Comma-separated roles; wins over `role` (e.g. admin,member)"
+            },
+            "required": false,
+            "description": "Comma-separated roles; wins over `role` (e.g. admin,member)",
+            "name": "roles",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated statuses; wins over `status` (e.g. active,inactive)"
+            },
+            "required": false,
+            "description": "Comma-separated statuses; wins over `status` (e.g. active,inactive)",
+            "name": "statuses",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
               "description": "Case-insensitive search on name or email"
             },
             "required": false,
