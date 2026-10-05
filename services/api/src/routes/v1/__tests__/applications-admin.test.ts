@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
-const { transitionMock, getApplicationByIdMock } = vi.hoisted(() => ({
+const { transitionMock, getApplicationByIdMock, listApplicationsMock } = vi.hoisted(() => ({
   transitionMock: vi.fn(),
   getApplicationByIdMock: vi.fn(),
+  listApplicationsMock: vi.fn(),
 }));
 
 vi.mock("@playa-os/db", async () => {
@@ -15,6 +16,7 @@ vi.mock("@playa-os/db", async () => {
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     getProfileById: vi.fn().mockResolvedValue({ name: "Admin Ada" }),
     getApplicationById: getApplicationByIdMock,
+    listApplications: listApplicationsMock,
   };
 });
 
@@ -80,6 +82,77 @@ describe("PATCH /applications/:id (PLA-1203)", () => {
     });
     expect(res.status).toBe(200);
     expect(transitionMock).toHaveBeenCalled();
+  });
+});
+
+describe("GET /admin/applications (PLA-1322)", () => {
+  function adminListRow(overrides: Record<string, unknown> = {}) {
+    return {
+      id: APP_ID,
+      userId: "user-1",
+      orgId: ORG_ID,
+      status: "pending",
+      year: 2026,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      profile_userId: { id: "user-1", name: "Ada Lovelace", email: "ada@example.com", phone: "+15551234567" },
+      profile_referredByUserId: { id: "ref-1", name: "Grace Hopper" },
+      ...overrides,
+    };
+  }
+
+  it("returns 401 without a member token", async () => {
+    const res = await applicationsAdminRouter.request("/admin/applications", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(listApplicationsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 for a non-admin member", async () => {
+    const res = await applicationsAdminRouter.request("/admin/applications", {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(403);
+    expect(listApplicationsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns the admin shape with phone and referrer, and forwards the filters", async () => {
+    listApplicationsMock.mockResolvedValue([adminListRow()]);
+    const res = await applicationsAdminRouter.request(
+      "/admin/applications?status=pending&year=2026&virginBurner=true&hasReferral=true&q=ada",
+      { headers: ADMIN_HEADER },
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      data: Array<{ phone: string | null; referrer: { id: string; name: string | null } | null }>;
+      nextCursor: string | null;
+    };
+    expect(body.data[0].phone).toBe("+15551234567");
+    expect(body.data[0].referrer).toEqual({ id: "ref-1", name: "Grace Hopper" });
+    expect(listApplicationsMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({
+        status: "pending",
+        year: 2026,
+        virginBurner: true,
+        hasReferral: true,
+        search: "ada",
+      }),
+    );
+  });
+
+  it("omits boolean filters when the query params are absent", async () => {
+    listApplicationsMock.mockResolvedValue([]);
+    await applicationsAdminRouter.request("/admin/applications", { headers: ADMIN_HEADER });
+    expect(listApplicationsMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ virginBurner: undefined, hasReferral: undefined, search: undefined }),
+    );
+  });
+
+  it("returns 403 without the applications:read scope", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [], plan: "free" });
+    const res = await applicationsAdminRouter.request("/admin/applications", { headers: ADMIN_HEADER });
+    expect(res.status).toBe(403);
   });
 });
 

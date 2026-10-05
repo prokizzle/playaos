@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
-import { applications } from "../schema/schema";
+import { applications, profiles } from "../schema/schema";
 
 /** All application statuses allowed by the DB CHECK constraint. */
 export type ApplicationStatus =
@@ -38,6 +38,9 @@ export async function getApplicationById(id: string, orgId: string) {
       profile_userId: {
         columns: { id: true, name: true, email: true, phone: true },
       },
+      profile_referredByUserId: {
+        columns: { id: true, name: true },
+      },
     },
   });
 }
@@ -54,6 +57,9 @@ export async function getApplicationByIdRls(id: string, ctx: { supabaseUserId: s
       with: {
         profile_userId: {
           columns: { id: true, name: true, email: true, phone: true },
+        },
+        profile_referredByUserId: {
+          columns: { id: true, name: true },
         },
       },
     }),
@@ -104,6 +110,22 @@ export async function listApplications(orgId: string, filters: ApplicationFilter
       conditions.push(isNull(applications.referredByUserId));
     }
   }
+  if (filters.search) {
+    // Case-insensitive match on the applicant profile, mirroring the Waffles
+    // admin list's client-side search (name or email). The applicant is the
+    // `applications.user_id` FK, so scope the subquery to that profile rather
+    // than joining the whole relation into the page query.
+    const term = `%${filters.search}%`;
+    conditions.push(
+      inArray(
+        applications.userId,
+        dbAdmin
+          .select({ id: profiles.id })
+          .from(profiles)
+          .where(or(ilike(profiles.name, term), ilike(profiles.email, term))),
+      ),
+    );
+  }
 
   // Stable order (newest first, id tiebreak) so cursor (offset) pagination is deterministic.
   return dbAdmin.query.applications.findMany({
@@ -111,6 +133,9 @@ export async function listApplications(orgId: string, filters: ApplicationFilter
     with: {
       profile_userId: {
         columns: { id: true, name: true, email: true, phone: true },
+      },
+      profile_referredByUserId: {
+        columns: { id: true, name: true },
       },
     },
     orderBy: [desc(applications.createdAt), asc(applications.id)],
