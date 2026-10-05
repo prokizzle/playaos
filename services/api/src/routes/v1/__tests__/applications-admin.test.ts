@@ -220,6 +220,10 @@ describe("GET /admin/applications/:id (PLA-1269)", () => {
       year: 2026,
       createdAt: null,
       updatedAt: null,
+      profile_userId: { id: "user-1", name: "Ada", email: "ada@example.com", phone: null, birthday: "1990-05-01" },
+      socials: "@ada",
+      interviewerNotes: [{ interviewer: "Grace", date: "2026-05-01", note: "Strong" }],
+      interviewRedFlags: [],
       tags: ["veteran"],
       referredByUserId: "ref-1",
       assignedInterviewerId: "interviewer-1",
@@ -232,6 +236,10 @@ describe("GET /admin/applications/:id (PLA-1269)", () => {
     expect(body.tags).toEqual(["veteran"]);
     expect(body.referredByUserId).toBe("ref-1");
     expect(body.assignedInterviewerId).toBe("interviewer-1");
+    expect(body.birthday).toBe("1990-05-01");
+    expect(body.socials).toBe("@ada");
+    expect(body.interviewerNotes).toEqual([{ interviewer: "Grace", date: "2026-05-01", note: "Strong" }]);
+    expect(body.interviewRedFlags).toEqual([]);
   });
 
   it("returns 403 for a non-admin member", async () => {

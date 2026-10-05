@@ -376,6 +376,10 @@
                 "type": "string",
                 "nullable": true
               },
+              "birthday": {
+                "type": "string",
+                "nullable": true
+              },
               "referrer": {
                 "type": "object",
                 "nullable": true,
@@ -389,6 +393,22 @@
                   }
                 },
                 "required": ["id", "name"]
+              },
+              "socials": {
+                "type": "string",
+                "nullable": true
+              },
+              "interviewerNotes": {
+                "type": "array",
+                "items": {
+                  "nullable": true
+                }
+              },
+              "interviewRedFlags": {
+                "type": "array",
+                "items": {
+                  "nullable": true
+                }
               },
               "tags": {
                 "type": "array",
@@ -409,7 +429,18 @@
                 "nullable": true
               }
             },
-            "required": ["phone", "referrer", "tags", "referredByUserId", "assignedInterviewerId", "reviewedAt"]
+            "required": [
+              "phone",
+              "birthday",
+              "referrer",
+              "socials",
+              "interviewerNotes",
+              "interviewRedFlags",
+              "tags",
+              "referredByUserId",
+              "assignedInterviewerId",
+              "reviewedAt"
+            ]
           }
         ]
       },

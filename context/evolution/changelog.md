@@ -1,5 +1,15 @@
 # Changelog
 
+## [Public API: admin application detail fields] - 2026-10-05
+
+PLA-1332. The camp admin application **detail** page couldn't swap onto `/api/v1`: the admin detail
+(`presentApplicationAdmin`) carried neither the applicant's `birthday` nor the application's
+`socials`, `interviewerNotes`, or `interviewRedFlags`. The admin projection and
+`ApplicationAdminSchema` now carry all four (`birthday` joined off the applicant profile; notes and
+red flags default to `[]`), and `getApplicationById` selects the profile birthday. The
+member-scoped `presentApplication` still emits none of them. `@playaos/api-client` gains the fields
+and bumps to **0.37.0**; `apps/docs/openapi.json` is regenerated.
+
 ## [Marketing search positioning] - 2026-10-05
 
 Made the homepage and `/features` page identify PlayaOS as free camp management software for
