@@ -109,6 +109,13 @@ export interface Application {
   rejectionReason?: string | null;
 }
 
+/** Approved-application count against the camp cap for a camp year (PLA-1328). */
+export interface ApplicationCapacity {
+  current: number;
+  limit: number;
+  atCapacity: boolean;
+}
+
 export interface ApplicationAdmin extends Application {
   /** Applicant phone from the joined profile (PLA-1322). */
   phone: string | null;

@@ -1,5 +1,16 @@
 # Changelog
 
+## [Public API: application capacity on /api/v1] - 2026-10-05
+
+PLA-1328. The camp admin applications page renders a capacity badge from `checkCapacity()`, which
+had no v1 surface — so the applications list could swap but the badge could not. Admin-only
+`GET /admin/applications/capacity` (`applications:read` + member token) returns
+`{ current, limit, atCapacity }` for an explicit `?year=` or the org's active camp year (not the
+server clock, per AGENTS), wrapping the existing `getApplicationCapacityForOrg` primitive that
+also backs the approval-time capacity gate. `@playaos/api-client` gains
+`admin.applications.capacity`; this bumps the package to **0.36.0** and regenerates
+`apps/docs/openapi.json`.
+
 ## [Public API: admin applications list with phone + referrer] - 2026-10-04
 
 PLA-1322. The camp admin applications list could not swap onto v1: `GET /applications` is

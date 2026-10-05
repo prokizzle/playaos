@@ -55,4 +55,16 @@ export const ApplicationAdminSchema = ApplicationSchema.extend({
   reviewedAt: z.string().nullable(),
 }).openapi("ApplicationAdmin");
 
+/**
+ * Application capacity for a camp year (PLA-1328): the approved count against
+ * the camp cap.
+ */
+export const ApplicationCapacitySchema = z
+  .object({
+    current: z.number().int(),
+    limit: z.number().int(),
+    atCapacity: z.boolean(),
+  })
+  .openapi("ApplicationCapacity");
+
 export const ApplicationErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("ApplicationError");
