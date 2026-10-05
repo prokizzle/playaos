@@ -20,6 +20,7 @@ export function PortalApplicationForm({ apiUrl, campKey, orgId, referralCode }: 
       <ApplicationForm
         orgId={orgId}
         referralCode={referralCode}
+        className="portal-application-form"
         acknowledgmentContent={
           <>
             I understand that applying does not guarantee acceptance and that I am expected to participate in camp life

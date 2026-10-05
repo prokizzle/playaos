@@ -47,9 +47,9 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "";
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
-      <div className="mb-8 text-center">
-        <h1 className="font-bold text-3xl">Apply to join {orgName || "our camp"}</h1>
+    <main className="portal-apply-page mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+      <div className="portal-apply-heading mb-7">
+        <h1 className="font-bold">Apply to join {orgName || "our camp"}</h1>
         <p className="mt-2 text-base-content/70">Tell us about yourself and why you would like to join us.</p>
       </div>
       {apiUrl && campKey && orgId ? (

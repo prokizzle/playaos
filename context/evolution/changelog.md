@@ -1,5 +1,12 @@
 # Changelog
 
+## [Portal application wizard polish] - 2026-10-05
+
+Aligned the hosted application wizard with the active portal theme, improved page and form
+hierarchy, made choices and focus states clearer, and exposed step progress to assistive technology.
+The application flow, questions, and product copy are unchanged; membership lifecycle intent remains
+unchanged because this is a presentation and accessibility refinement.
+
 ## [Marketing feature inventory and FAQ] - 2026-10-05
 
 Expanded `/features` with a scannable inventory spanning camp operations, burner tools, AI, and
