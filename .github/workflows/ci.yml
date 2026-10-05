@@ -319,6 +319,10 @@ jobs:
         if: env.DOCS_ONLY != 'true'
         run: pnpm test:coverage -- --pool=forks
 
+      - name: Enforce application action coverage
+        if: env.DOCS_ONLY != 'true'
+        run: pnpm test:application-actions -- --pool=forks
+
   build:
     name: Build
     needs: ci_gate
