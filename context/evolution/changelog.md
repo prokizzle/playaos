@@ -17,6 +17,16 @@ caller — unlike `isTestAccount`, it is not sensitive. `Member` in `@playaos/ap
 field, and this change bumps the package to **0.33.0** so it actually publishes (the publish
 workflow only ships a bumped version); `apps/docs/openapi.json` is regenerated.
 
+## [Marketing homepage visual refresh] - 2026-10-04
+
+Reframed the homepage as alternating audience and product stories, replacing the centered hero and
+repeated card grids with open feature and tool lists. Kept the existing Dusk layout, fonts, primary
+links, and product claims while shifting marketing colors toward the coral and orange from the
+shared app mark. The homepage keeps the compact menu through tablet widths to prevent the shared
+desktop navigation from overflowing. The shared coral P mark from `/icon-512.png` now appears in the
+marketing header, footer, and home hero. Feature intents remain unchanged because this update
+changes presentation only.
+
 ## [Stable portal realtime inputs] - 2026-10-04
 
 Fixed portal navigation getting stuck during member/admin client transitions. Realtime notification,

@@ -1,22 +1,26 @@
+/* Hallmark · Split Studio · editorial · logo coral/orange palette · nav/footer retained · pre-emit P5 H5 E5 S5 R5 V4 · verified 40–41, 44, 46–48, 49–57 */
+@import "../../../tokens.css";
+
 /* ═══════════════════════════════════════════════════
-   PlayaOS Marketing — "Dusk on the Playa"
+   PlayaOS Marketing — "Coral Dusk"
    Scoped to .playa wrapper so the live portal/app theme
    (blackrock, in globals.css) is never touched.
    ═══════════════════════════════════════════════════ */
 
 .playa {
-  /* Dusk palette */
+  /* Warm accent ramp sampled from the shared coral-and-orange app icon. */
   --playa-night-deep: #0e0d1c;
-  --playa-night: #1a1832;
-  --playa-dusk: #4b2e57;
-  --playa-burnt: #c2410c;
-  --playa-glow: #f97316;
-  --playa-rose: #e8a08d;
+  --playa-night: #211b2e;
+  --playa-dusk: #4c303d;
+  --playa-burnt: #b63e3b;
+  --playa-glow: #fe6a4d;
+  --playa-rose: #d65651;
   --playa-sand: #e8c39e;
   --playa-alkali: #f5ede0;
-  --playa-ember: #fbbf24;
-  /* Darker burnt for small/normal text on light bands (WCAG AA: ~5:1 on alkali). */
-  --playa-burnt-text: #b03a0a;
+  --playa-ember: #f27467;
+  /* Deep coral for text and focus on light surfaces. */
+  --playa-burnt-text: #a33632;
+  --playa-focus: var(--playa-burnt-text);
 
   /* Display face (Bricolage Grotesque, loaded locally in the marketing layout) */
   --playa-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
@@ -33,12 +37,33 @@
   letter-spacing: -0.01em;
 }
 
+.marketing-logo {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.marketing-logo-image {
+  object-fit: contain;
+  transform: scale(1.85);
+}
+
 /* Keyboard focus ring for every interactive element on the marketing site. */
 .playa a:focus-visible,
 .playa summary:focus-visible,
 .playa button:focus-visible {
-  outline: 2px solid var(--playa-ember);
+  outline: 2px solid var(--playa-focus);
   outline-offset: 2px;
+}
+
+.playa > header,
+.playa > footer,
+.playa-hero,
+.playa-band-night,
+.playa-dusk-panel {
+  --playa-focus: var(--playa-ember);
 }
 
 /* Text-protection scrim behind hero copy, so contrast never depends on the
@@ -271,7 +296,7 @@
 }
 
 .playa-prose blockquote {
-  border-left: 3px solid color-mix(in oklab, var(--playa-ember) 70%, transparent);
+  border-left: 1px solid color-mix(in oklab, var(--playa-night) 24%, transparent);
   padding-left: 1em;
   color: color-mix(in oklab, var(--playa-night) 72%, transparent);
   font-style: italic;
@@ -297,6 +322,510 @@
 .playa-prose pre code {
   background: none;
   padding: 0;
+}
+
+/* Hallmark · Split Studio · homepage only */
+html:has(.playa-home),
+body:has(.playa-home) {
+  overflow-x: clip;
+}
+
+.playa-home {
+  color: var(--color-ink);
+  font-family: var(--font-body);
+}
+
+.home-section {
+  padding-block: var(--space-3xl);
+}
+
+.home-shell {
+  width: min(100%, 80rem);
+  margin-inline: auto;
+  padding-inline: clamp(var(--space-sm), 4vw, var(--space-2xl));
+}
+
+.home-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(var(--space-xl), 8vw, var(--space-3xl));
+}
+
+.home-hero {
+  padding-block-start: clamp(var(--space-2xl), 6vw, var(--space-3xl));
+  padding-block-end: clamp(var(--space-3xl), 10vw, var(--space-4xl));
+  background: var(--color-paper-dark);
+  color: var(--color-ink-light);
+  --color-focus: var(--playa-ember);
+}
+
+.home-hero-grid {
+  grid-template-columns: minmax(0, 1.1fr) minmax(16rem, 0.9fr);
+}
+
+.home-copy {
+  min-width: 0;
+}
+
+.home-kicker {
+  margin: 0 0 var(--space-md);
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.home-title,
+.home-heading,
+.home-gift-title {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: normal;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.home-title {
+  max-width: 11ch;
+  color: var(--color-ink-light);
+  font-size: var(--text-display);
+  line-height: 1.02;
+}
+
+.home-heading,
+.home-gift-title {
+  font-size: var(--text-display-s);
+  line-height: 1.08;
+}
+
+.home-lede,
+.home-body,
+.home-gift-copy > p {
+  max-width: 64ch;
+  margin: var(--space-md) 0 0;
+  font-size: var(--text-lg);
+  line-height: 1.6;
+}
+
+.home-lede {
+  color: var(--color-ink-dark-prominent);
+}
+
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin-top: var(--space-xl);
+}
+
+.home-button,
+.home-text-link {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  font-weight: 650;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.home-button {
+  padding: var(--space-sm) var(--space-lg);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  transition:
+    background-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out);
+}
+
+.home-button-primary {
+  background: var(--color-accent);
+  color: var(--color-paper-dark);
+}
+
+.home-button-dark {
+  background: var(--color-paper-dark);
+  color: var(--color-ink-light);
+}
+
+.home-button:hover,
+.home-button:focus-visible {
+  background: var(--color-accent-dark);
+  color: var(--color-ink-light);
+}
+
+.home-button:active {
+  transform: translateY(1px);
+}
+
+.home-button:focus-visible,
+.home-text-link:focus-visible,
+.home-tool-list a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.home-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.56;
+}
+
+.home-text-link {
+  gap: var(--space-2xs);
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 42%, transparent);
+  text-underline-offset: 0.25em;
+  transition: color var(--dur-short) var(--ease-out);
+}
+
+.home-hero .home-text-link {
+  color: var(--color-accent);
+}
+
+.home-path .home-text-link {
+  color: var(--color-ink-muted);
+}
+
+.home-text-link:hover {
+  color: var(--color-accent-dark);
+}
+
+.home-hero .home-text-link:hover,
+.home-tools .home-text-link:hover {
+  color: var(--color-ink-light);
+}
+
+.home-hero-mark {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-lg);
+  padding: var(--space-xl) 0 var(--space-xl) clamp(var(--space-md), 5vw, var(--space-2xl));
+  border-inline-start: var(--rule-hairline);
+  border-color: var(--color-rule-light);
+}
+
+.home-hero-logo {
+  width: clamp(8rem, 14vw, 11rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.home-hero-rule {
+  width: min(100%, 18rem);
+  border-block-start: 1px solid var(--color-accent);
+}
+
+.home-hero-statement {
+  max-width: 14ch;
+  color: var(--color-accent);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.home-hero-statement span {
+  display: block;
+}
+
+.home-hero-gift {
+  color: var(--playa-glow);
+}
+
+.home-paths {
+  background: var(--color-paper);
+}
+
+.home-path-list {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.home-path {
+  padding-block-end: var(--space-lg);
+  border-block-end: var(--rule-hairline);
+}
+
+.home-path:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+.home-path h3,
+.home-feature-list h3,
+.home-tool-title {
+  display: block;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.home-path p,
+.home-feature-list p {
+  max-width: 64ch;
+  margin: var(--space-xs) 0 0;
+  color: var(--color-ink-paper-secondary);
+  font-size: var(--text-md);
+  line-height: 1.6;
+}
+
+.home-path .home-text-link {
+  min-height: auto;
+  margin-top: var(--space-sm);
+}
+
+.home-camp {
+  background: var(--color-paper-warm);
+}
+
+.home-secondary-copy {
+  padding-inline-start: var(--space-md);
+  border-inline-start: 2px solid var(--color-accent-dark);
+  font-size: var(--text-md);
+}
+
+.home-camp .home-button {
+  margin-top: var(--space-xl);
+}
+
+.home-feature-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: var(--space-xl);
+  margin: 0;
+  padding: 0;
+  border-block-start: var(--rule-hairline);
+  list-style: none;
+}
+
+.playa-home .home-feature-list li {
+  min-width: 0;
+  padding-block: var(--space-md);
+  border-block-end: var(--rule-hairline);
+}
+
+.home-tools {
+  background: var(--color-paper-dark);
+  color: var(--color-ink-light);
+  --color-focus: var(--playa-ember);
+}
+
+.home-tools .home-heading,
+.home-tools .home-body {
+  color: var(--color-ink-light);
+}
+
+.home-tools .home-body {
+  color: var(--color-ink-dark-secondary);
+}
+
+.home-tools .home-text-link {
+  margin-top: var(--space-xl);
+  color: var(--color-accent);
+}
+
+.home-tool-list {
+  border-block-start: var(--rule-hairline);
+  border-color: var(--color-rule-light);
+}
+
+.home-tool-row {
+  padding-block: var(--space-md);
+  border-block-end: var(--rule-hairline);
+  border-color: var(--color-rule-light);
+}
+
+.home-tool-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  color: var(--color-ink-light);
+  text-decoration: none;
+  transition: color var(--dur-short) var(--ease-out);
+  white-space: nowrap;
+}
+
+.home-tool-list a:hover {
+  color: var(--color-accent);
+}
+
+.home-tool-body {
+  display: block;
+  margin: var(--space-2xs) 0 0;
+  color: var(--color-ink-dark-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.home-tool-arrow {
+  color: var(--color-accent);
+}
+
+.home-tool-ai .home-tool-title {
+  color: var(--color-accent);
+}
+
+.home-ai {
+  background: var(--color-paper);
+}
+
+.home-small-note {
+  margin: var(--space-sm) 0 0;
+  color: var(--color-ink-paper-muted);
+  font-size: var(--text-sm);
+}
+
+.home-prompt-list {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playa-home .home-prompt-list li {
+  max-width: 48ch;
+  padding: var(--space-md) 0;
+  border-block-start: var(--rule-hairline);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: 1.45;
+}
+
+.playa-home .home-prompt-list li:last-child {
+  border-block-end: var(--rule-hairline);
+}
+
+.home-gift {
+  background: var(--color-paper-dark);
+  color: var(--color-ink-light);
+  --color-focus: var(--playa-ember);
+}
+
+.home-gift-title {
+  color: var(--color-accent);
+}
+
+.home-gift-copy > p {
+  margin-top: 0;
+  color: var(--color-ink-dark-prominent);
+}
+
+.home-closing {
+  background: var(--color-paper);
+}
+
+.home-closing-copy .home-actions {
+  margin-top: var(--space-lg);
+}
+
+.home-closing-copy .home-button {
+  background: var(--color-accent-dark);
+  color: var(--color-ink-light);
+}
+
+.home-closing-copy .home-button:hover,
+.home-closing-copy .home-button:focus-visible {
+  background: var(--color-paper-dark);
+}
+
+.playa .playa-home :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+@media (min-width: 60rem) {
+  .home-ai-grid > :first-child {
+    order: 2;
+  }
+
+  .home-ai-grid > :last-child {
+    order: 1;
+  }
+}
+
+@media (max-width: 59.99rem) {
+  .home-section {
+    padding-block: var(--space-2xl);
+  }
+
+  .home-split,
+  .home-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xl);
+  }
+
+  .home-hero {
+    padding-block-start: var(--space-2xl);
+    padding-block-end: var(--space-3xl);
+  }
+
+  .home-hero-mark {
+    padding: var(--space-lg) 0 0;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--color-rule-light);
+  }
+
+  .home-feature-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 48rem) and (max-width: 71.99rem) {
+  .playa:has(.playa-home) > header nav,
+  .playa:has(.playa-home) > header > div > div {
+    display: none;
+  }
+
+  .playa:has(.playa-home) > header details {
+    display: block;
+  }
+}
+
+@media (max-width: 39.99rem) {
+  .home-section {
+    padding-block: var(--space-xl);
+  }
+
+  .home-hero {
+    padding-block-start: var(--space-xl);
+    padding-block-end: var(--space-2xl);
+  }
+
+  .home-actions {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-sm);
+  }
+
+  .home-title {
+    font-size: var(--text-display-s);
+  }
+
+  .home-hero-wordmark {
+    font-size: clamp(3rem, 17vw, 4.75rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playa-home *,
+  .playa-home *::before,
+  .playa-home *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 .playa-prose img {
