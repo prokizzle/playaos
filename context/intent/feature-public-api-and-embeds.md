@@ -38,6 +38,7 @@ automate the parts specific to them.
 - [x] `GET /members` summaries carry the camp-year context both the directory and the admin members table need — `directoryNameDisplay`, `yearsAttended`, and this year's attendance — and an admin caller additionally gets `phone`, `adminRoles`, `invitedAt` and the shelter state (PLA-1312)
 - [x] `GET /members` supports the members-table list contract: `offset` pagination (mutually exclusive with `cursor`) with a `total`, plus `q` search, `sortBy`/`sortOrder`, and an `attending` filter against the org's active camp year (PLA-1312)
 - [x] `GET /admin/applications` serves the camp admin applications list contract: the member-safe shape plus the applicant `phone`, the referrer's name, and admin-managed metadata, with `status`/`year`/`virginBurner`/`hasReferral`/`q` filters. The member-scoped `GET /applications` stays member-safe (PLA-1322)
+- [x] `GET /admin/applications/capacity` serves the admin capacity badge: `{ current, limit, atCapacity }` for an explicit year or the org's active camp year, sharing the primitive the approval-time gate uses (PLA-1328)
 - [x] `GET /members` summaries carry the display-safe `is747Alumni` flag the camp directory renders as its 747 badge (PLA-1189)
 - [x] `GET /members` accepts multi-value `roles`/`statuses` (comma-separated), so the admin members table's "all" (admin+member, active+inactive) is expressible over v1 (PLA-1189)
 - [x] Notifications can be listed per recipient (PLA-1195)

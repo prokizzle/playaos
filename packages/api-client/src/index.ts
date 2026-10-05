@@ -22,6 +22,7 @@ export type {
   Application,
   ApplicationAdmin,
   ApplicationAnnotations,
+  ApplicationCapacity,
   ApplicationCreatePayload,
   ApplicationCreateResponse,
   ApplicationNote,

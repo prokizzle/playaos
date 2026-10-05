@@ -7,6 +7,7 @@ import type {
   Application,
   ApplicationAdmin,
   ApplicationAnnotations,
+  ApplicationCapacity,
   ApplicationCreatePayload,
   ApplicationCreateResponse,
   ApplicationEvent,
@@ -1088,6 +1089,17 @@ export class PlayaOSClient {
           throw new Error("applications.list requires withMember(token)");
         }
         return request(buildUrl(this.baseUrl, "/admin/applications", params), this.auth, opts?.signal);
+      },
+      /**
+       * Application capacity for a camp year (PLA-1328): the approved count
+       * against the camp cap, defaulting to the org's active camp year. v1-only
+       * — requires a member token (`withMember`).
+       */
+      capacity: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ApplicationCapacity> => {
+        if (!this.memberToken) {
+          throw new Error("applications.capacity requires withMember(token)");
+        }
+        return request(buildUrl(this.baseUrl, "/admin/applications/capacity", params), this.auth, opts?.signal);
       },
       /**
        * Admin-scoped application detail (PLA-1269): the member-safe shape plus

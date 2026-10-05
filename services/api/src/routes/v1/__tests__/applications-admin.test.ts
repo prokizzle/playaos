@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
-const { transitionMock, getApplicationByIdMock, listApplicationsMock } = vi.hoisted(() => ({
-  transitionMock: vi.fn(),
-  getApplicationByIdMock: vi.fn(),
-  listApplicationsMock: vi.fn(),
-}));
+const { transitionMock, getApplicationByIdMock, listApplicationsMock, capacityMock, activeYearMock } = vi.hoisted(
+  () => ({
+    transitionMock: vi.fn(),
+    getApplicationByIdMock: vi.fn(),
+    listApplicationsMock: vi.fn(),
+    capacityMock: vi.fn(),
+    activeYearMock: vi.fn(),
+  }),
+);
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -26,6 +30,14 @@ vi.mock("@playa-os/portal-data/applications/transition", () => ({
   transitionApplicationForOrg: transitionMock,
 }));
 
+vi.mock("@playa-os/portal-data/applications/capacity", () => ({
+  getApplicationCapacityForOrg: capacityMock,
+}));
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: activeYearMock,
+}));
+
 vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
@@ -44,6 +56,7 @@ const ADMIN_HEADER = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
+  activeYearMock.mockResolvedValue(2026);
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-4222-8222-222222222222",
@@ -153,6 +166,47 @@ describe("GET /admin/applications (PLA-1322)", () => {
     validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [], plan: "free" });
     const res = await applicationsAdminRouter.request("/admin/applications", { headers: ADMIN_HEADER });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /admin/applications/capacity (PLA-1328)", () => {
+  it("returns 401 without a member token", async () => {
+    const res = await applicationsAdminRouter.request("/admin/applications/capacity", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(capacityMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 for a non-admin member", async () => {
+    const res = await applicationsAdminRouter.request("/admin/applications/capacity", {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(403);
+    expect(capacityMock).not.toHaveBeenCalled();
+  });
+
+  it("defaults to the org's active camp year", async () => {
+    capacityMock.mockResolvedValue({ atCapacity: true, current: 150, limit: 150 });
+    const res = await applicationsAdminRouter.request("/admin/applications/capacity", { headers: ADMIN_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ atCapacity: true, current: 150, limit: 150 });
+    expect(activeYearMock).toHaveBeenCalledWith(ORG_ID);
+    expect(capacityMock).toHaveBeenCalledWith(ORG_ID, expect.anything(), 2026);
+  });
+
+  it("uses an explicit year without resolving the active year", async () => {
+    capacityMock.mockResolvedValue({ atCapacity: false, current: 4, limit: 10 });
+    const res = await applicationsAdminRouter.request("/admin/applications/capacity?year=2025", {
+      headers: ADMIN_HEADER,
+    });
+    expect(res.status).toBe(200);
+    expect(activeYearMock).not.toHaveBeenCalled();
+    expect(capacityMock).toHaveBeenCalledWith(ORG_ID, expect.anything(), 2025);
+  });
+
+  it("is not read as an application id by the detail route", async () => {
+    capacityMock.mockResolvedValue({ atCapacity: false, current: 0, limit: 0 });
+    await applicationsAdminRouter.request("/admin/applications/capacity", { headers: ADMIN_HEADER });
+    expect(getApplicationByIdMock).not.toHaveBeenCalled();
   });
 });
 
