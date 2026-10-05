@@ -63,6 +63,11 @@ export function MarketingFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/faq" className="text-[var(--playa-alkali)]/65 transition hover:text-[var(--playa-alkali)]">
+                  FAQ
+                </Link>
+              </li>
+              <li>
                 <a
                   href={loginUrl}
                   className="text-[var(--playa-alkali)]/65 transition hover:text-[var(--playa-alkali)]"
