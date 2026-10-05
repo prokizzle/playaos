@@ -36,7 +36,7 @@ export async function getApplicationById(id: string, orgId: string) {
     where: and(eq(applications.id, id), eq(applications.orgId, orgId)),
     with: {
       profile_userId: {
-        columns: { id: true, name: true, email: true, phone: true },
+        columns: { id: true, name: true, email: true, phone: true, birthday: true },
       },
       profile_referredByUserId: {
         columns: { id: true, name: true },
@@ -56,7 +56,7 @@ export async function getApplicationByIdRls(id: string, ctx: { supabaseUserId: s
       where: eq(applications.id, id),
       with: {
         profile_userId: {
-          columns: { id: true, name: true, email: true, phone: true },
+          columns: { id: true, name: true, email: true, phone: true, birthday: true },
         },
         profile_referredByUserId: {
           columns: { id: true, name: true },
