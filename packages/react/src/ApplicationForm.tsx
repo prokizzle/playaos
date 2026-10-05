@@ -143,7 +143,14 @@ export function ApplicationForm({
 
   return (
     <div className={`playaos-af${className ? ` ${className}` : ""}`} style={rootStyle} data-org-id={orgId}>
-      <div className="playaos-af__progress" aria-hidden="true">
+      <div
+        className="playaos-af__progress"
+        role="progressbar"
+        aria-label="Application progress"
+        aria-valuemin={0}
+        aria-valuemax={TOTAL_STEPS}
+        aria-valuenow={step + 1}
+      >
         {Array.from({ length: TOTAL_STEPS }, (_, i) => (
           <span
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length static progress bar
