@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { PlayaLogo } from "@/components/marketing/playa-logo";
+import { MarketingLogo } from "@/components/marketing/marketing-logo";
 import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
 
 const NAV_LINKS = [
@@ -22,7 +22,7 @@ export function MarketingHeader() {
     <header className="sticky top-0 z-50 border-[var(--playa-ember)]/15 border-b bg-[var(--playa-night)]/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 lg:px-8">
         <Link href="/" className="flex items-center gap-2 text-[var(--playa-alkali)]">
-          <PlayaLogo className="h-8 w-8 text-[var(--playa-ember)]" />
+          <MarketingLogo className="h-8 w-8" priority />
           <span className="playa-display font-semibold text-xl">PlayaOS</span>
         </Link>
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { PlayaLogo } from "@/components/marketing/playa-logo";
+import { MarketingLogo } from "@/components/marketing/marketing-logo";
 import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
 
 export function MarketingFooter() {
@@ -13,7 +13,7 @@ export function MarketingFooter() {
         <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
           <div className="col-span-1 md:col-span-2">
             <Link href="/" className="flex items-center gap-2 text-[var(--playa-alkali)]">
-              <PlayaLogo className="h-7 w-7 text-[var(--playa-ember)]" />
+              <MarketingLogo className="h-7 w-7" />
               <span className="playa-display font-semibold text-xl">PlayaOS</span>
             </Link>
             <p className="mt-3 max-w-sm text-[var(--playa-alkali)]/65 text-sm leading-relaxed">
