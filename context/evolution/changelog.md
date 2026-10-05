@@ -1,5 +1,14 @@
 # Changelog
 
+## [Marketing feature inventory and FAQ] - 2026-10-05
+
+Expanded `/features` with a scannable inventory spanning camp operations, burner tools, AI, and
+developer integrations, and added `/faq` for scope and buyer questions. The FAQ distinguishes camp
+dues collected through Givebutter from peer-to-peer expense splitting, and states clearly that
+PlayaOS does not include general-purpose group chat or Kanban boards. Added the FAQ to the footer,
+sitemap, and `llms.txt`. Feature intents are unchanged because this documents existing product
+scope and its current boundaries; no capability changed.
+
 ## [Public API: admin application detail fields] - 2026-10-05
 
 PLA-1332. The camp admin application **detail** page couldn't swap onto `/api/v1`: the admin detail
