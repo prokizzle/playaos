@@ -94,13 +94,14 @@ describe("GET /audit/email-logs", () => {
       {
         id: LOG_ID,
         orgId: ORG,
-        userId: null,
+        userId: "user-1",
         emailType: "member_approved",
         subject: "Welcome",
         status: "sent",
         sentAt: "2026-08-01T00:00:00.000Z",
         openedAt: null,
         clickedAt: null,
+        profile: { name: "Ada Lovelace" },
       },
     ]);
     const res = await auditRouter.request("/audit/email-logs?emailType=member_approved", { headers: AUTH_HEADER });
@@ -109,6 +110,10 @@ describe("GET /audit/email-logs", () => {
       ORG,
       expect.objectContaining({ emailType: "member_approved", limit: 51, offset: 0 }),
     );
+    // The joined profile name flattens into `userName`; the join object is dropped.
+    const body = (await res.json()) as { data: Array<{ userName: string | null; profile?: unknown }> };
+    expect(body.data[0].userName).toBe("Ada Lovelace");
+    expect(body.data[0].profile).toBeUndefined();
   });
 });
 

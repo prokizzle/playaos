@@ -4442,6 +4442,10 @@
             "nullable": true,
             "format": "uuid"
           },
+          "userName": {
+            "type": "string",
+            "nullable": true
+          },
           "emailType": {
             "type": "string"
           },
@@ -4464,7 +4468,18 @@
             "nullable": true
           }
         },
-        "required": ["id", "orgId", "userId", "emailType", "subject", "status", "sentAt", "openedAt", "clickedAt"]
+        "required": [
+          "id",
+          "orgId",
+          "userId",
+          "userName",
+          "emailType",
+          "subject",
+          "status",
+          "sentAt",
+          "openedAt",
+          "clickedAt"
+        ]
       },
       "WebhookLogList": {
         "type": "object",

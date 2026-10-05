@@ -1,5 +1,13 @@
 # Changelog
 
+## [Public API: email-log recipient name] - 2026-10-05
+
+PLA-1338. The camp admin audit page's email timeline renders the recipient's name, which the v1
+`GET /audit/email-logs` didn't return. `listEmailLogs` now joins the existing `emailLogs.profile`
+relation and the route flattens it into `userName` on the `EmailLog` projection. `@playaos/api-client`
+gains `EmailLog` / `WebhookLog` types and an `audit.emailLogs` / `audit.webhookLogs` client surface
+(the endpoints already existed), bumping to **0.39.0**; `apps/docs/openapi.json` is regenerated.
+
 ## [Public API: admin dues views] - 2026-10-05
 
 PLA-1336. The camp admin dues page reads two Supabase views (`member_dues_status`,

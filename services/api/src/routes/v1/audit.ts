@@ -24,6 +24,8 @@ const EmailLogSchema = z
     id: z.string().uuid(),
     orgId: z.string().uuid(),
     userId: z.string().uuid().nullable(),
+    /** Recipient display name, joined from the profile (PLA-1338). */
+    userName: z.string().nullable(),
     emailType: z.string(),
     subject: z.string(),
     status: z.string(),
@@ -32,6 +34,13 @@ const EmailLogSchema = z
     clickedAt: z.string().nullable(),
   })
   .openapi("EmailLog");
+
+type EmailLogRow = Awaited<ReturnType<typeof listEmailLogs>>[number];
+
+/** Flatten the joined profile name into `userName` for the audit timeline. */
+function presentEmailLog({ profile, ...row }: EmailLogRow) {
+  return { ...row, userName: profile?.name ?? null };
+}
 
 const WebhookLogSchema = z
   .object({
@@ -180,7 +189,7 @@ auditRouter.openapi(listEmailLogsRoute, async (c) => {
   const offset = decodeCursor(cursor);
   const rows = await listEmailLogs(orgId, { emailType, limit: limit + 1, offset });
   const page = paginate(rows, limit, offset);
-  return c.json({ data: page.data, nextCursor: page.nextCursor }, 200);
+  return c.json({ data: page.data.map(presentEmailLog), nextCursor: page.nextCursor }, 200);
 });
 
 auditRouter.openapi(listWebhookLogsRoute, async (c) => {
