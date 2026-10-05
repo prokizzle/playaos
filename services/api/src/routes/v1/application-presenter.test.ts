@@ -56,7 +56,7 @@ describe("presentApplication", () => {
     });
   });
 
-  it("admin variant adds tags, referral, interviewer and reviewedAt (PLA-1269)", () => {
+  it("admin variant adds phone, referrer, tags, referral, interviewer and reviewedAt (PLA-1269, PLA-1322)", () => {
     const app = {
       id: "app-1",
       userId: "user-1",
@@ -66,6 +66,8 @@ describe("presentApplication", () => {
       createdAt: null,
       updatedAt: null,
       decision: "approved",
+      profile_userId: { id: "user-1", name: "Ada Lovelace", email: "ada@example.com", phone: "+15551234567" },
+      profile_referredByUserId: { id: "ref-1", name: "Grace Hopper" },
       tags: ["veteran"],
       referredByUserId: "ref-1",
       assignedInterviewerId: "interviewer-1",
@@ -74,14 +76,21 @@ describe("presentApplication", () => {
 
     expect(presentApplicationAdmin(app)).toMatchObject({
       decision: "approved",
+      phone: "+15551234567",
+      referrer: { id: "ref-1", name: "Grace Hopper" },
       tags: ["veteran"],
       referredByUserId: "ref-1",
       assignedInterviewerId: "interviewer-1",
       reviewedAt: "2026-05-02T00:00:00.000Z",
     });
 
+    // No referrer joined → null, not an empty object.
+    expect(presentApplicationAdmin({ ...app, profile_referredByUserId: null }).referrer).toBeNull();
+
     // The member-scoped shape must never carry the admin-only fields.
     const member = presentApplication(app);
+    expect(member).not.toHaveProperty("phone");
+    expect(member).not.toHaveProperty("referrer");
     expect(member).not.toHaveProperty("tags");
     expect(member).not.toHaveProperty("referredByUserId");
     expect(member).not.toHaveProperty("assignedInterviewerId");

@@ -1069,6 +1069,27 @@ export class PlayaOSClient {
   readonly admin = {
     applications: {
       /**
+       * Admin-scoped application list (PLA-1322): the member-safe shape plus the
+       * applicant phone, referrer name and admin-managed metadata, with the same
+       * status/year/virgin-burner/referral/search filters as the legacy admin
+       * view. v1-only — requires a member token (`withMember`).
+       */
+      list: (
+        params?: {
+          status?: ApplicationStatus;
+          year?: number;
+          virginBurner?: "true" | "false";
+          hasReferral?: "true" | "false";
+          q?: string;
+        } & PaginationParams,
+        opts?: { signal?: AbortSignal },
+      ): Promise<Paginated<ApplicationAdmin>> => {
+        if (!this.memberToken) {
+          throw new Error("applications.list requires withMember(token)");
+        }
+        return request(buildUrl(this.baseUrl, "/admin/applications", params), this.auth, opts?.signal);
+      },
+      /**
        * Admin-scoped application detail (PLA-1269): the member-safe shape plus
        * admin-managed metadata (tags, referral, assigned interviewer, review
        * timestamp). v1-only — requires a member token (`withMember`).

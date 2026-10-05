@@ -110,6 +110,10 @@ export interface Application {
 }
 
 export interface ApplicationAdmin extends Application {
+  /** Applicant phone from the joined profile (PLA-1322). */
+  phone: string | null;
+  /** Referrer profile when one was supplied, else null (PLA-1322). */
+  referrer: { id: string; name: string | null } | null;
   tags: string[];
   referredByUserId: string | null;
   assignedInterviewerId: string | null;
