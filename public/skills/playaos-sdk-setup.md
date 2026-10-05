@@ -1,11 +1,11 @@
 # PlayaOS developer setup
 
-The complete guide is https://docs.playaos.app/external-camps/quickstart.
+The complete guide is https://playaos.app/docs/sdk-setup.
 Copy the resolved configuration from the platform console under Developer → API Keys or SDK setup. Newly generated API keys and OAuth client credentials are filled into the setup prompt on that page; save them before leaving. Previously generated secrets are not retrievable.
 
 <!-- BEGIN GENERATED DEVELOPER_PROMPT -->
 Build a custom camp portal using PlayaOS for the API, database, and authentication.
-Read https://docs.playaos.app/external-camps/quickstart and https://docs.playaos.app/authentication before coding.
+Read https://playaos.app/docs/sdk-setup and https://playaos.app/docs/authentication before coding.
 Use @playaos/api-client in server code for authenticated REST calls at https://api.playaos.app/api/v1.
 Pass the origin (https://api.playaos.app, without /api/v1) as createClient's baseUrl, and the camp portal origin as embedBaseUrl.
 For member-scoped reads and admin writes, derive a per-request client with withMember(the signed-in member's Supabase session JWT).
@@ -33,6 +33,6 @@ Use @playaos/ui-kit only if its design fits. Verify a public application submiss
 
 Install `@playaos/api-client` for server data. Install `@playaos/react` with `@tanstack/react-query` for React hooks and the public application form; its Provider accepts `client={createClient(...)}`. React integrations require React 19+. `@playaos/sdk` provides a separate optional widget Provider. These packages are published to npm.
 
-Authenticated member reads and admin writes require both the org API key and the acting member's Supabase session JWT. Use `client.withMember(memberSessionJwt)` per request; an org key alone is not a member identity. See https://docs.playaos.app/authentication and the full generated API reference for current operations and permissions.
+Authenticated member reads and admin writes require both the org API key and the acting member's Supabase session JWT. Use `client.withMember(memberSessionJwt)` per request; an org key alone is not a member identity. See https://playaos.app/docs/authentication and the full generated API reference for current operations and permissions.
 
-For AI access to your personal account, use OAuth or a personal `pk_user_*` key with the hosted MCP endpoint `https://api.playaos.app/mcp`. Do not use an org key there. See https://docs.playaos.app/sdks/mcp.
+For AI access to your personal account, use OAuth or a personal `pk_user_*` key with the hosted MCP endpoint `https://api.playaos.app/mcp`. Do not use an org key there. See https://playaos.app/docs/mcp.

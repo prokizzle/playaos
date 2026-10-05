@@ -138,6 +138,16 @@ function main() {
   ]) {
     expected.set(file, replaceGeneratedBlock(readFileSync(resolve(docs, `${file}.mdx`), "utf8"), name, block));
   }
+  const appQuickstartPath = resolve(docs, "../../content/docs/sdk-setup.mdx");
+  const appQuickstart = replaceGeneratedBlock(
+    readFileSync(appQuickstartPath, "utf8"),
+    "DEVELOPER_PROMPT",
+    DEVELOPER_SETUP_INSTRUCTIONS,
+  );
+  if (appQuickstart !== readFileSync(appQuickstartPath, "utf8")) {
+    if (check) throw new Error("Developer app quickstart prompt is stale. Run pnpm generate:docs.");
+    writeFileSync(appQuickstartPath, appQuickstart);
+  }
   const skillPath = resolve(docs, "../../public/skills/playaos-sdk-setup.md");
   const skill = readFileSync(skillPath, "utf8");
   const generatedSkill = replaceGeneratedBlock(

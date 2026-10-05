@@ -171,3 +171,6 @@ packages/db/src/schema/meta/
 # Vale style packages — fetched with `vale sync`, not committed (see .vale.ini)
 .vale/styles/*
 !.vale/styles/config/
+.source
+content/docs/api-reference/*
+!content/docs/api-reference/index.mdx

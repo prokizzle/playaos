@@ -1,0 +1,17 @@
+{
+  "title": "Developer Docs",
+  "pages": [
+    "index",
+    "sdk-setup",
+    "sdk",
+    "api-client",
+    "sdk-guides",
+    "application-form",
+    "mcp",
+    "authentication",
+    "scopes",
+    "errors",
+    "api-reference",
+    "changelog"
+  ]
+}

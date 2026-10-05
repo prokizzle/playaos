@@ -9,7 +9,7 @@ export const metadata = marketingMetadata(
   "The third PlayaOS gift: a typed REST API, SDKs, UI kit, and embeddable widgets for building a custom camp portal on your own domain — while PlayaOS runs the servers and manages the database. Free, with a kickoff prompt for AI coding agents.",
 );
 
-const DOCS_URL = "https://docs.playaos.app";
+const DOCS_URL = "https://playaos.app/docs";
 const APP_URL = "https://app.playaos.app";
 
 const AGENT_PROMPT = `${DEVELOPER_SETUP_INSTRUCTIONS}\n\nI will supply configuration from the platform console under Developer → API Keys and SDK setup.`;

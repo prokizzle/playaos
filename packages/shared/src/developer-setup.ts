@@ -1,6 +1,6 @@
 /** Shared setup instructions for the public developer prompt and the org console. */
 export const DEVELOPER_SETUP_INSTRUCTIONS = `Build a custom camp portal using PlayaOS for the API, database, and authentication.
-Read https://docs.playaos.app/external-camps/quickstart and https://docs.playaos.app/authentication before coding.
+Read https://playaos.app/docs/sdk-setup and https://playaos.app/docs/authentication before coding.
 Use @playaos/api-client in server code for authenticated REST calls at https://api.playaos.app/api/v1.
 Pass the origin (https://api.playaos.app, without /api/v1) as createClient's baseUrl, and the camp portal origin as embedBaseUrl.
 For member-scoped reads and admin writes, derive a per-request client with withMember(the signed-in member's Supabase session JWT).
@@ -43,7 +43,7 @@ export const HOSTED_MCP_URL = "https://api.playaos.app/mcp";
 
 export function buildAgentPrompt(harness: string, personalKey?: string): string {
   return `Connect this ${harness} agent to PlayaOS over Streamable HTTP at ${HOSTED_MCP_URL}.
-Read https://docs.playaos.app/sdks/mcp for setup instructions.
+Read https://playaos.app/docs/mcp for setup instructions.
 Use OAuth when the client supports it: discover the authorization server and sign in to PlayaOS.
 For clients that cannot use OAuth, send Authorization: Bearer ${personalKey || "<personal pk_user_* key from https://playaos.app/dashboard/developer>"}.
 An org pk_live_* key is for camp integrations, not personal access. Keep personal keys out of source control and logs.
