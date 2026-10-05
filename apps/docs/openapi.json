@@ -3902,6 +3902,10 @@
             "type": "string",
             "nullable": true
           },
+          "priority": {
+            "type": "string",
+            "nullable": true
+          },
           "firstTimerOnly": {
             "type": "boolean",
             "nullable": true
@@ -3914,7 +3918,7 @@
             "$ref": "#/components/schemas/OnboardingChecklistCategory"
           }
         },
-        "required": ["id", "orgId", "name", "notes", "firstTimerOnly", "sortOrder", "category"]
+        "required": ["id", "orgId", "name", "notes", "priority", "firstTimerOnly", "sortOrder", "category"]
       },
       "OnboardingChecklistCategory": {
         "type": "object",
@@ -3986,6 +3990,51 @@
           }
         },
         "required": ["id", "orgId", "userId", "itemId", "year", "completed"]
+      },
+      "MemberCustomChecklistItemListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberCustomChecklistItem"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor for the next page, or null if this is the last page"
+          }
+        },
+        "required": ["data", "nextCursor"]
+      },
+      "MemberCustomChecklistItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "completed": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "required": ["id", "orgId", "userId", "categoryId", "name", "completed", "year"]
       },
       "SetOnboardingProgressBody": {
         "type": "object",
@@ -17561,6 +17610,108 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OnboardingProgressListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/onboarding/custom-items": {
+      "get": {
+        "tags": ["Onboarding"],
+        "summary": "List the acting member's custom checklist items",
+        "description": "Member-scoped (PLA-1340). Custom checklist items a member added for a camp year. Requires the onboarding:read scope and a member token; non-admins see only their own rows.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filter to a single member (admins only)"
+            },
+            "required": false,
+            "description": "Filter to a single member (admins only)",
+            "name": "userId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "description": "Filter by camp year"
+            },
+            "required": false,
+            "description": "Filter by camp year",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Max rows to return (1-100, default 50)"
+            },
+            "required": false,
+            "description": "Max rows to return (1-100, default 50)",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Opaque pagination cursor from a previous response's nextCursor"
+            },
+            "required": false,
+            "description": "Opaque pagination cursor from a previous response's nextCursor",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of custom checklist items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberCustomChecklistItemListResponse"
                 }
               }
             }

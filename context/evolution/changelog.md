@@ -1,5 +1,17 @@
 # Changelog
 
+## [Public API: onboarding checklist parity] - 2026-10-05
+
+PLA-1340. The camp member checklist couldn't swap onto `/api/v1`: playa-os dropped the waffles
+`checklist_items.priority` (`must|nice|optional|na`) in the port, and `member_custom_checklist_items`
+had no read endpoint. A forward migration adds the nullable `priority` column (check-constrained;
+NULL means `nice`); `listChecklistItems` now returns it and `GET /onboarding/checklist` exposes it.
+A new member-scoped `GET /onboarding/custom-items` (`onboarding:read` + member token) serves the
+member's own custom items. `@playaos/api-client` gains `OnboardingChecklistItem` /
+`OnboardingChecklistCategory` / `MemberCustomChecklistItem` and `onboarding.checklist` / `.progress` /
+`.customItems`, bumping to **0.40.0**; `apps/docs/openapi.json` is regenerated. The playa-os portal
+checklist page still omits priority — that's a separate portal-parity task.
+
 ## [Public API: email-log recipient name] - 2026-10-05
 
 PLA-1338. The camp admin audit page's email timeline renders the recipient's name, which the v1

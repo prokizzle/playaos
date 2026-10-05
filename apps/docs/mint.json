@@ -202,6 +202,7 @@
       "pages": [
         "api-reference/onboarding/get-onboarding-checklist",
         "api-reference/onboarding/get-onboarding-progress",
+        "api-reference/onboarding/get-onboarding-custom-items",
         "api-reference/onboarding/put-onboarding-progress-itemid"
       ]
     },

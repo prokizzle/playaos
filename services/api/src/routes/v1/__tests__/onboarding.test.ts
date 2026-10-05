@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
 const listChecklistItemsMock = vi.fn();
+const listMemberCustomChecklistItemsMock = vi.fn();
 const listOnboardingProgressMock = vi.fn();
 const upsertOnboardingProgressMock = vi.fn();
 
@@ -13,6 +14,7 @@ vi.mock("@playa-os/db", async () => {
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listChecklistItems: listChecklistItemsMock,
+    listMemberCustomChecklistItems: listMemberCustomChecklistItemsMock,
     listOnboardingProgress: listOnboardingProgressMock,
     upsertOnboardingProgress: upsertOnboardingProgressMock,
   };
@@ -55,6 +57,7 @@ describe("GET /onboarding/checklist", () => {
         orgId: ORG,
         name: "Sign waiver",
         notes: null,
+        priority: "must",
         firstTimerOnly: false,
         sortOrder: 0,
         checklistCategory: { id: "cat-1", name: "Paperwork", sortOrder: 0 },
@@ -62,8 +65,9 @@ describe("GET /onboarding/checklist", () => {
     ]);
     const res = await onboardingRouter.request("/onboarding/checklist", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: Array<{ name: string }> };
+    const body = (await res.json()) as { data: Array<{ name: string; priority: string | null }> };
     expect(body.data[0].name).toBe("Sign waiver");
+    expect(body.data[0].priority).toBe("must");
     expect(listChecklistItemsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ limit: 51, offset: 0 }));
   });
 
@@ -196,5 +200,46 @@ describe("PUT /onboarding/progress/{itemId} (PLA-1259)", () => {
       body: JSON.stringify({ completed: true }),
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("GET /onboarding/custom-items (PLA-1340)", () => {
+  it("lets an admin list the camp's custom items", async () => {
+    listMemberCustomChecklistItemsMock.mockResolvedValueOnce([
+      {
+        id: "custom-1",
+        orgId: ORG,
+        userId: SELF_PROFILE_ID,
+        categoryId: "cat-1",
+        name: "Bring extra socks",
+        completed: false,
+        year: 2026,
+      },
+    ]);
+    const res = await onboardingRouter.request("/onboarding/custom-items?year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<{ name: string; categoryId: string }> };
+    expect(body.data[0]).toMatchObject({ name: "Bring extra socks", categoryId: "cat-1" });
+    expect(listMemberCustomChecklistItemsMock).toHaveBeenCalledWith(
+      ORG,
+      expect.objectContaining({ userId: undefined, year: 2026, limit: 51, offset: 0 }),
+    );
+  });
+
+  it("pins a non-admin member to their own rows", async () => {
+    listMemberCustomChecklistItemsMock.mockResolvedValueOnce([]);
+    await onboardingRouter.request("/onboarding/custom-items", {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(listMemberCustomChecklistItemsMock).toHaveBeenCalledWith(
+      ORG,
+      expect.objectContaining({ userId: SELF_PROFILE_ID }),
+    );
+  });
+
+  it("returns 401 without a member token", async () => {
+    const res = await onboardingRouter.request("/onboarding/custom-items", { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(401);
+    expect(listMemberCustomChecklistItemsMock).not.toHaveBeenCalled();
   });
 });

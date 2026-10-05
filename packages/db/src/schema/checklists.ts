@@ -52,6 +52,8 @@ export const checklistItems = pgTable(
     categoryId: uuid("category_id").notNull(),
     name: text().notNull(),
     notes: text(),
+    // must | nice | optional | na (PLA-1340). NULL is treated as 'nice' by the UI.
+    priority: text(),
     firstTimerOnly: boolean("first_timer_only").default(false),
     sortOrder: integer("sort_order").default(0),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
