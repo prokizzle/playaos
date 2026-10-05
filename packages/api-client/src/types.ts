@@ -281,6 +281,32 @@ export interface DuesTypePayor {
   paidAt: string | null;
 }
 
+/** Operational email send log row (`GET /audit/email-logs`, PLA-1338). */
+export interface EmailLog {
+  id: string;
+  orgId: string;
+  userId: string | null;
+  /** Recipient display name, joined from the profile (PLA-1338). */
+  userName: string | null;
+  emailType: string;
+  subject: string;
+  status: string;
+  sentAt: string | null;
+  openedAt: string | null;
+  clickedAt: string | null;
+}
+
+/** Inbound webhook delivery log row (`GET /audit/webhook-logs`). */
+export interface WebhookLog {
+  id: string;
+  orgId: string;
+  provider: string;
+  eventType: string;
+  processingStatus: string | null;
+  errorMessage: string | null;
+  createdAt: string | null;
+}
+
 export interface ShiftSignup {
   id: string;
   userId: string;

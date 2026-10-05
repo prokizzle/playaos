@@ -67,6 +67,10 @@ export async function listEmailLogs(orgId: string, filters: PageFilters & { emai
       openedAt: true,
       clickedAt: true,
     },
+    // The recipient name for the audit timeline (PLA-1338).
+    with: {
+      profile: { columns: { name: true } },
+    },
     orderBy: [desc(emailLogs.sentAt), desc(emailLogs.id)],
     limit: filters.limit,
     offset: filters.offset,
