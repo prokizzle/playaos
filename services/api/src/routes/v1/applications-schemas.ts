@@ -42,13 +42,17 @@ export const ApplicationSchema = z
   .openapi("Application");
 
 /**
- * Admin-scoped application detail/list (PLA-1269, PLA-1322): the member-safe
- * `Application` shape plus admin-managed metadata, the applicant phone and the
- * referrer's name.
+ * Admin-scoped application detail/list (PLA-1269, PLA-1322, PLA-1332): the
+ * member-safe `Application` shape plus admin-managed metadata — the applicant
+ * phone + birthday, referrer, socials, interviewer notes and red flags.
  */
 export const ApplicationAdminSchema = ApplicationSchema.extend({
   phone: z.string().nullable(),
+  birthday: z.string().nullable(),
   referrer: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
+  socials: z.string().nullable(),
+  interviewerNotes: z.array(z.unknown()),
+  interviewRedFlags: z.array(z.unknown()),
   tags: z.array(z.string()),
   referredByUserId: z.string().nullable(),
   assignedInterviewerId: z.string().nullable(),

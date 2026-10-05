@@ -14,9 +14,21 @@ export interface ApplicationPresenterSource {
   shelterType?: string | null;
   burningManBefore?: boolean | null;
   customFields?: unknown;
-  profile_userId?: { id: string; name: string | null; email: string | null; phone: string | null } | null;
+  profile_userId?: {
+    id: string;
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+    /** Applicant birthday, admin detail only (PLA-1332). */
+    birthday?: string | null;
+  } | null;
   /** Referrer profile (PLA-1322 admin shape). */
   profile_referredByUserId?: { id: string; name: string | null } | null;
+  // Admin-managed interview state (PLA-1332). Application rows only; never
+  // emitted by the member-safe `presentApplication`.
+  socials?: string | null;
+  interviewerNotes?: unknown;
+  interviewRedFlags?: unknown;
   // Application form + decision fields (PLA-1189). This presenter serves both
   // the member-scoped and admin GET /applications, so it intentionally omits
   // admin-managed metadata (tags, referredByUserId, assignedInterviewerId,
@@ -83,16 +95,21 @@ export function presentApplication(app: ApplicationPresenterSource) {
 }
 
 /**
- * Admin-scoped application detail/list (PLA-1269, PLA-1322). Adds the
- * admin-managed metadata plus the applicant phone and referrer name that
- * `presentApplication` (shared by the member-scoped GET) must not expose.
+ * Admin-scoped application detail/list (PLA-1269, PLA-1322, PLA-1332). Adds the
+ * admin-managed metadata — applicant phone + birthday, referrer, socials,
+ * interviewer notes and red flags — that `presentApplication` (shared by the
+ * member-scoped GET) must not expose.
  */
 export function presentApplicationAdmin(app: ApplicationPresenterSource) {
   const referrer = app.profile_referredByUserId;
   return {
     ...presentApplication(app),
     phone: app.profile_userId?.phone ?? null,
+    birthday: app.profile_userId?.birthday ?? null,
     referrer: referrer ? { id: referrer.id, name: referrer.name } : null,
+    socials: app.socials ?? null,
+    interviewerNotes: (app.interviewerNotes as unknown[] | null) ?? [],
+    interviewRedFlags: (app.interviewRedFlags as unknown[] | null) ?? [],
     tags: app.tags ?? [],
     referredByUserId: app.referredByUserId ?? null,
     assignedInterviewerId: app.assignedInterviewerId ?? null,

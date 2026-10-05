@@ -66,8 +66,17 @@ describe("presentApplication", () => {
       createdAt: null,
       updatedAt: null,
       decision: "approved",
-      profile_userId: { id: "user-1", name: "Ada Lovelace", email: "ada@example.com", phone: "+15551234567" },
+      profile_userId: {
+        id: "user-1",
+        name: "Ada Lovelace",
+        email: "ada@example.com",
+        phone: "+15551234567",
+        birthday: "1990-05-01",
+      },
       profile_referredByUserId: { id: "ref-1", name: "Grace Hopper" },
+      socials: "@ada",
+      interviewerNotes: [{ interviewer: "Grace", date: "2026-05-01", note: "Strong" }],
+      interviewRedFlags: [{ flag: "Timing", logged_by: "Grace", logged_at: "2026-05-01" }],
       tags: ["veteran"],
       referredByUserId: "ref-1",
       assignedInterviewerId: "interviewer-1",
@@ -77,20 +86,30 @@ describe("presentApplication", () => {
     expect(presentApplicationAdmin(app)).toMatchObject({
       decision: "approved",
       phone: "+15551234567",
+      birthday: "1990-05-01",
       referrer: { id: "ref-1", name: "Grace Hopper" },
+      socials: "@ada",
+      interviewerNotes: [{ interviewer: "Grace", date: "2026-05-01", note: "Strong" }],
+      interviewRedFlags: [{ flag: "Timing", logged_by: "Grace", logged_at: "2026-05-01" }],
       tags: ["veteran"],
       referredByUserId: "ref-1",
       assignedInterviewerId: "interviewer-1",
       reviewedAt: "2026-05-02T00:00:00.000Z",
     });
 
-    // No referrer joined → null, not an empty object.
-    expect(presentApplicationAdmin({ ...app, profile_referredByUserId: null }).referrer).toBeNull();
+    // No referrer joined → null, not an empty object; absent arrays → [].
+    const sparse = presentApplicationAdmin({ ...app, profile_referredByUserId: null, interviewerNotes: null });
+    expect(sparse.referrer).toBeNull();
+    expect(sparse.interviewerNotes).toEqual([]);
 
     // The member-scoped shape must never carry the admin-only fields.
     const member = presentApplication(app);
     expect(member).not.toHaveProperty("phone");
+    expect(member).not.toHaveProperty("birthday");
     expect(member).not.toHaveProperty("referrer");
+    expect(member).not.toHaveProperty("socials");
+    expect(member).not.toHaveProperty("interviewerNotes");
+    expect(member).not.toHaveProperty("interviewRedFlags");
     expect(member).not.toHaveProperty("tags");
     expect(member).not.toHaveProperty("referredByUserId");
     expect(member).not.toHaveProperty("assignedInterviewerId");

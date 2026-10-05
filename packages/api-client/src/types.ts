@@ -119,8 +119,16 @@ export interface ApplicationCapacity {
 export interface ApplicationAdmin extends Application {
   /** Applicant phone from the joined profile (PLA-1322). */
   phone: string | null;
+  /** Applicant birthday (YYYY-MM-DD) from the joined profile (PLA-1332). */
+  birthday: string | null;
   /** Referrer profile when one was supplied, else null (PLA-1322). */
   referrer: { id: string; name: string | null } | null;
+  /** Applicant-supplied social links (PLA-1332). */
+  socials: string | null;
+  /** Interviewer notes on the applicant (PLA-1332). */
+  interviewerNotes: unknown[];
+  /** Interview red flags on the applicant (PLA-1332). */
+  interviewRedFlags: unknown[];
   tags: string[];
   referredByUserId: string | null;
   assignedInterviewerId: string | null;
