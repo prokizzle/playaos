@@ -1,8 +1,19 @@
-import { and, asc, desc, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
-import { duesPayments, feeAssignments, payments, userPaymentStatus } from "../schema/schema";
+import type { duesType } from "../schema/enums";
+import {
+  duesPayments,
+  duesSummary,
+  feeAssignments,
+  memberDuesStatus,
+  payments,
+  profiles,
+  userPaymentStatus,
+} from "../schema/schema";
+
+export type DuesTypeValue = (typeof duesType.enumValues)[number];
 
 type PaymentFilters = {
   userId?: string;
@@ -299,4 +310,72 @@ export async function aggregateDuesByStatus(
     .from(userPaymentStatus)
     .where(eq(userPaymentStatus.orgId, orgId))
     .groupBy(userPaymentStatus.paymentStatus);
+}
+
+/**
+ * Per-member dues state from the `member_dues_status` view (PLA-1336): paid
+ * base/RV dues, RV shelter/amperage, donation totals and this year's attendance.
+ * Ordered by name for the admin dues page. Org-scoped, optionally by year.
+ */
+export async function listMemberDuesStatus(orgId: string, filters: { year?: number } = {}) {
+  const conditions: SQL[] = [eq(memberDuesStatus.orgId, orgId)];
+  if (filters.year !== undefined) conditions.push(eq(memberDuesStatus.year, filters.year));
+
+  return dbAdmin
+    .select()
+    .from(memberDuesStatus)
+    .where(and(...conditions))
+    .orderBy(asc(memberDuesStatus.name));
+}
+
+/**
+ * Per-tier dues totals from the `dues_summary` view (PLA-1336): member count and
+ * amount collected for each active tier, plus the donation/other rollups.
+ * Org-scoped, optionally by year.
+ */
+export async function listDuesSummary(orgId: string, filters: { year?: number } = {}) {
+  const conditions: SQL[] = [eq(duesSummary.orgId, orgId)];
+  if (filters.year !== undefined) conditions.push(eq(duesSummary.year, filters.year));
+
+  return dbAdmin
+    .select()
+    .from(duesSummary)
+    .where(and(...conditions));
+}
+
+/**
+ * Members who paid a given dues type in a year from `dues_payments` (PLA-1336),
+ * only counting non-refunded lines on a succeeded, non-refunded payment. The
+ * admin dues drill-down renders these sorted by name.
+ */
+export async function listDuesTypePayors(orgId: string, filters: { duesType: DuesTypeValue; year: number }) {
+  return dbAdmin
+    .select({
+      id: duesPayments.id,
+      userId: duesPayments.userId,
+      name: profiles.name,
+      email: profiles.email,
+      amount: duesPayments.total,
+      paidAt: payments.paymentDate,
+    })
+    .from(duesPayments)
+    .innerJoin(
+      payments,
+      and(
+        eq(payments.id, duesPayments.paymentId),
+        eq(payments.orgId, orgId),
+        eq(payments.paymentStatus, "succeeded"),
+        isNull(payments.refundedAt),
+      ),
+    )
+    .leftJoin(profiles, and(eq(profiles.id, duesPayments.userId), eq(profiles.orgId, orgId)))
+    .where(
+      and(
+        eq(duesPayments.orgId, orgId),
+        eq(duesPayments.year, filters.year),
+        eq(duesPayments.duesType, filters.duesType),
+        eq(duesPayments.refunded, false),
+      ),
+    )
+    .orderBy(asc(profiles.name));
 }

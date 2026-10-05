@@ -815,6 +815,141 @@
           }
         }
       },
+      "MemberDuesStatus": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "memberStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "year": {
+            "type": "number",
+            "nullable": true
+          },
+          "hasPaidBaseDues": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "hasPaidRvDues": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "rvType": {
+            "type": "string",
+            "nullable": true
+          },
+          "totalPaid": {
+            "type": "string",
+            "nullable": true
+          },
+          "totalDonations": {
+            "type": "string",
+            "nullable": true
+          },
+          "ownsRvShelter": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "rvAmperage": {
+            "type": "number",
+            "nullable": true
+          },
+          "attendanceResponse": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "memberStatus",
+          "year",
+          "hasPaidBaseDues",
+          "hasPaidRvDues",
+          "rvType",
+          "totalPaid",
+          "totalDonations",
+          "ownsRvShelter",
+          "rvAmperage",
+          "attendanceResponse"
+        ]
+      },
+      "DuesSummaryRow": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "number",
+            "nullable": true
+          },
+          "duesType": {
+            "type": "string",
+            "nullable": true
+          },
+          "displayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "tierPrice": {
+            "type": "string",
+            "nullable": true
+          },
+          "memberCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "totalCollected": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentCount": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": ["year", "duesType", "displayName", "tierPrice", "memberCount", "totalCollected", "paymentCount"]
+      },
+      "DuesTypePayor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "userId", "name", "email", "amount", "paidAt"]
+      },
       "EmailTemplateListResponse": {
         "type": "object",
         "properties": {
@@ -7142,6 +7277,255 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/dues/status": {
+      "get": {
+        "tags": ["Dues"],
+        "summary": "List the per-member dues status view (admin)",
+        "description": "Admin-only (PLA-1336). The `member_dues_status` projection: paid base/RV dues, RV shelter state, donation totals and attendance for the org's active camp year (the view is active-year by construction). Requires dues:read and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dues status rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MemberDuesStatus"
+                      }
+                    }
+                  },
+                  "required": ["data"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/dues/summary": {
+      "get": {
+        "tags": ["Dues"],
+        "summary": "List the per-tier dues summary view (admin)",
+        "description": "Admin-only (PLA-1336). The `dues_summary` projection: member count and amount collected per active tier, plus donation/other rollups. Requires dues:read and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "description": "Camp year (defaults to the org's active camp year)"
+            },
+            "required": false,
+            "description": "Camp year (defaults to the org's active camp year)",
+            "name": "year",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dues summary rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DuesSummaryRow"
+                      }
+                    }
+                  },
+                  "required": ["data"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/dues/payors": {
+      "get": {
+        "tags": ["Dues"],
+        "summary": "List who paid a given dues type (admin)",
+        "description": "Admin-only (PLA-1336). Non-refunded `dues_payments` lines for one dues type and year, joined to the payer profile and payment date. Requires dues:read and a member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "base_dues",
+                "rv_30amp",
+                "rv_50amp",
+                "donation",
+                "other",
+                "standard_dues",
+                "supporter_dues",
+                "patron_dues",
+                "tier_dues"
+              ],
+              "description": "Dues type to list payors for"
+            },
+            "required": true,
+            "description": "Dues type to list payors for",
+            "name": "duesType",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "description": "Camp year (defaults to the org's active camp year)"
+            },
+            "required": false,
+            "description": "Camp year (defaults to the org's active camp year)",
+            "name": "year",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dues type payors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DuesTypePayor"
+                      }
+                    }
+                  },
+                  "required": ["data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
