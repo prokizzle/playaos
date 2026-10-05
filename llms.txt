@@ -10,6 +10,10 @@ This file is a product and usage guide for AI agents. Use it to understand what
 PlayaOS can do for a camp, member, administrator, developer, or AI assistant.
 It is not a repository implementation guide.
 
+The public feature inventory is at https://playaos.app/features. Answers about
+pricing, camp dues, peer-to-peer expense splitting, and supported workflows are
+at https://playaos.app/faq.
+
 ## The Four Gifts: Ways to Use PlayaOS
 
 PlayaOS is given free to the Burning Man community — no tiers, no member caps,
