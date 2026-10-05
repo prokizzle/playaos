@@ -28,6 +28,7 @@ import type {
   BookingToken,
   BookSlotInput,
   BookSlotResponse,
+  BuildStrikeReportRow,
   CalendarStatus,
   CampDocument,
   CampDocumentDownloadUrl,
@@ -40,6 +41,7 @@ import type {
   CreateSapAssignmentInput,
   CreateScholarshipInput,
   DailyHeadcount,
+  DashboardMetrics,
   DuesCreatePayload,
   DuesCreateResponse,
   DuesStatus,
@@ -693,6 +695,18 @@ export class PlayaOSClient {
       request(buildUrl(this.baseUrl, "/logistics/unsure-dates", params), this.auth, opts?.signal),
     breakdowns: (opts?: { signal?: AbortSignal }): Promise<LogisticsBreakdowns> =>
       request(buildUrl(this.baseUrl, "/logistics/breakdowns"), this.auth, opts?.signal),
+  };
+
+  /** Admin reports (PLA-1343): dashboard rollup + build/strike availability. */
+  readonly reports = {
+    dashboard: (params: { year: number; asOf: string }, opts?: { signal?: AbortSignal }): Promise<DashboardMetrics> =>
+      request(buildUrl(this.baseUrl, "/reports/dashboard", params), this.auth, opts?.signal),
+    buildStrike: (params: { year: number }, opts?: { signal?: AbortSignal }): Promise<BuildStrikeReportRow[]> =>
+      request<{ data: BuildStrikeReportRow[] }>(
+        buildUrl(this.baseUrl, "/reports/build-strike", params),
+        this.auth,
+        opts?.signal,
+      ).then((r) => r.data),
   };
 
   /** Operational audit logs (PLA-1338): outbound email sends and inbound webhooks. */

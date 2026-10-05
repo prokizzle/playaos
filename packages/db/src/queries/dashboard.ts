@@ -156,3 +156,71 @@ export async function getDashboardMetrics(orgId: string, year: number, asOf: str
     nextUpTitle: upcoming[0]?.title ?? null,
   };
 }
+
+/**
+ * Build/strike availability report (PLA-1343): members who flagged build-week or
+ * strike for a year, with their profile name/email and the matching current-year
+ * application's build/strike answers.
+ */
+export interface BuildStrikeReportRow {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  isBuildWeek: boolean | null;
+  isStrike: boolean | null;
+  buildArrivalDate: string | null;
+  departureDate: string | null;
+  appBuildArrival: string | null;
+  appBuildSkills: string | null;
+  appStrikeDeparture: string | null;
+  appStrikeHelp: string | null;
+}
+
+export async function getBuildStrikeReport(orgId: string, year: number): Promise<BuildStrikeReportRow[]> {
+  const campYearRows = await dbAdmin
+    .select({
+      userId: memberCampYears.userId,
+      isBuildWeek: memberCampYears.isBuildWeek,
+      isStrike: memberCampYears.isStrike,
+      buildArrivalDate: memberCampYears.buildArrivalDate,
+      departureDate: memberCampYears.departureDate,
+      name: profiles.name,
+      email: profiles.email,
+    })
+    .from(memberCampYears)
+    .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
+    .where(
+      and(
+        eq(memberCampYears.orgId, orgId),
+        eq(memberCampYears.year, year),
+        or(eq(memberCampYears.isBuildWeek, true), eq(memberCampYears.isStrike, true)),
+      ),
+    )
+    .orderBy(asc(profiles.name));
+
+  const userIds = campYearRows.map((row) => row.userId);
+  if (userIds.length === 0) return [];
+
+  const appRows = await dbAdmin
+    .select({
+      userId: applications.userId,
+      buildArrival: applications.buildArrival,
+      buildSkills: applications.buildSkills,
+      strikeDeparture: applications.strikeDeparture,
+      strikeHelp: applications.strikeHelp,
+    })
+    .from(applications)
+    .where(and(eq(applications.orgId, orgId), eq(applications.year, year), inArray(applications.userId, userIds)));
+
+  const appByUser = new Map(appRows.map((row) => [row.userId, row]));
+  return campYearRows.map((row) => {
+    const app = appByUser.get(row.userId);
+    return {
+      ...row,
+      appBuildArrival: app?.buildArrival ?? null,
+      appBuildSkills: app?.buildSkills ?? null,
+      appStrikeDeparture: app?.strikeDeparture ?? null,
+      appStrikeHelp: app?.strikeHelp ?? null,
+    };
+  });
+}
