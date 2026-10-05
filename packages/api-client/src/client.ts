@@ -26,6 +26,7 @@ import type {
   BikeRentalReservationListResponse,
   BikeRentalWaiver,
   BookingToken,
+  BookkeepingExportPreview,
   BookSlotInput,
   BookSlotResponse,
   BuildStrikeReportRow,
@@ -33,6 +34,7 @@ import type {
   CampDocument,
   CampDocumentDownloadUrl,
   CampDocumentSignature,
+  CampYearWithCounts,
   CommitmentsListResponse,
   Contact,
   CreateBookingTokenInput,
@@ -707,6 +709,18 @@ export class PlayaOSClient {
         this.auth,
         opts?.signal,
       ).then((r) => r.data),
+  };
+
+  /** Bookkeeping reads (PLA-1345): camp-year list + ops-binder export preview. */
+  readonly bookkeeping = {
+    years: (opts?: { signal?: AbortSignal }): Promise<CampYearWithCounts[]> =>
+      request<{ data: CampYearWithCounts[] }>(
+        buildUrl(this.baseUrl, "/bookkeeping/years"),
+        this.auth,
+        opts?.signal,
+      ).then((r) => r.data),
+    exportPreview: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<BookkeepingExportPreview> =>
+      request(buildUrl(this.baseUrl, "/bookkeeping/export-preview", params), this.auth, opts?.signal),
   };
 
   /** Operational audit logs (PLA-1338): outbound email sends and inbound webhooks. */

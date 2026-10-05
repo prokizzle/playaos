@@ -1,5 +1,13 @@
 # Changelog
 
+## [Public API: bookkeeping camp years + export preview] - 2026-10-05
+
+PLA-1345. The bookkeeping pages read directly: `active-year` needs every `camp_years` row with per-year member
+and important-date counts; `exports` needs three preview counts. Added `GET /bookkeeping/years`
+(`listCampYearsWithCounts`) and `GET /bookkeeping/export-preview?year=` (`getExportPreviewCounts` +
+`getOperationalCampYear`). `@playaos/api-client` gains a `bookkeeping` namespace and the matching types,
+bumping to **0.43.0**; `apps/docs/openapi.json` is regenerated. (`/admin/export` is just a redirect — no read.)
+
 ## [Public API: reports build/strike + dues login flag] - 2026-10-05
 
 PLA-1343. The camp reports pages read per-report, not the `/reports/dashboard` rollup. Two gaps:

@@ -45,6 +45,7 @@ automate the parts specific to them.
 - [x] `GET /onboarding/checklist` returns item `priority`, and `GET /onboarding/custom-items` serves a member's own custom checklist items, so the member checklist can read through the facade (PLA-1340)
 - [x] `GET /logistics/breakdowns` bundles the RV amperage, shelter distribution, and t-shirt size views, and `@playaos/api-client` exposes `logistics.summary` / `.headcount` / `.unsureDates` / `.breakdowns` (PLA-1342)
 - [x] `GET /reports/build-strike` serves the build/strike availability report, `member_dues_status` carries `has_logged_in`, and `@playaos/api-client` exposes `reports.dashboard` / `.buildStrike` (PLA-1343)
+- [x] `GET /bookkeeping/years` and `GET /bookkeeping/export-preview` serve the bookkeeping hub's camp-year list and export preview counts, and `@playaos/api-client` exposes `bookkeeping.years` / `.exportPreview` (PLA-1345)
 - [x] `GET /members` summaries carry the display-safe `is747Alumni` flag the camp directory renders as its 747 badge (PLA-1189)
 - [x] `GET /members` accepts multi-value `roles`/`statuses` (comma-separated), so the admin members table's "all" (admin+member, active+inactive) is expressible over v1 (PLA-1189)
 - [x] Notifications can be listed per recipient (PLA-1195)
