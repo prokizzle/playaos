@@ -355,6 +355,7 @@
       "group": "Tickets",
       "pages": [
         "api-reference/tickets/get-tickets",
+        "api-reference/tickets/get-tickets-admin",
         "api-reference/tickets/get-tickets-id",
         "api-reference/tickets/patch-tickets-id"
       ]

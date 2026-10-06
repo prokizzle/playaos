@@ -1384,7 +1384,14 @@ describe("tickets + vehicle passes writes (PLA-1266)", () => {
       )
       .mockResolvedValueOnce(
         new Response(
-          JSON.stringify({ id: "v1", orgId: "o", userId: "u", year: 2026, vehiclePassStatus: "have_pass" }),
+          JSON.stringify({
+            id: "v1",
+            orgId: "o",
+            userId: "u",
+            year: 2026,
+            vehiclePassStatus: "not_needed",
+            vehiclePassConfirmation: "VP-123",
+          }),
           {
             status: 200,
             headers: { "Content-Type": "application/json" },
@@ -1395,12 +1402,33 @@ describe("tickets + vehicle passes writes (PLA-1266)", () => {
     const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
 
     await c.tickets.update("t1", { ticketStatus: "have_ticket" });
-    await c.vehiclePasses.update("v1", { vehiclePassStatus: "have_pass" });
+    await c.vehiclePasses.update("v1", { vehiclePassStatus: "not_needed", vehiclePassConfirmation: "VP-123" });
 
     expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/tickets/t1");
     expect(fetchMock.mock.calls[0][1].method).toBe("PATCH");
     expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/vehicle-passes/v1");
     expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
+      vehiclePassStatus: "not_needed",
+      vehiclePassConfirmation: "VP-123",
+    });
+  });
+});
+
+describe("admin tickets read", () => {
+  it("requests the paginated admin ticket and vehicle-pass projection", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: [], nextCursor: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+
+    await client.tickets.adminList({ year: 2026, limit: 100, cursor: "next" });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/tickets/admin?year=2026&limit=100&cursor=next");
   });
 });
 

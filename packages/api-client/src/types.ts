@@ -1422,6 +1422,12 @@ export interface CreateScholarshipInput {
 
 export type TicketStatus = "have_ticket" | "need_ticket" | "step_enrolled" | "low_income_approved";
 
+export interface AdminTicketRow extends Ticket {
+  vehiclePassStatus: VehiclePassStatus | null;
+  vehiclePassConfirmation: string | null;
+  member: { id: string; name: string | null; email: string | null } | null;
+}
+
 export interface Ticket {
   id: string;
   orgId: string;
@@ -1438,7 +1444,7 @@ export interface TicketUpdateInput {
   ticketConfirmationNumber?: string | null;
 }
 
-export type VehiclePassStatus = "need_pass" | "have_pass";
+export type VehiclePassStatus = "need_pass" | "have_pass" | "not_needed";
 
 export interface VehiclePass {
   id: string;
@@ -1446,8 +1452,10 @@ export interface VehiclePass {
   userId: string;
   year: number;
   vehiclePassStatus: VehiclePassStatus | null;
+  vehiclePassConfirmation: string | null;
 }
 
 export interface VehiclePassUpdateInput {
-  vehiclePassStatus: VehiclePassStatus | null;
+  vehiclePassStatus?: VehiclePassStatus | null;
+  vehiclePassConfirmation?: string | null;
 }

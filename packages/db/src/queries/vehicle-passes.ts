@@ -22,6 +22,7 @@ const VEHICLE_PASS_COLUMNS = {
   userId: true,
   year: true,
   vehiclePassStatus: true,
+  vehiclePassConfirmation: true,
 } as const;
 
 /** List member vehicle-pass rows (member_camp_years), scoped to org. */

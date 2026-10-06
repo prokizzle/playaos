@@ -124,6 +124,7 @@ export const memberCampYears = pgTable(
     ticketNotes: text("ticket_notes"),
     hasWillCallTicket: boolean("has_will_call_ticket"),
     vehiclePassStatus: vehiclePassStatus("vehicle_pass_status"),
+    vehiclePassConfirmation: text("vehicle_pass_confirmation"),
     wantsBikeRental: boolean("wants_bike_rental"),
     bikeTypePreference: text("bike_type_preference"),
     cookOrCleanPreference: text("cook_or_clean_preference"),

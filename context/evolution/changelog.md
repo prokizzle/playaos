@@ -1,5 +1,21 @@
 # Changelog
 
+## [Ticket admin API projection hardened] - 2026-10-06
+
+Tickets API follow-up: admin ticket rows now join profile identity only when both profile ID
+and organization match, preventing privileged reads from exposing cross-camp names or emails when
+membership data is inconsistent. The portal vehicle-pass status editor recognizes `not_needed`,
+so API-backed values remain editable instead of being reset as invalid. Added query-scope and
+status-write regression tests.
+
+## [Waffles admin tickets API parity] - 2026-10-06
+
+Added admin-only `GET /tickets/admin`, joining camp-year ticket and vehicle-pass fields with member name/email.
+It requires `tickets:read`, `vehicle-passes:read`, `members:read`, and an admin member token. Preserved Waffles'
+`not_needed` status and added nullable `vehicle_pass_confirmation` storage; vehicle-pass PATCH can now update both.
+`@playaos/api-client` gains `tickets.adminList` and bumps to **0.50.0**. Waffles page/actions still need facade
+cutover before its Supabase database can be retired.
+
 ## [Public API: meeting createdAt + newest-first order] - 2026-10-05
 
 PLA-1355. `GET /meetings` ordered by `[year, id]` (random uuid → arbitrary within a year) and omitted
