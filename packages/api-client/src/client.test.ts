@@ -144,14 +144,19 @@ describe("PlayaOSClient", () => {
     );
     const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
     await c.tags.list();
+    await c.withMember("member-jwt").tags.assignments();
     await c.groups.list();
     await c.groups.get("g1");
     await c.groups.create({ name: "Kitchen", leaderProfileId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" });
     expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("https://x/api/v1/tags");
-    expect(vi.mocked(fetch).mock.calls[1]?.[0]).toBe("https://x/api/v1/groups");
-    expect(vi.mocked(fetch).mock.calls[2]?.[0]).toBe("https://x/api/v1/groups/g1");
-    expect(vi.mocked(fetch).mock.calls[3]?.[0]).toBe("https://x/api/v1/groups");
-    expect(vi.mocked(fetch).mock.calls[3]?.[1]).toMatchObject({ method: "POST" });
+    expect(vi.mocked(fetch).mock.calls[1]?.[0]).toBe("https://x/api/v1/tags/assignments");
+    expect(vi.mocked(fetch).mock.calls[1]?.[1]).toMatchObject({
+      headers: expect.objectContaining({ "X-PlayaOS-Member-Token": "member-jwt" }),
+    });
+    expect(vi.mocked(fetch).mock.calls[2]?.[0]).toBe("https://x/api/v1/groups");
+    expect(vi.mocked(fetch).mock.calls[3]?.[0]).toBe("https://x/api/v1/groups/g1");
+    expect(vi.mocked(fetch).mock.calls[4]?.[0]).toBe("https://x/api/v1/groups");
+    expect(vi.mocked(fetch).mock.calls[4]?.[1]).toMatchObject({ method: "POST" });
   });
 
   it("payments.page POSTs body", async () => {

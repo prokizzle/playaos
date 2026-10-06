@@ -156,7 +156,7 @@ post-merge).
 | `/admin/shifts` | `GET/POST /shifts`, `PATCH`/`DELETE /shifts/{id}`, publish, unpublish, assign, roster | Fully served on v1 |
 | `/admin/shelters` | `GET/POST /shelters`, `GET`/`PATCH /shelters/{id}`, assign | Fully served; `/admin/shelters/map` is presentation over the same data |
 | `/admin/bikes` | `GET/POST /bikes`, `PATCH /bikes/{id}`, assign; `GET /bike-rentals/reservations`, `GET /bike-rentals/interested-not-reserved` | Fleet on `/bikes`; the DustJunkie reservations and interested-not-reserved sections on `/bike-rentals` (PLA-1180, ADR-088). The booking-link email stays in waffles-admin until v1 can send email (G9) |
-| `/admin/member-tags` | `GET/POST /tags`, `PATCH`/`DELETE /tags/{id}`, `GET`/`PUT /members/{id}/tags` | Fully served on v1 |
+| `/admin/member-tags` | `GET/POST /tags`, `PATCH`/`DELETE /tags/{id}`, `GET`/`PUT /members/{id}/tags`; `GET /tags` includes `memberCount`, `GET /tags/assignments` returns camp assignment set for admins | Fully served on v1 |
 | `/admin/contacts` | `GET /contacts` | |
 | `/admin/documents`, `/[id]` | `GET/POST /documents`, `PATCH`/`DELETE /documents/{id}`, publish | Fully served on v1 |
 | `/admin/logistics`, `/unsure-dates` | `GET /logistics/summary`, `/headcount`, `/unsure-dates` | |

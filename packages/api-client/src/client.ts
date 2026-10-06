@@ -73,7 +73,8 @@ import type {
   MemberPreferences,
   MemberRole,
   MembersListResponse,
-  MemberTag,
+  MemberTagAssignment,
+  MemberTagWithMemberCount,
   MemberUpdatePayload,
   MemberUpdateResponse,
   NotificationLog,
@@ -92,7 +93,6 @@ import type {
   PaymentPageResponse,
   PhotoExportJob,
   RescheduleInput,
-  RvAmperageTotal,
   SapAllocation,
   SapAssignment,
   SapDayAllocation,
@@ -102,14 +102,12 @@ import type {
   SetAvailabilityInput,
   SetAvailabilityResponse,
   Shelter,
-  ShelterTypeDistribution,
   Shift,
   SummerCampEvent,
   SummerCampRsvp,
   SummerCampRsvpInput,
   Ticket,
   TicketUpdateInput,
-  TshirtSizeTotal,
   UnsureDateMember,
   UpdateSapAllocationInput,
   UpdateSapAssignmentInput,
@@ -956,8 +954,12 @@ export class PlayaOSClient {
   };
 
   readonly tags = {
-    list: (opts?: { signal?: AbortSignal }): Promise<MemberTag[]> =>
+    list: (opts?: { signal?: AbortSignal }): Promise<MemberTagWithMemberCount[]> =>
       request(buildUrl(this.baseUrl, "/tags"), this.auth, opts?.signal),
+
+    /** Admin-only bulk read; requires a member-bound client. */
+    assignments: (opts?: { signal?: AbortSignal }): Promise<MemberTagAssignment[]> =>
+      request(buildUrl(this.baseUrl, "/tags/assignments"), this.auth, opts?.signal),
   };
 
   readonly groups = {

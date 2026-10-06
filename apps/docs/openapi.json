@@ -1543,6 +1543,22 @@
         },
         "required": ["shiftId", "capacity", "filled", "slotsRemaining", "signups"]
       },
+      "MemberTagWithMemberCount": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MemberTag"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "memberCount": {
+                "type": "integer"
+              }
+            },
+            "required": ["memberCount"]
+          }
+        ]
+      },
       "MemberTag": {
         "type": "object",
         "properties": {
@@ -1583,6 +1599,37 @@
           }
         },
         "required": ["error", "code"]
+      },
+      "MemberTagAssignment": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tagId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tag": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": ["id", "name", "color"]
+          }
+        },
+        "required": ["memberId", "tagId", "tag"]
       },
       "MemberGroup": {
         "type": "object",
@@ -10180,13 +10227,13 @@
         ],
         "responses": {
           "200": {
-            "description": "List of tags",
+            "description": "List of tags with assignment counts",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/MemberTag"
+                    "$ref": "#/components/schemas/MemberTagWithMemberCount"
                   }
                 }
               }
@@ -10292,6 +10339,64 @@
           },
           "403": {
             "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tags/assignments": {
+      "get": {
+        "tags": ["Tags"],
+        "summary": "List all member-tag assignments",
+        "description": "Admin-only bulk read for the camp. Requires members:read, a member token, and admin/super_admin.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Member-tag assignments for this camp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemberTagAssignment"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or not an admin",
             "content": {
               "application/json": {
                 "schema": {
