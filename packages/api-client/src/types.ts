@@ -1193,6 +1193,23 @@ export interface PackingCampItem {
   overridesSlug: string | null;
 }
 
+export interface PackingCampCategory {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export interface PackingCampAdminItem extends PackingCampItem {
+  /** Members with saved packing status for this item in the requested camp year. */
+  usageCount: number;
+}
+
+export interface PackingCampAdminList {
+  categories: PackingCampCategory[];
+  items: PackingCampAdminItem[];
+  year: number;
+}
+
 export interface UpsertPackingCampItemInput {
   slug: string;
   name: string;

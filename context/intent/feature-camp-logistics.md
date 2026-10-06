@@ -82,6 +82,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [x] Administrators can list members who want a bike for the active camp year but have no vendor reservation, leaving out members who declined the camp (PLA-1180)
 - [x] When the vendor is down, the camp sees an explicit "unavailable" failure, not an empty list (PLA-1180)
 - [x] Camp packing-layer writes live in shared domain code; administrators can list and upsert camp packing items over the versioned API by slug, and non-admins are refused (PLA-1204)
+- [x] Administrators can read camp packing categories (including empty categories) and member usage counts through the versioned API (PLA-1360)
 - [x] A member can read their camp-composed packing list and packing bins through the hosted MCP after picking a camp; a wrong camp is refused (PLA-1209)
 - [x] The push queue drain sends Expo notifications for an org's registered device tokens, and members can register tokens without waiting on mobile cutover (PLA-1182)
 

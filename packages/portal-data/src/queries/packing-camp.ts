@@ -1,4 +1,4 @@
-import { campItemIdFromSlug } from "@playa-os/db";
+import { campItemIdFromSlug, countPackingStatusBySlug } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { packingListCategories, packingListItems, packingTemplateItems } from "@playa-os/db/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
@@ -38,6 +38,18 @@ export interface PackingCampItemRow {
   notes: string | null;
   sortOrder: number;
   overridesSlug: string | null;
+}
+
+export interface PackingCampCategoryRow {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export interface PackingCampAdminList {
+  categories: PackingCampCategoryRow[];
+  items: Array<PackingCampItemRow & { usageCount: number }>;
+  year: number;
 }
 
 function publishedSlug(row: { id: string; overridesSlug: string | null }): string {
@@ -145,6 +157,29 @@ export async function listPackingCampItems(orgId: string): Promise<PackingCampIt
     sortOrder: row.sortOrder ?? 0,
     slug: publishedSlug(row),
   }));
+}
+
+/** Admin projection: keep empty categories and enrich camp items with member status usage. */
+export async function listPackingCampAdmin(orgId: string, year: number): Promise<PackingCampAdminList> {
+  const [categories, items, counts] = await Promise.all([
+    dbAdmin
+      .select({
+        id: packingListCategories.id,
+        name: packingListCategories.name,
+        sortOrder: packingListCategories.sortOrder,
+      })
+      .from(packingListCategories)
+      .where(eq(packingListCategories.orgId, orgId))
+      .orderBy(asc(packingListCategories.sortOrder), asc(packingListCategories.name)),
+    listPackingCampItems(orgId),
+    countPackingStatusBySlug(orgId, year),
+  ]);
+
+  return {
+    categories: categories.map((category) => ({ ...category, sortOrder: category.sortOrder ?? 0 })),
+    items: items.map((item) => ({ ...item, usageCount: counts.get(item.slug) ?? 0 })),
+    year,
+  };
 }
 
 export interface UpsertPackingCampItemInput {

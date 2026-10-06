@@ -91,6 +91,7 @@ import type {
   OrgConfig,
   OrgUpdatePayload,
   OrgUpdateResponse,
+  PackingCampAdminList,
   PackingCampItem,
   PackingItemStatus,
   PackingListResponse,
@@ -1091,8 +1092,15 @@ export class PlayaOSClient {
      * Identity is the published slug (`overrides_slug` or `camp:<uuid>`).
      */
     campItems: {
-      list: (opts?: { signal?: AbortSignal }): Promise<{ items: PackingCampItem[] }> =>
-        request(buildUrl(this.baseUrl, "/packing/camp-items"), this.auth, opts?.signal),
+      list: (
+        params?: { year?: number; signal?: AbortSignal },
+        opts?: { signal?: AbortSignal },
+      ): Promise<PackingCampAdminList> =>
+        request(
+          buildUrl(this.baseUrl, "/packing/camp-items", { year: params?.year }),
+          this.auth,
+          opts?.signal ?? params?.signal,
+        ),
 
       upsert: (payload: UpsertPackingCampItemInput, opts?: { signal?: AbortSignal }): Promise<PackingCampItem> =>
         sendV1("PUT", buildUrl(this.baseUrl, "/packing/camp-items"), this.auth, payload, opts?.signal),
