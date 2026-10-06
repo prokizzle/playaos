@@ -69,6 +69,7 @@ export type {
   Meeting,
   MeetingDateOption,
   MeetingListResponse,
+  MeetingRsvp,
   Member,
   MemberCreatePayload,
   MemberCreateResponse,

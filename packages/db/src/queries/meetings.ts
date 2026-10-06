@@ -1,7 +1,8 @@
 import { and, eq, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import { meetingDateOptions, meetings } from "../schema/meetings";
+import { meetingDateOptions, meetingRsvps, meetings } from "../schema/meetings";
+import { profiles } from "../schema/profiles";
 
 type MeetingFilters = {
   /** Filter by camp year. */
@@ -14,7 +15,7 @@ type MeetingFilters = {
 
 const dateOptionColumns = { id: true, startsAt: true, endsAt: true, location: true } as const;
 
-/** List meetings (with date options), scoped to org. */
+/** List meetings (with date options + RSVPs), scoped to org. */
 export async function listMeetings(orgId: string, filters: MeetingFilters = {}) {
   const conditions: SQL[] = [eq(meetings.orgId, orgId), eq(meetings.isActive, true)];
 
@@ -26,6 +27,13 @@ export async function listMeetings(orgId: string, filters: MeetingFilters = {}) 
       meetingDateOptions: {
         where: eq(meetingDateOptions.orgId, orgId),
         columns: dateOptionColumns,
+        with: {
+          meetingRsvps: {
+            where: eq(meetingRsvps.orgId, orgId),
+            columns: { id: true, userId: true },
+            with: { profile: { where: eq(profiles.orgId, orgId), columns: { id: true, name: true } } },
+          },
+        },
       },
     },
     orderBy: [meetings.year, meetings.id],
@@ -34,7 +42,7 @@ export async function listMeetings(orgId: string, filters: MeetingFilters = {}) 
   });
 }
 
-/** Get a single meeting by ID, including date options, scoped to org. */
+/** Get a single meeting by ID, including date options + RSVPs, scoped to org. */
 export async function getMeetingById(id: string, orgId: string) {
   return dbAdmin.query.meetings.findFirst({
     where: and(eq(meetings.id, id), eq(meetings.orgId, orgId), eq(meetings.isActive, true)),
@@ -42,6 +50,13 @@ export async function getMeetingById(id: string, orgId: string) {
       meetingDateOptions: {
         where: eq(meetingDateOptions.orgId, orgId),
         columns: dateOptionColumns,
+        with: {
+          meetingRsvps: {
+            where: eq(meetingRsvps.orgId, orgId),
+            columns: { id: true, userId: true },
+            with: { profile: { where: eq(profiles.orgId, orgId), columns: { id: true, name: true } } },
+          },
+        },
       },
     },
   });
