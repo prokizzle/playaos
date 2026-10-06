@@ -3944,6 +3944,9 @@
           "isActive": {
             "type": "boolean"
           },
+          "createdAt": {
+            "type": "string"
+          },
           "dateOptions": {
             "type": "array",
             "items": {
@@ -3960,6 +3963,7 @@
           "isMandatory",
           "targetGroup",
           "isActive",
+          "createdAt",
           "dateOptions"
         ]
       },

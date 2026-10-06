@@ -48,6 +48,7 @@ function meetingRow(overrides: Record<string, unknown> = {}) {
     isMandatory: false,
     targetGroup: "all_members",
     isActive: true,
+    createdAt: "2026-05-01T00:00:00.000Z",
     meetingDateOptions: [
       {
         id: "opt-1",
@@ -77,8 +78,12 @@ describe("GET /meetings", () => {
     const res = await meetingsRouter.request("/meetings?year=2026", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      data: Array<{ dateOptions: Array<{ location: string; rsvps: Array<{ user: { name: string } | null }> }> }>;
+      data: Array<{
+        createdAt: string | null;
+        dateOptions: Array<{ location: string; rsvps: Array<{ user: { name: string } | null }> }>;
+      }>;
     };
+    expect(body.data[0].createdAt).toBe("2026-05-01T00:00:00.000Z");
     expect(body.data[0].dateOptions[0].location).toBe("Zoom");
     expect(body.data[0].dateOptions[0].rsvps[0].user).toEqual({ id: "u1", name: "Ada" });
     expect(listMeetingsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2026, limit: 51, offset: 0 }));

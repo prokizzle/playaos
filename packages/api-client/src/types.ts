@@ -1288,6 +1288,7 @@ export interface Meeting {
   isMandatory: boolean;
   targetGroup: string;
   isActive: boolean;
+  createdAt: string;
   dateOptions: MeetingDateOption[];
 }
 
