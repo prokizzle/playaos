@@ -12,6 +12,9 @@ const registerBikeInterestMock = vi.fn();
 const getMemberBikeStatusMock = vi.fn();
 const cancelBikeRentalMock = vi.fn();
 const getProfileByIdMock = vi.fn();
+const listAdminBikeInventoryMock = vi.fn();
+const listActiveBikeTypesMock = vi.fn();
+const listAdminBikeRentalsMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -29,6 +32,9 @@ vi.mock("@playa-os/db", async () => {
     getMemberBikeStatus: getMemberBikeStatusMock,
     cancelBikeRental: cancelBikeRentalMock,
     getProfileById: getProfileByIdMock,
+    listAdminBikeInventory: listAdminBikeInventoryMock,
+    listActiveBikeTypes: listActiveBikeTypesMock,
+    listAdminBikeRentals: listAdminBikeRentalsMock,
   };
 });
 
@@ -74,6 +80,35 @@ function bikeRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function adminBikeRentalRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "66666666-6666-4666-8666-666666666666",
+    memberId: MEMBER_ID,
+    bikeId: BIKE_ID,
+    typeId: TYPE_ID,
+    year: 2026,
+    status: "reserved",
+    waiverSignedAt: null,
+    waiverDocumentId: null,
+    paymentTransactionId: null,
+    depositPaid: false,
+    depositAmount: "50.00",
+    checkedOutAt: null,
+    checkedOutBy: null,
+    returnedAt: null,
+    returnedTo: null,
+    depositStatus: "pending",
+    damageNotes: null,
+    createdAt: "2026-01-02T00:00:00Z",
+    updatedAt: "2026-01-02T00:00:00Z",
+    orgId: ORG,
+    profile_memberId: { name: "Rider", email: "rider@example.com" },
+    bikeType: { name: "Cruiser" },
+    bikeInventory: { bikeId: "B-1" },
+    ...overrides,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
@@ -105,6 +140,66 @@ describe("GET /bikes", () => {
     validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
     const res = await bikesRouter.request("/bikes", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
+  });
+});
+
+describe("admin bike reads", () => {
+  it("lists camp-owned inventory and normalizes renter relation name", async () => {
+    listAdminBikeInventoryMock.mockResolvedValueOnce([{ ...bikeRow(), profile_currentRenterId: { name: "Rider" } }]);
+    const res = await bikesRouter.request("/admin/bikes/inventory", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject([{ currentRenter: { name: "Rider" } }]);
+    expect(listAdminBikeInventoryMock).toHaveBeenCalledWith(ORG);
+  });
+
+  it("lists active bike types", async () => {
+    listActiveBikeTypesMock.mockResolvedValueOnce([{ id: TYPE_ID, name: "Cruiser" }]);
+    const res = await bikesRouter.request("/admin/bikes/types", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([{ id: TYPE_ID, name: "Cruiser" }]);
+    expect(listActiveBikeTypesMock).toHaveBeenCalledWith(ORG);
+  });
+
+  it("lists open rentals for requested camp year with joined legacy shape", async () => {
+    listAdminBikeRentalsMock.mockResolvedValueOnce([adminBikeRentalRow()]);
+    const res = await bikesRouter.request("/admin/bikes/rentals?year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([
+      {
+        id: "66666666-6666-4666-8666-666666666666",
+        memberId: MEMBER_ID,
+        bikeId: BIKE_ID,
+        typeId: TYPE_ID,
+        year: 2026,
+        status: "reserved",
+        waiverSignedAt: null,
+        waiverDocumentId: null,
+        paymentTransactionId: null,
+        depositPaid: false,
+        depositAmount: "50.00",
+        checkedOutAt: null,
+        checkedOutBy: null,
+        returnedAt: null,
+        returnedTo: null,
+        depositStatus: "pending",
+        damageNotes: null,
+        createdAt: "2026-01-02T00:00:00Z",
+        updatedAt: "2026-01-02T00:00:00Z",
+        orgId: ORG,
+        member: { name: "Rider", email: "rider@example.com" },
+        bikeType: { name: "Cruiser" },
+        bike: { bikeId: "B-1" },
+      },
+    ]);
+    expect(listAdminBikeRentalsMock).toHaveBeenCalledWith(ORG, 2026);
+  });
+
+  it("requires admin member identity, not org key alone or member role", async () => {
+    expect((await bikesRouter.request("/admin/bikes/inventory", { headers: ORG_KEY_ONLY })).status).toBe(401);
+    expect(
+      (await bikesRouter.request("/admin/bikes/inventory", { headers: { ...ORG_KEY_ONLY, ...asMember() } })).status,
+    ).toBe(403);
+    expect(listAdminBikeInventoryMock).not.toHaveBeenCalled();
   });
 });
 

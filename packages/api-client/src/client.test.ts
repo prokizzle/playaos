@@ -138,6 +138,18 @@ describe("PlayaOSClient", () => {
     expect(vi.mocked(fetch).mock.calls.at(-1)?.[1]).toMatchObject({ method: "DELETE" });
   });
 
+  it("bikes admin reads include camp year for rentals", async () => {
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response(JSON.stringify([]), { status: 200 })));
+    const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
+    await c.bikes.adminInventory();
+    await c.bikes.adminTypes();
+    await c.bikes.adminRentals({ year: 2026 });
+    const urls = vi.mocked(fetch).mock.calls.map((call) => call[0] as string);
+    expect(urls).toContain("https://x/api/v1/admin/bikes/inventory");
+    expect(urls).toContain("https://x/api/v1/admin/bikes/types");
+    expect(urls).toContain("https://x/api/v1/admin/bikes/rentals?year=2026");
+  });
+
   it("tags.list and groups list/get/create (PLA-1113)", async () => {
     vi.mocked(fetch).mockImplementation(() =>
       Promise.resolve(new Response(JSON.stringify({ id: "g1" }), { status: 200 })),

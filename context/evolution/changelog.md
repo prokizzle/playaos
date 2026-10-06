@@ -2827,6 +2827,12 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 *This changelog documents the state when Context Mesh was added and subsequent mesh updates.*
 *Add new entries at the top (newest first), above the currency sweep.*
 
+## 2026-10-06 — Admin in-house bike reads
+
+- Add admin-role-guarded reads for camp-owned inventory, active bike types, and non-terminal rentals filtered by explicit camp year; org-scope every joined profile, type, and inventory relation.
+- Publish the matching `@playaos/api-client` methods in 0.49.0 and refresh OpenAPI docs.
+- Waffles can cut over these reads. Bike checkout/return, bike-type mutations, and booking-link email remain write/API gaps; full Waffles Supabase shutdown still requires closing them.
+
 ## 2026-10-06 — Documents API cutover support
 
 - Extend `/documents` and the API client with existing JSONB content, file metadata, and signature counts; add admin detail and paginated member-signature reads with org-scoped profile joins.

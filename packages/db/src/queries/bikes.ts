@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "../schema/schema";
@@ -32,6 +32,44 @@ export async function listBikes(orgId: string, filters: ListBikesFilters = {}) {
       // FKs are single-column IDs; dbAdmin would otherwise join foreign-org rows.
       bikeType: { columns: { id: true, name: true }, where: eq(bikeTypes.orgId, orgId) },
       profile_currentRenterId: { columns: { id: true, name: true }, where: eq(profiles.orgId, orgId) },
+    },
+  });
+}
+
+/** List camp-owned inventory for the admin bike page. */
+export async function listAdminBikeInventory(orgId: string) {
+  return dbAdmin.query.bikeInventory.findMany({
+    where: and(eq(bikeInventory.orgId, orgId), eq(bikeInventory.ownershipType, "camp_owned")),
+    orderBy: [asc(bikeInventory.bikeId)],
+    with: {
+      bikeType: { columns: { name: true }, where: eq(bikeTypes.orgId, orgId) },
+      profile_currentRenterId: { columns: { name: true }, where: eq(profiles.orgId, orgId) },
+    },
+  });
+}
+
+/** List active bike types for the admin add-bike form. */
+export async function listActiveBikeTypes(orgId: string) {
+  return dbAdmin.query.bikeTypes.findMany({
+    where: and(eq(bikeTypes.orgId, orgId), eq(bikeTypes.isActive, true)),
+    orderBy: [asc(bikeTypes.name)],
+    columns: { id: true, name: true },
+  });
+}
+
+/** List a camp year's open rentals for the admin bike page. */
+export async function listAdminBikeRentals(orgId: string, year: number) {
+  return dbAdmin.query.bikeRentals.findMany({
+    where: and(
+      eq(bikeRentals.orgId, orgId),
+      eq(bikeRentals.year, year),
+      notInArray(bikeRentals.status, ["returned", "cancelled"]),
+    ),
+    orderBy: [desc(bikeRentals.createdAt)],
+    with: {
+      profile_memberId: { columns: { name: true, email: true }, where: eq(profiles.orgId, orgId) },
+      bikeType: { columns: { name: true }, where: eq(bikeTypes.orgId, orgId) },
+      bikeInventory: { columns: { bikeId: true }, where: eq(bikeInventory.orgId, orgId) },
     },
   });
 }

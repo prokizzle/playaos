@@ -1,6 +1,9 @@
 import { type ApiClientError, parseError } from "./error.js";
 import type {
   Account,
+  AdminBikeInventory,
+  AdminBikeRental,
+  AdminBikeType,
   AdminCampDocument,
   AdminNotificationPrefs,
   AnnouncementSendPayload,
@@ -905,6 +908,18 @@ export class PlayaOSClient {
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<Bike> =>
       request(buildUrl(this.baseUrl, `/bikes/${encodeURIComponent(id)}`), this.auth, opts?.signal),
+
+    /** Admin-only, camp-owned inventory read; requires members:read and a member token. */
+    adminInventory: (opts?: { signal?: AbortSignal }): Promise<AdminBikeInventory[]> =>
+      request(buildUrl(this.baseUrl, "/admin/bikes/inventory"), this.auth, opts?.signal),
+
+    /** Admin-only active bike types read; requires members:read and a member token. */
+    adminTypes: (opts?: { signal?: AbortSignal }): Promise<AdminBikeType[]> =>
+      request(buildUrl(this.baseUrl, "/admin/bikes/types"), this.auth, opts?.signal),
+
+    /** Admin-only open rentals for one camp year; requires members:read and a member token. */
+    adminRentals: (params: { year: number }, opts?: { signal?: AbortSignal }): Promise<AdminBikeRental[]> =>
+      request(buildUrl(this.baseUrl, "/admin/bikes/rentals", params), this.auth, opts?.signal),
 
     /**
      * Cancel an in-house fleet rental owned by the acting member (PLA-1232).
