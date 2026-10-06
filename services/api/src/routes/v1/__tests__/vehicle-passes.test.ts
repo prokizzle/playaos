@@ -47,6 +47,7 @@ function passRow(overrides: Record<string, unknown> = {}) {
     userId: "44444444-4444-4444-8444-444444444444",
     year: 2026,
     vehiclePassStatus: "need_pass",
+    vehiclePassConfirmation: null,
     ...overrides,
   };
 }
@@ -159,6 +160,20 @@ describe("PATCH /vehicle-passes/{id} (PLA-1266)", () => {
     expect(res.status).toBe(200);
     expect(upsertCampYearMock).toHaveBeenCalledWith("44444444-4444-4444-8444-444444444444", 2026, ORG, {
       vehiclePassStatus: "have_pass",
+    });
+  });
+
+  it("preserves the Waffles not-needed status and confirmation number", async () => {
+    getVehiclePassByIdMock.mockResolvedValue(passRow());
+    const res = await vehiclePassesRouter.request(`/vehicle-passes/${PASS_ID}`, {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ vehiclePassStatus: "not_needed", vehiclePassConfirmation: "VP-123" }),
+    });
+    expect(res.status).toBe(200);
+    expect(upsertCampYearMock).toHaveBeenCalledWith("44444444-4444-4444-8444-444444444444", 2026, ORG, {
+      vehiclePassStatus: "not_needed",
+      vehiclePassConfirmation: "VP-123",
     });
   });
 

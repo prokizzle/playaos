@@ -70,7 +70,7 @@ export const ticketStatus = pgEnum("ticket_status", [
   "step_enrolled",
   "low_income_approved",
 ]);
-export const vehiclePassStatus = pgEnum("vehicle_pass_status", ["need_pass", "have_pass"]);
+export const vehiclePassStatus = pgEnum("vehicle_pass_status", ["need_pass", "have_pass", "not_needed"]);
 export const transportMode = pgEnum("transport_mode", [
   "personal_vehicle",
   "rv",

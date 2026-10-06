@@ -63,6 +63,15 @@ describe("vehicle pass actions", () => {
     expect(mockInvalidateAdminVehiclePasses).toHaveBeenCalledTimes(1);
   });
 
+  it("preserves the not-needed status", async () => {
+    const result = await updateVehiclePassStatus(passForm({ status: "not_needed" }));
+
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(mockUpsertCampYear).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", 2026, "org-1", {
+      vehiclePassStatus: "not_needed",
+    });
+  });
+
   it("returns VALIDATION when userId is missing", async () => {
     const result = await updateVehiclePassStatus(passForm({ userId: "" }));
     expect(result).toMatchObject({ success: false, code: "VALIDATION" });

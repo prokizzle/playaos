@@ -3960,10 +3960,14 @@
           "vehiclePassStatus": {
             "type": "string",
             "nullable": true,
-            "enum": ["need_pass", "have_pass", null]
+            "enum": ["need_pass", "have_pass", "not_needed", null]
+          },
+          "vehiclePassConfirmation": {
+            "type": "string",
+            "nullable": true
           }
         },
-        "required": ["id", "orgId", "userId", "year", "vehiclePassStatus"]
+        "required": ["id", "orgId", "userId", "year", "vehiclePassStatus", "vehiclePassConfirmation"]
       },
       "VehiclePassError": {
         "type": "object",
@@ -3983,10 +3987,13 @@
           "vehiclePassStatus": {
             "type": "string",
             "nullable": true,
-            "enum": ["need_pass", "have_pass", null]
+            "enum": ["need_pass", "have_pass", "not_needed", null]
+          },
+          "vehiclePassConfirmation": {
+            "type": "string",
+            "nullable": true
           }
-        },
-        "required": ["vehiclePassStatus"]
+        }
       },
       "VendorListResponse": {
         "type": "object",
@@ -4155,6 +4162,96 @@
           }
         },
         "required": ["error", "code"]
+      },
+      "AdminTicketListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminTicketRow"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor for the next page, or null if this is the last page"
+          }
+        },
+        "required": ["data", "nextCursor"]
+      },
+      "AdminTicketRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "ticketStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "ticketConfirmationNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "ticketNotes": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasWillCallTicket": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "vehiclePassStatus": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["need_pass", "have_pass", "not_needed", null]
+          },
+          "vehiclePassConfirmation": {
+            "type": "string",
+            "nullable": true
+          },
+          "member": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              },
+              "email": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": ["id", "name", "email"]
+          }
+        },
+        "required": [
+          "id",
+          "orgId",
+          "userId",
+          "year",
+          "ticketStatus",
+          "ticketConfirmationNumber",
+          "ticketNotes",
+          "hasWillCallTicket",
+          "vehiclePassStatus",
+          "vehiclePassConfirmation",
+          "member"
+        ]
       },
       "UpdateTicketBody": {
         "type": "object",
@@ -17163,7 +17260,7 @@
           {
             "schema": {
               "type": "string",
-              "enum": ["need_pass", "have_pass"],
+              "enum": ["need_pass", "have_pass", "not_needed"],
               "description": "Filter by status"
             },
             "required": false,
@@ -17705,6 +17802,97 @@
           },
           "403": {
             "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tickets/admin": {
+      "get": {
+        "tags": ["Tickets"],
+        "summary": "List admin ticket and vehicle-pass rows",
+        "description": "Admin projection for ticket tracking pages. Requires tickets:read, vehicle-passes:read, members:read, and an admin member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "description": "Filter by camp year"
+            },
+            "required": false,
+            "description": "Filter by camp year",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Max rows to return (1-100, default 50)"
+            },
+            "required": false,
+            "description": "Max rows to return (1-100, default 50)",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Opaque pagination cursor from a previous response's nextCursor"
+            },
+            "required": false,
+            "description": "Opaque pagination cursor from a previous response's nextCursor",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin ticket rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTicketListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {

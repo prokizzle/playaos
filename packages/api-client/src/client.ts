@@ -6,6 +6,7 @@ import type {
   AdminBikeType,
   AdminCampDocument,
   AdminNotificationPrefs,
+  AdminTicketRow,
   AnnouncementSendPayload,
   AnnouncementSendResponse,
   Application,
@@ -838,6 +839,13 @@ export class PlayaOSClient {
   };
 
   readonly tickets = {
+    /** Admin ticket-page projection; requires ticket, vehicle-pass, and member read scopes. */
+    adminList: (
+      params?: { year?: number } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<AdminTicketRow>> =>
+      request(buildUrl(this.baseUrl, "/tickets/admin", params), this.auth, opts?.signal),
+
     /** Update a member's ticket status/confirmation. Admin-only (PLA-1266). */
     update: (id: string, payload: TicketUpdateInput, opts?: { signal?: AbortSignal }): Promise<Ticket> =>
       sendV1("PATCH", buildUrl(this.baseUrl, `/tickets/${encodeURIComponent(id)}`), this.auth, payload, opts?.signal),
