@@ -492,6 +492,23 @@ export interface Shift {
   shiftSignups: ShiftSignup[];
 }
 
+export interface AdminShift extends Shift {
+  notes: string | null;
+  shiftType: (ShiftType & { durationHours: string | null }) | null;
+  shiftSignups: Array<
+    ShiftSignup & {
+      forceAssigned: boolean | null;
+      canceledAt: string | null;
+      waitlistedAt: string | null;
+      member: { id: string; name: string | null; dietaryRestrictions: string[] | null } | null;
+    }
+  >;
+}
+
+export interface AdminShiftType extends ShiftType {
+  durationHours: string | null;
+}
+
 export interface OrgConfig {
   id: string;
   name: string;

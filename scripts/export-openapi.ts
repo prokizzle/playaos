@@ -5,6 +5,8 @@
  * Usage: pnpm build:packages && pnpm export-openapi (Node >=22.15).
  * Verify the committed spec without writing: pnpm export-openapi --check.
  */
+
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -42,14 +44,17 @@ async function main() {
   ];
 
   const outPath = resolve(__dirname, "../apps/docs/openapi.json");
-  const normalizedSpec = JSON.stringify(spec);
+  const contents = execFileSync("pnpm", ["exec", "biome", "format", "--stdin-file-path", "apps/docs/openapi.json"], {
+    input: JSON.stringify(spec, null, 2),
+    encoding: "utf8",
+  });
+  const normalizedSpec = contents.trimEnd();
   if (process.argv.includes("--check")) {
-    if (JSON.stringify(JSON.parse(readFileSync(outPath, "utf8"))) !== normalizedSpec) {
+    if (readFileSync(outPath, "utf8").trimEnd() !== normalizedSpec) {
       throw new Error("OpenAPI spec is stale. Run pnpm export-openapi and commit apps/docs/openapi.json.");
     }
     return;
   }
-  const contents = JSON.stringify(spec, null, 2);
   writeFileSync(outPath, contents);
   // biome-ignore lint/suspicious/noConsole: CLI script output
   console.log(`OpenAPI spec written to ${outPath}`);
