@@ -102,6 +102,8 @@
       "pages": [
         "api-reference/documents/get-documents",
         "api-reference/documents/post-documents",
+        "api-reference/documents/get-documents-signatures",
+        "api-reference/documents/get-documents-id",
         "api-reference/documents/patch-documents-id",
         "api-reference/documents/delete-documents-id",
         "api-reference/documents/post-documents-id-publish",

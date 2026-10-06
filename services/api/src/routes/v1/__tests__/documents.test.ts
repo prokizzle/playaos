@@ -11,6 +11,9 @@ const deleteDocumentMock = vi.fn();
 const publishDocumentMock = vi.fn();
 const listPublishedDocumentsMock = vi.fn();
 const getPublishedDocumentByIdMock = vi.fn();
+const getDocumentByIdMock = vi.fn();
+const countDocumentSignaturesMock = vi.fn();
+const listDocumentSignaturesMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -19,6 +22,9 @@ vi.mock("@playa-os/db", async () => {
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     listDocuments: listDocumentsMock,
+    getDocumentById: getDocumentByIdMock,
+    countDocumentSignatures: countDocumentSignaturesMock,
+    listDocumentSignatures: listDocumentSignaturesMock,
     createDocument: createDocumentMock,
     updateDocument: updateDocumentMock,
     deleteDocument: deleteDocumentMock,
@@ -43,6 +49,7 @@ vi.mock("@playa-os/portal-data/documents/member-signing", () => ({
 const { documentsRouter } = await import("../documents");
 const { v1Router } = await import("../index");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { asAdmin, MEMBER_HEADER } = await import("./member-token-helpers");
 
 documentsRouter.onError(errorHandler);
 v1Router.onError(errorHandler);
@@ -59,6 +66,9 @@ function makeDoc(overrides: Record<string, unknown> = {}) {
     description: null,
     documentType: "waiver",
     content: { blocks: [] },
+    filePath: null,
+    deadline: null,
+    isActive: true,
     requiresEsignature: false,
     year: 2026,
     publishedAt: null,
@@ -69,6 +79,7 @@ function makeDoc(overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  asAdmin();
   vi.clearAllMocks();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
@@ -81,11 +92,13 @@ beforeEach(() => {
 describe("GET /documents (admin list)", () => {
   it("returns the org's documents", async () => {
     listDocumentsMock.mockResolvedValue([makeDoc()]);
+    countDocumentSignaturesMock.mockResolvedValue([{ documentId: DOC_ID, count: 2 }]);
     const res = await documentsRouter.request("/documents", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toHaveLength(1);
     expect(body[0].id).toBe(DOC_ID);
+    expect(body[0].signatureCount).toBe(2);
     // org-scoping: the handler passes the key's orgId to the query helper.
     expect(listDocumentsMock).toHaveBeenCalledWith(ORG_ID, { documentType: undefined, year: undefined });
   });
@@ -106,6 +119,44 @@ describe("GET /documents (admin list)", () => {
     });
     const res = await documentsRouter.request("/documents", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /documents/{id} (admin detail)", () => {
+  it("returns unpublished document metadata and signature count to admins", async () => {
+    getDocumentByIdMock.mockResolvedValue(makeDoc({ filePath: "documents/waiver.pdf", deadline: "2026-07-01" }));
+    countDocumentSignaturesMock.mockResolvedValue([{ documentId: DOC_ID, count: 4 }]);
+    const res = await documentsRouter.request(`/documents/${DOC_ID}`, {
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ filePath: "documents/waiver.pdf", signatureCount: 4 });
+    expect(getDocumentByIdMock).toHaveBeenCalledWith(DOC_ID, ORG_ID);
+  });
+
+  it("rejects non-admin member tokens", async () => {
+    asMember("member");
+    const res = await documentsRouter.request(`/documents/${DOC_ID}`, {
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
+    expect(res.status).toBe(403);
+    expect(getDocumentByIdMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /documents/signatures", () => {
+  it("returns a paginated org-scoped signature list", async () => {
+    listDocumentSignaturesMock.mockResolvedValue([
+      { id: "sig-1", documentId: DOC_ID, signedAt: null, signedPdfPath: null, signerName: "Sam", profile: null },
+    ]);
+    const res = await documentsRouter.request(`/documents/signatures?documentId=${DOC_ID}&limit=10`, {
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toHaveLength(1);
+    expect(body.nextCursor).toBeNull();
+    expect(listDocumentSignaturesMock).toHaveBeenCalledWith(ORG_ID, { documentId: DOC_ID, limit: 11, offset: 0 });
   });
 });
 

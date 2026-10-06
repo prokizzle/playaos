@@ -1,7 +1,7 @@
-import { and, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import { bikeRentals, documentReminders, documentSignatures, documents } from "../schema/schema";
+import { bikeRentals, documentReminders, documentSignatures, documents, profiles } from "../schema/schema";
 
 type DocumentFilters = {
   /** Filter to a single document type (waiver, policy, guide, announcement, …). */
@@ -48,6 +48,53 @@ export async function getDocumentById(id: string, orgId: string) {
   return dbAdmin.query.documents.findFirst({
     where: and(eq(documents.id, id), eq(documents.orgId, orgId)),
   });
+}
+
+/** Count member-linked signatures for documents in an org. */
+export async function countDocumentSignatures(orgId: string, documentIds: string[]) {
+  if (documentIds.length === 0) return [];
+  return dbAdmin
+    .select({ documentId: documentSignatures.documentId, count: count() })
+    .from(documentSignatures)
+    .where(
+      and(
+        eq(documentSignatures.orgId, orgId),
+        isNotNull(documentSignatures.userId),
+        inArray(documentSignatures.documentId, documentIds),
+      ),
+    )
+    .groupBy(documentSignatures.documentId);
+}
+
+/** List member-linked signatures with org-scoped profile data for admin views. */
+export async function listDocumentSignatures(
+  orgId: string,
+  options: { documentId?: string; limit: number; offset: number },
+) {
+  const conditions = [eq(documentSignatures.orgId, orgId), isNotNull(documentSignatures.userId)];
+  if (options.documentId) conditions.push(eq(documentSignatures.documentId, options.documentId));
+
+  return dbAdmin
+    .select({
+      id: documentSignatures.id,
+      documentId: documentSignatures.documentId,
+      signedAt: documentSignatures.signedAt,
+      signedPdfPath: documentSignatures.signedPdfPath,
+      signerName: documentSignatures.signerName,
+      profile: {
+        id: profiles.id,
+        firstName: profiles.firstName,
+        lastName: profiles.lastName,
+        email: profiles.email,
+        playaName: profiles.playaName,
+      },
+    })
+    .from(documentSignatures)
+    .leftJoin(profiles, and(eq(profiles.id, documentSignatures.userId), eq(profiles.orgId, orgId)))
+    .where(and(...conditions))
+    .orderBy(desc(documentSignatures.signedAt), desc(documentSignatures.id))
+    .limit(options.limit)
+    .offset(options.offset);
 }
 
 /** Create a camp document. Returns the inserted row. */

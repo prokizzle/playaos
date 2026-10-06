@@ -1765,6 +1765,22 @@
         },
         "required": ["error", "code"]
       },
+      "AdminDocument": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Document"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "signatureCount": {
+                "type": "integer"
+              }
+            },
+            "required": ["signatureCount"]
+          }
+        ]
+      },
       "Document": {
         "type": "object",
         "properties": {
@@ -1786,6 +1802,18 @@
             "enum": ["required", "resource", "waiver", "culture_contract", "policy", "guide", "announcement"]
           },
           "content": {
+            "nullable": true
+          },
+          "filePath": {
+            "type": "string",
+            "nullable": true
+          },
+          "deadline": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean",
             "nullable": true
           },
           "requiresEsignature": {
@@ -1814,6 +1842,9 @@
           "name",
           "description",
           "documentType",
+          "filePath",
+          "deadline",
+          "isActive",
           "requiresEsignature",
           "year",
           "publishedAt",
@@ -1832,6 +1863,69 @@
           }
         },
         "required": ["error", "code"]
+      },
+      "AdminDocumentSignatures": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "documentId": {
+                  "type": "string"
+                },
+                "signedAt": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "signedPdfPath": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "signerName": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "profile": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "firstName": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lastName": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "email": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "playaName": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["id", "firstName", "lastName", "email", "playaName"]
+                }
+              },
+              "required": ["id", "documentId", "signedAt", "signedPdfPath", "signerName", "profile"]
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["data", "nextCursor"]
       },
       "DocumentSignatureResponse": {
         "type": "object",
@@ -11153,7 +11247,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Document"
+                    "$ref": "#/components/schemas/AdminDocument"
                   }
                 }
               }
@@ -11294,7 +11388,172 @@
         }
       }
     },
+    "/documents/signatures": {
+      "get": {
+        "tags": ["Documents"],
+        "summary": "List document signatures",
+        "description": "Admin-only paginated member signature read. Requires documents:read and an admin member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "documentId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Max rows to return (1-100, default 50)"
+            },
+            "required": false,
+            "description": "Max rows to return (1-100, default 50)",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Opaque pagination cursor from a previous response's nextCursor"
+            },
+            "required": false,
+            "description": "Opaque pagination cursor from a previous response's nextCursor",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signatures",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDocumentSignatures"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents/{id}": {
+      "get": {
+        "tags": ["Documents"],
+        "summary": "Get a camp document",
+        "description": "Returns a single document, including unpublished documents. Requires an admin member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Document ID (uuid)"
+            },
+            "required": true,
+            "description": "Document ID (uuid)",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Camp document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsError"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": ["Documents"],
         "summary": "Update a camp document",
