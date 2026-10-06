@@ -6,6 +6,7 @@ import type {
   AdminBikeType,
   AdminCampDocument,
   AdminNotificationPrefs,
+  AdminShelter,
   AdminShift,
   AdminShiftType,
   AdminTicketRow,
@@ -873,6 +874,13 @@ export class PlayaOSClient {
   };
 
   readonly shelters = {
+    /** Admin-only shelter table/map projection; requires members:read and a member token. */
+    adminList: (
+      params: { year: number } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<AdminShelter>> =>
+      request(buildUrl(this.baseUrl, "/shelters/admin", params), this.auth, opts?.signal),
+
     list: (
       params?: { ownerId?: string; shelterType?: string; year?: number },
       opts?: { signal?: AbortSignal },

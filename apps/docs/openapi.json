@@ -3300,6 +3300,157 @@
         },
         "required": ["error", "code"]
       },
+      "AdminShelterListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminShelter"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor for the next page, or null if this is the last page"
+          }
+        },
+        "required": ["data", "nextCursor"]
+      },
+      "AdminShelter": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "shelterType": {
+            "type": "string"
+          },
+          "ownerUserId": {
+            "type": "string",
+            "nullable": true
+          },
+          "ownerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "maxOccupants": {
+            "type": "number",
+            "nullable": true
+          },
+          "rvLengthFt": {
+            "type": "number",
+            "nullable": true
+          },
+          "rvAmperage": {
+            "type": "number",
+            "nullable": true
+          },
+          "shelterLengthFt": {
+            "type": "string",
+            "nullable": true
+          },
+          "shelterWidthFt": {
+            "type": "string",
+            "nullable": true
+          },
+          "shelterHeightFt": {
+            "type": "string",
+            "nullable": true
+          },
+          "needsPower": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "needsPumping": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "shelterDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "mapX": {
+            "type": "number",
+            "nullable": true
+          },
+          "mapY": {
+            "type": "number",
+            "nullable": true
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "shelterId": {
+                  "type": "string"
+                },
+                "userId": {
+                  "type": "string"
+                },
+                "isOwner": {
+                  "type": "boolean",
+                  "nullable": true
+                },
+                "status": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "member": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["id", "name"]
+                }
+              },
+              "required": ["id", "shelterId", "userId", "isOwner", "status", "member"]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orgId",
+          "year",
+          "name",
+          "shelterType",
+          "ownerUserId",
+          "ownerName",
+          "maxOccupants",
+          "rvLengthFt",
+          "rvAmperage",
+          "shelterLengthFt",
+          "shelterWidthFt",
+          "shelterHeightFt",
+          "needsPower",
+          "needsPumping",
+          "shelterDescription",
+          "mapX",
+          "mapY",
+          "members"
+        ]
+      },
       "ShelterAssignment": {
         "type": "object",
         "properties": {
@@ -15497,6 +15648,98 @@
           },
           "404": {
             "description": "Owner not found in this org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shelters/admin": {
+      "get": {
+        "tags": ["Shelters"],
+        "summary": "List shelters for admin table and placement map",
+        "description": "Admin projection including owner and assigned-member names plus map coordinates. Requires members:read and an active admin member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}$",
+              "description": "Camp year (2000-2200)",
+              "example": "2026"
+            },
+            "required": true,
+            "description": "Camp year (2000-2200)",
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Max rows to return (1-100, default 50)"
+            },
+            "required": false,
+            "description": "Max rows to return (1-100, default 50)",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Opaque pagination cursor from a previous response's nextCursor"
+            },
+            "required": false,
+            "description": "Opaque pagination cursor from a previous response's nextCursor",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin shelter rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminShelterListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheltersError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
             "content": {
               "application/json": {
                 "schema": {
