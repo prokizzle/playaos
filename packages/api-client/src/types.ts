@@ -585,9 +585,36 @@ export interface CampDocument {
   name: string;
   description: string | null;
   documentType: string;
+  /** JSONB content; HTML document bodies are represented as strings. */
+  content: unknown;
+  filePath: string | null;
+  deadline: string | null;
+  isActive: boolean | null;
+  requiresEsignature: boolean | null;
   year: number;
   publishedAt: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  signatureCount?: number;
 }
+
+/** Result of signing a camp document (PLA-1258). */
+export interface CampDocumentSignature {
+  id: string;
+  signedAt: string | null;
+  signedPdfPath: string | null;
+}
+
+export interface AdminDocumentSignature {
+  id: string;
+  documentId: string;
+  signedAt: string | null;
+  signedPdfPath: string | null;
+  signerName: string | null;
+  profile: Pick<Member, "id" | "firstName" | "lastName" | "email" | "playaName"> | null;
+}
+
+export interface CampDocumentSignaturesResponse extends Paginated<AdminDocumentSignature> {}
 
 export interface Shelter {
   id: string;
@@ -1264,13 +1291,6 @@ export interface EmailRetryCount {
 export interface EmailRetryListResponse {
   data: EmailRetry[];
   counts: EmailRetryCount[];
-}
-
-/** Result of signing a camp document (PLA-1258). */
-export interface CampDocumentSignature {
-  id: string;
-  signedAt: string | null;
-  signedPdfPath: string | null;
 }
 
 /** A short-lived download URL for the member's copy of a document (PLA-1258). */

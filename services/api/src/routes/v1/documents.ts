@@ -1,8 +1,11 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
+  countDocumentSignatures,
   createDocument,
   deleteDocument,
+  getDocumentById,
   getPublishedDocumentById,
+  listDocumentSignatures,
   listDocuments,
   listPublishedDocuments,
   publishDocument,
@@ -10,9 +13,11 @@ import {
 } from "@playa-os/db";
 import { getMemberDocumentDownloadUrl, signMemberDocument } from "@playa-os/portal-data/documents/member-signing";
 
+import { decodeCursor, paginate, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -35,6 +40,9 @@ const DocumentSchema = z
     description: z.string().nullable(),
     documentType: DocumentTypeSchema,
     content: z.unknown().nullable(),
+    filePath: z.string().nullable(),
+    deadline: z.string().nullable(),
+    isActive: z.boolean().nullable(),
     requiresEsignature: z.boolean().nullable(),
     year: z.number().int(),
     publishedAt: z.string().nullable(),
@@ -42,6 +50,32 @@ const DocumentSchema = z
     updatedAt: z.string().nullable(),
   })
   .openapi("Document");
+
+const AdminDocumentSchema = DocumentSchema.extend({ signatureCount: z.number().int() }).openapi("AdminDocument");
+
+const AdminDocumentSignaturesSchema = z
+  .object({
+    data: z.array(
+      z.object({
+        id: z.string(),
+        documentId: z.string(),
+        signedAt: z.string().nullable(),
+        signedPdfPath: z.string().nullable(),
+        signerName: z.string().nullable(),
+        profile: z
+          .object({
+            id: z.string(),
+            firstName: z.string().nullable(),
+            lastName: z.string().nullable(),
+            email: z.string().nullable(),
+            playaName: z.string().nullable(),
+          })
+          .nullable(),
+      }),
+    ),
+    nextCursor: z.string().nullable(),
+  })
+  .openapi("AdminDocumentSignatures");
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("DocumentsError");
 
@@ -73,6 +107,9 @@ type DocumentRow = {
   description: string | null;
   documentType: string;
   content: unknown;
+  filePath: string | null;
+  deadline: string | null;
+  isActive: boolean | null;
   requiresEsignature: boolean | null;
   year: number;
   publishedAt: string | null;
@@ -88,6 +125,9 @@ function serialize(row: DocumentRow) {
     description: row.description,
     documentType: row.documentType as z.infer<typeof DocumentTypeSchema>,
     content: row.content,
+    filePath: row.filePath,
+    deadline: row.deadline,
+    isActive: row.isActive,
     requiresEsignature: row.requiresEsignature,
     year: row.year,
     publishedAt: row.publishedAt,
@@ -110,9 +150,50 @@ const listRoute = createRoute({
     }),
   },
   responses: {
-    200: { content: { "application/json": { schema: z.array(DocumentSchema) } }, description: "List of documents" },
+    200: {
+      content: { "application/json": { schema: z.array(AdminDocumentSchema) } },
+      description: "List of documents",
+    },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const getAdminDocumentRoute = createRoute({
+  method: "get",
+  path: "/documents/{id}",
+  tags: ["Documents"],
+  summary: "Get a camp document",
+  description: "Returns a single document, including unpublished documents. Requires an admin member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: z.object({ id: z.string().uuid().openapi({ description: "Document ID (uuid)" }) }) },
+  responses: {
+    200: { content: { "application/json": { schema: AdminDocumentSchema } }, description: "Camp document" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Admin access required" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const listAdminDocumentSignaturesRoute = createRoute({
+  method: "get",
+  path: "/documents/signatures",
+  tags: ["Documents"],
+  summary: "List document signatures",
+  description: "Admin-only paginated member signature read. Requires documents:read and an admin member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    query: z.object({
+      documentId: z.string().uuid().optional(),
+      ...paginationQuery,
+    }),
+  },
+  responses: {
+    200: { content: { "application/json": { schema: AdminDocumentSignaturesSchema } }, description: "Signatures" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Admin access required" },
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -321,7 +402,35 @@ documentsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:read");
   const { type, year } = c.req.valid("query");
   const rows = await listDocuments(orgId, { documentType: type, year });
-  return c.json(rows.map(serialize), 200);
+  const counts = await countDocumentSignatures(
+    orgId,
+    rows.map((row) => row.id),
+  );
+  const countByDocumentId = new Map(counts.map((row) => [row.documentId, row.count]));
+  return c.json(
+    rows.map((row) => ({ ...serialize(row), signatureCount: countByDocumentId.get(row.id) ?? 0 })),
+    200,
+  );
+});
+
+documentsRouter.openapi(listAdminDocumentSignaturesRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "documents:read");
+  requireAdminMember(c);
+  const { documentId, limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  const rows = await listDocumentSignatures(orgId, { documentId, limit: limit + 1, offset });
+  const page = paginate(rows, limit, offset);
+  return c.json({ data: page.data, nextCursor: page.nextCursor }, 200);
+});
+
+documentsRouter.openapi(getAdminDocumentRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "documents:read");
+  requireAdminMember(c);
+  const { id } = c.req.valid("param");
+  const row = await getDocumentById(id, orgId);
+  if (!row) return c.json({ error: "Document not found", code: "NOT_FOUND" }, 404);
+  const [countRow] = await countDocumentSignatures(orgId, [id]);
+  return c.json({ ...serialize(row), signatureCount: countRow?.count ?? 0 }, 200);
 });
 
 documentsRouter.openapi(createDocumentRoute, async (c) => {
