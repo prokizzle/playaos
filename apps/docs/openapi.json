@@ -1886,6 +1886,10 @@
                   "type": "string",
                   "nullable": true
                 },
+                "signatureImagePath": {
+                  "type": "string",
+                  "nullable": true
+                },
                 "signerName": {
                   "type": "string",
                   "nullable": true
@@ -1917,7 +1921,15 @@
                   "required": ["id", "firstName", "lastName", "email", "playaName"]
                 }
               },
-              "required": ["id", "documentId", "signedAt", "signedPdfPath", "signerName", "profile"]
+              "required": [
+                "id",
+                "documentId",
+                "signedAt",
+                "signedPdfPath",
+                "signatureImagePath",
+                "signerName",
+                "profile"
+              ]
             }
           },
           "nextCursor": {
