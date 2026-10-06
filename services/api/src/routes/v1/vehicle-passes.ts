@@ -10,7 +10,7 @@ import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
-const VEHICLE_PASS_STATUSES = ["need_pass", "have_pass"] as const;
+const VEHICLE_PASS_STATUSES = ["need_pass", "have_pass", "not_needed"] as const;
 
 const VehiclePassSchema = z
   .object({
@@ -19,6 +19,7 @@ const VehiclePassSchema = z
     userId: z.string(),
     year: z.number().int(),
     vehiclePassStatus: z.enum(VEHICLE_PASS_STATUSES).nullable(),
+    vehiclePassConfirmation: z.string().nullable(),
   })
   .openapi("VehiclePass");
 
@@ -75,7 +76,13 @@ const getRoute = createRoute({
 });
 
 const UpdateVehiclePassBodySchema = z
-  .object({ vehiclePassStatus: z.enum(VEHICLE_PASS_STATUSES).nullable() })
+  .object({
+    vehiclePassStatus: z.enum(VEHICLE_PASS_STATUSES).nullable().optional(),
+    vehiclePassConfirmation: z.string().nullable().optional(),
+  })
+  .refine((value) => value.vehiclePassStatus !== undefined || value.vehiclePassConfirmation !== undefined, {
+    message: "Provide vehiclePassStatus and/or vehiclePassConfirmation",
+  })
   .openapi("UpdateVehiclePassBody");
 
 const updateVehiclePassRoute = createRoute({
@@ -111,6 +118,7 @@ function serializeVehiclePass(row: NonNullable<Awaited<ReturnType<typeof getVehi
     userId: row.userId,
     year: row.year,
     vehiclePassStatus: row.vehiclePassStatus,
+    vehiclePassConfirmation: row.vehiclePassConfirmation,
   };
 }
 
@@ -143,10 +151,13 @@ vehiclePassesRouter.openapi(updateVehiclePassRoute, async (c) => {
   const { orgId } = requireApiScope(c, "vehicle-passes:write");
   requireAdminMember(c);
   const { id } = c.req.valid("param");
-  const { vehiclePassStatus } = c.req.valid("json");
+  const body = c.req.valid("json");
   const row = await getVehiclePassById(id, orgId);
   if (!row) throw new NotFoundError("Vehicle pass", id);
-  await upsertCampYear(row.userId, row.year, orgId, { vehiclePassStatus });
+  const fields: Record<string, unknown> = {};
+  if (body.vehiclePassStatus !== undefined) fields.vehiclePassStatus = body.vehiclePassStatus;
+  if (body.vehiclePassConfirmation !== undefined) fields.vehiclePassConfirmation = body.vehiclePassConfirmation;
+  await upsertCampYear(row.userId, row.year, orgId, fields);
   const updated = await getVehiclePassById(id, orgId);
   if (!updated) throw new NotFoundError("Vehicle pass", id);
   return c.json(serializeVehiclePass(updated), 200);

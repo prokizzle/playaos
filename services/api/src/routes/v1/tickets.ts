@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getTicketById, listTickets } from "@playa-os/db";
+import { getTicketById, listAdminTicketRows, listTickets } from "@playa-os/db";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
@@ -11,6 +11,7 @@ import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const TICKET_STATUSES = ["have_ticket", "need_ticket", "step_enrolled", "low_income_approved"] as const;
+const VEHICLE_PASS_STATUSES = ["need_pass", "have_pass", "not_needed"] as const;
 
 const TicketSchema = z
   .object({
@@ -26,6 +27,22 @@ const TicketSchema = z
   .openapi("Ticket");
 
 const TicketListResponseSchema = paginatedResponse(TicketSchema, "TicketListResponse");
+const AdminTicketRowSchema = z
+  .object({
+    id: z.string(),
+    orgId: z.string(),
+    userId: z.string(),
+    year: z.number().int(),
+    ticketStatus: z.string().nullable(),
+    ticketConfirmationNumber: z.string().nullable(),
+    ticketNotes: z.string().nullable(),
+    hasWillCallTicket: z.boolean().nullable(),
+    vehiclePassStatus: z.enum(VEHICLE_PASS_STATUSES).nullable(),
+    vehiclePassConfirmation: z.string().nullable(),
+    member: z.object({ id: z.string(), name: z.string().nullable(), email: z.string().nullable() }).nullable(),
+  })
+  .openapi("AdminTicketRow");
+const AdminTicketListResponseSchema = paginatedResponse(AdminTicketRowSchema, "AdminTicketListResponse");
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("TicketError");
 
@@ -70,6 +87,31 @@ const getRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Ticket row not found" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const adminListRoute = createRoute({
+  method: "get",
+  path: "/tickets/admin",
+  tags: ["Tickets"],
+  summary: "List admin ticket and vehicle-pass rows",
+  description:
+    "Admin projection for ticket tracking pages. Requires tickets:read, vehicle-passes:read, members:read, and an admin member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    query: z.object({
+      year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      ...paginationQuery,
+    }),
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: AdminTicketListResponseSchema } },
+      description: "Admin ticket rows",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -137,6 +179,36 @@ ticketsRouter.openapi(listRoute, async (c) => {
   });
   const page = paginate(rows, limit, offset);
   return c.json({ data: page.data.map(serializeTicket), nextCursor: page.nextCursor }, 200);
+});
+
+ticketsRouter.openapi(adminListRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "tickets:read");
+  requireApiScope(c, "vehicle-passes:read");
+  requireApiScope(c, "members:read");
+  requireAdminMember(c);
+  const { year, limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  const rows = await listAdminTicketRows(orgId, { year, limit: limit + 1, offset });
+  const page = paginate(rows, limit, offset);
+  return c.json(
+    {
+      data: page.data.map((row) => ({
+        id: row.id,
+        orgId: row.orgId,
+        userId: row.userId,
+        year: row.year,
+        ticketStatus: row.ticketStatus,
+        ticketConfirmationNumber: row.ticketConfirmationNumber,
+        ticketNotes: row.ticketNotes,
+        hasWillCallTicket: row.hasWillCallTicket,
+        vehiclePassStatus: row.vehiclePassStatus,
+        vehiclePassConfirmation: row.vehiclePassConfirmation,
+        member: row.profile ? { id: row.userId, name: row.profile.name, email: row.profile.email } : null,
+      })),
+      nextCursor: page.nextCursor,
+    },
+    200,
+  );
 });
 
 ticketsRouter.openapi(getRoute, async (c) => {

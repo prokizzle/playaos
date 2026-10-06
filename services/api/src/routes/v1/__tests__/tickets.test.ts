@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
 const listTicketsMock = vi.fn();
+const listAdminTicketRowsMock = vi.fn();
 const getTicketByIdMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
@@ -12,6 +13,7 @@ vi.mock("@playa-os/db", async () => {
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listTickets: listTicketsMock,
+    listAdminTicketRows: listAdminTicketRowsMock,
     getTicketById: getTicketByIdMock,
   };
 });
@@ -82,6 +84,59 @@ describe("GET /tickets", () => {
     validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
     const res = await ticketsRouter.request("/tickets", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /tickets/admin", () => {
+  it("returns the combined member, ticket, and vehicle-pass projection to admins", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({
+      orgId: ORG,
+      keyId: "k",
+      scopes: ["tickets:read", "vehicle-passes:read", "members:read"],
+      plan: "free",
+    });
+    listAdminTicketRowsMock.mockResolvedValueOnce([
+      {
+        ...ticketRow(),
+        vehiclePassStatus: "not_needed",
+        vehiclePassConfirmation: "VP-123",
+        profile: { name: "Ada Member", email: "ada@example.com" },
+      },
+    ]);
+
+    const res = await ticketsRouter.request("/tickets/admin?year=2026", { headers: { ...ORG_KEY_ONLY, ...asAdmin() } });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      data: [
+        {
+          userId: "44444444-4444-4444-8444-444444444444",
+          vehiclePassStatus: "not_needed",
+          vehiclePassConfirmation: "VP-123",
+          member: { id: "44444444-4444-4444-8444-444444444444", name: "Ada Member", email: "ada@example.com" },
+        },
+      ],
+      nextCursor: null,
+    });
+    expect(listAdminTicketRowsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2026 }));
+  });
+
+  it("requires member, ticket, and vehicle-pass read scopes", async () => {
+    const res = await ticketsRouter.request("/tickets/admin", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(listAdminTicketRowsMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-admin members even when API key has all read scopes", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({
+      orgId: ORG,
+      keyId: "k",
+      scopes: ["tickets:read", "vehicle-passes:read", "members:read"],
+      plan: "free",
+    });
+    const res = await ticketsRouter.request("/tickets/admin", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(res.status).toBe(403);
+    expect(listAdminTicketRowsMock).not.toHaveBeenCalled();
   });
 });
 

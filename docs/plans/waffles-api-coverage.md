@@ -167,7 +167,7 @@ post-merge).
 | `/admin/bookkeeping/*` | `GET /bookkeeping/summary`, `GET /budget/items` | |
 | `/admin/meetings` | `GET /meetings`, `GET /meetings/{id}` | Read-only on v1 |
 | `/admin/scholarships` | `GET /scholarships`, `GET /scholarships/{id}` | Read-only on v1 |
-| `/admin/tickets` | `GET /tickets`, `GET /tickets/{id}` | Read-only on v1 |
+| `/admin/tickets` | `GET /tickets/admin` (admin member + `tickets:read`, `vehicle-passes:read`, `members:read`) returns year-scoped ticket/pass fields plus member name/email; `PATCH /tickets/{id}`, `PATCH /vehicle-passes/{id}` | API shape now preserves Waffles `not_needed` and vehicle-pass confirmation. Waffles read/write actions still need facade cutover before Supabase shutdown. |
 | `/admin/notifications` | `GET/POST /notifications`, `GET /notifications/{id}` | Recipient filter added in PLA-1195 |
 | `/admin/settings/scheduling`, `/admin/calendar`, booking + interview feeds | embed-admin scheduling availability + calendar, booking-tokens; `client.schedule.*` | Waffles' `booking/[slug]` maps onto the token-scoped schedule routes |
 | `/member/shifts` | `GET /shifts`; signup + cancel on embed | Cancel works; **signup is reachable only by hand** — `client.members.shifts.signup()` sends `PUT` to a `POST`-only route (PLA-1199) |

@@ -63,6 +63,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [ ] Administrators can see the camp's total space and power requirements
 - [ ] Administrators can scan census, power, and shelter rollups from a sticky index without scrolling through every table
 - [ ] Vehicle passes can be tracked against camp allocation
+- [ ] Administrators can distinguish members who need a vehicle pass, have one, or do not need one
 - [ ] Camps can maintain a shared packing list with member claims
 - [ ] Members can mark packing items as camp-provided (`camp has`) without implying personal ownership
 - [ ] Members can keep a personal note on an item without changing the shared item description
