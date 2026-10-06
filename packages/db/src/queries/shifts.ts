@@ -1,7 +1,7 @@
-import { and, eq, gte, lte, type SQL, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import { shiftSignups, shifts } from "../schema/schema";
+import { profiles, shiftSignups, shifts, shiftTypes } from "../schema/schema";
 
 type ShiftFilters = {
   /** Filter by shift date range (inclusive). ISO date strings (YYYY-MM-DD). */
@@ -80,6 +80,97 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
     limit: filters.limit,
     offset: filters.offset,
   });
+}
+
+/** Admin planner projection. Every joined tenant-owned row is constrained to orgId. */
+export async function listAdminShifts(orgId: string, filters: Pick<ShiftFilters, "year" | "limit" | "offset"> = {}) {
+  const shiftsPage = await dbAdmin
+    .select({
+      id: shifts.id,
+      orgId: shifts.orgId,
+      shiftDate: shifts.shiftDate,
+      year: shifts.year,
+      startTime: shifts.startTime,
+      endTime: shifts.endTime,
+      maxSlots: shifts.maxSlots,
+      notes: shifts.notes,
+      isPublished: shifts.isPublished,
+      shiftTypeId: shiftTypes.id,
+      shiftTypeName: shiftTypes.name,
+      shiftTypeDescription: shiftTypes.description,
+      shiftTypeDurationHours: shiftTypes.durationHours,
+    })
+    .from(shifts)
+    .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
+    .where(and(eq(shifts.orgId, orgId), filters.year === undefined ? undefined : eq(shifts.year, filters.year)))
+    .orderBy(shifts.shiftDate, shifts.id)
+    .limit(filters.limit ?? 50)
+    .offset(filters.offset ?? 0);
+
+  if (shiftsPage.length === 0) return [];
+  const signupRows = await dbAdmin
+    .select({
+      id: shiftSignups.id,
+      userId: shiftSignups.userId,
+      status: shiftSignups.status,
+      role: shiftSignups.role,
+      forceAssigned: shiftSignups.forceAssigned,
+      canceledAt: shiftSignups.canceledAt,
+      waitlistedAt: shiftSignups.waitlistedAt,
+      memberId: profiles.id,
+      memberName: profiles.name,
+      dietaryRestrictions: profiles.dietaryRestrictions,
+      shiftId: shiftSignups.shiftId,
+    })
+    .from(shiftSignups)
+    .leftJoin(profiles, and(eq(profiles.id, shiftSignups.userId), eq(profiles.orgId, orgId)))
+    .where(
+      and(
+        eq(shiftSignups.orgId, orgId),
+        inArray(
+          shiftSignups.shiftId,
+          shiftsPage.map((shift) => shift.id),
+        ),
+      ),
+    )
+    .orderBy(shiftSignups.id);
+  const signupsByShift = new Map<string, typeof signupRows>();
+  for (const signup of signupRows) {
+    const signups = signupsByShift.get(signup.shiftId) ?? [];
+    signups.push(signup);
+    signupsByShift.set(signup.shiftId, signups);
+  }
+  return shiftsPage.map(({ shiftTypeId, shiftTypeName, shiftTypeDescription, shiftTypeDurationHours, ...shift }) => ({
+    ...shift,
+    shiftType: shiftTypeId
+      ? {
+          id: shiftTypeId,
+          name: shiftTypeName ?? "",
+          description: shiftTypeDescription,
+          durationHours: shiftTypeDurationHours,
+        }
+      : null,
+    shiftSignups: (signupsByShift.get(shift.id) ?? []).map(
+      ({ shiftId: _shiftId, memberId, memberName, dietaryRestrictions, ...signup }) => ({
+        ...signup,
+        member: memberId ? { id: memberId, name: memberName, dietaryRestrictions } : null,
+      }),
+    ),
+  }));
+}
+
+/** List org-owned shift types for the admin planner. */
+export async function listAdminShiftTypes(orgId: string) {
+  return dbAdmin
+    .select({
+      id: shiftTypes.id,
+      name: shiftTypes.name,
+      description: shiftTypes.description,
+      durationHours: shiftTypes.durationHours,
+    })
+    .from(shiftTypes)
+    .where(eq(shiftTypes.orgId, orgId))
+    .orderBy(shiftTypes.name);
 }
 
 /**

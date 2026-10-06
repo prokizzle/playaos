@@ -6,6 +6,8 @@ import type {
   AdminBikeType,
   AdminCampDocument,
   AdminNotificationPrefs,
+  AdminShift,
+  AdminShiftType,
   AdminTicketRow,
   AnnouncementSendPayload,
   AnnouncementSendResponse,
@@ -621,6 +623,13 @@ export class PlayaOSClient {
   };
 
   readonly shifts = {
+    adminTypes: (opts?: { signal?: AbortSignal }): Promise<AdminShiftType[]> =>
+      request(buildUrl(this.baseUrl, "/shifts/types"), this.auth, opts?.signal),
+    adminList: (
+      params?: { year?: number } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Paginated<AdminShift>> =>
+      request(buildUrl(this.baseUrl, "/shifts/admin", params), this.auth, opts?.signal),
     list: (
       params?: {
         year?: number;

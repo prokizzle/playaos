@@ -1432,6 +1432,33 @@ describe("admin tickets read", () => {
   });
 });
 
+describe("admin shifts read", () => {
+  it("requests shift types with duration", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+    await client.shifts.adminTypes();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/shifts/types");
+  });
+
+  it("requests the admin planner projection", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: [], nextCursor: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "member-jwt" });
+    await client.shifts.adminList({ year: 2026, limit: 100, cursor: "next" });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/shifts/admin?year=2026&limit=100&cursor=next");
+  });
+});
+
 describe("shelter social flow (PLA-1260)", () => {
   it("join, invite, leave and respond", async () => {
     const fetchMock = vi

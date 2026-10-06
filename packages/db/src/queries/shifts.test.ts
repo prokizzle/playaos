@@ -7,6 +7,7 @@ const {
   mockInsertValues,
   mockShiftsFindMany,
   mockShiftsFindFirst,
+  mockSelect,
   mockTopInsertReturning,
   mockTopInsertValues,
   mockUpdateReturning,
@@ -33,6 +34,7 @@ const {
     mockInsertValues,
     mockShiftsFindMany: vi.fn(),
     mockShiftsFindFirst: vi.fn(),
+    mockSelect: vi.fn(),
     mockTopInsertReturning,
     mockTopInsertValues,
     mockUpdateReturning,
@@ -43,6 +45,7 @@ const {
 
 vi.mock("../client", () => ({
   dbAdmin: {
+    select: mockSelect,
     query: {
       shifts: {
         findMany: mockShiftsFindMany,
@@ -85,6 +88,7 @@ import {
   createShift,
   deleteShift,
   getShiftById,
+  listAdminShifts,
   listShifts,
   setShiftPublished,
   updateShift,
@@ -128,6 +132,92 @@ describe("listShifts", () => {
         orderBy: expect.anything(),
       }),
     );
+  });
+});
+
+describe("listAdminShifts", () => {
+  beforeEach(() => {
+    mockSelect.mockReset();
+    let selection = 0;
+    const shiftsPage = [
+      {
+        id: "shift-1",
+        orgId: "org-1",
+        shiftDate: "2026-08-25",
+        year: 2026,
+        shiftTypeId: "type-1",
+        shiftTypeName: "Kitchen",
+        shiftTypeDescription: null,
+        shiftTypeDurationHours: "3.00",
+      },
+      {
+        id: "shift-2",
+        orgId: "org-1",
+        shiftDate: "2026-08-26",
+        year: 2026,
+        shiftTypeId: "type-2",
+        shiftTypeName: "Build",
+        shiftTypeDescription: null,
+        shiftTypeDurationHours: "2.00",
+      },
+    ];
+    const signupRows = [
+      {
+        id: "signup-1",
+        userId: "member-1",
+        status: "signed_up",
+        role: "volunteer",
+        forceAssigned: true,
+        canceledAt: null,
+        waitlistedAt: null,
+        memberId: "member-1",
+        memberName: "Ada",
+        dietaryRestrictions: ["nuts"],
+        shiftId: "shift-1",
+      },
+      {
+        id: "signup-2",
+        userId: "member-2",
+        status: "signed_up",
+        role: "lead",
+        forceAssigned: false,
+        canceledAt: "2026-08-01T00:00:00Z",
+        waitlistedAt: null,
+        memberId: null,
+        memberName: null,
+        dietaryRestrictions: null,
+        shiftId: "shift-1",
+      },
+    ];
+    mockSelect.mockImplementation(() => {
+      const current = selection++;
+      const builder = {
+        from: vi.fn(() => builder),
+        leftJoin: vi.fn(() => builder),
+        where: vi.fn(() => builder),
+        orderBy: vi.fn(() => (current === 0 ? builder : Promise.resolve(signupRows))),
+        limit: vi.fn(() => builder),
+        offset: vi.fn(() => Promise.resolve(shiftsPage)),
+      };
+      return builder;
+    });
+  });
+
+  it("pages shifts before fetching and grouping org-scoped signup profiles", async () => {
+    const rows = await listAdminShifts("org-1", { year: 2026, limit: 2, offset: 4 });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.shiftSignups).toEqual([
+      expect.objectContaining({
+        id: "signup-1",
+        forceAssigned: true,
+        canceledAt: null,
+        waitlistedAt: null,
+        member: { id: "member-1", name: "Ada", dietaryRestrictions: ["nuts"] },
+      }),
+      expect.objectContaining({ id: "signup-2", member: null, canceledAt: "2026-08-01T00:00:00Z" }),
+    ]);
+    expect(rows[1]?.shiftSignups).toEqual([]);
+    expect(mockSelect).toHaveBeenCalledTimes(2);
   });
 });
 

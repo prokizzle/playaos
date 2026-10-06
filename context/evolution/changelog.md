@@ -1,5 +1,15 @@
 # Changelog
 
+## [Waffles admin shifts API parity] - 2026-10-06
+
+Added admin-only `GET /shifts/admin` with paginated planner fields: notes, shift duration,
+assignment flags, member display names, and dietary restrictions, plus `GET /shifts/types` so
+unassigned shift types remain selectable. Signup rows preserve canceled/waitlisted timestamps; both
+planner types are exported from the client package root. Requires `shifts:read`,
+`members:read`, and an admin member token. Signup/profile joins explicitly scope by organization.
+`@playaos/api-client` gains `shifts.adminList` and bumps to **0.51.0**. Waffles read cutover
+and legacy-Supabase write removal remain follow-up work.
+
 ## [Ticket admin API projection hardened] - 2026-10-06
 
 Tickets API follow-up: admin ticket rows now join profile identity only when both profile ID

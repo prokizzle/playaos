@@ -24,6 +24,8 @@ export type {
   AdminCampDocument,
   AdminDocumentSignature,
   AdminNotificationPrefs,
+  AdminShift,
+  AdminShiftType,
   AdminTicketRow,
   Application,
   ApplicationAdmin,
