@@ -34,6 +34,7 @@ import type {
   CampDocument,
   CampDocumentDownloadUrl,
   CampDocumentSignature,
+  CampDocumentSignaturesResponse,
   CampYearWithCounts,
   CommitmentsListResponse,
   Contact,
@@ -752,6 +753,13 @@ export class PlayaOSClient {
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<CampDocument> =>
       request(buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}`), this.auth, opts?.signal),
+
+    /** Admin member signature rows, optionally filtered to one document. */
+    listSignatures: (
+      params?: { documentId?: string } & PaginationParams,
+      opts?: { signal?: AbortSignal },
+    ): Promise<CampDocumentSignaturesResponse> =>
+      request(buildUrl(this.baseUrl, "/documents/signatures", params), this.auth, opts?.signal),
 
     /** Sign a camp document for the acting member (PLA-1258). Requires a member token. */
     sign: (

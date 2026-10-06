@@ -2827,6 +2827,12 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 *This changelog documents the state when Context Mesh was added and subsequent mesh updates.*
 *Add new entries at the top (newest first), above the currency sweep.*
 
+## 2026-10-06 — Documents API cutover support
+
+- Extend `/documents` and the API client with existing JSONB content, file metadata, and signature counts; add admin detail and paginated member-signature reads with org-scoped profile joins.
+- Reuse active member listing for profile totals. HTML content remains a string in JSONB; no schema migration.
+- Waffles admin can now cut documents reads over to PlayaOS API.
+
 ## 2026-10-05 — First-party developer docs
 
 - Added a searchable Fumadocs section at `/docs` in the root Next.js app with an interactive API reference generated from the existing OpenAPI contract, focused SDK/auth/MCP guides, and a developer changelog.
