@@ -509,6 +509,35 @@ export interface AdminShiftType extends ShiftType {
   durationHours: string | null;
 }
 
+export interface AdminShelter {
+  id: string;
+  orgId: string;
+  year: number;
+  name: string | null;
+  shelterType: string;
+  ownerUserId: string | null;
+  ownerName: string | null;
+  maxOccupants: number | null;
+  rvLengthFt: number | null;
+  rvAmperage: number | null;
+  shelterLengthFt: string | null;
+  shelterWidthFt: string | null;
+  shelterHeightFt: string | null;
+  needsPower: boolean | null;
+  needsPumping: boolean | null;
+  shelterDescription: string | null;
+  mapX: number | null;
+  mapY: number | null;
+  members: Array<{
+    id: string;
+    shelterId: string;
+    userId: string;
+    isOwner: boolean | null;
+    status: string | null;
+    member: { id: string; name: string | null } | null;
+  }>;
+}
+
 export interface OrgConfig {
   id: string;
   name: string;

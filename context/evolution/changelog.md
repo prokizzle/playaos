@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-06 — Admin shelter projection for Waffles cutover
+
+- Added admin-only `GET /shelters/admin` projection for shelter table and placement-map reads; tenant-scoped owner and assignment joins; cursor pagination.
+- Added typed `shelters.adminList` API-client method. Waffles facade migration follows separately; shelter writes remain on its Supabase path until moved to `/api/v1`.
+- Linked Camp Logistics intent to the existing Waffles facade decision; no user-facing logistics behavior changed in this API addition.
+
 ## [Waffles admin shifts API parity] - 2026-10-06
 
 Added admin-only `GET /shifts/admin` with paginated planner fields: notes, shift duration,

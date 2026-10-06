@@ -138,6 +138,17 @@ describe("PlayaOSClient", () => {
     expect(vi.mocked(fetch).mock.calls.at(-1)?.[1]).toMatchObject({ method: "DELETE" });
   });
 
+  it("requests the admin shelter projection with year and cursor", async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ data: [], nextCursor: null }), { status: 200 }));
+    const client = createClient({ baseUrl: "https://x", apiKey: "pk", memberToken: "member-jwt" });
+
+    await client.shelters.adminList({ year: 2026, limit: 100, cursor: "next" });
+
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).toBe(
+      "https://x/api/v1/shelters/admin?year=2026&limit=100&cursor=next",
+    );
+  });
+
   it("bikes admin reads include camp year for rentals", async () => {
     vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response(JSON.stringify([]), { status: 200 })));
     const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
