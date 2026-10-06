@@ -18,6 +18,9 @@ export {
   type PublicMarketplaceClientOptions,
 } from "./public-marketplace.js";
 export type {
+  AdminBikeInventory,
+  AdminBikeRental,
+  AdminBikeType,
   AdminCampDocument,
   AdminDocumentSignature,
   AdminNotificationPrefs,

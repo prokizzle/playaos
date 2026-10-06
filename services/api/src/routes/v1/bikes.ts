@@ -9,6 +9,9 @@ import {
   getBikeById,
   getMemberBikeStatus,
   getProfileById,
+  listActiveBikeTypes,
+  listAdminBikeInventory,
+  listAdminBikeRentals,
   listBikes,
   registerBikeInterest,
   updateBike,
@@ -16,6 +19,7 @@ import {
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -66,6 +70,52 @@ const MemberRentalSchema = z
   })
   .openapi("MemberBikeRental");
 
+const AdminBikeInventorySchema = z
+  .object({
+    id: z.string().uuid(),
+    bikeId: z.string(),
+    typeId: z.string().uuid(),
+    status: z.string(),
+    currentRenterId: z.string().uuid().nullable(),
+    notes: z.string().nullable(),
+    createdAt: z.string().nullable(),
+    updatedAt: z.string().nullable(),
+    ownershipType: z.enum(["camp_owned", "member_stored"]).nullable(),
+    ownerId: z.string().uuid().nullable(),
+    orgId: z.string().uuid(),
+    bikeType: z.object({ name: z.string() }).nullable(),
+    currentRenter: z.object({ name: z.string().nullable() }).nullable(),
+  })
+  .openapi("AdminBikeInventory");
+
+const AdminBikeRentalSchema = z
+  .object({
+    id: z.string().uuid(),
+    memberId: z.string().uuid(),
+    bikeId: z.string().uuid().nullable(),
+    typeId: z.string().uuid(),
+    year: z.number().int(),
+    status: z.string(),
+    waiverSignedAt: z.string().nullable(),
+    waiverDocumentId: z.string().uuid().nullable(),
+    paymentTransactionId: z.string().nullable(),
+    depositPaid: z.boolean().nullable(),
+    depositAmount: z.string().nullable(),
+    checkedOutAt: z.string().nullable(),
+    checkedOutBy: z.string().uuid().nullable(),
+    returnedAt: z.string().nullable(),
+    returnedTo: z.string().uuid().nullable(),
+    depositStatus: z.string().nullable(),
+    damageNotes: z.string().nullable(),
+    createdAt: z.string().nullable(),
+    updatedAt: z.string().nullable(),
+    orgId: z.string().uuid(),
+    member: z.object({ name: z.string().nullable(), email: z.string().nullable() }).nullable(),
+    bikeType: z.object({ name: z.string() }).nullable(),
+    bike: z.object({ bikeId: z.string() }).nullable(),
+  })
+  .openapi("AdminBikeRental");
+
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("BikeError");
 
 const errorResponses = {
@@ -89,6 +139,53 @@ const listRoute = createRoute({
   },
   responses: {
     200: { content: { "application/json": { schema: z.array(BikeSchema) } }, description: "List of bikes" },
+    ...errorResponses,
+  },
+});
+
+const adminBikeInventoryRoute = createRoute({
+  method: "get",
+  path: "/admin/bikes/inventory",
+  tags: ["Bikes"],
+  summary: "List camp-owned bike inventory for administrators",
+  description: "Returns camp-owned inventory with bike type and current renter. Requires admin role and members:read.",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.array(AdminBikeInventorySchema) } },
+      description: "Bike inventory",
+    },
+    ...errorResponses,
+  },
+});
+
+const adminBikeTypesRoute = createRoute({
+  method: "get",
+  path: "/admin/bikes/types",
+  tags: ["Bikes"],
+  summary: "List active bike types for administrators",
+  description: "Returns active bike types ordered by name. Requires admin role and members:read.",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.array(z.object({ id: z.string().uuid(), name: z.string() })) } },
+      description: "Active bike types",
+    },
+    ...errorResponses,
+  },
+});
+
+const adminBikeRentalsRoute = createRoute({
+  method: "get",
+  path: "/admin/bikes/rentals",
+  tags: ["Bikes"],
+  summary: "List active in-house bike rentals for administrators",
+  description:
+    "Returns non-terminal rentals for the requested camp year, newest first. Requires admin role and members:read.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2200) }) },
+  responses: {
+    200: { content: { "application/json": { schema: z.array(AdminBikeRentalSchema) } }, description: "Bike rentals" },
     ...errorResponses,
   },
 });
@@ -305,6 +402,37 @@ bikesRouter.openapi(listRoute, async (c) => {
   const { status, typeId } = c.req.valid("query");
   const rows = await listBikes(orgId, { status, typeId });
   return c.json(rows.map(serializeBike), 200);
+});
+
+bikesRouter.openapi(adminBikeInventoryRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  requireAdminMember(c);
+  const rows = await listAdminBikeInventory(orgId);
+  return c.json(
+    rows.map(({ profile_currentRenterId, ...row }) => ({ ...row, currentRenter: profile_currentRenterId })),
+    200,
+  );
+});
+
+bikesRouter.openapi(adminBikeTypesRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  requireAdminMember(c);
+  return c.json(await listActiveBikeTypes(orgId), 200);
+});
+
+bikesRouter.openapi(adminBikeRentalsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  requireAdminMember(c);
+  const { year } = c.req.valid("query");
+  const rows = await listAdminBikeRentals(orgId, year);
+  return c.json(
+    rows.map(({ profile_memberId, bikeInventory, ...row }) => ({
+      ...row,
+      member: profile_memberId,
+      bike: bikeInventory,
+    })),
+    200,
+  );
 });
 
 bikesRouter.openapi(createBikeRoute, async (c) => {

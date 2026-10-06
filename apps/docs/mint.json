@@ -68,6 +68,9 @@
       "pages": [
         "api-reference/bikes/get-bikes",
         "api-reference/bikes/post-bikes",
+        "api-reference/bikes/get-admin-bikes-inventory",
+        "api-reference/bikes/get-admin-bikes-types",
+        "api-reference/bikes/get-admin-bikes-rentals",
         "api-reference/bikes/get-bikes-id",
         "api-reference/bikes/patch-bikes-id",
         "api-reference/bikes/post-bikes-id-assign",
