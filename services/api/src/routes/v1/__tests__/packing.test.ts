@@ -8,7 +8,7 @@ const createPersonalItemMock = vi.fn();
 const togglePersonalItemStatusMock = vi.fn();
 const deletePersonalItemMock = vi.fn();
 const isKnownPackingSlugMock = vi.fn();
-const listPackingCampItemsMock = vi.fn();
+const listPackingCampAdminMock = vi.fn();
 const upsertPackingCampItemMock = vi.fn();
 
 vi.mock("@playa-os/portal-data/queries/packing", () => ({
@@ -16,7 +16,7 @@ vi.mock("@playa-os/portal-data/queries/packing", () => ({
 }));
 
 vi.mock("@playa-os/portal-data/queries/packing-camp", () => ({
-  listPackingCampItems: (...args: unknown[]) => listPackingCampItemsMock(...args),
+  listPackingCampAdmin: (...args: unknown[]) => listPackingCampAdminMock(...args),
   upsertPackingCampItem: (...args: unknown[]) => upsertPackingCampItemMock(...args),
 }));
 
@@ -289,19 +289,24 @@ describe("GET /packing/camp-items (PLA-1204)", () => {
   };
 
   it("lists camp-layer items for an admin", async () => {
-    listPackingCampItemsMock.mockResolvedValue([campItem]);
-    const res = await packingRouter.request("/packing/camp-items", {
+    const result = {
+      categories: [{ id: campItem.categoryId, name: "Shelter", sortOrder: 0 }],
+      items: [{ ...campItem, usageCount: 2 }],
+      year: 2025,
+    };
+    listPackingCampAdminMock.mockResolvedValue(result);
+    const res = await packingRouter.request("/packing/camp-items?year=2025", {
       headers: { ...ORG_KEY_ONLY, ...asAdmin() },
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ items: [campItem] });
-    expect(listPackingCampItemsMock).toHaveBeenCalledWith(ORG);
+    expect(await res.json()).toEqual(result);
+    expect(listPackingCampAdminMock).toHaveBeenCalledWith(ORG, 2025);
   });
 
   it("403s for a non-admin member", async () => {
     const res = await packingRouter.request("/packing/camp-items", { headers: authed() });
     expect(res.status).toBe(403);
-    expect(listPackingCampItemsMock).not.toHaveBeenCalled();
+    expect(listPackingCampAdminMock).not.toHaveBeenCalled();
   });
 
   it("403s for an inactive admin", async () => {
@@ -309,7 +314,7 @@ describe("GET /packing/camp-items (PLA-1204)", () => {
       headers: { ...ORG_KEY_ONLY, ...asInactiveAdmin() },
     });
     expect(res.status).toBe(403);
-    expect(listPackingCampItemsMock).not.toHaveBeenCalled();
+    expect(listPackingCampAdminMock).not.toHaveBeenCalled();
   });
 });
 

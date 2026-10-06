@@ -10,7 +10,7 @@ import {
   togglePersonalItemStatus,
 } from "@playa-os/db";
 import { isKnownPackingSlug } from "@playa-os/portal-data/queries/packing";
-import { listPackingCampItems, upsertPackingCampItem } from "@playa-os/portal-data/queries/packing-camp";
+import { listPackingCampAdmin, upsertPackingCampItem } from "@playa-os/portal-data/queries/packing-camp";
 import {
   ConflictError as PortalConflictError,
   NotFoundError as PortalNotFoundError,
@@ -109,8 +109,20 @@ const PackingCampItemSchema = z
   })
   .openapi("PackingCampItem");
 
+const PackingCampAdminItemSchema = PackingCampItemSchema.extend({ usageCount: z.number().int().nonnegative() }).openapi(
+  "PackingCampAdminItem",
+);
+
+const PackingCampCategorySchema = z
+  .object({ id: z.string().uuid(), name: z.string(), sortOrder: z.number().int() })
+  .openapi("PackingCampCategory");
+
 const PackingCampItemListResponseSchema = z
-  .object({ items: z.array(PackingCampItemSchema) })
+  .object({
+    categories: z.array(PackingCampCategorySchema),
+    items: z.array(PackingCampAdminItemSchema),
+    year: z.number().int(),
+  })
   .openapi("PackingCampItemListResponse");
 
 const memberAuthResponses = {
@@ -125,8 +137,9 @@ const listCampItemsRoute = createRoute({
   tags: ["Packing"],
   summary: "List camp packing-layer items",
   description:
-    "Admin-only. Returns the camp packing layer keyed by published slug (`overrides_slug`, or `camp:<uuid>` for standalone adds). Requires members:read, a member token, and admin/super_admin (ADR-087).",
+    "Admin-only. Returns categories (including empty ones) and camp items keyed by published slug (`overrides_slug`, or `camp:<uuid>`), with member status usage counts for the requested camp year. Requires members:read, a member token, and admin/super_admin (ADR-087).",
   security: [{ apiKey: [], memberToken: [] }],
+  request: { query: z.object({ year: z.coerce.number().int().min(2000).max(2200).optional() }) },
   responses: {
     200: {
       content: { "application/json": { schema: PackingCampItemListResponseSchema } },
@@ -199,8 +212,7 @@ const setStatusRoute = createRoute({
   path: "/packing/items/status",
   tags: ["Packing"],
   summary: "Set the acting member's status for one packing item",
-  description:
-    "Writes `packing_item_status`, keyed on slug (ADR-071). The slug is in the body rather than the path because slugs are `${category}/${name}` and contain a `/`. Requires the members:write scope and a member token.",
+  description: `Writes \`packing_item_status\`, keyed on slug (ADR-071). The slug is in the body rather than the path because slugs are \`\${category}/\${name}\` and contain a \`/\`. Requires the members:write scope and a member token.`,
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: {
@@ -314,8 +326,9 @@ packingRouter.openapi(listCampItemsRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   requireAdminMember(c);
   try {
-    const items = await listPackingCampItems(orgId);
-    return c.json({ items }, 200);
+    const { year } = c.req.valid("query");
+    const result = await listPackingCampAdmin(orgId, year ?? currentBmYear());
+    return c.json(result, 200);
   } catch (err) {
     mapPortalError(err);
   }
