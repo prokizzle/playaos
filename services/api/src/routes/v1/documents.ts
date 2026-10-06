@@ -142,7 +142,7 @@ const listRoute = createRoute({
   tags: ["Documents"],
   summary: "List camp documents",
   description: "List all camp documents (admin), optionally filtered by type or year.",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
       type: DocumentTypeSchema.optional().openapi({ description: "Filter by document type" }),
@@ -400,6 +400,7 @@ documentsRouter.use("*", ...withApiKeyAndMember());
 
 documentsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:read");
+  requireAdminMember(c);
   const { type, year } = c.req.valid("query");
   const rows = await listDocuments(orgId, { documentType: type, year });
   const counts = await countDocumentSignatures(
