@@ -11,6 +11,8 @@ const assignMemberToShiftMock = vi.fn();
 const signUpForShiftMock = vi.fn();
 const getShiftByIdMock = vi.fn();
 const listShiftsMock = vi.fn();
+const listAdminShiftsMock = vi.fn();
+const listAdminShiftTypesMock = vi.fn();
 const getProfileByIdMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
@@ -21,6 +23,8 @@ vi.mock("@playa-os/db", async () => {
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listShifts: listShiftsMock,
+    listAdminShifts: listAdminShiftsMock,
+    listAdminShiftTypes: listAdminShiftTypesMock,
     getShiftById: getShiftByIdMock,
     createShift: createShiftMock,
     updateShift: updateShiftMock,
@@ -87,11 +91,76 @@ beforeEach(() => {
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
-    scopes: ["shifts:read", "shifts:write"],
+    scopes: ["shifts:read", "shifts:write", "members:read"],
     plan: "free",
   });
   // Default: the assigned member belongs to the org (cross-tenant guard passes).
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG_ID });
+});
+
+describe("GET /shifts/admin", () => {
+  it("returns planner projection with cursor pagination", async () => {
+    listAdminShiftsMock.mockResolvedValue([
+      {
+        ...shiftRow(),
+        notes: "Bring gloves",
+        shiftType: { id: SHIFT_TYPE_ID, name: "Kitchen", description: null, durationHours: "3.00" },
+        shiftSignups: [
+          {
+            id: SIGNUP_ID,
+            userId: MEMBER_ID,
+            status: "signed_up",
+            role: "volunteer",
+            forceAssigned: true,
+            canceledAt: null,
+            waitlistedAt: null,
+            member: { id: MEMBER_ID, name: "Member", dietaryRestrictions: ["nuts"] },
+          },
+        ],
+      },
+    ]);
+    const res = await shiftsRouter.request("/shifts/admin?year=2026&limit=1", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      data: [
+        { notes: "Bring gloves", shiftSignups: [{ forceAssigned: true, member: { dietaryRestrictions: ["nuts"] } }] },
+      ],
+    });
+    expect(listAdminShiftsMock).toHaveBeenCalledWith(ORG_ID, { year: 2026, limit: 2, offset: 0 });
+  });
+
+  it("requires members:read", async () => {
+    withScopes(["shifts:read"]);
+    const res = await shiftsRouter.request("/shifts/admin", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(listAdminShiftsMock).not.toHaveBeenCalled();
+  });
+
+  it("requires an admin member token", async () => {
+    const noToken = await shiftsRouter.request("/shifts/admin", { headers: ORG_KEY_ONLY });
+    expect(noToken.status).toBe(401);
+    asMember();
+    const member = await shiftsRouter.request("/shifts/admin", { headers: AUTH_HEADER });
+    expect(member.status).toBe(403);
+    asInactiveAdmin();
+    const inactiveAdmin = await shiftsRouter.request("/shifts/admin", { headers: AUTH_HEADER });
+    expect(inactiveAdmin.status).toBe(403);
+    expect(listAdminShiftsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /shifts/types", () => {
+  it("returns org shift types and duration", async () => {
+    listAdminShiftTypesMock.mockResolvedValue([
+      { id: SHIFT_TYPE_ID, name: "Kitchen", description: null, durationHours: "3.00" },
+    ]);
+    const res = await shiftsRouter.request("/shifts/types", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([
+      { id: SHIFT_TYPE_ID, name: "Kitchen", description: null, durationHours: "3.00" },
+    ]);
+    expect(listAdminShiftTypesMock).toHaveBeenCalledWith(ORG_ID);
+  });
 });
 
 /** Override the scopes for a single request. */

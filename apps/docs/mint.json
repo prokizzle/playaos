@@ -320,6 +320,8 @@
       "pages": [
         "api-reference/shifts/list",
         "api-reference/shifts/post-shifts",
+        "api-reference/shifts/get-shifts-admin",
+        "api-reference/shifts/get-shifts-types",
         "api-reference/shifts/patch-shifts-id",
         "api-reference/shifts/delete-shifts-id",
         "api-reference/shifts/post-shifts-id-publish",

@@ -5,6 +5,8 @@ import {
   deleteShift,
   getProfileById,
   getShiftById,
+  listAdminShifts,
+  listAdminShiftTypes,
   listShifts,
   setShiftPublished,
   updateShift,
@@ -68,6 +70,50 @@ const ShiftSchema = z
   .openapi("Shift");
 
 const ShiftListResponseSchema = paginatedResponse(ShiftSchema, "ShiftListResponse");
+const AdminShiftSchema = z
+  .object({
+    id: z.string(),
+    orgId: z.string(),
+    shiftDate: z.string(),
+    year: z.number().int(),
+    startTime: z.string().nullable(),
+    endTime: z.string().nullable(),
+    maxSlots: z.number().nullable(),
+    notes: z.string().nullable(),
+    isPublished: z.boolean().nullable(),
+    shiftType: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        description: z.string().nullable(),
+        durationHours: z.string().nullable(),
+      })
+      .nullable(),
+    shiftSignups: z.array(
+      z.object({
+        id: z.string(),
+        userId: z.string(),
+        status: z.string().nullable(),
+        role: z.string().nullable(),
+        forceAssigned: z.boolean().nullable(),
+        canceledAt: z.string().nullable(),
+        waitlistedAt: z.string().nullable(),
+        member: z
+          .object({ id: z.string(), name: z.string().nullable(), dietaryRestrictions: z.array(z.string()).nullable() })
+          .nullable(),
+      }),
+    ),
+  })
+  .openapi("AdminShift");
+const AdminShiftListResponseSchema = paginatedResponse(AdminShiftSchema, "AdminShiftListResponse");
+const AdminShiftTypeSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string().nullable(),
+    durationHours: z.string().nullable(),
+  })
+  .openapi("AdminShiftType");
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("ShiftError");
 
@@ -155,6 +201,41 @@ const listRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const adminListRoute = createRoute({
+  method: "get",
+  path: "/shifts/admin",
+  tags: ["Shifts"],
+  summary: "List shifts for admin planner",
+  description:
+    "Admin projection including notes, assignments, and attendee dietary restrictions. Requires shifts:read, members:read, and an admin member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { query: z.object({ year: z.coerce.number().int().optional(), ...paginationQuery }) },
+  responses: {
+    200: {
+      content: { "application/json": { schema: AdminShiftListResponseSchema } },
+      description: "Admin planner shifts",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const adminTypesRoute = createRoute({
+  method: "get",
+  path: "/shifts/types",
+  tags: ["Shifts"],
+  summary: "List shift types for admin planner",
+  description: "Admin-only list of shift types and durations. Requires shifts:read and an admin member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: { content: { "application/json": { schema: z.array(AdminShiftTypeSchema) } }, description: "Shift types" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -358,6 +439,23 @@ shiftsRouter.openapi(listRoute, async (c) => {
     },
     200,
   );
+});
+
+shiftsRouter.openapi(adminListRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "shifts:read");
+  requireApiScope(c, "members:read");
+  requireAdminMember(c);
+  const { year, limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  const rows = await listAdminShifts(orgId, { year, limit: limit + 1, offset });
+  const page = paginate(rows, limit, offset);
+  return c.json({ data: page.data, nextCursor: page.nextCursor }, 200);
+});
+
+shiftsRouter.openapi(adminTypesRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "shifts:read");
+  requireAdminMember(c);
+  return c.json(await listAdminShiftTypes(orgId), 200);
 });
 
 /** Map a `getShiftById`-shaped row to the `ShiftSchema` response body. */

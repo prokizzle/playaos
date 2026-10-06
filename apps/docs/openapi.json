@@ -1413,6 +1413,170 @@
         },
         "required": ["error", "code"]
       },
+      "AdminShiftListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminShift"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor for the next page, or null if this is the last page"
+          }
+        },
+        "required": ["data", "nextCursor"]
+      },
+      "AdminShift": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "shiftDate": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "startTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "endTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "maxSlots": {
+            "type": "number",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "isPublished": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "shiftType": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string",
+                "nullable": true
+              },
+              "durationHours": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": ["id", "name", "description", "durationHours"]
+          },
+          "shiftSignups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "userId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "role": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "forceAssigned": {
+                  "type": "boolean",
+                  "nullable": true
+                },
+                "canceledAt": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "waitlistedAt": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "member": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "dietaryRestrictions": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["id", "name", "dietaryRestrictions"]
+                }
+              },
+              "required": ["id", "userId", "status", "role", "forceAssigned", "canceledAt", "waitlistedAt", "member"]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orgId",
+          "shiftDate",
+          "year",
+          "startTime",
+          "endTime",
+          "maxSlots",
+          "notes",
+          "isPublished",
+          "shiftType",
+          "shiftSignups"
+        ]
+      },
+      "AdminShiftType": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "durationHours": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "name", "description", "durationHours"]
+      },
       "CreateShift": {
         "type": "object",
         "properties": {
@@ -9923,6 +10087,153 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shifts/admin": {
+      "get": {
+        "tags": ["Shifts"],
+        "summary": "List shifts for admin planner",
+        "description": "Admin projection including notes, assignments, and attendee dietary restrictions. Requires shifts:read, members:read, and an admin member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true
+            },
+            "required": false,
+            "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Max rows to return (1-100, default 50)"
+            },
+            "required": false,
+            "description": "Max rows to return (1-100, default 50)",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Opaque pagination cursor from a previous response's nextCursor"
+            },
+            "required": false,
+            "description": "Opaque pagination cursor from a previous response's nextCursor",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin planner shifts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminShiftListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shifts/types": {
+      "get": {
+        "tags": ["Shifts"],
+        "summary": "List shift types for admin planner",
+        "description": "Admin-only list of shift types and durations. Requires shifts:read and an admin member token.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shift types",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminShiftType"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
