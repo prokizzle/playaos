@@ -613,6 +613,7 @@ export interface AdminDocumentSignature {
   documentId: string;
   signedAt: string | null;
   signedPdfPath: string | null;
+  signatureImagePath: string | null;
   signerName: string | null;
   profile: {
     id: string;

@@ -155,7 +155,15 @@ describe("GET /documents/{id} (admin detail)", () => {
 describe("GET /documents/signatures", () => {
   it("returns a paginated org-scoped signature list", async () => {
     listDocumentSignaturesMock.mockResolvedValue([
-      { id: "sig-1", documentId: DOC_ID, signedAt: null, signedPdfPath: null, signerName: "Sam", profile: null },
+      {
+        id: "sig-1",
+        documentId: DOC_ID,
+        signedAt: null,
+        signedPdfPath: null,
+        signatureImagePath: "signatures/sig-1.png",
+        signerName: "Sam",
+        profile: null,
+      },
     ]);
     const res = await documentsRouter.request(`/documents/signatures?documentId=${DOC_ID}&limit=10`, {
       headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
@@ -163,6 +171,7 @@ describe("GET /documents/signatures", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data).toHaveLength(1);
+    expect(body.data[0].signatureImagePath).toBe("signatures/sig-1.png");
     expect(body.nextCursor).toBeNull();
     expect(listDocumentSignaturesMock).toHaveBeenCalledWith(ORG_ID, { documentId: DOC_ID, limit: 11, offset: 0 });
   });
