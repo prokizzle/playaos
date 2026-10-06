@@ -11212,7 +11212,8 @@
         "description": "List all camp documents (admin), optionally filtered by type or year.",
         "security": [
           {
-            "apiKey": []
+            "apiKey": [],
+            "memberToken": []
           }
         ],
         "parameters": [

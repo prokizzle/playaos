@@ -1,6 +1,7 @@
 import { type ApiClientError, parseError } from "./error.js";
 import type {
   Account,
+  AdminCampDocument,
   AdminNotificationPrefs,
   AnnouncementSendPayload,
   AnnouncementSendResponse,
@@ -31,7 +32,6 @@ import type {
   BookSlotResponse,
   BuildStrikeReportRow,
   CalendarStatus,
-  CampDocument,
   CampDocumentDownloadUrl,
   CampDocumentSignature,
   CampDocumentSignaturesResponse,
@@ -748,10 +748,10 @@ export class PlayaOSClient {
   };
 
   readonly documents = {
-    list: (params?: { type?: string; year?: number }, opts?: { signal?: AbortSignal }): Promise<CampDocument[]> =>
+    list: (params?: { type?: string; year?: number }, opts?: { signal?: AbortSignal }): Promise<AdminCampDocument[]> =>
       request(buildUrl(this.baseUrl, "/documents", params), this.auth, opts?.signal),
 
-    get: (id: string, opts?: { signal?: AbortSignal }): Promise<CampDocument> =>
+    get: (id: string, opts?: { signal?: AbortSignal }): Promise<AdminCampDocument> =>
       request(buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}`), this.auth, opts?.signal),
 
     /** Admin member signature rows, optionally filtered to one document. */
