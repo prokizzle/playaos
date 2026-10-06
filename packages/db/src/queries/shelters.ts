@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import {
@@ -77,6 +77,78 @@ export async function listShelters(orgId: string, filters: ShelterFilters = {}) 
       },
     },
   });
+}
+
+/** Admin table/map projection. Page shelters before loading their assignments. */
+export async function listAdminShelters(orgId: string, filters: { year: number; limit?: number; offset?: number }) {
+  const shelterRows = await dbAdmin
+    .select({
+      id: shelters.id,
+      orgId: shelters.orgId,
+      year: shelters.year,
+      name: shelters.name,
+      shelterType: shelters.shelterType,
+      ownerUserId: shelters.ownerUserId,
+      ownerName: profiles.name,
+      maxOccupants: shelters.maxOccupants,
+      rvLengthFt: shelters.rvLengthFt,
+      rvAmperage: shelters.rvAmperage,
+      shelterLengthFt: shelters.shelterLengthFt,
+      shelterWidthFt: shelters.shelterWidthFt,
+      shelterHeightFt: shelters.shelterHeightFt,
+      needsPower: shelters.needsPower,
+      needsPumping: shelters.needsPumping,
+      shelterDescription: shelters.shelterDescription,
+      mapX: shelters.mapX,
+      mapY: shelters.mapY,
+    })
+    .from(shelters)
+    .leftJoin(profiles, and(eq(profiles.id, shelters.ownerUserId), eq(profiles.orgId, orgId)))
+    .where(and(eq(shelters.orgId, orgId), eq(shelters.year, filters.year)))
+    .orderBy(desc(shelters.createdAt), asc(shelters.id))
+    .limit(filters.limit ?? 50)
+    .offset(filters.offset ?? 0);
+
+  if (shelterRows.length === 0) return [];
+
+  const assignmentRows = await dbAdmin
+    .select({
+      id: shelterAssignments.id,
+      shelterId: shelterAssignments.shelterId,
+      userId: shelterAssignments.userId,
+      isOwner: shelterAssignments.isOwner,
+      status: shelterAssignments.status,
+      memberId: profiles.id,
+      memberName: profiles.name,
+    })
+    .from(shelterAssignments)
+    .leftJoin(profiles, and(eq(profiles.id, shelterAssignments.userId), eq(profiles.orgId, orgId)))
+    .where(
+      and(
+        eq(shelterAssignments.orgId, orgId),
+        inArray(
+          shelterAssignments.shelterId,
+          shelterRows.map((shelter) => shelter.id),
+        ),
+      ),
+    )
+    .orderBy(asc(shelterAssignments.shelterId), asc(shelterAssignments.id));
+
+  const assignmentsByShelter = new Map<string, typeof assignmentRows>();
+  for (const assignment of assignmentRows) {
+    const assignments = assignmentsByShelter.get(assignment.shelterId) ?? [];
+    assignments.push(assignment);
+    assignmentsByShelter.set(assignment.shelterId, assignments);
+  }
+
+  return shelterRows.map(({ ownerName, ...shelter }) => ({
+    ...shelter,
+    ownerName,
+    members: (assignmentsByShelter.get(shelter.id) ?? []).map(({ memberId, memberName, ...assignment }) => ({
+      ...assignment,
+      member: memberId ? { id: memberId, name: memberName } : null,
+    })),
+  }));
 }
 
 /**

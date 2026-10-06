@@ -304,6 +304,7 @@
       "pages": [
         "api-reference/shelters/get-shelters",
         "api-reference/shelters/post-shelters",
+        "api-reference/shelters/get-shelters-admin",
         "api-reference/shelters/get-shelters-id",
         "api-reference/shelters/patch-shelters-id",
         "api-reference/shelters/post-shelters-id-assign",

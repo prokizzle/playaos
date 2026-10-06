@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -37,6 +38,7 @@ import {
   getShelterByOwnerId,
   getShelterOccupancy,
   getShelterTypeDistribution,
+  listAdminShelters,
   listShelterAssignments,
   listShelters,
 } from "./shelters";
@@ -77,6 +79,59 @@ describe("shelters queries", () => {
     await listShelters("org-1", { shelterType: "rv" });
     await listShelters("org-1", { year: 2025 });
     expect(mockSheltersFindMany).toHaveBeenCalledTimes(4);
+  });
+
+  it("listAdminShelters pages shelters before loading org-scoped assignments", async () => {
+    let query = 0;
+    const shelterRows = [{ id: "s1", orgId: "org-1", ownerName: "Owner", name: "Big Tent" }];
+    const assignmentRows = [
+      { id: "a1", shelterId: "s1", userId: "u1", memberId: "u1", memberName: "Member", status: "confirmed" },
+    ];
+    const joins: unknown[][] = [];
+    const whereConditions: unknown[] = [];
+    mockSelect.mockImplementation(() => {
+      query += 1;
+      const result = query === 1 ? shelterRows : assignmentRows;
+      const builder: Record<string, unknown> = {
+        from: vi.fn(() => builder),
+        leftJoin: vi.fn((...args: unknown[]) => {
+          joins.push(args);
+          return builder;
+        }),
+        where: vi.fn((condition: unknown) => {
+          whereConditions.push(condition);
+          return builder;
+        }),
+        orderBy: vi.fn(() => (query === 1 ? builder : Promise.resolve(result))),
+        limit: vi.fn(() => builder),
+        offset: vi.fn(() => Promise.resolve(result)),
+      };
+      return builder;
+    });
+
+    await expect(listAdminShelters("org-1", { year: 2026, limit: 20, offset: 40 })).resolves.toMatchObject([
+      {
+        id: "s1",
+        ownerName: "Owner",
+        members: [{ id: "a1", userId: "u1", member: { id: "u1", name: "Member" } }],
+      },
+    ]);
+    expect(mockSelect).toHaveBeenCalledTimes(2);
+    expect(joins).toHaveLength(2);
+
+    const dialect = new PgDialect();
+    const compiledJoins = joins.map(([, condition]) =>
+      dialect.sqlToQuery(condition as Parameters<PgDialect["sqlToQuery"]>[0]),
+    );
+    const compiledWheres = whereConditions.map((condition) =>
+      dialect.sqlToQuery(condition as Parameters<PgDialect["sqlToQuery"]>[0]),
+    );
+    expect(compiledJoins[0].sql).toContain('"profiles"."org_id"');
+    expect(compiledJoins[1].sql).toContain('"profiles"."org_id"');
+    expect(compiledWheres[0].sql).toContain('"shelters"."org_id"');
+    expect(compiledWheres[0].params).toContain("org-1");
+    expect(compiledWheres[1].sql).toContain('"shelter_assignments"."org_id"');
+    expect(compiledWheres[1].params).toContain("org-1");
   });
 
   it("getShelterAssignment delegates to shelterAssignments.findFirst", async () => {

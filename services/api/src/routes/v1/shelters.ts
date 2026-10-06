@@ -5,6 +5,7 @@ import {
   getProfileById,
   getShelterAssignment,
   getShelterById,
+  listAdminShelters,
   listShelters,
   updateMemberShelterStatus,
   updateShelterById,
@@ -12,9 +13,11 @@ import {
 import { dbAdmin } from "@playa-os/db/client";
 import { inviteToShelter, joinShelter, leaveShelter, respondToInvite } from "@playa-os/portal-data/shelters/membership";
 
+import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -61,6 +64,72 @@ const AssignmentSchema = z
   .openapi("ShelterAssignment");
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("SheltersError");
+
+const AdminShelterSchema = z
+  .object({
+    id: z.string(),
+    orgId: z.string(),
+    year: z.number().int(),
+    name: z.string().nullable(),
+    shelterType: z.string(),
+    ownerUserId: z.string().nullable(),
+    ownerName: z.string().nullable(),
+    maxOccupants: z.number().nullable(),
+    rvLengthFt: z.number().nullable(),
+    rvAmperage: z.number().nullable(),
+    shelterLengthFt: z.string().nullable(),
+    shelterWidthFt: z.string().nullable(),
+    shelterHeightFt: z.string().nullable(),
+    needsPower: z.boolean().nullable(),
+    needsPumping: z.boolean().nullable(),
+    shelterDescription: z.string().nullable(),
+    mapX: z.number().nullable(),
+    mapY: z.number().nullable(),
+    members: z.array(
+      z.object({
+        id: z.string(),
+        shelterId: z.string(),
+        userId: z.string(),
+        isOwner: z.boolean().nullable(),
+        status: z.string().nullable(),
+        member: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
+      }),
+    ),
+  })
+  .openapi("AdminShelter");
+const AdminShelterListResponseSchema = paginatedResponse(AdminShelterSchema, "AdminShelterListResponse");
+const adminShelterYearSchema = z
+  .string()
+  .regex(/^\d{4}$/)
+  .openapi({
+    param: { name: "year", in: "query" },
+    description: "Camp year (2000-2200)",
+    example: "2026",
+  })
+  .refine((year) => Number(year) >= 2000 && Number(year) <= 2200)
+  .transform(Number);
+
+const adminListRoute = createRoute({
+  method: "get",
+  path: "/shelters/admin",
+  tags: ["Shelters"],
+  summary: "List shelters for admin table and placement map",
+  description:
+    "Admin projection including owner and assigned-member names plus map coordinates. Requires members:read and an active admin member token.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    query: z.object({ year: adminShelterYearSchema, ...paginationQuery }),
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: AdminShelterListResponseSchema } },
+      description: "Admin shelter rows",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
 
 function mapShelter(s: {
   id: string;
@@ -428,6 +497,15 @@ sheltersRouter.openapi(listRoute, async (c) => {
   const { ownerId, shelterType, year } = c.req.valid("query");
   const rows = await listShelters(orgId, { ownerId, shelterType, year });
   return c.json(rows.map(mapShelter), 200);
+});
+
+sheltersRouter.openapi(adminListRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  requireAdminMember(c);
+  const { year, limit, cursor } = c.req.valid("query");
+  const offset = decodeCursor(cursor);
+  const rows = await listAdminShelters(orgId, { year, limit: limit + 1, offset });
+  return c.json(paginate(rows, limit, offset), 200);
 });
 
 sheltersRouter.openapi(getRoute, async (c) => {

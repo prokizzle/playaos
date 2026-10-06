@@ -98,6 +98,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [Decision: Member packing notes live on packing_item_status](../decisions/022-packing-status-member-notes.md)
 - [Decision: Per-camp integration config without credentials](../decisions/030-per-org-integration-config-without-credentials.md)
 - [Decision: Build camp-scoped MCP packing and bins](../decisions/034-camp-scoped-mcp-packing-and-bins.md)
+- [Decision: Waffles PlayaOS facade](../decisions/037-waffles-playaos-facade.md)
 - [Decision: Expo push worker on the process-queue drain](../decisions/035-expo-push-worker.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 - [Pattern: Org Integration Tenant Flag](../knowledge/patterns/org-integration-tenant-flag.md)

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // router calls. Helpers return plain values/arrays, matching production.
 const validateApiKeyMock = vi.fn();
 const listSheltersMock = vi.fn();
+const listAdminSheltersMock = vi.fn();
 const getShelterByIdMock = vi.fn();
 const createShelterMock = vi.fn();
 const updateShelterByIdMock = vi.fn();
@@ -21,6 +22,7 @@ vi.mock("@playa-os/db", async () => {
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listShelters: listSheltersMock,
+    listAdminShelters: listAdminSheltersMock,
     getShelterById: getShelterByIdMock,
     createShelter: createShelterMock,
     updateShelterById: updateShelterByIdMock,
@@ -52,7 +54,10 @@ vi.mock("@playa-os/portal-data/shelters/membership", () => ({
 
 const { sheltersRouter } = await import("../shelters");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
+const { asAdmin, asInactiveAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import(
+  "./member-token-helpers"
+);
+const { encodeCursor } = await import("../../../lib/cursor");
 
 sheltersRouter.onError(errorHandler);
 
@@ -132,6 +137,64 @@ describe("GET /shelters", () => {
     validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [], plan: "free" });
     const res = await sheltersRouter.request("/shelters", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /shelters/admin", () => {
+  it("requires a supported camp year", async () => {
+    for (const path of [
+      "/shelters/admin",
+      "/shelters/admin?year=",
+      "/shelters/admin?year=1999",
+      "/shelters/admin?year=2201",
+    ]) {
+      const res = await sheltersRouter.request(path, { headers: AUTH_HEADER });
+      expect(res.status).toBe(400);
+    }
+    expect(listAdminSheltersMock).not.toHaveBeenCalled();
+  });
+
+  it("returns cursor-paginated shelter rows with assigned-member projection", async () => {
+    listAdminSheltersMock.mockResolvedValue([
+      {
+        ...shelterRow(),
+        ownerName: "Owner",
+        members: [
+          {
+            id: ASSIGNMENT_ID,
+            shelterId: SHELTER_ID,
+            userId: MEMBER_ID,
+            isOwner: true,
+            status: "confirmed",
+            member: { id: MEMBER_ID, name: "Member" },
+          },
+        ],
+      },
+    ]);
+    const cursor = encodeCursor(20);
+    const res = await sheltersRouter.request(`/shelters/admin?year=2026&limit=20&cursor=${cursor}`, {
+      headers: AUTH_HEADER,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      data: [{ ownerName: "Owner", members: [{ member: { id: MEMBER_ID, name: "Member" } }] }],
+      nextCursor: null,
+    });
+    expect(listAdminSheltersMock).toHaveBeenCalledWith(ORG_ID, { year: 2026, limit: 21, offset: 20 });
+  });
+
+  it("requires members:read and an active admin member token", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [], plan: "free" });
+    const missingScope = await sheltersRouter.request("/shelters/admin?year=2026", { headers: AUTH_HEADER });
+    expect(missingScope.status).toBe(403);
+
+    asMember();
+    const member = await sheltersRouter.request("/shelters/admin?year=2026", { headers: AUTH_HEADER });
+    expect(member.status).toBe(403);
+    asInactiveAdmin();
+    const inactiveAdmin = await sheltersRouter.request("/shelters/admin?year=2026", { headers: AUTH_HEADER });
+    expect(inactiveAdmin.status).toBe(403);
+    expect(listAdminSheltersMock).not.toHaveBeenCalled();
   });
 });
 

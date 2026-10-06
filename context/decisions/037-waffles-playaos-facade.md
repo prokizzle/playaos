@@ -31,6 +31,7 @@ See [ADR-095](../../docs/decisions/095-waffles-playaos-facade.md).
 - [Decision: waffles-admin consumes the public API](027-waffles-consumes-the-public-api.md)
 - [Decision: Member Token Alongside Org Key](028-api-member-token-alongside-org-key.md)
 - [Decision: Authenticated Writes Move to /api/v1](029-authenticated-writes-move-to-api-v1.md)
+- [Feature: Camp Logistics](../intent/feature-camp-logistics.md)
 - [Feature: Public API and Embeds](../intent/feature-public-api-and-embeds.md)
 - [ADR-095](../../docs/decisions/095-waffles-playaos-facade.md)
 
