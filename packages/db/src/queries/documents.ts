@@ -80,6 +80,7 @@ export async function listDocumentSignatures(
       documentId: documentSignatures.documentId,
       signedAt: documentSignatures.signedAt,
       signedPdfPath: documentSignatures.signedPdfPath,
+      signatureImagePath: documentSignatures.signatureImagePath,
       signerName: documentSignatures.signerName,
       profile: {
         id: profiles.id,

@@ -2830,6 +2830,7 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 ## 2026-10-06 — Documents API cutover support
 
 - Extend `/documents` and the API client with existing JSONB content, file metadata, and signature counts; add admin detail and paginated member-signature reads with org-scoped profile joins.
+- Include nullable `signatureImagePath` in admin signature reads so consumers can preserve drawn-signature download affordances; signed URLs remain server-generated.
 - Reuse active member listing for profile totals. HTML content remains a string in JSONB; no schema migration.
 - Waffles admin can now cut documents reads over to PlayaOS API.
 

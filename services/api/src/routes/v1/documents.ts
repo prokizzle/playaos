@@ -61,6 +61,7 @@ const AdminDocumentSignaturesSchema = z
         documentId: z.string(),
         signedAt: z.string().nullable(),
         signedPdfPath: z.string().nullable(),
+        signatureImagePath: z.string().nullable(),
         signerName: z.string().nullable(),
         profile: z
           .object({
