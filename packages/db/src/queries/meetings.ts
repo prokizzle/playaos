@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, desc, eq, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { meetingDateOptions, meetingRsvps, meetings } from "../schema/meetings";
@@ -36,7 +36,7 @@ export async function listMeetings(orgId: string, filters: MeetingFilters = {}) 
         },
       },
     },
-    orderBy: [meetings.year, meetings.id],
+    orderBy: [desc(meetings.createdAt), desc(meetings.id)],
     limit: filters.limit,
     offset: filters.offset,
   });

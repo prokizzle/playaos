@@ -47,6 +47,7 @@ automate the parts specific to them.
 - [x] `GET /reports/build-strike` serves the build/strike availability report, `member_dues_status` carries `has_logged_in`, and `@playaos/api-client` exposes `reports.dashboard` / `.buildStrike` (PLA-1343)
 - [x] `GET /bookkeeping/years` and `GET /bookkeeping/export-preview` serve the bookkeeping hub's camp-year list and export preview counts, and `@playaos/api-client` exposes `bookkeeping.years` / `.exportPreview` (PLA-1345)
 - [x] `GET /meetings` returns each date option's `rsvps` with the member name, and `@playaos/api-client`'s `MeetingDateOption` carries them (PLA-1354)
+- [x] `GET /meetings` returns `createdAt` and orders newest-created first, matching the camp meetings page and the playa-os portal loader (PLA-1355)
 - [x] `GET /members` summaries carry the display-safe `is747Alumni` flag the camp directory renders as its 747 badge (PLA-1189)
 - [x] `GET /members` accepts multi-value `roles`/`statuses` (comma-separated), so the admin members table's "all" (admin+member, active+inactive) is expressible over v1 (PLA-1189)
 - [x] Notifications can be listed per recipient (PLA-1195)

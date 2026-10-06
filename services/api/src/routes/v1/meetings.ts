@@ -38,6 +38,7 @@ const MeetingSchema = z
     isMandatory: z.boolean(),
     targetGroup: z.string(),
     isActive: z.boolean(),
+    createdAt: z.string(),
     dateOptions: z.array(MeetingDateOptionSchema),
   })
   .openapi("Meeting");
@@ -157,6 +158,7 @@ function serializeMeeting(row: NonNullable<Awaited<ReturnType<typeof getMeetingB
     isMandatory: row.isMandatory,
     targetGroup: row.targetGroup,
     isActive: row.isActive,
+    createdAt: row.createdAt,
     dateOptions: row.meetingDateOptions.map((option) => ({
       id: option.id,
       startsAt: option.startsAt,

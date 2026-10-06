@@ -1,5 +1,13 @@
 # Changelog
 
+## [Public API: meeting createdAt + newest-first order] - 2026-10-05
+
+PLA-1355. `GET /meetings` ordered by `[year, id]` (random uuid → arbitrary within a year) and omitted
+`createdAt`, while the camp meetings page orders by `created_at desc` and the playa-os portal loader
+already used `desc(meetings.createdAt)`. `listMeetings` now orders by `[desc(createdAt), desc(id)]` and
+`MeetingSchema` carries `createdAt`. `@playaos/api-client`'s `Meeting` gains it, bumping to **0.45.0**;
+`apps/docs/openapi.json` is regenerated.
+
 ## [Public API: meeting date-option RSVPs] - 2026-10-05
 
 PLA-1354. The camp meetings page renders each date option's RSVP roster (name + count), but the v1
