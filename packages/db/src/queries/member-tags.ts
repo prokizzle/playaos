@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { memberTagAssignments, memberTags, profiles } from "../schema/schema";
@@ -15,6 +15,36 @@ export async function listMemberTags(orgId: string) {
     where: eq(memberTags.orgId, orgId),
     orderBy: memberTags.name,
   });
+}
+
+/** List member tags with assignment counts, scoped to one org. */
+export async function listMemberTagsWithMemberCount(orgId: string) {
+  return dbAdmin
+    .select({
+      id: memberTags.id,
+      name: memberTags.name,
+      description: memberTags.description,
+      color: memberTags.color,
+      createdAt: memberTags.createdAt,
+      orgId: memberTags.orgId,
+      memberCount: sql<number>`count(distinct ${profiles.id})::int`,
+    })
+    .from(memberTags)
+    .leftJoin(
+      memberTagAssignments,
+      and(eq(memberTagAssignments.tagId, memberTags.id), eq(memberTagAssignments.orgId, orgId)),
+    )
+    .leftJoin(profiles, and(eq(memberTagAssignments.userId, profiles.id), eq(profiles.orgId, orgId)))
+    .where(eq(memberTags.orgId, orgId))
+    .groupBy(
+      memberTags.id,
+      memberTags.name,
+      memberTags.description,
+      memberTags.color,
+      memberTags.createdAt,
+      memberTags.orgId,
+    )
+    .orderBy(memberTags.name);
 }
 
 /** Get a single tag by ID, scoped to the org. */
@@ -86,6 +116,25 @@ export async function getMemberTags(memberId: string, orgId: string) {
     .where(and(eq(memberTagAssignments.userId, memberId), eq(memberTagAssignments.orgId, orgId)))
     .orderBy(memberTags.name);
   return rows;
+}
+
+/** List all assigned member-tag pairs for one org, with tag display fields. */
+export async function listMemberTagAssignments(orgId: string) {
+  return dbAdmin
+    .select({
+      memberId: memberTagAssignments.userId,
+      tagId: memberTagAssignments.tagId,
+      tag: {
+        id: memberTags.id,
+        name: memberTags.name,
+        color: memberTags.color,
+      },
+    })
+    .from(memberTagAssignments)
+    .innerJoin(memberTags, and(eq(memberTagAssignments.tagId, memberTags.id), eq(memberTags.orgId, orgId)))
+    .innerJoin(profiles, and(eq(memberTagAssignments.userId, profiles.id), eq(profiles.orgId, orgId)))
+    .where(eq(memberTagAssignments.orgId, orgId))
+    .orderBy(memberTagAssignments.userId, memberTags.name);
 }
 
 /**

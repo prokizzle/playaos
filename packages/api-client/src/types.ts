@@ -623,6 +623,21 @@ export interface MemberTag {
   description: string | null;
   color: string | null;
   orgId: string;
+  createdAt: string | null;
+}
+
+export interface MemberTagWithMemberCount extends MemberTag {
+  memberCount: number;
+}
+
+export interface MemberTagAssignment {
+  memberId: string;
+  tagId: string;
+  tag: {
+    id: string;
+    name: string;
+    color: string | null;
+  };
 }
 
 export interface MemberGroup {

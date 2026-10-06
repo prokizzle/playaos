@@ -8,6 +8,14 @@ already used `desc(meetings.createdAt)`. `listMeetings` now orders by `[desc(cre
 `MeetingSchema` carries `createdAt`. `@playaos/api-client`'s `Meeting` gains it, bumping to **0.45.0**;
 `apps/docs/openapi.json` is regenerated.
 
+## [Waffles tags API read support] - 2026-10-05
+
+Added `memberCount` to `GET /api/v1/tags` and admin-only bulk
+`GET /api/v1/tags/assignments`. Assignment rows include member ID, tag ID, and
+tag display fields; access requires `members:read`, a member token, and
+admin/super_admin. Both queries scope assignments and joins by `orgId`, enabling
+the Waffles member-tags page to move reads behind the facade.
+
 ## [Public API: meeting date-option RSVPs] - 2026-10-05
 
 PLA-1354. The camp meetings page renders each date option's RSVP roster (name + count), but the v1
