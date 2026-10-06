@@ -18,6 +18,8 @@ export {
   type PublicMarketplaceClientOptions,
 } from "./public-marketplace.js";
 export type {
+  AdminCampDocument,
+  AdminDocumentSignature,
   AdminNotificationPrefs,
   Application,
   ApplicationAdmin,
@@ -45,6 +47,7 @@ export type {
   BuildStrikeReportRow,
   CampDocumentDownloadUrl,
   CampDocumentSignature,
+  CampDocumentSignaturesResponse,
   CampYearWithCounts,
   Commitment,
   CommitmentDataType,

@@ -93,7 +93,7 @@ describe("GET /documents (admin list)", () => {
   it("returns the org's documents", async () => {
     listDocumentsMock.mockResolvedValue([makeDoc()]);
     countDocumentSignaturesMock.mockResolvedValue([{ documentId: DOC_ID, count: 2 }]);
-    const res = await documentsRouter.request("/documents", { headers: AUTH_HEADER });
+    const res = await documentsRouter.request("/documents", { headers: { ...AUTH_HEADER, ...MEMBER_HEADER } });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toHaveLength(1);
@@ -105,7 +105,9 @@ describe("GET /documents (admin list)", () => {
 
   it("forwards type + year filters to the query helper", async () => {
     listDocumentsMock.mockResolvedValue([]);
-    const res = await documentsRouter.request("/documents?type=policy&year=2026", { headers: AUTH_HEADER });
+    const res = await documentsRouter.request("/documents?type=policy&year=2026", {
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
     expect(res.status).toBe(200);
     expect(listDocumentsMock).toHaveBeenCalledWith(ORG_ID, { documentType: "policy", year: 2026 });
   });
@@ -118,6 +120,12 @@ describe("GET /documents (admin list)", () => {
       plan: "free",
     });
     const res = await documentsRouter.request("/documents", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects a non-admin member token", async () => {
+    asMember("member");
+    const res = await documentsRouter.request("/documents", { headers: { ...AUTH_HEADER, ...MEMBER_HEADER } });
     expect(res.status).toBe(403);
   });
 });

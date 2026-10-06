@@ -595,7 +595,10 @@ export interface CampDocument {
   publishedAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
-  signatureCount?: number;
+}
+
+export interface AdminCampDocument extends CampDocument {
+  signatureCount: number;
 }
 
 /** Result of signing a camp document (PLA-1258). */
@@ -611,7 +614,13 @@ export interface AdminDocumentSignature {
   signedAt: string | null;
   signedPdfPath: string | null;
   signerName: string | null;
-  profile: Pick<Member, "id" | "firstName" | "lastName" | "email" | "playaName"> | null;
+  profile: {
+    id: string;
+    firstName: string | null;
+    lastName: string | null;
+    email: string | null;
+    playaName: string | null;
+  } | null;
 }
 
 export interface CampDocumentSignaturesResponse extends Paginated<AdminDocumentSignature> {}
