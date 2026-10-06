@@ -1265,11 +1265,18 @@ export interface CampDocumentDownloadUrl {
   signed: boolean;
 }
 
+export interface MeetingRsvp {
+  id: string;
+  userId: string;
+  user: { id: string; name: string | null } | null;
+}
+
 export interface MeetingDateOption {
   id: string;
   startsAt: string;
   endsAt: string | null;
   location: string | null;
+  rsvps: MeetingRsvp[];
 }
 
 export interface Meeting {

@@ -3979,9 +3979,41 @@
           "location": {
             "type": "string",
             "nullable": true
+          },
+          "rsvps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MeetingRsvp"
+            }
           }
         },
-        "required": ["id", "startsAt", "endsAt", "location"]
+        "required": ["id", "startsAt", "endsAt", "location", "rsvps"]
+      },
+      "MeetingRsvp": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "user": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": ["id", "name"]
+          }
+        },
+        "required": ["id", "userId", "user"]
       },
       "MeetingError": {
         "type": "object",

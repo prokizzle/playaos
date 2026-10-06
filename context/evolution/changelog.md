@@ -1,5 +1,13 @@
 # Changelog
 
+## [Public API: meeting date-option RSVPs] - 2026-10-05
+
+PLA-1354. The camp meetings page renders each date option's RSVP roster (name + count), but the v1
+`GET /meetings` + `/meetings/{id}` omitted RSVPs. `MeetingDateOptionSchema` now carries
+`rsvps: [{ id, userId, user: { id, name } | null }]`, joined from the existing
+`meetingDateOptions.meetingRsvps` → `profile` relation. `@playaos/api-client` gains `MeetingRsvp` and the
+`rsvps` array on `MeetingDateOption`, bumping to **0.44.0**; `apps/docs/openapi.json` is regenerated.
+
 ## [Public API: bookkeeping camp years + export preview] - 2026-10-05
 
 PLA-1345. The bookkeeping pages read directly: `active-year` needs every `camp_years` row with per-year member
