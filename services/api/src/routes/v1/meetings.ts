@@ -10,12 +10,21 @@ import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
+const MeetingRsvpSchema = z
+  .object({
+    id: z.string(),
+    userId: z.string(),
+    user: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
+  })
+  .openapi("MeetingRsvp");
+
 const MeetingDateOptionSchema = z
   .object({
     id: z.string(),
     startsAt: z.string(),
     endsAt: z.string().nullable(),
     location: z.string().nullable(),
+    rsvps: z.array(MeetingRsvpSchema),
   })
   .openapi("MeetingDateOption");
 
@@ -153,6 +162,11 @@ function serializeMeeting(row: NonNullable<Awaited<ReturnType<typeof getMeetingB
       startsAt: option.startsAt,
       endsAt: option.endsAt,
       location: option.location,
+      rsvps: option.meetingRsvps.map((rsvp) => ({
+        id: rsvp.id,
+        userId: rsvp.userId,
+        user: rsvp.profile ? { id: rsvp.profile.id, name: rsvp.profile.name } : null,
+      })),
     })),
   };
 }

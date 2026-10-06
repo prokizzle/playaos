@@ -48,7 +48,15 @@ function meetingRow(overrides: Record<string, unknown> = {}) {
     isMandatory: false,
     targetGroup: "all_members",
     isActive: true,
-    meetingDateOptions: [{ id: "opt-1", startsAt: "2026-06-01T18:00:00.000Z", endsAt: null, location: "Zoom" }],
+    meetingDateOptions: [
+      {
+        id: "opt-1",
+        startsAt: "2026-06-01T18:00:00.000Z",
+        endsAt: null,
+        location: "Zoom",
+        meetingRsvps: [{ id: "rsvp-1", userId: "u1", profile: { id: "u1", name: "Ada" } }],
+      },
+    ],
     ...overrides,
   };
 }
@@ -68,8 +76,11 @@ describe("GET /meetings", () => {
     listMeetingsMock.mockResolvedValueOnce([meetingRow()]);
     const res = await meetingsRouter.request("/meetings?year=2026", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: Array<{ dateOptions: Array<{ location: string }> }> };
+    const body = (await res.json()) as {
+      data: Array<{ dateOptions: Array<{ location: string; rsvps: Array<{ user: { name: string } | null }> }> }>;
+    };
     expect(body.data[0].dateOptions[0].location).toBe("Zoom");
+    expect(body.data[0].dateOptions[0].rsvps[0].user).toEqual({ id: "u1", name: "Ada" });
     expect(listMeetingsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2026, limit: 51, offset: 0 }));
   });
 
