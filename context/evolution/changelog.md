@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-06 — Admin packing projection for Waffles cutover
+
+- Extended admin-only `GET /packing/camp-items` with empty categories, per-item member usage counts, and requested camp year.
+- Counts use canonical `packing_item_status` rows joined through org-scoped profiles; no legacy packing table dependency introduced.
+- Added `@playaos/api-client` 0.53.0 admin packing types/query. Waffles read cutover follows; packing writes remain a Supabase-shutdown blocker.
+- Camp Logistics intent updated; API extension follows ADR-071 composition, ADR-087 authenticated API boundary, and ADR-095 Waffles facade.
+
 ## 2026-10-06 — Admin shelter projection for Waffles cutover
 
 - Added admin-only `GET /shelters/admin` projection for shelter table and placement-map reads; tenant-scoped owner and assignment joins; cursor pagination.

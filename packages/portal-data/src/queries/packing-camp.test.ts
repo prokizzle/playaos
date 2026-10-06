@@ -32,6 +32,7 @@ const h = vi.hoisted(() => {
     itemLookups: [] as unknown[],
     selectRows: [] as unknown[],
     categorySelectRows: [] as { id: string; name: string }[],
+    categoryListRows: [] as { id: string; name: string; sortOrder: number | null }[],
   };
   return { state };
 });
@@ -56,6 +57,7 @@ const schema = vi.hoisted(
 vi.mock("@playa-os/db/schema", () => schema);
 vi.mock("@playa-os/db", () => ({
   campItemIdFromSlug: (slug: string) => (slug.startsWith("camp:") ? slug.slice(5) : null),
+  countPackingStatusBySlug: vi.fn(async () => new Map([["shelter/rebar-caps", 3]])),
 }));
 
 vi.mock("drizzle-orm", () => ({
@@ -68,23 +70,23 @@ vi.mock("drizzle-orm", () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => {
-  const afterWhere = () => {
+  const afterWhere = (selectedTable: string) => {
     const chain: {
       for: (_mode: string) => typeof chain;
       orderBy: () => Promise<unknown[]>;
       then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => Promise<unknown>;
     } = {
       for: () => chain,
-      orderBy: async () => h.state.selectRows,
+      orderBy: async () => (selectedTable === "packingListCategories" ? h.state.categoryListRows : h.state.selectRows),
       // biome-ignore lint/suspicious/noThenProperty: mock thenable for await select().from().where()
       then: (resolve, reject) => Promise.resolve(h.state.categorySelectRows).then(resolve, reject),
     };
     return chain;
   };
-  const afterFrom = () => {
+  const afterFrom = (selectedTable: string) => {
     const chain = {
       innerJoin: () => chain,
-      where: () => afterWhere(),
+      where: () => afterWhere(selectedTable),
     };
     return chain;
   };
@@ -108,7 +110,7 @@ vi.mock("@playa-os/db/client", () => {
       },
     },
     execute: vi.fn(async () => []),
-    select: () => ({ from: () => afterFrom() }),
+    select: () => ({ from: (table: { __table?: string }) => afterFrom(table.__table ?? "") }),
     insert: (table: unknown) => ({
       values: (values: unknown) => {
         h.state.writes.push({
@@ -157,6 +159,7 @@ import {
   createPackingCategory,
   deletePackingCampItem,
   deletePackingCategory,
+  listPackingCampAdmin,
   listPackingCampItems,
   updatePackingCampItem,
   upsertPackingCampItem,
@@ -182,6 +185,7 @@ beforeEach(() => {
   h.state.itemLookups = [];
   h.state.selectRows = [];
   h.state.categorySelectRows = [];
+  h.state.categoryListRows = [];
 });
 
 describe("createPackingCampItem", () => {
@@ -297,6 +301,29 @@ describe("listPackingCampItems", () => {
     ];
     const rows = await listPackingCampItems("org-1");
     expect(rows.map((r) => r.slug)).toEqual(["shelter-setup/rebar-caps", "camp:i2"]);
+  });
+});
+
+describe("listPackingCampAdmin", () => {
+  it("preserves empty categories and counts status by published slug", async () => {
+    h.state.categoryListRows = [{ id: "c1", name: "Shelter", sortOrder: null }];
+    h.state.selectRows = [
+      {
+        id: "i1",
+        categoryId: "c1",
+        categoryName: "Shelter",
+        name: "Rebar caps",
+        notes: null,
+        sortOrder: 0,
+        overridesSlug: "shelter/rebar-caps",
+      },
+    ];
+
+    await expect(listPackingCampAdmin("org-1", 2026)).resolves.toEqual({
+      categories: [{ id: "c1", name: "Shelter", sortOrder: 0 }],
+      items: [expect.objectContaining({ slug: "shelter/rebar-caps", usageCount: 3 })],
+      year: 2026,
+    });
   });
 });
 

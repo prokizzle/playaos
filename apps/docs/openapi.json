@@ -5054,14 +5054,56 @@
       "PackingCampItemListResponse": {
         "type": "object",
         "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackingCampCategory"
+            }
+          },
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PackingCampItem"
+              "$ref": "#/components/schemas/PackingCampAdminItem"
             }
+          },
+          "year": {
+            "type": "integer"
           }
         },
-        "required": ["items"]
+        "required": ["categories", "items", "year"]
+      },
+      "PackingCampCategory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "integer"
+          }
+        },
+        "required": ["id", "name", "sortOrder"]
+      },
+      "PackingCampAdminItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PackingCampItem"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "usageCount": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": ["usageCount"]
+          }
+        ]
       },
       "PackingCampItem": {
         "type": "object",
@@ -19845,11 +19887,23 @@
       "get": {
         "tags": ["Packing"],
         "summary": "List camp packing-layer items",
-        "description": "Admin-only. Returns the camp packing layer keyed by published slug (`overrides_slug`, or `camp:<uuid>` for standalone adds). Requires members:read, a member token, and admin/super_admin (ADR-087).",
+        "description": "Admin-only. Returns categories (including empty ones) and camp items keyed by published slug (`overrides_slug`, or `camp:<uuid>`), with member status usage counts for the requested camp year. Requires members:read, a member token, and admin/super_admin (ADR-087).",
         "security": [
           {
             "apiKey": [],
             "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2200
+            },
+            "required": false,
+            "name": "year",
+            "in": "query"
           }
         ],
         "responses": {

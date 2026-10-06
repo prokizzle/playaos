@@ -744,6 +744,21 @@ describe("admin.applications.history (deprecated compat, PLA-1199)", () => {
 });
 
 describe("packing (PLA-1197)", () => {
+  it("GETs the admin camp projection for an explicit year", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ categories: [], items: [], year: 2025 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "jwt" });
+    await c.packing.campItems.list({ year: 2025 });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/packing/camp-items?year=2025");
+  });
+
   it("GETs the resolved list with the member token", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ items: [], year: 2026 }), {
