@@ -654,6 +654,53 @@ export interface Bike {
   orgId: string;
 }
 
+export interface AdminBikeInventory {
+  id: string;
+  bikeId: string;
+  typeId: string;
+  status: string;
+  currentRenterId: string | null;
+  notes: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  ownershipType: "camp_owned" | "member_stored" | null;
+  ownerId: string | null;
+  orgId: string;
+  bikeType: { name: string } | null;
+  currentRenter: { name: string | null } | null;
+}
+
+export interface AdminBikeType {
+  id: string;
+  name: string;
+}
+
+export interface AdminBikeRental {
+  id: string;
+  memberId: string;
+  bikeId: string | null;
+  typeId: string;
+  year: number;
+  status: string;
+  waiverSignedAt: string | null;
+  waiverDocumentId: string | null;
+  paymentTransactionId: string | null;
+  depositPaid: boolean | null;
+  depositAmount: string | null;
+  checkedOutAt: string | null;
+  checkedOutBy: string | null;
+  returnedAt: string | null;
+  returnedTo: string | null;
+  depositStatus: string | null;
+  damageNotes: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  orgId: string;
+  member: { name: string | null; email: string | null } | null;
+  bikeType: { name: string } | null;
+  bike: { bikeId: string } | null;
+}
+
 export interface MemberTag {
   id: string;
   name: string;

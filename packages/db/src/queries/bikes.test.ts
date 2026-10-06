@@ -4,7 +4,9 @@ const {
   mockBikeInventoryFindFirst,
   mockBikeInventoryFindMany,
   mockBikeRentalsFindFirst,
+  mockBikeRentalsFindMany,
   mockBikeTypesFindFirst,
+  mockBikeTypesFindMany,
   mockDbInsertReturning,
   mockDbInsertValues,
   mockDbUpdateReturning,
@@ -22,7 +24,9 @@ const {
   mockBikeInventoryFindFirst: vi.fn(),
   mockBikeInventoryFindMany: vi.fn(),
   mockBikeRentalsFindFirst: vi.fn(),
+  mockBikeRentalsFindMany: vi.fn(),
   mockBikeTypesFindFirst: vi.fn(),
+  mockBikeTypesFindMany: vi.fn(),
   mockDbInsertReturning: vi.fn(),
   mockDbInsertValues: vi.fn(),
   mockDbUpdateReturning: vi.fn(),
@@ -42,8 +46,8 @@ vi.mock("../client", () => ({
   dbAdmin: {
     query: {
       bikeInventory: { findFirst: mockBikeInventoryFindFirst, findMany: mockBikeInventoryFindMany },
-      bikeRentals: { findFirst: mockBikeRentalsFindFirst },
-      bikeTypes: { findFirst: mockBikeTypesFindFirst },
+      bikeRentals: { findFirst: mockBikeRentalsFindFirst, findMany: mockBikeRentalsFindMany },
+      bikeTypes: { findFirst: mockBikeTypesFindFirst, findMany: mockBikeTypesFindMany },
       profiles: { findFirst: mockProfilesFindFirst },
     },
     insert: () => ({
@@ -92,15 +96,18 @@ vi.mock("../client", () => ({
   },
 }));
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 
-import { bikeRentals, bikeTypes, profiles } from "../schema/schema";
+import { bikeInventory, bikeRentals, bikeTypes, profiles } from "../schema/schema";
 import {
   assignBike,
   BikeNotFoundError,
   cancelBikeRental,
   createBike,
   getBikeById,
+  listActiveBikeTypes,
+  listAdminBikeInventory,
+  listAdminBikeRentals,
   listBikes,
   registerBikeInterest,
   updateBike,
@@ -162,6 +169,50 @@ describe("getBikeById / listBikes relation scoping", () => {
     };
     expect(opts.with.bikeType.where).toEqual(eq(bikeTypes.orgId, ORG_ID));
     expect(opts.with.profile_currentRenterId.where).toEqual(eq(profiles.orgId, ORG_ID));
+  });
+});
+
+describe("admin bike reads", () => {
+  it("filters inventory to camp-owned rows and scopes joined relations", async () => {
+    mockBikeInventoryFindMany.mockResolvedValueOnce([]);
+    await listAdminBikeInventory(ORG_ID);
+
+    const opts = mockBikeInventoryFindMany.mock.calls[0][0] as {
+      where: unknown;
+      with: { bikeType: { where: unknown }; profile_currentRenterId: { where: unknown } };
+    };
+    expect(opts.where).toEqual(and(eq(bikeInventory.orgId, ORG_ID), eq(bikeInventory.ownershipType, "camp_owned")));
+    expect(opts.with.bikeType.where).toEqual(eq(bikeTypes.orgId, ORG_ID));
+    expect(opts.with.profile_currentRenterId.where).toEqual(eq(profiles.orgId, ORG_ID));
+  });
+
+  it("returns only active bike types ordered by name", async () => {
+    mockBikeTypesFindMany.mockResolvedValueOnce([]);
+    await listActiveBikeTypes(ORG_ID);
+
+    const opts = mockBikeTypesFindMany.mock.calls[0][0] as { where: unknown; orderBy: unknown[] };
+    expect(opts.where).toEqual(and(eq(bikeTypes.orgId, ORG_ID), eq(bikeTypes.isActive, true)));
+    expect(opts.orderBy).toHaveLength(1);
+  });
+
+  it("filters active rentals by org and requested year, and scopes all joined relations", async () => {
+    mockBikeRentalsFindMany.mockResolvedValueOnce([]);
+    await listAdminBikeRentals(ORG_ID, 2026);
+
+    const opts = mockBikeRentalsFindMany.mock.calls[0][0] as {
+      where: unknown;
+      with: { profile_memberId: { where: unknown }; bikeType: { where: unknown }; bikeInventory: { where: unknown } };
+    };
+    expect(opts.where).toEqual(
+      and(
+        eq(bikeRentals.orgId, ORG_ID),
+        eq(bikeRentals.year, 2026),
+        notInArray(bikeRentals.status, ["returned", "cancelled"]),
+      ),
+    );
+    expect(opts.with.profile_memberId.where).toEqual(eq(profiles.orgId, ORG_ID));
+    expect(opts.with.bikeType.where).toEqual(eq(bikeTypes.orgId, ORG_ID));
+    expect(opts.with.bikeInventory.where).toEqual(eq(bikeInventory.orgId, ORG_ID));
   });
 });
 

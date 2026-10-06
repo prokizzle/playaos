@@ -2364,6 +2364,239 @@
         },
         "required": ["error", "code"]
       },
+      "AdminBikeInventory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bikeId": {
+            "type": "string"
+          },
+          "typeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "currentRenterId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "ownershipType": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["camp_owned", "member_stored", null]
+          },
+          "ownerId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "orgId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bikeType": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["name"]
+          },
+          "currentRenter": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "name": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": ["name"]
+          }
+        },
+        "required": [
+          "id",
+          "bikeId",
+          "typeId",
+          "status",
+          "currentRenterId",
+          "notes",
+          "createdAt",
+          "updatedAt",
+          "ownershipType",
+          "ownerId",
+          "orgId",
+          "bikeType",
+          "currentRenter"
+        ]
+      },
+      "AdminBikeRental": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memberId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bikeId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "typeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "waiverSignedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "waiverDocumentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "paymentTransactionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "depositPaid": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "depositAmount": {
+            "type": "string",
+            "nullable": true
+          },
+          "checkedOutAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "checkedOutBy": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "returnedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "returnedTo": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "depositStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "damageNotes": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "orgId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "member": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "name": {
+                "type": "string",
+                "nullable": true
+              },
+              "email": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": ["name", "email"]
+          },
+          "bikeType": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["name"]
+          },
+          "bike": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "bikeId": {
+                "type": "string"
+              }
+            },
+            "required": ["bikeId"]
+          }
+        },
+        "required": [
+          "id",
+          "memberId",
+          "bikeId",
+          "typeId",
+          "year",
+          "status",
+          "waiverSignedAt",
+          "waiverDocumentId",
+          "paymentTransactionId",
+          "depositPaid",
+          "depositAmount",
+          "checkedOutAt",
+          "checkedOutBy",
+          "returnedAt",
+          "returnedTo",
+          "depositStatus",
+          "damageNotes",
+          "createdAt",
+          "updatedAt",
+          "orgId",
+          "member",
+          "bikeType",
+          "bike"
+        ]
+      },
       "MemberBikeRental": {
         "type": "object",
         "properties": {
@@ -13165,6 +13398,202 @@
           },
           "409": {
             "description": "A bike with this bikeId exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/bikes/inventory": {
+      "get": {
+        "tags": ["Bikes"],
+        "summary": "List camp-owned bike inventory for administrators",
+        "description": "Returns camp-owned inventory with bike type and current renter. Requires admin role and members:read.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bike inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminBikeInventory"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/bikes/types": {
+      "get": {
+        "tags": ["Bikes"],
+        "summary": "List active bike types for administrators",
+        "description": "Returns active bike types ordered by name. Requires admin role and members:read.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active bike types",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["id", "name"]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/bikes/rentals": {
+      "get": {
+        "tags": ["Bikes"],
+        "summary": "List active in-house bike rentals for administrators",
+        "description": "Returns non-terminal rentals for the requested camp year, newest first. Requires admin role and members:read.",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2200
+            },
+            "required": true,
+            "name": "year",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bike rentals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminBikeRental"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
             "content": {
               "application/json": {
                 "schema": {
