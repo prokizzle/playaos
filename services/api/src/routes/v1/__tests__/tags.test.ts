@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // and the route handlers use our stubs instead of hitting the real DB.
 const {
   validateApiKeyMock,
-  listMemberTagsMock,
+  listMemberTagsWithMemberCountMock,
+  listMemberTagAssignmentsMock,
   createMemberTagMock,
   updateMemberTagMock,
   deleteMemberTagMock,
@@ -12,7 +13,8 @@ const {
   setMemberTagsMock,
 } = vi.hoisted(() => ({
   validateApiKeyMock: vi.fn(),
-  listMemberTagsMock: vi.fn(),
+  listMemberTagsWithMemberCountMock: vi.fn(),
+  listMemberTagAssignmentsMock: vi.fn(),
   createMemberTagMock: vi.fn(),
   updateMemberTagMock: vi.fn(),
   deleteMemberTagMock: vi.fn(),
@@ -27,7 +29,8 @@ vi.mock("@playa-os/db", async () => {
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
-    listMemberTags: listMemberTagsMock,
+    listMemberTagsWithMemberCount: listMemberTagsWithMemberCountMock,
+    listMemberTagAssignments: listMemberTagAssignmentsMock,
     createMemberTag: createMemberTagMock,
     updateMemberTag: updateMemberTagMock,
     deleteMemberTag: deleteMemberTagMock,
@@ -44,7 +47,9 @@ vi.mock("@playa-os/auth", async () => ({
 
 const { tagsRouter } = await import("../tags");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
+const { asAdmin, asMember, asPendingAdmin, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import(
+  "./member-token-helpers"
+);
 const { InvalidMemberError, InvalidMemberTagError } = await import("@playa-os/db");
 
 // Mirror app-level error handling so middleware-thrown errors (Forbidden,
@@ -78,7 +83,8 @@ function tagRow(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   asAdmin();
   validateApiKeyMock.mockReset();
-  listMemberTagsMock.mockReset();
+  listMemberTagsWithMemberCountMock.mockReset();
+  listMemberTagAssignmentsMock.mockReset();
   createMemberTagMock.mockReset();
   updateMemberTagMock.mockReset();
   deleteMemberTagMock.mockReset();
@@ -95,23 +101,55 @@ beforeEach(() => {
 
 describe("GET /tags", () => {
   it("returns the org's tags", async () => {
-    listMemberTagsMock.mockResolvedValue([tagRow()]);
+    listMemberTagsWithMemberCountMock.mockResolvedValue([{ ...tagRow(), memberCount: 3 }]);
     const res = await tagsRouter.request("/tags", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
-    expect(listMemberTagsMock).toHaveBeenCalledWith(ORG_ID);
-    await expect(res.json()).resolves.toEqual([tagRow()]);
+    expect(listMemberTagsWithMemberCountMock).toHaveBeenCalledWith(ORG_ID);
+    await expect(res.json()).resolves.toEqual([{ ...tagRow(), memberCount: 3 }]);
   });
 
   it("returns 403 when the key lacks members:read", async () => {
     validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"], plan: "free" });
     const res = await tagsRouter.request("/tags", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
-    expect(listMemberTagsMock).not.toHaveBeenCalled();
+    expect(listMemberTagsWithMemberCountMock).not.toHaveBeenCalled();
   });
 
   it("returns 401 with no Authorization header", async () => {
     const res = await tagsRouter.request("/tags");
     expect(res.status).toBe(401);
+  });
+});
+
+describe("GET /tags/assignments", () => {
+  it("returns the camp assignment set for an admin", async () => {
+    const assignment = { memberId: MEMBER_ID, tagId: TAG_ID, tag: { id: TAG_ID, name: "VIP", color: "neutral" } };
+    listMemberTagAssignmentsMock.mockResolvedValue([assignment]);
+    const res = await tagsRouter.request("/tags/assignments", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listMemberTagAssignmentsMock).toHaveBeenCalledWith(ORG_ID);
+    await expect(res.json()).resolves.toEqual([assignment]);
+  });
+
+  it("requires an admin member token", async () => {
+    asMember();
+    const res = await tagsRouter.request("/tags/assignments", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(listMemberTagAssignmentsMock).not.toHaveBeenCalled();
+  });
+
+  it("denies pending admins until their profile is active", async () => {
+    asPendingAdmin();
+    const res = await tagsRouter.request("/tags/assignments", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(listMemberTagAssignmentsMock).not.toHaveBeenCalled();
+  });
+
+  it("requires members:read scope", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"], plan: "free" });
+    const res = await tagsRouter.request("/tags/assignments", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(listMemberTagAssignmentsMock).not.toHaveBeenCalled();
   });
 });
 
@@ -310,7 +348,7 @@ describe("PUT /members/:memberId/tags", () => {
 
 describe("member scoping (PLA-1195)", () => {
   it("GET /tags and PUT /members/:memberId/tags stay org-level: an org key alone is enough", async () => {
-    listMemberTagsMock.mockResolvedValue([]);
+    listMemberTagsWithMemberCountMock.mockResolvedValue([]);
     const list = await tagsRouter.request("/tags", { headers: ORG_KEY_ONLY });
     expect(list.status).toBe(200);
 

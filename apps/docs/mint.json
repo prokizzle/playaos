@@ -338,6 +338,7 @@
       "pages": [
         "api-reference/tags/get-tags",
         "api-reference/tags/post-tags",
+        "api-reference/tags/get-tags-assignments",
         "api-reference/tags/patch-tags-id",
         "api-reference/tags/delete-tags-id",
         "api-reference/tags/get-members-memberid-tags",

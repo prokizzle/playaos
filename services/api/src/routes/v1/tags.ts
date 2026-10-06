@@ -5,13 +5,15 @@ import {
   getMemberTags,
   InvalidMemberError,
   InvalidMemberTagError,
-  listMemberTags,
+  listMemberTagAssignments,
+  listMemberTagsWithMemberCount,
   setMemberTags,
   updateMemberTag,
 } from "@playa-os/db";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { resolveMemberTarget } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -25,6 +27,18 @@ const TagSchema = z
     orgId: z.string().uuid(),
   })
   .openapi("MemberTag");
+
+const TagWithMemberCountSchema = TagSchema.extend({ memberCount: z.number().int() }).openapi(
+  "MemberTagWithMemberCount",
+);
+
+const MemberTagAssignmentSchema = z
+  .object({
+    memberId: z.string().uuid(),
+    tagId: z.string().uuid(),
+    tag: z.object({ id: z.string().uuid(), name: z.string(), color: z.string().nullable() }),
+  })
+  .openapi("MemberTagAssignment");
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("TagError");
 
@@ -47,9 +61,33 @@ const listRoute = createRoute({
   description: "Returns all member tags for the camp.",
   security: [{ apiKey: [] }],
   responses: {
-    200: { content: { "application/json": { schema: z.array(TagSchema) } }, description: "List of tags" },
+    200: {
+      content: { "application/json": { schema: z.array(TagWithMemberCountSchema) } },
+      description: "List of tags with assignment counts",
+    },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429(ErrorSchema),
+  },
+});
+
+const listAssignmentsRoute = createRoute({
+  method: "get",
+  path: "/tags/assignments",
+  tags: ["Tags"],
+  summary: "List all member-tag assignments",
+  description: "Admin-only bulk read for the camp. Requires members:read, a member token, and admin/super_admin.",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.array(MemberTagAssignmentSchema) } },
+      description: "Member-tag assignments for this camp",
+    },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Insufficient scope or not an admin",
+    },
     429: rateLimit429(ErrorSchema),
   },
 });
@@ -165,13 +203,13 @@ const setMemberTagsRoute = createRoute({
 
 export const tagsRouter = new OpenAPIHono();
 
-// Tag CRUD and PUT /members/{memberId}/tags are admin labelling and stay org-level;
-// GET /members/{memberId}/tags is member-scoped.
+// Tag CRUD, GET /tags, and PUT /members/{memberId}/tags stay org-level;
+// GET /members/{memberId}/tags and GET /tags/assignments are member-scoped.
 tagsRouter.use("*", ...withApiKeyAndMember());
 
 tagsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const rows = await listMemberTags(orgId);
+  const rows = await listMemberTagsWithMemberCount(orgId);
   return c.json(
     rows.map((t) => ({
       id: t.id,
@@ -180,9 +218,16 @@ tagsRouter.openapi(listRoute, async (c) => {
       color: t.color,
       createdAt: t.createdAt,
       orgId: t.orgId,
+      memberCount: t.memberCount,
     })),
     200,
   );
+});
+
+tagsRouter.openapi(listAssignmentsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  requireAdminMember(c);
+  return c.json(await listMemberTagAssignments(orgId), 200);
 });
 
 tagsRouter.openapi(createTagRoute, async (c) => {
