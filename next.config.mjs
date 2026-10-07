@@ -36,6 +36,11 @@ const nextConfig = {
   // out of the webpack bundle so it loads at runtime in server components.
   serverExternalPackages: ["postgres"],
   reactCompiler: true,
+  // CI runners are 12Gi-capped containers on a 20-core host. Next sizes its
+  // build workers from the host CPU count, so cap them there to bound peak RSS.
+  // Keep in sync with --max-old-space-size in .github/workflows/ci.yml:
+  // (cpus + 1 parent) x heap cap must stay well below the container limit.
+  ...(process.env.CI ? { experimental: { cpus: 3 } } : {}),
   // Allow *.playaos.local hostnames for local dev (Caddy reverse proxy)
   allowedDevOrigins: ["playaos.local", "*.playaos.local"],
   compiler: {

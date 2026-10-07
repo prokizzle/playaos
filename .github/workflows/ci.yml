@@ -391,8 +391,20 @@ jobs:
       - name: Build playa-os (Next.js — playaos.app apex)
         if: env.DOCS_ONLY != 'true'
         run: pnpm run build:ci
+        # The runner container is capped at 12Gi and an OOMKill there leaves the
+        # step hanging (the dead runner never reports back). Next's build workers
+        # inherit NODE_OPTIONS, so the heap cap applies per process. Budget it
+        # against the container: 3 workers (next.config.mjs, cpus: 3) + the parent
+        # = 4 processes x 2Gi = 8Gi worst-case JS heap, leaving ~4Gi for native
+        # memory (Turbopack, SWC). Node then fails fast with a heap error instead of
+        # the kernel killing the container. The step timeout covers any other hang.
+        # If a legitimate build trips the heap limit, raise this and LOWER the
+        # worker count in next.config.mjs so (workers + 1 parent) x cap stays
+        # below 12Gi minus native memory. Raising both would exceed the budget.
+        timeout-minutes: 8
         env:
           NEXT_PUBLIC_APP_URL: https://app.playaos.app
+          NODE_OPTIONS: --max-old-space-size=2048
 
       - name: Build API Service
         if: env.DOCS_ONLY != 'true'
