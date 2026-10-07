@@ -15,7 +15,7 @@
     "@playa-os/db": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@playaos/ui-kit": "workspace:*",
-    "@sentry/nextjs": "^11.0.0",
+    "@sentry/nextjs": "^11.4.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
     "bcryptjs": "^3.0.3",
@@ -25,7 +25,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
-    "simple-icons": "^16.32.0",
+    "simple-icons": "^16.33.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -33,7 +33,7 @@
     "@types/node": "26.6.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "daisyui": "^5.7.46",
+    "daisyui": "^5.7.47",
     "postcss": "^8.5.28",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.15",

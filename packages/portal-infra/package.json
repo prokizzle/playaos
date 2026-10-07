@@ -100,13 +100,13 @@
   "dependencies": {
     "@playa-os/auth": "workspace:*",
     "@playa-os/db": "workspace:*",
-    "@sentry/nextjs": "^11.0.0",
+    "@sentry/nextjs": "^11.4.0",
     "@supabase/supabase-js": "^2.117.2",
     "drizzle-orm": "^0.45.3",
     "next-axiom": "^1.10.0",
     "server-only": "^0.0.1",
     "stripe": "^22.6.2",
-    "svix": "^2.5.0"
+    "svix": "^2.6.1"
   },
   "peerDependencies": {
     "next": ">=14.0.0"
