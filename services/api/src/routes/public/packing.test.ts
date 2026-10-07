@@ -21,7 +21,7 @@ vi.mock("@playa-os/db", () => ({
   })),
   deleteContainer: vi.fn(async () => true),
   listPackingByPlacement: vi.fn(async () => [{ slug: "water/bottle", containerId: null }]),
-  placePackingItem: vi.fn(async () => undefined),
+  placePackingItem: vi.fn(async () => true),
   unpackPackingItem: vi.fn(async () => true),
   JOINABLE_PACKING_SOURCES: ["community"],
   PACKING_ITEM_STATUSES: ["have", "need", "nope", "packed", "camp_has"],
@@ -29,7 +29,7 @@ vi.mock("@playa-os/db", () => ({
   joinPackingSource: vi.fn(async () => undefined),
   leavePackingSource: vi.fn(async () => undefined),
   getResolvedPackingList: vi.fn(async () => [{ slug: "water/bottle", name: "Bottle" }]),
-  setPackingItemStatus: vi.fn(async () => undefined),
+  setPackingItemStatus: vi.fn(async () => true),
 }));
 
 vi.mock("../../lib/public-account-auth", () => ({ getPublicAccount: vi.fn() }));
@@ -230,6 +230,14 @@ describe("public packing endpoint", () => {
     });
   });
 
+  it("PUT /placements returns 404 when the write was skipped", async () => {
+    authed();
+    vi.mocked(placePackingItem).mockResolvedValueOnce(false);
+    const res = await put("/placements", { slug: "water/bottle", containerId: BAG_ID });
+    expect(res.status).toBe(404);
+    await expect(res.json()).resolves.toMatchObject({ error: "Packing item not found" });
+  });
+
   it("DELETE /placements unpacks an item", async () => {
     authed();
     const res = await del("/placements", { slug: "water/bottle" });
@@ -274,6 +282,14 @@ describe("public packing endpoint", () => {
     const res = await post("/items/status", { slug: "water/bottle", status: "packed", year: 2026 });
     expect(res.status).toBe(200);
     expect(vi.mocked(setPackingItemStatus)).toHaveBeenCalledWith(USER_ID, "water/bottle", 2026, "packed");
+  });
+
+  it("POST /items/status returns 404 when the write was skipped", async () => {
+    authed();
+    vi.mocked(setPackingItemStatus).mockResolvedValueOnce(false);
+    const res = await post("/items/status", { slug: "water/bottle", status: "packed", year: 2026 });
+    expect(res.status).toBe(404);
+    await expect(res.json()).resolves.toMatchObject({ error: "Packing item not found" });
   });
 
   it("POST /items/status returns Invalid payload when body fails schema", async () => {

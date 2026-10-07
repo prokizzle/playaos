@@ -10,7 +10,14 @@ import {
   togglePersonalItemStatus,
 } from "@playa-os/db";
 import { isKnownPackingSlug } from "@playa-os/portal-data/queries/packing";
-import { listPackingCampAdmin, upsertPackingCampItem } from "@playa-os/portal-data/queries/packing-camp";
+import {
+  createPackingCategory,
+  deletePackingCampItemBySlug,
+  deletePackingCategory,
+  listPackingCampAdmin,
+  updatePackingCategory,
+  upsertPackingCampItem,
+} from "@playa-os/portal-data/queries/packing-camp";
 import {
   ConflictError as PortalConflictError,
   NotFoundError as PortalNotFoundError,
@@ -184,6 +191,85 @@ const upsertCampItemRoute = createRoute({
   },
 });
 
+const createCampCategoryRoute = createRoute({
+  method: "post",
+  path: "/packing/camp-categories",
+  tags: ["Packing"],
+  summary: "Create camp packing category",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({ name: z.string().min(1).max(100), sortOrder: z.number().int().optional() }),
+        },
+      },
+    },
+  },
+  responses: {
+    201: { content: { "application/json": { schema: OkSchema } }, description: "Created" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Category name already exists" },
+    ...memberAuthResponses,
+  },
+});
+
+const updateCampCategoryRoute = createRoute({
+  method: "patch",
+  path: "/packing/camp-categories/{id}",
+  tags: ["Packing"],
+  summary: "Update camp packing category",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({ name: z.string().min(1).max(100), sortOrder: z.number().int().optional() }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: OkSchema } }, description: "Updated" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Category name already exists" },
+    ...memberAuthResponses,
+  },
+});
+
+const deleteCampCategoryRoute = createRoute({
+  method: "delete",
+  path: "/packing/camp-categories/{id}",
+  tags: ["Packing"],
+  summary: "Delete empty camp packing category",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: { content: { "application/json": { schema: OkSchema } }, description: "Deleted" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Category has items" },
+    ...memberAuthResponses,
+  },
+});
+
+const deleteCampItemRoute = createRoute({
+  method: "delete",
+  path: "/packing/camp-items",
+  tags: ["Packing"],
+  summary: "Delete camp packing item by slug",
+  description:
+    "Standalone camp item tracking is removed across years. Removing a template override preserves tracking for the curated item.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { body: { content: { "application/json": { schema: z.object({ slug: z.string().min(1).max(200) }) } } } },
+  responses: {
+    200: { content: { "application/json": { schema: OkSchema } }, description: "Deleted" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid camp item slug" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Slug targets a template override" },
+    ...memberAuthResponses,
+  },
+});
+
 const listRoute = createRoute({
   method: "get",
   path: "/packing",
@@ -236,6 +322,10 @@ const setStatusRoute = createRoute({
     400: {
       content: { "application/json": { schema: ErrorSchema } },
       description: "Slug does not resolve in the caller's list",
+    },
+    404: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Packing item no longer exists (deleted concurrently)",
     },
     ...memberAuthResponses,
   },
@@ -345,6 +435,50 @@ packingRouter.openapi(upsertCampItemRoute, async (c) => {
   }
 });
 
+packingRouter.openapi(createCampCategoryRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
+  try {
+    await createPackingCategory(orgId, c.req.valid("json"));
+    return c.json({ ok: true as const }, 201);
+  } catch (err) {
+    mapPortalError(err);
+  }
+});
+
+packingRouter.openapi(updateCampCategoryRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
+  try {
+    await updatePackingCategory(orgId, c.req.valid("param").id, c.req.valid("json"));
+    return c.json({ ok: true as const }, 200);
+  } catch (err) {
+    mapPortalError(err);
+  }
+});
+
+packingRouter.openapi(deleteCampCategoryRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
+  try {
+    await deletePackingCategory(orgId, c.req.valid("param").id);
+    return c.json({ ok: true as const }, 200);
+  } catch (err) {
+    mapPortalError(err);
+  }
+});
+
+packingRouter.openapi(deleteCampItemRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
+  try {
+    await deletePackingCampItemBySlug(orgId, c.req.valid("json").slug);
+    return c.json({ ok: true as const }, 200);
+  } catch (err) {
+    mapPortalError(err);
+  }
+});
+
 packingRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { supabaseUserId } = requireMember(c);
@@ -370,7 +504,9 @@ packingRouter.openapi(setStatusRoute, async (c) => {
   if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year: resolvedYear, slug, shelter }))) {
     throw new ValidationError("Unknown packing item");
   }
-  await setPackingItemStatus(supabaseUserId, slug, resolvedYear, status);
+  if (!(await setPackingItemStatus(supabaseUserId, slug, resolvedYear, status))) {
+    throw new NotFoundError("Packing item");
+  }
   return c.json({ ok: true as const }, 200);
 });
 

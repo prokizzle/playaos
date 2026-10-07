@@ -2,6 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./shelter-preference", () => ({ resolveShelterType: vi.fn().mockResolvedValue("shiftpod") }));
 
+const { mockTransaction, mockTxExecute, mockTxItemRows } = vi.hoisted(() => ({
+  mockTransaction: vi.fn(),
+  mockTxExecute: vi.fn(async () => [] as unknown[]),
+  mockTxItemRows: vi.fn(() => [] as unknown[]),
+}));
+
 const { mockOnConflictDoNothing, mockOnConflictDoUpdate, mockDeleteWhere, mockTemplateItemsWhere, mockJoinsWhere } =
   vi.hoisted(() => ({
     mockOnConflictDoNothing: vi.fn(async () => undefined),
@@ -34,6 +40,17 @@ vi.mock("../client", async () => {
   const { packingTemplateItems, packingTemplateSourceJoinsUser } = await import("../schema/packing-template");
   return {
     dbAdmin: {
+      transaction: (fn: (tx: unknown) => Promise<void>) =>
+        mockTransaction(fn) ??
+        fn({
+          execute: mockTxExecute,
+          select: () => ({ from: () => ({ where: () => ({ limit: async () => mockTxItemRows() }) }) }),
+          insert: () => ({
+            values: (values: unknown) => ({
+              onConflictDoUpdate: (opts: unknown) => mockOnConflictDoUpdate(values, opts),
+            }),
+          }),
+        }),
       select: vi.fn(() => ({
         from: vi.fn((table: unknown) => {
           if (table === packingTemplateItems) {
@@ -134,7 +151,7 @@ describe("unhidePackingItem", () => {
 
 describe("setPackingItemStatus", () => {
   it("upserts the status, updating on conflict rather than erroring on a second call", async () => {
-    await setPackingItemStatus("u1", "water/reusable-water-bottle", 2026, "packed");
+    expect(await setPackingItemStatus("u1", "water/reusable-water-bottle", 2026, "packed")).toBe(true);
     expect(mockOnConflictDoUpdate).toHaveBeenCalledWith(
       { supabaseUserId: "u1", slug: "water/reusable-water-bottle", year: 2026, status: "packed" },
       expect.objectContaining({
@@ -142,6 +159,52 @@ describe("setPackingItemStatus", () => {
         set: expect.objectContaining({ status: "packed" }),
       }),
     );
+  });
+});
+
+describe("setPackingItemStatus for camp slugs", () => {
+  const CAMP_SLUG = "camp:11111111-1111-4111-8111-111111111111";
+
+  beforeEach(() => {
+    mockTransaction.mockReset();
+    mockTxExecute.mockClear();
+    mockTxItemRows.mockReset();
+  });
+
+  it("locks then upserts when the camp item still exists", async () => {
+    mockTxItemRows.mockReturnValue([{ id: "x" }]);
+    expect(await setPackingItemStatus("u1", CAMP_SLUG, 2026, "have")).toBe(true);
+    expect(mockTxExecute).toHaveBeenCalledTimes(1);
+    expect(mockOnConflictDoUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips the upsert when the camp item was deleted", async () => {
+    mockTxItemRows.mockReturnValue([]);
+    expect(await setPackingItemStatus("u1", CAMP_SLUG, 2026, "have")).toBe(false);
+    expect(mockTxExecute).toHaveBeenCalledTimes(1);
+    expect(mockOnConflictDoUpdate).not.toHaveBeenCalled();
+  });
+
+  it("persists the canonical lowercase slug for an uppercase camp slug", async () => {
+    mockTxItemRows.mockReturnValue([{ id: "x" }]);
+    await setPackingItemStatus("u1", "camp:11111111-1111-4111-8111-11111111ABCD", 2026, "have");
+    expect(mockOnConflictDoUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: "camp:11111111-1111-4111-8111-11111111abcd" }),
+      expect.anything(),
+    );
+  });
+
+  it("skips the write for a malformed camp: slug", async () => {
+    expect(await setPackingItemStatus("u1", "camp:not-a-uuid", 2026, "have")).toBe(false);
+    expect(mockTxExecute).not.toHaveBeenCalled();
+    expect(mockOnConflictDoUpdate).not.toHaveBeenCalled();
+  });
+
+  it("uses no transaction or lock for a non-camp slug", async () => {
+    await setPackingItemStatus("u1", "water/reusable-water-bottle", 2026, "have");
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockTxExecute).not.toHaveBeenCalled();
+    expect(mockOnConflictDoUpdate).toHaveBeenCalledTimes(1);
   });
 });
 

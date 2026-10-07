@@ -101,6 +101,7 @@ export type {
   PackingCampAdminItem,
   PackingCampAdminList,
   PackingCampCategory,
+  PackingCampCategoryInput,
   PackingCampItem,
   PackingItem,
   PackingItemStatus,
