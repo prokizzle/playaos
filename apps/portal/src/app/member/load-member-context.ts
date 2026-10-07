@@ -165,34 +165,39 @@ export async function loadMemberContext(profileId: string, orgId: string, year: 
   const campPrepRelevant = !isApplicant && !needsAttendanceConfirmation && !isNotAttendingThisYear;
 
   let unsignedDocs: UnsignedDocument[] = [];
+  let shelterResultPromise: Promise<{ data: { id: string }[] | null; error: unknown | null }> = Promise.resolve({
+    data: null,
+    error: null,
+  });
+
   if (campPrepRelevant) {
+    if (!campYear?.shelterWizardDone) {
+      shelterResultPromise = capture(
+        dbAdmin
+          .select({ id: shelterAssignments.id })
+          .from(shelterAssignments)
+          // Scope the JOIN by orgId too (not just the WHERE) so a cross-tenant shelterId
+          // collision can't match another org's shelter row.
+          .innerJoin(shelters, and(eq(shelterAssignments.shelterId, shelters.id), eq(shelters.orgId, orgId)))
+          .where(
+            and(
+              eq(shelterAssignments.userId, profileId),
+              eq(shelterAssignments.orgId, orgId),
+              eq(shelterAssignments.status, "confirmed"),
+              eq(shelters.year, year),
+            ),
+          )
+          .limit(1),
+      );
+    }
     unsignedDocs = await loadUnsignedDocuments(profileId, orgId, year);
   }
 
   // Confirmed shelter assignment for the active year — only needed once the member is
   // past the doc gate, but it's cheap and keeps the gate computation in the layout simple.
-  let hasConfirmedShelter = false;
-  if (campPrepRelevant && !campYear?.shelterWizardDone) {
-    const shelterResult = await capture(
-      dbAdmin
-        .select({ id: shelterAssignments.id })
-        .from(shelterAssignments)
-        // Scope the JOIN by orgId too (not just the WHERE) so a cross-tenant shelterId
-        // collision can't match another org's shelter row.
-        .innerJoin(shelters, and(eq(shelterAssignments.shelterId, shelters.id), eq(shelters.orgId, orgId)))
-        .where(
-          and(
-            eq(shelterAssignments.userId, profileId),
-            eq(shelterAssignments.orgId, orgId),
-            eq(shelterAssignments.status, "confirmed"),
-            eq(shelters.year, year),
-          ),
-        )
-        .limit(1),
-    );
-    errors.shelter = shelterResult.error;
-    hasConfirmedShelter = (shelterResult.data?.length ?? 0) > 0;
-  }
+  const shelterResult = await shelterResultPromise;
+  errors.shelter = shelterResult.error;
+  const hasConfirmedShelter = (shelterResult.data?.length ?? 0) > 0;
 
   return {
     profile,
