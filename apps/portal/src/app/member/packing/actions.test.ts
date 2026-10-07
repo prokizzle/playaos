@@ -73,7 +73,7 @@ describe("member packing actions", () => {
     mockRequireOrgContext.mockResolvedValue(memberContext);
     mockGetActiveCampYear.mockResolvedValue(2026);
     mockIsKnownPackingSlug.mockResolvedValue(true);
-    mockSetPackingItemStatus.mockResolvedValue(undefined);
+    mockSetPackingItemStatus.mockResolvedValue(true);
     mockCreatePersonalItem.mockResolvedValue({ id: "custom-1" });
     mockDeletePersonalItem.mockResolvedValue(undefined);
   });
@@ -114,6 +114,15 @@ describe("member packing actions", () => {
         itemId: "shelter-setup/tent",
         status: "packed",
       });
+    });
+
+    it("fails with not-found, without tracking, when the write was skipped", async () => {
+      mockSetPackingItemStatus.mockResolvedValue(false);
+      const result = await updateItemStatus("shelter-setup/tent", "packed");
+
+      expect(result.success).toBe(false);
+      expect(mockInvalidateMemberPacking).not.toHaveBeenCalled();
+      expect(mockTrack).not.toHaveBeenCalled();
     });
   });
 

@@ -1199,6 +1199,11 @@ export interface PackingCampCategory {
   sortOrder: number;
 }
 
+export interface PackingCampCategoryInput {
+  name: string;
+  sortOrder?: number;
+}
+
 export interface PackingCampAdminItem extends PackingCampItem {
   /** Members with saved packing status for this item in the requested camp year. */
   usageCount: number;

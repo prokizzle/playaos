@@ -5,6 +5,7 @@ import type { Tx } from "../plan-limits";
 import { containers } from "../schema/packing";
 import { packingItemPlacements, packingItemStatus } from "../schema/packing-template";
 import { currentBmYear } from "./bm";
+import { canonicalPackingSlug, lockLiveCampItem } from "./packing-camp-lock";
 import type { ResolvedItem } from "./packing-resolver";
 
 export const CONTAINER_TYPES = ["hdx_tote", "suitcase", "box", "bag", "other"] as const;
@@ -27,13 +28,34 @@ export interface ResolvedItemWithPlacement extends ResolvedItem {
   containerName: string | null;
 }
 
+/**
+ * Lock order (everywhere, to avoid deadlocks): (1) the owned container row, (2) camp-item
+ * advisory locks in sorted canonical-slug order (camp slugs only), (3) the user's
+ * packing_item_placements row(s), (4) the matching packing_item_status row(s), each set in
+ * (slug, year) order. `update` (container delete) conflicts with `share` (placing/moving into
+ * the container), so a move and a delete serialize. Steps 3-4 cover every slug type: place/move
+ * (placement upsert, then status upsert) and unpack (placement delete, then status upsert) already
+ * write in that order, so a concurrent move of a template/personal item blocks on, and is
+ * re-evaluated against, the row locks deleteContainer takes before restoring status.
+ * Returns false when the container does not exist or is not owned by the user.
+ */
+async function lockOwnedContainer(
+  tx: Tx,
+  supabaseUserId: string,
+  containerId: string,
+  mode: "update" | "share",
+): Promise<boolean> {
+  const lock = mode === "update" ? sql`for update` : sql`for share`;
+  const rows = await tx.execute(
+    sql`select id from public.containers where id = ${containerId} and supabase_user_id = ${supabaseUserId} ${lock}`,
+  );
+  return rows.length > 0;
+}
+
 async function assertOwnedContainer(tx: Tx, supabaseUserId: string, containerId: string): Promise<void> {
-  const [container] = await tx
-    .select({ id: containers.id })
-    .from(containers)
-    .where(and(eq(containers.id, containerId), eq(containers.supabaseUserId, supabaseUserId)))
-    .limit(1);
-  if (!container) throw new Error("Container not found or not owned by user");
+  if (!(await lockOwnedContainer(tx, supabaseUserId, containerId, "share"))) {
+    throw new Error("Container not found or not owned by user");
+  }
 }
 
 async function upsertStatusPacked(tx: Tx, supabaseUserId: string, slug: string, year: number): Promise<void> {
@@ -168,23 +190,61 @@ export async function updateContainer(
  */
 export async function deleteContainer(supabaseUserId: string, id: string): Promise<boolean> {
   return dbAdmin.transaction(async (tx) => {
-    const [owned] = await tx
-      .select({ id: containers.id })
-      .from(containers)
-      .where(and(eq(containers.id, id), eq(containers.supabaseUserId, supabaseUserId)))
-      .limit(1);
-    if (!owned) return false;
+    // Lock order: container row, then item locks (sorted). The container lock blocks new
+    // placements into this container; item locks block moves out of it while we restore status.
+    if (!(await lockOwnedContainer(tx, supabaseUserId, id, "update"))) return false;
 
-    const placements = await tx
-      .select({ slug: packingItemPlacements.slug, year: packingItemPlacements.year })
-      .from(packingItemPlacements)
-      .where(and(eq(packingItemPlacements.containerId, id), eq(packingItemPlacements.supabaseUserId, supabaseUserId)));
+    const readPlacements = () =>
+      tx
+        .select({ slug: packingItemPlacements.slug, year: packingItemPlacements.year })
+        .from(packingItemPlacements)
+        .where(
+          and(eq(packingItemPlacements.containerId, id), eq(packingItemPlacements.supabaseUserId, supabaseUserId)),
+        );
 
-    if (placements.length > 0) {
+    // Lock every distinct canonical camp slug in sorted order (deterministic, so concurrent
+    // deletes cannot deadlock). Legacy rows may hold non-canonical spellings; lock and write
+    // status under the canonical one so we serialize with delete-by-slug.
+    const candidates = await readPlacements();
+    const slugsToLock = new Set<string>();
+    for (const placement of candidates) {
+      const canonical = canonicalPackingSlug(placement.slug);
+      if (canonical !== null) slugsToLock.add(canonical);
+    }
+    const liveSlugs = new Set<string>();
+    for (const slug of [...slugsToLock].sort()) {
+      if (await lockLiveCampItem(tx, slug)) liveSlugs.add(slug);
+    }
+
+    // Re-read under the locks, with row locks (step 3) so a concurrent move of any slug type
+    // (including non-camp slugs, which have no advisory lock) serializes with us. Under READ
+    // COMMITTED, FOR UPDATE re-checks the container filter after waiting, so an item moved out
+    // meanwhile drops out of this set and keeps its new status (`packed`).
+    const survivors = await tx.execute(
+      sql`select slug, year from public.packing_item_placements
+        where container_id = ${id} and supabase_user_id = ${supabaseUserId}
+        order by slug, year for update`,
+    );
+    const toRestore: { slug: string; year: number }[] = [];
+    for (const placement of survivors as unknown as { slug: string; year: number }[]) {
+      const canonical = canonicalPackingSlug(placement.slug);
+      if (canonical !== null && liveSlugs.has(canonical)) toRestore.push({ slug: canonical, year: placement.year });
+    }
+    if (toRestore.length > 0) {
+      // Step 4: lock the status rows in (slug, year) order before overwriting them.
+      await tx.execute(
+        sql`select 1 from public.packing_item_status
+          where supabase_user_id = ${supabaseUserId}
+            and slug in (${sql.join(
+              [...new Set(toRestore.map((r) => r.slug))].map((slug) => sql`${slug}`),
+              sql`, `,
+            )})
+          order by slug, year for update`,
+      );
       await tx
         .insert(packingItemStatus)
         .values(
-          placements.map((placement) => ({
+          toRestore.map((placement) => ({
             supabaseUserId,
             slug: placement.slug,
             year: placement.year,
@@ -202,19 +262,28 @@ export async function deleteContainer(supabaseUserId: string, id: string): Promi
   });
 }
 
-/** Place or move a slug into a container; status becomes `packed`. */
+/**
+ * Place or move a slug into a container; status becomes `packed`. Returns false when the write was
+ * skipped (malformed slug or camp item gone), true when written.
+ */
 export async function placePackingItem(
   supabaseUserId: string,
   input: { slug: string; containerId: string; year?: number },
-): Promise<void> {
+): Promise<boolean> {
   const year = input.year ?? currentBmYear();
-  await dbAdmin.transaction(async (tx) => {
+  return dbAdmin.transaction(async (tx) => {
     await assertOwnedContainer(tx, supabaseUserId, input.containerId);
+    // Skip when the camp item was deleted concurrently, so no orphan placement/status is left behind.
+    // Persist the canonical slug so delete-by-slug cleanup matches; a malformed `camp:` slug can
+    // never reference a real item, so skip rather than write an unreachable row.
+    const slug = canonicalPackingSlug(input.slug);
+    if (slug === null) return false;
+    if (!(await lockLiveCampItem(tx, slug))) return false;
     await tx
       .insert(packingItemPlacements)
       .values({
         supabaseUserId,
-        slug: input.slug,
+        slug,
         year,
         containerId: input.containerId,
       })
@@ -222,7 +291,8 @@ export async function placePackingItem(
         target: [packingItemPlacements.supabaseUserId, packingItemPlacements.slug, packingItemPlacements.year],
         set: { containerId: input.containerId, updatedAt: sql`now()` },
       });
-    await upsertStatusPacked(tx, supabaseUserId, input.slug, year);
+    await upsertStatusPacked(tx, supabaseUserId, slug, year);
+    return true;
   });
 }
 
@@ -235,19 +305,26 @@ export async function unpackPackingItem(
   input: { slug: string; year?: number },
 ): Promise<boolean> {
   const year = input.year ?? currentBmYear();
+  // Same canonical spelling placePackingItem persists, so place(X) then unpack(X) round-trips.
+  const slug = canonicalPackingSlug(input.slug);
+  if (slug === null) return false;
   return dbAdmin.transaction(async (tx) => {
+    // Take the camp-item lock before touching tracking rows so a concurrent camp-item delete
+    // cannot interleave with the status upsert below.
+    const live = await lockLiveCampItem(tx, slug);
     const deleted = await tx
       .delete(packingItemPlacements)
       .where(
         and(
           eq(packingItemPlacements.supabaseUserId, supabaseUserId),
-          eq(packingItemPlacements.slug, input.slug),
+          eq(packingItemPlacements.slug, slug),
           eq(packingItemPlacements.year, year),
         ),
       )
       .returning({ id: packingItemPlacements.id });
     if (deleted.length === 0) return false;
-    await upsertStatusHave(tx, supabaseUserId, input.slug, year);
+    // Item gone: the placement is removed above, but do not recreate a status row for it.
+    if (live) await upsertStatusHave(tx, supabaseUserId, slug, year);
     return true;
   });
 }

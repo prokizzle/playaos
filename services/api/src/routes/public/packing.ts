@@ -222,7 +222,9 @@ publicPacking.put("/placements", async (c) => {
   }
 
   try {
-    await placePackingItem(auth.account.supabaseUserId, parsed.data);
+    if (!(await placePackingItem(auth.account.supabaseUserId, parsed.data))) {
+      return c.json({ error: "Packing item not found" }, 404);
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to place item";
     if (message.includes("not found or not owned")) {
@@ -306,6 +308,8 @@ publicPacking.post("/items/status", async (c) => {
     .safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Invalid payload", issues: parsed.error.issues }, 400);
   const year = parsed.data.year ?? currentBmYear();
-  await setPackingItemStatus(auth.account.supabaseUserId, parsed.data.slug, year, parsed.data.status);
+  if (!(await setPackingItemStatus(auth.account.supabaseUserId, parsed.data.slug, year, parsed.data.status))) {
+    return c.json({ error: "Packing item not found" }, 404);
+  }
   return c.json({ ok: true });
 });

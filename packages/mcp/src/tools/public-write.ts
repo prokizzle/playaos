@@ -212,7 +212,9 @@ export function registerPublicWriteTools(server: McpServer): void {
       withAccountWrite(extra, (account) =>
         safeWidgetHandler(packingItemMeta, async () => {
           const year = input.year ?? currentBmYear();
-          await setPackingItemStatus(account.supabaseUserId, input.slug, year, input.status);
+          if (!(await setPackingItemStatus(account.supabaseUserId, input.slug, year, input.status))) {
+            throw new Error("Packing item not found");
+          }
           // Prefer the visible list; fall back to includeHidden so status updates still
           // work on a hidden item — but mark the card hidden so the UI matches reality.
           const visible = await getResolvedPackingItem({
@@ -500,11 +502,12 @@ export function registerPublicWriteTools(server: McpServer): void {
       withAccountWrite(extra, (account) =>
         safeWidgetHandler(packingItemMeta, async () => {
           const year = input.year ?? currentBmYear();
-          await placePackingItem(account.supabaseUserId, {
+          const placed = await placePackingItem(account.supabaseUserId, {
             slug: input.slug,
             containerId: input.containerId,
             year,
           });
+          if (!placed) throw new Error("Packing item not found");
           const item = await getResolvedPackingItem({
             supabaseUserId: account.supabaseUserId,
             slug: input.slug,

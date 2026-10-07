@@ -1,10 +1,20 @@
-import { campItemIdFromSlug, countPackingStatusBySlug } from "@playa-os/db";
+import {
+  campItemIdFromSlug,
+  canonicalPackingSlug,
+  countPackingStatusBySlug,
+  packingCampItemLockKey,
+} from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { packingListCategories, packingListItems, packingTemplateItems } from "@playa-os/db/schema";
+import {
+  memberCustomPackingItems,
+  packingItemPlacements,
+  packingItemStatus,
+  packingListCategories,
+  packingListItems,
+  packingTemplateItems,
+} from "@playa-os/db/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { and, asc, eq, sql } from "drizzle-orm";
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Camp packing-layer writes (PLA-1204).
@@ -56,6 +66,12 @@ function publishedSlug(row: { id: string; overridesSlug: string | null }): strin
   return row.overridesSlug ?? `camp:${row.id}`;
 }
 
+function canonicalCampSlug(slug: string): string {
+  const canonical = canonicalPackingSlug(slug);
+  if (canonical === null) throw new ValidationError("camp: slug must use a UUID id");
+  return canonical;
+}
+
 async function assertCategoryBelongsToOrg(categoryId: string, orgId: string): Promise<void> {
   if (!categoryId) {
     throw new ValidationError("categoryId is required");
@@ -70,32 +86,69 @@ async function assertCategoryBelongsToOrg(categoryId: string, orgId: string): Pr
 }
 
 export async function createPackingCategory(orgId: string, input: PackingCampCategoryInput): Promise<void> {
-  await dbAdmin.insert(packingListCategories).values({
-    name: input.name,
-    sortOrder: input.sortOrder ?? 0,
-    orgId,
+  await dbAdmin.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`packing-category:${orgId}:${input.name}`}))`);
+    const existing = await tx.query.packingListCategories.findFirst({
+      where: and(eq(packingListCategories.orgId, orgId), eq(packingListCategories.name, input.name)),
+      columns: { id: true },
+    });
+    if (existing) throw new ConflictError("Packing list category name already exists");
+    await tx.insert(packingListCategories).values({
+      name: input.name,
+      sortOrder: input.sortOrder ?? 0,
+      orgId,
+    });
   });
 }
 
 export async function updatePackingCategory(orgId: string, id: string, input: PackingCampCategoryInput): Promise<void> {
-  await dbAdmin
-    .update(packingListCategories)
-    .set({ name: input.name, sortOrder: input.sortOrder ?? 0 })
-    .where(and(eq(packingListCategories.id, id), eq(packingListCategories.orgId, orgId)));
+  await dbAdmin.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`packing-category:${orgId}:${input.name}`}))`);
+    await tx.execute(
+      sql`select id from public.packing_list_categories where id = ${id} and org_id = ${orgId} for update`,
+    );
+    const category = await tx.query.packingListCategories.findFirst({
+      where: and(eq(packingListCategories.id, id), eq(packingListCategories.orgId, orgId)),
+      columns: { id: true },
+    });
+    if (!category) throw new NotFoundError("Packing list category", id);
+    const duplicate = await tx.query.packingListCategories.findFirst({
+      where: and(eq(packingListCategories.orgId, orgId), eq(packingListCategories.name, input.name)),
+      columns: { id: true },
+    });
+    if (duplicate && duplicate.id !== id) throw new ConflictError("Packing list category name already exists");
+    await tx
+      .update(packingListCategories)
+      .set({ name: input.name, ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}) })
+      .where(and(eq(packingListCategories.id, id), eq(packingListCategories.orgId, orgId)));
+  });
 }
 
 export async function deletePackingCategory(orgId: string, categoryId: string): Promise<void> {
-  const existingItem = await dbAdmin.query.packingListItems.findFirst({
-    where: and(eq(packingListItems.categoryId, categoryId), eq(packingListItems.orgId, orgId)),
-    columns: { id: true },
+  await dbAdmin.transaction(async (tx) => {
+    // Lock parent row so concurrent item inserts (which take an FK key-share
+    // lock) serialize before the emptiness check and cascade delete.
+    await tx.execute(
+      sql`select id from public.packing_list_categories where id = ${categoryId} and org_id = ${orgId} for update`,
+    );
+    const category = await tx.query.packingListCategories.findFirst({
+      where: and(eq(packingListCategories.id, categoryId), eq(packingListCategories.orgId, orgId)),
+      columns: { id: true },
+    });
+    if (!category) throw new NotFoundError("Packing list category", categoryId);
+    const existingItem = await tx.query.packingListItems.findFirst({
+      where: and(eq(packingListItems.categoryId, categoryId), eq(packingListItems.orgId, orgId)),
+      columns: { id: true },
+    });
+    const existingCustomItem = await tx.query.memberCustomPackingItems.findFirst({
+      where: and(eq(memberCustomPackingItems.categoryId, categoryId), eq(memberCustomPackingItems.orgId, orgId)),
+      columns: { id: true },
+    });
+    if (existingItem || existingCustomItem) throw new ConflictError("Cannot delete a category that still has items");
+    await tx
+      .delete(packingListCategories)
+      .where(and(eq(packingListCategories.id, categoryId), eq(packingListCategories.orgId, orgId)));
   });
-  if (existingItem) {
-    throw new ConflictError("Cannot delete a category that still has items");
-  }
-
-  await dbAdmin
-    .delete(packingListCategories)
-    .where(and(eq(packingListCategories.id, categoryId), eq(packingListCategories.orgId, orgId)));
 }
 
 export async function createPackingCampItem(orgId: string, input: PackingCampItemInput): Promise<{ id: string }> {
@@ -127,8 +180,58 @@ export async function updatePackingCampItem(orgId: string, id: string, input: Pa
     .where(and(eq(packingListItems.id, id), eq(packingListItems.orgId, orgId)));
 }
 
+type CampItemTarget = { kind: "id"; id: string } | { kind: "slug"; slug: string };
+
+async function lockCampItemKey(tx: Pick<typeof dbAdmin, "execute">, slug: string, orgId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${packingCampItemLockKey(slug, orgId)}))`);
+}
+
+/**
+ * Shared delete path: takes the same advisory lock as status/placement writes and the upsert,
+ * removes the row, and for standalone camp items also removes tracking rows (never for overrides).
+ * Returns false when no such item exists in the org.
+ */
+async function deleteCampItem(orgId: string, target: CampItemTarget): Promise<boolean> {
+  const slug = target.kind === "slug" ? target.slug : canonicalPackingSlug(`camp:${target.id}`);
+  // A non-uuid id can match no row (and would fail the uuid cast), so there is nothing to delete.
+  if (slug === null) return false;
+  const campId = campItemIdFromSlug(slug);
+  return dbAdmin.transaction(async (tx) => {
+    // Match the upsert lock so delete and recreation cannot race on one slug.
+    await lockCampItemKey(tx, slug, orgId);
+    const item = await tx.query.packingListItems.findFirst({
+      where: and(
+        eq(packingListItems.orgId, orgId),
+        campId ? eq(packingListItems.id, campId) : eq(packingListItems.overridesSlug, slug),
+      ),
+      columns: { id: true, overridesSlug: true },
+    });
+    if (!item) return false;
+    if (target.kind === "slug" && campId && item.overridesSlug) {
+      throw new ConflictError("camp:<uuid> cannot target a template-override row");
+    }
+    // Deleting an override by id: also hold the override slug's key so a concurrent upsert of it serializes.
+    if (item.overridesSlug) await lockCampItemKey(tx, item.overridesSlug, orgId);
+    await tx.delete(packingListItems).where(and(eq(packingListItems.id, item.id), eq(packingListItems.orgId, orgId)));
+    if (item.overridesSlug === null) {
+      // camp:<uuid> is globally unique; remove former members' rows too, across all years.
+      const trackedSlug = `camp:${item.id}`;
+      await tx.delete(packingItemStatus).where(eq(packingItemStatus.slug, trackedSlug));
+      await tx.delete(packingItemPlacements).where(eq(packingItemPlacements.slug, trackedSlug));
+    }
+    return true;
+  });
+}
+
+/** Delete by row id. A missing item is a no-op. */
 export async function deletePackingCampItem(orgId: string, itemId: string): Promise<void> {
-  await dbAdmin.delete(packingListItems).where(and(eq(packingListItems.id, itemId), eq(packingListItems.orgId, orgId)));
+  await deleteCampItem(orgId, { kind: "id", id: itemId });
+}
+
+/** Delete by published slug. Standalone camp items also own tracking rows; template overrides do not. */
+export async function deletePackingCampItemBySlug(orgId: string, inputSlug: string): Promise<void> {
+  const slug = canonicalCampSlug(inputSlug);
+  if (!(await deleteCampItem(orgId, { kind: "slug", slug }))) throw new NotFoundError("Packing list item", slug);
 }
 
 /** Camp-layer rows for the org, with published slug identity. */
@@ -207,14 +310,9 @@ export async function upsertPackingCampItem(
   orgId: string,
   input: UpsertPackingCampItemInput,
 ): Promise<PackingCampItemRow> {
-  const slug = input.slug.trim();
+  const slug = canonicalCampSlug(input.slug.trim());
   if (!slug) throw new ValidationError("slug is required");
-
-  const campIdRaw = campItemIdFromSlug(slug);
-  if (campIdRaw !== null && !UUID_PATTERN.test(campIdRaw)) {
-    throw new ValidationError("camp: slug must use a UUID id");
-  }
-  const campId = campIdRaw;
+  const campId = campItemIdFromSlug(slug);
 
   let templateName: string | null = null;
   if (!campId) {
@@ -232,7 +330,7 @@ export async function upsertPackingCampItem(
   }
 
   return dbAdmin.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`packing-camp-item:${orgId}:${slug}`}))`);
+    await lockCampItemKey(tx, slug, orgId);
 
     // Resolve category inside the txn under row lock so a concurrent delete
     // cannot land between the existence check and the item write (FK → 500).

@@ -225,6 +225,10 @@
       "pages": [
         "api-reference/packing/get-packing-camp-items",
         "api-reference/packing/put-packing-camp-items",
+        "api-reference/packing/delete-packing-camp-items",
+        "api-reference/packing/post-packing-camp-categories",
+        "api-reference/packing/patch-packing-camp-categories-id",
+        "api-reference/packing/delete-packing-camp-categories-id",
         "api-reference/packing/get-packing",
         "api-reference/packing/put-packing-items-status",
         "api-reference/packing/get-packing-personal-items",

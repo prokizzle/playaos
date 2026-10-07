@@ -759,6 +759,30 @@ describe("packing (PLA-1197)", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/packing/camp-items?year=2025");
   });
 
+  it("routes camp-layer mutations through v1 with member token", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk", memberToken: "jwt" });
+    await c.packing.campItems.createCategory({ name: "Water" });
+    await c.packing.campItems.updateCategory("cat-1", { name: "Water" });
+    await c.packing.campItems.removeCategory("cat-1");
+    await c.packing.campItems.remove("shelter/setup/rebar-caps");
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      ["https://x/api/v1/packing/camp-categories", "POST"],
+      ["https://x/api/v1/packing/camp-categories/cat-1", "PATCH"],
+      ["https://x/api/v1/packing/camp-categories/cat-1", "DELETE"],
+      ["https://x/api/v1/packing/camp-items", "DELETE"],
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body as string)).toEqual({ slug: "shelter/setup/rebar-caps" });
+  });
+
   it("GETs the resolved list with the member token", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ items: [], year: 2026 }), {
