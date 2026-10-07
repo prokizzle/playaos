@@ -10,6 +10,10 @@ const deletePersonalItemMock = vi.fn();
 const isKnownPackingSlugMock = vi.fn();
 const listPackingCampAdminMock = vi.fn();
 const upsertPackingCampItemMock = vi.fn();
+const createPackingCategoryMock = vi.fn();
+const updatePackingCategoryMock = vi.fn();
+const deletePackingCategoryMock = vi.fn();
+const deletePackingCampItemBySlugMock = vi.fn();
 
 vi.mock("@playa-os/portal-data/queries/packing", () => ({
   isKnownPackingSlug: (...args: unknown[]) => isKnownPackingSlugMock(...args),
@@ -18,6 +22,10 @@ vi.mock("@playa-os/portal-data/queries/packing", () => ({
 vi.mock("@playa-os/portal-data/queries/packing-camp", () => ({
   listPackingCampAdmin: (...args: unknown[]) => listPackingCampAdminMock(...args),
   upsertPackingCampItem: (...args: unknown[]) => upsertPackingCampItemMock(...args),
+  createPackingCategory: (...args: unknown[]) => createPackingCategoryMock(...args),
+  updatePackingCategory: (...args: unknown[]) => updatePackingCategoryMock(...args),
+  deletePackingCategory: (...args: unknown[]) => deletePackingCategoryMock(...args),
+  deletePackingCampItemBySlug: (...args: unknown[]) => deletePackingCampItemBySlugMock(...args),
 }));
 
 vi.mock("@playa-os/db", async () => {
@@ -59,6 +67,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   asMember();
   isKnownPackingSlugMock.mockResolvedValue(true);
+  setPackingItemStatusMock.mockResolvedValue(true);
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -116,6 +125,16 @@ describe("GET /packing", () => {
 });
 
 describe("PUT /packing/items/status", () => {
+  it("returns 404 when the write was skipped because the item is gone", async () => {
+    setPackingItemStatusMock.mockResolvedValue(false);
+    const res = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "water/1-5-gal-person-day", status: "packed", year: 2026 }),
+    });
+    expect(res.status).toBe(404);
+  });
+
   it("writes the status keyed on slug, taken from the body", async () => {
     const res = await packingRouter.request("/packing/items/status", {
       method: "PUT",
@@ -367,5 +386,56 @@ describe("PUT /packing/camp-items (PLA-1204)", () => {
     });
     expect(res.status).toBe(403);
     expect(upsertPackingCampItemMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin packing writes require admin member token", () => {
+  it("creates a category", async () => {
+    const res = await packingRouter.request("/packing/camp-categories", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Water", sortOrder: 2 }),
+    });
+    expect(res.status).toBe(201);
+    expect(createPackingCategoryMock).toHaveBeenCalledWith(ORG, { name: "Water", sortOrder: 2 });
+  });
+
+  it("deletes items by slug", async () => {
+    const res = await packingRouter.request("/packing/camp-items", {
+      method: "DELETE",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "shelter-setup/rebar-caps" }),
+    });
+    expect(res.status).toBe(200);
+    expect(deletePackingCampItemBySlugMock).toHaveBeenCalledWith(ORG, "shelter-setup/rebar-caps");
+  });
+
+  it("denies non-admins before category mutations", async () => {
+    const res = await packingRouter.request("/packing/camp-categories", {
+      method: "POST",
+      headers: { ...authed(), "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Water" }),
+    });
+    expect(res.status).toBe(403);
+    expect(createPackingCategoryMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["PATCH", "/packing/camp-categories/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { name: "Water" }],
+    ["DELETE", "/packing/camp-categories/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", undefined],
+    ["DELETE", "/packing/camp-items", { slug: "camp:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }],
+  ])("denies non-admin %s %s before mutation", async (method, path, body) => {
+    const res = await packingRouter.request(path, {
+      method,
+      headers: {
+        ...authed(),
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    expect(res.status).toBe(403);
+    expect(updatePackingCategoryMock).not.toHaveBeenCalled();
+    expect(deletePackingCategoryMock).not.toHaveBeenCalled();
+    expect(deletePackingCampItemBySlugMock).not.toHaveBeenCalled();
   });
 });

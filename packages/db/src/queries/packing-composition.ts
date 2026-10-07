@@ -14,6 +14,7 @@ import {
   packingTemplateSourceJoinsUser,
 } from "../schema/packing-template";
 import { profiles } from "../schema/profiles";
+import { canonicalPackingSlug, lockLiveCampItem } from "./packing-camp-lock";
 import { loadPlacementMap, type ResolvedItemWithPlacement, withPlacements } from "./packing-placement";
 import { type BaseItem, type LayerItem, type ResolvedItem, resolvePackingList } from "./packing-resolver";
 import { resolveShelterType } from "./shelter-preference";
@@ -86,17 +87,33 @@ export async function listPackingSources(
  */
 export async function setPackingItemStatus(
   supabaseUserId: string,
-  slug: string,
+  rawSlug: string,
   year: number,
   status: PackingItemStatusValue,
-): Promise<void> {
-  await dbAdmin
-    .insert(packingItemStatus)
-    .values({ supabaseUserId, slug, year, status })
-    .onConflictDoUpdate({
-      target: [packingItemStatus.supabaseUserId, packingItemStatus.slug, packingItemStatus.year],
-      set: { status, updatedAt: sql`now()` },
-    });
+): Promise<boolean> {
+  // Persist the canonical slug so delete-by-slug cleanup matches; a malformed `camp:` slug can
+  // never reference a real item, so skip rather than write an unreachable row.
+  // Returns false when the write was skipped (malformed slug or camp item gone), true when written.
+  const slug = canonicalPackingSlug(rawSlug);
+  if (slug === null) return false;
+  const upsert = (executor: Pick<typeof dbAdmin, "insert">) =>
+    executor
+      .insert(packingItemStatus)
+      .values({ supabaseUserId, slug, year, status })
+      .onConflictDoUpdate({
+        target: [packingItemStatus.supabaseUserId, packingItemStatus.slug, packingItemStatus.year],
+        set: { status, updatedAt: sql`now()` },
+      });
+  if (!slug.startsWith("camp:")) {
+    await upsert(dbAdmin);
+    return true;
+  }
+  return dbAdmin.transaction(async (tx) => {
+    // Skip when the camp item was deleted concurrently, so no orphan status row is left behind.
+    if (!(await lockLiveCampItem(tx, slug))) return false;
+    await upsert(tx);
+    return true;
+  });
 }
 
 /** The base list alone, shelter-filtered. Used by the public API and the anonymous MCP tool. */

@@ -264,7 +264,7 @@ describe("PATCH /api/member/packing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetResolvedPackingList.mockResolvedValue(resolvedItems);
-    mockSetPackingItemStatus.mockResolvedValue(undefined);
+    mockSetPackingItemStatus.mockResolvedValue(true);
     mockIsKnownPackingSlug.mockResolvedValue(true);
   });
 
@@ -305,6 +305,15 @@ describe("PATCH /api/member/packing", () => {
     expect(body.id).toBe("shelter-setup/tent");
     expect(body.status).toBe("packed");
     expect(mockSetPackingItemStatus).toHaveBeenCalledWith("sb-1", "shelter-setup/tent", 2026, "packed");
+  });
+
+  it("returns 404 when the write was skipped because the item is gone", async () => {
+    mockAuth();
+    mockSetPackingItemStatus.mockResolvedValue(false);
+
+    const res = await PATCH(makeJsonRequest("PATCH", { slug: "shelter-setup/tent", status: "packed" }));
+    expect(res.status).toBe(404);
+    await expect(res.json()).resolves.toMatchObject({ error: "Packing item not found" });
   });
 });
 

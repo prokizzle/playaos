@@ -26,6 +26,7 @@ export * from "./member-tags";
 export * from "./notifications";
 export * from "./onboarding";
 export * from "./org";
+export * from "./packing-camp-lock";
 export * from "./packing-catalog";
 export * from "./packing-composition";
 export * from "./packing-organizer";

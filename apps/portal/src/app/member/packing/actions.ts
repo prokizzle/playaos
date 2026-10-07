@@ -12,7 +12,7 @@ import {
   setPackingItemStatus,
 } from "@playa-os/portal-data/queries/packing";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 
 export type PackingStatus = PackingItemStatusValue;
@@ -28,7 +28,9 @@ export async function updateItemStatus(slug: string, status: PackingStatus) {
       if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year, slug }))) {
         throw new ValidationError("Unknown packing item");
       }
-      await setPackingItemStatus(supabaseUserId, slug, year, status);
+      if (!(await setPackingItemStatus(supabaseUserId, slug, year, status))) {
+        throw new NotFoundError("Packing item");
+      }
       invalidate.memberPacking();
       track(profileId, EVENTS.PACKING_ITEM_UPDATED, { itemId: slug, status });
     },

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-06 — Admin packing writes on `/api/v1`
+
+- Added admin-only category create/update/delete and camp-item delete-by-slug routes. Existing slug-based `PUT /packing/camp-items` handles item create/update.
+- Standalone item deletion removes org members' status and placement tracking across years; deleting a template override preserves tracking for its curated base item.
+- Added `@playaos/api-client` 0.54.0 wrappers and endpoint docs. Enables Waffles packing admin write cutover; direct Supabase writes remain a shutdown blocker until consumer migration lands.
+
 ## 2026-10-06 — Admin packing projection for Waffles cutover
 
 - Extended admin-only `GET /packing/camp-items` with empty categories, per-item member usage counts, and requested camp year.

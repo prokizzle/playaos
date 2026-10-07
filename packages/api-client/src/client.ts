@@ -92,6 +92,7 @@ import type {
   OrgUpdatePayload,
   OrgUpdateResponse,
   PackingCampAdminList,
+  PackingCampCategoryInput,
   PackingCampItem,
   PackingItemStatus,
   PackingListResponse,
@@ -231,7 +232,7 @@ async function post<T>(url: string, auth: V1Auth, body: unknown, signal?: AbortS
 
 /** v1 write helpers. `request`/`post` predate these; same auth, other verbs. */
 async function sendV1<T>(
-  method: "PUT" | "PATCH" | "DELETE",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   url: string,
   auth: V1Auth,
   body?: unknown,
@@ -1104,6 +1105,34 @@ export class PlayaOSClient {
 
       upsert: (payload: UpsertPackingCampItemInput, opts?: { signal?: AbortSignal }): Promise<PackingCampItem> =>
         sendV1("PUT", buildUrl(this.baseUrl, "/packing/camp-items"), this.auth, payload, opts?.signal),
+
+      remove: (slug: string, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
+        sendV1("DELETE", buildUrl(this.baseUrl, "/packing/camp-items"), this.auth, { slug }, opts?.signal),
+
+      createCategory: (payload: PackingCampCategoryInput, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
+        sendV1("POST", buildUrl(this.baseUrl, "/packing/camp-categories"), this.auth, payload, opts?.signal),
+
+      updateCategory: (
+        id: string,
+        payload: PackingCampCategoryInput,
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ ok: true }> =>
+        sendV1(
+          "PATCH",
+          buildUrl(this.baseUrl, `/packing/camp-categories/${encodeURIComponent(id)}`),
+          this.auth,
+          payload,
+          opts?.signal,
+        ),
+
+      removeCategory: (id: string, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
+        sendV1(
+          "DELETE",
+          buildUrl(this.baseUrl, `/packing/camp-categories/${encodeURIComponent(id)}`),
+          this.auth,
+          undefined,
+          opts?.signal,
+        ),
     },
   };
 

@@ -17,6 +17,7 @@ const h = vi.hoisted(() => {
     category: null as { id: string; name?: string } | null,
     categoryByName: null as { id: string; name: string } | null,
     categoryItem: null as { id: string } | null,
+    categoryCustomItem: null as { id: string } | null,
     template: null as { slug: string; name: string } | null,
     existingItem: null as {
       id: string;
@@ -57,14 +58,26 @@ const schema = vi.hoisted(
 vi.mock("@playa-os/db/schema", () => schema);
 vi.mock("@playa-os/db", () => ({
   campItemIdFromSlug: (slug: string) => (slug.startsWith("camp:") ? slug.slice(5) : null),
+  canonicalPackingSlug: (slug: string) => {
+    if (!slug.startsWith("camp:")) return slug;
+    const id = slug.slice(5);
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+      ? `camp:${id.toLowerCase()}`
+      : null;
+  },
+  packingCampItemLockKey: (slug: string, orgId?: string) =>
+    slug.startsWith("camp:") || orgId === undefined
+      ? `packing-camp-item:${slug}`
+      : `packing-camp-item:${orgId}:${slug}`,
   countPackingStatusBySlug: vi.fn(async () => new Map([["shelter/rebar-caps", 3]])),
 }));
 
 vi.mock("drizzle-orm", () => ({
   and: (...conditions: Condition[]): Condition => ({ type: "and", conditions }),
   eq: (left: unknown, right: unknown): Condition => ({ type: "eq", left, right }),
+  inArray: (left: unknown, right: unknown): Condition => ({ type: "inArray", left, right }),
   asc: (col: unknown) => ({ type: "asc", left: col }),
-  sql: Object.assign((strings: TemplateStringsArray, ..._values: unknown[]) => ({ type: "sql", strings }), {
+  sql: Object.assign((strings: TemplateStringsArray, ...values: unknown[]) => ({ type: "sql", strings, values }), {
     raw: (s: string) => s,
   }),
 }));
@@ -95,6 +108,7 @@ vi.mock("@playa-os/db/client", () => {
       packingListCategories: {
         findFirst: vi.fn(async (args: { where: unknown }) => {
           h.state.categoryLookups.push(args.where);
+          if (JSON.stringify(args.where).includes("packingListCategories.name")) return h.state.categoryByName;
           // Name-based lookups for upsert use the same mock; prefer categoryByName when set.
           return h.state.categoryByName ?? h.state.category;
         }),
@@ -104,6 +118,9 @@ vi.mock("@playa-os/db/client", () => {
           h.state.itemLookups.push(args.where);
           return h.state.existingItem ?? h.state.categoryItem;
         }),
+      },
+      memberCustomPackingItems: {
+        findFirst: vi.fn(async () => h.state.categoryCustomItem),
       },
       packingTemplateItems: {
         findFirst: vi.fn(async () => h.state.template),
@@ -152,16 +169,19 @@ vi.mock("@playa-os/db/client", () => {
   return { dbAdmin };
 });
 
+import { dbAdmin } from "@playa-os/db/client";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 
 import {
   createPackingCampItem,
   createPackingCategory,
   deletePackingCampItem,
+  deletePackingCampItemBySlug,
   deletePackingCategory,
   listPackingCampAdmin,
   listPackingCampItems,
   updatePackingCampItem,
+  updatePackingCategory,
   upsertPackingCampItem,
 } from "./packing-camp";
 
@@ -177,6 +197,7 @@ beforeEach(() => {
   h.state.category = { id: "cat-1", name: "Shelter" };
   h.state.categoryByName = null;
   h.state.categoryItem = null;
+  h.state.categoryCustomItem = null;
   h.state.template = null;
   h.state.existingItem = null;
   h.state.insertReturning = [{ id: "item-1" }];
@@ -227,6 +248,12 @@ describe("deletePackingCategory", () => {
     expect(h.state.writes).toEqual([]);
   });
 
+  it("preserves members' custom items by refusing category deletion", async () => {
+    h.state.categoryCustomItem = { id: "custom-item-1" };
+    await expect(deletePackingCategory("org-1", "cat-1")).rejects.toBeInstanceOf(ConflictError);
+    expect(h.state.writes).toEqual([]);
+  });
+
   it("deletes when empty, scoped to org", async () => {
     await deletePackingCategory("org-1", "cat-1");
     expect(h.state.writes[0]).toEqual(
@@ -242,6 +269,58 @@ describe("deletePackingCategory", () => {
       ]),
     );
   });
+
+  it("rejects a category outside the org", async () => {
+    h.state.category = null;
+    await expect(deletePackingCategory("org-1", "foreign")).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("deletePackingCampItemBySlug", () => {
+  it("rejects malformed standalone slug ids", async () => {
+    await expect(deletePackingCampItemBySlug("org-1", "camp:not-a-uuid")).rejects.toBeInstanceOf(ValidationError);
+    expect(h.state.itemLookups).toHaveLength(0);
+  });
+
+  it("resolves slug within org and removes standalone tracking across years", async () => {
+    const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    h.state.categoryItem = {
+      id,
+      overridesSlug: null,
+      categoryId: "cat-1",
+      name: "Tarp",
+      notes: null,
+      sortOrder: 0,
+    };
+    await deletePackingCampItemBySlug("org-1", `camp:${id.toUpperCase()}`);
+    expect(dbAdmin.execute).toHaveBeenCalledWith(expect.objectContaining({ values: [`packing-camp-item:camp:${id}`] }));
+    expect(h.state.itemLookups).toHaveLength(1);
+    expect(boundPairs(h.state.itemLookups[0])).toContainEqual(["packingListItems.id", id]);
+    expect(h.state.writes.map((write) => write.table)).toEqual([
+      "packingListItems",
+      "packingItemStatus",
+      "packingItemPlacements",
+    ]);
+    expect(boundPairs(h.state.writes[1].condition)).toEqual([["packingItemStatus.slug", `camp:${id}`]]);
+    expect(boundPairs(h.state.writes[2].condition)).toEqual([["packingItemPlacements.slug", `camp:${id}`]]);
+  });
+
+  it("preserves tracking when removing template override", async () => {
+    h.state.categoryItem = {
+      id: "item-1",
+      overridesSlug: "shelter/rebar-caps",
+      categoryId: "cat-1",
+      name: "Caps",
+      notes: null,
+      sortOrder: 0,
+    };
+    await deletePackingCampItemBySlug("org-1", "shelter/rebar-caps");
+    expect(h.state.writes.map((write) => write.table)).toEqual(["packingListItems"]);
+    // Override slugs repeat across orgs, so their lock key is org-scoped.
+    expect(dbAdmin.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ values: ["packing-camp-item:org-1:shelter/rebar-caps"] }),
+    );
+  });
 });
 
 describe("updatePackingCampItem / deletePackingCampItem", () => {
@@ -255,14 +334,45 @@ describe("updatePackingCampItem / deletePackingCampItem", () => {
     );
   });
 
-  it("scopes delete by orgId", async () => {
-    await deletePackingCampItem("org-1", "item-1");
+  it("scopes delete by orgId, takes the camp lock, and cleans tracking rows", async () => {
+    const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    h.state.categoryItem = { id, overridesSlug: null, categoryId: "cat-1", name: "Tarp", notes: null, sortOrder: 0 };
+    await deletePackingCampItem("org-1", id.toUpperCase());
+    expect(dbAdmin.execute).toHaveBeenCalledWith(expect.objectContaining({ values: [`packing-camp-item:camp:${id}`] }));
+    expect(h.state.writes.map((write) => write.table)).toEqual([
+      "packingListItems",
+      "packingItemStatus",
+      "packingItemPlacements",
+    ]);
     expect(boundPairs(h.state.writes[0].condition)).toEqual(
       expect.arrayContaining([
-        ["packingListItems.id", "item-1"],
+        ["packingListItems.id", id],
         ["packingListItems.orgId", "org-1"],
       ]),
     );
+    expect(boundPairs(h.state.writes[1].condition)).toEqual([["packingItemStatus.slug", `camp:${id}`]]);
+  });
+
+  it("keeps tracking rows when deleting a template override by id", async () => {
+    const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    h.state.categoryItem = {
+      id,
+      overridesSlug: "shelter/rebar-caps",
+      categoryId: "cat-1",
+      name: "Caps",
+      notes: null,
+      sortOrder: 0,
+    };
+    await deletePackingCampItem("org-1", id);
+    expect(h.state.writes.map((write) => write.table)).toEqual(["packingListItems"]);
+    expect(dbAdmin.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ values: ["packing-camp-item:org-1:shelter/rebar-caps"] }),
+    );
+  });
+
+  it("is a no-op when the item does not exist", async () => {
+    await deletePackingCampItem("org-1", "cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+    expect(h.state.writes).toEqual([]);
   });
 });
 
@@ -274,6 +384,28 @@ describe("createPackingCategory", () => {
       table: "packingListCategories",
       values: { name: "Water", sortOrder: 2, orgId: "org-1" },
     });
+  });
+
+  it("preserves existing sort order when category update omits it", async () => {
+    await updatePackingCategory("org-1", "cat-1", { name: "Water" });
+    expect(h.state.writes[0]).toEqual({
+      op: "update",
+      table: "packingListCategories",
+      values: { name: "Water" },
+      condition: expect.anything(),
+    });
+  });
+
+  it("rejects duplicate category names before insertion", async () => {
+    h.state.categoryByName = { id: "other-category", name: "Water" };
+    await expect(createPackingCategory("org-1", { name: "Water" })).rejects.toBeInstanceOf(ConflictError);
+    expect(h.state.writes).toEqual([]);
+  });
+
+  it("rejects category rename to another category's name", async () => {
+    h.state.categoryByName = { id: "other-category", name: "Water" };
+    await expect(updatePackingCategory("org-1", "cat-1", { name: "Water" })).rejects.toBeInstanceOf(ConflictError);
+    expect(h.state.writes).toEqual([]);
   });
 });
 
@@ -437,13 +569,14 @@ describe("upsertPackingCampItem", () => {
     h.state.insertReturning = [{ id }];
 
     const row = await upsertPackingCampItem("org-1", {
-      slug: `camp:${id}`,
+      slug: `camp:${id.toUpperCase()}`,
       name: "Camp tarp",
       category: "Shelter",
     });
 
     expect(row.slug).toBe(`camp:${id}`);
     expect(row.id).toBe(id);
+    expect(dbAdmin.execute).toHaveBeenCalledWith(expect.objectContaining({ values: [`packing-camp-item:camp:${id}`] }));
     expect(h.state.writes[0]).toEqual({
       op: "insert",
       table: "packingListItems",

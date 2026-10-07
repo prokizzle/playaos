@@ -122,7 +122,9 @@ export async function PATCH(request: NextRequest) {
       return apiError("Unknown packing item", 400);
     }
 
-    await setPackingItemStatus(user.supabaseUserId, slug, year, status);
+    if (!(await setPackingItemStatus(user.supabaseUserId, slug, year, status))) {
+      return apiError("Packing item not found", 404);
+    }
     return apiSuccess({ id: slug, status });
   } catch (error) {
     logError(error, { action: "member/packing" });

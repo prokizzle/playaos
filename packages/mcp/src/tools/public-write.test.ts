@@ -158,7 +158,7 @@ describe("registerPublicWriteTools", () => {
       notes: null,
     });
     mockCreateContainer.mockResolvedValue({ id: "c1" });
-    mockPlacePackingItem.mockResolvedValue(undefined);
+    mockPlacePackingItem.mockResolvedValue(true);
     mockGetResolvedPackingItem.mockResolvedValue({
       slug: "water/reusable-water-bottle",
       name: "Bottle",
@@ -296,7 +296,7 @@ describe("registerPublicWriteTools", () => {
     expect(anon.isError).toBe(true);
     expect(mockSetPackingItemStatus).not.toHaveBeenCalled();
 
-    mockSetPackingItemStatus.mockResolvedValue(undefined);
+    mockSetPackingItemStatus.mockResolvedValue(true);
     mockGetResolvedPackingItem.mockResolvedValue({
       slug: "water/reusable-water-bottle",
       name: "Bottle",
@@ -320,8 +320,33 @@ describe("registerPublicWriteTools", () => {
     expect(set.structuredContent).toMatchObject({ kind: "packing_item", status: "packed" });
   });
 
+  it("set_packing_item_status returns isError, not a card, when the write was skipped", async () => {
+    mockSetPackingItemStatus.mockResolvedValue(false);
+    const r = await callTool(
+      makeServer(),
+      "playaos_set_packing_item_status",
+      { slug: "water/reusable-water-bottle", status: "packed" },
+      AUTHED,
+    );
+    expect(r.isError).toBe(true);
+    expect(r.structuredContent).toBeUndefined();
+    expect(mockGetResolvedPackingItem).not.toHaveBeenCalled();
+  });
+
+  it("pack_item returns isError, not a card, when the placement was skipped", async () => {
+    mockPlacePackingItem.mockResolvedValue(false);
+    const r = await callTool(
+      makeServer(),
+      "playaos_pack_item",
+      { slug: "water/reusable-water-bottle", containerId: "11111111-1111-4111-8111-111111111111" },
+      AUTHED,
+    );
+    expect(r.isError).toBe(true);
+    expect(r.structuredContent).toBeUndefined();
+  });
+
   it("set_packing_item_status accepts camp_has", async () => {
-    mockSetPackingItemStatus.mockResolvedValue(undefined);
+    mockSetPackingItemStatus.mockResolvedValue(true);
     mockGetResolvedPackingItem.mockResolvedValue({
       slug: "shelter/rebar-caps",
       name: "Rebar caps",
@@ -346,7 +371,7 @@ describe("registerPublicWriteTools", () => {
   });
 
   it("set_packing_item_status passes an explicit year through untouched", async () => {
-    mockSetPackingItemStatus.mockResolvedValue(undefined);
+    mockSetPackingItemStatus.mockResolvedValue(true);
     mockGetResolvedPackingItem.mockResolvedValue({
       slug: "water/reusable-water-bottle",
       name: "Bottle",
