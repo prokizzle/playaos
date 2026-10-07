@@ -78,6 +78,22 @@ describe("loadMemberContext", () => {
     expect(ctx.errors.profile).toBeNull();
   });
 
+  it("starts the shelter query while the document query is still pending", async () => {
+    const { promise: docsPending, resolve: releaseDocs } = Promise.withResolvers<unknown[]>();
+    mockDocs.mockReturnValueOnce(docsPending);
+    setShelterRows([{ id: "s1" }]);
+
+    const pending = loadMemberContext("user-1", "org-1", 2026);
+    await vi.waitFor(() => expect(mockDocs).toHaveBeenCalled());
+
+    // The serial version only built the shelter query after the documents resolved.
+    expect(mockSelect).toHaveBeenCalled();
+
+    releaseDocs([]);
+    const ctx = await pending;
+    expect(ctx.hasConfirmedShelter).toBe(true);
+  });
+
   it("filters out already-signed documents", async () => {
     mockDocs.mockResolvedValueOnce([
       { id: "d1", name: "A", description: null, content: null, requiresEsignature: true },
