@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 
-import { filterClientSentryEvent } from "./src/lib/sentry-client-before-send";
+import { filterClientSentryEvent } from "./lib/sentry-client-before-send";
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
@@ -9,7 +9,12 @@ Sentry.init({
   tracesSampleRate: 0.1,
   replaysOnErrorSampleRate: 1.0,
   replaysSessionSampleRate: 0.1,
-  integrations: [Sentry.replayIntegration()],
+  integrations: [
+    Sentry.replayIntegration(),
+    // User Feedback widget (floating "Report a Bug" button). Name and email are not
+    // prefilled: dataCollection.userInfo is off, so the scope carries no user (PLA-1051).
+    Sentry.feedbackIntegration({ colorScheme: "system", showBranding: false }),
+  ],
   beforeSend: filterClientSentryEvent,
   // Sentry v11 replaced sendDefaultPii with dataCollection and collects cookies,
   // bodies, headers, query data and genAI I/O by default. Keep the v10 restrictive
@@ -28,3 +33,5 @@ Sentry.init({
     graphQL: { document: false, variables: false },
   },
 });
+
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
