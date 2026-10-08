@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-07 — D8: waffles-admin sign-in through PlayaOS OAuth
+
+Decided how a waffles-admin session reaches PlayaOS once `PLAYAOS_BACKEND=playaos` (D8, [ADR-102](../../docs/decisions/102-waffles-playaos-oauth-sign-in.md), index [043](../decisions/043-waffles-playaos-oauth-sign-in.md)). Docs only; no behaviour change yet.
+
+- **Decision.** `wafflecamp.com` cannot read the `.playaos.app` session cookie. So waffles-admin becomes a confidential OAuth 2.1 client of PlayaOS's existing Supabase OAuth server, using authorization code plus PKCE. Consent is on `auth.playaos.app`, and the tokens are held in a waffles-admin httpOnly cookie. Under `playaos`, `getMemberToken()` returns the PlayaOS access token.
+- **Feature intent.** [Authentication](../intent/feature-authentication.md) gains the cross-domain first-party sign-in criterion (open). [Public API and embeds](../intent/feature-public-api-and-embeds.md) links the decision.
+- **New flip prerequisites.** These are listed in ADR-102:
+  - the API must reject tokens from unexpected OAuth clients;
+  - mobile and bearer-token routes need a separate design;
+  - migrated members need notice of the emailed-code first sign-in and the one-time consent screen.
+
 ## 2026-10-07 — Waffles cutover API (PR A fix pass)
 
 These fixes land on `feat/waffles-cutover-api` before publishing `@playaos/api-client` 0.55.0. They are recorded in [ADR-101 notes](../../docs/decisions/101-waffles-cutover-compatibility.md#notes-2026-10-07-cutover-api-fix-pass), [ADR-051](../../docs/decisions/051-email-retry-resend.md) and [ADR-053](../../docs/decisions/053-encrypt-integration-credentials-at-rest-vault.md).
