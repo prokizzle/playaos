@@ -17,6 +17,7 @@ questions that would otherwise become interpersonal disputes.
 
 ## Acceptance Criteria
 
+- [x] Members can report a portal bug and describe a crash from a visible, styled action on the crash screen; crash reporting requires an enabled SDK and an exception accepted by browser filters
 - [ ] Leadership can see current camp status at a glance
 - [ ] Long operational dashboards start collapsed, with a sticky in-page index and per-section alert counts
 - [ ] Reports are available across members, finance, labor, and logistics

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-08 — Crash-screen feedback review fixes
+
+The global crash screen loads its own CSS and fixes the report button inside the viewport. It offers reporting only when the SDK has an enabled DSN and the existing browser filter accepts the exception, and clears stale report IDs when the error changes. Reporting and Audit intent now records member bug/crash reporting. Existing Sentry instrumentation decision is unchanged. MemberNav tests keep the real navigation and drawer implementations while avoiding unrelated UI-kit imports that caused cold-import setup timeouts.
+
+## 2026-10-08 — Sentry User Feedback in the portal; Userback removed
+
+- **Behaviour.** The portal shows Sentry's User Feedback widget (floating "Report a Bug" button) and, on an uncaught error, a "Report this problem" button that opens Sentry's crash-report dialog linked to the captured event (`apps/portal/src/app/global-error.tsx`). Name and email are typed by the reporter, not prefilled, because the client keeps `dataCollection.userInfo: false` (PLA-1051).
+- **Fix.** The portal's browser Sentry init lived in `sentry.client.config.ts`, which `@sentry/nextjs` only injects under webpack. Next 16 builds with Turbopack, so portal client-side errors, replays and traces were not reported. It moved to `apps/portal/src/instrumentation-client.ts`.
+- **Removed.** The unused root `src/components/userback-provider.tsx` and the `@userback/widget` dependency.
+
 ## 2026-10-08 — OAuth endpoints on `auth.playaos.app` (ADR-102 amendment)
 
 - **Behaviour.** `apps/auth` serves `GET /oauth/authorize` (302 to Supabase), `POST /oauth/token` and `POST /oauth/logout` (server-side forwards with the publishable `apikey`, body never logged). External OAuth clients such as waffles-admin no longer need the Supabase project URL. Tokens are unchanged.
