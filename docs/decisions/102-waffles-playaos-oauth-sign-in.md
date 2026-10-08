@@ -4,6 +4,24 @@
 **Date**: 2026-10-07
 **Context**: Cutover decision D8, following PlayaOS PR #2132 (merged) and waffles-admin #645 (merged): waffles-admin on `wafflecamp.com` needs a member token that [ADR-086](086-api-member-token-alongside-org-key.md)'s `memberAuth` accepts, and the shared `.playaos.app` session cookie cannot reach it.
 
+## Amendment 2026-10-08: OAuth endpoints on `auth.playaos.app`
+
+Waffles must not need a Supabase URL. `apps/auth` now exposes the OAuth endpoints under PlayaOS's own host:
+
+| PlayaOS endpoint | Behaviour |
+|---|---|
+| `GET https://auth.playaos.app/oauth/authorize` | 302 to `{PLAYAOS_SUPABASE_URL}/auth/v1/oauth/authorize` with the query string unchanged |
+| `POST https://auth.playaos.app/oauth/token` | Forwards the form body to `/auth/v1/oauth/token` and relays status and body (`Cache-Control: no-store`) |
+| `POST https://auth.playaos.app/oauth/logout` | Forwards `Authorization` and the query (`?scope=local`) to `/auth/v1/logout` |
+
+The forwards add the publishable `apikey` header and never log the body. Tokens are unchanged: Supabase still issues them with the PlayaOS issuer, so `memberAuth` (including the PLA-1381 `client_id` check) is unaffected.
+
+In waffles-admin, every `{PLAYAOS_SUPABASE_URL}/auth/v1/oauth/…` and `/auth/v1/logout` reference in this ADR is replaced by `{PLAYAOS_AUTH_URL}/oauth/{authorize,token,logout}`, and the env `PLAYAOS_SUPABASE_URL` is replaced by `PLAYAOS_AUTH_URL` (`https://auth.playaos.app` in production). PlayaOS-side references to `{PLAYAOS_SUPABASE_URL}` (issuer, admin client deletion) still mean the Supabase project.
+
+**Why:** waffles-admin then knows only PlayaOS URLs. If PlayaOS moves off Supabase's OAuth server (still beta), only `apps/auth` changes.
+
+**Cost:** one extra hop on code exchange and refresh, and `auth.playaos.app` becomes a dependency of token refresh. It was already one for consent.
+
 ## Context
 
 [ADR-095](095-waffles-playaos-facade.md) gives waffles-admin one seam, `getPlayaos(memberToken)`, and ADR-086 says the token is a PlayaOS Supabase JWT sent as `X-PlayaOS-Member-Token`. Neither says how waffles-admin gets such a token. Until that is settled, `PLAYAOS_BACKEND=playaos` cannot be flipped. D8 was previously recorded only in a local note; this ADR is the record.
@@ -194,7 +212,7 @@ Direction for mobile, to be designed separately before the flip: the app becomes
 Before `PLAYAOS_BACKEND=playaos` in production:
 
 1. `memberAuth` `client_id`/org DB lookup shipped in PlayaOS (change 3).
-2. Waffles confidential client provisioned in production; client id and secret in waffles-admin Vercel env with `PLAYAOS_SUPABASE_URL`, `PLAYAOS_OAUTH_REDIRECT_URI` and `PLAYAOS_SESSION_SECRET`.
+2. Waffles confidential client provisioned in production; client id and secret in waffles-admin Vercel env with `PLAYAOS_AUTH_URL` (see amendment), `PLAYAOS_OAUTH_REDIRECT_URI` and `PLAYAOS_SESSION_SECRET`.
 3. Production redirect URI registered, and the full flow rehearsed on a fixed staging host.
 4. waffles-admin browser flow shipped: routes, `/auth/playaos` in `publicRoutes`, request-cookie refresh, sealed cookies, `post-auth.ts` branch, apply button, login UI.
 5. Mobile and bearer routes (`api/member/*`, `api/admin/*`) migrated to PlayaOS tokens, with the app release ordered ahead of the flip.

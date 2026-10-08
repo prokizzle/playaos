@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-08 — OAuth endpoints on `auth.playaos.app` (ADR-102 amendment)
+
+- **Behaviour.** `apps/auth` serves `GET /oauth/authorize` (302 to Supabase), `POST /oauth/token` and `POST /oauth/logout` (server-side forwards with the publishable `apikey`, body never logged). External OAuth clients such as waffles-admin no longer need the Supabase project URL. Tokens are unchanged.
+- **Decision.** [ADR-102](../../docs/decisions/102-waffles-playaos-oauth-sign-in.md) amendment 2026-10-08; index [043](../decisions/043-waffles-playaos-oauth-sign-in.md). waffles-admin's env changes from `PLAYAOS_SUPABASE_URL` to `PLAYAOS_AUTH_URL`.
+- **Feature intent.** [Authentication](../intent/feature-authentication.md): the cross-domain sign-in criterion now names the `auth.playaos.app` endpoints.
+
 ## 2026-10-07 — D8: waffles-admin sign-in through PlayaOS OAuth
 
 Decided how a waffles-admin session reaches PlayaOS once `PLAYAOS_BACKEND=playaos` (D8, [ADR-102](../../docs/decisions/102-waffles-playaos-oauth-sign-in.md), index [043](../decisions/043-waffles-playaos-oauth-sign-in.md)). Docs only; no behaviour change yet.
