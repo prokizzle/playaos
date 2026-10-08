@@ -1,8 +1,11 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
+  createMemberCustomChecklistItem,
+  deleteMemberCustomChecklistItem,
   listChecklistItems,
   listMemberCustomChecklistItems,
   listOnboardingProgress,
+  updateMemberCustomChecklistItem,
   upsertOnboardingProgress,
 } from "@playa-os/db";
 
@@ -290,4 +293,121 @@ onboardingRouter.openapi(setProgressRoute, async (c) => {
     },
     200,
   );
+});
+
+const customItemParams = z.object({ id: z.string().uuid() });
+const customWriteErrors = {
+  400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+  401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+  403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+  404: { content: { "application/json": { schema: ErrorSchema } }, description: "Item or category not found" },
+  429: rateLimit429(ErrorSchema),
+};
+
+const createCustomItemRoute = createRoute({
+  method: "post",
+  path: "/onboarding/custom-items",
+  tags: ["Onboarding"],
+  summary: "Create a personal checklist item for an explicit camp year",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: z
+            .object({
+              categoryId: z.string().uuid(),
+              name: z.string().trim().min(1).max(500),
+              year: z.number().int(),
+            })
+            .strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    201: { content: { "application/json": { schema: MemberCustomChecklistItemSchema } }, description: "Created item" },
+    ...customWriteErrors,
+  },
+});
+
+const updateCustomItemRoute = createRoute({
+  method: "patch",
+  path: "/onboarding/custom-items/{id}",
+  tags: ["Onboarding"],
+  summary: "Set completion of the acting member's custom checklist item",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: customItemParams,
+    body: {
+      required: true,
+      content: { "application/json": { schema: z.object({ completed: z.boolean() }).strict() } },
+    },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: MemberCustomChecklistItemSchema } }, description: "Updated item" },
+    ...customWriteErrors,
+  },
+});
+
+const deleteCustomItemRoute = createRoute({
+  method: "delete",
+  path: "/onboarding/custom-items/{id}",
+  tags: ["Onboarding"],
+  summary: "Delete the acting member's custom checklist item",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: customItemParams },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ success: z.literal(true) }) } },
+      description: "Deleted item",
+    },
+    ...customWriteErrors,
+  },
+});
+
+function customItemResponse(row: NonNullable<Awaited<ReturnType<typeof createMemberCustomChecklistItem>>>) {
+  return {
+    id: row.id,
+    orgId: row.orgId,
+    userId: row.userId,
+    categoryId: row.categoryId,
+    name: row.name,
+    completed: row.completed,
+    year: row.year,
+  };
+}
+
+onboardingRouter.openapi(createCustomItemRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "onboarding:write");
+  const member = requireMember(c);
+  const row = await createMemberCustomChecklistItem({ ...c.req.valid("json"), orgId, userId: member.profileId });
+  if (!row) throw new NotFoundError("Checklist category");
+  return c.json(customItemResponse(row), 201);
+});
+
+onboardingRouter.openapi(updateCustomItemRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "onboarding:write");
+  const member = requireMember(c);
+  const row = await updateMemberCustomChecklistItem({
+    ...c.req.valid("json"),
+    itemId: c.req.valid("param").id,
+    orgId,
+    userId: member.profileId,
+  });
+  if (!row) throw new NotFoundError("Custom checklist item");
+  return c.json(customItemResponse(row), 200);
+});
+
+onboardingRouter.openapi(deleteCustomItemRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "onboarding:write");
+  const member = requireMember(c);
+  const row = await deleteMemberCustomChecklistItem({
+    itemId: c.req.valid("param").id,
+    orgId,
+    userId: member.profileId,
+  });
+  if (!row) throw new NotFoundError("Custom checklist item");
+  return c.json({ success: true as const }, 200);
 });

@@ -39,27 +39,27 @@ const SOURCE_SCHEMAS: SourceTableSchema[] = [
 ];
 
 /** Seed connect + map-fields state into the wizard, then render the inspect panel. */
-function Harness({ plan }: { plan: MappingPlan | null }) {
+function Harness({ plan, sourceSchemas }: { plan: MappingPlan | null; sourceSchemas: SourceTableSchema[] }) {
   const { connection, mappingPlan, setConnection, setSourceSchemas, setMappingPlan, setValidation } =
     useMigrationWizard();
   useEffect(() => {
     if (!connection) {
       setConnection(CONNECTION);
       if (plan) {
-        setSourceSchemas(SOURCE_SCHEMAS);
+        setSourceSchemas(sourceSchemas);
         setMappingPlan(plan);
         setValidation(VALIDATION);
       }
     }
-  }, [connection, plan, setConnection, setSourceSchemas, setMappingPlan, setValidation]);
+  }, [connection, plan, sourceSchemas, setConnection, setSourceSchemas, setMappingPlan, setValidation]);
   // Render once both are present (or always, to exercise the "earlier steps" guard when plan is null).
   return connection && (mappingPlan || !plan) ? <InspectPanel /> : null;
 }
 
-function renderPanel(plan: MappingPlan | null) {
+function renderPanel(plan: MappingPlan | null, sourceSchemas = SOURCE_SCHEMAS) {
   return render(
     <MigrationWizardProvider>
-      <Harness plan={plan} />
+      <Harness plan={plan} sourceSchemas={sourceSchemas} />
     </MigrationWizardProvider>,
   );
 }
@@ -81,6 +81,13 @@ describe("InspectPanel", () => {
     expect(screen.getByText("Not supported in PlayaOS")).toBeInTheDocument();
     // The disabled-table badge ("Disabled") is distinct from the "Skipped" count column header.
     expect(screen.getByText("Disabled")).toBeInTheDocument();
+  });
+
+  it("distinguishes unresolved suppression from an intentional table exclusion", async () => {
+    renderPanel(PLAN, [...SOURCE_SCHEMAS, { name: "user_profiles", columns: [] }]);
+    expect(await screen.findByRole("status")).toHaveTextContent("user_profiles (count unknown)");
+    expect(screen.getByRole("status")).toHaveTextContent("both unsubscribe and bounce timestamps");
+    expect(screen.getByRole("status")).not.toHaveTextContent("legacy_listings");
   });
 
   it("prompts to finish earlier steps when there is no plan yet", async () => {

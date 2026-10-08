@@ -3,6 +3,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sendBulkEmails, sendEmail } from "./client";
+import { EmailRejectedError } from "./providers/types";
 
 const mockReactElement = React.createElement("div", null, "Hi");
 const mockReactSpan = React.createElement("span");
@@ -184,7 +185,7 @@ describe("sendEmail (queue path)", () => {
       orgId: "org-1",
     });
 
-    expect(result).toEqual({ success: false, error: "Recipient address is suppressed" });
+    expect(result).toEqual({ success: false, error: "Recipient address is suppressed", notSent: true });
     expect(mockIsSuppressed).toHaveBeenCalledWith("suppressed@example.com", "org-1");
     expect(mockEnqueue).not.toHaveBeenCalled();
     expect(mockProviderSendEmail).not.toHaveBeenCalled();
@@ -274,6 +275,52 @@ describe("sendEmail", () => {
     expect(mockLogError).toHaveBeenCalled();
   });
 
+  it("reports a definite provider rejection as notSent", async () => {
+    mockProviderSendEmail.mockRejectedValue(new EmailRejectedError("Invalid `to` field", 422));
+
+    const result = await sendEmail({
+      to: "bad",
+      subject: "S",
+      react: mockReactSpan,
+      emailType: "payment_reminder",
+      orgId: "org-1",
+    });
+
+    expect(result).toEqual({ success: false, error: "Invalid `to` field", notSent: true });
+  });
+
+  it("reports an SMTP rejection code as notSent", async () => {
+    mockProviderSendEmail.mockRejectedValue(Object.assign(new Error("550 mailbox unavailable"), { responseCode: 550 }));
+
+    const result = await sendEmail({
+      to: "gone@example.com",
+      subject: "S",
+      react: mockReactSpan,
+      emailType: "payment_reminder",
+      orgId: "org-1",
+      immediate: true,
+    });
+
+    expect(result).toEqual({ success: false, error: "550 mailbox unavailable", notSent: true });
+  });
+
+  it("reports a failure before the provider call as notSent", async () => {
+    const { getEmailProvider } = await import("./providers/resolve");
+    vi.mocked(getEmailProvider).mockRejectedValueOnce(new Error("Organization not found: org-1"));
+
+    const result = await sendEmail({
+      to: "a@b.com",
+      subject: "S",
+      react: mockReactSpan,
+      emailType: "payment_reminder",
+      orgId: "org-1",
+      immediate: true,
+    });
+
+    expect(result).toEqual({ success: false, error: "Organization not found: org-1", notSent: true });
+    expect(mockProviderSendEmail).not.toHaveBeenCalled();
+  });
+
   it("returns Unknown error when thrown value is not an Error", async () => {
     mockProviderSendEmail.mockRejectedValue("string error");
 
@@ -346,5 +393,46 @@ describe("sendBulkEmails", () => {
     );
 
     expect(result).toEqual({ succeeded: 2, failed: 0, total: 2 });
+  });
+});
+
+describe("send-first workflow delivery", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsQueueEnabled.mockReturnValue(true);
+    mockIsSuppressed.mockResolvedValue(false);
+    mockValues.mockResolvedValue(undefined);
+    mockInsert.mockReturnValue({ values: mockValues });
+  });
+  it("bypasses queue and forwards the provider idempotency key", async () => {
+    mockProviderSendEmail.mockResolvedValue({ id: "provider-id" });
+    await expect(
+      sendEmail({
+        to: "member@example.com",
+        subject: "Invite",
+        react: mockReactElement,
+        emailType: "interview_invite",
+        orgId: "org",
+        immediate: true,
+        idempotencyKey: "operation",
+      }),
+    ).resolves.toMatchObject({ success: true });
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(mockProviderSendEmail).toHaveBeenCalledWith(expect.objectContaining({ idempotencyKey: "operation" }));
+  });
+  it("never schedules a delayed retry after reporting delivery failure", async () => {
+    mockProviderSendEmail.mockRejectedValue(new Error("timeout"));
+    await expect(
+      sendEmail({
+        to: "member@example.com",
+        subject: "Invite",
+        react: mockReactElement,
+        emailType: "interview_invite",
+        orgId: "org",
+        immediate: true,
+      }),
+    ).resolves.toMatchObject({ success: false });
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 });

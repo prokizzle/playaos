@@ -6,6 +6,7 @@ import {
   deleteFile,
   extractStorageKey,
   getPublicUrl,
+  getSignedDownloadUrl,
 } from "@playa-os/portal-infra/storage/client";
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -20,6 +21,8 @@ const MIME_TO_EXT: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
 };
+
+class PhotoValidationError extends Error {}
 
 type ErrorCode = "validation" | "not_found" | "internal";
 
@@ -41,11 +44,11 @@ function ownsPhotoKey(profileId: string, key: string): boolean {
   return Object.values(MIME_TO_EXT).includes(ext);
 }
 
-function keyFor(profileId: string, contentType: string): string | null {
+function keyFor(profileId: string, contentType: string, kind?: "avatar" | "original"): string | null {
   const ext = MIME_TO_EXT[contentType];
   // Unique name per upload so a concurrent/retried PUT can never rewrite an
   // object a committed profile path still points at.
-  return ext ? `${profileId}/${randomUUID()}.${ext}` : null;
+  return ext ? `${profileId}/${kind === "original" ? "original-" : ""}${randomUUID()}.${ext}` : null;
 }
 
 /**
@@ -56,11 +59,12 @@ function keyFor(profileId: string, contentType: string): string | null {
 export async function createProfilePhotoUploadUrl(input: {
   profileId: string;
   contentType: string;
+  kind?: "avatar" | "original";
 }): Promise<
   | { ok: true; value: { uploadUrl: string; path: string; token: string; key: string } }
   | { ok: false; code: ErrorCode; error: string }
 > {
-  const key = keyFor(input.profileId, input.contentType);
+  const key = keyFor(input.profileId, input.contentType, input.kind);
   if (!key) return { ok: false, code: "validation", error: "Allowed types: JPEG, PNG, WebP" };
   try {
     // `upsert` so a retried PUT to the same signed key overwrites cleanly.
@@ -92,16 +96,27 @@ export async function setProfilePhoto(input: {
   orgId: string;
   profileId: string;
   key: string;
-}): Promise<{ ok: true; value: { avatarUrl: string } } | { ok: false; code: ErrorCode; error: string }> {
+  originalKey?: string | null;
+}): Promise<
+  { ok: true; value: { avatarUrl: string; originalUrl: string | null } } | { ok: false; code: ErrorCode; error: string }
+> {
   const { db, orgId, profileId, key } = input;
   // A client may only point its profile at a key inside its own namespace.
   if (!ownsPhotoKey(profileId, key)) return { ok: false, code: "validation", error: "Invalid photo key" };
 
+  if (input.originalKey && !ownsPhotoKey(profileId, input.originalKey))
+    return { ok: false, code: "validation", error: "Invalid original photo key" };
   try {
+    await verifyUploadedPhoto(key, 5 * 1024 * 1024);
+    if (input.originalKey) await verifyUploadedPhoto(input.originalKey, 15 * 1024 * 1024);
+    let replacedOriginalKey: string | null = null;
     let replacedKey: string | null = null;
     const result = await db.transaction(async (tx) => {
       const rows = await tx
-        .select({ profilePhotoPath: profiles.profilePhotoPath })
+        .select({
+          profilePhotoPath: profiles.profilePhotoPath,
+          profilePhotoOriginalPath: profiles.profilePhotoOriginalPath,
+        })
         .from(profiles)
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
         .for("update")
@@ -110,22 +125,43 @@ export async function setProfilePhoto(input: {
       if (!current) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
 
       const avatarUrl = getPublicUrl(BUCKET, key);
+      const originalUrl =
+        input.originalKey === undefined
+          ? (current.profilePhotoOriginalPath ?? null)
+          : input.originalKey
+            ? getPublicUrl(BUCKET, input.originalKey)
+            : null;
       const updated = await tx
         .update(profiles)
-        .set({ profilePhotoPath: avatarUrl })
+        .set({
+          profilePhotoPath: avatarUrl,
+          ...(input.originalKey !== undefined ? { profilePhotoOriginalPath: originalUrl } : {}),
+        })
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
         .returning({ id: profiles.id });
       if (!updated[0]) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
 
       const previous = current.profilePhotoPath ? extractStorageKey(current.profilePhotoPath, BUCKET) : null;
-      if (previous && previous !== key) replacedKey = previous;
-      return { ok: true as const, value: { avatarUrl } };
+      if (previous && previous !== key && previous !== input.originalKey) replacedKey = previous;
+      const previousOriginal = current.profilePhotoOriginalPath
+        ? extractStorageKey(current.profilePhotoOriginalPath, BUCKET)
+        : null;
+      if (
+        input.originalKey !== undefined &&
+        previousOriginal &&
+        previousOriginal !== input.originalKey &&
+        previousOriginal !== key
+      )
+        replacedOriginalKey = previousOriginal;
+      return { ok: true as const, value: { avatarUrl, originalUrl } };
     });
     if (!result.ok) return result;
     await cleanupFile(profileId, replacedKey, "members/profile-photo-cleanup");
+    await cleanupFile(profileId, replacedOriginalKey, "members/profile-photo-original-cleanup");
     return result;
   } catch (err) {
     logError(err, { action: "members/profile-photo-set", extra: { orgId, profileId } });
+    if (err instanceof PhotoValidationError) return { ok: false, code: "validation", error: err.message };
     return { ok: false, code: "internal", error: "Failed to set profile photo" };
   }
 }
@@ -139,9 +175,13 @@ export async function deleteProfilePhoto(input: {
   const { db, orgId, profileId } = input;
   try {
     let removedKey: string | null = null;
+    let removedOriginalKey: string | null = null;
     const result = await db.transaction(async (tx) => {
       const rows = await tx
-        .select({ profilePhotoPath: profiles.profilePhotoPath })
+        .select({
+          profilePhotoPath: profiles.profilePhotoPath,
+          profilePhotoOriginalPath: profiles.profilePhotoOriginalPath,
+        })
         .from(profiles)
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
         .for("update")
@@ -151,19 +191,69 @@ export async function deleteProfilePhoto(input: {
 
       const updated = await tx
         .update(profiles)
-        .set({ profilePhotoPath: null })
+        .set({ profilePhotoPath: null, profilePhotoOriginalPath: null })
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
         .returning({ id: profiles.id });
       if (!updated[0]) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
 
+      removedOriginalKey = current.profilePhotoOriginalPath
+        ? extractStorageKey(current.profilePhotoOriginalPath, BUCKET)
+        : null;
       removedKey = current.profilePhotoPath ? extractStorageKey(current.profilePhotoPath, BUCKET) : null;
       return { ok: true as const, value: { success: true as const } };
     });
     if (!result.ok) return result;
     await cleanupFile(profileId, removedKey, "members/profile-photo-delete");
+    if (removedOriginalKey !== removedKey)
+      await cleanupFile(profileId, removedOriginalKey, "members/profile-photo-original-delete");
     return result;
   } catch (err) {
     logError(err, { action: "members/profile-photo-delete", extra: { orgId, profileId } });
     return { ok: false, code: "internal", error: "Failed to delete profile photo" };
   }
+}
+
+/** Verify storage metadata before committing pointers; signed URLs never come from caller input. */
+async function verifyUploadedPhoto(key: string, maxBytes: number) {
+  const url = await getSignedDownloadUrl(BUCKET, key, 60);
+  const response = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(10000) });
+  const size = Number(response.headers.get("content-length"));
+  const contentType = response.headers.get("content-type")?.split(";")[0];
+  if (
+    !response.ok ||
+    !contentType ||
+    !MIME_TO_EXT[contentType] ||
+    !Number.isFinite(size) ||
+    size <= 0 ||
+    size > maxBytes
+  ) {
+    throw new PhotoValidationError("Uploaded photo has invalid type or size");
+  }
+}
+
+/** A stored photo may be downloaded only after the caller authorizes the org-owned profile. */
+export async function getProfilePhotoDownloadUrl(input: {
+  db: Db;
+  orgId: string;
+  profileId: string;
+  original?: boolean;
+}) {
+  const profile = await input.db.query.profiles.findFirst({
+    where: and(eq(profiles.id, input.profileId), eq(profiles.orgId, input.orgId)),
+    columns: { profilePhotoPath: true, profilePhotoOriginalPath: true, name: true },
+  });
+  const path =
+    input.original === false
+      ? profile?.profilePhotoPath
+      : profile?.profilePhotoOriginalPath || profile?.profilePhotoPath;
+  const key = path ? (extractStorageKey(path, BUCKET) ?? path) : null;
+  if (!profile || !key || !ownsPhotoKey(input.profileId, key))
+    return { ok: false as const, code: "not_found" as const, error: "Photo not found" };
+  return {
+    ok: true as const,
+    value: {
+      url: await getSignedDownloadUrl(BUCKET, key, 300),
+      fileName: `${(profile.name || "Member").replace(/[^a-zA-Z0-9 _-]/g, "").trim() || "Member"}.${key.split(".").pop()}`,
+    },
+  };
 }

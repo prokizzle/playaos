@@ -43,3 +43,7 @@ legible and reduces the resentment that builds when the same few people carry th
 
 ## Status
 - **Updated**: 2026-09-29 (configurable task-status plumbing retired; built-in three-state model enforced — PLA-1283); 2026-09-15 (admin tasks use getActiveYear — PLA-1150)
+
+## Waffles cutover adapters (2026-10-07)
+
+The admin API now exposes scoped planner operations, assignment/publish workflows, and eligibility snapshots for the Waffles facade. Assignment notifications run after commit; delivery failure does not cause a duplicate assignment retry. Publishing retains per-member calendar attachments. The member web view returns published assignments and coworker names. The Waffles mobile adapter keeps its existing active-member, attendance, capacity-rejection, and owned-cancellation rules through a separate self route; the embed waitlist contract remains separate. These adapters follow the global legacy-default backend switch; deploying them does not authorize the production database cutover.

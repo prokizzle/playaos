@@ -52,6 +52,7 @@ describe("WAFW_DEFAULT_PLAN", () => {
       "app_config",
       "application_audit_logs",
       "applications",
+      "availability_overrides",
       "bike_inventory",
       "bike_rentals",
       "bike_types",
@@ -59,14 +60,17 @@ describe("WAFW_DEFAULT_PLAN", () => {
       "checklist_categories",
       "checklist_items",
       "device_tokens",
+      "discount_codes",
       "dismissed_duplicates",
       "document_signatures",
       "documents",
       "dues_payments",
       "email_broadcast_recipients",
       "email_broadcasts",
+      "email_logs",
       "fee_assignments",
       "fee_tiers",
+      "givebutter_tier_mappings",
       "givebutter_widgets",
       "important_dates",
       "interview_bookings",
@@ -82,12 +86,15 @@ describe("WAFW_DEFAULT_PLAN", () => {
       "packing_list_items",
       "payments",
       "playa_resources",
+      "profile_calendar_feed_tokens",
       "profiles",
+      "refund_events",
       "sap_allocations",
       "sap_assignments",
       "sap_day_allocations",
       "scholarships",
       "shelter_assignments",
+      "shelter_payer_requests",
       "shelters",
       "shift_signups",
       "shift_types",
@@ -103,25 +110,41 @@ describe("WAFW_DEFAULT_PLAN", () => {
     }
   });
 
-  it("never writes to the GENERATED profiles.name column", () => {
+  it("never writes to a GENERATED column (e.g. profiles.name)", () => {
+    expect(targetColumnsWritten(table("profiles")).has("name")).toBe(false);
     for (const t of WAFW_DEFAULT_PLAN.tables) {
-      expect(targetColumnsWritten(t).has("name")).toBe(false);
+      const generated = Object.values(getTableColumns(TABLE_OBJECTS[t.targetTable] as never))
+        .filter((c) => (c as { generated?: unknown }).generated != null)
+        .map((c) => (c as { name: string }).name);
+      for (const col of generated) expect(targetColumnsWritten(t).has(col), `${t.targetTable}.${col}`).toBe(false);
     }
   });
 
   it("uses the live (post-port) source table names", () => {
     // The live Waffles source has already applied the port renames, so every source table matches the
-    // target name — the stale `members` / `payment_line_items` names made the plan unvalidatable.
+    // target name — the stale `members` / `payment_line_items` names made the plan unvalidatable. The
+    // exceptions are deliberate re-shapes of a differently-named or shared source table.
+    const reshaped: Record<string, string> = {
+      shelter_payer_requests: "shelter_assignments",
+      givebutter_tier_mappings: "givebutter_active_tier",
+      discount_codes: "scholarships",
+      profile_calendar_feed_tokens: "profiles",
+    };
     for (const t of WAFW_DEFAULT_PLAN.tables) {
-      expect(t.sourceTable, `${t.targetTable} source table`).toBe(t.targetTable);
+      expect(t.sourceTable, `${t.targetTable} source table`).toBe(reshaped[t.targetTable] ?? t.targetTable);
     }
   });
 
   it("keys profiles on the resolved target auth id and remaps its self-referential FK", () => {
     const p = table("profiles");
     expect(p.idStrategy).toEqual({ kind: "auth_provisioned", column: "id" });
-    // referral_code / first_name / last_name auto-copy from the same-name source columns.
-    expect(p.columns).toEqual([{ kind: "org_id", targetColumn: "org_id" }]);
+    // referral_code / first_name / last_name auto-copy from the same-name source columns; the calendar
+    // feed token is a bearer credential and never lands on profiles (it has no such column).
+    expect(p.columns).toEqual([
+      { kind: "org_id", targetColumn: "org_id" },
+      { kind: "drop", sourceColumn: "calendar_feed_token", reason: "moved to profile_calendar_feed_tokens" },
+    ]);
+    expect(dbColumnNames("profiles").has("calendar_feed_token")).toBe(false);
     expect(p.fkRemaps).toContainEqual({
       sourceColumn: "referred_by_user_id",
       targetColumn: "referred_by_user_id",
@@ -133,8 +156,10 @@ describe("WAFW_DEFAULT_PLAN", () => {
   it("remaps every profile FK through the resolved profile id (source and target names agree)", () => {
     for (const t of WAFW_DEFAULT_PLAN.tables) {
       for (const fk of t.fkRemaps.filter((f) => f.resolveVia === "member_id_to_profile_id")) {
-        // the live source already uses the same FK column names as the target.
-        expect(fk.sourceColumn).toBe(fk.targetColumn);
+        // the live source already uses the same FK column names as the target. The exceptions re-shape
+        // a source row: payer requests, and a feed token keyed on its own profile's id.
+        if (t.targetTable !== "shelter_payer_requests" && t.targetTable !== "profile_calendar_feed_tokens")
+          expect(fk.sourceColumn).toBe(fk.targetColumn);
       }
     }
   });
@@ -218,5 +243,132 @@ describe("WAFW_DEFAULT_PLAN", () => {
         expect(valid, `${t.targetTable}.${col} is not a real column`).toContain(col);
       }
     }
+  });
+});
+
+it("preserves event identity and system-date protection", () => {
+  const mapping = WAFW_DEFAULT_PLAN.tables.find((table) => table.targetTable === "important_dates");
+  expect(mapping?.columns).toEqual(
+    expect.arrayContaining([
+      { kind: "copy", sourceColumn: "slug", targetColumn: "slug" },
+      { kind: "copy", sourceColumn: "is_system", targetColumn: "is_system" },
+    ]),
+  );
+  expect(dbColumnNames("important_dates").has("slug")).toBe(true);
+  expect(dbColumnNames("important_dates").has("is_system")).toBe(true);
+});
+
+describe("cutover data preservation", () => {
+  it("renames the legacy Waffles base fee tier to the canonical base_dues name and keeps other names", () => {
+    expect(table("fee_tiers").columns).toContainEqual({
+      kind: "value_map",
+      sourceColumn: "name",
+      targetColumn: "name",
+      map: { base: "base_dues" },
+    });
+    const nameMap = table("fee_tiers").columns.find((c) => c.kind === "value_map");
+    // No fallback: standard / supporter / patron / rv_* pass through unchanged.
+    expect(nameMap && "fallback" in nameMap).toBe(false);
+  });
+
+  it("resolves the base dues provider tier at run time and requires an operator camp year", () => {
+    const provider = table("givebutter_tier_mappings");
+    expect(provider.rowTransform).toBe("wafw_base_dues_provider");
+    // No target UUID typed up front: fee_tier_id comes from the fee_tiers id-map.
+    expect(targetColumnsWritten(provider).has("fee_tier_id")).toBe(false);
+    expect(provider.campYear).toBeUndefined();
+  });
+
+  it("synthesizes a linked discount code for every migrated scholarship", () => {
+    const codes = table("discount_codes");
+    expect(codes).toMatchObject({
+      sourceTable: "scholarships",
+      idMapKey: "scholarships:discount_codes",
+      rowTransform: "wafw_scholarship_discount_code",
+    });
+    expect(codes.columns).toEqual(
+      expect.arrayContaining([
+        { kind: "rename", sourceColumn: "promo_code", targetColumn: "code" },
+        { kind: "rename", sourceColumn: "discount_amount", targetColumn: "discount_value" },
+        { kind: "constant", targetColumn: "discount_type", value: "fixed" },
+      ]),
+    );
+    expect(table("scholarships").fkRemaps).toContainEqual({
+      sourceColumn: "id",
+      targetColumn: "discount_code_id",
+      resolveVia: "table_id",
+      mapKey: "scholarships:discount_codes",
+      onUnresolved: "set_null",
+    });
+    // The code row precedes the scholarship that links to it.
+    const order = WAFW_DEFAULT_PLAN.tables.map((t) => t.targetTable);
+    expect(order.indexOf("discount_codes")).toBeLessThan(order.indexOf("scholarships"));
+  });
+
+  it("maps refund events with their payment and linking admin remapped", () => {
+    const refunds = table("refund_events");
+    expect(refunds.rowTransform).toBe("wafw_refund_event");
+    expect(refunds.fkRemaps).toEqual([
+      {
+        sourceColumn: "payment_id",
+        targetColumn: "payment_id",
+        resolveVia: "table_id",
+        mapKey: "payments",
+        onUnresolved: "set_null",
+      },
+      {
+        sourceColumn: "linked_by",
+        targetColumn: "linked_by",
+        resolveVia: "member_id_to_profile_id",
+        onUnresolved: "set_null",
+      },
+    ]);
+  });
+
+  it("maps interviewer availability overrides through the interviewers id-map", () => {
+    expect(table("availability_overrides").fkRemaps).toEqual([
+      {
+        sourceColumn: "interviewer_id",
+        targetColumn: "interviewer_id",
+        resolveVia: "table_id",
+        mapKey: "interviewers",
+        onUnresolved: "skip_row",
+      },
+    ]);
+  });
+
+  it("moves interviewer calendar feed tokens into the deny-all side table keyed on the resolved profile", () => {
+    const tokens = table("profile_calendar_feed_tokens");
+    expect(tokens).toMatchObject({
+      sourceTable: "profiles",
+      idMapKey: "profiles:calendar_feed_tokens",
+      rowTransform: "wafw_calendar_feed_token",
+    });
+    expect(tokens.columns).toContainEqual({
+      kind: "rename",
+      sourceColumn: "calendar_feed_token",
+      targetColumn: "token",
+    });
+    expect(tokens.fkRemaps).toEqual([
+      {
+        sourceColumn: "id",
+        targetColumn: "profile_id",
+        resolveVia: "member_id_to_profile_id",
+        onUnresolved: "skip_row",
+      },
+    ]);
+    // Its own id-map key: sharing the profiles map would mark every token as already imported.
+    expect(tokens.idMapKey).not.toBe(table("profiles").sourceTable);
+    const order = WAFW_DEFAULT_PLAN.tables.map((t) => t.targetTable);
+    expect(order.indexOf("profiles")).toBeLessThan(order.indexOf("profile_calendar_feed_tokens"));
+  });
+
+  it("imports failed or queued email logs in a terminal status so email_retries stays the only retry path", () => {
+    expect(table("email_logs").columns).toContainEqual({
+      kind: "value_map",
+      sourceColumn: "status",
+      targetColumn: "status",
+      map: { failed: "legacy_failed", queued: "legacy_unsent", retrying: "legacy_unsent" },
+    });
   });
 });

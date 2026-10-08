@@ -19,21 +19,19 @@ import {
   isRvType,
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
-import { sendEmail } from "@playa-os/portal-data/email/client";
-import { ShelterJoinRequestEmail } from "@playa-os/portal-data/email/templates/shelter-join-request";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { getProfileQuestionnaireDefinitions } from "@playa-os/portal-data/settings/questionnaire";
+import {
+  requestShelterJoin as requestShelterJoinData,
+  ShelterSocialError,
+} from "@playa-os/portal-data/shelters/social";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ConflictError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
+import { ConflictError, ForbiddenError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
-import { logError } from "@playa-os/portal-infra/errors/logger";
-import { orgOrigin } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
-
-import { signShelterInviteToken } from "@/lib/tokens/shelter-invite";
 
 import { createServerSupabaseClient } from "../../../lib/supabase-server";
 
@@ -464,118 +462,36 @@ export async function markShelterWizardDone() {
   );
 }
 
+/** Maps portal-data's domain errors onto the portal's ActionError classes so withErrorHandling surfaces them. */
+function toActionError(error: unknown): unknown {
+  if (!(error instanceof ShelterSocialError)) return error;
+  switch (error.code) {
+    case "not_found":
+      return new NotFoundError(error.message.replace(/ not found$/, ""));
+    case "validation":
+      return new ValidationError(error.message);
+    case "conflict":
+      return new ConflictError(error.message);
+    case "forbidden":
+      return new ForbiddenError(error.message);
+  }
+}
+
 /**
  * Creates a pending shelter assignment for the requester and emails the owner
  * a magic-link confirmation. Marks shelter_wizard_done so the gate closes
- * while the owner reviews the request.
+ * while the owner reviews the request. Thin adapter over portal-data, which
+ * signs the join token the /confirm/shelter/[token] page verifies.
  */
 export async function requestShelterJoin(shelterId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId, orgSlug, userId } = await requireOrgContext();
-      const currentYear = new Date().getFullYear();
-
-      // Fetch shelter + owner info in one query
-      const shelter = await dbAdmin.query.shelters.findFirst({
-        where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
-        columns: { id: true, name: true, ownerUserId: true, maxOccupants: true },
-      });
-
-      if (!shelter) throw new NotFoundError("Shelter");
-      if (shelter.ownerUserId === userId) {
-        throw new ValidationError("You cannot request to join your own shelter");
+      const { orgId, userId } = await requireOrgContext();
+      try {
+        await requestShelterJoinData({ orgId, userId, shelterId });
+      } catch (error) {
+        throw toActionError(error);
       }
-
-      // Check for duplicate pending/confirmed assignment
-      const existing = await dbAdmin.query.shelterAssignments.findFirst({
-        where: and(
-          eq(shelterAssignments.shelterId, shelterId),
-          eq(shelterAssignments.userId, userId),
-          eq(shelterAssignments.orgId, orgId),
-        ),
-        columns: { id: true, status: true },
-      });
-
-      if (existing) {
-        if (existing.status === "confirmed") throw new ConflictError("You are already assigned to this shelter");
-        if (existing.status === "pending")
-          throw new ConflictError("You already have a pending request for this shelter");
-      }
-
-      // Check capacity (count confirmed assignments)
-      const confirmedAssignments = await dbAdmin.query.shelterAssignments.findMany({
-        where: and(
-          eq(shelterAssignments.shelterId, shelterId),
-          eq(shelterAssignments.orgId, orgId),
-          eq(shelterAssignments.status, "confirmed"),
-        ),
-        columns: { id: true },
-      });
-      const maxOccupants = shelter.maxOccupants ?? 1;
-      if (confirmedAssignments.length >= maxOccupants) {
-        throw new ValidationError("This shelter is at capacity");
-      }
-
-      // A shelter can outlive its owner (the FK is ON DELETE SET NULL), so there
-      // may be nobody to ask for approval.
-      if (!shelter.ownerUserId) throw new NotFoundError("Shelter owner");
-
-      // Fetch owner + requester profiles for email (requester name is in the profile, not on auth context)
-      const ownerUserId = shelter.ownerUserId;
-      const [owner, requesterProfile] = await Promise.all([
-        dbAdmin.query.profiles.findFirst({
-          where: and(eq(profiles.id, ownerUserId), eq(profiles.orgId, orgId)),
-          columns: { email: true, firstName: true },
-        }),
-        dbAdmin.query.profiles.findFirst({
-          where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
-          columns: { name: true },
-        }),
-      ]);
-
-      if (!owner?.email) throw new NotFoundError("Shelter owner");
-
-      const requesterName = requesterProfile?.name ?? "A camp member";
-
-      // Build magic-link tokens for confirm + decline (embed orgId so confirm page can scope queries)
-      const token = signShelterInviteToken(shelterId, userId, orgId);
-      const baseUrl = orgOrigin(orgSlug);
-      const confirmUrl = `${baseUrl}/confirm/shelter/${token}?action=confirm`;
-      const declineUrl = `${baseUrl}/confirm/shelter/${token}?action=decline`;
-
-      // Send email BEFORE writing to DB — if this fails, nothing is committed and the
-      // user can simply try again without getting stuck in a broken state.
-      const emailResult = await sendEmail({
-        to: owner.email,
-        subject: `${requesterName} wants to join your shelter`,
-        react: ShelterJoinRequestEmail({
-          ownerFirstName: owner.firstName ?? owner.email,
-          requesterName,
-          shelterName: shelter.name ?? "",
-          confirmUrl,
-          declineUrl,
-        }),
-        emailType: "shelter_join_request",
-        orgId,
-      });
-
-      if (!emailResult.success) {
-        logError(emailResult.error, { action: "requestShelterJoin/sendEmail", extra: { shelterId, orgId } });
-        throw new Error("Failed to send confirmation email to shelter owner. Please try again.");
-      }
-
-      // Email confirmed — now commit the DB state
-      await dbAdmin.insert(shelterAssignments).values({
-        shelterId,
-        userId,
-        isOwner: false,
-        status: "pending",
-        orgId,
-      });
-
-      // Mark wizard done — pending request is enough to close the gate
-      await upsertCampYear(userId, currentYear, orgId, { shelterWizardDone: true });
-
       invalidate.memberProfile();
     },
     { action: "requestShelterJoin" },

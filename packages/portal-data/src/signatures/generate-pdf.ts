@@ -4,8 +4,10 @@
  * Decision: ADR in docs/plans/2026-04-05-native-waiver-system.md
  */
 
+import { convert } from "html-to-text";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 
+import { sanitizeContractHtml } from "../documents/contract-html";
 import type { WaiverContent } from "../waivers/types";
 
 export async function generateWaiverPdf(content: Pick<WaiverContent, "title" | "sections">): Promise<Uint8Array> {
@@ -34,7 +36,9 @@ export async function generateWaiverPdf(content: Pick<WaiverContent, "title" | "
     page.drawText(section.heading, { x: margin, y, size: 14, font: boldFont, color: rgb(0, 0, 0) });
     y -= 24;
 
-    const words = section.body.split(" ");
+    const body =
+      section.format === "html" ? convert(sanitizeContractHtml(section.body), { wordwrap: false }) : section.body;
+    const words = body.split(/\s+/);
     let line = "";
     for (const word of words) {
       const testLine = line ? `${line} ${word}` : word;

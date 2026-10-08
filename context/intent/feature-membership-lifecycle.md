@@ -33,9 +33,20 @@ details is the only approach that scales.
 - [x] Anonymous apply cannot mutate established camp profiles (member/admin/super_admin or non-submittable status) via email alone (PLA-1075)
 - [x] Admins see free-text applicant socials as clickable platform buttons when URLs or handles are recognized (PLA-1087)
 - [x] Profile status changes do not depend on a silent-skip pg_net GUC webhook; side effects stay on the portal approval path (PLA-1220)
+- [x] An application invitation cannot be stuck forever. A definite send failure releases the delivery claim so the next attempt can send. An admin can release uncertain claims, and pending claims older than 10 minutes, for one application. Accepted sends are never released. Before releasing an `uncertain` claim, the admin checks the provider (Resend) for the message: if it was sent, releasing lets the next attempt send a duplicate.
+- [x] Admin member operations that take a year (attendance, bike interest) default to the active camp year. An explicit year must already exist.
+- [x] Deleting a camp profile cannot break at runtime because a new profile FK was added. A schema-driven test fails when a restricting FK to `profiles` is not handled by `deleteCampProfile`.
 - [ ] Members can verify a phone number by SMS OTP — domain + provider landed (PLA-1272); `/api/v1` endpoints + member UI still to come
 
+## Cutover acceptance
+
+- Existing camp workflows retain their authorization, annual state, notifications, editable contracts, and signed records when their backend changes.
+- A failed request cannot silently write to a different backend.
+- Production migration requires source-data reconciliation and operational acceptance; code readiness alone is insufficient.
+
 ## Related
+
+- [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md)
 
 - [Project Intent](project-intent.md)
 - [Decision: Configurable Questionnaires](../decisions/005-configurable-questionnaires.md)
@@ -54,4 +65,5 @@ details is the only approach that scales.
 - **Updated**: 2026-09-17 (PLA-1220 retire silent-skip member-status pg_net webhook)
 - **Updated**: 2026-09-30 (PLA-1217 admin member-photo export: private bucket + pgmq job)
 - **Updated**: 2026-09-30 (PLA-1272 phone verification: Twilio OTP + server-only RLS)
+- **Updated**: 2026-10-07 (Waffles cutover: invitation delivery-claim release, active-year default for member operations, profile-delete FK guard)
 - **Status**: Active (already implemented)

@@ -10,6 +10,7 @@ export {
   applicationNotes,
   applicationScores,
   applications,
+  applicationWorkflowDeliveries,
 } from "./applications";
 export { authSchema, authUsers } from "./auth";
 export { bikeInventory, bikeRentalConsents, bikeRentals, bikeTypes } from "./bikes";
@@ -45,6 +46,7 @@ export {
   interviewBookingTokens,
   interviewerAvailability,
   interviewers,
+  profileCalendarFeedTokens,
 } from "./interviews";
 export { inventoryAuditLogs, inventoryItems, inventoryLocations, inventoryTransactions } from "./inventory";
 export {
@@ -106,6 +108,7 @@ export {
   feeTiers,
   payments,
   pricingWindows,
+  refundEvents,
   scholarships,
 } from "./payments";
 export { profiles } from "./profiles";
@@ -113,7 +116,7 @@ export { deviceTokens, notificationLog, pushLogs, pushQueue, pushSettings } from
 export { reminderSends, reminderSettings } from "./reminders";
 export { sapAllocations, sapAssignments, sapDayAllocations } from "./sap";
 export { scheduledJobRuns } from "./scheduled-jobs";
-export { shelterAssignments, shelters } from "./shelters";
+export { shelterAssignments, shelterPayerRequests, shelters } from "./shelters";
 export { shiftSignups, shifts, shiftTypes } from "./shifts";
 export { shoppingItems } from "./shopping";
 export { summerCampEvents, summerCampRsvps } from "./summer-camp";

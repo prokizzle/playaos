@@ -8,6 +8,7 @@ import { render } from "react-email";
 
 import { insertEmailLogWithRetry } from "./insert-email-log";
 import { getEmailProvider } from "./providers/resolve";
+import { EmailRejectedError } from "./providers/types";
 import { enqueueEmailRetry } from "./retry-enqueue";
 import { isSuppressed } from "./suppression";
 import { getTemplateOverride } from "./template-overrides";
@@ -27,6 +28,43 @@ function getFromName() {
  */
 function isTransientQueueError(error: unknown): boolean {
   return error instanceof Error && error.message.startsWith("Failed to enqueue to ");
+}
+
+/** Best-effort SMTP code: nodemailer surfaces `responseCode`; absent for most Resend errors. */
+function smtpCodeOf(error: unknown): number | null {
+  const code = error && typeof error === "object" ? (error as { responseCode?: unknown }).responseCode : undefined;
+  return typeof code === "number" ? code : null;
+}
+
+/**
+ * PLA-801: `email_retries` is the single retry system (D3). Every non-immediate failure that can
+ * be re-sent from stored HTML records a row here; the retry executor is the only thing that
+ * re-sends it. Returns whether the row was recorded — the enqueue error is logged, never thrown,
+ * so it cannot mask the send error.
+ */
+async function recordRetry(input: {
+  orgId: string;
+  to: string;
+  subject: string;
+  emailType: EmailType;
+  react: React.ReactElement;
+  error: unknown;
+}): Promise<boolean> {
+  try {
+    await enqueueEmailRetry({
+      orgId: input.orgId,
+      to: input.to,
+      subject: input.subject,
+      emailType: input.emailType,
+      react: input.react,
+      smtpCode: smtpCodeOf(input.error),
+      smtpMessage: input.error instanceof Error ? input.error.message : null,
+    });
+    return true;
+  } catch (e) {
+    logError(e, { action: "sendEmail.enqueueRetry", extra: { emailType: input.emailType, to: input.to } });
+    return false;
+  }
 }
 
 export interface EmailAttachment {
@@ -50,6 +88,17 @@ export interface SendEmailOptions {
    *  has an enabled template override. Keys must match `{{variable}}` placeholders
    *  in the Resend-hosted template. */
   templateVariables?: Record<string, string | number>;
+  /** Send-first workflows own recovery: never queue or schedule a delayed retry. */
+  immediate?: boolean;
+  idempotencyKey?: string;
+}
+
+export interface SendEmailOutcome {
+  success: boolean;
+  id?: string;
+  error?: string;
+  /** Set on failure only when the message provably was not sent (safe to release a send-once claim). */
+  notSent?: boolean;
 }
 
 export async function sendEmail({
@@ -63,13 +112,15 @@ export async function sendEmail({
   attachments,
   orgId,
   templateVariables,
-}: SendEmailOptions) {
+  immediate,
+  idempotencyKey,
+}: SendEmailOptions): Promise<SendEmailOutcome> {
   if (await isSuppressed(to, orgId)) {
     logInfo(`Skipped suppressed recipient for "${emailType}"`, {
       action: "sendEmail.suppressed",
       extra: { emailType, to },
     });
-    return { success: false, error: "Recipient address is suppressed" };
+    return { success: false, error: "Recipient address is suppressed", notSent: true };
   }
 
   // Queue path: pre-render HTML and enqueue
@@ -77,7 +128,7 @@ export async function sendEmail({
   // Org-specific providers and template overrides are bypassed.
   // Emails with attachments fall through to direct send (below).
   // Bypass queue when attachments are present — consumer doesn't support them
-  if (isQueueEnabled("email") && !attachments?.length) {
+  if (!immediate && isQueueEnabled("email") && !attachments?.length) {
     try {
       const html = await render(react);
       const payload: EmailQueuePayload = {
@@ -98,23 +149,7 @@ export async function sendEmail({
       return { success: true, id: `queued:${msgId}` };
     } catch (error) {
       // PLA-801: the email didn't get queued — record a retry with the content.
-      let retryRecorded = false;
-      try {
-        await enqueueEmailRetry({
-          orgId,
-          to,
-          subject,
-          emailType,
-          react,
-          // Best-effort SMTP code (nodemailer surfaces `responseCode`) so permanent
-          // failures classify correctly; absent for most Resend errors.
-          smtpCode: (error as { responseCode?: number }).responseCode ?? null,
-          smtpMessage: error instanceof Error ? error.message : null,
-        });
-        retryRecorded = true;
-      } catch (e) {
-        logError(e, { action: "sendEmail.enqueueRetry", extra: { emailType, to } });
-      }
+      const retryRecorded = await recordRetry({ orgId, to, subject, emailType, react, error });
 
       // PLA-1097: a transient queue RPC failure with a retry row recorded will self-heal
       // via the retry cron — page only when that safety net didn't actually catch it.
@@ -136,6 +171,8 @@ export async function sendEmail({
     action: "sendEmail",
   });
 
+  // Errors raised before the provider call (provider resolution, plan limits) provably sent nothing.
+  let dispatched = false;
   try {
     const provider = await getEmailProvider(orgId);
 
@@ -150,15 +187,18 @@ export async function sendEmail({
       // This ensures org-configured Resend keys are used correctly
       const { ResendProvider } = await import("./providers/resend");
       if (!(provider instanceof ResendProvider)) throw new Error("Template overrides require ResendProvider");
+      dispatched = true;
       result = await provider.sendTemplate({
         from: `${getFromName()} <${getFromEmail()}>`,
         to,
         subject,
         templateId: override.resendTemplateId,
         variables: templateVariables,
+        idempotencyKey,
         replyTo,
       });
     } else {
+      dispatched = true;
       result = await provider.sendEmail({
         from: `${getFromName()} <${getFromEmail()}>`,
         to,
@@ -166,6 +206,7 @@ export async function sendEmail({
         react,
         replyTo,
         attachments,
+        idempotencyKey,
       });
     }
 
@@ -194,22 +235,16 @@ export async function sendEmail({
     // PLA-801: record the failure for retry. Skip attachment sends (stored HTML can't
     // carry attachments) and plan-limit failures (a free-plan org can't send at all, so
     // retrying is futile). The enqueue error is caught+logged so it can't mask the send error.
-    if (!attachments?.length && !(error instanceof PlanLimitError)) {
-      await enqueueEmailRetry({
-        orgId,
-        to,
-        subject,
-        emailType,
-        react,
-        // Best-effort SMTP code (nodemailer surfaces `responseCode`) so permanent
-        // failures classify correctly; absent for most Resend errors.
-        smtpCode: (error as { responseCode?: number }).responseCode ?? null,
-        smtpMessage: error instanceof Error ? error.message : null,
-      }).catch((e) => logError(e, { action: "sendEmail.enqueueRetry", extra: { emailType, to } }));
+    if (!immediate && !attachments?.length && !(error instanceof PlanLimitError)) {
+      await recordRetry({ orgId, to, subject, emailType, react, error });
     }
     return {
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",
+      // Definite non-delivery: nothing reached the provider, the provider refused the request,
+      // or the SMTP server answered with a rejection code. Anything else (timeouts, 5xx) may
+      // have been accepted, so send-once callers must treat it as uncertain.
+      ...(!dispatched || error instanceof EmailRejectedError || smtpCodeOf(error) !== null ? { notSent: true } : {}),
     };
   }
 }

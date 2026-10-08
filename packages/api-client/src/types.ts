@@ -136,6 +136,7 @@ export interface ApplicationAdmin extends Application {
 }
 
 export interface AdminNotificationPrefs {
+  shiftCoverageAlerts: boolean;
   applications: boolean;
   payments: boolean;
   shifts: boolean;
@@ -158,6 +159,7 @@ export interface MemberDevice {
 }
 
 export interface ImportantDate {
+  slug?: string | null;
   id: string;
   title: string;
   description: string | null;
@@ -205,6 +207,7 @@ export type PhotoExportJobStatus = "queued" | "processing" | "completed" | "fail
 
 /** Admin member-photo ZIP export job (PLA-1217). */
 export interface PhotoExportJob {
+  startedAt?: string | null;
   id: string;
   status: PhotoExportJobStatus;
   fileName: string;
@@ -219,6 +222,8 @@ export interface PhotoExportJob {
 }
 
 export interface CreatePhotoExportInput {
+  attending?: "true" | "all";
+  year?: number;
   role?: string;
   status?: string;
   search?: string;
@@ -626,6 +631,7 @@ export interface Account {
 }
 
 export interface CampDocument {
+  externalUrl?: string | null;
   id: string;
   orgId: string;
   name: string;
@@ -880,6 +886,7 @@ export interface MemberDeactivateResponse {
 // TODO(PLA-XXX): replace with shared waivers-schema import.
 
 export interface WaiverSection {
+  format?: "html" | "text";
   id: string;
   heading: string;
   body: string;
@@ -1031,7 +1038,8 @@ export interface ApplicationEvent {
     | "interview_scheduled_manually"
     | "interview_completed"
     | "interviewer_assigned"
-    | "red_flag_added";
+    | "red_flag_added"
+    | "referrer_updated";
   timestamp: string;
   fromStatus?: string | null;
   toStatus?: string;
@@ -1234,6 +1242,7 @@ export interface SapAllocation {
 }
 
 export interface UpdateSapAllocationInput {
+  year?: number;
   totalAllocated: number;
   notes?: string | null;
 }
@@ -1247,6 +1256,7 @@ export interface SapDayAllocation {
 }
 
 export interface UpsertSapDayAllocationInput {
+  year?: number;
   accessDate: string;
   slotsAvailable: number;
   notes?: string | null;
@@ -1264,6 +1274,7 @@ export interface SapAssignment {
 }
 
 export interface CreateSapAssignmentInput {
+  year?: number;
   userId: string;
   sapNumber?: string | null;
   vehicleDescription?: string | null;
@@ -1453,6 +1464,7 @@ export interface Meeting {
 }
 
 export interface CreateMeetingInput {
+  notifyMembers?: boolean;
   title: string;
   description?: string | null;
   isMandatory: boolean;
@@ -1481,6 +1493,7 @@ export interface Scholarship {
 }
 
 export interface CreateScholarshipInput {
+  providerManaged?: boolean;
   userId: string;
   promoCode: string;
   discountAmount: number;
@@ -1527,3 +1540,927 @@ export interface VehiclePassUpdateInput {
   vehiclePassStatus?: VehiclePassStatus | null;
   vehiclePassConfirmation?: string | null;
 }
+
+/** Self-only fields needed to enter the member portal; never includes auth/provider tokens. */
+export interface MemberSelfProfile {
+  id: string;
+  name: string | null;
+  email: string | null;
+  role: string | null;
+  isDeveloper: boolean | null;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  dietaryRestrictions: string[] | null;
+  tshirtSize: string | null;
+  profilePhotoPath: string | null;
+  onboardingPasswordDone: boolean | null;
+  playaName: string | null;
+  homeCity: string | null;
+  bio: string | null;
+  referralCode: string | null;
+  otherAllergies: string | null;
+  hasEpipen: boolean | null;
+}
+
+export interface MemberBootstrap {
+  year: number;
+  profile: MemberSelfProfile;
+  campYear: {
+    transportMode: string | null;
+    attendanceResponse: string | null;
+    shelterWizardDone: boolean | null;
+  } | null;
+  confirmedShelterAssignment: { id: string } | null;
+  unsignedDocuments: Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    content: string | WaiverContent | null;
+    filePath: string | null;
+  }>;
+}
+
+export interface MemberDashboard {
+  year: number;
+  profile: MemberSelfProfile;
+  gateInput: {
+    hasPaidBaseDues: boolean;
+    hasPaidRvDues: boolean;
+    ownsRvShelter: boolean;
+    hasSignedWaiver: boolean;
+    arrivalDate: string | null;
+    departureDate: string | null;
+    rvLengthFt: number | null;
+    rvAmperage: number | null;
+    name: string | null;
+    phone: string | null;
+    emergencyContactName: string | null;
+    emergencyContactPhone: string | null;
+    dietaryRestrictions: string[] | null;
+    tshirtSize: string | null;
+    transportMode: string | null;
+    isAdmin: boolean;
+    hasInterviewerSetup: boolean;
+    hasProfilePhoto: boolean;
+  };
+  pendingDocuments: Array<{ id: string; name: string }>;
+  hasShelterAssignment: boolean;
+  upcomingShiftCount: number;
+  importantDates: Array<{ id: string; title: string; date: string }>;
+  upcomingMeetings: Array<{
+    id: string;
+    title: string;
+    isMandatory: boolean;
+    earliestDate: string;
+    hasRsvped: boolean;
+  }>;
+  campSettings: Record<string, string>;
+  yearsAttended: number[];
+}
+
+export interface MemberOnboardingUpdate {
+  firstName?: string;
+  lastName?: string;
+  phone?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  dietaryRestrictions?: string[];
+  tshirtSize?: string | null;
+  bikeRentalInterest?: boolean | null;
+  onboardingPasswordDone?: true;
+  transportMode?:
+    | "personal_vehicle"
+    | "rv"
+    | "burner_bus"
+    | "rideshare"
+    | "other"
+    | "burner_air"
+    | "private_plane"
+    | null;
+  attendanceResponse?: "attending" | "not_attending" | "undecided";
+  shelterWizardDone?: true;
+  year?: number;
+}
+
+export type ApplicationWorkflowInput =
+  | { action: "invite" }
+  | { action: "assign_interviewer"; interviewerId: string | null }
+  | { action: "schedule_manual"; scheduledAt: string }
+  | { action: "red_flag"; flag: string }
+  | { action: "interview_note"; note: string }
+  | { action: "referrer"; referrerUserId: string | null }
+  | {
+      action: "transition";
+      to: "approved" | "rejected" | "waitlisted" | "interviewed";
+      reason?: string;
+      activateMemberOnApproval?: boolean;
+    };
+
+export interface ApplicationWorkflowOptions {
+  admins: { id: string; name: string | null }[];
+  workload: {
+    interviewerId: string;
+    interviewerName: string | null;
+    pendingInterviews: number;
+    completedInterviews: number;
+    totalAssigned: number;
+    lastAssignedAt: string | null;
+  }[];
+  referrers: { id: string; displayName: string }[];
+}
+
+export interface ApplicationActivityItem {
+  id: string;
+  type: "audit" | "message";
+  timestamp: string;
+  action?: string;
+  details?: Record<string, unknown>;
+  direction?: "inbound" | "outbound";
+  subject?: string;
+  body?: string;
+  fromEmail?: string;
+  actorName?: string;
+}
+
+export type ShiftAdminOperation =
+  | { action: "create_type"; name: string; description?: string; durationHours: number }
+  | { action: "update_type"; id: string; name?: string; description?: string; durationHours?: number }
+  | { action: "delete_type"; id: string }
+  | {
+      action: "create_shift";
+      shiftTypeId: string;
+      shiftDate: string;
+      startTime: string;
+      endTime: string;
+      maxSlots: number;
+      notes?: string;
+    }
+  | { action: "update_shift"; id: string; maxSlots?: number; notes?: string; startTime?: string; endTime?: string }
+  | { action: "delete_shift"; id: string }
+  | {
+      action: "bulk_create";
+      shiftTypeId: string;
+      dates: string[];
+      startTime: string;
+      endTime: string;
+      maxSlots: number;
+    }
+  | { action: "clear_day"; date: string }
+  | { action: "copy_day"; sourceDate: string; targetDate: string }
+  | { action: "remove_signup"; id: string }
+  | { action: "signup_role"; id: string; role: string };
+
+export interface ShiftAdminOperationResult {
+  id?: string;
+  createdCount?: number;
+  deletedCount?: number;
+  copiedCount?: number;
+  skippedCount?: number;
+}
+
+export interface OwnerShelterPatch {
+  name?: string | null;
+  maxOccupants?: number;
+  rvLengthFt?: number | null;
+  rvAmperage?: 30 | 50 | null;
+  shelterLengthFt?: number | null;
+  shelterWidthFt?: number | null;
+  shelterHeightFt?: number | null;
+  needsPower?: boolean;
+  needsPumping?: boolean;
+  shelterDescription?: string | null;
+}
+export interface OwnerShelterCreate extends OwnerShelterPatch {
+  year?: number;
+  shelterType: "rv" | "shiftpod" | "tent" | "hexayurt" | "other" | "car" | "truck" | "van" | "trailer";
+  maxOccupants: number;
+  payerUserId?: string | null;
+  mateUserIds?: string[];
+  completeWizard?: boolean;
+  hasSpaceForOthers?: boolean;
+  askingPrice?: number | null;
+}
+export interface MemberShelter {
+  id: string;
+  name: string | null;
+  shelterType: string;
+  maxOccupants: number;
+  rvLengthFt: number | null;
+  rvAmperage: number | null;
+  shelterLengthFt: number | null;
+  shelterWidthFt: number | null;
+  shelterHeightFt: number | null;
+  needsPower: boolean | null;
+  needsPumping: boolean | null;
+  shelterDescription: string | null;
+  members: Array<{ id: string; name: string | null; isOwner: boolean; assignmentId: string; status: string }>;
+}
+export interface MemberShelterPage {
+  currentAssignment: { id: string; isOwner: boolean; shelter: MemberShelter } | null;
+  availableShelters: MemberShelter[];
+  pendingInvites: Array<{
+    id: string;
+    shelter: { id: string; name: string | null; shelterType: string; ownerName: string | null };
+  }>;
+}
+
+export interface DocumentWriteInput {
+  title: string;
+  type: string;
+  body?: unknown;
+  description?: string | null;
+  requiresSignature?: boolean;
+  year?: number;
+  deadline?: string | null;
+  filePath?: string | null;
+  externalUrl?: string | null;
+  isActive?: boolean;
+}
+export interface ContractSection {
+  id: string;
+  title: string;
+  bodyHtml: string;
+  sortOrder: number;
+}
+
+export type ShiftAdminWorkflow =
+  | { action: "assign_member"; shiftId: string; memberId: string; forceAssign?: boolean }
+  | { action: "assign_shelter"; shiftId: string; shelterId: string; forceAssign?: boolean }
+  | { action: "publish" };
+export interface ShiftAdminWorkflowResult {
+  assignedCount?: number;
+  skippedCount?: number;
+  notificationsSent?: number;
+  notificationsFailed?: number;
+  totalMembers?: number;
+}
+export interface ShiftPlannerData {
+  year: number;
+  members: Array<{
+    id: string;
+    name: string;
+    email: string | null;
+    dietaryRestrictions: string[] | null;
+    shiftCapabilities: string[] | null;
+    arrivalDate: string | null;
+    departureDate: string | null;
+    shelters: Array<{ id: string; name: string; shelterType: string }>;
+  }>;
+  shelters: Array<{ id: string; name: string; shelterType: string }>;
+}
+export interface MemberBikeStatus {
+  bikeTypes: Array<{ id: string; name: string; description: string | null; available: number }>;
+  rental: { id: string; status: string; bikeType: string; bikeNumber: string | null } | null;
+  hasSignedWaiver: boolean;
+  year: number;
+}
+
+export interface MemberProfileUpdate {
+  firstName?: string;
+  lastName?: string;
+  phone?: string | null;
+  emergencyContact?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactRelationship?: string | null;
+  emergencyContactPhone?: string | null;
+  birthday?: string | null;
+  playaName?: string | null;
+  bio?: string | null;
+  homeCity?: string | null;
+  otherAllergies?: string | null;
+  dietaryRestrictions?: string[];
+  teamInterests?: string[];
+  hasEpipen?: boolean;
+  tshirtSize?: string | null;
+  referredByUserId?: string | null;
+  socialMedia?: {
+    instagram?: string | null;
+    twitter?: string | null;
+    tiktok?: string | null;
+    facebook?: string | null;
+  } | null;
+  showSocialsInDirectory?: boolean;
+  directoryNameDisplay?: "name" | "playa_name" | "both";
+}
+export interface MemberTravelUpdate {
+  arrivalDate?: string | null;
+  departureDate?: string | null;
+  buildArrivalDate?: string | null;
+  burnerBusArrivalDate?: string | null;
+  burnerBusDepartureDate?: string | null;
+  burnerAirArrivalDate?: string | null;
+  burnerAirDepartureDate?: string | null;
+  privatePlaneArrivalDate?: string | null;
+  privatePlaneDepartureDate?: string | null;
+  burnerBusArrivalTime?: string | null;
+  burnerBusDepartureTime?: string | null;
+  burnerAirArrivalTime?: string | null;
+  burnerAirDepartureTime?: string | null;
+  privatePlaneArrivalTime?: string | null;
+  privatePlaneDepartureTime?: string | null;
+  arrivalTime?: "morning" | "afternoon" | "evening" | null;
+  departureTime?: "morning" | "afternoon" | "evening" | null;
+  transportMode?: MemberOnboardingUpdate["transportMode"];
+  departureTransportMode?: MemberOnboardingUpdate["transportMode"];
+  isBuildWeek?: boolean;
+  isStrike?: boolean;
+  wantsBikeRental?: boolean;
+  attendanceResponse?: "attending" | "not_attending" | "undecided";
+  containerService?: string | null;
+  containerItemCount?: number | null;
+  containerShippingNotes?: string | null;
+  bikeTypePreference?: "ebike" | "pedal" | null;
+  cookOrCleanPreference?: "cook" | "clean" | "no_preference" | null;
+}
+export interface MemberSelfProfilePatch {
+  profile?: MemberProfileUpdate;
+  campYear?: MemberTravelUpdate;
+  year?: number;
+}
+export interface MemberProfileDetails {
+  profile: { [K in keyof MemberProfileUpdate]-?: Exclude<MemberProfileUpdate[K], undefined> | null } & {
+    id: string;
+    email: string | null;
+    name: string | null;
+    role: string | null;
+    status: string | null;
+    profilePhotoPath: string | null;
+    referralCode: string;
+    invitedAt: string | null;
+    yearJoined: number | null;
+    is747Alumni: boolean | null;
+    createdAt: string | null;
+    adminRoles: string[] | null;
+    shiftCapabilities: string[] | null;
+  };
+  campYear:
+    | ({ [K in keyof MemberTravelUpdate]-?: Exclude<MemberTravelUpdate[K], undefined> | null } & {
+        year: number;
+        ticketStatus: string | null;
+        ticketConfirmationNumber: string | null;
+        ticketNotes: string | null;
+        hasWillCallTicket: boolean | null;
+      })
+    | null;
+  yearsAttended: number[];
+}
+export interface MemberPushPreferences {
+  shift_reminders: boolean;
+  event_updates: boolean;
+  camp_announcements: boolean;
+  payment_reminders: boolean;
+  document_requests: boolean;
+}
+export interface MemberDocumentPage {
+  defaultLegalName: string;
+  documents: Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    documentType: string;
+    deadline: string | null;
+    filePath: string | null;
+    externalUrl: string | null;
+    htmlContent: string | null;
+    signatureId: string | null;
+    isSigned: boolean;
+    signedAt: string | null;
+  }>;
+  pastYearGroups: Array<{
+    year: number;
+    documents: Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      filePath: string | null;
+      externalUrl: string | null;
+    }>;
+  }>;
+}
+export interface MemberShiftView {
+  arrivalDate: string | null;
+  departureDate: string | null;
+  shifts: Array<{
+    signupId: string;
+    shiftId: string;
+    shiftTypeName: string;
+    shiftDate: string;
+    startTime: string | null;
+    endTime: string | null;
+    status: string | null;
+    coworkers: string[];
+  }>;
+}
+export type AdminShelterOperation =
+  | { action: "approve" | "remove"; assignmentId: string }
+  | { action: "status"; assignmentId: string; status: string }
+  | { action: "assign" | "move"; shelterId: string; userId: string; forceOverCapacity?: boolean }
+  | { action: "transfer"; shelterId: string; newOwnerUserId: string }
+  | { action: "create"; ownerUserId: string; data: OwnerShelterCreate }
+  | { action: "update"; shelterId: string; data: OwnerShelterPatch }
+  | { action: "placement"; shelterId: string; mapX: number | null; mapY: number | null }
+  | { action: "delete"; shelterId: string };
+
+export interface MobileShifts {
+  shifts: Array<{
+    id: string;
+    date: string;
+    startTime: string | null;
+    endTime: string | null;
+    maxSlots: number;
+    type: { id: string; name: string; description: string | null };
+    currentSignups: number;
+    isFull: boolean;
+    isSignedUp: boolean;
+    isEligible: boolean;
+    signupId?: string;
+    signupStatus?: string | null;
+  }>;
+  profile: { arrivalDate: string | null; departureDate: string | null; status: string | null };
+}
+
+export interface AdminCampSettings {
+  year: number;
+  slotLimits: Record<string, number>;
+  feeTiers: Array<{ id: string; name: string; displayName: string; amount: string }>;
+  reminders: Array<{ type: string; enabled: boolean }>;
+  contract: {
+    campName: string;
+    legalEntity: string;
+    logoUrl: string | null;
+    addressLines: string[];
+    footerText: string | null;
+  };
+}
+export type CampSettingsOperation =
+  | { action: "slot_limits"; limits: Record<string, number> }
+  | { action: "fee_tier"; id: string; displayName: string; amount: number }
+  | {
+      action: "reminder";
+      type:
+        | "payment"
+        | "onboarding"
+        | "documents"
+        | "logistics_undecided"
+        | "photo_avatar"
+        | "photo_fullsize"
+        | "attendance_nudge";
+      enabled: boolean;
+    }
+  | ({ action: "contract" } & AdminCampSettings["contract"]);
+export type AdminBikeOperation =
+  | { action: "checkout"; rentalId: string; bikeInventoryId: string }
+  | { action: "return"; rentalId: string; depositStatus: "refunded" | "forfeited"; damageNotes?: string }
+  | { action: "add"; bikeId: string; typeId: string; notes?: string }
+  | { action: "mark_paid"; rentalId: string; confirmationNumber: string }
+  | {
+      action: "bike_status";
+      bikeId: string;
+      status: "available" | "rented" | "maintenance" | "retired";
+      notes?: string;
+    }
+  | {
+      action: "rental_status";
+      rentalId: string;
+      status: "pending_payment" | "pending_waiver" | "reserved" | "checked_out" | "returned" | "cancelled";
+    }
+  | { action: "nudge_interest" }
+  | { action: "booking_link"; memberId: string };
+export interface AdminBikeOperationResult {
+  success: true;
+  sent?: number;
+  failed?: number;
+}
+export type AdminPaymentOperation =
+  | {
+      action: "manual_payment";
+      payerId: string;
+      paidForUserId?: string | null;
+      amount: number;
+      method: string;
+      notes?: string;
+      year?: number;
+    }
+  | { action: "assign_fee"; memberId: string; feeTierId: string; feeType: "base" | "addon" }
+  | { action: "refund"; paymentId: string }
+  | { action: "link_refund"; refundEventId: string; paymentId: string }
+  | { action: "nudge"; memberIds: string[] };
+export interface AdminPaymentOperationResult {
+  success: true;
+  paymentId?: string;
+  sent?: number;
+  failed?: number;
+}
+export interface AdminPaymentSummary {
+  totalUsers: number;
+  totalOwed: number;
+  totalPaid: number;
+  totalBalance: number;
+  paidCount: number;
+  partialCount: number;
+  unpaidCount: number;
+}
+export interface UnmatchedRefund {
+  id: string;
+  amount: string;
+  method: string | null;
+  reason: string | null;
+  refundedAt: string;
+  givebutterRefundId: string;
+}
+
+export interface SchedulingAvailability {
+  id: string;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  timezone: string;
+}
+export interface SchedulingOverride {
+  id: string;
+  overrideDate: string;
+  overrideType: string;
+  startTime: string | null;
+  endTime: string | null;
+  reason: string | null;
+}
+export interface SchedulingAdminResult {
+  token?: string;
+  interviewerId?: string;
+  availability?: SchedulingAvailability;
+  override?: SchedulingOverride;
+  success?: boolean;
+}
+export interface SchedulingAdminSettings {
+  googleConnected: boolean;
+  interviewer: { id: string; schedulingType: string | null; externalSchedulingUrl: string | null } | null;
+  availability: SchedulingAvailability[];
+  overrides: SchedulingOverride[];
+  bookings: {
+    id: string;
+    candidateName: string;
+    candidateEmail: string;
+    startsAt: string;
+    endsAt: string;
+    applicationId: string;
+  }[];
+}
+export type SchedulingAdminOperation =
+  | { action: "feed_settings" | "rotate_feed" }
+  | {
+      action: "add_availability";
+      interviewerId: string;
+      input: { dayOfWeek: number; startTime: string; endTime: string; timezone: string };
+    }
+  | { action: "delete_availability" | "delete_override"; id: string }
+  | {
+      action: "add_override";
+      interviewerId: string;
+      input: {
+        overrideDate: string;
+        overrideType: "block" | "available";
+        startTime: string | null;
+        endTime: string | null;
+      };
+    }
+  | { action: "set_type"; schedulingType: "google" | "external" | "manual"; externalUrl?: string };
+export interface InterviewFeedBooking {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  candidateName: string;
+  candidateEmail: string;
+  candidateTimezone: string;
+  applicationId: string;
+  interviewerName: string | null;
+}
+export interface AdminImportantDate {
+  id: string;
+  title: string;
+  description: string | null;
+  date: string;
+  endDate: string | null;
+  category: string | null;
+  notifyDaysBefore: number[] | null;
+  isSystem: boolean | null;
+  slug: string | null;
+}
+export interface AdminImportantDateInput {
+  title: string;
+  description: string;
+  date: string;
+  endDate: string | null;
+  category: "dues" | "documents" | "tickets" | "event" | "other" | "system";
+  notifyDaysBefore: number[];
+}
+export type AdminImportantDateOperation =
+  | { action: "create"; input: AdminImportantDateInput }
+  | { action: "update"; id: string; input: AdminImportantDateInput }
+  | { action: "delete"; id: string };
+export interface AdminPaymentsPage {
+  year: number;
+  transactions: {
+    id: string;
+    userId: string | null;
+    date: string | null;
+    createdAt: string | null;
+    memberName: string;
+    memberEmail: string;
+    description: string | null;
+    duesType: string | null;
+    amount: number;
+    paymentMethod: string;
+    status: string;
+    paidByName: string | null;
+    paymentId: string | null;
+  }[];
+  typeBreakdown: { duesType: string | null; type: string; count: number; total: number }[];
+  unmatchedRefunds: {
+    id: string;
+    amount: string;
+    method: string | null;
+    reason: string | null;
+    refundedAt: string;
+    givebutterRefundId: string;
+  }[];
+  membersForPayment: { id: string; name: string; email: string; balance: number }[];
+  membersForRefund: { id: string; name: string; email: string }[];
+}
+export interface ScholarshipStats {
+  totalAssigned: number;
+  totalUsed: number;
+  totalExpired: number;
+  totalAmount: number;
+  usedAmount: number;
+}
+export interface AdminScholarshipsPage {
+  year: number;
+  scholarships: {
+    id: string;
+    userId: string;
+    promoCode: string;
+    discountAmount: string;
+    reason: string | null;
+    status: ScholarshipStatus;
+    year: number;
+    usedAt: string | null;
+    createdAt: string | null;
+    profile: { id: string; name: string | null; email: string | null } | null;
+  }[];
+  availableMembers: { id: string; name: string | null; email: string | null }[];
+  usersWithSucceededPayment: string[];
+  paymentLookupErrorMessage: string | null;
+  discountsApplied: {
+    id: string;
+    discount: string | null;
+    description: string | null;
+    createdAt: string | null;
+    profile: { id: string; name: string | null; email: string | null } | null;
+  }[];
+  stats: ScholarshipStats;
+}
+
+export type AdminMemberRole = "applicant" | "member" | "admin" | "super_admin";
+export type AdminMemberStatus =
+  | "registered"
+  | "pending"
+  | "invite_sent"
+  | "interview_scheduled"
+  | "interviewed"
+  | "approved"
+  | "waitlisted"
+  | "active"
+  | "rejected"
+  | "inactive";
+export interface AdminMemberInvite {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string | null;
+  role: AdminMemberRole;
+  status: AdminMemberStatus;
+  virginBurner?: boolean;
+  sendInvite?: boolean;
+}
+export type AdminMemberOperation =
+  | { action: "role"; profileId: string; role: AdminMemberRole }
+  | {
+      action: "admin_roles";
+      profileId: string;
+      adminRoles: ("super_admin" | "finance" | "operations" | "membership" | "scholarship")[];
+    }
+  | { action: "status"; profileId: string; status: AdminMemberStatus }
+  | {
+      action: "attendance";
+      profileId: string;
+      attendanceResponse: "attending" | "not_attending" | "undecided" | null;
+      /** Defaults to the active camp year. An explicit year must already have a camp year row. */
+      year?: number;
+    }
+  | {
+      action: "profile";
+      profileId: string;
+      profile?: MemberProfileUpdate;
+      campYear?: Omit<MemberTravelUpdate, "attendanceResponse">;
+      year?: number;
+    }
+  | { action: "delete"; profileId: string }
+  | ({ action: "invite" } & AdminMemberInvite)
+  | {
+      action: "bike_interest";
+      profileId: string;
+      wantsBikeRental: boolean;
+      bikeTypePreference: "ebike" | "pedal" | null;
+      /** Defaults to the active camp year. An explicit year must already have a camp year row. */
+      year?: number;
+    }
+  | {
+      action: "summer_rsvp";
+      profileId: string;
+      eventId: string;
+      nightsAttending: string[];
+      isDayTripOnly: boolean;
+      dietaryRestrictions: string | null;
+      notes: string | null;
+    }
+  | { action: "summer_cancel"; rsvpId: string }
+  | { action: "meeting_rsvp"; profileId: string; meetingId: string; dateOptionId: string }
+  | { action: "meeting_cancel"; profileId: string; meetingId: string };
+export interface AdminImportRow {
+  firstName: string;
+  lastName: string;
+  name?: string;
+  email: string;
+  phone?: string | null;
+  playaName?: string | null;
+  yearJoined?: number | null;
+  attendingThisYear?: boolean;
+  role: AdminMemberRole;
+  status: AdminMemberStatus;
+}
+export type AdminImportOperation =
+  | { action: "validate_emails"; emails: string[] }
+  | { action: "import"; rows: AdminImportRow[]; year: number }
+  | { action: "welcome"; profileIds: string[] }
+  | { action: "invite_broadcast" }
+  | { action: "invite_existing"; profileId: string };
+export interface AdminImportResult {
+  duplicates?: string[];
+  created?: number;
+  failed?: number;
+  errors?: string[];
+  createdRows?: { index: number; profileId: string }[];
+  sent?: number;
+  skipped?: number;
+}
+
+export type BookkeepingAdminOperation =
+  | { action: "close" | "rollover"; year: number }
+  | { action: "lessons"; year: number; text: string };
+export interface AdminGivebutterWidgets {
+  year: number;
+  widgets: {
+    id: string;
+    category: string;
+    tierKey: string;
+    widgetId: string;
+    label: string | null;
+    isActive: boolean;
+    year: number;
+  }[];
+}
+export type AdminGivebutterWidgetOperation =
+  | {
+      action: "upsert";
+      category: "dues" | "rv_addon" | "donation";
+      tierKey: string;
+      widgetId: string;
+      label: string | null;
+    }
+  | { action: "delete"; id: string }
+  | { action: "toggle"; id: string; isActive: boolean };
+
+export type EmailSegmentKey =
+  | "allMembers"
+  | "admins"
+  | "unpaidDues"
+  | "rvFeesOwed"
+  | "hasntLoggedIn"
+  | "outstandingRsvp"
+  | "needsTicket"
+  | "attendingBuildWeek"
+  | "attendingSummerCamp"
+  | "hasUnsignedDocuments";
+export interface EmailRecipientFilter {
+  status?: string[];
+  paymentStatus?: string[];
+  isAttending?: boolean;
+  isBuildWeek?: boolean;
+  tagIds?: string[];
+  roles?: string[];
+  memberIds?: string[];
+}
+export interface EmailRecipient {
+  id: string;
+  name: string | null;
+  email: string;
+}
+export interface EmailComposerOptions {
+  tags: { id: string; name: string; color: string; memberCount: number }[];
+  members: EmailRecipient[];
+  segmentCounts: Record<EmailSegmentKey, number | null>;
+}
+/**
+ * The admin delivery/retry tab. Each log is an `email_retries` row (PLA-801, the single retry
+ * system). The `retried` tab lists rows re-attempted at least once.
+ */
+export interface EmailDeliveryPage {
+  logs: {
+    id: string;
+    recipientEmail: string | null;
+    subject: string;
+    emailType: string;
+    /** Always null: retry rows carry the rendered message, not a template reference. */
+    templateId: string | null;
+    status: string;
+    error: string | null;
+    /** Provider failure class (e.g. transient vs permanent) when the last attempt failed. */
+    failureClass: string | null;
+    retryCount: number;
+    /** When the retry executor will next attempt the row, if it is still pending. */
+    nextRetryAt: string | null;
+    /** Set only for delivered rows. */
+    sentAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }[];
+  totalSent: number;
+  succeededSent: number;
+  failed: number;
+  queued: number;
+  retryableCount: number;
+  successRate: number;
+  tabCounts: { failed: number; queued: number; succeeded: number; retried: number };
+  tabTotal: number;
+  safePage: number;
+}
+/** Result of one `emails.syncContacts` call (POST /email/contacts/sync). */
+export interface ContactSyncResponse {
+  /** Contacts synced by this call only. */
+  synced: number;
+  /** Contacts that failed in this call only. */
+  failed: number;
+  /** True when the call stopped at its time limit before finishing; resume with `cursor`. */
+  skipped: boolean;
+  /** Opaque resume token for a partial sync; null once the sync is complete. */
+  cursor: string | null;
+  message: string;
+}
+export interface EmailCmsPreview {
+  html: string;
+  cmsAvailable: boolean;
+  storyId: number | null;
+  templateContent: {
+    subject: string;
+    previewText: string;
+    heading: string;
+    body: string;
+    ctaText: string;
+    ctaUrl: string;
+    signOff: string;
+    signOffName: string;
+  } | null;
+  baseContent: {
+    logoImage: string;
+    logoText: string;
+    footerText: string;
+    footerUrl: string;
+    footerUrlText: string;
+    noreplyText: string;
+    contactEmail: string;
+  };
+}
+export interface AdminMemberExportRow {
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  status: string | null;
+  role: string | null;
+  hasPaidBaseDues: boolean;
+  hasPaidRvDues: boolean;
+  ownsRvShelter: boolean;
+  shelterType: string | null;
+  isAttending: boolean;
+}
+
+export interface AdminGivebutterCatalog {
+  campaigns: { id: number; title: string; status: string; lastSyncedAt: string }[];
+  items: { id: number; campaignId: number; name: string; price: number; active: boolean }[];
+  activeTier: { tier: "base_dues"; campaignId: number; itemId: number } | null;
+}
+export type AdminGivebutterCatalogOperation =
+  | { action: "sync" }
+  | { action: "set_active_tier"; tier: "base_dues"; campaignId: number; itemId: number };

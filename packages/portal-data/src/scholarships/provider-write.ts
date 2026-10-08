@@ -1,0 +1,318 @@
+import type { Tx } from "@playa-os/db";
+import { dbAdmin } from "@playa-os/db/client";
+import {
+  discountCodes,
+  discountsApplied,
+  feeTiers,
+  givebutterTierMappings,
+  profiles,
+  scholarships,
+} from "@playa-os/db/schema";
+import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
+import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { enqueue } from "@playa-os/queue";
+import { and, eq, notExists, sql } from "drizzle-orm";
+
+import { assertValidScholarshipTransition, type ScholarshipStatus } from "../contracts/scholarship-status";
+import { GivebutterApiError, GivebutterClient } from "../givebutter/client";
+import { getGivebutterSecrets } from "../givebutter/credentials";
+import { hasSucceededPayment, NO_SUCCEEDED_PAYMENT_MESSAGE } from "../payments/succeeded-payments";
+import { getActiveCampYear } from "../queries/active-year";
+import type { CreateScholarshipInput } from "./write";
+
+async function provider(orgId: string) {
+  const secrets = await getGivebutterSecrets(orgId);
+  if (!secrets?.apiKey) throw new ConflictError("Givebutter is not configured");
+  return new GivebutterClient(secrets.apiKey);
+}
+/** WAF provider-backed scholarships keep provider code identity across status changes. */
+export async function createProviderScholarship(orgId: string, data: CreateScholarshipInput) {
+  const year = data.year ?? (await getActiveCampYear(orgId));
+  const member = await dbAdmin.query.profiles.findFirst({
+    where: and(eq(profiles.orgId, orgId), eq(profiles.id, data.userId)),
+    columns: { id: true },
+  });
+  if (!member) throw new NotFoundError("Member");
+  const [mapping] = await dbAdmin
+    .select({ campaignId: givebutterTierMappings.campaignId, itemId: givebutterTierMappings.itemId })
+    .from(givebutterTierMappings)
+    .innerJoin(feeTiers, and(eq(feeTiers.id, givebutterTierMappings.feeTierId), eq(feeTiers.orgId, orgId)))
+    .where(
+      and(
+        eq(givebutterTierMappings.orgId, orgId),
+        eq(feeTiers.year, year),
+        eq(feeTiers.name, "base_dues"),
+        eq(feeTiers.isActive, true),
+      ),
+    )
+    .limit(1);
+  if (
+    !mapping?.itemId ||
+    !/^\d+$/.test(mapping.itemId) ||
+    !Number.isSafeInteger(Number(mapping.itemId)) ||
+    Number(mapping.itemId) <= 0
+  )
+    throw new ConflictError("Base Dues provider item is not configured. Select the exact campaign item first.");
+  const client = await provider(orgId);
+  const campaigns = await client.getCampaigns();
+  const campaign = campaigns.data.find((row) => String(row.id) === mapping.campaignId);
+  if (!campaign || !(campaign.is_active === true || campaign.status === "active"))
+    throw new ConflictError("Base Dues campaign is missing or inactive");
+  const code = data.promoCode.trim().toUpperCase();
+  let created: { id: string; active: boolean; used: number };
+  try {
+    created = await client.createDiscountCode(mapping.campaignId, {
+      code,
+      type: "fixed",
+      amount: data.discountAmount,
+      uses: 1,
+      items: [Number(mapping.itemId)],
+      all_items: false,
+      active: true,
+    });
+  } catch (error) {
+    if (error instanceof GivebutterApiError && error.statusCode === 422)
+      throw new ConflictError(`Provider rejected promo code "${code}"; check whether it already exists`);
+    throw error;
+  }
+  try {
+    return await dbAdmin.transaction(async (tx) => {
+      const [discount] = await tx
+        .insert(discountCodes)
+        .values({
+          orgId,
+          code,
+          description: "Scholarship discount",
+          discountType: "fixed",
+          discountValue: String(data.discountAmount),
+          appliesTo: ["base_dues"],
+          maxUses: 1,
+          currentUses: created.used,
+          isActive: created.active,
+          year,
+          givebutterDiscountCodeId: created.id,
+          givebutterCampaignId: mapping.campaignId,
+        })
+        .returning({ id: discountCodes.id });
+      if (!discount) throw new Error("Discount insert returned no row");
+      const [row] = await tx
+        .insert(scholarships)
+        .values({
+          orgId,
+          userId: data.userId,
+          promoCode: code,
+          discountAmount: String(data.discountAmount),
+          discountCodeId: discount.id,
+          reason: data.reason ?? null,
+          year,
+          status: "assigned",
+        })
+        .returning();
+      if (!row) throw new Error("Scholarship insert returned no row");
+      return row;
+    });
+  } catch (error) {
+    await deleteOrQueueCleanup(
+      client,
+      orgId,
+      { campaignId: mapping.campaignId, codeId: created.id },
+      "scholarships.providerCreate.cleanup",
+    );
+    if (isUniqueViolation(error)) throw new ConflictError("Scholarship or promo code already exists");
+    throw error;
+  }
+}
+export async function updateProviderScholarshipStatus(orgId: string, id: string, status: ScholarshipStatus) {
+  const client = await provider(orgId);
+  // Provider calls run before the row lock so a slow Givebutter response never holds a
+  // FOR UPDATE lock and a pooled connection; the locked re-read rejects concurrent changes.
+  const { row: seen, code } = await readLinkedScholarship(orgId, id);
+  try {
+    assertValidScholarshipTransition(seen.status, status);
+  } catch (error) {
+    throw new ConflictError(error instanceof Error ? error.message : "Invalid scholarship transition");
+  }
+  if (!code?.givebutterCampaignId || !code.givebutterDiscountCodeId)
+    throw new ConflictError("No Givebutter code linked to this scholarship");
+  const remote = { campaignId: code.givebutterCampaignId, codeId: code.givebutterDiscountCodeId };
+  let state = await client.getDiscountCode(remote.campaignId, remote.codeId);
+  let priorActive: boolean | undefined;
+  if (status === "used") {
+    if (state.used < 1) throw new ConflictError("Givebutter code has not been redeemed yet");
+  } else {
+    priorActive = state.active;
+    state = await client.updateDiscountCode(remote.campaignId, remote.codeId, status === "assigned");
+  }
+  try {
+    return await dbAdmin.transaction(async (tx) => {
+      const row = await lockUnchanged(tx, orgId, id, seen);
+      if (status === "used" && !(await hasSucceededPayment(tx, row.userId, orgId)))
+        throw new ConflictError(NO_SUCCEEDED_PAYMENT_MESSAGE);
+      await tx
+        .update(discountCodes)
+        .set({ isActive: state.active, currentUses: state.used, updatedAt: new Date().toISOString() })
+        .where(and(eq(discountCodes.orgId, orgId), eq(discountCodes.id, code.id)));
+      const [updated] = await tx
+        .update(scholarships)
+        .set({ status, usedAt: status === "used" ? new Date().toISOString() : null })
+        .where(and(eq(scholarships.orgId, orgId), eq(scholarships.id, id)))
+        .returning();
+      if (!updated) throw new NotFoundError("Scholarship");
+      if (status === "used")
+        await tx
+          .insert(discountsApplied)
+          .values({ orgId, userId: row.userId, year: row.year, discountCodeId: code.id })
+          .onConflictDoNothing();
+      return updated;
+    });
+  } catch (error) {
+    if (priorActive !== undefined && !(error instanceof NotFoundError))
+      await restoreProviderActive(
+        client,
+        remote,
+        error instanceof ScholarshipChangedError ? error.currentStatus === "assigned" : priorActive,
+        { action: "scholarships.providerStatus.rollback", orgId, id },
+      );
+    throw error;
+  }
+}
+
+/**
+ * Deactivate at Givebutter, delete the local scholarship and discount code rows, then delete (or
+ * queue cleanup of) the provider code.
+ */
+export async function deleteProviderScholarship(orgId: string, id: string) {
+  const client = await provider(orgId);
+  const { row: seen, code } = await readLinkedScholarship(orgId, id);
+  const remote =
+    code?.givebutterCampaignId && code.givebutterDiscountCodeId
+      ? { campaignId: code.givebutterCampaignId, codeId: code.givebutterDiscountCodeId }
+      : null;
+  if (remote) await client.updateDiscountCode(remote.campaignId, remote.codeId, false);
+  try {
+    await dbAdmin.transaction(async (tx) => {
+      await lockUnchanged(tx, orgId, id, seen);
+      await tx.delete(scholarships).where(and(eq(scholarships.orgId, orgId), eq(scholarships.id, id)));
+      if (!code) return;
+      // `discount_codes.code` is globally unique, so a leftover row would block re-issuing the same
+      // promo code. The provider code is already inactive and any cleanup job carries its own ids,
+      // so the local row is not needed. A redeemed code is still referenced by `discounts_applied`
+      // (FK, no ON DELETE) and stays as an unlinked, inactive record of that redemption.
+      const removed = await tx
+        .delete(discountCodes)
+        .where(
+          and(
+            eq(discountCodes.orgId, orgId),
+            eq(discountCodes.id, code.id),
+            notExists(
+              tx
+                .select({ one: sql`1` })
+                .from(discountsApplied)
+                .where(eq(discountsApplied.discountCodeId, discountCodes.id)),
+            ),
+          ),
+        )
+        .returning({ id: discountCodes.id });
+      if (removed.length === 0)
+        await tx
+          .update(discountCodes)
+          .set({
+            isActive: false,
+            givebutterDiscountCodeId: null,
+            givebutterCampaignId: null,
+            updatedAt: new Date().toISOString(),
+          })
+          .where(and(eq(discountCodes.orgId, orgId), eq(discountCodes.id, code.id)));
+    });
+  } catch (error) {
+    // The scholarship still exists locally: put the provider code back to match its status.
+    if (remote && !(error instanceof NotFoundError))
+      await restoreProviderActive(
+        client,
+        remote,
+        (error instanceof ScholarshipChangedError ? error.currentStatus : seen.status) === "assigned",
+        { action: "scholarships.providerDelete.rollback", orgId, id },
+      );
+    throw error;
+  }
+  if (remote) await deleteOrQueueCleanup(client, orgId, remote, "scholarships.providerDelete.cleanup");
+  return { id, deleted: true as const };
+}
+
+interface ProviderCode {
+  campaignId: string;
+  codeId: string;
+}
+
+/** The locked re-read found the scholarship in a different state than the unlocked read the provider call used. */
+class ScholarshipChangedError extends ConflictError {
+  constructor(readonly currentStatus: ScholarshipStatus) {
+    super("Scholarship changed while Givebutter was being updated; reload and retry");
+  }
+}
+
+async function readLinkedScholarship(orgId: string, id: string) {
+  const row = await dbAdmin.query.scholarships.findFirst({
+    where: and(eq(scholarships.orgId, orgId), eq(scholarships.id, id)),
+  });
+  if (!row) throw new NotFoundError("Scholarship");
+  const code = row.discountCodeId
+    ? await dbAdmin.query.discountCodes.findFirst({
+        where: and(eq(discountCodes.orgId, orgId), eq(discountCodes.id, row.discountCodeId)),
+      })
+    : null;
+  return { row, code };
+}
+
+async function lockUnchanged(
+  tx: Tx,
+  orgId: string,
+  id: string,
+  seen: { status: ScholarshipStatus; discountCodeId: string | null },
+) {
+  const [row] = await tx
+    .select()
+    .from(scholarships)
+    .where(and(eq(scholarships.orgId, orgId), eq(scholarships.id, id)))
+    .for("update")
+    .limit(1);
+  if (!row) throw new NotFoundError("Scholarship");
+  if (row.status !== seen.status || row.discountCodeId !== seen.discountCodeId)
+    throw new ScholarshipChangedError(row.status);
+  return row;
+}
+
+async function restoreProviderActive(
+  client: GivebutterClient,
+  remote: ProviderCode,
+  active: boolean,
+  context: { action: string; orgId: string; id: string },
+) {
+  try {
+    await client.updateDiscountCode(remote.campaignId, remote.codeId, active);
+  } catch (rollbackError) {
+    logError(rollbackError, { action: context.action, extra: { orgId: context.orgId, id: context.id } });
+  }
+}
+
+/** Never throws: the caller is either already failing or has committed, so cleanup failures are logged. */
+async function deleteOrQueueCleanup(client: GivebutterClient, orgId: string, remote: ProviderCode, action: string) {
+  try {
+    await client.deleteDiscountCode(remote.campaignId, remote.codeId);
+    return;
+  } catch (cleanupError) {
+    logError(cleanupError, { action, extra: { orgId, discountCodeId: remote.codeId } });
+  }
+  try {
+    await enqueue("givebutter_discount_cleanup", {
+      type: "givebutter_discount_cleanup",
+      orgId,
+      campaignId: remote.campaignId,
+      discountCodeId: remote.codeId,
+      retryCount: 0,
+    });
+  } catch (enqueueError) {
+    logError(enqueueError, { action: `${action}.enqueue`, extra: { orgId, discountCodeId: remote.codeId } });
+  }
+}

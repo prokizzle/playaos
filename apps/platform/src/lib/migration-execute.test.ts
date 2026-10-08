@@ -9,8 +9,9 @@ const returning = vi.fn(async () => txState.lastChunk.map((r) => ({ id: r.id }))
 const onConflictDoNothing = vi.fn(() => ({ returning }));
 const values = vi.fn((chunk: { id?: unknown }[]) => {
   txState.lastChunk = chunk;
-  return { onConflictDoNothing };
+  return { onConflictDoNothing, returning };
 });
+const findFeeTier = vi.fn();
 txInsert.mockReturnValue({ values });
 const txExecute = vi.fn(async (_query: unknown) => undefined);
 const fakeTx = { insert: txInsert, execute: txExecute };
@@ -18,17 +19,23 @@ const fakeTx = { insert: txInsert, execute: txExecute };
 vi.mock("@playa-os/db", () => {
   const table = (name: string) => ({ __table: name });
   return {
-    dbAdmin: { transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(fakeTx)) },
+    dbAdmin: {
+      transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(fakeTx)),
+      query: { feeTiers: { findFirst: (...args: unknown[]) => findFeeTier(...args) } },
+    },
     profiles: table("profiles"),
+    organizations: table("organizations"),
     applications: table("applications"),
     memberCampYears: table("member_camp_years"),
     payments: table("payments"),
     duesPayments: table("dues_payments"),
     shelters: table("shelters"),
     shelterAssignments: table("shelter_assignments"),
-    feeTiers: table("fee_tiers"),
+    shelterPayerRequests: table("shelter_payer_requests"),
+    feeTiers: { ...table("fee_tiers"), id: "id", orgId: "org_id", name: "name", year: "year", isActive: "is_active" },
     feeAssignments: table("fee_assignments"),
     givebutterWidgets: table("givebutter_widgets"),
+    givebutterTierMappings: table("givebutter_tier_mappings"),
     importantDates: table("important_dates"),
     packingListCategories: table("packing_list_categories"),
     packingListItems: table("packing_list_items"),
@@ -57,12 +64,17 @@ vi.mock("@playa-os/db", () => {
     bikeInventory: table("bike_inventory"),
     bikeRentals: table("bike_rentals"),
     emailBroadcasts: table("email_broadcasts"),
+    emailLogs: table("email_logs"),
     emailBroadcastRecipients: table("email_broadcast_recipients"),
     deviceTokens: table("device_tokens"),
     dismissedDuplicates: table("dismissed_duplicates"),
     appConfig: table("app_config"),
     applicationAuditLogs: table("application_audit_logs"),
     discountsApplied: table("discounts_applied"),
+    availabilityOverrides: table("availability_overrides"),
+    discountCodes: table("discount_codes"),
+    refundEvents: table("refund_events"),
+    profileCalendarFeedTokens: table("profile_calendar_feed_tokens"),
   };
 });
 
@@ -72,9 +84,12 @@ vi.mock("./migration-id-map", () => ({
 }));
 
 // The fake @playa-os/db tables aren't real Drizzle tables, so stub getTableColumns to hand back an
-// `id` column object the insert chain can project (the fake `returning` ignores the projection).
+// `id` column object the insert chain can project (the fake `returning` ignores the projection), plus
+// a distinguishable `profileId` key for the tables keyed on their profile.
 vi.mock("drizzle-orm", () => ({
-  getTableColumns: (t: unknown) => ({ id: t }),
+  getTableColumns: (t: unknown) => ({ id: t, profileId: { profileKeyOf: t } }),
+  and: (...conditions: unknown[]) => ({ and: conditions }),
+  eq: (column: unknown, value: unknown) => ({ eq: [column, value] }),
   sql: (strings: TemplateStringsArray) => strings.join(""),
 }));
 
@@ -219,6 +234,65 @@ describe("writeRows", () => {
     const ids = await ports.writeRows("profiles", [{ id: "1" }, { id: "2" }, { id: "3" }]);
 
     expect(ids).toEqual(["1", "3"]);
+  });
+});
+
+describe("writeRows — tables keyed on something other than id", () => {
+  it("projects a calendar feed token row's profile_id key, not a missing id", async () => {
+    returning.mockResolvedValueOnce([{ id: "profile-1" }]);
+    const ports = createRunnerPorts(CONFIG);
+    const ids = await ports.writeRows("profile_calendar_feed_tokens", [{ profile_id: "profile-1", token: "t" }]);
+    expect(ids).toEqual(["profile-1"]);
+    expect(returning).toHaveBeenCalledWith({ id: { profileKeyOf: { __table: "profile_calendar_feed_tokens" } } });
+  });
+});
+
+describe("writeRows — strict-conflict tables", () => {
+  it("does not conflict-ignore a givebutter_tier_mappings insert", async () => {
+    const ports = createRunnerPorts(CONFIG);
+    const ids = await ports.writeRows("givebutter_tier_mappings", [{ id: "m1" }]);
+    expect(ids).toEqual(["m1"]);
+    expect(onConflictDoNothing).not.toHaveBeenCalled();
+  });
+
+  it("fails the table on an existing tier mapping instead of silently keeping either side", async () => {
+    returning.mockRejectedValueOnce(Object.assign(new Error("duplicate key"), { code: "23505" }));
+    const ports = createRunnerPorts(CONFIG);
+    await expect(ports.writeRows("givebutter_tier_mappings", [{ id: "m1" }])).rejects.toThrow(
+      /already has a row for this target; reconcile/,
+    );
+  });
+
+  it("rethrows other insert failures unchanged", async () => {
+    const boom = new Error("connection reset");
+    returning.mockRejectedValueOnce(boom);
+    const ports = createRunnerPorts(CONFIG);
+    await expect(ports.writeRows("givebutter_tier_mappings", [{ id: "m1" }])).rejects.toBe(boom);
+  });
+});
+
+describe("validateBaseDuesTier", () => {
+  it("accepts the org's active base_dues tier for the camp year", async () => {
+    findFeeTier.mockResolvedValueOnce({ id: "tier-1" });
+    const ports = createRunnerPorts(CONFIG);
+    await expect(ports.validateBaseDuesTier?.("tier-1", 2026)).resolves.toBeUndefined();
+    expect(findFeeTier).toHaveBeenCalledWith({
+      where: {
+        and: [
+          { eq: ["id", "tier-1"] },
+          { eq: ["org_id", "org-1"] },
+          { eq: ["name", "base_dues"] },
+          { eq: ["year", 2026] },
+          { eq: ["is_active", true] },
+        ],
+      },
+    });
+  });
+
+  it("rejects a tier that is not the year's active base_dues tier", async () => {
+    findFeeTier.mockResolvedValueOnce(undefined);
+    const ports = createRunnerPorts(CONFIG);
+    await expect(ports.validateBaseDuesTier?.("tier-1", 2026)).rejects.toThrow(/active base_dues tier for 2026/);
   });
 });
 

@@ -58,12 +58,26 @@ export function buildDryRunPreview(
       sourceTable: t.sourceTable,
       targetTable: t.targetTable,
       sourceRows,
-      willMigrate: t.enabled ? sourceRows : 0,
+      willMigrate: t.enabled ? (t.rowTransform?.startsWith("wafw_shelter_") ? null : sourceRows) : 0,
       skipped: t.enabled ? 0 : sourceRows,
       warnings: warningsByTarget.get(t.targetTable) ?? 0,
       status: t.enabled ? "migrate" : "skip",
     };
   });
+
+  const sectionsMapping = plan.tables.find((table) => table.enabled && table.rowTransform === "wafw_document_content");
+  if (sectionsMapping && sourceTableNames.includes("contract_sections")) {
+    mappedSources.add("contract_sections");
+    rows.push({
+      sourceTable: "contract_sections",
+      targetTable: "documents",
+      sourceRows: countOf.get("contract_sections") ?? null,
+      willMigrate: 0,
+      skipped: 0,
+      warnings: 0,
+      status: "migrate",
+    });
+  }
 
   // Source tables with no mapping are intentionally dropped — surface every one (full schema, not
   // the capped count preview) so the count of unsupported tables isn't under-reported.
@@ -101,8 +115,8 @@ export function summarizeDryRun(rows: DryRunRow[]): DryRunSummary {
       tablesSkipped++;
     } else {
       tablesMigrating++;
-      if (r.sourceRows === null) hasUnknownCounts = true;
-      else totalWillMigrate += r.sourceRows;
+      if (r.willMigrate === null) hasUnknownCounts = true;
+      else totalWillMigrate += r.willMigrate;
     }
   }
 

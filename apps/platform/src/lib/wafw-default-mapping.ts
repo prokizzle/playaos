@@ -10,7 +10,8 @@
  *   - identity lives on `profiles`; `profiles.id` **is** the source auth user id
  *   - `payment_line_items` is already `dues_payments`
  *   - FK columns are already `*_user_id`, not `*_member_id`
- *   - no discount tables exist in the source (the discount feature is PlayaOS-only)
+ *   - no discount tables exist in the source (the discount feature is PlayaOS-only); a scholarship's
+ *     Givebutter code lives on the scholarship row, so the plan synthesizes its `discount_codes` row
  * The old `members`-shaped assumptions produced "required column … has no mapping" errors and 12
  * "will be dropped" warnings (the real `*_user_id` columns were being orphaned by remaps that pointed
  * at non-existent `*_member_id` columns).
@@ -73,7 +74,11 @@ const PROFILES: TableMapping = {
   // The source `profiles.id` is the WAFW auth user id. Provision/link a target auth user per member
   // and key the profile on the resolved id (see the plan header).
   idStrategy: { kind: "auth_provisioned", column: "id" },
-  columns: [ORG_ID_STAMP],
+  columns: [
+    ORG_ID_STAMP,
+    // A bearer credential: PlayaOS keeps it off `profiles` (see PROFILE_CALENDAR_FEED_TOKENS).
+    { kind: "drop", sourceColumn: "calendar_feed_token", reason: "moved to profile_calendar_feed_tokens" },
+  ],
   fkRemaps: [
     {
       sourceColumn: "referred_by_user_id",
@@ -81,6 +86,34 @@ const PROFILES: TableMapping = {
       resolveVia: "member_id_to_profile_id",
       onUnresolved: "set_null",
     },
+  ],
+};
+
+/**
+ * Interviewer calendar feed tokens. Waffles keeps the token on `profiles`; PlayaOS keeps it in the
+ * deny-all `profile_calendar_feed_tokens` table so no camp member can read another's feed credential.
+ * Copying it keeps existing subscribed feed URLs resolving after cutover. The `wafw_calendar_feed_token`
+ * transform skips profiles without a token and dedupes on the UNIQUE token; the row is keyed on the
+ * resolved profile (its own id-map key, so it never collides with the profiles map).
+ */
+const PROFILE_CALENDAR_FEED_TOKENS: TableMapping = {
+  sourceTable: "profiles",
+  targetTable: "profile_calendar_feed_tokens",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  idMapKey: "profiles:calendar_feed_tokens",
+  rowTransform: "wafw_calendar_feed_token",
+  // Every other profile column belongs to the profiles mapping, not this one.
+  unmappedSourcePolicy: "drop",
+  columns: [
+    ORG_ID_STAMP,
+    { kind: "rename", sourceColumn: "calendar_feed_token", targetColumn: "token" },
+    // The token row gets its own timestamps rather than the profile's.
+    { kind: "drop", sourceColumn: "created_at" },
+    { kind: "drop", sourceColumn: "updated_at" },
+  ],
+  fkRemaps: [
+    { sourceColumn: "id", targetColumn: "profile_id", resolveVia: "member_id_to_profile_id", onUnresolved: "skip_row" },
   ],
 };
 
@@ -218,6 +251,7 @@ const SHELTER_ASSIGNMENTS: TableMapping = {
   sourceTable: "shelter_assignments",
   targetTable: "shelter_assignments",
   enabled: true,
+  rowTransform: "wafw_shelter_assignment",
   idStrategy: { kind: "auto" },
   columns: [ORG_ID_STAMP],
   // user_id is NOT NULL and CASCADE — an assignment without its member can't exist.
@@ -240,13 +274,46 @@ const SHELTER_ASSIGNMENTS: TableMapping = {
   ],
 };
 
+/** Pending payer requests have no shelter yet and must not enter the assignment table.
+ * The source has no year: the operator must add an explicit camp-year mapping before execution.
+ */
+const SHELTER_PAYER_REQUESTS: TableMapping = {
+  sourceTable: "shelter_assignments",
+  targetTable: "shelter_payer_requests",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  idMapKey: "shelter_assignments:payer_requests",
+  rowTransform: "wafw_shelter_payer_request",
+  columns: [ORG_ID_STAMP],
+  fkRemaps: [
+    {
+      sourceColumn: "user_id",
+      targetColumn: "requester_id",
+      resolveVia: "member_id_to_profile_id",
+      onUnresolved: "fail",
+    },
+    {
+      sourceColumn: "requested_payer_user_id",
+      targetColumn: "payer_id",
+      resolveVia: "member_id_to_profile_id",
+      onUnresolved: "fail",
+    },
+  ],
+};
+
 const FEE_TIERS: TableMapping = {
   sourceTable: "fee_tiers",
   targetTable: "fee_tiers",
   enabled: true,
   idStrategy: { kind: "auto" },
-  columns: [ORG_ID_STAMP],
-  // name / display_name / amount / year auto-copy; the target's guideline / description /
+  columns: [
+    ORG_ID_STAMP,
+    // Waffles names its base tier `base`; PlayaOS's canonical base-dues tier is `base_dues` (the
+    // Givebutter gate, catalog active tier and scholarship provider writes all key on it). Other names
+    // pass through unchanged.
+    { kind: "value_map", sourceColumn: "name", targetColumn: "name", map: { base: "base_dues" } },
+  ],
+  // display_name / amount / year auto-copy; the target's guideline / description /
   // eligibility_rules are nullable and left unset.
   fkRemaps: [],
 };
@@ -291,6 +358,22 @@ const GIVEBUTTER_WIDGETS: TableMapping = {
   fkRemaps: [],
 };
 
+/**
+ * The active Givebutter base-dues selection → the target base_dues tier's provider mapping. The target
+ * tier is resolved at run time through the fee_tiers id-map from the source base tier of `campYear`,
+ * which the operator must set in the map-fields step (validation blocks until then). Other provider
+ * selections are reported as run warnings, not imported.
+ */
+const BASE_DUES_PROVIDER: TableMapping = {
+  sourceTable: "givebutter_active_tier",
+  targetTable: "givebutter_tier_mappings",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  rowTransform: "wafw_base_dues_provider",
+  columns: [ORG_ID_STAMP, { kind: "drop", sourceColumn: "tier" }],
+  fkRemaps: [],
+};
+
 const IMPORTANT_DATES: TableMapping = {
   sourceTable: "important_dates",
   targetTable: "important_dates",
@@ -298,6 +381,8 @@ const IMPORTANT_DATES: TableMapping = {
   idStrategy: { kind: "auto" },
   columns: [
     ORG_ID_STAMP,
+    { kind: "copy", sourceColumn: "slug", targetColumn: "slug" },
+    { kind: "copy", sourceColumn: "is_system", targetColumn: "is_system" },
     // title / description / date / year / is_visible / notify_days_before / end_date all copy. The
     // target CHECK allows dues|documents|tickets|event|other|system; Waffles also used meeting/burn.
     {
@@ -333,14 +418,24 @@ const MEMBER_TAG_ASSIGNMENTS = same("member_tag_assignments", [
   ref("tag_id", "member_tags"),
   member("assigned_by"),
 ]);
-const DOCUMENTS = same("documents");
-const DOCUMENT_SIGNATURES = same("document_signatures", [
-  ref("document_id", "documents"),
-  // A signature is anchored by its signer (CHECK: user_id OR application_id NOT NULL); the source has
-  // no application_id, so user_id must stay non-null — skip a signature whose member can't be resolved
-  // rather than null the anchor (which the CHECK would reject).
-  member("user_id", "skip_row"),
-]);
+const DOCUMENTS: TableMapping = {
+  ...same("documents", [], [{ kind: "rename", sourceColumn: "html_content", targetColumn: "content" }]),
+  rowTransform: "wafw_document_content",
+};
+const DOCUMENT_SIGNATURES = same(
+  "document_signatures",
+  [
+    ref("document_id", "documents"),
+    // A signature is anchored by its signer (CHECK: user_id OR application_id NOT NULL); the source has
+    // no application_id, so user_id must stay non-null — skip a signature whose member can't be resolved
+    // rather than null the anchor (which the CHECK would reject).
+    member("user_id", "skip_row"),
+  ],
+  [
+    { kind: "rename", sourceColumn: "signed_content_snapshot", targetColumn: "signed_content" },
+    { kind: "rename", sourceColumn: "legal_name", targetColumn: "signer_name" },
+  ],
+);
 const SHIFT_TYPES = same("shift_types");
 const SHIFTS = same("shifts", [ref("shift_type_id", "shift_types")]);
 const SHIFT_SIGNUPS = same("shift_signups", [
@@ -350,6 +445,8 @@ const SHIFT_SIGNUPS = same("shift_signups", [
 ]);
 const INTERVIEWERS = same("interviewers", [member("user_id", "skip_row")]);
 const INTERVIEWER_AVAILABILITY = same("interviewer_availability", [ref("interviewer_id", "interviewers")]);
+// Date-specific blocks / extra hours layered over the weekly availability (NOT NULL interviewer FK).
+const AVAILABILITY_OVERRIDES = same("availability_overrides", [ref("interviewer_id", "interviewers")]);
 const BOOKING_LINKS = same("booking_links");
 const INTERVIEW_BOOKINGS = same("interview_bookings", [
   ref("booking_link_id", "booking_links"),
@@ -363,7 +460,70 @@ const MEETING_RSVPS = same("meeting_rsvps", [
   ref("date_option_id", "meeting_date_options"),
   member("user_id", "skip_row"),
 ]);
-const SCHOLARSHIPS = same("scholarships", [member("user_id", "skip_row")]);
+/** Waffles scholarship columns that move onto the synthesized discount code (PlayaOS keeps them there). */
+const SCHOLARSHIP_PROVIDER_COLUMNS = [
+  "givebutter_discount_code_id",
+  "givebutter_active",
+  "givebutter_used",
+  "givebutter_last_synced_at",
+];
+
+/**
+ * One `discount_codes` row per migrated scholarship: a one-use, fixed, base-dues-scoped code carrying the
+ * Givebutter code id, the base-dues campaign, and the last synced active/used state (see the
+ * `wafw_scholarship_discount_code` transform). Its own id-map key lets the scholarship link to it.
+ */
+const SCHOLARSHIP_DISCOUNT_CODES: TableMapping = {
+  sourceTable: "scholarships",
+  targetTable: "discount_codes",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  idMapKey: "scholarships:discount_codes",
+  rowTransform: "wafw_scholarship_discount_code",
+  columns: [
+    ORG_ID_STAMP,
+    { kind: "rename", sourceColumn: "promo_code", targetColumn: "code" },
+    { kind: "rename", sourceColumn: "discount_amount", targetColumn: "discount_value" },
+    { kind: "constant", targetColumn: "discount_type", value: "fixed" },
+    { kind: "constant", targetColumn: "description", value: "Scholarship discount" },
+    // givebutter_discount_code_id auto-copies (stringified by the transform); the synced active/used
+    // state becomes is_active / current_uses.
+    ...[
+      "user_id",
+      "reason",
+      "status",
+      "used_at",
+      "givebutter_active",
+      "givebutter_used",
+      "givebutter_last_synced_at",
+    ].map((sourceColumn) => ({
+      kind: "drop" as const,
+      sourceColumn,
+      reason: "kept on the scholarship row or folded into the code's active/use state",
+    })),
+  ],
+  fkRemaps: [],
+};
+
+const SCHOLARSHIPS = same(
+  "scholarships",
+  [
+    member("user_id", "skip_row"),
+    // Link to the code synthesized from this same source scholarship (keyed by the scholarship id).
+    {
+      sourceColumn: "id",
+      targetColumn: "discount_code_id",
+      resolveVia: "table_id",
+      mapKey: "scholarships:discount_codes",
+      onUnresolved: "set_null",
+    },
+  ],
+  SCHOLARSHIP_PROVIDER_COLUMNS.map((sourceColumn) => ({
+    kind: "drop" as const,
+    sourceColumn,
+    reason: "carried on the synthesized discount_codes row",
+  })),
+);
 const PLAYA_RESOURCES = same("playa_resources");
 const SAP_ALLOCATIONS = same("sap_allocations");
 const SAP_ASSIGNMENTS = same("sap_assignments", [member("user_id", "skip_row")]);
@@ -382,7 +542,33 @@ const BIKE_RENTALS = same("bike_rentals", [
   member("checked_out_by"),
   member("returned_to"),
 ]);
+/**
+ * Provider refund inbox. Givebutter ids are bigint in Waffles and text in PlayaOS (the
+ * `wafw_refund_event` transform stringifies them and drops duplicate refund ids). An unlinked refund
+ * keeps a null payment so admins can still link it.
+ */
+const REFUND_EVENTS: TableMapping = {
+  ...same("refund_events", [ref("payment_id", "payments", "set_null"), member("linked_by")]),
+  rowTransform: "wafw_refund_event",
+};
 const EMAIL_BROADCASTS = same("email_broadcasts", [member("sent_by")]);
+/**
+ * `email_retries` is the only retry system in PlayaOS (PLA-801), so a migrated log must never be picked
+ * up as retryable: a failed or still-queued Waffles send imports in a terminal legacy status (the row and
+ * its error stay as evidence) instead of `failed` / `queued`, which would double-send on retry.
+ */
+const EMAIL_LOGS = same(
+  "email_logs",
+  [member("user_id"), ref("broadcast_id", "email_broadcasts", "set_null")],
+  [
+    {
+      kind: "value_map",
+      sourceColumn: "status",
+      targetColumn: "status",
+      map: { failed: "legacy_failed", queued: "legacy_unsent", retrying: "legacy_unsent" },
+    },
+  ],
+);
 const EMAIL_BROADCAST_RECIPIENTS = same("email_broadcast_recipients", [
   ref("broadcast_id", "email_broadcasts"),
   member("user_id", "skip_row"),
@@ -393,7 +579,19 @@ const DISMISSED_DUPLICATES = same("dismissed_duplicates", [
   member("profile_id_b", "skip_row"),
   member("dismissed_by"),
 ]);
-const APP_CONFIG = same("app_config");
+const APP_CONFIG: TableMapping = {
+  ...same(
+    "app_config",
+    [],
+    [
+      ...["camp_name", "legal_entity", "logo_path", "address_lines", "contract_footer_text"].map((sourceColumn) => ({
+        kind: "drop" as const,
+        sourceColumn,
+      })),
+    ],
+  ),
+  rowTransform: "wafw_contract_template",
+};
 const APPLICATION_AUDIT_LOGS = same(
   "application_audit_logs",
   [ref("application_id", "applications"), member("actor_user_id")],
@@ -425,15 +623,18 @@ export const WAFW_DEFAULT_PLAN: MappingPlan = {
   unmappedSourcePolicy: "warn",
   tables: [
     PROFILES,
+    PROFILE_CALENDAR_FEED_TOKENS,
     MEMBER_CAMP_YEARS,
     APPLICATIONS,
     PAYMENTS,
     DUES_PAYMENTS,
     SHELTERS,
     SHELTER_ASSIGNMENTS,
+    SHELTER_PAYER_REQUESTS,
     FEE_TIERS,
     FEE_ASSIGNMENTS,
     GIVEBUTTER_WIDGETS,
+    BASE_DUES_PROVIDER,
     IMPORTANT_DATES,
     PACKING_LIST_CATEGORIES,
     PACKING_LIST_ITEMS,
@@ -448,12 +649,15 @@ export const WAFW_DEFAULT_PLAN: MappingPlan = {
     SHIFT_SIGNUPS,
     INTERVIEWERS,
     INTERVIEWER_AVAILABILITY,
+    AVAILABILITY_OVERRIDES,
     BOOKING_LINKS,
     INTERVIEW_BOOKINGS,
     MEETINGS,
     MEETING_DATE_OPTIONS,
     MEETING_RSVPS,
+    SCHOLARSHIP_DISCOUNT_CODES,
     SCHOLARSHIPS,
+    REFUND_EVENTS,
     PLAYA_RESOURCES,
     SAP_ALLOCATIONS,
     SAP_ASSIGNMENTS,
@@ -463,6 +667,7 @@ export const WAFW_DEFAULT_PLAN: MappingPlan = {
     BIKE_RENTALS,
     EMAIL_BROADCASTS,
     EMAIL_BROADCAST_RECIPIENTS,
+    EMAIL_LOGS,
     DEVICE_TOKENS,
     DISMISSED_DUPLICATES,
     APP_CONFIG,

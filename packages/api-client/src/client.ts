@@ -2,17 +2,37 @@ import { type ApiClientError, parseError } from "./error.js";
 import type {
   Account,
   AdminBikeInventory,
+  AdminBikeOperation,
+  AdminBikeOperationResult,
   AdminBikeRental,
   AdminBikeType,
   AdminCampDocument,
+  AdminCampSettings,
+  AdminGivebutterCatalog,
+  AdminGivebutterCatalogOperation,
+  AdminGivebutterWidgetOperation,
+  AdminGivebutterWidgets,
+  AdminImportantDate,
+  AdminImportantDateOperation,
+  AdminImportOperation,
+  AdminImportResult,
+  AdminMemberExportRow,
+  AdminMemberOperation,
   AdminNotificationPrefs,
+  AdminPaymentOperation,
+  AdminPaymentOperationResult,
+  AdminPaymentSummary,
+  AdminPaymentsPage,
+  AdminScholarshipsPage,
   AdminShelter,
+  AdminShelterOperation,
   AdminShift,
   AdminShiftType,
   AdminTicketRow,
   AnnouncementSendPayload,
   AnnouncementSendResponse,
   Application,
+  ApplicationActivityItem,
   ApplicationAdmin,
   ApplicationAnnotations,
   ApplicationCapacity,
@@ -25,6 +45,8 @@ import type {
   ApplicationStatus,
   ApplicationTransitionPayload,
   ApplicationTransitionResponse,
+  ApplicationWorkflowInput,
+  ApplicationWorkflowOptions,
   Bike,
   BikeRentalCatalogResponse,
   BikeRentalDeliveryMode,
@@ -34,17 +56,22 @@ import type {
   BikeRentalReservationListResponse,
   BikeRentalWaiver,
   BookingToken,
+  BookkeepingAdminOperation,
   BookkeepingExportPreview,
   BookSlotInput,
   BookSlotResponse,
   BuildStrikeReportRow,
   CalendarStatus,
+  CampDocument,
   CampDocumentDownloadUrl,
   CampDocumentSignature,
   CampDocumentSignaturesResponse,
+  CampSettingsOperation,
   CampYearWithCounts,
   CommitmentsListResponse,
   Contact,
+  ContactSyncResponse,
+  ContractSection,
   CreateBookingTokenInput,
   CreateMeetingInput,
   CreatePhotoExportInput,
@@ -52,6 +79,7 @@ import type {
   CreateScholarshipInput,
   DailyHeadcount,
   DashboardMetrics,
+  DocumentWriteInput,
   DuesCreatePayload,
   DuesCreateResponse,
   DuesStatus,
@@ -59,38 +87,59 @@ import type {
   DuesTypePayor,
   DuesUpdatePayload,
   DuesUpdateResponse,
+  EmailCmsPreview,
+  EmailComposerOptions,
+  EmailDeliveryPage,
   EmailLog,
+  EmailRecipient,
+  EmailRecipientFilter,
   EmailRetryListResponse,
+  EmailSegmentKey,
   EmailTemplate,
   GetAvailabilityResponse,
   GoogleCalendar,
   ImportantDate,
+  InterviewFeedBooking,
   LogisticsBreakdowns,
   LogisticsSummary,
   Meeting,
   MeetingListResponse,
   Member,
+  MemberBikeStatus,
+  MemberBootstrap,
   MemberCreatePayload,
   MemberCreateResponse,
   MemberCustomChecklistItem,
+  MemberDashboard,
   MemberDeactivateResponse,
   MemberDevice,
+  MemberDocumentPage,
   MemberDuesStatus,
   MemberGroup,
   MemberGroupRosterRow,
+  MemberOnboardingUpdate,
   MemberPreferences,
+  MemberProfileDetails,
+  MemberPushPreferences,
   MemberRole,
+  MemberSelfProfilePatch,
+  MemberShelterPage,
+  MemberShiftView,
   MembersListResponse,
+  MemberTag,
   MemberTagAssignment,
   MemberTagWithMemberCount,
   MemberUpdatePayload,
   MemberUpdateResponse,
+  MobileShifts,
   NotificationLog,
   OnboardingChecklistItem,
   OnboardingProgress,
   OrgConfig,
   OrgUpdatePayload,
   OrgUpdateResponse,
+  OwnerShelterCreate,
+  OwnerShelterPatch,
   PackingCampAdminList,
   PackingCampCategoryInput,
   PackingCampItem,
@@ -106,18 +155,28 @@ import type {
   SapAllocation,
   SapAssignment,
   SapDayAllocation,
+  SchedulingAdminOperation,
+  SchedulingAdminResult,
+  SchedulingAdminSettings,
   Scholarship,
+  ScholarshipStats,
   ScholarshipStatus,
   SelectCalendarInput,
   SetAvailabilityInput,
   SetAvailabilityResponse,
   Shelter,
   Shift,
+  ShiftAdminOperation,
+  ShiftAdminOperationResult,
+  ShiftAdminWorkflow,
+  ShiftAdminWorkflowResult,
+  ShiftPlannerData,
   SummerCampEvent,
   SummerCampRsvp,
   SummerCampRsvpInput,
   Ticket,
   TicketUpdateInput,
+  UnmatchedRefund,
   UnsureDateMember,
   UpdateSapAllocationInput,
   UpdateSapAssignmentInput,
@@ -395,15 +454,193 @@ export class PlayaOSClient {
     return { accessToken: opts.accessToken, signal: opts.signal };
   }
 
+  readonly publicBooking = {
+    details: (
+      token: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{
+      title: string;
+      description: string | null;
+      durationMinutes: number;
+      candidateName: string;
+      candidateEmail: string;
+      booking: { id: string; startsAt: string; endsAt: string; timezone: string } | null;
+    }> => request(buildUrl(this.baseUrl, `/public/booking/${encodeURIComponent(token)}`), this.auth, opts?.signal),
+    slots: (
+      token: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ slots: Array<{ start: string; end: string; interviewerId: string }> }> =>
+      request(buildUrl(this.baseUrl, `/public/booking/${encodeURIComponent(token)}/slots`), this.auth, opts?.signal),
+    book: (
+      token: string,
+      payload: { slotStart: string; interviewerId: string; candidateTimezone: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ booking: { id: string; startsAt: string; endsAt: string; meetLink: string | null } }> =>
+      post(
+        buildUrl(this.baseUrl, `/public/booking/${encodeURIComponent(token)}/book`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+    cancel: (
+      token: string,
+      payload: { bookingId: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ cancelled: true }> =>
+      post(
+        buildUrl(this.baseUrl, `/public/booking/${encodeURIComponent(token)}/cancel`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+  };
+
+  readonly campSettings = {
+    catalog: (opts?: { signal?: AbortSignal }): Promise<AdminGivebutterCatalog> =>
+      request(buildUrl(this.baseUrl, "/admin/givebutter-catalog"), this.auth, opts?.signal),
+    catalogOperation: (
+      payload: AdminGivebutterCatalogOperation,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ success?: boolean; campaigns?: number; items?: number }> =>
+      post(buildUrl(this.baseUrl, "/admin/givebutter-catalog"), this.auth, payload, opts?.signal),
+    widgets: (opts?: { signal?: AbortSignal }): Promise<AdminGivebutterWidgets> =>
+      request(buildUrl(this.baseUrl, "/admin/givebutter-widgets"), this.auth, opts?.signal),
+    widgetOperation: (
+      payload: AdminGivebutterWidgetOperation,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ success: true }> =>
+      post(buildUrl(this.baseUrl, "/admin/givebutter-widgets"), this.auth, payload, opts?.signal),
+    admin: (opts?: { signal?: AbortSignal }): Promise<AdminCampSettings> =>
+      request(buildUrl(this.baseUrl, "/admin/camp-settings"), this.auth, opts?.signal),
+    update: (payload: CampSettingsOperation, opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
+      post(buildUrl(this.baseUrl, "/admin/camp-settings"), this.auth, payload, opts?.signal),
+  };
+
+  readonly scheduling = {
+    adminSettings: (opts?: { signal?: AbortSignal }): Promise<SchedulingAdminSettings> =>
+      request(buildUrl(this.baseUrl, "/admin/scheduling/settings"), this.auth, opts?.signal),
+    adminOperation: (
+      payload: SchedulingAdminOperation,
+      opts?: { signal?: AbortSignal },
+    ): Promise<SchedulingAdminResult> =>
+      post(buildUrl(this.baseUrl, "/admin/scheduling/settings"), this.auth, payload, opts?.signal),
+    feed: (interviewerId: string, token: string, opts?: { signal?: AbortSignal }): Promise<InterviewFeedBooking[]> =>
+      request(
+        buildUrl(this.baseUrl, `/scheduling/feed/${encodeURIComponent(interviewerId)}`, { token }),
+        this.auth,
+        opts?.signal,
+      ),
+  };
   readonly members = {
+    adminExport: (
+      params: { year: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ data: AdminMemberExportRow[] }> =>
+      request(buildUrl(this.baseUrl, "/members/admin/export", params), this.auth, opts?.signal),
+    adminOperation: (
+      payload: AdminMemberOperation,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ success: true; profileId?: string; year?: number }> =>
+      post(buildUrl(this.baseUrl, "/members/admin/operation"), this.auth, payload, opts?.signal),
+    adminImportOperation: (
+      payload: AdminImportOperation,
+      opts?: { signal?: AbortSignal },
+    ): Promise<AdminImportResult> =>
+      post(buildUrl(this.baseUrl, "/members/admin/import-operation"), this.auth, payload, opts?.signal),
+    adminDetail: (
+      id: string,
+      params?: { year?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberProfileDetails> =>
+      request(
+        buildUrl(this.baseUrl, `/members/admin/${encodeURIComponent(id)}/detail`, params),
+        this.auth,
+        opts?.signal,
+      ),
+    adminHistory: (
+      id: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{
+      data: {
+        id: string;
+        editorName: string | null;
+        changes: Record<string, { from: unknown; to: unknown }>;
+        createdAt: string | null;
+      }[];
+    }> => request(buildUrl(this.baseUrl, `/members/admin/${encodeURIComponent(id)}/history`), this.auth, opts?.signal),
+    selfProfile: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<MemberProfileDetails> =>
+      request(buildUrl(this.baseUrl, "/members/me/profile", params), this.auth, opts?.signal),
+    updateSelfProfile: (
+      payload: MemberSelfProfilePatch,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ profileId: string; year: number | null }> =>
+      sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/profile"), this.auth, payload, opts?.signal),
+    referrers: (
+      params: { q: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ data: Array<{ id: string; name: string | null }> }> =>
+      request(buildUrl(this.baseUrl, "/members/me/referrers", params), this.auth, opts?.signal),
+    referrer: (id: string, opts?: { signal?: AbortSignal }): Promise<{ id: string; name: string | null }> =>
+      request(buildUrl(this.baseUrl, `/members/me/referrers/${encodeURIComponent(id)}`), this.auth, opts?.signal),
+    getPushPreferences: (opts?: { signal?: AbortSignal }): Promise<MemberPushPreferences> =>
+      request(buildUrl(this.baseUrl, "/members/me/push-preferences"), this.auth, opts?.signal),
+    updatePushPreferences: (
+      payload: Partial<MemberPushPreferences>,
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberPushPreferences> =>
+      sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/push-preferences"), this.auth, payload, opts?.signal),
+    adminPhotoDownloadUrl: (
+      id: string,
+      params?: { original?: boolean },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ url: string; fileName: string }> =>
+      request(
+        buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}/photo/download-url`, {
+          original: params?.original === undefined ? undefined : String(params.original),
+        }),
+        this.auth,
+        opts?.signal,
+      ),
+    adminPhotoUploadUrl: (
+      id: string,
+      payload: { contentType: "image/jpeg" | "image/png" | "image/webp"; kind?: "avatar" | "original" },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ uploadUrl: string; path: string; token: string; key: string }> =>
+      post(
+        buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}/photo/upload-url`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+    adminSetPhoto: (
+      id: string,
+      payload: { key: string; originalKey?: string | null },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ avatarUrl: string; originalUrl: string | null }> =>
+      post(buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}/photo`), this.auth, payload, opts?.signal),
+    adminDeletePhoto: (id: string, opts?: { signal?: AbortSignal }): Promise<{ success: boolean }> =>
+      sendV1("DELETE", buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}/photo`), this.auth, {}, opts?.signal),
+    updateOnboarding: (
+      payload: MemberOnboardingUpdate,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ profileId: string; year: number | null }> =>
+      sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/onboarding"), this.auth, payload, opts?.signal),
+    bootstrap: (opts?: { signal?: AbortSignal }): Promise<MemberBootstrap> =>
+      request(buildUrl(this.baseUrl, "/members/me/bootstrap"), this.auth, opts?.signal),
+    dashboard: (opts?: { signal?: AbortSignal }): Promise<MemberDashboard> =>
+      request(buildUrl(this.baseUrl, "/members/me/dashboard"), this.auth, opts?.signal),
+
     /** Presigned profile-photo upload (PLA-1263). PUT the bytes, then setPhoto. */
     createPhotoUploadUrl: (
-      payload: { contentType: "image/jpeg" | "image/png" | "image/webp" },
+      payload: { contentType: "image/jpeg" | "image/png" | "image/webp"; kind?: "avatar" | "original" },
       opts?: { signal?: AbortSignal },
     ): Promise<{ uploadUrl: string; path: string; token: string; key: string }> =>
       post(buildUrl(this.baseUrl, "/members/me/photo/upload-url"), this.auth, payload, opts?.signal),
 
-    setPhoto: (payload: { key: string }, opts?: { signal?: AbortSignal }): Promise<{ avatarUrl: string }> =>
+    setPhoto: (
+      payload: { key: string; originalKey?: string | null },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ avatarUrl: string; originalUrl: string | null }> =>
       post(buildUrl(this.baseUrl, "/members/me/photo"), this.auth, payload, opts?.signal),
 
     deletePhoto: (opts?: { signal?: AbortSignal }): Promise<{ success: boolean }> =>
@@ -429,7 +666,7 @@ export class PlayaOSClient {
       request(buildUrl(this.baseUrl, "/members/me/preferences"), this.auth, opts?.signal),
 
     updatePreferences: (
-      payload: { emailMarketingOptIn: boolean; adminNotifications?: AdminNotificationPrefs },
+      payload: { emailMarketingOptIn?: boolean; adminNotifications?: Partial<AdminNotificationPrefs> },
       opts?: { signal?: AbortSignal },
     ): Promise<MemberPreferences> =>
       sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/preferences"), this.auth, payload, opts?.signal),
@@ -528,7 +765,7 @@ export class PlayaOSClient {
     get: (jobId: string, opts?: { signal?: AbortSignal }): Promise<PhotoExportJob> =>
       request(buildUrl(this.baseUrl, `/photo-exports/${encodeURIComponent(jobId)}`), this.auth, opts?.signal),
 
-    downloadUrl: (jobId: string, opts?: { signal?: AbortSignal }): Promise<{ url: string }> =>
+    downloadUrl: (jobId: string, opts?: { signal?: AbortSignal }): Promise<{ url: string; fileName: string }> =>
       request(buildUrl(this.baseUrl, `/photo-exports/${encodeURIComponent(jobId)}/download`), this.auth, opts?.signal),
   };
 
@@ -626,6 +863,27 @@ export class PlayaOSClient {
   };
 
   readonly shifts = {
+    memberAction: (
+      payload: { action: "signup"; shiftId: string } | { action: "cancel"; signupId: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ success: true }> =>
+      post(buildUrl(this.baseUrl, "/members/shifts/actions"), this.auth, payload, opts?.signal),
+    mobile: (
+      params: { type: "available" | "my-shifts"; date: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<MobileShifts> =>
+      request(buildUrl(this.baseUrl, "/members/shifts/mobile", params), this.auth, opts?.signal),
+    memberView: (opts?: { signal?: AbortSignal }): Promise<MemberShiftView> =>
+      request(buildUrl(this.baseUrl, "/members/shifts/view"), this.auth, opts?.signal),
+    adminWorkflow: (payload: ShiftAdminWorkflow, opts?: { signal?: AbortSignal }): Promise<ShiftAdminWorkflowResult> =>
+      post(buildUrl(this.baseUrl, "/admin/shifts/workflow"), this.auth, payload, opts?.signal),
+    planner: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ShiftPlannerData> =>
+      request(buildUrl(this.baseUrl, "/admin/shifts/planner", params), this.auth, opts?.signal),
+    adminOperation: (
+      payload: ShiftAdminOperation,
+      opts?: { signal?: AbortSignal },
+    ): Promise<ShiftAdminOperationResult> =>
+      post(buildUrl(this.baseUrl, "/admin/shifts/operations"), this.auth, payload, opts?.signal),
     adminTypes: (opts?: { signal?: AbortSignal }): Promise<AdminShiftType[]> =>
       request(buildUrl(this.baseUrl, "/shifts/types"), this.auth, opts?.signal),
     adminList: (
@@ -659,6 +917,34 @@ export class PlayaOSClient {
   };
 
   readonly payments = {
+    adminPage: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<AdminPaymentsPage> =>
+      request(buildUrl(this.baseUrl, "/admin/payments/page", params), this.auth, opts?.signal),
+    adminOperation: (
+      payload: AdminPaymentOperation,
+      opts?: { signal?: AbortSignal },
+    ): Promise<AdminPaymentOperationResult> =>
+      post(buildUrl(this.baseUrl, "/admin/payments/operations"), this.auth, payload, opts?.signal),
+    unmatchedRefunds: (opts?: { signal?: AbortSignal }): Promise<UnmatchedRefund[]> =>
+      request(buildUrl(this.baseUrl, "/admin/payments/unmatched-refunds"), this.auth, opts?.signal),
+    memberPayments: (
+      id: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<
+      Array<{
+        id: string;
+        amount: string;
+        paymentStatus: string | null;
+        paymentDate: string | null;
+        paymentMethod: string | null;
+      }>
+    > => request(buildUrl(this.baseUrl, `/admin/payments/member/${encodeURIComponent(id)}`), this.auth, opts?.signal),
+    adminSummary: (opts?: { signal?: AbortSignal }): Promise<AdminPaymentSummary> =>
+      request(buildUrl(this.baseUrl, "/admin/payments/summary"), this.auth, opts?.signal),
+    exportMonarch: (
+      params?: { from?: string; to?: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ csv: string }> =>
+      request(buildUrl(this.baseUrl, "/admin/payments/export", params), this.auth, opts?.signal),
     list: (
       params?: {
         type?: "dues" | "payment";
@@ -728,6 +1014,8 @@ export class PlayaOSClient {
 
   /** Bookkeeping reads (PLA-1345): camp-year list + ops-binder export preview. */
   readonly bookkeeping = {
+    adminOperation: (payload: BookkeepingAdminOperation, opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
+      post(buildUrl(this.baseUrl, "/admin/bookkeeping/operations"), this.auth, payload, opts?.signal),
     years: (opts?: { signal?: AbortSignal }): Promise<CampYearWithCounts[]> =>
       request<{ data: CampYearWithCounts[] }>(
         buildUrl(this.baseUrl, "/bookkeeping/years"),
@@ -753,6 +1041,11 @@ export class PlayaOSClient {
   };
 
   readonly notifications = {
+    dispatch: (
+      payload: { audience: "all" | "member" | "admin"; title: string; body: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ queued: true; recipientCount: number }> =>
+      post(buildUrl(this.baseUrl, "/notifications/dispatch"), this.auth, payload, opts?.signal),
     /** Set the acting member's notification high-water mark to now (PLA-1261). */
     markSeen: (opts?: { signal?: AbortSignal }): Promise<{ seenAt: string }> =>
       sendV1("PUT", buildUrl(this.baseUrl, "/notifications/seen"), this.auth, {}, opts?.signal),
@@ -764,8 +1057,62 @@ export class PlayaOSClient {
   };
 
   readonly documents = {
-    list: (params?: { type?: string; year?: number }, opts?: { signal?: AbortSignal }): Promise<AdminCampDocument[]> =>
-      request(buildUrl(this.baseUrl, "/documents", params), this.auth, opts?.signal),
+    memberPage: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<MemberDocumentPage> =>
+      request(buildUrl(this.baseUrl, "/members/documents/page", params), this.auth, opts?.signal),
+    create: (payload: DocumentWriteInput, opts?: { signal?: AbortSignal }): Promise<CampDocument> =>
+      post(buildUrl(this.baseUrl, "/documents"), this.auth, payload, opts?.signal),
+    update: (
+      id: string,
+      payload: Partial<DocumentWriteInput>,
+      opts?: { signal?: AbortSignal },
+    ): Promise<CampDocument> =>
+      sendV1("PATCH", buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}`), this.auth, payload, opts?.signal),
+    delete: (id: string, opts?: { signal?: AbortSignal }): Promise<{ id: string; deleted: true }> =>
+      sendV1("DELETE", buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}`), this.auth, {}, opts?.signal),
+    createUploadUrl: (
+      payload: { fileName: string; contentType: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ uploadUrl: string; path: string; token: string; key: string }> =>
+      post(buildUrl(this.baseUrl, "/documents/upload-url"), this.auth, payload, opts?.signal),
+    sourceDownloadUrl: (
+      payload: { filePath: string; download?: boolean },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ url: string }> =>
+      post(buildUrl(this.baseUrl, "/documents/source-download-url"), this.auth, payload, opts?.signal),
+    getSections: (id: string, opts?: { signal?: AbortSignal }): Promise<ContractSection[]> =>
+      request(buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}/sections`), this.auth, opts?.signal),
+    saveSections: (
+      id: string,
+      payload: { sections: Array<Omit<ContractSection, "id"> & { id?: string }> },
+      opts?: { signal?: AbortSignal },
+    ): Promise<ContractSection[]> =>
+      sendV1(
+        "PUT",
+        buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}/sections`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+    renderContract: (id: string, opts?: { signal?: AbortSignal }): Promise<{ html: string }> =>
+      request(buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}/render`), this.auth, opts?.signal),
+    signatureDownloadUrl: (id: string, opts?: { signal?: AbortSignal }): Promise<{ url: string; fileName: string }> =>
+      request(
+        buildUrl(this.baseUrl, `/documents/signatures/${encodeURIComponent(id)}/download-url`),
+        this.auth,
+        opts?.signal,
+      ),
+    deleteSignature: (id: string, opts?: { signal?: AbortSignal }): Promise<{ id: string; deleted: true }> =>
+      sendV1(
+        "DELETE",
+        buildUrl(this.baseUrl, `/documents/signatures/${encodeURIComponent(id)}`),
+        this.auth,
+        {},
+        opts?.signal,
+      ),
+    list: (
+      params?: { type?: string; year?: number; activeYear?: boolean },
+      opts?: { signal?: AbortSignal },
+    ): Promise<AdminCampDocument[]> => request(buildUrl(this.baseUrl, "/documents", params), this.auth, opts?.signal),
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<AdminCampDocument> =>
       request(buildUrl(this.baseUrl, `/documents/${encodeURIComponent(id)}`), this.auth, opts?.signal),
@@ -780,7 +1127,11 @@ export class PlayaOSClient {
     /** Sign a camp document for the acting member (PLA-1258). Requires a member token. */
     sign: (
       id: string,
-      payload?: { signature?: { dataUrl: string; type: "checkbox" | "drawn" | "typed"; signerName?: string } },
+      payload?: {
+        signature?: { dataUrl: string; type: "checkbox" | "drawn" | "typed"; signerName?: string };
+        strict?: boolean;
+        audit?: { ipAddress?: string; userAgent?: string };
+      },
       opts?: { signal?: AbortSignal },
     ): Promise<CampDocumentSignature> =>
       post(
@@ -800,6 +1151,25 @@ export class PlayaOSClient {
   };
 
   readonly meetings = {
+    /** Save the acting member's response; the date option must belong to this meeting. */
+    rsvp: (id: string, payload: { dateOptionId: string }, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
+      sendV1(
+        "PUT",
+        buildUrl(this.baseUrl, `/meetings/${encodeURIComponent(id)}/rsvp`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+
+    cancelRsvp: (id: string, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
+      sendV1(
+        "DELETE",
+        buildUrl(this.baseUrl, `/meetings/${encodeURIComponent(id)}/rsvp`),
+        this.auth,
+        undefined,
+        opts?.signal,
+      ),
+
     list: (
       params?: { year?: number; limit?: number; cursor?: string },
       opts?: { signal?: AbortSignal },
@@ -825,25 +1195,45 @@ export class PlayaOSClient {
   };
 
   readonly scholarships = {
+    adminPage: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<AdminScholarshipsPage> =>
+      request(buildUrl(this.baseUrl, "/scholarships/admin-page", params), this.auth, opts?.signal),
+    refresh: (
+      id: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ givebutterActive: boolean; givebutterUsed: number }> =>
+      post(buildUrl(this.baseUrl, `/scholarships/${encodeURIComponent(id)}/refresh`), this.auth, {}, opts?.signal),
+    stats: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ScholarshipStats> =>
+      request(buildUrl(this.baseUrl, "/scholarships/stats", params), this.auth, opts?.signal),
     /** Create a scholarship (code + Givebutter sync). Admin-only (PLA-1266). */
     create: (payload: CreateScholarshipInput, opts?: { signal?: AbortSignal }): Promise<Scholarship> =>
       post(buildUrl(this.baseUrl, "/scholarships"), this.auth, payload, opts?.signal),
 
     /** Move a scholarship between assigned/used/expired. Admin-only (PLA-1266). */
-    updateStatus: (id: string, status: ScholarshipStatus, opts?: { signal?: AbortSignal }): Promise<Scholarship> =>
+    updateStatus: (
+      id: string,
+      status: ScholarshipStatus,
+      opts?: { signal?: AbortSignal; verifyProvider?: boolean; providerManaged?: boolean },
+    ): Promise<Scholarship> =>
       sendV1(
         "PATCH",
         buildUrl(this.baseUrl, `/scholarships/${encodeURIComponent(id)}`),
         this.auth,
-        { status },
+        {
+          status,
+          ...(opts?.providerManaged !== undefined ? { providerManaged: opts.providerManaged } : {}),
+          ...(opts?.verifyProvider !== undefined ? { verifyProvider: opts.verifyProvider } : {}),
+        },
         opts?.signal,
       ),
 
     /** Delete a scholarship (deactivates its code). Admin-only (PLA-1266). */
-    remove: (id: string, opts?: { signal?: AbortSignal }): Promise<{ id: string; deleted: boolean }> =>
+    remove: (
+      id: string,
+      opts?: { signal?: AbortSignal; providerManaged?: boolean },
+    ): Promise<{ id: string; deleted: boolean }> =>
       sendV1(
         "DELETE",
-        buildUrl(this.baseUrl, `/scholarships/${encodeURIComponent(id)}`),
+        buildUrl(this.baseUrl, `/scholarships/${encodeURIComponent(id)}`, { providerManaged: opts?.providerManaged }),
         this.auth,
         undefined,
         opts?.signal,
@@ -851,6 +1241,21 @@ export class PlayaOSClient {
   };
 
   readonly tickets = {
+    /** Admin upsert by member and camp year, including members with no existing tracking row. */
+    upsert: (
+      memberId: string,
+      year: number,
+      payload: TicketUpdateInput,
+      opts?: { signal?: AbortSignal },
+    ): Promise<Ticket> =>
+      sendV1(
+        "PUT",
+        buildUrl(this.baseUrl, `/members/${encodeURIComponent(memberId)}/tickets/${year}`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+
     /** Admin ticket-page projection; requires ticket, vehicle-pass, and member read scopes. */
     adminList: (
       params?: { year?: number } & PaginationParams,
@@ -864,6 +1269,21 @@ export class PlayaOSClient {
   };
 
   readonly vehiclePasses = {
+    /** Admin upsert by member and camp year, including members with no existing tracking row. */
+    upsert: (
+      memberId: string,
+      year: number,
+      payload: VehiclePassUpdateInput,
+      opts?: { signal?: AbortSignal },
+    ): Promise<VehiclePass> =>
+      sendV1(
+        "PUT",
+        buildUrl(this.baseUrl, `/members/${encodeURIComponent(memberId)}/vehicle-passes/${year}`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+
     /** Update a member's vehicle-pass status. Admin-only (PLA-1266). */
     update: (id: string, payload: VehiclePassUpdateInput, opts?: { signal?: AbortSignal }): Promise<VehiclePass> =>
       sendV1(
@@ -876,6 +1296,84 @@ export class PlayaOSClient {
   };
 
   readonly shelters = {
+    adminOperation: (
+      payload: AdminShelterOperation,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ success: true; shelterId?: string; feesRecalculated?: boolean }> =>
+      post(buildUrl(this.baseUrl, "/admin/shelters/operations"), this.auth, payload, opts?.signal),
+    createForMember: (
+      payload: OwnerShelterCreate,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ shelterId: string; shareUrl: string | null }> =>
+      post(buildUrl(this.baseUrl, "/members/me/shelters"), this.auth, payload, opts?.signal),
+    updateForMember: (
+      id: string,
+      payload: OwnerShelterPatch,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ updated: true }> =>
+      sendV1(
+        "PATCH",
+        buildUrl(this.baseUrl, `/members/me/shelters/${encodeURIComponent(id)}`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+    deleteForMember: (id: string, opts?: { signal?: AbortSignal }): Promise<{ shelterType: string }> =>
+      sendV1(
+        "DELETE",
+        buildUrl(this.baseUrl, `/members/me/shelters/${encodeURIComponent(id)}`),
+        this.auth,
+        {},
+        opts?.signal,
+      ),
+    memberPage: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<MemberShelterPage> =>
+      request(buildUrl(this.baseUrl, "/members/me/shelters", params), this.auth, opts?.signal),
+    searchMembers: (
+      params: { q: string },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ data: Array<{ id: string; name: string | null }> }> =>
+      request(buildUrl(this.baseUrl, "/shelters/member-search", params), this.auth, opts?.signal),
+    requestJoin: (id: string, opts?: { signal?: AbortSignal }): Promise<{ id: string }> =>
+      post(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}/request-join`), this.auth, {}, opts?.signal),
+    inviteCandidates: (
+      id: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{
+      data: Array<{
+        id: string;
+        firstName: string | null;
+        lastName: string | null;
+        name: string | null;
+        email: string | null;
+        profilePhotoPath: string | null;
+      }>;
+    }> =>
+      request(buildUrl(this.baseUrl, `/shelters/${encodeURIComponent(id)}/invite-candidates`), this.auth, opts?.signal),
+    previewJoinRequest: (
+      token: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ shelterName: string | null; requesterName: string | null; status: string | null }> =>
+      request(buildUrl(this.baseUrl, "/shelters/join-requests/preview", { token }), this.auth, opts?.signal),
+    decideJoinRequest: (
+      payload: { token: string; approved: boolean },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ success: true; status: "confirmed" | "declined" }> =>
+      post(buildUrl(this.baseUrl, "/shelters/join-requests/decision"), this.auth, payload, opts?.signal),
+    requestPayer: (
+      payload: { payerUserId: string; year?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ existingShelterId: string | null }> =>
+      post(buildUrl(this.baseUrl, "/shelters/payer-requests"), this.auth, payload, opts?.signal),
+    pendingPayerRequests: (
+      params?: { year?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ data: Array<{ assignmentId: string; userId: string; name: string }> }> =>
+      request(buildUrl(this.baseUrl, "/shelters/payer-requests", params), this.auth, opts?.signal),
+    resolvePayerRequests: (
+      payload: { shelterId: string; decisions: Array<{ assignmentId: string; approved: boolean }> },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ success: true }> =>
+      post(buildUrl(this.baseUrl, "/shelters/payer-requests/resolve"), this.auth, payload, opts?.signal),
     /** Admin-only shelter table/map projection; requires members:read and a member token. */
     adminList: (
       params: { year: number } & PaginationParams,
@@ -930,6 +1428,15 @@ export class PlayaOSClient {
   };
 
   readonly bikes = {
+    adminOperation: (payload: AdminBikeOperation, opts?: { signal?: AbortSignal }): Promise<AdminBikeOperationResult> =>
+      post(buildUrl(this.baseUrl, "/admin/bikes/operations"), this.auth, payload, opts?.signal),
+    memberStatus: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<MemberBikeStatus> =>
+      request(buildUrl(this.baseUrl, "/members/me/bikes", params), this.auth, opts?.signal),
+    reserveForMember: (
+      payload: { bikeTypeId: string; year?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ id: string; status: string; depositAmount: number | null; waiverSigned: boolean }> =>
+      post(buildUrl(this.baseUrl, "/members/me/bikes"), this.auth, payload, opts?.signal),
     list: (params?: { status?: string }, opts?: { signal?: AbortSignal }): Promise<Bike[]> =>
       request(buildUrl(this.baseUrl, "/bikes", params), this.auth, opts?.signal),
 
@@ -1004,6 +1511,42 @@ export class PlayaOSClient {
   };
 
   readonly tags = {
+    create: (
+      payload: { name: string; description?: string | null; color?: string | null },
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberTag> => post(buildUrl(this.baseUrl, "/tags"), this.auth, payload, opts?.signal),
+    update: (
+      id: string,
+      payload: { name: string; description?: string | null; color?: string | null },
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberTag> =>
+      sendV1("PATCH", buildUrl(this.baseUrl, `/tags/${encodeURIComponent(id)}`), this.auth, payload, opts?.signal),
+    delete: (id: string, opts?: { signal?: AbortSignal }): Promise<{ id: string }> =>
+      sendV1("DELETE", buildUrl(this.baseUrl, `/tags/${encodeURIComponent(id)}`), this.auth, undefined, opts?.signal),
+    assign: (
+      memberId: string,
+      tagId: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ memberId: string; tagId: string }> =>
+      post(
+        buildUrl(this.baseUrl, `/members/${encodeURIComponent(memberId)}/tags/${encodeURIComponent(tagId)}`),
+        this.auth,
+        {},
+        opts?.signal,
+      ),
+    remove: (
+      memberId: string,
+      tagId: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ memberId: string; tagId: string }> =>
+      sendV1(
+        "DELETE",
+        buildUrl(this.baseUrl, `/members/${encodeURIComponent(memberId)}/tags/${encodeURIComponent(tagId)}`),
+        this.auth,
+        undefined,
+        opts?.signal,
+      ),
+
     list: (opts?: { signal?: AbortSignal }): Promise<MemberTagWithMemberCount[]> =>
       request(buildUrl(this.baseUrl, "/tags"), this.auth, opts?.signal),
 
@@ -1139,21 +1682,53 @@ export class PlayaOSClient {
   /**
    * SAP — Special Access Pass, for early/overnight vehicle arrival (PLA-1202).
    * Admin/super_admin only; there is no member-facing SAP surface. Year is
-   * always the org's active camp year — the server derives it, callers never
-   * pass one.
+   * the selected year when supplied, otherwise the org's active camp year.
    */
   readonly sap = {
+    roster: (
+      params?: { year?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<
+      Array<{
+        id: string;
+        name: string | null;
+        email: string | null;
+        role: string | null;
+        status: string | null;
+        buildArrivalDate: string | null;
+      }>
+    > => request(buildUrl(this.baseUrl, "/sap/roster", params), this.auth, opts?.signal),
     allocation: {
-      get: (opts?: { signal?: AbortSignal }): Promise<SapAllocation> =>
-        request(buildUrl(this.baseUrl, "/sap/allocation"), this.auth, opts?.signal),
+      get: (opts?: { year?: number; signal?: AbortSignal }): Promise<SapAllocation> =>
+        request(buildUrl(this.baseUrl, "/sap/allocation", { year: opts?.year }), this.auth, opts?.signal),
 
       update: (payload: UpdateSapAllocationInput, opts?: { signal?: AbortSignal }): Promise<SapAllocation> =>
         sendV1("PUT", buildUrl(this.baseUrl, "/sap/allocation"), this.auth, payload, opts?.signal),
     },
 
     dayAllocations: {
-      list: (opts?: { signal?: AbortSignal }): Promise<{ items: SapDayAllocation[] }> =>
-        request(buildUrl(this.baseUrl, "/sap/day-allocations"), this.auth, opts?.signal),
+      update: (
+        id: string,
+        payload: { slotsAvailable: number; notes?: string | null },
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ ok: true }> =>
+        sendV1(
+          "PATCH",
+          buildUrl(this.baseUrl, `/sap/day-allocations/${encodeURIComponent(id)}`),
+          this.auth,
+          payload,
+          opts?.signal,
+        ),
+      remove: (id: string, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
+        sendV1(
+          "DELETE",
+          buildUrl(this.baseUrl, `/sap/day-allocations/${encodeURIComponent(id)}`),
+          this.auth,
+          {},
+          opts?.signal,
+        ),
+      list: (opts?: { year?: number; signal?: AbortSignal }): Promise<{ items: SapDayAllocation[] }> =>
+        request(buildUrl(this.baseUrl, "/sap/day-allocations", { year: opts?.year }), this.auth, opts?.signal),
 
       /** Upserts by (active year, accessDate); 409 on a cross-org date collision. */
       upsert: (payload: UpsertSapDayAllocationInput, opts?: { signal?: AbortSignal }): Promise<SapDayAllocation> =>
@@ -1161,8 +1736,8 @@ export class PlayaOSClient {
     },
 
     assignments: {
-      list: (opts?: { signal?: AbortSignal }): Promise<{ items: SapAssignment[] }> =>
-        request(buildUrl(this.baseUrl, "/sap/assignments"), this.auth, opts?.signal),
+      list: (opts?: { year?: number; signal?: AbortSignal }): Promise<{ items: SapAssignment[] }> =>
+        request(buildUrl(this.baseUrl, "/sap/assignments", { year: opts?.year }), this.auth, opts?.signal),
 
       create: (payload: CreateSapAssignmentInput, opts?: { signal?: AbortSignal }): Promise<SapAssignment> =>
         post(buildUrl(this.baseUrl, "/sap/assignments"), this.auth, payload, opts?.signal),
@@ -1177,12 +1752,99 @@ export class PlayaOSClient {
 
   // Org-level reads (PLA-1268): API key + org scopes, no member token.
   readonly importantDates = {
+    adminList: (opts?: { signal?: AbortSignal }): Promise<AdminImportantDate[]> =>
+      request(buildUrl(this.baseUrl, "/admin/important-dates"), this.auth, opts?.signal),
+    adminOperation: (
+      payload: AdminImportantDateOperation,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ success: true }> =>
+      post(buildUrl(this.baseUrl, "/admin/important-dates"), this.auth, payload, opts?.signal),
     /** Visible camp dates (PLA-1268), optionally pinned to a year. */
     list: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<ImportantDate[]> =>
       request(buildUrl(this.baseUrl, "/important-dates", params), this.auth, opts?.signal),
   };
 
   readonly emails = {
+    recipients: (payload: EmailRecipientFilter, opts?: { signal?: AbortSignal }): Promise<EmailRecipient[]> =>
+      post(buildUrl(this.baseUrl, "/email/recipients"), this.auth, payload, opts?.signal),
+    composerOptions: (params?: { q?: string }, opts?: { signal?: AbortSignal }): Promise<EmailComposerOptions> =>
+      request(buildUrl(this.baseUrl, "/email/composer-options", params), this.auth, opts?.signal),
+    broadcast: (
+      payload: { subject: string; body: string; filter?: EmailRecipientFilter; segmentKey?: EmailSegmentKey },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ success: true; sent: number; failed: number; total: number }> =>
+      post(buildUrl(this.baseUrl, "/email/broadcasts"), this.auth, payload, opts?.signal),
+    history: (opts?: {
+      signal?: AbortSignal;
+    }): Promise<{
+      broadcasts: {
+        id: string;
+        subject: string;
+        recipientCount: number | null;
+        sentAt: string | null;
+        senderName: string | null;
+      }[];
+    }> => request(buildUrl(this.baseUrl, "/email/history"), this.auth, opts?.signal),
+    deliveryPage: (
+      params?: { tab?: "failed" | "queued" | "succeeded" | "retried"; page?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<EmailDeliveryPage> =>
+      request(buildUrl(this.baseUrl, "/email/delivery", params), this.auth, opts?.signal),
+    /**
+     * Make one failed retry row due now; the retry executor sends it (nothing is sent by this call).
+     * Permanent failures are refused with 400.
+     */
+    retryLog: (id: string, opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
+      post(buildUrl(this.baseUrl, `/email/delivery/${encodeURIComponent(id)}/retry`), this.auth, {}, opts?.signal),
+    /** Run this camp's due retry rows through the retry executor now (about 30s budget). */
+    retryFailed: (opts?: { signal?: AbortSignal }): Promise<{ retried: number; skipped: number }> =>
+      post(buildUrl(this.baseUrl, "/email/delivery/retry"), this.auth, {}, opts?.signal),
+    dismissLog: (id: string, opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
+      post(buildUrl(this.baseUrl, `/email/delivery/${encodeURIComponent(id)}/dismiss`), this.auth, {}, opts?.signal),
+    cmsPreview: (id: string, opts?: { signal?: AbortSignal }): Promise<EmailCmsPreview> =>
+      post(
+        buildUrl(this.baseUrl, `/email/templates/${encodeURIComponent(id)}/cms-preview`),
+        this.auth,
+        {},
+        opts?.signal,
+      ),
+    setupContacts: (opts?: {
+      signal?: AbortSignal;
+    }): Promise<{ segmentIds: Record<string, string>; failedSegments: string[] }> =>
+      post(buildUrl(this.baseUrl, "/email/contacts/setup"), this.auth, {}, opts?.signal),
+    /**
+     * Sync this camp's members into its own Resend account. Each call works for a bounded time; when
+     * it stops at that limit it returns `skipped: true` and a `cursor`. Pass that cursor back as
+     * `opts.cursor` to resume after the last processed member, and repeat until `cursor` is null
+     * (sync complete). `synced`/`failed` count the one call. Fails with 400 until
+     * {@link setupContacts} has run, or on an invalid cursor.
+     */
+    syncContacts: (opts?: { cursor?: string | null; signal?: AbortSignal }): Promise<ContactSyncResponse> =>
+      post(
+        buildUrl(this.baseUrl, "/email/contacts/sync", { cursor: opts?.cursor ?? undefined }),
+        this.auth,
+        {},
+        opts?.signal,
+      ),
+    /**
+     * Release an interview invitation stuck behind an uncertain or abandoned delivery claim, so the
+     * next invite attempt sends again. Check the email provider first. Accepted deliveries are never
+     * released.
+     */
+    releaseInvitationDelivery: (
+      applicationId: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ released: number }> =>
+      post(
+        buildUrl(this.baseUrl, `/email/delivery/applications/${encodeURIComponent(applicationId)}/release`),
+        this.auth,
+        {},
+        opts?.signal,
+      ),
+    syncTemplates: (opts?: {
+      signal?: AbortSignal;
+    }): Promise<{ id: string; name: string; previewId: string; action: "created" | "updated" }[]> =>
+      post(buildUrl(this.baseUrl, "/email/templates/sync"), this.auth, {}, opts?.signal),
     /** Admin template registry (PLA-1265). */
     listTemplates: (opts?: { signal?: AbortSignal }): Promise<EmailTemplate[]> =>
       request<{ data: EmailTemplate[] }>(buildUrl(this.baseUrl, "/email/templates"), this.auth, opts?.signal).then(
@@ -1207,6 +1869,32 @@ export class PlayaOSClient {
   };
 
   readonly onboarding = {
+    createCustomItem: (
+      payload: { categoryId: string; name: string; year: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberCustomChecklistItem> =>
+      post(buildUrl(this.baseUrl, "/onboarding/custom-items"), this.auth, payload, opts?.signal),
+    updateCustomItem: (
+      id: string,
+      payload: { completed: boolean },
+      opts?: { signal?: AbortSignal },
+    ): Promise<MemberCustomChecklistItem> =>
+      sendV1(
+        "PATCH",
+        buildUrl(this.baseUrl, `/onboarding/custom-items/${encodeURIComponent(id)}`),
+        this.auth,
+        payload,
+        opts?.signal,
+      ),
+    deleteCustomItem: (id: string, opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
+      sendV1(
+        "DELETE",
+        buildUrl(this.baseUrl, `/onboarding/custom-items/${encodeURIComponent(id)}`),
+        this.auth,
+        undefined,
+        opts?.signal,
+      ),
+
     /** The camp's onboarding checklist template (PLA-1340 adds `priority`). */
     checklist: (
       params?: PaginationParams,
@@ -1245,6 +1933,39 @@ export class PlayaOSClient {
   // from the JWT claims; these endpoints do not use the X-Camp-Key.
   readonly admin = {
     applications: {
+      workflow: (
+        id: string,
+        payload: ApplicationWorkflowInput,
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ applicationId: string }> =>
+        post(
+          buildUrl(this.baseUrl, `/admin/applications/${encodeURIComponent(id)}/workflow`),
+          this.auth,
+          payload,
+          opts?.signal,
+        ),
+      workflowOptions: (
+        params?: { q?: string; excludeUserId?: string },
+        opts?: { signal?: AbortSignal },
+      ): Promise<ApplicationWorkflowOptions> =>
+        request(buildUrl(this.baseUrl, "/admin/applications/workflow-options", params), this.auth, opts?.signal),
+      activity: (id: string, opts?: { signal?: AbortSignal }): Promise<{ data: ApplicationActivityItem[] }> =>
+        request(
+          buildUrl(this.baseUrl, `/admin/applications/${encodeURIComponent(id)}/activity`),
+          this.auth,
+          opts?.signal,
+        ),
+      sendMessage: (
+        id: string,
+        payload: { subject: string; body: string },
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ success: true }> =>
+        post(
+          buildUrl(this.baseUrl, `/admin/applications/${encodeURIComponent(id)}/messages`),
+          this.auth,
+          payload,
+          opts?.signal,
+        ),
       /**
        * Admin-scoped application list (PLA-1322): the member-safe shape plus the
        * applicant phone, referrer name and admin-managed metadata, with the same

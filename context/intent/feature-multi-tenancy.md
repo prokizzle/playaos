@@ -36,7 +36,17 @@ tenant that keeps its own app (ADR-084/085) — wears the `waffles` pack shipped
 - [x] Switching vendor bike rentals on for a camp does not change which provider sends that camp's email (PLA-1180). Other integrations get the same guarantee only by writing a non-email category by hand; the schema does not enforce it
 - [x] A camp can attach its own domain; after DNS verification that host resolves to the camp and may be allowlisted for absolute auth redirects (session cookies remain on the base domain) (PLA-1221 / ADR-090)
 
+- [x] Waffles migration previews identify missing suppression and personal packing preservation separately from intentional exclusions; unknown source counts remain unresolved. Partial rehearsals do not establish production readiness.
+
+## Cutover acceptance
+
+- Existing camp workflows retain their authorization, annual state, notifications, editable contracts, and signed records when their backend changes.
+- A failed request cannot silently write to a different backend.
+- Production migration requires source-data reconciliation and operational acceptance; code readiness alone is insufficient.
+
 ## Related
+
+- [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md)
 
 - [Project Intent](project-intent.md)
 - [Decision: Multi-Tenancy Model](../decisions/003-multi-tenancy-model.md)

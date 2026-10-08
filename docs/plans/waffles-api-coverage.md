@@ -258,6 +258,29 @@ need one; **summer camp is now resolved** (events + RSVP on `/api/v1/summer-camp
 | `auth/*`, `login`, `oauth/consent` | Delegated to `auth.playaos.app` (ADR-085) |
 | `unsubscribe` | Email-provider surface, not app data |
 
+## Cutover additions (2026-10-07, `feat/waffles-cutover-api`)
+
+This section records the operations added for the Waffles backend switch ([ADR-101](../decisions/101-waffles-cutover-compatibility.md)). All of them are on `/api/v1` under the org key, plus `X-PlayaOS-Member-Token` wherever an actor is needed. `@playaos/api-client` 0.55.0 wraps them. These additions do not change the audit counts above; those numbers describe the 2026-09-10 measurement.
+
+| Area | Operations | Auth notes |
+|---|---|---|
+| Scheduling | `GET`/`POST /admin/scheduling/settings`, `GET /scheduling/feed/{interviewerId}?token=`, `GET /public/booking/{token}`, `GET …/slots`, `POST …/book`, `POST …/cancel` | Requires `applications:read`. The feed token is an opaque UUID in the server-only `profile_calendar_feed_tokens` table, and it is valid only while its holder is an active admin |
+| Camp configuration | `GET`/`POST /admin/camp-settings`, `/admin/important-dates`, `/admin/givebutter-catalog`, `/admin/givebutter-widgets` | Admin member |
+| Email | `/email/recipients`, `/email/composer-options`, `/email/broadcasts`, `/email/history`, `/email/delivery`, `/email/delivery/retry`, `/email/templates/{id}/cms-preview`, `/email/templates/sync`, `/email/contacts/setup`, `/email/contacts/sync`, `/email/delivery/applications/{applicationId}/release` | Admin member; writes need `emails:write`. Contact sync requires a super admin. Delivery and retry read `email_retries` ([ADR-051 note](../decisions/051-email-retry-resend.md)) |
+| Notifications | `POST /notifications/dispatch`, `GET /notifications/history` | |
+| Applications | `GET /admin/applications/workflow-options`, `POST /admin/applications/{id}/workflow`, `GET /admin/applications/{id}/activity`, `POST /admin/applications/{id}/messages` | The invitation workflow claims a delivery receipt, sends outside the row lock, and records afterwards |
+| Scholarships | `GET /scholarships/stats`, `POST /scholarships/{id}/refresh`, `GET /scholarships/admin-page` | Scholarship writes require the finance role |
+| Members (admin) | `POST /members/admin/operation`, `POST /members/admin/import-operation`, `GET /members/admin/{id}/detail`, `GET /members/admin/{id}/history`, `GET /members/admin/export` | Admin member. Year-scoped operations default to the active camp year |
+| Members (self) | `GET /members/me/bootstrap`, `GET /members/me/dashboard`, `GET`/`PATCH /members/me/profile`, `/members/me/referrers`, `/members/me/push-preferences`, `PATCH /members/me/onboarding`, `/members/me/bikes`, `/members/me/shelters` | Member token |
+| Shelters | `/shelters/payer-requests` (+ `/resolve`), `/shelters/{id}/request-join`, `/shelters/{id}/invite-candidates`, `/shelters/join-requests/*`, `/shelters/member-search`, `POST /admin/shelters/operations` | Pending payer requests have their own table |
+| Shifts | `POST /admin/shifts/operations`, `GET /admin/shifts/planner`, `POST /admin/shifts/workflow`, `GET /members/shifts/view`, `GET /members/shifts/mobile`, `POST /members/shifts/actions` | |
+| Payments and bookkeeping | `/admin/payments/{operations,unmatched-refunds,member/{id},summary,export,page}`, `POST /admin/bookkeeping/operations`, `POST /admin/bikes/operations` | Admin member |
+
+Still open for this surface:
+- `apps/docs/openapi.json` has not been regenerated for these operations (`pnpm export-openapi`, then `--check`).
+- The Givebutter catalog-sync and tier-drift jobs are in the services/api registry but no pg_cron migration schedules them.
+- D6 (features with no v1 endpoint) is undecided.
+
 ## What this means for the plan
 
 1. **PLA-1189 is not blocked by domain coverage.** Every admin page it names has a read endpoint.

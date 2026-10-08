@@ -5,6 +5,7 @@ interface SendEmailBase {
   to: string;
   subject: string;
   replyTo?: string;
+  idempotencyKey?: string;
   attachments?: EmailAttachment[];
 }
 
@@ -19,6 +20,30 @@ export type SendEmailParams =
 
 export interface SendEmailResult {
   id?: string;
+}
+
+/**
+ * The provider refused the request outright (an HTTP 4xx other than 409), so nothing was sent.
+ * Callers that hold a send-once claim can release it; any other failure may still have been
+ * accepted and must be treated as uncertain.
+ */
+export class EmailRejectedError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number,
+  ) {
+    super(message);
+    this.name = "EmailRejectedError";
+  }
+}
+
+/** Map a provider's `{ statusCode, message }` error to a definite rejection or a plain error. */
+export function providerError(error: { message: string; statusCode?: number | null }): Error {
+  const status = error.statusCode ?? null;
+  // 409 is Resend's concurrent-idempotent-request answer: another send with this key is in flight.
+  if (status !== null && status >= 400 && status < 500 && status !== 409)
+    return new EmailRejectedError(error.message, status);
+  return new Error(error.message);
 }
 
 export interface EmailProvider {

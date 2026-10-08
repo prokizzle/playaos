@@ -90,9 +90,17 @@ export function getPublicUrl(bucket: string, path: string): string {
 /**
  * Get a signed download URL for a file in a private bucket.
  */
-export async function getSignedDownloadUrl(bucket: string, path: string, expiresIn = 3600): Promise<string> {
+export async function getSignedDownloadUrl(
+  bucket: string,
+  path: string,
+  expiresIn = 3600,
+  options?: { download?: boolean | string },
+): Promise<string> {
   const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, expiresIn);
+  const storage = supabase.storage.from(bucket);
+  const { data, error } = options
+    ? await storage.createSignedUrl(path, expiresIn, options)
+    : await storage.createSignedUrl(path, expiresIn);
 
   if (error) {
     throw new Error(`Signed URL creation failed: ${error.message}`);

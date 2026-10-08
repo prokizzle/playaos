@@ -1,0 +1,171 @@
+import { PgDialect } from "drizzle-orm/pg-core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  transaction: vi.fn(),
+  year: vi.fn(),
+  shelter: vi.fn(),
+  select: vi.fn(),
+  insert: vi.fn(),
+  remove: vi.fn(),
+  upsert: vi.fn(),
+  email: vi.fn(),
+}));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
+vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
+vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+
+import { requestPayerShelter, resolvePayerRequests } from "./payer-requests";
+
+const actor = { orgId: "org-1", userId: "owner-1" };
+const conditions: unknown[] = [];
+let selections: unknown[][];
+let insertValues: unknown[];
+const tx = {
+  query: { campYears: { findFirst: mocks.year }, shelters: { findFirst: mocks.shelter } },
+  select: mocks.select,
+  insert: mocks.insert,
+  delete: mocks.remove,
+};
+beforeEach(() => {
+  vi.resetAllMocks();
+  conditions.length = 0;
+  selections = [];
+  insertValues = [];
+  mocks.transaction.mockImplementation((callback) => callback(tx));
+  mocks.year.mockResolvedValue({ year: 2027 });
+  mocks.shelter.mockResolvedValue(undefined);
+  mocks.email.mockResolvedValue({ success: true });
+  mocks.select.mockImplementation(() => {
+    const rows = selections.shift() ?? [];
+    const chain = {
+      from: () => chain,
+      where: (condition: unknown) => {
+        conditions.push(condition);
+        return chain;
+      },
+      orderBy: () => chain,
+      for: () => Promise.resolve(rows),
+      // biome-ignore lint/suspicious/noThenProperty: Drizzle query builders are intentionally awaitable.
+      then: (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve),
+    };
+    return chain;
+  });
+  mocks.insert.mockImplementation(() => ({
+    values: (values: unknown) => {
+      insertValues.push(values);
+      return {
+        onConflictDoNothing: () => ({ returning: () => Promise.resolve([{ id: "new" }]) }),
+        onConflictDoUpdate: () => Promise.resolve(),
+      };
+    },
+  }));
+  mocks.remove.mockReturnValue({ where: () => Promise.resolve() });
+});
+
+describe("pre-shelter payer requests", () => {
+  it("validates both members in the tenant before creating request", async () => {
+    selections = [[{ id: actor.userId, name: "Owner" }]];
+    expect(await requestPayerShelter({ ...actor, payerUserId: "foreign" })).toMatchObject({
+      ok: false,
+      code: "not_found",
+    });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it("preserves existing shelter redirect without completing wizard", async () => {
+    selections = [[{ id: actor.userId }, { id: "payer" }]];
+    mocks.shelter.mockResolvedValue({ id: "shelter-1" });
+    expect(await requestPayerShelter({ ...actor, payerUserId: "payer" })).toEqual({
+      ok: true,
+      value: { existingShelterId: "shelter-1" },
+    });
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+  it("inserts year-scoped request and wizard flag in same transaction", async () => {
+    selections = [
+      [
+        { id: actor.userId, name: "Owner" },
+        { id: "payer", email: "payer@example.com", name: "Payer" },
+      ],
+    ];
+    expect(await requestPayerShelter({ ...actor, payerUserId: "payer" })).toEqual({
+      ok: true,
+      value: { existingShelterId: null },
+    });
+    expect(insertValues).toEqual([{ orgId: actor.orgId, requesterId: actor.userId, payerId: "payer", year: 2027 }]);
+    expect(mocks.upsert).toHaveBeenCalledWith(actor.userId, 2027, actor.orgId, { shelterWizardDone: true }, tx);
+    expect(mocks.email).toHaveBeenCalledWith(expect.objectContaining({ orgId: actor.orgId, memberId: "payer" }));
+  });
+  it("rejects self requests", async () => {
+    expect(await requestPayerShelter({ ...actor, payerUserId: actor.userId })).toMatchObject({
+      ok: false,
+      code: "validation",
+    });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+  it("requires owned shelter before resolving", async () => {
+    selections = [[{ id: "shelter", ownerUserId: "other" }]];
+    expect(
+      await resolvePayerRequests({
+        ...actor,
+        shelterId: "shelter",
+        decisions: [{ assignmentId: "request", approved: true }],
+      }),
+    ).toMatchObject({ ok: false, code: "forbidden" });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it("validates every request is addressed to actor in same tenant/year", async () => {
+    selections = [[{ id: "shelter", ownerUserId: actor.userId, year: 2027 }], []];
+    expect(
+      await resolvePayerRequests({
+        ...actor,
+        shelterId: "shelter",
+        decisions: [{ assignmentId: "foreign", approved: true }],
+      }),
+    ).toMatchObject({ ok: false, code: "not_found" });
+    const query = new PgDialect().sqlToQuery(conditions[1] as Parameters<PgDialect["sqlToQuery"]>[0]);
+    expect(query.params).toEqual([actor.orgId, actor.userId, 2027, "foreign"]);
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it("rejects capacity overflow before any decisions mutate", async () => {
+    selections = [
+      [{ id: "shelter", ownerUserId: actor.userId, year: 2027, maxOccupants: 1 }],
+      [{ id: "request", requesterId: "joiner" }],
+      [{ userId: actor.userId }],
+    ];
+    expect(
+      await resolvePayerRequests({
+        ...actor,
+        shelterId: "shelter",
+        decisions: [{ assignmentId: "request", approved: true }],
+      }),
+    ).toMatchObject({ ok: false, code: "conflict" });
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it("confirms approved requests and consumes rejected ones atomically", async () => {
+    selections = [
+      [{ id: "shelter", ownerUserId: actor.userId, year: 2027, maxOccupants: 2 }],
+      [
+        { id: "yes", requesterId: "joiner" },
+        { id: "no", requesterId: "declined" },
+      ],
+      [{ userId: actor.userId }],
+    ];
+    expect(
+      await resolvePayerRequests({
+        ...actor,
+        shelterId: "shelter",
+        decisions: [
+          { assignmentId: "yes", approved: true },
+          { assignmentId: "no", approved: false },
+        ],
+      }),
+    ).toEqual({ ok: true, value: { success: true } });
+    expect(insertValues).toEqual([
+      { orgId: actor.orgId, shelterId: "shelter", userId: "joiner", isOwner: false, status: "confirmed" },
+    ]);
+    expect(mocks.remove).toHaveBeenCalledTimes(2);
+  });
+});

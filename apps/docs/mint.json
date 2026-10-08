@@ -37,11 +37,15 @@
         "api-reference/applications/patch-applications-id",
         "api-reference/applications/get-admin-applications",
         "api-reference/applications/get-admin-applications-capacity",
+        "api-reference/applications/get-admin-applications-workflow-options",
         "api-reference/applications/get-admin-applications-id",
         "api-reference/applications/get-applications-id-annotations",
         "api-reference/applications/post-applications-id-notes",
         "api-reference/applications/put-applications-id-tags",
-        "api-reference/applications/put-applications-id-scores"
+        "api-reference/applications/put-applications-id-scores",
+        "api-reference/applications/post-admin-applications-id-workflow",
+        "api-reference/applications/get-admin-applications-id-activity",
+        "api-reference/applications/post-admin-applications-id-messages"
       ]
     },
     {
@@ -76,7 +80,10 @@
         "api-reference/bikes/post-bikes-id-assign",
         "api-reference/bikes/post-members-bikes-interest",
         "api-reference/bikes/get-members-bikes-status",
-        "api-reference/bikes/delete-members-bikes-rentalid"
+        "api-reference/bikes/delete-members-bikes-rentalid",
+        "api-reference/bikes/get-members-me-bikes",
+        "api-reference/bikes/post-members-me-bikes",
+        "api-reference/bikes/post-admin-bikes-operations"
       ]
     },
     {
@@ -84,7 +91,8 @@
       "pages": [
         "api-reference/bookkeeping/get-bookkeeping-summary",
         "api-reference/bookkeeping/get-bookkeeping-years",
-        "api-reference/bookkeeping/get-bookkeeping-export-preview"
+        "api-reference/bookkeeping/get-bookkeeping-export-preview",
+        "api-reference/bookkeeping/post-admin-bookkeeping-operations"
       ]
     },
     {
@@ -103,6 +111,14 @@
     {
       "group": "Documents",
       "pages": [
+        "api-reference/documents/post-documents-upload-url",
+        "api-reference/documents/post-documents-source-download-url",
+        "api-reference/documents/get-documents-id-sections",
+        "api-reference/documents/put-documents-id-sections",
+        "api-reference/documents/get-documents-id-render",
+        "api-reference/documents/get-documents-signatures-id-download-url",
+        "api-reference/documents/delete-documents-signatures-id",
+        "api-reference/documents/get-members-documents-page",
         "api-reference/documents/get-documents",
         "api-reference/documents/post-documents",
         "api-reference/documents/get-documents-signatures",
@@ -132,7 +148,20 @@
       "pages": [
         "api-reference/emails/get-email-templates",
         "api-reference/emails/post-email-templates-id-preview",
-        "api-reference/emails/get-email-retries"
+        "api-reference/emails/get-email-retries",
+        "api-reference/emails/post-email-recipients",
+        "api-reference/emails/get-email-composer-options",
+        "api-reference/emails/post-email-broadcasts",
+        "api-reference/emails/get-email-history",
+        "api-reference/emails/get-email-delivery",
+        "api-reference/emails/post-email-delivery-id-retry",
+        "api-reference/emails/post-email-delivery-id-dismiss",
+        "api-reference/emails/post-email-delivery-retry",
+        "api-reference/emails/post-email-templates-id-cms-preview",
+        "api-reference/emails/post-email-contacts-sync",
+        "api-reference/emails/post-email-delivery-applications-applicationid-release",
+        "api-reference/emails/post-email-contacts-setup",
+        "api-reference/emails/post-email-templates-sync"
       ]
     },
     {
@@ -149,6 +178,20 @@
       ]
     },
     {
+      "group": "Givebutter catalog",
+      "pages": [
+        "api-reference/givebutter-catalog/get-admin-givebutter-catalog",
+        "api-reference/givebutter-catalog/post-admin-givebutter-catalog"
+      ]
+    },
+    {
+      "group": "Givebutter widgets",
+      "pages": [
+        "api-reference/givebutter-widgets/get-admin-givebutter-widgets",
+        "api-reference/givebutter-widgets/post-admin-givebutter-widgets"
+      ]
+    },
+    {
       "group": "Groups",
       "pages": [
         "api-reference/groups/get-groups",
@@ -156,7 +199,14 @@
         "api-reference/groups/get-groups-id"
       ]
     },
-    { "group": "Important Dates", "pages": ["api-reference/important-dates/get-important-dates"] },
+    {
+      "group": "Important Dates",
+      "pages": [
+        "api-reference/important-dates/get-important-dates",
+        "api-reference/important-dates/get-admin-important-dates",
+        "api-reference/important-dates/post-admin-important-dates"
+      ]
+    },
     {
       "group": "Inventory",
       "pages": ["api-reference/inventory/get-inventory-items", "api-reference/inventory/get-inventory-items-id"]
@@ -177,6 +227,8 @@
     {
       "group": "Meetings",
       "pages": [
+        "api-reference/meetings/put-meetings-id-rsvp",
+        "api-reference/meetings/delete-meetings-id-rsvp",
         "api-reference/meetings/get-meetings",
         "api-reference/meetings/post-meetings",
         "api-reference/meetings/get-meetings-id",
@@ -186,6 +238,13 @@
     {
       "group": "Members",
       "pages": [
+        "api-reference/members/get-members-me-bootstrap",
+        "api-reference/members/get-members-me-dashboard",
+        "api-reference/members/post-members-admin-operation",
+        "api-reference/members/post-members-admin-import-operation",
+        "api-reference/members/get-members-admin-id-detail",
+        "api-reference/members/get-members-admin-id-history",
+        "api-reference/members/get-members-admin-export",
         "api-reference/members/list",
         "api-reference/members/post-members",
         "api-reference/members/put-members-me",
@@ -198,12 +257,25 @@
         "api-reference/members/post-members-devices",
         "api-reference/members/delete-members-devices",
         "api-reference/members/get",
-        "api-reference/members/patch-members-id"
+        "api-reference/members/patch-members-id",
+        "api-reference/members/post-members-id-photo-upload-url",
+        "api-reference/members/post-members-id-photo",
+        "api-reference/members/delete-members-id-photo",
+        "api-reference/members/get-members-id-photo-download-url",
+        "api-reference/members/patch-members-me-onboarding",
+        "api-reference/members/get-members-me-profile",
+        "api-reference/members/patch-members-me-profile",
+        "api-reference/members/get-members-me-referrers",
+        "api-reference/members/get-members-me-referrers-id",
+        "api-reference/members/get-members-me-push-preferences",
+        "api-reference/members/patch-members-me-push-preferences"
       ]
     },
     {
       "group": "Notifications",
       "pages": [
+        "api-reference/notifications/post-notifications-dispatch",
+        "api-reference/notifications/get-notifications-history",
         "api-reference/notifications/put-notifications-seen",
         "api-reference/notifications/get-notifications",
         "api-reference/notifications/post-notifications",
@@ -216,10 +288,20 @@
         "api-reference/onboarding/get-onboarding-checklist",
         "api-reference/onboarding/get-onboarding-progress",
         "api-reference/onboarding/get-onboarding-custom-items",
-        "api-reference/onboarding/put-onboarding-progress-itemid"
+        "api-reference/onboarding/post-onboarding-custom-items",
+        "api-reference/onboarding/put-onboarding-progress-itemid",
+        "api-reference/onboarding/patch-onboarding-custom-items-id",
+        "api-reference/onboarding/delete-onboarding-custom-items-id"
       ]
     },
     { "group": "Org", "pages": ["api-reference/org/get", "api-reference/org/patch-org"] },
+    {
+      "group": "Organization",
+      "pages": [
+        "api-reference/organization/get-admin-camp-settings",
+        "api-reference/organization/post-admin-camp-settings"
+      ]
+    },
     {
       "group": "Packing",
       "pages": [
@@ -242,7 +324,13 @@
       "pages": [
         "api-reference/payments/post-payments-page",
         "api-reference/payments/get-payments",
-        "api-reference/payments/get-payments-id"
+        "api-reference/payments/get-payments-id",
+        "api-reference/payments/post-admin-payments-operations",
+        "api-reference/payments/get-admin-payments-unmatched-refunds",
+        "api-reference/payments/get-admin-payments-member-id",
+        "api-reference/payments/get-admin-payments-summary",
+        "api-reference/payments/get-admin-payments-export",
+        "api-reference/payments/get-admin-payments-page"
       ]
     },
     {
@@ -277,7 +365,10 @@
         "api-reference/sap/get-sap-assignments",
         "api-reference/sap/post-sap-assignments",
         "api-reference/sap/patch-sap-assignments",
-        "api-reference/sap/delete-sap-assignments"
+        "api-reference/sap/delete-sap-assignments",
+        "api-reference/sap/patch-sap-day-allocations-id",
+        "api-reference/sap/delete-sap-day-allocations-id",
+        "api-reference/sap/get-sap-roster"
       ]
     },
     {
@@ -290,12 +381,22 @@
         "api-reference/scheduling/put-scheduling-calendar-interviewerid-select",
         "api-reference/scheduling/post-scheduling-calendar-interviewerid-disconnect",
         "api-reference/scheduling/post-booking-tokens",
-        "api-reference/scheduling/get-booking-tokens-applicationid"
+        "api-reference/scheduling/get-booking-tokens-applicationid",
+        "api-reference/scheduling/get-public-booking-token",
+        "api-reference/scheduling/get-public-booking-token-slots",
+        "api-reference/scheduling/post-public-booking-token-book",
+        "api-reference/scheduling/post-public-booking-token-cancel",
+        "api-reference/scheduling/get-admin-scheduling-settings",
+        "api-reference/scheduling/post-admin-scheduling-settings",
+        "api-reference/scheduling/get-scheduling-feed-interviewerid"
       ]
     },
     {
       "group": "Scholarships",
       "pages": [
+        "api-reference/scholarships/get-scholarships-stats",
+        "api-reference/scholarships/post-scholarships-id-refresh",
+        "api-reference/scholarships/get-scholarships-admin-page",
         "api-reference/scholarships/get-scholarships",
         "api-reference/scholarships/post-scholarships",
         "api-reference/scholarships/get-scholarships-id",
@@ -306,6 +407,14 @@
     {
       "group": "Shelters",
       "pages": [
+        "api-reference/shelters/post-shelters-payer-requests",
+        "api-reference/shelters/get-shelters-payer-requests",
+        "api-reference/shelters/post-shelters-payer-requests-resolve",
+        "api-reference/shelters/post-shelters-id-request-join",
+        "api-reference/shelters/get-shelters-id-invite-candidates",
+        "api-reference/shelters/get-shelters-join-requests-preview",
+        "api-reference/shelters/post-shelters-join-requests-decision",
+        "api-reference/shelters/get-shelters-member-search",
         "api-reference/shelters/get-shelters",
         "api-reference/shelters/post-shelters",
         "api-reference/shelters/get-shelters-admin",
@@ -317,7 +426,12 @@
         "api-reference/shelters/post-shelters-shelterid-join",
         "api-reference/shelters/post-shelters-shelterid-invites",
         "api-reference/shelters/delete-shelter-assignments-assignmentid",
-        "api-reference/shelters/put-shelter-assignments-assignmentid-response"
+        "api-reference/shelters/put-shelter-assignments-assignmentid-response",
+        "api-reference/shelters/get-members-me-shelters",
+        "api-reference/shelters/post-members-me-shelters",
+        "api-reference/shelters/patch-members-me-shelters-id",
+        "api-reference/shelters/delete-members-me-shelters-id",
+        "api-reference/shelters/post-admin-shelters-operations"
       ]
     },
     {
@@ -333,7 +447,13 @@
         "api-reference/shifts/post-shifts-id-unpublish",
         "api-reference/shifts/post-shifts-id-assign",
         "api-reference/shifts/get-shifts-id-roster",
-        "api-reference/shifts/delete-shifts-signups-signupid"
+        "api-reference/shifts/delete-shifts-signups-signupid",
+        "api-reference/shifts/post-admin-shifts-operations",
+        "api-reference/shifts/get-admin-shifts-planner",
+        "api-reference/shifts/post-admin-shifts-workflow",
+        "api-reference/shifts/get-members-shifts-view",
+        "api-reference/shifts/get-members-shifts-mobile",
+        "api-reference/shifts/post-members-shifts-actions"
       ]
     },
     {
@@ -354,7 +474,9 @@
         "api-reference/tags/patch-tags-id",
         "api-reference/tags/delete-tags-id",
         "api-reference/tags/get-members-memberid-tags",
-        "api-reference/tags/put-members-memberid-tags"
+        "api-reference/tags/put-members-memberid-tags",
+        "api-reference/tags/post-members-memberid-tags-tagid",
+        "api-reference/tags/delete-members-memberid-tags-tagid"
       ]
     },
     { "group": "Tasks", "pages": ["api-reference/tasks/get-tasks", "api-reference/tasks/get-tasks-id"] },
@@ -364,7 +486,8 @@
         "api-reference/tickets/get-tickets",
         "api-reference/tickets/get-tickets-admin",
         "api-reference/tickets/get-tickets-id",
-        "api-reference/tickets/patch-tickets-id"
+        "api-reference/tickets/patch-tickets-id",
+        "api-reference/tickets/put-members-memberid-tickets-year"
       ]
     },
     {
@@ -372,7 +495,8 @@
       "pages": [
         "api-reference/vehicle-passes/get-vehicle-passes",
         "api-reference/vehicle-passes/get-vehicle-passes-id",
-        "api-reference/vehicle-passes/patch-vehicle-passes-id"
+        "api-reference/vehicle-passes/patch-vehicle-passes-id",
+        "api-reference/vehicle-passes/put-members-memberid-vehicle-passes-year"
       ]
     },
     { "group": "Vendors", "pages": ["api-reference/vendors/get-vendors", "api-reference/vendors/get-vendors-id"] }

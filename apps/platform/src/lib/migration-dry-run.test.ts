@@ -101,3 +101,26 @@ describe("summarizeDryRun", () => {
     expect(summary.totalWillMigrate).toBe(0);
   });
 });
+
+it("does not double count filtered payer rows or embedded contract sections", () => {
+  const p = plan([
+    { ...table("shelter_assignments", "shelter_assignments", true), rowTransform: "wafw_shelter_assignment" },
+    { ...table("shelter_assignments", "shelter_payer_requests", true), rowTransform: "wafw_shelter_payer_request" },
+    { ...table("documents", "documents", true), rowTransform: "wafw_document_content" },
+  ]);
+  const rows = buildDryRunPreview(
+    p,
+    ["shelter_assignments", "documents", "contract_sections"],
+    [
+      { name: "shelter_assignments", count: 10 },
+      { name: "documents", count: 2 },
+      { name: "contract_sections", count: 8 },
+    ],
+    null,
+  );
+  expect(rows.find((row) => row.sourceTable === "contract_sections")).toMatchObject({
+    status: "migrate",
+    willMigrate: 0,
+  });
+  expect(summarizeDryRun(rows)).toMatchObject({ totalWillMigrate: 2, hasUnknownCounts: true, unsupportedTables: 0 });
+});

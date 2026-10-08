@@ -12,6 +12,17 @@ function mockDb(profile: ProfileRow | null, updated: Array<{ id: string }> = [{ 
   const sets: Array<Record<string, unknown>> = [];
   const db = {
     query: { profiles: { findFirst: vi.fn().mockResolvedValue(profile) } },
+    transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback(db),
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          for: (mode: string) => {
+            expect(mode).toBe("update");
+            return Promise.resolve(profile ? [profile] : []);
+          },
+        }),
+      }),
+    }),
     update: () => ({
       set: (u: Record<string, unknown>) => {
         sets.push(u);
@@ -43,6 +54,7 @@ describe("getMemberPreferences", () => {
         payments: true,
         shifts: true,
         logistics: true,
+        shiftCoverageAlerts: false,
       });
   });
 
@@ -103,6 +115,7 @@ describe("updateMemberPreferences", () => {
       payments: true,
       shifts: true,
       logistics: true,
+      shiftCoverageAlerts: false,
     });
   });
 
@@ -132,4 +145,71 @@ describe("updateMemberPreferences", () => {
     expect(res).toEqual({ ok: true, value: { emailMarketingOptIn: true } });
     expect((db as unknown as { __sets: Array<Record<string, unknown>> }).__sets).toHaveLength(0);
   });
+});
+
+it("merges partial admin flags with locked stored preferences", async () => {
+  const db = mockDb({
+    emailMarketingOptIn: false,
+    role: "admin",
+    adminNotificationPrefs: {
+      applications: false,
+      payments: false,
+      shifts: true,
+      logistics: true,
+      shiftCoverageAlerts: true,
+    },
+  });
+  const result = await updateMemberPreferences({
+    db,
+    ...base,
+    emailMarketingOptIn: false,
+    adminNotifications: { shifts: false },
+  });
+  expect(result).toEqual({
+    ok: true,
+    value: {
+      emailMarketingOptIn: false,
+      adminNotifications: {
+        applications: false,
+        payments: false,
+        shifts: false,
+        logistics: true,
+        shiftCoverageAlerts: true,
+      },
+    },
+  });
+});
+
+it("normalizes malformed JSON and keeps coverage alerts disabled by default", async () => {
+  const result = await getMemberPreferences({
+    db: mockDb({
+      emailMarketingOptIn: false,
+      role: "admin",
+      adminNotificationPrefs: { applications: "bad", logistics: null, shiftCoverageAlerts: "true" },
+    }),
+    ...base,
+  });
+  expect(result).toEqual({
+    ok: true,
+    value: {
+      emailMarketingOptIn: false,
+      adminNotifications: {
+        applications: true,
+        payments: true,
+        shifts: true,
+        logistics: true,
+        shiftCoverageAlerts: false,
+      },
+    },
+  });
+});
+
+it("admin-only patch preserves marketing consent without restamping it", async () => {
+  const db = mockDb({ emailMarketingOptIn: true, role: "admin", adminNotificationPrefs: {} });
+  const result = await updateMemberPreferences({ db, ...base, adminNotifications: { shiftCoverageAlerts: true } });
+  expect(result.ok && result.value.emailMarketingOptIn).toBe(true);
+  const sets = (db as unknown as { __sets: Array<Record<string, unknown>> }).__sets;
+  expect(sets[0]).not.toHaveProperty("emailMarketingOptIn");
+  expect(sets[0]).not.toHaveProperty("marketingOptInAt");
+  expect(sets[0]).not.toHaveProperty("marketingOptOutAt");
 });

@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockStoreRefund = vi.hoisted(() => vi.fn());
+vi.mock("@playa-os/portal-data/payments/refund-inbox", () => ({ storeVerifiedRefundEvent: mockStoreRefund }));
 const mockOrgFindFirst = vi.hoisted(() => vi.fn());
 const mockIntegrationFindFirst = vi.hoisted(() => vi.fn());
 const mockWebhookLogFindFirst = vi.hoisted(() => vi.fn());
@@ -143,6 +145,7 @@ const refundCreatedBody = {
 describe("POST /api/webhooks/givebutter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockStoreRefund.mockReset().mockResolvedValue({ stored: true });
     mockOrgFindFirst.mockResolvedValue({ id: "org-1" });
     mockIntegrationFindFirst.mockResolvedValue({ webhookSecret: "org-secret" });
     mockVerifyGivebutterSignature.mockReturnValue(true);
@@ -571,6 +574,14 @@ describe("POST /api/webhooks/givebutter", () => {
       expect.objectContaining({ type: "givebutter_refund", transactionId: "gb-txn-1", orgId: "org-1" }),
     );
     expect(mockProcessGivebutterPayment).not.toHaveBeenCalled();
+  });
+
+  it("persists the verified refund before enqueueing and retries on inbox failure", async () => {
+    mockStoreRefund.mockRejectedValueOnce(new Error("database offline"));
+    const res = await POST(makeRequest(refundCreatedBody));
+    expect(res.status).toBe(500);
+    expect(mockStoreRefund).toHaveBeenCalledWith("org-1", refundCreatedBody);
+    expect(mockEnqueue).not.toHaveBeenCalled();
   });
 
   it("normalizes a numeric refund.created transaction ID before enqueueing", async () => {

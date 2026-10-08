@@ -10,6 +10,10 @@ import {
   memberCommitments,
   profiles,
 } from "@playa-os/db/schema";
+import {
+  duesTierKeyFromFeeTierName,
+  feeTierNameFromDuesTierKey,
+} from "@playa-os/portal-data/contracts/givebutter-widget-keys";
 import type { TierEligibilityRule } from "@playa-os/portal-data/contracts/tier-eligibility-rule";
 import {
   type EligibilityContext,
@@ -64,7 +68,8 @@ export async function POST(request: NextRequest) {
       .from(feeTiers)
       .where(
         and(
-          eq(feeTiers.name, tier),
+          // The base tier is named base_dues; accept its member-facing `base` key too (D2).
+          eq(feeTiers.name, feeTierNameFromDuesTierKey(tier)),
           eq(feeTiers.orgId, orgId),
           eq(feeTiers.year, currentYear),
           eq(feeTiers.isActive, true),
@@ -162,7 +167,8 @@ export async function POST(request: NextRequest) {
     // Update the selected tier
     await dbAdmin
       .update(profiles)
-      .set({ selectedDuesTier: tier })
+      // profiles.selected_dues_tier stores the member-facing tier key (`base`, not `base_dues`).
+      .set({ selectedDuesTier: duesTierKeyFromFeeTierName(tierRow.name) })
       .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
 
     return apiSuccess({

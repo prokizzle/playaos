@@ -14,6 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { campYears } from "./camp-years";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
 
@@ -130,3 +131,41 @@ export const shelterAssignments = pgTable(
     ),
   ],
 );
+
+/** Server-only pre-shelter requests; no browser grants or RLS policies. */
+export const shelterPayerRequests = pgTable(
+  "shelter_payer_requests",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    requesterId: uuid("requester_id").notNull(),
+    payerId: uuid("payer_id").notNull(),
+    year: integer().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "shelter_payer_requests_org_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.requesterId],
+      foreignColumns: [profiles.id],
+      name: "shelter_payer_requests_requester_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.payerId],
+      foreignColumns: [profiles.id],
+      name: "shelter_payer_requests_payer_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.year, table.orgId],
+      foreignColumns: [campYears.year, campYears.orgId],
+      name: "shelter_payer_requests_camp_year_fk",
+    }).onDelete("cascade"),
+    unique("shelter_payer_requests_members_year_key").on(table.orgId, table.requesterId, table.payerId, table.year),
+    check("shelter_payer_requests_distinct_members", sql`${table.requesterId} <> ${table.payerId}`),
+    index("idx_shelter_payer_requests_payer").on(table.orgId, table.payerId, table.year),
+  ],
+).enableRLS();

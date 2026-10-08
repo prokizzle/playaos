@@ -200,6 +200,10 @@
       "types": "./src/dustjunkie/*.ts",
       "default": "./src/dustjunkie/*.ts"
     },
+    "./payments/*": {
+      "types": "./src/payments/*.ts",
+      "default": "./src/payments/*.ts"
+    },
     "./waivers/*": {
       "types": "./src/waivers/*.ts",
       "default": "./src/waivers/*.ts"
@@ -257,6 +261,7 @@
     "date-fns-tz": "^3.2.0",
     "drizzle-orm": "^0.45.3",
     "firebase": "^12.19.0",
+    "html-to-text": "^9.0.5",
     "jose": "^6.2.12",
     "nodemailer": "^10.0.14",
     "p-queue": "^9.3.3",
@@ -278,6 +283,7 @@
     }
   },
   "devDependencies": {
+    "@types/html-to-text": "^9.0.4",
     "@types/node": "^26.6.2",
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.0",

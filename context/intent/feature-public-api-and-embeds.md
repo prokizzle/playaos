@@ -70,8 +70,29 @@ automate the parts specific to them.
 - [x] Admin-authenticated `GET /documents` and `GET /documents/{id}` expose document content/file metadata and signature counts; `GET /documents/signatures` exposes paginated member-linked signatures with org-scoped profile joins. Active profile totals reuse `GET /members?status=active` (documents cutover).
 
 - [x] Developers can browse every published REST operation and supported scope, and copy consistent setup instructions containing credentials they have just generated (PLA-1323).
+- [x] The Waffles cutover operations are on `/api/v1`, wrapped by `@playaos/api-client` 0.55.0. They cover:
+  - scheduling settings and the interviewer calendar feed;
+  - token booking;
+  - admin camp settings, important dates, Givebutter catalog and widgets;
+  - the `/email/*` admin routes (recipients, broadcasts, history, delivery and retry, contacts setup and sync, invitation-claim release);
+  - `/notifications/dispatch` and `/history`;
+  - the application workflow, workflow options, activity and messages;
+  - scholarship stats, refresh and admin page;
+  - member admin operations, import, detail, history and export;
+  - shelter, shift, bike, payment and bookkeeping operation routes;
+  - member self routes.
+- [x] The interviewer calendar feed accepts only its opaque token. The token is stored server-side, scoped to the API key's camp, and valid only while its holder is an active admin. Reading the feed requires `applications:read`.
+- [x] `apps/docs/openapi.json` covers every cutover operation (regenerated with `pnpm export-openapi`; `--check` and `pnpm generate:docs --check` pass), including the invitation-claim release route wrapped as `emails.releaseInvitationDelivery`.
+
+## Cutover acceptance
+
+- Existing camp workflows retain their authorization, annual state, notifications, editable contracts, and signed records when their backend changes.
+- A failed request cannot silently write to a different backend.
+- Production migration requires source-data reconciliation and operational acceptance; code readiness alone is insufficient.
 
 ## Related
+
+- [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md)
 
 - [Decision: Generated Developer Documentation](../decisions/039-generated-developer-documentation.md)
 - [Decision: First-party Developer Documentation](../decisions/041-first-party-developer-documentation.md)
@@ -92,5 +113,5 @@ automate the parts specific to them.
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-10-06 (admin in-house bike reads); 2026-10-06 (documents admin read contract); 2026-10-05 (admin tag counts + bulk assignments read); 2026-10-05 (PLA-1323 first-party developer docs); 2026-09-28 (PLA-1149 tsdown type-only export guard); 2026-09-28 (PLA-1233 SAP slot-reduction/assignment-write serialization); 2026-09-15 (PLA-1202 SAP on `/api/v1`, gap G14; G15 contacts sync resolved as portal-only, no code); 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
+- **Updated**: 2026-10-07 (Waffles cutover operations on `/api/v1`, server-only calendar feed token); 2026-10-06 (admin in-house bike reads); 2026-10-06 (documents admin read contract); 2026-10-05 (admin tag counts + bulk assignments read); 2026-10-05 (PLA-1323 first-party developer docs); 2026-09-28 (PLA-1149 tsdown type-only export guard); 2026-09-28 (PLA-1233 SAP slot-reduction/assignment-write serialization); 2026-09-15 (PLA-1202 SAP on `/api/v1`, gap G14; G15 contacts sync resolved as portal-only, no code); 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
 - **Status**: Active (already implemented)

@@ -11,6 +11,7 @@ export const ImportantDateSchema = z
   .object({
     id: z.string(),
     title: z.string(),
+    slug: z.string().nullable(),
     description: z.string().nullable(),
     date: z.string(),
     endDate: z.string().nullable(),

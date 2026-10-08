@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
-import { Button, Card, Checkbox, Select } from "@playaos/ui-kit";
+import { Button, Card, Checkbox, Field, Input, Select } from "@playaos/ui-kit";
 
 import type { MappingPlan, TableMapping, UnmappedSourcePolicy } from "@/lib/migration-mapping-types";
 import { validateMappingPlan } from "@/lib/migration-mapping-validator";
@@ -24,9 +24,33 @@ const POLICY_LABELS: Record<UnmappedSourcePolicy, string> = {
 };
 
 /**
+ * The source camp year a year-less table needs from the operator, or null when the table needs none:
+ * pending payer requests carry it as a `year` constant, the base-dues provider selection as `campYear`.
+ */
+function campYearOf(t: TableMapping): string | null {
+  if (t.rowTransform === "wafw_base_dues_provider") return t.campYear === undefined ? "" : String(t.campYear);
+  if (t.rowTransform === "wafw_shelter_payer_request") {
+    const year = t.columns.find((c) => c.kind === "constant" && c.targetColumn === "year");
+    return year?.kind === "constant" ? year.value : "";
+  }
+  return null;
+}
+
+/** The table change that records an operator-entered source camp year (see {@link campYearOf}). */
+function withCampYear(t: TableMapping, raw: string): Partial<TableMapping> {
+  const value = raw.trim();
+  if (t.rowTransform === "wafw_base_dues_provider")
+    return { campYear: /^\d{4}$/.test(value) ? Number(value) : undefined };
+  const columns = t.columns.filter((c) => !(c.kind === "constant" && c.targetColumn === "year"));
+  return { columns: value ? [...columns, { kind: "constant", targetColumn: "year", value }] : columns };
+}
+
+/**
  * The map-fields step. On entry it reads the full source schema (PLA-830), seeds the default
  * WAFW→PlayaOS plan (PLA-831), and validates it (PLA-834). The operator can disable tables or
- * change each table's unmapped-column policy; the wizard blocks "Continue" while errors remain.
+ * change each table's unmapped-column policy, and must enter the source camp year for the year-less
+ * tables (pending payer requests, the base-dues Givebutter selection); the wizard blocks "Continue"
+ * while errors remain.
  *
  * This is the only module that imports the validator (and its `@playa-os/db/schema` dependency).
  * Validation is computed once here and stored on the wizard so the shell can gate without re-running
@@ -36,6 +60,8 @@ export function MapFieldsPanel({ schemaAction }: MapFieldsPanelProps) {
   const { connection, sourceSchemas, mappingPlan, validation, setSourceSchemas, setMappingPlan, setValidation } =
     useMigrationWizard();
   const [error, setError] = useState<string | null>(null);
+  // Raw camp-year text per table, so a partially typed year isn't wiped by the parsed plan value.
+  const [yearDrafts, setYearDrafts] = useState<Record<string, string>>({});
   const [pending, startTransition] = useTransition();
   // Monotonic read token: each read claims an id, and only the latest id may write state. This
   // discards an out-of-order response (a newer connection or a retry superseded an in-flight read)
@@ -52,6 +78,7 @@ export function MapFieldsPanel({ schemaAction }: MapFieldsPanelProps) {
         if (readId !== readIdRef.current) return;
         if (result.ok) {
           setSourceSchemas(result.tables);
+          setYearDrafts({});
           setMappingPlan(WAFW_DEFAULT_PLAN);
           setValidation(validateMappingPlan(WAFW_DEFAULT_PLAN, result.tables));
         } else {
@@ -141,37 +168,59 @@ export function MapFieldsPanel({ schemaAction }: MapFieldsPanelProps) {
       ) : null}
 
       <ul className="mt-4 space-y-2">
-        {mappingPlan.tables.map((t) => (
-          <li
-            key={t.targetTable}
-            className="flex items-center justify-between gap-3 rounded border border-base-300 p-3"
-          >
-            <Checkbox
-              checked={t.enabled}
-              onChange={(e) => updateTable(t.targetTable, { enabled: e.target.checked })}
-              label={
-                <span className="font-mono text-sm">
-                  {t.sourceTable} → {t.targetTable}
-                </span>
-              }
-            />
-            <Select
-              aria-label={`Unmapped-column policy for ${t.targetTable}`}
-              value={t.unmappedSourcePolicy ?? mappingPlan.unmappedSourcePolicy}
-              onChange={(e) =>
-                updateTable(t.targetTable, { unmappedSourcePolicy: e.target.value as UnmappedSourcePolicy })
-              }
-              disabled={!t.enabled}
-              className="w-56"
+        {mappingPlan.tables.map((t) => {
+          const campYear = campYearOf(t);
+          const yearId = `camp-year-${t.targetTable}`;
+          return (
+            <li
+              key={t.targetTable}
+              className="flex flex-wrap items-center justify-between gap-3 rounded border border-base-300 p-3"
             >
-              {(Object.keys(POLICY_LABELS) as UnmappedSourcePolicy[]).map((p) => (
-                <option key={p} value={p}>
-                  {POLICY_LABELS[p]}
-                </option>
-              ))}
-            </Select>
-          </li>
-        ))}
+              <Checkbox
+                checked={t.enabled}
+                onChange={(e) => updateTable(t.targetTable, { enabled: e.target.checked })}
+                label={
+                  <span className="font-mono text-sm">
+                    {t.sourceTable} → {t.targetTable}
+                  </span>
+                }
+              />
+              {campYear !== null ? (
+                <Field htmlFor={yearId} label={`Source camp year (${t.targetTable})`}>
+                  <Input
+                    id={yearId}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="e.g. 2026"
+                    className="w-32"
+                    value={yearDrafts[t.targetTable] ?? campYear}
+                    disabled={!t.enabled}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setYearDrafts((prev) => ({ ...prev, [t.targetTable]: raw }));
+                      updateTable(t.targetTable, withCampYear(t, raw));
+                    }}
+                  />
+                </Field>
+              ) : null}
+              <Select
+                aria-label={`Unmapped-column policy for ${t.targetTable}`}
+                value={t.unmappedSourcePolicy ?? mappingPlan.unmappedSourcePolicy}
+                onChange={(e) =>
+                  updateTable(t.targetTable, { unmappedSourcePolicy: e.target.value as UnmappedSourcePolicy })
+                }
+                disabled={!t.enabled}
+                className="w-56"
+              >
+                {(Object.keys(POLICY_LABELS) as UnmappedSourcePolicy[]).map((p) => (
+                  <option key={p} value={p}>
+                    {POLICY_LABELS[p]}
+                  </option>
+                ))}
+              </Select>
+            </li>
+          );
+        })}
       </ul>
     </Card>
   );

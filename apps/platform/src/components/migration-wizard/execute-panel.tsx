@@ -99,6 +99,17 @@ export function ExecutePanel({ executeUrl }: ExecutePanelProps) {
                           {num(conflicts)} already existed (not overwritten)
                         </span>
                       ) : null}
+                      {t.status === "done"
+                        ? t.warnings?.map((warning) => (
+                            <span
+                              key={warning}
+                              className="mt-1 block text-warning text-xs"
+                              data-testid={`execute-warning-${t.targetTable}`}
+                            >
+                              {warning}
+                            </span>
+                          ))
+                        : null}
                     </td>
                     <td>
                       <span className={`badge badge-sm ${STATUS_BADGE[t.status].className}`}>

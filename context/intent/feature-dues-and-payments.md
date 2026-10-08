@@ -33,6 +33,15 @@ support quiet, dignified variation in what different members owe.
 - [x] Delayed (ACH) Givebutter settlements that never get a webhook are promoted by the hourly reconciliation job; unmatched transactions and false refunds alert once and never invent payment rows (PLA-1212)
 - [x] Failed Givebutter webhook deliveries are imported from a stored cursor into `webhook_logs` for replay, and the live receiver writes those logs on every verified delivery (PLA-1213)
 - [x] A Givebutter webhook-activity import that hits a temporary database outage aborts the run with one error instead of one Sentry event per activity (PLA-1234)
+- [x] A scholarship imported from Waffles keeps its Givebutter promo code. The import synthesizes the linked `discount_codes` row, so used, expire, refresh and delete still reach the provider code.
+- [x] A scholarship status change or delete calls Givebutter before taking the row lock, and returns a conflict if the row changed in between. A delete removes the provider code only after the local delete commits; if that removal fails, it is queued for cleanup.
+- [x] Imported Waffles refunds arrive once. They are deduplicated by Givebutter refund id and skipped when the webhook has already recorded them. A refund whose payment cannot be resolved stays unlinked in the admin inbox.
+- [x] A deleted payment returns its refund to the unmatched inbox (`refund_events.payment_id` is ON DELETE SET NULL).
+- [x] The canonical base-dues tier name is `base_dues`, and the Waffles import renames `base` to it. The base-dues Givebutter selection resolves to the imported tier for an operator-entered camp year, and the import refuses to overwrite an existing mapping.
+- [x] Every PlayaOS dues reader uses `base_dues`. Existing `base` tiers are renamed and `dues_summary` reads `base_dues` (migration `20261007130009`); `resolveTierDues` and `selectFeeTierName` look it up. The member-facing tier key stays `base` (`profiles.selected_dues_tier`, `DUES_TIER_KEYS`) and maps to the `base_dues` tier.
+- [ ] Before the Waffles flip: the target Givebutter integration is connected, any existing base_dues tier mapping is reconciled, the catalog jobs are armed (or the catalog synced by hand), and colliding promo codes are resolved ([runbook](../../docs/plans/waffles-phase-3-migration-plan.md#cutover-operator-steps-api-pr)).
+- [x] Jobs exist to refresh each camp's Givebutter catalog and to alert on base-dues tier drift (no tier, inactive campaign or item, catalog older than 48h).
+- [ ] Those Givebutter jobs run on a schedule. The registry entries exist, but no pg_cron migration schedules them yet.
 - [x] A dues line keeps its member attribution: `dues_payments.user_id` is ON DELETE RESTRICT, so removing a profile cannot silently null who the row belongs to; the duplicate-profile merge moves the attribution to the surviving profile first (PLA-1153)
 
 ## Related
@@ -46,6 +55,7 @@ support quiet, dignified variation in what different members owe.
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 - [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md) — Givebutter reconciliation and webhook-activity import run on this path (PLA-1212, PLA-1213)
 - [Anti-Pattern: Per-row Sentry on a database outage](../knowledge/anti-patterns/per-row-sentry-on-db-outage.md)
+- [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md) — base_dues naming, scholarship code links, refund import (2026-10-07)
 
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
@@ -56,4 +66,5 @@ support quiet, dignified variation in what different members owe.
 - **Updated**: 2026-09-16 (failed Givebutter deliveries imported for replay; live receiver writes webhook_logs — PLA-1213)
 - **Updated**: 2026-09-17 (webhook-activity import aborts on transient DB outages — PLA-1234)
 - **Updated**: 2026-09-28 (dues attribution protected by RESTRICT FK; merge reassigns it — PLA-1153)
+- **Updated**: 2026-10-07 (Waffles cutover: base_dues naming, scholarship code links, refund import, Givebutter catalog/drift jobs)
 - **Status**: Active (already implemented)

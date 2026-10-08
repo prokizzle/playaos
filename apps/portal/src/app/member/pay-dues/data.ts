@@ -6,6 +6,7 @@ import {
   type DuesSectionFlags,
   resolveDuesSectionFlags,
 } from "@playa-os/portal-data/contracts/dues-perks";
+import { feeTierNameFromDuesTierKey } from "@playa-os/portal-data/contracts/givebutter-widget-keys";
 import type { EligibilityContext } from "@playa-os/portal-data/services/eligibility";
 
 import type { CommitmentDef } from "@/components/commitments/commitments-form";
@@ -101,7 +102,9 @@ export async function loadPayDuesData({
     addOns: addOnDefs,
   });
 
-  const storedSelectedTier = (profileRow?.selectedDuesTier as string | null) ?? null;
+  // The stored key is member-facing (`base`); tier ids are fee_tiers names (`base_dues`).
+  const storedKey = (profileRow?.selectedDuesTier as string | null) ?? null;
+  const storedSelectedTier = storedKey ? feeTierNameFromDuesTierKey(storedKey) : null;
   const effectiveSelectedTier = resolveEffectiveSelectedTier(storedSelectedTier, duesTiers, blockedTiers);
 
   const widgets: WidgetConfig[] = (widgetRowsList ?? []).map((w) => ({ ...w, category: w.category as WidgetCategory }));

@@ -32,6 +32,7 @@ export const documents = pgTable(
     name: text().notNull(),
     description: text(),
     filePath: text("file_path"),
+    externalUrl: text("external_url"),
     documentType: text("document_type").notNull(),
     deadline: date(),
     year: integer().notNull(),
@@ -66,6 +67,7 @@ export const documents = pgTable(
       sql`document_type = ANY (ARRAY['required'::text, 'resource'::text, 'waiver'::text, 'culture_contract'::text, 'policy'::text, 'guide'::text, 'announcement'::text])`,
     ),
     check("documents_source_check", sql`source = ANY (ARRAY['uploaded'::text, 'generated'::text])`),
+    check("documents_single_file_target", sql`file_path IS NULL OR external_url IS NULL`),
   ],
 );
 
@@ -149,6 +151,8 @@ export const documentSignatures = pgTable(
     documentId: uuid("document_id").notNull(),
     signedAt: timestamp("signed_at", { withTimezone: true, mode: "string" }).defaultNow(),
     ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    signedContent: jsonb("signed_content"),
     userId: uuid("user_id"),
     signedPdfPath: text("signed_pdf_path"),
     documensoDocumentId: text("documenso_document_id"),

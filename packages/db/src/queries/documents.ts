@@ -19,6 +19,10 @@ export type CreateDocumentInput = {
   content?: unknown;
   requiresEsignature?: boolean;
   year: number;
+  filePath?: string | null;
+  externalUrl?: string | null;
+  deadline?: string | null;
+  isActive?: boolean;
 };
 
 /** Partial update payload for a camp document. Only provided fields are written. */
@@ -28,6 +32,10 @@ export type UpdateDocumentInput = {
   documentType?: string;
   content?: unknown;
   requiresEsignature?: boolean;
+  filePath?: string | null;
+  externalUrl?: string | null;
+  deadline?: string | null;
+  isActive?: boolean;
 };
 
 /** List all documents for an org (admin scope), newest first. */
@@ -110,6 +118,12 @@ export async function createDocument(input: CreateDocumentInput) {
       content: input.content ?? null,
       requiresEsignature: input.requiresEsignature ?? false,
       year: input.year,
+      filePath: input.filePath ?? null,
+      externalUrl: input.externalUrl ?? null,
+      deadline: input.deadline ?? null,
+      isActive: input.isActive ?? true,
+      publishedAt: input.isActive === true ? new Date().toISOString() : null,
+      source: input.content ? "generated" : "uploaded",
     })
     .returning();
 
@@ -126,8 +140,18 @@ export async function updateDocument(id: string, orgId: string, input: UpdateDoc
   if (input.name !== undefined) set.name = input.name;
   if (input.description !== undefined) set.description = input.description;
   if (input.documentType !== undefined) set.documentType = input.documentType;
-  if (input.content !== undefined) set.content = input.content;
+  if (input.content !== undefined) {
+    set.content = input.content;
+    set.source = input.content ? "generated" : "uploaded";
+  }
   if (input.requiresEsignature !== undefined) set.requiresEsignature = input.requiresEsignature;
+  if (input.filePath !== undefined) set.filePath = input.filePath;
+  if (input.externalUrl !== undefined) set.externalUrl = input.externalUrl;
+  if (input.deadline !== undefined) set.deadline = input.deadline;
+  if (input.isActive !== undefined) {
+    set.isActive = input.isActive;
+    set.publishedAt = input.isActive ? sql`coalesce(${documents.publishedAt}, now())` : null;
+  }
 
   // No updatable fields → an empty SET would be invalid SQL. Return the
   // existing row unchanged (or null when none matches in this org).

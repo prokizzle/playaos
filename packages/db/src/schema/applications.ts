@@ -308,3 +308,27 @@ export const applicationMessages = pgTable(
     check("application_messages_direction_check", sql`direction = ANY (ARRAY['inbound'::text, 'outbound'::text])`),
   ],
 );
+
+/** Service-only receipts committed outside the locked application transaction. */
+export const applicationWorkflowDeliveries = pgTable(
+  "application_workflow_deliveries",
+  {
+    operationKey: text("operation_key").primaryKey(),
+    orgId: uuid("org_id").notNull(),
+    applicationId: uuid("application_id").notNull(),
+    status: text("status").notNull(),
+    providerMessageId: text("provider_message_id"),
+    interviewerId: uuid("interviewer_id"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("application_workflow_deliveries_org_id_idx").on(table.orgId),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "application_workflow_deliveries_org_id_fkey",
+    }).onDelete("cascade"),
+    check("application_workflow_deliveries_status_check", sql`${table.status} IN ('pending', 'accepted', 'uncertain')`),
+  ],
+).enableRLS();

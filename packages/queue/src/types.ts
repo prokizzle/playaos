@@ -10,6 +10,7 @@ export const QUEUE_NAMES = [
   "givebutter_refund",
   "givebutter_replay",
   "givebutter_orphan_cleanup",
+  "givebutter_discount_cleanup",
   "bm_sync",
   "bm_embed",
   "photo_export",
@@ -127,6 +128,14 @@ export const givebutterReplayPayloadSchema = z.object({
   retryCount: z.number(),
 });
 
+export const givebutterDiscountCleanupPayloadSchema = z.object({
+  type: z.literal("givebutter_discount_cleanup"),
+  orgId: z.string().uuid(),
+  campaignId: z.string().regex(/^\d+$/),
+  discountCodeId: z.string().regex(/^\d+$/),
+  retryCount: z.number().int().nonnegative(),
+});
+
 export const givebutterOrphanCleanupPayloadSchema = z.object({
   type: z.literal("givebutter_orphan_cleanup"),
   transactionId: z.string(),
@@ -186,6 +195,7 @@ export const queuePayloadSchema = z.discriminatedUnion("type", [
   givebutterRefundPayloadSchema,
   givebutterReplayPayloadSchema,
   givebutterOrphanCleanupPayloadSchema,
+  givebutterDiscountCleanupPayloadSchema,
   bmSyncPayloadSchema,
   bmEmbedPayloadSchema,
   photoExportPayloadSchema,
@@ -208,6 +218,7 @@ export const QUEUE_PAYLOAD_SCHEMAS: Record<QueueName, z.ZodType<QueuePayload>> =
   givebutter_refund: givebutterRefundPayloadSchema,
   givebutter_replay: givebutterReplayPayloadSchema,
   givebutter_orphan_cleanup: givebutterOrphanCleanupPayloadSchema,
+  givebutter_discount_cleanup: givebutterDiscountCleanupPayloadSchema,
   bm_sync: bmSyncPayloadSchema,
   bm_embed: bmEmbedPayloadSchema,
   photo_export: photoExportPayloadSchema,

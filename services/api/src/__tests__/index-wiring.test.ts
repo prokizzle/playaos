@@ -68,6 +68,22 @@ describe("API service app wiring", () => {
     });
   });
 
+  it("allows supported signature JSON sizes through to authentication only on the signing route", async () => {
+    const body = JSON.stringify({ signature: { dataUrl: `data:image/png;base64,${"x".repeat(400 * 1024)}` } });
+    const response = await app.request("/api/v1/members/documents/00000000-0000-4000-8000-000000000000/sign", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+    expect(response.status).toBe(401);
+    const other = await app.request("/api/v1/org", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+    expect(other.status).toBe(413);
+  });
+
   it("rejects oversized request bodies before route handling", async () => {
     const body = "x".repeat(10 * 1024 * 1024);
 

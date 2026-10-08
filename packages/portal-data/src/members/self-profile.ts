@@ -1,0 +1,407 @@
+import { dbAdmin } from "@playa-os/db/client";
+import { campYears, memberCampYears } from "@playa-os/db/schema/camp-years";
+import { transportMode } from "@playa-os/db/schema/enums";
+import { profiles } from "@playa-os/db/schema/profiles";
+import { and, eq, ilike, inArray, ne } from "drizzle-orm";
+import { z } from "zod";
+
+import { notifyAdminsOfMemberChange } from "../notifications/logistics";
+import { upsertCampYear } from "../queries/camp-years";
+
+const text = (max: number) => z.string().max(max).nullable();
+const date = z.string().date().nullable();
+const time = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/)
+  .nullable();
+export const memberProfileFieldsSchema = z
+  .object({
+    firstName: z.string().trim().min(1).max(200).optional(),
+    lastName: z.string().trim().max(200).optional(),
+    phone: text(100).optional(),
+    emergencyContact: text(1000).optional(),
+    emergencyContactName: text(200).optional(),
+    emergencyContactRelationship: text(200).optional(),
+    emergencyContactPhone: text(100).optional(),
+    birthday: date.optional(),
+    playaName: text(50).optional(),
+    bio: text(500).optional(),
+    homeCity: text(200).optional(),
+    otherAllergies: text(2000).optional(),
+    dietaryRestrictions: z.array(z.string().max(200)).max(100).optional(),
+    teamInterests: z.array(z.string().max(200)).max(100).optional(),
+    hasEpipen: z.boolean().optional(),
+    tshirtSize: text(50).optional(),
+    referredByUserId: z.string().uuid().nullable().optional(),
+    socialMedia: z
+      .object({
+        instagram: text(1000).optional(),
+        twitter: text(1000).optional(),
+        tiktok: text(1000).optional(),
+        facebook: text(1000).optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+    showSocialsInDirectory: z.boolean().optional(),
+    directoryNameDisplay: z.enum(["name", "playa_name", "both"]).optional(),
+  })
+  .strict();
+export const memberTravelFieldsSchema = z
+  .object({
+    arrivalDate: date.optional(),
+    departureDate: date.optional(),
+    buildArrivalDate: date.optional(),
+    burnerBusArrivalDate: date.optional(),
+    burnerBusDepartureDate: date.optional(),
+    burnerAirArrivalDate: date.optional(),
+    burnerAirDepartureDate: date.optional(),
+    privatePlaneArrivalDate: date.optional(),
+    privatePlaneDepartureDate: date.optional(),
+    burnerBusArrivalTime: time.optional(),
+    burnerBusDepartureTime: time.optional(),
+    burnerAirArrivalTime: time.optional(),
+    burnerAirDepartureTime: time.optional(),
+    privatePlaneArrivalTime: time.optional(),
+    privatePlaneDepartureTime: time.optional(),
+    arrivalTime: z.enum(["morning", "afternoon", "evening"]).nullable().optional(),
+    departureTime: z.enum(["morning", "afternoon", "evening"]).nullable().optional(),
+    transportMode: z.enum(transportMode.enumValues).nullable().optional(),
+    departureTransportMode: z.enum(transportMode.enumValues).nullable().optional(),
+    isBuildWeek: z.boolean().optional(),
+    isStrike: z.boolean().optional(),
+    wantsBikeRental: z.boolean().optional(),
+    attendanceResponse: z.enum(["attending", "not_attending", "undecided"]).optional(),
+    containerService: text(200).optional(),
+    containerItemCount: z.number().int().min(0).nullable().optional(),
+    containerShippingNotes: text(5000).optional(),
+    bikeTypePreference: z.enum(["ebike", "pedal"]).nullable().optional(),
+    cookOrCleanPreference: z.enum(["cook", "clean", "no_preference"]).nullable().optional(),
+  })
+  .strict();
+export const memberSelfProfilePatchSchema = z
+  .object({
+    profile: memberProfileFieldsSchema.optional(),
+    campYear: memberTravelFieldsSchema.optional(),
+    year: z.number().int().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value.profile ?? {}).length + Object.keys(value.campYear ?? {}).length > 0, {
+    message: "At least one profile or camp-year field is required",
+  });
+export type MemberSelfProfilePatch = z.infer<typeof memberSelfProfilePatchSchema>;
+export const memberSelfProfileFieldsSchema = z
+  .object({
+    firstName: z.string().nullable(),
+    lastName: z.string().trim().max(200).nullable(),
+    phone: text(100).nullable(),
+    emergencyContact: text(1000).nullable(),
+    emergencyContactName: text(200).nullable(),
+    emergencyContactRelationship: text(200).nullable(),
+    emergencyContactPhone: text(100).nullable(),
+    birthday: date.nullable(),
+    playaName: text(50).nullable(),
+    bio: text(500).nullable(),
+    homeCity: text(200).nullable(),
+    otherAllergies: text(2000).nullable(),
+    dietaryRestrictions: z.array(z.string().max(200)).max(100).nullable(),
+    teamInterests: z.array(z.string().max(200)).max(100).nullable(),
+    hasEpipen: z.boolean().nullable(),
+    tshirtSize: text(50).nullable(),
+    referredByUserId: z.string().uuid().nullable(),
+    socialMedia: z
+      .object({
+        instagram: text(1000).optional(),
+        twitter: text(1000).optional(),
+        tiktok: text(1000).optional(),
+        facebook: text(1000).optional(),
+      })
+      .passthrough()
+      .nullable(),
+    showSocialsInDirectory: z.boolean().nullable(),
+    directoryNameDisplay: z.enum(["name", "playa_name", "both"]).nullable(),
+    id: z.string(),
+    email: z.string().nullable(),
+    name: z.string().nullable(),
+    role: z.string().nullable(),
+    status: z.string().nullable(),
+    profilePhotoPath: z.string().nullable(),
+    referralCode: z.string(),
+    yearJoined: z.number().nullable(),
+    is747Alumni: z.boolean().nullable(),
+    createdAt: z.string().nullable(),
+    invitedAt: z.string().nullable(),
+    adminRoles: z.array(z.string()).nullable(),
+    shiftCapabilities: z.array(z.string()).nullable(),
+  })
+  .strict();
+export const memberSelfCampYearSchema = z
+  .object({
+    arrivalDate: date.nullable(),
+    departureDate: date.nullable(),
+    buildArrivalDate: date.nullable(),
+    burnerBusArrivalDate: date.nullable(),
+    burnerBusDepartureDate: date.nullable(),
+    burnerAirArrivalDate: date.nullable(),
+    burnerAirDepartureDate: date.nullable(),
+    privatePlaneArrivalDate: date.nullable(),
+    privatePlaneDepartureDate: date.nullable(),
+    burnerBusArrivalTime: time.nullable(),
+    burnerBusDepartureTime: time.nullable(),
+    burnerAirArrivalTime: time.nullable(),
+    burnerAirDepartureTime: time.nullable(),
+    privatePlaneArrivalTime: time.nullable(),
+    privatePlaneDepartureTime: time.nullable(),
+    arrivalTime: z.enum(["morning", "afternoon", "evening"]).nullable(),
+    departureTime: z.enum(["morning", "afternoon", "evening"]).nullable(),
+    transportMode: z.enum(transportMode.enumValues).nullable(),
+    departureTransportMode: z.enum(transportMode.enumValues).nullable(),
+    isBuildWeek: z.boolean().nullable(),
+    isStrike: z.boolean().nullable(),
+    wantsBikeRental: z.boolean().nullable(),
+    attendanceResponse: z.enum(["attending", "not_attending", "undecided"]).nullable(),
+    containerService: text(200).nullable(),
+    containerItemCount: z.number().int().min(0).nullable(),
+    containerShippingNotes: text(5000).nullable(),
+    bikeTypePreference: z.enum(["ebike", "pedal"]).nullable(),
+    cookOrCleanPreference: z.enum(["cook", "clean", "no_preference"]).nullable(),
+    year: z.number(),
+    ticketStatus: z.string().nullable(),
+    ticketConfirmationNumber: z.string().nullable(),
+    ticketNotes: z.string().nullable(),
+    hasWillCallTicket: z.boolean().nullable(),
+  })
+  .strict();
+export const memberSelfProfileSchema = z.object({
+  profile: memberSelfProfileFieldsSchema,
+  campYear: memberSelfCampYearSchema.nullable(),
+  yearsAttended: z.array(z.number()),
+});
+const profileSelection = {
+  firstName: profiles.firstName,
+  lastName: profiles.lastName,
+  phone: profiles.phone,
+  emergencyContact: profiles.emergencyContact,
+  emergencyContactName: profiles.emergencyContactName,
+  emergencyContactRelationship: profiles.emergencyContactRelationship,
+  emergencyContactPhone: profiles.emergencyContactPhone,
+  birthday: profiles.birthday,
+  playaName: profiles.playaName,
+  bio: profiles.bio,
+  homeCity: profiles.homeCity,
+  otherAllergies: profiles.otherAllergies,
+  dietaryRestrictions: profiles.dietaryRestrictions,
+  teamInterests: profiles.teamInterests,
+  hasEpipen: profiles.hasEpipen,
+  tshirtSize: profiles.tshirtSize,
+  referredByUserId: profiles.referredByUserId,
+  socialMedia: profiles.socialMedia,
+  showSocialsInDirectory: profiles.showSocialsInDirectory,
+  directoryNameDisplay: profiles.directoryNameDisplay,
+  id: profiles.id,
+  email: profiles.email,
+  name: profiles.name,
+  role: profiles.role,
+  status: profiles.status,
+  profilePhotoPath: profiles.profilePhotoPath,
+  referralCode: profiles.referralCode,
+  yearJoined: profiles.yearJoined,
+  is747Alumni: profiles.is747Alumni,
+  createdAt: profiles.createdAt,
+  invitedAt: profiles.invitedAt,
+  adminRoles: profiles.adminRoles,
+  shiftCapabilities: profiles.shiftCapabilities,
+};
+const yearSelection = {
+  arrivalDate: memberCampYears.arrivalDate,
+  departureDate: memberCampYears.departureDate,
+  buildArrivalDate: memberCampYears.buildArrivalDate,
+  burnerBusArrivalDate: memberCampYears.burnerBusArrivalDate,
+  burnerBusDepartureDate: memberCampYears.burnerBusDepartureDate,
+  burnerAirArrivalDate: memberCampYears.burnerAirArrivalDate,
+  burnerAirDepartureDate: memberCampYears.burnerAirDepartureDate,
+  privatePlaneArrivalDate: memberCampYears.privatePlaneArrivalDate,
+  privatePlaneDepartureDate: memberCampYears.privatePlaneDepartureDate,
+  burnerBusArrivalTime: memberCampYears.burnerBusArrivalTime,
+  burnerBusDepartureTime: memberCampYears.burnerBusDepartureTime,
+  burnerAirArrivalTime: memberCampYears.burnerAirArrivalTime,
+  burnerAirDepartureTime: memberCampYears.burnerAirDepartureTime,
+  privatePlaneArrivalTime: memberCampYears.privatePlaneArrivalTime,
+  privatePlaneDepartureTime: memberCampYears.privatePlaneDepartureTime,
+  arrivalTime: memberCampYears.arrivalTime,
+  departureTime: memberCampYears.departureTime,
+  transportMode: memberCampYears.transportMode,
+  departureTransportMode: memberCampYears.departureTransportMode,
+  isBuildWeek: memberCampYears.isBuildWeek,
+  isStrike: memberCampYears.isStrike,
+  wantsBikeRental: memberCampYears.wantsBikeRental,
+  attendanceResponse: memberCampYears.attendanceResponse,
+  containerService: memberCampYears.containerService,
+  containerItemCount: memberCampYears.containerItemCount,
+  containerShippingNotes: memberCampYears.containerShippingNotes,
+  bikeTypePreference: memberCampYears.bikeTypePreference,
+  cookOrCleanPreference: memberCampYears.cookOrCleanPreference,
+  year: memberCampYears.year,
+  ticketStatus: memberCampYears.ticketStatus,
+  ticketConfirmationNumber: memberCampYears.ticketConfirmationNumber,
+  ticketNotes: memberCampYears.ticketNotes,
+  hasWillCallTicket: memberCampYears.hasWillCallTicket,
+};
+
+export async function getMemberSelfProfile(orgId: string, profileId: string, year?: number) {
+  const [profile] = await dbAdmin
+    .select(profileSelection)
+    .from(profiles)
+    .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
+    .limit(1);
+  if (!profile) return null;
+  const active = await dbAdmin.query.campYears.findFirst({
+    columns: { year: true },
+    where: and(
+      eq(campYears.orgId, orgId),
+      year === undefined ? eq(campYears.status, "active") : eq(campYears.year, year),
+    ),
+  });
+  const [rows, history] = await Promise.all([
+    active
+      ? dbAdmin
+          .select(yearSelection)
+          .from(memberCampYears)
+          .where(
+            and(
+              eq(memberCampYears.orgId, orgId),
+              eq(memberCampYears.userId, profileId),
+              eq(memberCampYears.year, active.year),
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([]),
+    dbAdmin
+      .select({ year: memberCampYears.year })
+      .from(memberCampYears)
+      .where(
+        and(
+          eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.userId, profileId),
+          eq(memberCampYears.attendanceResponse, "attending"),
+        ),
+      ),
+  ]);
+  return { profile, campYear: rows[0] ?? null, yearsAttended: history.map((row) => row.year).sort((a, b) => a - b) };
+}
+
+export async function updateMemberSelfProfile(orgId: string, profileId: string, input: MemberSelfProfilePatch) {
+  const payload = memberSelfProfilePatchSchema.parse(input);
+  let notification: Parameters<typeof notifyAdminsOfMemberChange>[0] | undefined;
+  const result = await dbAdmin.transaction(async (tx) => {
+    const old = await tx.query.profiles.findFirst({
+      where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    });
+    if (!old) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
+    let resolvedYear: number | null = null;
+    if (Object.keys(payload.campYear ?? {}).length > 0) {
+      const active = await tx.query.campYears.findFirst({
+        columns: { year: true },
+        where: and(
+          eq(campYears.orgId, orgId),
+          payload.year === undefined ? eq(campYears.status, "active") : eq(campYears.year, payload.year),
+        ),
+      });
+      if (!active) return { ok: false as const, code: "validation" as const, error: "Camp year not found" };
+      resolvedYear = active.year;
+    }
+    if (resolvedYear !== null && payload.campYear) {
+      const oldYear = await tx.query.memberCampYears.findFirst({
+        where: and(
+          eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.userId, profileId),
+          eq(memberCampYears.year, resolvedYear),
+        ),
+      });
+      const fields = [
+        ["arrivalDate", "Arrival date"],
+        ["arrivalTime", "Arrival time"],
+        ["departureDate", "Departure date"],
+        ["departureTime", "Departure time"],
+        ["isBuildWeek", "Build week"],
+        ["buildArrivalDate", "Build week arrival date"],
+        ["isStrike", "Strike"],
+        ["transportMode", "Transport mode"],
+        ["departureTransportMode", "Departure transport mode"],
+        ["burnerBusArrivalDate", "Burner Bus arrival date"],
+        ["burnerBusArrivalTime", "Burner Bus arrival time"],
+        ["burnerBusDepartureDate", "Burner Bus departure date"],
+        ["burnerBusDepartureTime", "Burner Bus departure time"],
+        ["burnerAirArrivalDate", "Burner Air arrival date"],
+        ["burnerAirArrivalTime", "Burner Air arrival time"],
+        ["burnerAirDepartureDate", "Burner Air departure date"],
+        ["burnerAirDepartureTime", "Burner Air departure time"],
+        ["privatePlaneArrivalDate", "Private Plane arrival date"],
+        ["privatePlaneArrivalTime", "Private Plane arrival time"],
+        ["privatePlaneDepartureDate", "Private Plane departure date"],
+        ["privatePlaneDepartureTime", "Private Plane departure time"],
+      ] as const;
+      const changes: string[] = [];
+      for (const [key, label] of fields) {
+        if (payload.campYear[key] === undefined) continue;
+        const before = oldYear?.[key] || null;
+        const after = payload.campYear[key] || null;
+        if (String(before) !== String(after)) changes.push(`${label}: ${before || "not set"} → ${after || "not set"}`);
+      }
+      if (changes.length)
+        notification = {
+          orgId,
+          memberId: profileId,
+          memberName: `${payload.profile?.firstName ?? old.firstName} ${payload.profile?.lastName ?? old.lastName}`,
+          changeType: "Travel Details",
+          changeDetails: changes,
+        };
+    }
+    if (payload.profile?.referredByUserId) {
+      const referrer = await tx.query.profiles.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(profiles.orgId, orgId),
+          eq(profiles.id, payload.profile.referredByUserId),
+          ne(profiles.id, profileId),
+          inArray(profiles.role, ["member", "admin", "super_admin"]),
+        ),
+      });
+      if (!referrer) return { ok: false as const, code: "validation" as const, error: "Invalid referrer" };
+    }
+    if (payload.profile && Object.keys(payload.profile).length)
+      await tx
+        .update(profiles)
+        .set(payload.profile)
+        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+    if (resolvedYear !== null && payload.campYear)
+      await upsertCampYear(profileId, resolvedYear, orgId, payload.campYear, tx);
+    return { ok: true as const, value: { profileId, year: resolvedYear } };
+  });
+  if (result.ok && notification) notifyAdminsOfMemberChange(notification);
+  return result;
+}
+
+export async function findMemberReferrers(orgId: string, profileId: string, query: string) {
+  if (query.length < 2) return [];
+  return dbAdmin
+    .select({ id: profiles.id, name: profiles.name })
+    .from(profiles)
+    .where(
+      and(
+        eq(profiles.orgId, orgId),
+        ne(profiles.id, profileId),
+        inArray(profiles.role, ["member", "admin", "super_admin"]),
+        ilike(profiles.name, `%${query}%`),
+      ),
+    )
+    .limit(5);
+}
+export async function getMemberReferrer(orgId: string, id: string) {
+  const [row] = await dbAdmin
+    .select({ id: profiles.id, name: profiles.name })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), eq(profiles.id, id)))
+    .limit(1);
+  return row ?? null;
+}

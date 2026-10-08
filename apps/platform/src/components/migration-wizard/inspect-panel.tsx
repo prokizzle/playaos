@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { Card } from "@playaos/ui-kit";
 
 import { buildDryRunPreview, summarizeDryRun } from "@/lib/migration-dry-run";
+import { getWafflesMigrationReadiness } from "@/lib/waffles-migration-readiness";
 
 import { useMigrationWizard } from "./wizard-context";
 
@@ -41,6 +42,8 @@ export function InspectPanel() {
     );
   }
 
+  const readinessIssues = getWafflesMigrationReadiness(mappingPlan, rows);
+
   // `~` marks the row total as a lower bound when an enabled table's count wasn't captured.
   const rowTotal = `${summary.hasUnknownCounts ? "~" : ""}${summary.totalWillMigrate}`;
 
@@ -57,6 +60,23 @@ export function InspectPanel() {
         {summary.totalWarnings > 0 ? `, ${plural(summary.totalWarnings, "warning")}` : ""}.
       </p>
 
+      {readinessIssues.length > 0 ? (
+        <div className="alert alert-warning mt-4" role="status">
+          <div>
+            <p className="font-semibold">Waffles cutover needs additional data preservation</p>
+            <p>A partial rehearsal can continue. Resolve these gaps before switching production.</p>
+            <ul className="list-disc pl-5">
+              {readinessIssues.map((issue) => (
+                <li key={issue.sourceTable}>
+                  {issue.sourceTable} ({issue.sourceRows === null ? "count unknown" : `${issue.sourceRows} rows`}):{" "}
+                  {issue.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+
       <div className="mt-4 overflow-x-auto">
         <table className="table-sm table">
           <thead>
@@ -70,7 +90,7 @@ export function InspectPanel() {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.sourceTable}>
+              <tr key={`${r.sourceTable}->${r.targetTable ?? ""}`}>
                 <td>
                   <span className="font-mono text-xs">
                     {r.sourceTable}

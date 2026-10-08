@@ -287,6 +287,7 @@ export const givebutterTierMappings = pgTable(
     orgId: uuid("org_id").notNull(),
     feeTierId: uuid("fee_tier_id").notNull(),
     campaignId: text("campaign_id").notNull(),
+    itemId: text("item_id"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },

@@ -4,8 +4,9 @@ import { calculateDiscountAmount, isDiscountCurrentlyValid, selectFeeTierName } 
 
 describe("selectFeeTierName", () => {
   it("selects the base tier when the member is not in an RV shelter", () => {
-    expect(selectFeeTierName("tent", 50)).toBe("base");
-    expect(selectFeeTierName(null, 50)).toBe("base");
+    // D2: the canonical base-dues fee tier is named base_dues.
+    expect(selectFeeTierName("tent", 50)).toBe("base_dues");
+    expect(selectFeeTierName(null, 50)).toBe("base_dues");
   });
 
   it("selects RV fee tiers from amperage", () => {

@@ -16,6 +16,7 @@ vi.mock("@playa-os/db/schema", () => ({
 }));
 
 vi.mock("drizzle-orm", () => ({
+  or: vi.fn((...args: unknown[]) => args),
   isNotNull: vi.fn((a: unknown) => ({ type: "isNotNull", a })),
 }));
 

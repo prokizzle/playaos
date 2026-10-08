@@ -17,6 +17,7 @@ import type {
   TargetTableName,
 } from "./migration-mapping-types";
 import { type TargetColumnMeta, targetColumnMeta } from "./migration-target-schema";
+import { requirePayerRequestYear } from "./migration-transforms";
 import type { SourceTableSchema } from "./migration-types";
 
 export interface ValidationIssue {
@@ -88,6 +89,51 @@ function validateTableMapping(
   warnings: ValidationIssue[],
 ): void {
   const meta = targetColumnMeta(t.targetTable);
+  if (t.rowTransform) {
+    const expected = {
+      wafw_shelter_assignment: "shelter_assignments",
+      wafw_shelter_payer_request: "shelter_payer_requests",
+      wafw_document_content: "documents",
+      wafw_contract_template: "app_config",
+      wafw_base_dues_provider: "givebutter_tier_mappings",
+      wafw_scholarship_discount_code: "discount_codes",
+      wafw_refund_event: "refund_events",
+      wafw_calendar_feed_token: "profile_calendar_feed_tokens",
+    }[t.rowTransform];
+    if (t.targetTable !== expected)
+      errors.push({ table: t.targetTable, message: "row transform is incompatible with target table" });
+  }
+  if (t.rowTransform === "wafw_base_dues_provider") {
+    // The target tier is resolved at run time through the fee_tiers id-map for the operator's camp year.
+    try {
+      requirePayerRequestYear(t.campYear);
+    } catch {
+      errors.push({
+        table: t.targetTable,
+        message: "Select the source camp year the base dues Givebutter selection belongs to",
+      });
+    }
+    if (t.columns.some((c) => columnTargets(c).includes("fee_tier_id")))
+      errors.push({
+        table: t.targetTable,
+        column: "fee_tier_id",
+        message: "fee_tier_id is resolved from the imported base dues fee tier; remove the explicit mapping",
+      });
+  }
+  if (t.rowTransform === "wafw_shelter_payer_request") {
+    if (!t.idMapKey || t.idMapKey === t.sourceTable)
+      errors.push({ table: t.targetTable, message: "payer requests require a distinct idMapKey" });
+    const year = t.columns.find((column) => column.kind === "constant" && column.targetColumn === "year");
+    try {
+      requirePayerRequestYear(year?.kind === "constant" ? year.value : undefined);
+    } catch {
+      errors.push({
+        table: t.targetTable,
+        column: "year",
+        message: "Select the explicit source camp year as a constant for pending payer requests",
+      });
+    }
+  }
 
   // A `table_id` remap can only resolve through a named id-map; a missing mapKey silently skips rows.
   for (const fk of t.fkRemaps) {
@@ -101,6 +147,8 @@ function validateTableMapping(
   }
 
   const written = [...t.columns.flatMap(columnTargets), ...t.fkRemaps.map((fk) => fk.targetColumn)];
+  // The base-dues transform supplies fee_tier_id itself (resolved through the fee_tiers id-map).
+  if (t.rowTransform === "wafw_base_dues_provider") written.push("fee_tier_id");
   // A source_column / remap_table / auth_provisioned id strategy supplies the PK `id`.
   if (
     t.idStrategy.kind === "source_column" ||

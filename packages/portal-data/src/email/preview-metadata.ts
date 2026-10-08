@@ -178,6 +178,12 @@ export const EMAIL_PREVIEW_METADATA = [
     description: "Admin notification when a new application is submitted",
     category: "Application",
   },
+  {
+    id: "chat_group_invitation",
+    name: "Chat Group Invitation",
+    description: "Invitation to join a camp chat group",
+    category: "Communication",
+  },
 ] as const;
 
 export type EmailPreviewId = (typeof EMAIL_PREVIEW_METADATA)[number]["id"];

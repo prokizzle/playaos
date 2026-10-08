@@ -48,7 +48,10 @@ export const EMAIL_TYPES = [
   "travel_date_nudge",
   "meeting_invitation",
   "shelter_join_request",
+  "shelter_payer_request",
   "announcement",
+  "chat_group_invitation",
+  "support_request",
   "application_status_notification",
 ] as const;
 
@@ -74,7 +77,10 @@ export const TRANSACTIONAL_EMAIL_TYPES: EmailType[] = [
   "payment_confirmation",
   "donation_thanks",
   "shelter_join_request",
+  "shelter_payer_request",
   "announcement",
+  "chat_group_invitation",
+  "support_request",
   "application_status_notification",
 ];
 

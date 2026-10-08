@@ -1,5 +1,11 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getTicketById, listAdminTicketRows, listTickets } from "@playa-os/db";
+import {
+  getTicketById,
+  InvalidMemberError,
+  listAdminTicketRows,
+  listTickets,
+  upsertMemberTicketFields,
+} from "@playa-os/db";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
@@ -148,6 +154,20 @@ const updateTicketRoute = createRoute({
   },
 });
 
+const upsertTicketRoute = createRoute({
+  method: "put",
+  path: "/members/{memberId}/tickets/{year}",
+  tags: ["Tickets"],
+  summary: "Upsert a member's tickets for a camp year",
+  description: "Admin-only. Creates the camp-year row if missing; omitted fields stay unchanged.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ memberId: z.string().uuid(), year: z.coerce.number().int().min(2000).max(2100) }),
+    body: { content: { "application/json": { schema: UpdateTicketBodySchema } }, required: true },
+  },
+  responses: updateTicketRoute.responses,
+});
+
 export const ticketsRouter = new OpenAPIHono();
 
 ticketsRouter.use("*", ...withApiKeyAndMember());
@@ -235,4 +255,17 @@ ticketsRouter.openapi(updateTicketRoute, async (c) => {
   const updated = await getTicketById(id, orgId);
   if (!updated) throw new NotFoundError("Ticket", id);
   return c.json(serializeTicket(updated), 200);
+});
+
+ticketsRouter.openapi(upsertTicketRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "tickets:write");
+  requireAdminMember(c);
+  const { memberId, year } = c.req.valid("param");
+  try {
+    const row = await upsertMemberTicketFields(memberId, year, orgId, c.req.valid("json"));
+    return c.json(serializeTicket(row), 200);
+  } catch (error) {
+    if (error instanceof InvalidMemberError) throw new NotFoundError("Member", memberId);
+    throw error;
+  }
 });
