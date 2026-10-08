@@ -24,6 +24,7 @@ export * from "./marketplace-moderation";
 export * from "./meetings";
 export * from "./member-tags";
 export * from "./notifications";
+export * from "./oauth-clients";
 export * from "./onboarding";
 export * from "./org";
 export * from "./packing-camp-lock";

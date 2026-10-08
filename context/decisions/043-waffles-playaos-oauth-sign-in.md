@@ -32,7 +32,7 @@ ADR-102 lists every prerequisite.
 
 See [ADR-102](../../docs/decisions/102-waffles-playaos-oauth-sign-in.md).
 
-**Amendment (2026-10-08):** OAuth endpoints are served from `auth.playaos.app/oauth/{authorize,token,logout}`, so waffles-admin needs `PLAYAOS_AUTH_URL` rather than a Supabase URL.
+**Amendment (2026-10-08):** OAuth endpoints are served from `auth.playaos.app/oauth/{authorize,token,logout}`, so waffles-admin needs only the auth origin (`NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL`) rather than a Supabase URL.
 
 ## Related
 

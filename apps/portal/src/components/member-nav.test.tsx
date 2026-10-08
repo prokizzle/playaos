@@ -9,6 +9,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 const mockPathname = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ usePathname: () => mockPathname() }));
 
+// Exercise the real navigation components without importing unrelated UI-kit modules.
+vi.mock("@playaos/ui-kit", async () => ({
+  ...(await import("../../../../packages/ui/src/SidebarNav")),
+  ...(await import("../../../../packages/ui/src/drawer")),
+}));
+
 type MemberNavProps = {
   access?: MemberFeatureAccess;
   inGroup?: boolean;

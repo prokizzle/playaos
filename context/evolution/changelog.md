@@ -3,8 +3,18 @@
 ## 2026-10-08 — OAuth endpoints on `auth.playaos.app` (ADR-102 amendment)
 
 - **Behaviour.** `apps/auth` serves `GET /oauth/authorize` (302 to Supabase), `POST /oauth/token` and `POST /oauth/logout` (server-side forwards with the publishable `apikey`, body never logged). External OAuth clients such as waffles-admin no longer need the Supabase project URL. Tokens are unchanged.
-- **Decision.** [ADR-102](../../docs/decisions/102-waffles-playaos-oauth-sign-in.md) amendment 2026-10-08; index [043](../decisions/043-waffles-playaos-oauth-sign-in.md). waffles-admin's env changes from `PLAYAOS_SUPABASE_URL` to `PLAYAOS_AUTH_URL`.
+- **Decision.** [ADR-102](../../docs/decisions/102-waffles-playaos-oauth-sign-in.md) amendment 2026-10-08; index [043](../decisions/043-waffles-playaos-oauth-sign-in.md). waffles-admin reads the auth origin from its existing SDK env `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL` instead of a Supabase URL.
 - **Feature intent.** [Authentication](../intent/feature-authentication.md): the cross-domain sign-in criterion now names the `auth.playaos.app` endpoints.
+
+## 2026-10-07 — memberAuth rejects tokens from unregistered OAuth clients (PLA-1381)
+
+First flip prerequisite from [ADR-102](../../docs/decisions/102-waffles-playaos-oauth-sign-in.md) (change 3), index [043](../decisions/043-waffles-playaos-oauth-sign-in.md).
+
+- **Behaviour.** When an `X-PlayaOS-Member-Token` carries `client_id`, `memberAuth` now requires a non-revoked `oauth_clients` row (matched on `client_id` or `supabase_client_id`) whose `org_id` is the API key's org. Otherwise it returns 403 before resolving the profile. A non-string `client_id` also fails closed. Tokens without `client_id` (plain sessions) work as before.
+- **Why a DB lookup.** It does not depend on `custom_access_token_hook` injecting `org_id`, so it holds whether or not the hook is enabled in production.
+- **Feature intent.** [Public API and embeds](../intent/feature-public-api-and-embeds.md) gains the criterion (done).
+- **Deploy note.** The waffles-admin confidential client must be provisioned in `oauth_clients` with the Waffles `org_id` before D8 tokens are sent (ADR-102 prerequisite 2).
+- **Review follow-up.** ADR-102 consistently uses the deployed OAuth environment names. MemberNav tests retain the real navigation implementation while avoiding unrelated UI-kit imports that caused cold-import setup timeouts during verification.
 
 ## 2026-10-07 — D8: waffles-admin sign-in through PlayaOS OAuth
 
