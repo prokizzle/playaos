@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
+const upsertMemberTicketFieldsMock = vi.fn();
 const listTicketsMock = vi.fn();
 const listAdminTicketRowsMock = vi.fn();
 const getTicketByIdMock = vi.fn();
@@ -9,6 +10,7 @@ vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
     ...actual,
+    upsertMemberTicketFields: upsertMemberTicketFieldsMock,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
@@ -58,6 +60,7 @@ function ticketRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  upsertMemberTicketFieldsMock.mockReset();
   asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
@@ -254,5 +257,51 @@ describe("PATCH /tickets/{id} (PLA-1266)", () => {
       body: JSON.stringify({ ticketStatus: "have_ticket" }),
     });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("PUT member/year tickets", () => {
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["tickets:write"], plan: "free" });
+  });
+  it("upserts by member and year, preserving omitted fields and accepting null", async () => {
+    upsertMemberTicketFieldsMock.mockResolvedValue(ticketRow());
+    const res = await ticketsRouter.request(`/members/${SELF_PROFILE_ID}/tickets/2027`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ ticketConfirmationNumber: null }),
+    });
+    expect(res.status).toBe(200);
+    expect(upsertMemberTicketFieldsMock).toHaveBeenCalledWith(SELF_PROFILE_ID, 2027, ORG, {
+      ticketConfirmationNumber: null,
+    });
+  });
+  it("rejects member callers before writing", async () => {
+    const res = await ticketsRouter.request(`/members/${SELF_PROFILE_ID}/tickets/2027`, {
+      method: "PUT",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ ticketConfirmationNumber: null }),
+    });
+    expect(res.status).toBe(403);
+    expect(upsertMemberTicketFieldsMock).not.toHaveBeenCalled();
+  });
+  it("rejects org-key-only callers", async () => {
+    const res = await ticketsRouter.request(`/members/${SELF_PROFILE_ID}/tickets/2027`, {
+      method: "PUT",
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      body: JSON.stringify({ ticketConfirmationNumber: null }),
+    });
+    expect(res.status).toBe(401);
+    expect(upsertMemberTicketFieldsMock).not.toHaveBeenCalled();
+  });
+  it("returns 404 for a member from another camp", async () => {
+    const { InvalidMemberError } = await import("@playa-os/db");
+    upsertMemberTicketFieldsMock.mockRejectedValue(new InvalidMemberError());
+    const res = await ticketsRouter.request(`/members/${OTHER_PROFILE_ID}/tickets/2027`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ ticketConfirmationNumber: null }),
+    });
+    expect(res.status).toBe(404);
   });
 });

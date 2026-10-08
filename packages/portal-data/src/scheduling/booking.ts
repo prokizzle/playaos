@@ -1,3 +1,4 @@
+import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { applications, interviewBookings, interviewers, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -24,6 +25,7 @@ export interface CreateInterviewBookingInput {
   candidateTimezone: string;
   startsAt: Date;
   endsAt: Date;
+  validateAvailability?: (tx: Tx) => Promise<boolean>;
 }
 
 export interface CreateInterviewBookingSuccess {
@@ -108,11 +110,26 @@ export async function createInterviewBooking(
   const campName = await getOrgName(orgId);
   const startsAtIso = startsAt.toISOString();
   const endsAtIso = endsAt.toISOString();
-  const lockKey = `${orgId}:${interviewer.id}:${startsAtIso}:${endsAtIso}`;
   let booking: typeof interviewBookings.$inferSelect;
   try {
     const result = await dbAdmin.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${orgId}:${interviewer.id}`}))`);
+      const [lockedApplication] = await tx
+        .select({ status: applications.status })
+        .from(applications)
+        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)))
+        .for("update");
+      if (!lockedApplication || (input.validateAvailability && lockedApplication.status !== "invite_sent"))
+        return { conflict: true as const };
+      const existingApplicationBooking = await tx.query.interviewBookings.findFirst({
+        where: and(
+          eq(interviewBookings.orgId, orgId),
+          eq(interviewBookings.applicationId, applicationId),
+          eq(interviewBookings.status, "confirmed"),
+        ),
+      });
+      if (existingApplicationBooking || (input.validateAvailability && !(await input.validateAvailability(tx))))
+        return { conflict: true as const };
 
       const existingBooking = await tx.query.interviewBookings.findFirst({
         columns: { id: true },

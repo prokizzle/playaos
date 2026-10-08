@@ -1638,3 +1638,32 @@ describe("summerCamp (PLA-1270)", () => {
     expect(fetchMock.mock.calls[3][1].method).toBe("DELETE");
   });
 });
+
+describe("emails.syncContacts resume cursor", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("starts a fresh sync without a cursor and resumes with the returned one", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ synced: 4, failed: 0, skipped: true, cursor: "cur-1", message: "partial" }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ synced: 2, failed: 0, skipped: false, cursor: null, message: "done" }), {
+          status: 200,
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+
+    const first = await c.emails.syncContacts();
+    expect(first.cursor).toBe("cur-1");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://x/api/v1/email/contacts/sync");
+
+    const final = await c.emails.syncContacts({ cursor: first.cursor });
+    expect(final).toMatchObject({ skipped: false, cursor: null });
+    expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/email/contacts/sync?cursor=cur-1");
+  });
+});

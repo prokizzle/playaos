@@ -26,6 +26,7 @@ const PhotoExportJobSchema = z
     errorMessage: z.string().nullable(),
     createdAt: z.string(),
     completedAt: z.string().nullable(),
+    startedAt: z.string().nullable(),
   })
   .openapi("PhotoExportJob");
 
@@ -34,6 +35,8 @@ const CreateBodySchema = z
     role: z.string().optional(),
     status: z.string().optional(),
     search: z.string().optional(),
+    attending: z.enum(["true", "all"]).optional(),
+    year: z.number().int().min(2000).max(2100).optional(),
   })
   .openapi("CreatePhotoExportBody");
 
@@ -49,6 +52,7 @@ function presentJob(job: {
   errorMessage: string | null;
   createdAt: string;
   completedAt: string | null;
+  startedAt?: string | null;
 }) {
   return {
     id: job.id,
@@ -62,6 +66,7 @@ function presentJob(job: {
     errorMessage: job.errorMessage,
     createdAt: job.createdAt,
     completedAt: job.completedAt,
+    startedAt: job.startedAt ?? null,
   };
 }
 
@@ -127,7 +132,7 @@ const downloadRoute = createRoute({
   request: { params: z.object({ jobId: z.string().uuid() }) },
   responses: {
     200: {
-      content: { "application/json": { schema: z.object({ url: z.string() }) } },
+      content: { "application/json": { schema: z.object({ url: z.string(), fileName: z.string() }) } },
       description: "Signed URL",
     },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not ready / not found" },
@@ -144,15 +149,15 @@ photoExportsRouter.openapi(createRouteDef, async (c) => {
   const actor = requireAdminMember(c);
   const body = c.req.valid("json");
   const job = await createMemberPhotoExportJob({ orgId, profileId: actor.profileId, filters: body });
-  const created = await getMemberPhotoExportJob(orgId, job.id);
+  const created = await getMemberPhotoExportJob(orgId, job.id, actor.profileId);
   if (!created) throw new Error("Photo export job vanished after insert");
   return c.json(presentJob(created), 201);
 });
 
 photoExportsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  requireAdminMember(c);
-  const jobs = await listMemberPhotoExportJobs(orgId);
+  const actor = requireAdminMember(c);
+  const jobs = await listMemberPhotoExportJobs(orgId, 20, actor.profileId);
   return c.json(
     jobs.map((job) => presentJob(job)),
     200,
@@ -161,18 +166,20 @@ photoExportsRouter.openapi(listRoute, async (c) => {
 
 photoExportsRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  requireAdminMember(c);
+  const actor = requireAdminMember(c);
   const { jobId } = c.req.valid("param");
-  const job = await getMemberPhotoExportJob(orgId, jobId);
+  const job = await getMemberPhotoExportJob(orgId, jobId, actor.profileId);
   if (!job) return c.json({ error: "Export not found", code: "NOT_FOUND" }, 404);
   return c.json(presentJob(job), 200);
 });
 
 photoExportsRouter.openapi(downloadRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  requireAdminMember(c);
+  const actor = requireAdminMember(c);
   const { jobId } = c.req.valid("param");
-  const url = await getMemberPhotoExportDownloadUrl(orgId, jobId);
+  const url = await getMemberPhotoExportDownloadUrl(orgId, jobId, actor.profileId);
   if (!url) return c.json({ error: "Export not ready", code: "NOT_FOUND" }, 404);
-  return c.json({ url }, 200);
+  const job = await getMemberPhotoExportJob(orgId, jobId, actor.profileId);
+  if (!job) return c.json({ error: "Export not found", code: "NOT_FOUND" }, 404);
+  return c.json({ url, fileName: job.fileName }, 200);
 });

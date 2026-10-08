@@ -2,7 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { deleteFile, extractStorageKey, listFiles, type StorageListEntry } from "@playa-os/portal-infra/storage/client";
-import { isNotNull } from "drizzle-orm";
+import { isNotNull, or } from "drizzle-orm";
 
 /**
  * Sweep orphaned profile-photo objects (PLA-1277, follow-up to PLA-1263).
@@ -73,14 +73,16 @@ export async function runProfilePhotoSweep(opts: { deadlineAt?: number } = {}): 
 
   // Every key a profile currently points at, across all orgs (the bucket is global).
   const rows = await dbAdmin
-    .select({ path: profiles.profilePhotoPath })
+    .select({ path: profiles.profilePhotoPath, originalPath: profiles.profilePhotoOriginalPath })
     .from(profiles)
-    .where(isNotNull(profiles.profilePhotoPath));
+    .where(or(isNotNull(profiles.profilePhotoPath), isNotNull(profiles.profilePhotoOriginalPath)));
   const referenced = new Set<string>();
   for (const row of rows) {
-    if (!row.path) continue;
-    const key = extractStorageKey(row.path, BUCKET);
-    if (key) referenced.add(key);
+    for (const path of [row.path, row.originalPath]) {
+      if (!path) continue;
+      const key = extractStorageKey(path, BUCKET);
+      if (key) referenced.add(key);
+    }
   }
 
   const now = Date.now();

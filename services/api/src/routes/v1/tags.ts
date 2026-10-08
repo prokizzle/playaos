@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
+  changeMemberTagAssignment,
   createMemberTag,
   deleteMemberTag,
   getMemberTags,
@@ -11,6 +12,7 @@ import {
   updateMemberTag,
 } from "@playa-os/db";
 
+import { ConflictError, isDatabaseConflictError, NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -97,13 +99,14 @@ const createTagRoute = createRoute({
   path: "/tags",
   tags: ["Tags"],
   summary: "Create a member tag",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: { content: { "application/json": { schema: tagBodySchema } } },
   },
   responses: {
     201: { content: { "application/json": { schema: TagSchema } }, description: "Created tag" },
     400: badRequest400,
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Duplicate tag name" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429(ErrorSchema),
@@ -115,7 +118,7 @@ const updateTagRoute = createRoute({
   path: "/tags/{id}",
   tags: ["Tags"],
   summary: "Update a member tag",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Tag ID (uuid)" }) }),
     body: { content: { "application/json": { schema: tagBodySchema } } },
@@ -123,6 +126,7 @@ const updateTagRoute = createRoute({
   responses: {
     200: { content: { "application/json": { schema: TagSchema } }, description: "Updated tag" },
     400: badRequest400,
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Duplicate tag name" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Tag not found" },
@@ -135,7 +139,7 @@ const deleteTagRoute = createRoute({
   path: "/tags/{id}",
   tags: ["Tags"],
   summary: "Delete a member tag",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Tag ID (uuid)" }) }),
   },
@@ -178,7 +182,7 @@ const setMemberTagsRoute = createRoute({
   tags: ["Tags"],
   summary: "Set a member's tags",
   description: "Replaces the member's full tag set. Every tagId must be an org-owned tag.",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ memberId: z.string().uuid().openapi({ description: "Member profile ID (uuid)" }) }),
     body: {
@@ -203,8 +207,7 @@ const setMemberTagsRoute = createRoute({
 
 export const tagsRouter = new OpenAPIHono();
 
-// Tag CRUD, GET /tags, and PUT /members/{memberId}/tags stay org-level;
-// GET /members/{memberId}/tags and GET /tags/assignments are member-scoped.
+// Tag reads are org-level; every write requires an active admin member.
 tagsRouter.use("*", ...withApiKeyAndMember());
 
 tagsRouter.openapi(listRoute, async (c) => {
@@ -232,12 +235,15 @@ tagsRouter.openapi(listAssignmentsRoute, async (c) => {
 
 tagsRouter.openapi(createTagRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
   const body = c.req.valid("json");
-  const tag = await createMemberTag(orgId, {
-    name: body.name,
-    description: body.description ?? null,
-    color: body.color ?? null,
-  });
+  const tag = await tagConflict(() =>
+    createMemberTag(orgId, {
+      name: body.name,
+      description: body.description ?? null,
+      color: body.color ?? null,
+    }),
+  );
   // A missing row means the insert/readback failed server-side, not a client
   // error. Let it surface as a 500 via the global error handler (mirrors
   // createBike's "Created bike could not be read back").
@@ -257,15 +263,18 @@ tagsRouter.openapi(createTagRoute, async (c) => {
 
 tagsRouter.openapi(updateTagRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");
   // Pass through `undefined` for omitted fields so PATCH leaves them unchanged
   // rather than clearing description / resetting color to neutral.
-  const tag = await updateMemberTag(id, orgId, {
-    name: body.name,
-    description: body.description,
-    color: body.color,
-  });
+  const tag = await tagConflict(() =>
+    updateMemberTag(id, orgId, {
+      name: body.name,
+      description: body.description,
+      color: body.color,
+    }),
+  );
   if (!tag) {
     return c.json({ error: "Tag not found", code: "NOT_FOUND" }, 404);
   }
@@ -284,6 +293,7 @@ tagsRouter.openapi(updateTagRoute, async (c) => {
 
 tagsRouter.openapi(deleteTagRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
   const { id } = c.req.valid("param");
   const tag = await deleteMemberTag(id, orgId);
   if (!tag) {
@@ -312,12 +322,11 @@ tagsRouter.openapi(getMemberTagsRoute, async (c) => {
 
 tagsRouter.openapi(setMemberTagsRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
+  const admin = requireAdminMember(c);
   const { memberId } = c.req.valid("param");
   const { tagIds } = c.req.valid("json");
   try {
-    // assignedBy is a FK to profiles.id; an API-key call has no acting
-    // profile, so leave it null rather than store the (non-profile) keyId.
-    await setMemberTags({ memberId, orgId, tagIds, assignedBy: null });
+    await setMemberTags({ memberId, orgId, tagIds, assignedBy: admin.profileId });
   } catch (err) {
     if (err instanceof InvalidMemberError) {
       return c.json({ error: err.message, code: err.code }, 404);
@@ -340,3 +349,63 @@ tagsRouter.openapi(setMemberTagsRoute, async (c) => {
     200,
   );
 });
+
+async function tagConflict<T>(write: () => Promise<T>, message = "A tag with this name already exists"): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (isDatabaseConflictError(error) || (error instanceof Error && isDatabaseConflictError(error.cause))) {
+      throw new ConflictError(message);
+    }
+    throw error;
+  }
+}
+
+for (const method of ["post", "delete"] as const) {
+  const route = createRoute({
+    method,
+    path: "/members/{memberId}/tags/{tagId}",
+    tags: ["Tags"],
+    summary: method === "post" ? "Assign a member tag" : "Remove a member tag",
+    description:
+      "Requires members:write and an active admin member token. Both member and tag must belong to the camp.",
+    security: [{ apiKey: [], memberToken: [] }],
+    request: { params: z.object({ memberId: z.string().uuid(), tagId: z.string().uuid() }) },
+    responses: {
+      200: {
+        content: {
+          "application/json": { schema: z.object({ memberId: z.string().uuid(), tagId: z.string().uuid() }) },
+        },
+        description: "Assignment changed",
+      },
+      401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+      403: { content: { "application/json": { schema: ErrorSchema } }, description: "Forbidden" },
+      404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member or tag not found" },
+      409: { content: { "application/json": { schema: ErrorSchema } }, description: "Member already has this tag" },
+      429: rateLimit429(ErrorSchema),
+    },
+  });
+  tagsRouter.openapi(route, async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const admin = requireAdminMember(c);
+    const { memberId, tagId } = c.req.valid("param");
+    try {
+      const result = await tagConflict(
+        () =>
+          changeMemberTagAssignment({
+            memberId,
+            tagId,
+            orgId,
+            assignedBy: admin.profileId,
+            remove: method === "delete",
+          }),
+        "Member already has this tag",
+      );
+      return c.json(result, 200);
+    } catch (error) {
+      if (error instanceof InvalidMemberError) throw new NotFoundError("Member", memberId);
+      if (error instanceof InvalidMemberTagError) throw new NotFoundError("Tag", tagId);
+      throw error;
+    }
+  });
+}

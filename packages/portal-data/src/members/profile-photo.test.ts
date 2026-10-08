@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const storage = vi.hoisted(() => ({
   createSignedUploadUrl: vi.fn(),
   deleteFile: vi.fn(),
   extractStorageKey: vi.fn(),
   getPublicUrl: vi.fn(),
+  getSignedDownloadUrl: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-infra/storage/client", () => storage);
@@ -18,7 +19,7 @@ function mockDb({
   current = { profilePhotoPath: null },
   updated = [{ id: PROFILE_ID }],
 }: {
-  current?: { profilePhotoPath: string | null };
+  current?: { profilePhotoPath: string | null; profilePhotoOriginalPath?: string | null };
   updated?: Array<{ id: string }>;
 } = {}) {
   const tx = {
@@ -32,6 +33,14 @@ function mockDb({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  storage.getSignedDownloadUrl.mockResolvedValue("https://signed-photo");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers({ "content-type": "image/jpeg", "content-length": "1024" }),
+    }),
+  );
   storage.createSignedUploadUrl.mockResolvedValue({ signedUrl: "https://signed", path: "photos/x", token: "tok" });
   storage.getPublicUrl.mockReturnValue("https://cdn/photos/x.jpg");
   storage.extractStorageKey.mockReturnValue("old.jpg");
@@ -103,7 +112,7 @@ describe("setProfilePhoto", () => {
     expect(storage.deleteFile).not.toHaveBeenCalled();
   });
 
-  it("cleans up a legacy ${profileId}.{ext} photo from the portal", async () => {
+  it("cleans up a legacy profile-ID filename photo from the portal", async () => {
     const db = mockDb({ current: { profilePhotoPath: "https://cdn/photos/legacy.png" } });
     storage.extractStorageKey.mockReturnValue(`${PROFILE_ID}.png`);
 
@@ -149,4 +158,53 @@ describe("deleteProfilePhoto", () => {
     expect(res.ok).toBe(true);
     expect(storage.deleteFile).not.toHaveBeenCalled();
   });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+it("rejects a foreign original key", async () => {
+  const result = await setProfilePhoto({
+    db: mockDb(),
+    orgId: "org",
+    profileId: PROFILE_ID,
+    key: `${PROFILE_ID}/new.jpg`,
+    originalKey: "someone-else/original.jpg",
+  });
+  expect(result).toMatchObject({ ok: false, code: "validation" });
+  expect(fetch).not.toHaveBeenCalled();
+});
+it("preserves an existing original when omitted", async () => {
+  const result = await setProfilePhoto({
+    db: mockDb({ current: { profilePhotoPath: null, profilePhotoOriginalPath: "https://old-original" } }),
+    orgId: "org",
+    profileId: PROFILE_ID,
+    key: `${PROFILE_ID}/new.jpg`,
+  });
+  expect(result).toMatchObject({ ok: true, value: { originalUrl: "https://old-original" } });
+});
+it("clears stale original when an attempted original upload failed", async () => {
+  storage.extractStorageKey.mockReturnValue(`${PROFILE_ID}/original-old.jpg`);
+  const result = await setProfilePhoto({
+    db: mockDb({ current: { profilePhotoPath: null, profilePhotoOriginalPath: "https://old-original" } }),
+    orgId: "org",
+    profileId: PROFILE_ID,
+    key: `${PROFILE_ID}/new.jpg`,
+    originalKey: null,
+  });
+  expect(result).toMatchObject({ ok: true, value: { originalUrl: null } });
+  expect(storage.deleteFile).toHaveBeenCalledWith("photos", `${PROFILE_ID}/original-old.jpg`);
+});
+it("rejects an oversized cropped photo before committing pointers", async () => {
+  vi.mocked(fetch).mockResolvedValue({
+    ok: true,
+    headers: new Headers({ "content-type": "image/jpeg", "content-length": String(6 * 1024 * 1024) }),
+  } as Response);
+  const result = await setProfilePhoto({
+    db: mockDb(),
+    orgId: "org",
+    profileId: PROFILE_ID,
+    key: `${PROFILE_ID}/new.jpg`,
+  });
+  expect(result).toMatchObject({ ok: false, code: "validation" });
 });

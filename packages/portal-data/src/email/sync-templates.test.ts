@@ -44,12 +44,27 @@ vi.mock("./preview-metadata", () => ({
   ],
 }));
 
+const mockFetchBaseContent = vi.fn().mockResolvedValue({ footer: "camp" });
+vi.mock("./email-content", () => ({
+  fetchEmailBaseContent: (...args: unknown[]) => mockFetchBaseContent(...args),
+}));
+
 // Import after mocks are registered
 const { syncTemplatesToResend } = await import("./sync-templates");
 
 describe("syncTemplatesToResend", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("loads the camp's base content once for the whole template loop", async () => {
+    mockTemplatesList.mockResolvedValue({ data: { data: [] }, error: null });
+    mockTemplatesCreate.mockResolvedValue({ data: { id: "new" }, error: null });
+    const resend = { templates: { list: mockTemplatesList, update: mockTemplatesUpdate, create: mockTemplatesCreate } };
+    await syncTemplatesToResend({ resend: resend as never, prefix: "[Camp]", orgId: "org-1" });
+    expect(mockFetchBaseContent).toHaveBeenCalledTimes(1);
+    expect(mockFetchBaseContent).toHaveBeenCalledWith("published", "org-1");
+    expect(mockRender).toHaveBeenCalledTimes(2);
   });
 
   it("creates new templates when none exist in Resend", async () => {

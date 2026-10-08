@@ -94,6 +94,7 @@ describe("sendInterviewInvite", () => {
   });
 
   it("uses manual scheduling when interviewer has manual scheduling type", async () => {
+    vi.stubEnv("RESEND_INBOUND_DOMAIN", "mail.example.com");
     drizzleSelectQueue.push(
       [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
       [{ status: "pending" }], // profile status
@@ -108,9 +109,26 @@ describe("sendInterviewInvite", () => {
       expect.objectContaining({
         to: "test@example.com",
         emailType: "interview_invite",
-        replyTo: expect.stringContaining("reply-app-1@"),
+        replyTo: "reply-app-1@mail.example.com",
       }),
     );
+    vi.unstubAllEnvs();
+  });
+
+  it("omits the reply-to rather than emitting a malformed address when inbound routing is unset", async () => {
+    vi.stubEnv("RESEND_INBOUND_DOMAIN", "");
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
+      [{ status: "pending" }], // profile status
+      [{ schedulingType: "manual", externalSchedulingUrl: null }],
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ replyTo: undefined }));
+    vi.unstubAllEnvs();
   });
 });
 

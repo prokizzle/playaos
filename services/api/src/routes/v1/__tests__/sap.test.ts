@@ -9,6 +9,8 @@ const listSapAssignmentsMock = vi.fn();
 const createSapAssignmentMock = vi.fn();
 const updateSapAssignmentMock = vi.fn();
 const deleteSapAssignmentMock = vi.fn();
+const updateSapDayAllocationMock = vi.fn();
+const deleteSapDayAllocationMock = vi.fn();
 
 vi.mock("@playa-os/portal-data/queries/sap", () => ({
   getSapAllocation: (...args: unknown[]) => getSapAllocationMock(...args),
@@ -19,6 +21,8 @@ vi.mock("@playa-os/portal-data/queries/sap", () => ({
   createSapAssignment: (...args: unknown[]) => createSapAssignmentMock(...args),
   updateSapAssignment: (...args: unknown[]) => updateSapAssignmentMock(...args),
   deleteSapAssignment: (...args: unknown[]) => deleteSapAssignmentMock(...args),
+  updateSapDayAllocation: (...args: unknown[]) => updateSapDayAllocationMock(...args),
+  deleteSapDayAllocation: (...args: unknown[]) => deleteSapDayAllocationMock(...args),
 }));
 
 vi.mock("@playa-os/db", async () => {
@@ -73,7 +77,7 @@ describe("GET /sap/allocation", () => {
     const res = await sapRouter.request("/sap/allocation", { headers: adminAuthed() });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ year: 2026, totalAllocated: 40, notes: null, totalAssigned: 5 });
-    expect(getSapAllocationMock).toHaveBeenCalledWith(ORG);
+    expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, undefined);
   });
 
   it("403s for a non-admin member", async () => {
@@ -135,7 +139,7 @@ describe("GET /sap/day-allocations", () => {
     expect(await res.json()).toEqual({
       items: [{ id: DAY_ID, year: 2026, accessDate: "2026-08-20", slotsAvailable: 10, notes: null }],
     });
-    expect(listSapDayAllocationsMock).toHaveBeenCalledWith(ORG);
+    expect(listSapDayAllocationsMock).toHaveBeenCalledWith(ORG, undefined);
   });
 
   it("403s for a non-admin member", async () => {
@@ -218,7 +222,7 @@ describe("GET /sap/assignments", () => {
     const res = await sapRouter.request("/sap/assignments", { headers: adminAuthed() });
     expect(res.status).toBe(200);
     expect((await res.json()).items[0].id).toBe(ASSIGNMENT_ID);
-    expect(listSapAssignmentsMock).toHaveBeenCalledWith(ORG);
+    expect(listSapAssignmentsMock).toHaveBeenCalledWith(ORG, undefined);
   });
 
   it("403s for a non-admin member", async () => {
@@ -352,5 +356,39 @@ describe("DELETE /sap/assignments", () => {
     });
     expect(res.status).toBe(403);
     expect(deleteSapAssignmentMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("SAP cutover year and day identity", () => {
+  it("passes an explicit planning year through instead of the clock", async () => {
+    getSapAllocationMock.mockResolvedValue({ year: 2027, totalAllocated: 0, totalAssigned: 0, notes: null });
+    const response = await sapRouter.request("/sap/allocation?year=2027", { headers: adminAuthed() });
+    expect(response.status).toBe(200);
+    expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, 2027);
+  });
+  it("updates a tenant-scoped day id only for admins", async () => {
+    const body = JSON.stringify({ slotsAvailable: 5, notes: "Planning" });
+    const denied = await sapRouter.request(`/sap/day-allocations/${DAY_ID}`, {
+      method: "PATCH",
+      headers: { ...memberAuthed(), "Content-Type": "application/json" },
+      body,
+    });
+    expect(denied.status).toBe(403);
+    expect(updateSapDayAllocationMock).not.toHaveBeenCalled();
+    const response = await sapRouter.request(`/sap/day-allocations/${DAY_ID}`, {
+      method: "PATCH",
+      headers: { ...adminAuthed(), "Content-Type": "application/json" },
+      body,
+    });
+    expect(response.status).toBe(200);
+    expect(updateSapDayAllocationMock).toHaveBeenCalledWith(ORG, DAY_ID, { slotsAvailable: 5, notes: "Planning" });
+  });
+  it("deletes by scoped id and never accepts an org id from the request", async () => {
+    const response = await sapRouter.request(`/sap/day-allocations/${DAY_ID}`, {
+      method: "DELETE",
+      headers: adminAuthed(),
+    });
+    expect(response.status).toBe(200);
+    expect(deleteSapDayAllocationMock).toHaveBeenCalledWith(ORG, DAY_ID);
   });
 });

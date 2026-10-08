@@ -4,6 +4,9 @@ import { dbAdmin } from "@playa-os/db/client";
 import { addNote, getAnnotations, setScore, setTags } from "@playa-os/portal-data/applications/annotations";
 import { getApplicationCapacityForOrg } from "@playa-os/portal-data/applications/capacity";
 import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
+import { ApplicationWorkflowError, runApplicationWorkflow } from "@playa-os/portal-data/applications/workflow";
+import { getApplicationWorkflowOptions } from "@playa-os/portal-data/applications/workflow-options";
+import { ContractError } from "@playa-os/portal-data/contracts";
 import { APPLICATION_STATUSES } from "@playa-os/portal-data/contracts/application-status";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
@@ -27,7 +30,7 @@ const authResponses = {
 function throwResultError(code: string, error: string): never {
   if (code === "validation") throw new ValidationError(error);
   if (code === "not_found") throw new NotFoundError("Application");
-  if (code === "capacity") throw new ConflictError(error);
+  if (code === "capacity" || code === "conflict") throw new ConflictError(error);
   throw new ApiError(error, "UNKNOWN", code === "internal" ? 500 : 400);
 }
 
@@ -282,6 +285,47 @@ applicationsAdminRouter.openapi(capacityRoute, async (c) => {
   return c.json(await getApplicationCapacityForOrg(orgId, dbAdmin, resolvedYear), 200);
 });
 
+const workflowOptionsRoute = createRoute({
+  method: "get",
+  path: "/admin/applications/workflow-options",
+  tags: ["Applications"],
+  summary: "List application admin selectors",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { query: z.object({ q: z.string().max(200).optional(), excludeUserId: z.string().uuid().optional() }) },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z
+            .object({
+              admins: z.array(z.object({ id: z.string(), name: z.string().nullable() })),
+              workload: z.array(
+                z.object({
+                  interviewerId: z.string(),
+                  interviewerName: z.string().nullable(),
+                  pendingInterviews: z.number(),
+                  completedInterviews: z.number(),
+                  totalAssigned: z.number(),
+                  lastAssignedAt: z.string().nullable(),
+                }),
+              ),
+              referrers: z.array(z.object({ id: z.string(), displayName: z.string() })),
+            })
+            .openapi("ApplicationWorkflowOptions"),
+        },
+      },
+      description: "Admin users, workload and matching referrers",
+    },
+    ...authResponses,
+  },
+});
+applicationsAdminRouter.openapi(workflowOptionsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:read");
+  requireApiScope(c, "members:read");
+  requireAdminMember(c);
+  return c.json(await getApplicationWorkflowOptions(orgId, c.req.valid("query")), 200);
+});
+
 applicationsAdminRouter.openapi(getDetailRoute, async (c) => {
   const { orgId } = requireApiScope(c, "applications:read");
   requireAdminMember(c);
@@ -340,4 +384,68 @@ applicationsAdminRouter.openapi(scoreRoute, async (c) => {
   });
   if (!result.ok) throwResultError(result.code, result.error);
   return c.json(result.value, 200);
+});
+
+const workflowRoute = createRoute({
+  method: "post",
+  path: "/admin/applications/{id}/workflow",
+  tags: ["Applications"],
+  summary: "Perform an admin application workflow",
+  description:
+    "Requires applications:write and an active admin member. Validates camp ownership and records the acting admin.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: z
+            .discriminatedUnion("action", [
+              z.object({ action: z.literal("invite") }),
+              z.object({ action: z.literal("assign_interviewer"), interviewerId: z.string().uuid().nullable() }),
+              z.object({ action: z.literal("schedule_manual"), scheduledAt: z.string().datetime({ offset: true }) }),
+              z.object({ action: z.literal("red_flag"), flag: z.string().trim().min(1).max(10000) }),
+              z.object({ action: z.literal("interview_note"), note: z.string().trim().min(1).max(10000) }),
+              z.object({ action: z.literal("referrer"), referrerUserId: z.string().uuid().nullable() }),
+              z.object({
+                action: z.literal("transition"),
+                to: z.enum(["approved", "rejected", "waitlisted", "interviewed"]),
+                reason: z.string().max(10000).optional(),
+                activateMemberOnApproval: z.boolean().optional(),
+              }),
+            ])
+            .openapi("ApplicationWorkflowInput"),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ applicationId: z.string().uuid() }) } },
+      description: "Workflow completed",
+    },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid workflow" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Capacity exceeded" },
+    ...authResponses,
+  },
+});
+
+applicationsAdminRouter.openapi(workflowRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:write");
+  const actor = requireAdminMember(c);
+  try {
+    const result = await runApplicationWorkflow({
+      orgId,
+      applicationId: c.req.valid("param").id,
+      actorProfileId: actor.profileId,
+      operation: c.req.valid("json"),
+    });
+    return c.json(result, 200);
+  } catch (error) {
+    if (error instanceof ContractError) throw new ValidationError(error.message);
+    if (error instanceof ApplicationWorkflowError) throwResultError(error.code, error.message);
+    throw error;
+  }
 });

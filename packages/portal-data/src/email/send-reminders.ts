@@ -669,8 +669,10 @@ const sendPhotoAvatar: TypeSender = async ({ orgId, slug, year, isoWeek, deadlin
 };
 
 /**
- * PlayaOS has no profile_photo_original_path yet (Waffles field). Keep the type
- * in settings/ledger for parity; sender is a no-op until the column exists.
+ * Kept a no-op on purpose. profile_photo_original_path exists, but no member-facing PlayaOS
+ * surface uploads an original photo yet (the portal photo route never passes originalKey), so a
+ * real sender would email every attending member weekly with no way to clear the reminder.
+ * Implement once the member profile page can upload the original (PLA-1377).
  */
 const sendPhotoFullsize: TypeSender = async () => ({ sent: 0, claimed: 0, skipped: 0 });
 

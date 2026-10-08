@@ -19,6 +19,7 @@ vi.mock("next/cache", () => ({
 // Mock portal auth
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: mockRequireOrgContext,
+  requireAdminContext: mockRequireOrgContext,
 }));
 
 const mockUpdateUser = vi.fn().mockResolvedValue({});
@@ -113,8 +114,6 @@ const {
   mockInsertReturning,
   mockInsertValues,
   mockQueryFindFirst,
-  mockQueryAssignmentFindFirst,
-  mockQueryAssignmentFindMany,
   mockQueryProfileFindFirst,
   mockUpdateSet,
   mockDb,
@@ -169,24 +168,21 @@ const {
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: mockDb }));
 
-// Mock sendEmail
-const mockSendEmail = vi.fn().mockResolvedValue({ success: true, id: "email-1" });
-vi.mock("@playa-os/portal-data/email/client", () => ({
-  sendEmail: (...args: unknown[]) => mockSendEmail(...args),
-}));
-
-vi.mock("@playa-os/portal-data/email/templates/shelter-join-request", () => ({
-  ShelterJoinRequestEmail: vi.fn(() => null),
-}));
-
-// Mock token signing
-vi.mock("@/lib/tokens/shelter-invite", () => ({
-  signShelterInviteToken: vi.fn().mockReturnValue("signed-token"),
-}));
-
-// Mock app URL
-vi.mock("@/lib/app-url", () => ({
-  getAppUrl: vi.fn().mockReturnValue("https://test.example.com"),
+// Mock portal-data shelter social — requestShelterJoin is a thin adapter over it
+const { mockRequestShelterJoinData, MockShelterSocialError } = vi.hoisted(() => {
+  class MockShelterSocialError extends Error {
+    constructor(
+      public code: "not_found" | "forbidden" | "conflict" | "validation",
+      message: string,
+    ) {
+      super(message);
+    }
+  }
+  return { mockRequestShelterJoinData: vi.fn(), MockShelterSocialError };
+});
+vi.mock("@playa-os/portal-data/shelters/social", () => ({
+  requestShelterJoin: (...args: unknown[]) => mockRequestShelterJoinData(...args),
+  ShelterSocialError: MockShelterSocialError,
 }));
 
 import {
@@ -754,189 +750,84 @@ describe("requestShelterJoin", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // Default: shelter exists, owned by someone else, under capacity
-    mockQueryFindFirst.mockResolvedValue({
-      id: SHELTER_ID,
-      name: "The Boneyard",
-      ownerUserId: "owner-456",
-      maxOccupants: 4,
-    });
-    mockQueryAssignmentFindFirst.mockResolvedValue(null);
-    mockQueryAssignmentFindMany.mockResolvedValue([]); // 0 confirmed = under capacity
-    // Profile is queried twice in parallel: once for owner, once for requester
-    mockQueryProfileFindFirst
-      .mockResolvedValueOnce({ email: "owner@test.com", firstName: "Alice" }) // owner
-      .mockResolvedValueOnce({ name: "Jane Doe" }); // requester
-    mockSendEmail.mockResolvedValue({ success: true, id: "email-1" });
-    mockUpsertCampYear.mockResolvedValue(undefined);
-    mockInsertValues.mockImplementation(() => ({ returning: mockInsertReturning }));
+    mockRequestShelterJoinData.mockReset();
+    mockRequestShelterJoinData.mockResolvedValue({ id: "assignment-1" });
   });
 
-  it("sends email first, then inserts pending assignment and marks wizard done", async () => {
+  // Regression (PR #2132): the old inline action signed links with the legacy shelter-invite token,
+  // which /confirm/shelter/[token] cannot verify. It must delegate to portal-data, which signs the
+  // join token that page verifies.
+  it("delegates to portal-data with the org context and shelter id", async () => {
     const result = await requestShelterJoin(SHELTER_ID);
 
     expect(result.success).toBe(true);
-    // Email is sent before DB writes
-    expect(mockSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: "owner@test.com", emailType: "shelter_join_request" }),
-    );
-    expect(mockInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({ shelterId: SHELTER_ID, status: "pending", isOwner: false }),
-    );
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.objectContaining({ shelterWizardDone: true }),
-    );
-  });
-
-  it("returns error when shelter does not exist", async () => {
-    mockQueryFindFirst.mockResolvedValue(null);
-
-    const result = await requestShelterJoin(SHELTER_ID);
-
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("not found");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("returns error when trying to join own shelter", async () => {
-    mockQueryFindFirst.mockResolvedValue({
-      id: SHELTER_ID,
-      name: "My Shelter",
-      ownerUserId: "user-123", // same as authenticated user
-      maxOccupants: 4,
+    expect(mockRequestShelterJoinData).toHaveBeenCalledTimes(1);
+    expect(mockRequestShelterJoinData).toHaveBeenCalledWith({
+      orgId: "org-1",
+      userId: "user-123",
+      shelterId: SHELTER_ID,
     });
-
-    const result = await requestShelterJoin(SHELTER_ID);
-
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("cannot request to join your own shelter");
-    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
-  it("allows re-request when existing assignment has a non-confirmed, non-pending status (declined)", async () => {
-    mockQueryAssignmentFindFirst.mockResolvedValue({ id: "assign-old", status: "declined" });
+  it("does no Drizzle work of its own", async () => {
+    await requestShelterJoin(SHELTER_ID);
 
-    const result = await requestShelterJoin(SHELTER_ID);
-
-    expect(result.success).toBe(true);
-    expect(mockInsertValues).toHaveBeenCalled();
-  });
-
-  it("uses empty string for shelter name when name is null", async () => {
-    mockQueryFindFirst.mockResolvedValue({
-      id: SHELTER_ID,
-      name: null,
-      ownerUserId: "owner-456",
-      maxOccupants: 4,
-    });
-
-    const result = await requestShelterJoin(SHELTER_ID);
-
-    expect(result.success).toBe(true);
-    expect(mockSendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "owner@test.com" }));
-  });
-
-  it("returns error when already confirmed to shelter", async () => {
-    mockQueryAssignmentFindFirst.mockResolvedValue({ id: "assign-1", status: "confirmed" });
-
-    const result = await requestShelterJoin(SHELTER_ID);
-
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("already assigned");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("returns error when pending request already exists", async () => {
-    mockQueryAssignmentFindFirst.mockResolvedValue({ id: "assign-1", status: "pending" });
-
-    const result = await requestShelterJoin(SHELTER_ID);
-
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("already have a pending request");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("returns error when shelter is at capacity", async () => {
-    mockQueryAssignmentFindMany.mockResolvedValue([{ id: "a1" }, { id: "a2" }, { id: "a3" }, { id: "a4" }]);
-
-    const result = await requestShelterJoin(SHELTER_ID);
-
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("capacity");
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("returns error when owner email is missing", async () => {
-    // Reset and re-queue so the owner returns null email
-    mockQueryProfileFindFirst.mockReset();
-    mockQueryProfileFindFirst
-      .mockResolvedValueOnce({ email: null, firstName: "Alice" }) // owner
-      .mockResolvedValueOnce({ name: "Jane Doe" }); // requester
-
-    const result = await requestShelterJoin(SHELTER_ID);
-
-    expect(result.success).toBe(false);
-    expect(mockInsertValues).not.toHaveBeenCalled();
-  });
-
-  it("returns error when email send fails and does not write to DB (no orphaned assignment)", async () => {
-    mockSendEmail.mockResolvedValue({ success: false, error: "SMTP timeout" });
-
-    const result = await requestShelterJoin(SHELTER_ID);
-
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("Failed to send confirmation email");
-    // DB must NOT be written — email-first ordering prevents orphaned pending assignments
+    expect(mockQueryFindFirst).not.toHaveBeenCalled();
     expect(mockInsertValues).not.toHaveBeenCalled();
     expect(mockUpsertCampYear).not.toHaveBeenCalled();
   });
 
-  it("defaults maxOccupants to 1 when shelter.maxOccupants is null", async () => {
-    // Shelter with null maxOccupants — the null coalesce should default to 1
-    mockQueryFindFirst.mockResolvedValue({
-      id: SHELTER_ID,
-      name: "Tiny Shelter",
-      ownerUserId: "owner-456",
-      maxOccupants: null,
+  it("invalidates the member profile on success", async () => {
+    const { invalidate } = await import("@playa-os/portal-infra/cache");
+
+    await requestShelterJoin(SHELTER_ID);
+
+    expect(invalidate.memberProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["not_found", "Shelter owner not found", "NotFoundError", "Shelter owner not found"],
+    ["validation", "Cannot join your own shelter", "ValidationError", "Cannot join your own shelter"],
+    ["conflict", "Shelter is at capacity", "ConflictError", "Shelter is at capacity"],
+    ["forbidden", "Only the owner can invite members", "ForbiddenError", "Only the owner can invite members"],
+  ] as const)("maps ShelterSocialError %s to %s", async (code, message, errorName, expected) => {
+    const errors = await import("@playa-os/portal-infra/errors");
+    const { withErrorHandling } = errors;
+    mockRequestShelterJoinData.mockRejectedValue(new MockShelterSocialError(code, message));
+
+    let thrown: unknown;
+    vi.mocked(withErrorHandling).mockImplementationOnce(async (fn) => {
+      try {
+        await fn();
+      } catch (error) {
+        thrown = error;
+      }
+      return { success: false, error: "x" } as never;
     });
-    // 1 confirmed assignment fills the capacity of 1
-    mockQueryAssignmentFindMany.mockResolvedValue([{ id: "a1" }]);
+
+    await requestShelterJoin(SHELTER_ID);
+
+    expect(thrown).toBeInstanceOf(errors[errorName]);
+    expect((thrown as Error).message).toBe(expected);
+  });
+
+  it("surfaces the mapped message and skips invalidation on failure", async () => {
+    const { invalidate } = await import("@playa-os/portal-infra/cache");
+    mockRequestShelterJoinData.mockRejectedValue(new MockShelterSocialError("conflict", "Shelter is at capacity"));
 
     const result = await requestShelterJoin(SHELTER_ID);
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain("capacity");
+    expect(result.error).toBe("Shelter is at capacity");
+    expect(invalidate.memberProfile).not.toHaveBeenCalled();
   });
 
-  it("falls back to 'A camp member' when requester has no name", async () => {
-    mockQueryProfileFindFirst.mockReset();
-    mockQueryProfileFindFirst
-      .mockResolvedValueOnce({ email: "owner@test.com", firstName: null }) // owner with null firstName
-      .mockResolvedValueOnce(null); // requester profile missing
+  it("passes non-domain errors through unchanged", async () => {
+    mockRequestShelterJoinData.mockRejectedValue(new Error("Failed to send shelter confirmation email"));
 
     const result = await requestShelterJoin(SHELTER_ID);
 
-    expect(result.success).toBe(true);
-    expect(mockSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subject: "A camp member wants to join your shelter",
-      }),
-    );
-  });
-
-  it("falls back to owner email when owner firstName is null", async () => {
-    mockQueryProfileFindFirst.mockReset();
-    mockQueryProfileFindFirst
-      .mockResolvedValueOnce({ email: "owner@test.com", firstName: null }) // owner with null firstName
-      .mockResolvedValueOnce({ name: "Jane Doe" }); // requester
-
-    const result = await requestShelterJoin(SHELTER_ID);
-
-    expect(result.success).toBe(true);
-    // ShelterJoinRequestEmail is mocked in the email client mock, so just check email was sent
-    expect(mockSendEmail).toHaveBeenCalled();
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Failed to send shelter confirmation email");
   });
 });

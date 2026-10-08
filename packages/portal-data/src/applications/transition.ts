@@ -84,9 +84,15 @@ export async function transitionApplicationForOrg(input: {
   rejectionReason?: string;
   reason?: string;
   notify?: boolean;
+  /** Explicit approve-and-activate workflow; ordinary approval stays approved. */
+  activateMemberOnApproval?: boolean;
 }): Promise<TransitionApplicationResult> {
   const { db, orgId, applicationId, to, actorProfileId } = input;
   const decisionReason = input.reason ?? input.rejectionReason;
+
+  if (input.activateMemberOnApproval && to !== "approved") {
+    return { ok: false, code: "invalid_transition", error: "Activation requires approval" };
+  }
 
   let notify: PostTxNotify;
   try {
@@ -99,6 +105,9 @@ export async function transitionApplicationForOrg(input: {
           assignedInterviewerId: applications.assignedInterviewerId,
           commitmentValues: applications.commitmentValues,
           year: applications.year,
+          ticketStatus: applications.ticketStatus,
+          buildAvailable: applications.buildAvailable,
+          strikeAvailable: applications.strikeAvailable,
         })
         .from(applications)
         .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
@@ -178,6 +187,10 @@ export async function transitionApplicationForOrg(input: {
       }
       if (to === "approved") {
         profileUpdate.role = "member";
+        if (input.activateMemberOnApproval) {
+          assertValidProfileTransition("approved", "active");
+          profileUpdate.status = "active";
+        }
       }
       if (to === "rejected" && decisionReason) {
         appUpdate.rejectionReason = decisionReason;
@@ -217,8 +230,27 @@ export async function transitionApplicationForOrg(input: {
       if (to === "approved") {
         await tx
           .insert(memberCampYears)
-          .values({ userId: application.userId, year: application.year, orgId })
-          .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId] });
+          .values({
+            userId: application.userId,
+            year: application.year,
+            orgId,
+            ticketStatus:
+              application.ticketStatus === "have_ticket"
+                ? "have_ticket"
+                : application.ticketStatus === "looking"
+                  ? "need_ticket"
+                  : null,
+            isBuildWeek: application.buildAvailable,
+            isStrike: application.strikeAvailable,
+          })
+          .onConflictDoUpdate({
+            target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId],
+            set: {
+              ticketStatus: sql`coalesce(${memberCampYears.ticketStatus}, excluded.ticket_status)`,
+              isBuildWeek: sql`coalesce(${memberCampYears.isBuildWeek}, excluded.is_build_week)`,
+              isStrike: sql`coalesce(${memberCampYears.isStrike}, excluded.is_strike)`,
+            },
+          });
 
         // Seed member_commitments from values collected at apply time (PLA-682).
         await seedMemberCommitmentsFromApplication(tx, {
@@ -230,7 +262,7 @@ export async function transitionApplicationForOrg(input: {
       }
 
       // Postcondition: application + profile statuses are in sync.
-      assertApplicationProfileSync(to, to);
+      assertApplicationProfileSync(to, profileUpdate.status ?? to);
 
       const auditAction = auditActionForTransition(to);
       await tx.insert(applicationAuditLogs).values({

@@ -23,7 +23,8 @@ import { matchGlobalAccountByEmail } from "@playa-os/portal-data/members/account
 import { createMemberForOrg } from "@playa-os/portal-data/members/admin";
 import { canonicalEmail } from "@playa-os/portal-data/members/canonical-email";
 import { provisionMembership } from "@playa-os/portal-data/members/provision";
-import { logWarning } from "@playa-os/portal-infra/errors/logger";
+import { storeVerifiedRefundEvent } from "@playa-os/portal-data/payments/refund-inbox";
+import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { verifyGivebutterSignature } from "@playa-os/portal-infra/webhooks/givebutter";
 import type { GivebutterRefundPayload } from "@playa-os/queue";
 import { enqueue } from "@playa-os/queue";
@@ -502,6 +503,13 @@ export async function POST(request: NextRequest) {
   }
 
   if (isRefundCreatedPayload(event)) {
+    try {
+      await storeVerifiedRefundEvent(orgId, event);
+    } catch (error) {
+      await markFailed("Refund inbox write failed");
+      logError(error, { action: "webhook:givebutter.refundInbox" });
+      return new Response(JSON.stringify({ error: "Refund inbox write failed" }), { status: 500 });
+    }
     const enqueueFailure = await enqueueRefund({ host, orgId, transactionId: String(event.data.transaction_id) });
     if (enqueueFailure) {
       await markFailed("Refund enqueue failed");

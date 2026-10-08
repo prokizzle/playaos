@@ -10,6 +10,7 @@ import { NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { emailsAdminRouter } from "./emails-admin";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("EmailsError");
@@ -154,3 +155,5 @@ emailsRouter.openapi(retriesRoute, async (c) => {
   ]);
   return c.json({ data, counts }, 200);
 });
+
+emailsRouter.route("/", emailsAdminRouter);

@@ -139,10 +139,15 @@ const ADMIN_ONLY_TABLES = new Set([
   "email_logs",
   "email_retries",
   "suppressed_addresses",
+  // Waffles import synthesizes one live single-use code per scholarship; members must not list them.
+  "discount_codes",
 ]);
 
 /** Tables intentionally exposed only to bypass-RLS service roles; no policies means deny-all for browser roles. */
 const DENY_ALL_TABLES = new Set([
+  // Payer requests expose personal shelter intentions; API enforces actor + tenant scope.
+  "shelter_payer_requests",
+  "refund_events",
   "migration_sessions",
   // Sync history exposes our failure modes and whether the BM API key is configured at all.
   // Operational data, not public reference data — service role only (PLA-989 / ADR-063).
@@ -171,6 +176,12 @@ const DENY_ALL_TABLES = new Set([
   // brute-forceable from it, so no browser role may read it. Read/written only through
   // dbAdmin by the phone-verification domain.
   "phone_verifications",
+  // Waffles cutover. Invite delivery receipts (idempotency claims for application emails):
+  // written and read only through dbAdmin by the applications workflow domain.
+  "application_workflow_deliveries",
+  // Waffles cutover. Per-interviewer calendar feed bearer tokens: read and rotated only
+  // through dbAdmin by the scheduling domain, so no browser role may read them.
+  "profile_calendar_feed_tokens",
 ]);
 
 /** Tables whose policies CAN be public-access (listings, communities, etc.). */

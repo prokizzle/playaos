@@ -22,6 +22,7 @@ import { duesPayments, memberDuesStatus, payments, profiles } from "@playa-os/db
 import { and, eq, isNull } from "drizzle-orm";
 
 import { matchByEmail } from "../../members/email-match";
+import { linkInboxRefundsToPayment } from "../../payments/refund-inbox";
 import { categorizeLineItem, determineDuesType, resolveTierDues } from "./dues-helpers";
 import { lockGivebutterTransaction, lockPaymentRow } from "./transaction-lock";
 
@@ -167,6 +168,7 @@ export async function processGivebutterTicket(
       if (payment.orgId !== orgId) {
         return { success: false, error: PAYMENT_ORG_MISMATCH_ERROR };
       }
+      await linkInboxRefundsToPayment(tx, orgId, String(payload.data.transaction_id), payment.id);
 
       // Hold the payment row lock the refund RPC also takes. Either a refund already
       // committed, so a dues line created below must be born refunded, or the refund waits

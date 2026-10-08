@@ -11,6 +11,7 @@ import { deleteMemberDevice, listMemberDevices, registerMemberDevice } from "@pl
 import {
   createProfilePhotoUploadUrl,
   deleteProfilePhoto,
+  getProfilePhotoDownloadUrl,
   setProfilePhoto,
 } from "@playa-os/portal-data/members/profile-photo";
 import { updateMemberSelf } from "@playa-os/portal-data/members/self-update";
@@ -499,8 +500,8 @@ membersRouter.openapi(updatePreferencesRoute, async (c) => {
 membersRouter.openapi(photoUploadUrlRoute, async (c) => {
   requireApiScope(c, "members:write");
   const member = requireMember(c);
-  const { contentType } = c.req.valid("json");
-  const result = await createProfilePhotoUploadUrl({ profileId: member.profileId, contentType });
+  const { contentType, kind } = c.req.valid("json");
+  const result = await createProfilePhotoUploadUrl({ profileId: member.profileId, contentType, kind });
   if (!result.ok) throwPreferenceError(result.code, result.error);
   return c.json(result.value, 200);
 });
@@ -508,8 +509,8 @@ membersRouter.openapi(photoUploadUrlRoute, async (c) => {
 membersRouter.openapi(setPhotoRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const member = requireMember(c);
-  const { key } = c.req.valid("json");
-  const result = await setProfilePhoto({ db: dbAdmin, orgId, profileId: member.profileId, key });
+  const { key, originalKey } = c.req.valid("json");
+  const result = await setProfilePhoto({ db: dbAdmin, orgId, profileId: member.profileId, key, originalKey });
   if (!result.ok) throwPreferenceError(result.code, result.error);
   return c.json(result.value, 200);
 });
@@ -625,4 +626,85 @@ membersRouter.openapi(patchRouteDef, async (c) => {
   });
   if (!result.ok) throwMemberWriteError(result.code, result.error);
   return c.json({ profileId: result.value.profileId }, 200);
+});
+
+const adminPhotoUploadRoute = createRoute({
+  ...photoUploadUrlRoute,
+  path: "/members/{id}/photo/upload-url",
+  summary: "Create an upload URL for a member photo (admin)",
+  request: { ...photoUploadUrlRoute.request, params: z.object({ id: z.string().uuid() }) },
+});
+const adminSetPhotoRoute = createRoute({
+  ...setPhotoRoute,
+  path: "/members/{id}/photo",
+  summary: "Save a member photo and optional original (admin)",
+  request: { ...setPhotoRoute.request, params: z.object({ id: z.string().uuid() }) },
+});
+const adminDeletePhotoRoute = createRoute({
+  ...deletePhotoRoute,
+  path: "/members/{id}/photo",
+  summary: "Remove a member photo and original (admin)",
+  request: { params: z.object({ id: z.string().uuid() }) },
+});
+membersRouter.openapi(adminPhotoUploadRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
+  const { id } = c.req.valid("param");
+  if (!(await getProfileById(id, orgId))) throw new NotFoundError("Member", id);
+  const result = await createProfilePhotoUploadUrl({ profileId: id, ...c.req.valid("json") });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json(result.value, 200);
+});
+membersRouter.openapi(adminSetPhotoRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
+  const result = await setProfilePhoto({
+    db: dbAdmin,
+    orgId,
+    profileId: c.req.valid("param").id,
+    ...c.req.valid("json"),
+  });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json(result.value, 200);
+});
+membersRouter.openapi(adminDeletePhotoRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  requireAdminMember(c);
+  const result = await deleteProfilePhoto({ db: dbAdmin, orgId, profileId: c.req.valid("param").id });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json(result.value, 200);
+});
+
+const photoDownloadRoute = createRoute({
+  method: "get",
+  path: "/members/{id}/photo/download-url",
+  tags: ["Members"],
+  summary: "Get an original or cropped member photo (admin)",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    query: z.object({ original: z.enum(["true", "false"]).optional() }),
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ url: z.string(), fileName: z.string() }) } },
+      description: "Signed photo URL",
+    },
+    401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Forbidden" },
+    404: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Photo not found" },
+    429: rateLimit429(MembersErrorSchema),
+  },
+});
+membersRouter.openapi(photoDownloadRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  requireAdminMember(c);
+  const result = await getProfilePhotoDownloadUrl({
+    db: dbAdmin,
+    orgId,
+    profileId: c.req.valid("param").id,
+    original: c.req.valid("query").original !== "false",
+  });
+  if (!result.ok) throwPreferenceError(result.code, result.error);
+  return c.json(result.value, 200);
 });

@@ -68,7 +68,8 @@ export async function resolveTierDues(
   if (!TIER_DUES_SLUGS.includes(duesType as (typeof TIER_DUES_SLUGS)[number])) {
     return { duesType, feeTierId: null };
   }
-  const slug = (duesType as string).replace(/_dues$/, "");
+  // The base tier's fee_tiers name is `base_dues` itself (D2); the other tiers drop the suffix.
+  const slug = duesType === "base_dues" ? "base_dues" : (duesType as string).replace(/_dues$/, "");
   const [ft] = await tx
     .select({ id: feeTiers.id })
     .from(feeTiers)

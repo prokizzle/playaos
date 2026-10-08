@@ -47,3 +47,12 @@ Why Vault over the two alternatives we considered:
 - Schema gains a `*_vault_id` column per encrypted store; the legacy plaintext/blob column is dropped after backfill.
 - Depends on the Supabase Vault extension being enabled; the env-key `crypto/integration.ts` module is retired once the backfill completes.
 - ADR-025 and ADR-026 are marked Superseded-in-part by this ADR.
+
+## Note (2026-10-07): `get_givebutter_api_key` for the discount-cleanup consumer
+
+Migration `20261007130008_scholarship_discount_cleanup_queue.sql` adds `public.get_givebutter_api_key(p_org_id uuid)`. It follows the Slice 2 pattern of `get_givebutter_webhook_secret`:
+- it is `LANGUAGE sql SECURITY DEFINER` with `SET search_path TO ''`;
+- it reads `apiKey` from the row's Vault blob and falls back to the legacy plaintext `api_key` column, only for the org's active integration;
+- `EXECUTE` is revoked from `public`, `anon` and `authenticated` and granted to `service_role` only.
+
+The only caller is the Deno `process-queue` consumer `givebutter-discount-cleanup.ts`. It calls the function over PostgREST RPC with the service-role key, then deletes an orphaned Givebutter discount code. The consumer cannot import the Node Vault helpers, and the `vault` schema stays unexposed. The same migration creates the `playaos_givebutter_discount_cleanup_queue`/`_dlq` queues and a once-a-minute `process-givebutter_discount_cleanup` pg_cron job. Remove the plaintext fallback in this function along with the other fallbacks when the legacy column is dropped.

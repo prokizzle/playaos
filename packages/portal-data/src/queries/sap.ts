@@ -1,6 +1,6 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
+import { memberCampYears, profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { and, eq, sql } from "drizzle-orm";
@@ -94,8 +94,8 @@ export interface SapAllocationSummary {
 }
 
 /** Current-active-year allocation + derived totals for the org. */
-export async function getSapAllocation(orgId: string): Promise<SapAllocationSummary> {
-  const year = await requireActiveSapYear(orgId);
+export async function getSapAllocation(orgId: string, selectedYear?: number): Promise<SapAllocationSummary> {
+  const year = selectedYear ?? (await requireActiveSapYear(orgId));
 
   const allocation = await dbAdmin.query.sapAllocations.findFirst({
     where: and(eq(sapAllocations.year, year), eq(sapAllocations.orgId, orgId)),
@@ -116,6 +116,7 @@ export async function getSapAllocation(orgId: string): Promise<SapAllocationSumm
 }
 
 export interface UpdateSapAllocationInput {
+  year?: number;
   totalAllocated: number;
   notes?: string | null;
 }
@@ -132,7 +133,7 @@ export async function updateSapAllocation(
   orgId: string,
   input: UpdateSapAllocationInput,
 ): Promise<SapAllocationSummary> {
-  const year = await requireActiveSapYear(orgId);
+  const year = input.year ?? (await requireActiveSapYear(orgId));
 
   // sap_allocations.year is the only unique column (no composite (org_id, year)) —
   // pre-check by year and abort if a row exists for a different org (see actions.ts).
@@ -190,8 +191,8 @@ export interface SapDayAllocationRow {
 }
 
 /** Day allocations for the org's active year. */
-export async function listSapDayAllocations(orgId: string): Promise<SapDayAllocationRow[]> {
-  const year = await requireActiveSapYear(orgId);
+export async function listSapDayAllocations(orgId: string, selectedYear?: number): Promise<SapDayAllocationRow[]> {
+  const year = selectedYear ?? (await requireActiveSapYear(orgId));
   const rows = await dbAdmin.query.sapDayAllocations.findMany({
     where: and(eq(sapDayAllocations.orgId, orgId), eq(sapDayAllocations.year, year)),
     orderBy: (table, { asc }) => [asc(table.accessDate)],
@@ -206,6 +207,7 @@ export async function listSapDayAllocations(orgId: string): Promise<SapDayAlloca
 }
 
 export interface UpsertSapDayAllocationInput {
+  year?: number;
   accessDate: string;
   slotsAvailable: number;
   notes?: string | null;
@@ -222,8 +224,9 @@ export interface UpsertSapDayAllocationInput {
 export async function upsertSapDayAllocation(
   orgId: string,
   input: UpsertSapDayAllocationInput,
+  expectedId?: string,
 ): Promise<SapDayAllocationRow> {
-  const year = await requireActiveSapYear(orgId);
+  const year = input.year ?? (await requireActiveSapYear(orgId));
 
   return dbAdmin.transaction(async (tx) => {
     // Serialize with assignment creation on a not-yet-created day row, then lock
@@ -238,6 +241,7 @@ export async function upsertSapDayAllocation(
       .for("update")
       .limit(1);
 
+    if (expectedId && existing?.id !== expectedId) throw new NotFoundError("Day allocation", expectedId);
     if (existing && existing.orgId !== orgId) {
       throw new ConflictError("Day allocation for this date is held by another org");
     }
@@ -341,8 +345,8 @@ function toAssignmentRow(row: {
 }
 
 /** SAP assignments for the org's active year. */
-export async function listSapAssignments(orgId: string): Promise<SapAssignmentRow[]> {
-  const year = await requireActiveSapYear(orgId);
+export async function listSapAssignments(orgId: string, selectedYear?: number): Promise<SapAssignmentRow[]> {
+  const year = selectedYear ?? (await requireActiveSapYear(orgId));
   const rows = await dbAdmin.query.sapAssignments.findMany({
     where: and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)),
   });
@@ -350,6 +354,7 @@ export async function listSapAssignments(orgId: string): Promise<SapAssignmentRo
 }
 
 export interface CreateSapAssignmentInput {
+  year?: number;
   userId: string;
   sapNumber?: string | null;
   vehicleDescription?: string | null;
@@ -360,7 +365,7 @@ export interface CreateSapAssignmentInput {
 
 /** Create a SAP assignment for the org's active year. `userId` must be a member of the org. */
 export async function createSapAssignment(orgId: string, input: CreateSapAssignmentInput): Promise<SapAssignmentRow> {
-  const year = await requireActiveSapYear(orgId);
+  const year = input.year ?? (await requireActiveSapYear(orgId));
 
   const member = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.id, input.userId), eq(profiles.orgId, orgId)),
@@ -472,4 +477,53 @@ export async function deleteSapAssignment(orgId: string, assignmentId: string): 
     .returning({ id: sapAssignments.id });
 
   if (deleted.length === 0) throw new NotFoundError("Assignment", assignmentId);
+}
+
+/** Resolve a day by its tenant-scoped id; the stored year wins over active-year state. */
+export async function updateSapDayAllocation(
+  orgId: string,
+  id: string,
+  input: { slotsAvailable: number; notes?: string | null },
+): Promise<SapDayAllocationRow> {
+  const row = await dbAdmin.query.sapDayAllocations.findFirst({
+    where: and(eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)),
+    columns: { year: true, accessDate: true },
+  });
+  if (!row) throw new NotFoundError("Day allocation", id);
+  return upsertSapDayAllocation(orgId, { ...input, year: row.year, accessDate: row.accessDate }, id);
+}
+
+export async function deleteSapDayAllocation(orgId: string, id: string): Promise<void> {
+  await dbAdmin.transaction(async (tx) => {
+    const row = await tx.query.sapDayAllocations.findFirst({
+      where: and(eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)),
+      columns: { year: true, accessDate: true },
+    });
+    if (!row) throw new NotFoundError("Day allocation", id);
+    await lockSapDayKey(tx, row.year, row.accessDate);
+    const deleted = await tx
+      .delete(sapDayAllocations)
+      .where(and(eq(sapDayAllocations.id, id), eq(sapDayAllocations.orgId, orgId)))
+      .returning({ id: sapDayAllocations.id });
+    if (!deleted.length) throw new NotFoundError("Day allocation", id);
+  });
+}
+
+export async function getSapRoster(orgId: string, selectedYear?: number) {
+  const year = selectedYear ?? (await requireActiveSapYear(orgId));
+  return dbAdmin
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      email: profiles.email,
+      role: profiles.role,
+      status: profiles.status,
+      buildArrivalDate: memberCampYears.buildArrivalDate,
+    })
+    .from(profiles)
+    .leftJoin(
+      memberCampYears,
+      and(eq(memberCampYears.userId, profiles.id), eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year)),
+    )
+    .where(eq(profiles.orgId, orgId));
 }

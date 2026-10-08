@@ -6,6 +6,7 @@ const campaignSchema = z.object({
   title: z.string(),
   goal_amount: z.number().optional(),
   is_active: z.boolean().optional(),
+  status: z.string().optional(),
 });
 export const campaignsSchema = z.object({
   data: z.array(campaignSchema),

@@ -1,7 +1,12 @@
 import { and, eq, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import { checklistItems, memberChecklistProgress, memberCustomChecklistItems } from "../schema/checklists";
+import {
+  checklistCategories,
+  checklistItems,
+  memberChecklistProgress,
+  memberCustomChecklistItems,
+} from "../schema/checklists";
 
 type ChecklistItemFilters = {
   /** Max rows to return (pagination). */
@@ -106,4 +111,59 @@ export async function upsertOnboardingProgress(input: UpsertOnboardingProgressIn
     .returning();
   if (!row) return { ok: false as const, code: "not_found" as const };
   return { ok: true as const, value: row };
+}
+
+/** Create a personal checklist item only in a category belonging to this camp. */
+export async function createMemberCustomChecklistItem(input: {
+  orgId: string;
+  userId: string;
+  categoryId: string;
+  name: string;
+  year: number;
+}) {
+  const category = await dbAdmin.query.checklistCategories.findFirst({
+    columns: { id: true },
+    where: and(eq(checklistCategories.id, input.categoryId), eq(checklistCategories.orgId, input.orgId)),
+  });
+  if (!category) return null;
+  const [row] = await dbAdmin
+    .insert(memberCustomChecklistItems)
+    .values({ ...input, completed: false })
+    .returning();
+  return row ?? null;
+}
+
+/** Ownership remains restricted to the acting member, including camp admins. */
+export async function updateMemberCustomChecklistItem(input: {
+  orgId: string;
+  userId: string;
+  itemId: string;
+  completed: boolean;
+}) {
+  const [row] = await dbAdmin
+    .update(memberCustomChecklistItems)
+    .set({ completed: input.completed, updatedAt: new Date().toISOString() })
+    .where(
+      and(
+        eq(memberCustomChecklistItems.id, input.itemId),
+        eq(memberCustomChecklistItems.orgId, input.orgId),
+        eq(memberCustomChecklistItems.userId, input.userId),
+      ),
+    )
+    .returning();
+  return row ?? null;
+}
+
+export async function deleteMemberCustomChecklistItem(input: { orgId: string; userId: string; itemId: string }) {
+  const [row] = await dbAdmin
+    .delete(memberCustomChecklistItems)
+    .where(
+      and(
+        eq(memberCustomChecklistItems.id, input.itemId),
+        eq(memberCustomChecklistItems.orgId, input.orgId),
+        eq(memberCustomChecklistItems.userId, input.userId),
+      ),
+    )
+    .returning({ id: memberCustomChecklistItems.id });
+  return row ?? null;
 }

@@ -1,6 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
+const workflowMock = vi.fn();
+const workflowOptionsMock = vi.fn();
+vi.mock("@playa-os/portal-data/applications/workflow", async () => ({
+  ...(await vi.importActual<typeof import("@playa-os/portal-data/applications/workflow")>(
+    "@playa-os/portal-data/applications/workflow",
+  )),
+  runApplicationWorkflow: workflowMock,
+}));
+vi.mock("@playa-os/portal-data/applications/workflow-options", () => ({
+  getApplicationWorkflowOptions: workflowOptionsMock,
+}));
 const { transitionMock, getApplicationByIdMock, listApplicationsMock, capacityMock, activeYearMock } = vi.hoisted(
   () => ({
     transitionMock: vi.fn(),
@@ -254,5 +265,79 @@ describe("GET /admin/applications/:id (PLA-1269)", () => {
     getApplicationByIdMock.mockResolvedValue(undefined);
     const res = await applicationsAdminRouter.request(`/admin/applications/${APP_ID}`, { headers: ADMIN_HEADER });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("application workflow", () => {
+  const path = `/admin/applications/${APP_ID}/workflow`;
+  const body = JSON.stringify({ action: "red_flag", flag: "Concern" });
+  it("requires an admin member before dispatch", async () => {
+    for (const [headers, status] of [
+      [ORG_KEY_ONLY, 401],
+      [{ ...ORG_KEY_ONLY, ...asMember() }, 403],
+    ] as const) {
+      const res = await applicationsAdminRouter.request(path, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body,
+      });
+      expect(res.status).toBe(status);
+    }
+    expect(workflowMock).not.toHaveBeenCalled();
+  });
+  it("supplies authenticated org and actor, never request-supplied identity", async () => {
+    workflowMock.mockResolvedValue({ applicationId: APP_ID });
+    const res = await applicationsAdminRouter.request(path, {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body,
+    });
+    expect(res.status).toBe(200);
+    expect(workflowMock).toHaveBeenCalledWith({
+      orgId: ORG_ID,
+      applicationId: APP_ID,
+      actorProfileId: expect.any(String),
+      operation: { action: "red_flag", flag: "Concern" },
+    });
+  });
+  it("rejects malformed manual dates before dispatch", async () => {
+    const res = await applicationsAdminRouter.request(path, {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "schedule_manual", scheduledAt: "tomorrow" }),
+    });
+    expect(res.status).toBe(400);
+    expect(workflowMock).not.toHaveBeenCalled();
+  });
+  it("maps foreign applications to 404", async () => {
+    const { ApplicationWorkflowError } = await import("@playa-os/portal-data/applications/workflow");
+    workflowMock.mockRejectedValue(new ApplicationWorkflowError("not_found", "Application not found"));
+    const res = await applicationsAdminRouter.request(path, {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body,
+    });
+    expect(res.status).toBe(404);
+  });
+  it("registers selector route ahead of dynamic id and scopes its reads", async () => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "key",
+      scopes: ["applications:read", "members:read"],
+      plan: "free",
+    });
+    workflowOptionsMock.mockResolvedValue({ admins: [], workload: [], referrers: [] });
+    const res = await applicationsAdminRouter.request("/admin/applications/workflow-options?q=Alice", {
+      headers: ADMIN_HEADER,
+    });
+    expect(res.status).toBe(200);
+    expect(workflowOptionsMock).toHaveBeenCalledWith(ORG_ID, { q: "Alice" });
+  });
+  it("requires members:read for selectors", async () => {
+    const res = await applicationsAdminRouter.request("/admin/applications/workflow-options?q=Alice", {
+      headers: ADMIN_HEADER,
+    });
+    expect(res.status).toBe(403);
+    expect(workflowOptionsMock).not.toHaveBeenCalled();
   });
 });

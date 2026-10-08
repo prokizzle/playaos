@@ -1,0 +1,177 @@
+import { PgDialect } from "drizzle-orm/pg-core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  select: vi.fn(),
+  insert: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+  transaction: vi.fn(),
+  existing: vi.fn(),
+  tier: vi.fn(),
+  notify: vi.fn(),
+  share: vi.fn(),
+  log: vi.fn(),
+}));
+vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
+vi.mock("../queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2027) }));
+vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
+vi.mock("./share-listing", () => ({ createShelterShareListing: mocks.share }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mocks.log }));
+const { createOwnedShelter, updateOwnedShelter, deleteOwnedShelter } = await import("./owner");
+const actor = { orgId: "org-a", userId: "self", supabaseUserId: "auth-self" };
+const tx = {
+  select: mocks.select,
+  insert: mocks.insert,
+  update: mocks.update,
+  delete: mocks.remove,
+  query: { shelters: { findFirst: mocks.existing }, feeTiers: { findFirst: mocks.tier } },
+};
+function query(rows: unknown[]) {
+  const chain = {
+    from: vi.fn(),
+    where: vi.fn(),
+    for: vi.fn(),
+    limit: vi.fn().mockResolvedValue(rows),
+    // biome-ignore lint/suspicious/noThenProperty: Drizzle select is thenable
+    then: (resolve: (value: unknown) => void) => resolve(rows),
+  };
+  chain.from.mockReturnValue(chain);
+  chain.where.mockReturnValue(chain);
+  chain.for.mockReturnValue(chain);
+  return chain;
+}
+let values: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.select.mockReset().mockReturnValue(query([{ id: "self", name: "Camper" }]));
+  mocks.transaction.mockImplementation((callback) => callback(tx));
+  mocks.existing.mockResolvedValue(undefined);
+  mocks.tier.mockResolvedValue({ id: "tier" });
+  values = vi.fn().mockReturnValue({
+    returning: vi.fn().mockResolvedValue([{ id: "shelter" }]),
+    onConflictDoUpdate: vi.fn().mockResolvedValue(undefined),
+  });
+  mocks.insert.mockReturnValue({ values });
+  mocks.update.mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }) });
+  mocks.remove.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+  mocks.share.mockResolvedValue("https://camp-list.example.com/housing/listing");
+});
+describe("shelter owner writes", () => {
+  it("creates shelter, owner assignment and wizard completion together using the active year", async () => {
+    const result = await createOwnedShelter(actor, {
+      shelterType: "tent",
+      name: "Tent",
+      maxOccupants: 2,
+      completeWizard: true,
+    });
+    expect(result).toEqual({ shelterId: "shelter", shareUrl: null });
+    expect(mocks.transaction).toHaveBeenCalledOnce();
+    expect(values).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-a", ownerUserId: "self", year: 2027 }));
+    expect(values).toHaveBeenCalledWith([
+      expect.objectContaining({ userId: "self", isOwner: true, status: "confirmed" }),
+    ]);
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "self", year: 2027, shelterWizardDone: true }),
+    );
+    const params = new PgDialect().sqlToQuery(mocks.existing.mock.calls[0][0].where).params;
+    expect(params).toEqual(expect.arrayContaining(["org-a", "self", 2027]));
+  });
+  it("rejects duplicate ownership before any write", async () => {
+    mocks.existing.mockResolvedValue({ id: "existing" });
+    await expect(
+      createOwnedShelter(actor, { shelterType: "tent", maxOccupants: 1, completeWizard: true }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it("rejects cross-org invitees without partially creating a shelter", async () => {
+    mocks.select.mockReturnValueOnce(query([{ id: "self" }])).mockReturnValueOnce(query([]));
+    await expect(
+      createOwnedShelter(actor, {
+        shelterType: "tent",
+        maxOccupants: 2,
+        mateUserIds: ["other-org"],
+        completeWizard: true,
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it("requires ownership for an update even if the shelter is in the same org", async () => {
+    mocks.select
+      .mockReturnValueOnce(query([{ id: "self" }]))
+      .mockReturnValueOnce(query([{ id: "shelter", ownerUserId: "other" }]));
+    await expect(updateOwnedShelter(actor, "shelter", { name: "Changed" })).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+  it("deletes RV addons using the shelter year and organization", async () => {
+    mocks.select
+      .mockReturnValueOnce(query([{ id: "self" }]))
+      .mockReturnValueOnce(query([{ id: "shelter", ownerUserId: "self", shelterType: "rv", year: 2024 }]));
+    await expect(deleteOwnedShelter(actor, "shelter")).resolves.toEqual({ shelterType: "rv" });
+    const condition = mocks.remove.mock.results[0].value.where.mock.calls[0][0];
+    expect(new PgDialect().sqlToQuery(condition).params).toEqual(
+      expect.arrayContaining(["org-a", "self", "addon", 2024]),
+    );
+  });
+  it("keeps wizard completion when optional public listing creation fails", async () => {
+    mocks.share.mockRejectedValue(new Error("marketplace offline"));
+    await expect(
+      createOwnedShelter(actor, {
+        shelterType: "tent",
+        name: "Tent",
+        maxOccupants: 1,
+        completeWizard: true,
+        hasSpaceForOthers: true,
+      }),
+    ).resolves.toEqual({ shelterId: "shelter", shareUrl: null });
+    expect(mocks.share).toHaveBeenCalledWith(expect.objectContaining({ supabaseUserId: "auth-self" }));
+    expect(mocks.log).toHaveBeenCalledOnce();
+  });
+});
+
+it("removes the explicit payer's year-scoped addon when RV amperage is cleared", async () => {
+  mocks.select.mockReturnValueOnce(query([{ id: "self" }])).mockReturnValueOnce(
+    query([
+      {
+        id: "shelter",
+        ownerUserId: "self",
+        rvDuesPayerUserId: "payer",
+        shelterType: "rv",
+        rvAmperage: 30,
+        year: 2024,
+      },
+    ]),
+  );
+  await expect(updateOwnedShelter(actor, "shelter", { rvAmperage: null })).resolves.toEqual({
+    updated: true,
+    feesRecalculated: true,
+  });
+  const condition = mocks.remove.mock.results[0].value.where.mock.calls[0][0];
+  expect(new PgDialect().sqlToQuery(condition).params).toEqual(
+    expect.arrayContaining(["org-a", "payer", 2024, "addon"]),
+  );
+  expect(mocks.insert).not.toHaveBeenCalled();
+});
+it("recalculates the explicit payer's addon when amperage changes", async () => {
+  mocks.select.mockReturnValueOnce(query([{ id: "self" }])).mockReturnValueOnce(
+    query([
+      {
+        id: "shelter",
+        ownerUserId: "self",
+        rvDuesPayerUserId: "payer",
+        shelterType: "rv",
+        rvAmperage: 30,
+        year: 2024,
+      },
+    ]),
+  );
+  await expect(updateOwnedShelter(actor, "shelter", { rvAmperage: 50 })).resolves.toEqual({
+    updated: true,
+    feesRecalculated: true,
+  });
+  expect(values).toHaveBeenCalledWith(
+    expect.objectContaining({ orgId: "org-a", userId: "payer", year: 2024, feeType: "addon" }),
+  );
+});

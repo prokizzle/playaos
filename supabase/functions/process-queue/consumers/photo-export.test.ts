@@ -5,11 +5,11 @@ import {
   buildMemberCsv,
   csvEscape,
   extensionFor,
-  photoFileName,
-  processPhotoExportMessage,
   type PhotoExportDeps,
   type PhotoExportJobPatch,
   type PhotoExportProfile,
+  photoFileName,
+  processPhotoExportMessage,
 } from "./photo-export";
 
 const JOB_ID = "11111111-1111-4111-8111-111111111111";
@@ -40,9 +40,15 @@ function fakeDeps(
     uploadArchive: async (path, bytes) => {
       rec.uploads.push({ path, bytes });
     },
-    fetchPhoto: async () => ({ bytes: new Uint8Array([1, 2, 3, 4]), contentType: "image/jpeg" }),
+    fetchPhoto: async () => ({
+      bytes: new Uint8Array([1, 2, 3, 4]),
+      contentType: "image/jpeg",
+    }),
     // Zip bytes are opaque here; encode the entry names so the test can assert assembly.
-    buildZip: (files) => new TextEncoder().encode(`PK\u0003\u0004${Object.keys(files).join("\n")}`),
+    buildZip: (files) =>
+      new TextEncoder().encode(
+        `PK\u0003\u0004${Object.keys(files).join("\n")}`,
+      ),
     maxArchiveBytes: 200 * 1024 * 1024,
     ...overrides,
   };
@@ -68,11 +74,21 @@ describe("processPhotoExportMessage", () => {
   it("marks the job processing, uploads a ZIP, and records counts", async () => {
     const { deps, rec } = fakeDeps([withPhoto, noPhoto]);
 
-    await processPhotoExportMessage({ type: "photo_export", jobId: JOB_ID, orgId: ORG_ID, retryCount: 0 }, deps);
+    await processPhotoExportMessage({
+      type: "photo_export",
+      jobId: JOB_ID,
+      orgId: ORG_ID,
+      retryCount: 0,
+    }, deps);
 
     expect(rec.updates[0].patch.status).toBe("processing");
     const completed = rec.updates.at(-1)?.patch;
-    expect(completed).toMatchObject({ status: "completed", photos_included: 1, photos_missing: 1, photos_failed: 0 });
+    expect(completed).toMatchObject({
+      status: "completed",
+      photos_included: 1,
+      photos_missing: 1,
+      photos_failed: 0,
+    });
     expect(completed?.storage_path).toBe(`${ORG_ID}/${JOB_ID}.zip`);
     expect(rec.uploads).toHaveLength(1);
     expect(rec.uploads[0].path).toBe(`${ORG_ID}/${JOB_ID}.zip`);
@@ -94,7 +110,12 @@ describe("processPhotoExportMessage", () => {
       }),
     });
 
-    await processPhotoExportMessage({ type: "photo_export", jobId: JOB_ID, orgId: ORG_ID, retryCount: 0 }, deps);
+    await processPhotoExportMessage({
+      type: "photo_export",
+      jobId: JOB_ID,
+      orgId: ORG_ID,
+      retryCount: 0,
+    }, deps);
 
     expect(rec.updates).toHaveLength(0);
     expect(rec.uploads).toHaveLength(0);
@@ -103,7 +124,12 @@ describe("processPhotoExportMessage", () => {
   it("drops (does not throw) when the job is gone", async () => {
     const { deps, rec } = fakeDeps([], { getJob: async () => null });
 
-    await processPhotoExportMessage({ type: "photo_export", jobId: JOB_ID, orgId: ORG_ID, retryCount: 0 }, deps);
+    await processPhotoExportMessage({
+      type: "photo_export",
+      jobId: JOB_ID,
+      orgId: ORG_ID,
+      retryCount: 0,
+    }, deps);
 
     expect(rec.updates).toHaveLength(0);
   });
@@ -115,19 +141,37 @@ describe("processPhotoExportMessage", () => {
       },
     });
 
-    await processPhotoExportMessage({ type: "photo_export", jobId: JOB_ID, orgId: ORG_ID, retryCount: 0 }, deps);
+    await processPhotoExportMessage({
+      type: "photo_export",
+      jobId: JOB_ID,
+      orgId: ORG_ID,
+      retryCount: 0,
+    }, deps);
 
-    expect(rec.updates.at(-1)?.patch).toMatchObject({ status: "completed", photos_included: 0, photos_failed: 1 });
+    expect(rec.updates.at(-1)?.patch).toMatchObject({
+      status: "completed",
+      photos_included: 0,
+      photos_failed: 1,
+    });
   });
 
   it("fails the job when the archive would exceed the cap, without counting it as a photo error", async () => {
     // fetchPhoto yields 4 bytes; a 4-byte cap lets one through and trips on the second.
-    const { deps, rec } = fakeDeps([withPhoto, { ...noPhoto, id: "p3", profile_photo_path: "https://cdn.example.com/c.jpg" }], {
+    const { deps, rec } = fakeDeps([withPhoto, {
+      ...noPhoto,
+      id: "p3",
+      profile_photo_path: "https://cdn.example.com/c.jpg",
+    }], {
       maxArchiveBytes: 4,
     });
 
     await expect(
-      processPhotoExportMessage({ type: "photo_export", jobId: JOB_ID, orgId: ORG_ID, retryCount: 0 }, deps),
+      processPhotoExportMessage({
+        type: "photo_export",
+        jobId: JOB_ID,
+        orgId: ORG_ID,
+        retryCount: 0,
+      }, deps),
     ).rejects.toThrow(/exceeds 4 bytes/);
     expect(rec.uploads).toHaveLength(0);
     expect(rec.updates.at(-1)?.patch).toMatchObject({ status: "failed" });
@@ -141,15 +185,23 @@ describe("processPhotoExportMessage", () => {
     });
 
     await expect(
-      processPhotoExportMessage({ type: "photo_export", jobId: JOB_ID, orgId: ORG_ID, retryCount: 0 }, deps),
+      processPhotoExportMessage({
+        type: "photo_export",
+        jobId: JOB_ID,
+        orgId: ORG_ID,
+        retryCount: 0,
+      }, deps),
     ).rejects.toThrow("bucket down");
-    expect(rec.updates.at(-1)?.patch).toMatchObject({ status: "failed", error_message: "bucket down" });
+    expect(rec.updates.at(-1)?.patch).toMatchObject({
+      status: "failed",
+      error_message: "bucket down",
+    });
   });
 });
 
 describe("export helpers", () => {
   it("neutralises CSV formula lead-ins and escapes quotes", () => {
-    expect(csvEscape("=SUM(A1)")).toBe("\"'=SUM(A1)\"");
+    expect(csvEscape("=SUM(A1)")).toBe('"\'=SUM(A1)"');
     expect(csvEscape('say "hi"')).toBe('"say ""hi"""');
     expect(csvEscape("plain")).toBe('"plain"');
   });
@@ -162,14 +214,50 @@ describe("export helpers", () => {
   });
 
   it("indexes photo file names so duplicates stay unique", () => {
-    expect(photoFileName(withPhoto, 0, "jpg")).toBe("photos/001-lovelace-ada.jpg");
-    expect(photoFileName({ ...withPhoto, last_name: null }, 12, "png")).toBe("photos/013-member-ada.png");
+    expect(photoFileName(withPhoto, 0, "jpg")).toBe(
+      "photos/001-lovelace-ada.jpg",
+    );
+    expect(photoFileName({ ...withPhoto, last_name: null }, 12, "png")).toBe(
+      "photos/013-member-ada.png",
+    );
   });
 
   it("writes a header and one row per member", () => {
     const csv = buildMemberCsv([withPhoto, noPhoto]);
-    expect(csv.startsWith("first_name,last_name,email,has_photo\r\n")).toBe(true);
-    expect(csv).toContain('"Ada","Lovelace","ada@example.com",yes');
-    expect(csv).toContain('"Grace","Hopper","grace@example.com",no');
+    expect(csv.startsWith("first_name,last_name,email,has_photo,member_id"))
+      .toBe(true);
+    expect(csv).toContain('"Ada","Lovelace","ada@example.com","yes"');
+    expect(csv).toContain('"Grace","Hopper","grace@example.com","no"');
   });
+});
+
+it("exports originals and a manifest connecting filename, attendance and failure reason", async () => {
+  const paths: string[] = [];
+  let manifest = "";
+  const { deps } = fakeDeps([{
+    ...withPhoto,
+    profile_photo_original_path: "original.png",
+    attendance_response: "attending",
+    role: "member",
+    status: "active",
+  }, { ...noPhoto }], {
+    fetchPhoto: async (path) => {
+      paths.push(path);
+      return { bytes: new Uint8Array([1]), contentType: "image/png" };
+    },
+    buildZip: (files) => {
+      manifest = new TextDecoder().decode(files["members.csv"]);
+      return new Uint8Array([1]);
+    },
+  });
+  await processPhotoExportMessage({
+    type: "photo_export",
+    jobId: JOB_ID,
+    orgId: ORG_ID,
+    retryCount: 0,
+  }, deps);
+  expect(paths).toEqual(["original.png"]);
+  expect(manifest).toContain("photos/001-lovelace-ada.png");
+  expect(manifest).toContain("attending");
+  expect(manifest).toContain("No profile photo uploaded");
 });

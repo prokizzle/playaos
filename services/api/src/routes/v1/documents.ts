@@ -2,7 +2,6 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   countDocumentSignatures,
   createDocument,
-  deleteDocument,
   getDocumentById,
   getPublishedDocumentById,
   listDocumentSignatures,
@@ -11,7 +10,14 @@ import {
   publishDocument,
   updateDocument,
 } from "@playa-os/db";
+import {
+  DocumentOperationError,
+  deleteDocumentWithStorage,
+  validateDocumentFilePath,
+} from "@playa-os/portal-data/documents/admin";
+import { signContractDocument } from "@playa-os/portal-data/documents/contract-signing";
 import { getMemberDocumentDownloadUrl, signMemberDocument } from "@playa-os/portal-data/documents/member-signing";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
@@ -19,6 +25,7 @@ import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { documentManagementRouter } from "./documents-management";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 /** Document types accepted on create/update. Mirrors the documents_document_type_check constraint. */
@@ -41,6 +48,7 @@ const DocumentSchema = z
     documentType: DocumentTypeSchema,
     content: z.unknown().nullable(),
     filePath: z.string().nullable(),
+    externalUrl: z.string().nullable(),
     deadline: z.string().nullable(),
     isActive: z.boolean().nullable(),
     requiresEsignature: z.boolean().nullable(),
@@ -82,6 +90,13 @@ const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("D
 
 const SignDocumentBodySchema = z
   .object({
+    strict: z.boolean().optional(),
+    audit: z
+      .object({
+        ipAddress: z.string().max(128).nullable().optional(),
+        userAgent: z.string().max(1000).nullable().optional(),
+      })
+      .optional(),
     signature: z
       .object({
         dataUrl: z.string().openapi({ description: "Base64 PNG data URL of the signature" }),
@@ -109,6 +124,7 @@ type DocumentRow = {
   documentType: string;
   content: unknown;
   filePath: string | null;
+  externalUrl?: string | null;
   deadline: string | null;
   isActive: boolean | null;
   requiresEsignature: boolean | null;
@@ -127,6 +143,7 @@ function serialize(row: DocumentRow) {
     documentType: row.documentType as z.infer<typeof DocumentTypeSchema>,
     content: row.content,
     filePath: row.filePath,
+    externalUrl: row.externalUrl ?? null,
     deadline: row.deadline,
     isActive: row.isActive,
     requiresEsignature: row.requiresEsignature,
@@ -148,6 +165,7 @@ const listRoute = createRoute({
     query: z.object({
       type: DocumentTypeSchema.optional().openapi({ description: "Filter by document type" }),
       year: z.coerce.number().int().optional().openapi({ description: "Filter by camp year" }),
+      activeYear: z.enum(["true", "false"]).optional(),
     }),
   },
   responses: {
@@ -204,13 +222,22 @@ const createDocumentRoute = createRoute({
   path: "/documents",
   tags: ["Documents"],
   summary: "Create a camp document",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     body: {
       required: true,
       content: {
         "application/json": {
           schema: z.object({
+            filePath: z.string().nullable().optional(),
+            externalUrl: z
+              .string()
+              .url()
+              .refine((url) => /^https?:\/\//.test(url), "Must be HTTP or HTTPS")
+              .nullable()
+              .optional(),
+            deadline: z.string().date().nullable().optional(),
+            isActive: z.boolean().optional(),
             title: z.string().min(1).openapi({ description: "Document title" }),
             type: DocumentTypeSchema.openapi({ description: "Document type" }),
             body: z.unknown().optional().openapi({ description: "Document body/content (stored as JSON)" }),
@@ -219,7 +246,11 @@ const createDocumentRoute = createRoute({
               .boolean()
               .optional()
               .openapi({ description: "Whether members must e-sign this document" }),
-            year: z.coerce.number().int().optional().openapi({ description: "Camp year (defaults to current year)" }),
+            year: z.coerce
+              .number()
+              .int()
+              .optional()
+              .openapi({ description: "Camp year (defaults to active camp year)" }),
           }),
         },
       },
@@ -239,7 +270,7 @@ const updateDocumentRoute = createRoute({
   path: "/documents/{id}",
   tags: ["Documents"],
   summary: "Update a camp document",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Document ID (uuid)" }) }),
     body: {
@@ -248,6 +279,15 @@ const updateDocumentRoute = createRoute({
         "application/json": {
           schema: z
             .object({
+              filePath: z.string().nullable().optional(),
+              externalUrl: z
+                .string()
+                .url()
+                .refine((url) => /^https?:\/\//.test(url), "Must be HTTP or HTTPS")
+                .nullable()
+                .optional(),
+              deadline: z.string().date().nullable().optional(),
+              isActive: z.boolean().optional(),
               title: z.string().min(1).optional().openapi({ description: "Document title" }),
               type: DocumentTypeSchema.optional().openapi({ description: "Document type" }),
               body: z.unknown().optional().openapi({ description: "Document body/content (stored as JSON)" }),
@@ -275,7 +315,7 @@ const deleteDocumentRoute = createRoute({
   path: "/documents/{id}",
   tags: ["Documents"],
   summary: "Delete a camp document",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Document ID (uuid)" }) }),
   },
@@ -297,7 +337,7 @@ const publishDocumentRoute = createRoute({
   tags: ["Documents"],
   summary: "Publish a document to members",
   description: "Stamps publishedAt so the document becomes visible to members.",
-  security: [{ apiKey: [] }],
+  security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ id: z.string().uuid().openapi({ description: "Document ID (uuid)" }) }),
   },
@@ -399,11 +439,15 @@ export const documentsRouter = new OpenAPIHono();
 // the router installs the member-aware middleware (PLA-1195).
 documentsRouter.use("*", ...withApiKeyAndMember());
 
+documentsRouter.route("/", documentManagementRouter);
+
 documentsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:read");
   requireAdminMember(c);
-  const { type, year } = c.req.valid("query");
-  const rows = await listDocuments(orgId, { documentType: type, year });
+  const { type, year, activeYear } = c.req.valid("query");
+  if (activeYear === "true" && year !== undefined) throw new ValidationError("Use year or activeYear, not both");
+  const resolvedYear = activeYear === "true" ? await getActiveCampYear(orgId) : year;
+  const rows = await listDocuments(orgId, { documentType: type, year: resolvedYear });
   const counts = await countDocumentSignatures(
     orgId,
     rows.map((row) => row.id),
@@ -437,7 +481,16 @@ documentsRouter.openapi(getAdminDocumentRoute, async (c) => {
 
 documentsRouter.openapi(createDocumentRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:write");
-  const { title, type, body, description, requiresSignature, year } = c.req.valid("json");
+  requireAdminMember(c);
+  const { title, type, body, description, requiresSignature, year, filePath, externalUrl, deadline, isActive } =
+    c.req.valid("json");
+  try {
+    validateDocumentFilePath(filePath, orgId);
+  } catch (error) {
+    if (error instanceof DocumentOperationError) throw new ValidationError(error.message);
+    throw error;
+  }
+  if (filePath && externalUrl) throw new ValidationError("A document cannot have both a file and external URL");
   const row = await createDocument({
     orgId,
     name: title,
@@ -445,21 +498,46 @@ documentsRouter.openapi(createDocumentRoute, async (c) => {
     content: body,
     description,
     requiresEsignature: requiresSignature,
-    year: year ?? new Date().getFullYear(),
+    year: year ?? (await getActiveCampYear(orgId)),
+    filePath,
+    externalUrl,
+    deadline,
+    isActive,
   });
   return c.json(serialize(row), 201);
 });
 
 documentsRouter.openapi(updateDocumentRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:write");
+  requireAdminMember(c);
   const { id } = c.req.valid("param");
-  const { title, type, body, description, requiresSignature } = c.req.valid("json");
+  const { title, type, body, description, requiresSignature, filePath, externalUrl, deadline, isActive } =
+    c.req.valid("json");
+  const current = await getDocumentById(id, orgId);
+  if (!current) throw new NotFoundError("Document", id);
+  if (filePath !== current.filePath) {
+    try {
+      validateDocumentFilePath(filePath, orgId);
+    } catch (error) {
+      if (error instanceof DocumentOperationError) throw new ValidationError(error.message);
+      throw error;
+    }
+  }
+  if (
+    (filePath === undefined ? current.filePath : filePath) &&
+    (externalUrl === undefined ? current.externalUrl : externalUrl)
+  )
+    throw new ValidationError("A document cannot have both a file and external URL");
   const row = await updateDocument(id, orgId, {
     name: title,
     documentType: type,
     content: body,
     description,
     requiresEsignature: requiresSignature,
+    filePath,
+    externalUrl,
+    deadline,
+    isActive,
   });
   if (!row) return c.json({ error: "Document not found", code: "NOT_FOUND" }, 404);
   return c.json(serialize(row), 200);
@@ -467,14 +545,16 @@ documentsRouter.openapi(updateDocumentRoute, async (c) => {
 
 documentsRouter.openapi(deleteDocumentRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:write");
+  requireAdminMember(c);
   const { id } = c.req.valid("param");
-  const deleted = await deleteDocument(id, orgId);
+  const deleted = await deleteDocumentWithStorage(orgId, id);
   if (!deleted) return c.json({ error: "Document not found", code: "NOT_FOUND" }, 404);
   return c.json({ id, deleted: true as const }, 200);
 });
 
 documentsRouter.openapi(publishDocumentRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:write");
+  requireAdminMember(c);
   const { id } = c.req.valid("param");
   const row = await publishDocument(id, orgId);
   if (!row) return c.json({ error: "Document not found", code: "NOT_FOUND" }, 404);
@@ -499,16 +579,25 @@ documentsRouter.openapi(signMemberDocumentRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:write");
   const member = requireMember(c);
   const { id } = c.req.valid("param");
-  const { signature } = c.req.valid("json");
+  const { signature, strict, audit } = c.req.valid("json");
   const ipAddress = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || null;
-  const result = await signMemberDocument({
-    orgId,
-    profileId: member.profileId,
-    email: member.email,
-    documentId: id,
-    ipAddress,
-    signature,
-  });
+  const result = strict
+    ? await signContractDocument({
+        orgId,
+        profileId: member.profileId,
+        documentId: id,
+        signature,
+        ipAddress: audit?.ipAddress ?? ipAddress,
+        userAgent: audit?.userAgent ?? c.req.header("user-agent") ?? null,
+      })
+    : await signMemberDocument({
+        orgId,
+        profileId: member.profileId,
+        email: member.email,
+        documentId: id,
+        ipAddress,
+        signature,
+      });
   if (!result.ok) {
     if (result.code === "not_found") throw new NotFoundError("Document", id);
     if (result.code === "conflict") throw new ConflictError("Document is already signed");

@@ -121,6 +121,7 @@ describe("GET /photo-exports/{jobId}", () => {
     getJobMock.mockResolvedValue(jobRow({ status: "completed", photosIncluded: 10 }));
     const ok = await photoExportsRouter.request(`/photo-exports/${JOB_ID}`, { headers: ADMIN_HEADER });
     expect(ok.status).toBe(200);
+    expect(getJobMock).toHaveBeenCalledWith(ORG_ID, JOB_ID, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
     expect(((await ok.json()) as Record<string, unknown>).photosIncluded).toBe(10);
 
     getJobMock.mockResolvedValue(undefined);
@@ -131,10 +132,15 @@ describe("GET /photo-exports/{jobId}", () => {
 
 describe("GET /photo-exports/{jobId}/download", () => {
   it("returns a signed URL when ready, 404 otherwise", async () => {
+    getJobMock.mockResolvedValue(jobRow());
     downloadMock.mockResolvedValue("https://signed.example/zip");
     const ok = await photoExportsRouter.request(`/photo-exports/${JOB_ID}/download`, { headers: ADMIN_HEADER });
     expect(ok.status).toBe(200);
-    expect((await ok.json()) as { url: string }).toEqual({ url: "https://signed.example/zip" });
+    expect(downloadMock).toHaveBeenCalledWith(ORG_ID, JOB_ID, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    expect((await ok.json()) as { url: string }).toEqual({
+      url: "https://signed.example/zip",
+      fileName: "member-photos-2026-09-30.zip",
+    });
 
     downloadMock.mockResolvedValue(null);
     const notReady = await photoExportsRouter.request(`/photo-exports/${JOB_ID}/download`, { headers: ADMIN_HEADER });

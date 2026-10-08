@@ -22,10 +22,16 @@ vi.mock("@playa-os/auth", async () => ({
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 
+const setMeetingRsvpMock = vi.fn();
+const cancelMeetingRsvpMock = vi.fn();
 const createMeetingMock = vi.fn();
+const sendMeetingInvitationsMock = vi.fn();
 const deactivateMeetingMock = vi.fn();
 vi.mock("@playa-os/portal-data/meetings", () => ({
+  setMeetingRsvp: (...args: unknown[]) => setMeetingRsvpMock(...args),
+  cancelMeetingRsvp: (...args: unknown[]) => cancelMeetingRsvpMock(...args),
   createMeeting: (...args: unknown[]) => createMeetingMock(...args),
+  sendMeetingInvitations: (...args: unknown[]) => sendMeetingInvitationsMock(...args),
   deactivateMeeting: (...args: unknown[]) => deactivateMeetingMock(...args),
 }));
 
@@ -134,8 +140,28 @@ describe("POST /meetings (PLA-1266)", () => {
       body: JSON.stringify(body),
     });
     expect(res.status).toBe(201);
+    expect(sendMeetingInvitationsMock).not.toHaveBeenCalled();
     expect(createMeetingMock).toHaveBeenCalledWith(
       expect.objectContaining({ orgId: ORG, data: expect.objectContaining({ title: "Kickoff" }) }),
+    );
+  });
+
+  it("notifies only when requested, after creation, using the committed year", async () => {
+    createMeetingMock.mockResolvedValue({ ok: true, value: { id: MEETING_ID } });
+    getMeetingByIdMock.mockResolvedValue(meetingRow({ year: 2032 }));
+    sendMeetingInvitationsMock.mockResolvedValue(undefined);
+    const res = await meetingsRouter.request("/meetings", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, notifyMembers: true }),
+    });
+    expect(res.status).toBe(201);
+    expect(sendMeetingInvitationsMock).toHaveBeenCalledWith(
+      ORG,
+      expect.objectContaining({ id: MEETING_ID, year: 2032 }),
+    );
+    expect(createMeetingMock.mock.invocationCallOrder[0]).toBeLessThan(
+      sendMeetingInvitationsMock.mock.invocationCallOrder[0],
     );
   });
 
@@ -177,5 +203,59 @@ describe("DELETE /meetings/:id (PLA-1266)", () => {
       headers: { ...AUTH_HEADER, ...asAdmin() },
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("member meeting responses", () => {
+  const dateOptionId = "44444444-4444-4444-8444-444444444444";
+  it("requires a member token for both writes", async () => {
+    for (const method of ["PUT", "DELETE"]) {
+      const res = await meetingsRouter.request(`/meetings/${MEETING_ID}/rsvp`, {
+        method,
+        headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+        ...(method === "PUT" ? { body: JSON.stringify({ dateOptionId }) } : {}),
+      });
+      expect(res.status).toBe(401);
+    }
+    expect(setMeetingRsvpMock).not.toHaveBeenCalled();
+    expect(cancelMeetingRsvpMock).not.toHaveBeenCalled();
+  });
+
+  it("pins RSVP identity to the authenticated member", async () => {
+    setMeetingRsvpMock.mockResolvedValue(true);
+    const res = await meetingsRouter.request(`/meetings/${MEETING_ID}/rsvp`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ dateOptionId, profileId: "attacker-controlled" }),
+    });
+    expect(res.status).toBe(200);
+    expect(setMeetingRsvpMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: ORG,
+        meetingId: MEETING_ID,
+        dateOptionId,
+      }),
+    );
+    expect(setMeetingRsvpMock.mock.calls[0][0].profileId).not.toBe("attacker-controlled");
+  });
+
+  it("returns 404 when the date is unavailable in the member's camp", async () => {
+    setMeetingRsvpMock.mockResolvedValue(false);
+    const res = await meetingsRouter.request(`/meetings/${MEETING_ID}/rsvp`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ dateOptionId }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("cancels the member response without requiring an admin role", async () => {
+    cancelMeetingRsvpMock.mockResolvedValue(undefined);
+    const res = await meetingsRouter.request(`/meetings/${MEETING_ID}/rsvp`, {
+      method: "DELETE",
+      headers: { ...AUTH_HEADER, ...asMember() },
+    });
+    expect(res.status).toBe(200);
+    expect(cancelMeetingRsvpMock).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG, meetingId: MEETING_ID }));
   });
 });

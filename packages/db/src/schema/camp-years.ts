@@ -176,6 +176,8 @@ export const importantDates = pgTable(
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
     title: text().notNull(),
+    slug: text(),
+    isSystem: boolean("is_system").default(false),
     description: text(),
     date: date().notNull(),
     category: text(),

@@ -6,6 +6,7 @@ import { importantDates } from "../schema/camp-years";
 export interface ImportantDateRow {
   id: string;
   title: string;
+  slug: string | null;
   description: string | null;
   date: string;
   endDate: string | null;
@@ -24,6 +25,7 @@ export async function listImportantDates(orgId: string, year?: number): Promise<
     .select({
       id: importantDates.id,
       title: importantDates.title,
+      slug: importantDates.slug,
       description: importantDates.description,
       date: importantDates.date,
       endDate: importantDates.endDate,

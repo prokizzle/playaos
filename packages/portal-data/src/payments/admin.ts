@@ -1,0 +1,396 @@
+import { dbAdmin } from "@playa-os/db/client";
+import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
+import {
+  bikeRentals,
+  campYears,
+  duesPayments,
+  feeAssignments,
+  feeTiers,
+  memberAddOns,
+  organizations,
+  payments,
+  profiles,
+  refundEvents,
+  scholarships,
+  userPaymentStatus,
+} from "@playa-os/db/schema";
+import { profileHasExplicitAdminRole } from "@playa-os/portal-auth/roles";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
+import { orgOrigin } from "@playa-os/shared";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+
+import { sendEmail } from "../email/client";
+import { PaymentReminderEmail } from "../email/templates/payment-reminder";
+import { GivebutterClient } from "../givebutter/client";
+import { getGivebutterSecrets } from "../givebutter/credentials";
+import { requireVerifiedGivebutterRefund } from "../givebutter/verify-refund";
+import { notifyAdminsOfMemberChange } from "../notifications/logistics";
+import { sendPush } from "../notifications/push";
+import { getActiveCampYear } from "../queries/active-year";
+export type AdminPaymentOperation =
+  | {
+      action: "manual_payment";
+      payerId: string;
+      paidForUserId?: string | null;
+      amount: number;
+      method: string;
+      notes?: string;
+      year?: number;
+    }
+  | { action: "assign_fee"; memberId: string; feeTierId: string; feeType: "base" | "addon" }
+  | { action: "refund"; paymentId: string }
+  | { action: "link_refund"; refundEventId: string; paymentId: string }
+  | { action: "nudge"; memberIds: string[] };
+export async function requireFinanceProfile(orgId: string, profileId: string) {
+  const profile = await dbAdmin.query.profiles.findFirst({
+    where: and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)),
+    columns: { role: true, adminRoles: true, isDeveloper: true, status: true },
+  });
+  if (
+    !profile ||
+    !statusCountsAgainstMemberCap(profile.status ?? "") ||
+    !(
+      profileHasExplicitAdminRole(profile, "finance") ||
+      (Array.isArray(profile.adminRoles) && profile.adminRoles.includes("super_admin"))
+    )
+  )
+    throw new ForbiddenError("Finance role required");
+}
+export async function getUnmatchedRefunds(orgId: string) {
+  return dbAdmin
+    .select({
+      id: refundEvents.id,
+      amount: refundEvents.amount,
+      method: refundEvents.method,
+      reason: refundEvents.reason,
+      refundedAt: refundEvents.refundedAt,
+      givebutterRefundId: refundEvents.givebutterRefundId,
+    })
+    .from(refundEvents)
+    .where(and(eq(refundEvents.orgId, orgId), isNull(refundEvents.paymentId)))
+    .orderBy(desc(refundEvents.refundedAt));
+}
+export async function getMemberPayments(orgId: string, memberId: string) {
+  return dbAdmin
+    .select({
+      id: payments.id,
+      amount: payments.amount,
+      paymentStatus: payments.paymentStatus,
+      paymentDate: payments.paymentDate,
+      paymentMethod: payments.paymentMethod,
+    })
+    .from(payments)
+    .where(and(eq(payments.orgId, orgId), eq(payments.userId, memberId), eq(payments.paymentStatus, "succeeded")))
+    .orderBy(desc(payments.paymentDate));
+}
+export async function getAdminPaymentSummary(orgId: string) {
+  const year = await getActiveCampYear(orgId);
+  const rows = await dbAdmin
+    .select()
+    .from(userPaymentStatus)
+    .where(and(eq(userPaymentStatus.orgId, orgId), eq(userPaymentStatus.year, year)));
+  return {
+    totalUsers: rows.length,
+    totalOwed: rows.reduce((s, r) => s + Number(r.amountOwed ?? 0), 0),
+    totalPaid: rows.reduce((s, r) => s + Number(r.amountPaid ?? 0), 0),
+    totalBalance: rows.reduce((s, r) => s + Number(r.balance ?? 0), 0),
+    paidCount: rows.filter((r) => r.paymentStatus === "paid").length,
+    partialCount: rows.filter((r) => r.paymentStatus === "partial").length,
+    unpaidCount: rows.filter((r) => r.paymentStatus === "unpaid").length,
+  };
+}
+export async function exportMonarchPayments(orgId: string, input: { from?: string; to?: string }) {
+  const year = await getActiveCampYear(orgId);
+  const rows = await dbAdmin
+    .select({ amount: payments.amount, date: payments.paymentDate, name: profiles.name, userId: payments.userId })
+    .from(payments)
+    .leftJoin(profiles, and(eq(profiles.id, payments.userId), eq(profiles.orgId, orgId)))
+    .where(
+      and(
+        eq(payments.orgId, orgId),
+        eq(payments.paymentStatus, "succeeded"),
+        gte(payments.paymentDate, input.from ?? `${year}-01-01`),
+        lte(payments.paymentDate, `${input.to ?? new Date().toISOString().slice(0, 10)}T23:59:59.999Z`),
+      ),
+    )
+    .orderBy(asc(payments.paymentDate));
+  const fees = await dbAdmin
+    .select({ userId: feeAssignments.userId, name: feeTiers.name })
+    .from(feeAssignments)
+    .innerJoin(feeTiers, and(eq(feeTiers.id, feeAssignments.feeTierId), eq(feeTiers.orgId, orgId)))
+    .where(and(eq(feeAssignments.orgId, orgId), eq(feeAssignments.year, year)));
+  const categories = new Map(fees.map((row) => [row.userId, row.name]));
+  const cell = (value: string) => `"${value.replaceAll('"', '""')}"`;
+  return {
+    csv:
+      "\uFEFF" +
+      [
+        "Date,Merchant,Category,Amount",
+        ...rows.map((row) =>
+          [
+            row.date?.slice(0, 10) ?? "",
+            cell(row.name ?? "Unknown"),
+            cell(categories.get(row.userId ?? "") ?? "Camp Dues"),
+            Number(row.amount).toFixed(2),
+          ].join(","),
+        ),
+      ].join("\n"),
+  };
+}
+export async function applyAdminPaymentOperation(
+  orgId: string,
+  actorId: string,
+  input: AdminPaymentOperation,
+): Promise<{ success: true; paymentId?: string; sent?: number; failed?: number }> {
+  if (input.action === "nudge") {
+    const ids = [...new Set(input.memberIds)];
+    if (!ids.length) return { success: true, sent: 0, failed: 0 };
+    const year = await getActiveCampYear(orgId);
+    const org = await dbAdmin.query.organizations.findFirst({ where: eq(organizations.id, orgId) });
+    if (!org) throw new NotFoundError("Camp");
+    const origin = org.customDomain && org.customDomainVerifiedAt ? `https://${org.customDomain}` : orgOrigin(org.slug);
+    const rows = await dbAdmin
+      .select()
+      .from(userPaymentStatus)
+      .where(
+        and(
+          eq(userPaymentStatus.orgId, orgId),
+          eq(userPaymentStatus.year, year),
+          inArray(userPaymentStatus.userId, ids),
+        ),
+      );
+    let sent = 0;
+    let failed = ids.length - rows.length;
+    for (const row of rows) {
+      if (!row.userId || !row.email || !row.name) {
+        failed++;
+        continue;
+      }
+      const balance = Number(row.amountOwed ?? 0) - Number(row.amountPaid ?? 0);
+      const outcome = await sendEmail({
+        orgId,
+        memberId: row.userId,
+        to: row.email,
+        subject: "Camp dues payment reminder",
+        emailType: "payment_nudge",
+        react: PaymentReminderEmail({
+          firstName: row.name.split(" ")[0],
+          amountOwed: balance,
+          dueDate: "ASAP",
+          paymentUrl: `${origin}${org.customDomain && org.customDomainVerifiedAt ? "/member/payments" : "/member/pay-dues"}`,
+        }),
+      });
+      if (outcome.success) {
+        sent++;
+        await sendPush({
+          orgId,
+          userIds: [row.userId],
+          title: "Payment reminder",
+          body: `Your camp dues balance is $${balance.toFixed(2)}`,
+          category: "payment_nudge",
+          data: { url: "/member/payments" },
+        });
+      } else failed++;
+    }
+    return { success: true, sent, failed };
+  }
+  if (input.action === "manual_payment") {
+    const year = input.year ?? (await getActiveCampYear(orgId));
+    if (
+      input.year !== undefined &&
+      !(await dbAdmin.query.campYears.findFirst({
+        where: and(eq(campYears.orgId, orgId), eq(campYears.year, year)),
+        columns: { year: true },
+      }))
+    )
+      throw new ValidationError("Camp year not found");
+    const recipientId = input.paidForUserId || input.payerId;
+    const paymentId = await dbAdmin.transaction(async (tx) => {
+      const ids = [...new Set([input.payerId, recipientId])];
+      const members = await tx
+        .select({ id: profiles.id, status: profiles.status })
+        .from(profiles)
+        .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, ids)))
+        .orderBy(profiles.id)
+        .for("update");
+      if (members.length !== ids.length) throw new NotFoundError("Member");
+      const [payment] = await tx
+        .insert(payments)
+        .values({
+          orgId,
+          userId: input.payerId,
+          amount: String(input.amount),
+          paymentMethod: input.method,
+          paymentStatus: "succeeded",
+          paymentDate: new Date().toISOString(),
+          rawWebhookData: { manual: true, notes: input.notes ?? "", paid_for_user_id: input.paidForUserId ?? null },
+        })
+        .returning({ id: payments.id });
+      if (!payment) throw new Error("Payment insert returned no row");
+      await tx.insert(duesPayments).values({
+        orgId,
+        paymentId: payment.id,
+        userId: recipientId,
+        paidByUserId: recipientId !== input.payerId ? input.payerId : null,
+        description: input.notes || "Manual payment",
+        itemType: "manual",
+        price: String(input.amount),
+        discount: "0",
+        total: String(input.amount),
+        quantity: 1,
+        category: "base_dues",
+        duesType: "base_dues",
+        year,
+      });
+      const result = await tx.execute<{ get_payment_status: string }>(
+        sql`SELECT get_payment_status(${recipientId}::uuid,${year}::int) AS get_payment_status`,
+      );
+      if (members.find((m) => m.id === recipientId)?.status === "approved" && result[0]?.get_payment_status === "paid")
+        await tx
+          .update(profiles)
+          .set({ status: "active", role: "member" })
+          .where(and(eq(profiles.orgId, orgId), eq(profiles.id, recipientId)));
+      return payment.id;
+    });
+    return { success: true, paymentId };
+  }
+  if (input.action === "assign_fee") {
+    await dbAdmin.transaction(async (tx) => {
+      const member = await tx.query.profiles.findFirst({
+        where: and(eq(profiles.orgId, orgId), eq(profiles.id, input.memberId)),
+        columns: { id: true },
+      });
+      const tier = await tx.query.feeTiers.findFirst({
+        where: and(eq(feeTiers.orgId, orgId), eq(feeTiers.id, input.feeTierId)),
+        columns: { id: true, year: true },
+      });
+      if (!member || !tier) throw new NotFoundError("Member or fee tier");
+      await tx
+        .insert(feeAssignments)
+        .values({
+          orgId,
+          userId: input.memberId,
+          year: tier.year,
+          feeTierId: tier.id,
+          feeType: input.feeType,
+          assignedBy: actorId,
+        })
+        .onConflictDoUpdate({
+          target: [feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
+          set: { feeTierId: tier.id, assignedBy: actorId },
+          setWhere: eq(feeAssignments.orgId, orgId),
+        });
+    });
+    return { success: true };
+  }
+  // Verify provider state before taking row locks. A verified inbox event is already authoritative.
+  let refundedAt = new Date().toISOString();
+  if (input.action === "refund") {
+    const payment = await dbAdmin.query.payments.findFirst({
+      where: and(eq(payments.orgId, orgId), eq(payments.id, input.paymentId)),
+    });
+    if (!payment) throw new NotFoundError("Payment");
+    if (payment.paymentStatus !== "succeeded") throw new ConflictError("Only succeeded payments can be refunded");
+    if (payment.givebutterTransactionId) {
+      const secrets = await getGivebutterSecrets(orgId);
+      const verified = await requireVerifiedGivebutterRefund(
+        secrets?.apiKey ? new GivebutterClient(secrets.apiKey) : null,
+        payment.givebutterTransactionId,
+      );
+      if (!verified.skipped) refundedAt = verified.refundedAt ?? refundedAt;
+    }
+  }
+  const payer = await dbAdmin.transaction(async (tx) => {
+    const [payment] = await tx
+      .select()
+      .from(payments)
+      .where(and(eq(payments.orgId, orgId), eq(payments.id, input.paymentId)))
+      .for("update")
+      .limit(1);
+    if (!payment) throw new NotFoundError("Payment");
+    if (payment.paymentStatus !== "succeeded") throw new ConflictError("Only succeeded payments can be refunded");
+    if (!payment.userId) throw new ValidationError("Payment has no associated member");
+    const member = await tx.query.profiles.findFirst({
+      where: and(eq(profiles.orgId, orgId), eq(profiles.id, payment.userId)),
+    });
+    if (!member) throw new NotFoundError("Member");
+    if (input.action === "link_refund") {
+      const [event] = await tx
+        .select()
+        .from(refundEvents)
+        .where(and(eq(refundEvents.orgId, orgId), eq(refundEvents.id, input.refundEventId)))
+        .for("update")
+        .limit(1);
+      if (!event) throw new NotFoundError("Refund event");
+      if (event.paymentId) throw new ConflictError("Refund already linked to a payment");
+      if (event.status !== "succeeded") throw new ValidationError("Refund has not succeeded");
+      refundedAt = event.refundedAt;
+      await tx
+        .update(refundEvents)
+        .set({ paymentId: payment.id, linkedBy: actorId, linkedAt: new Date().toISOString() })
+        .where(and(eq(refundEvents.orgId, orgId), eq(refundEvents.id, event.id)));
+    }
+    await tx
+      .update(payments)
+      .set({ paymentStatus: "refunded", refundedAt })
+      .where(and(eq(payments.orgId, orgId), eq(payments.id, payment.id)));
+    const dues = await tx
+      .update(duesPayments)
+      .set({ refunded: true })
+      .where(and(eq(duesPayments.orgId, orgId), eq(duesPayments.paymentId, payment.id)))
+      .returning({ userId: duesPayments.userId, year: duesPayments.year });
+    if (payment.givebutterTransactionId) {
+      await tx
+        .update(bikeRentals)
+        .set({ status: "pending_payment", depositPaid: false, updatedAt: new Date().toISOString() })
+        .where(
+          and(
+            eq(bikeRentals.orgId, orgId),
+            eq(bikeRentals.paymentTransactionId, payment.givebutterTransactionId),
+            eq(bikeRentals.status, "reserved"),
+          ),
+        );
+      await tx
+        .update(memberAddOns)
+        .set({ status: "refunded", refundedAt, updatedAt: refundedAt })
+        .where(
+          and(
+            eq(memberAddOns.orgId, orgId),
+            eq(memberAddOns.externalTransactionRef, payment.givebutterTransactionId),
+            eq(memberAddOns.status, "purchased"),
+          ),
+        );
+    }
+    // Dues rows belong to the member the payment covered, which differs from the payer when
+    // someone pays on another member's behalf, so reset each recipient's own scholarship.
+    const yearsByRecipient = new Map<string, Set<number>>();
+    for (const row of dues) {
+      if (row.year === null || row.userId === null) continue;
+      const years = yearsByRecipient.get(row.userId) ?? new Set<number>();
+      years.add(row.year);
+      yearsByRecipient.set(row.userId, years);
+    }
+    for (const [recipientId, years] of yearsByRecipient) {
+      await tx
+        .update(scholarships)
+        .set({ status: "assigned", usedAt: null })
+        .where(
+          and(
+            eq(scholarships.orgId, orgId),
+            eq(scholarships.userId, recipientId),
+            inArray(scholarships.year, [...years]),
+            eq(scholarships.status, "used"),
+          ),
+        );
+    }
+    return member;
+  });
+  notifyAdminsOfMemberChange({
+    orgId,
+    memberId: payer.id,
+    memberName: payer.name ?? payer.email ?? "Member",
+    changeType: "Payment Refund",
+    changeDetails: [`Payment ${input.paymentId} refunded`],
+  });
+  return { success: true, paymentId: input.paymentId };
+}

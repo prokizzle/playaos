@@ -42,3 +42,19 @@ To make retries actually re-send, the content to re-transmit must be persisted a
 - **Reconstruct from `email_logs`** — impossible: it stores neither content nor template+params, and `email_type` is a category, not a renderable template id.
 - **Separate `email_retry_payloads` table** — keeps `email_retries` lean but adds a table + join for no benefit at this volume; the content column on the retry row is simpler.
 - **Re-enqueue to the message queue** — the queue consumer doesn't report per-send success back synchronously, so the executor couldn't advance the backoff on a re-failure. Direct provider send keeps the loop observable.
+
+## Note (2026-10-07): `email_retries` is the only retry system
+
+The Waffles cutover briefly added a second retry path that re-sent from `email_logs` (`retry-registry.ts`, `retry-template-ids.ts`). That path was removed before merge, so this ADR still describes the only retry system:
+
+- `sendEmail` (`email/client.ts`) sends every failure that is not immediate, on both the queue path and the direct path, through one `recordRetry` helper into `email_retries`. The executor (`retry-executor.ts`) is the only code that re-sends.
+- The admin delivery tab (`email/admin-delivery.ts`, the `/email/delivery` routes) reads `email_retries` only. Its tabs are:
+  - failed: `dead`, `soft_bounced`, `hard_bounced`, `complained`, `suppressed`;
+  - queued: `pending`, `in_progress`;
+  - succeeded: `delivered`;
+  - retried: `retry_count > 0`.
+- The tab's admin actions are limited:
+  - "Retry one" only makes a `pending`, `dead` or `soft_bounced` row with stored HTML due again. It sends nothing itself.
+  - "Retry all" runs `processDueRetries(orgId)` with a 30s budget.
+  - "Dismiss" marks a pending row `dead`.
+- `email_logs` gained `template_id`, `template_variables`, `recipient_email`, `error`, `retry_count` and `created_at` (migration `20261007130006_email_delivery_retry_evidence.sql`). These columns hold evidence imported from Waffles; nothing re-sends from them. A Waffles `failed` log imports as `legacy_failed`, and `queued`/`retrying` import as `legacy_unsent`. Both are terminal, so a migrated log can never cause a duplicate send. `template_variables` can contain personal data and link tokens, and admins can read it.

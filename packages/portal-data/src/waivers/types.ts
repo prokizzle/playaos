@@ -4,6 +4,7 @@ export const waiverSectionSchema = z.object({
   id: z.string().min(1),
   heading: z.string().min(1),
   body: z.string().min(1),
+  format: z.enum(["html", "text"]).optional(),
   required: z.boolean().default(true),
 });
 

@@ -6,6 +6,7 @@ const {
   validateApiKeyMock,
   listMemberTagsWithMemberCountMock,
   listMemberTagAssignmentsMock,
+  changeMemberTagAssignmentMock,
   createMemberTagMock,
   updateMemberTagMock,
   deleteMemberTagMock,
@@ -15,6 +16,7 @@ const {
   validateApiKeyMock: vi.fn(),
   listMemberTagsWithMemberCountMock: vi.fn(),
   listMemberTagAssignmentsMock: vi.fn(),
+  changeMemberTagAssignmentMock: vi.fn(),
   createMemberTagMock: vi.fn(),
   updateMemberTagMock: vi.fn(),
   deleteMemberTagMock: vi.fn(),
@@ -31,6 +33,7 @@ vi.mock("@playa-os/db", async () => {
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listMemberTagsWithMemberCount: listMemberTagsWithMemberCountMock,
     listMemberTagAssignments: listMemberTagAssignmentsMock,
+    changeMemberTagAssignment: changeMemberTagAssignmentMock,
     createMemberTag: createMemberTagMock,
     updateMemberTag: updateMemberTagMock,
     deleteMemberTag: deleteMemberTagMock,
@@ -85,6 +88,7 @@ beforeEach(() => {
   validateApiKeyMock.mockReset();
   listMemberTagsWithMemberCountMock.mockReset();
   listMemberTagAssignmentsMock.mockReset();
+  changeMemberTagAssignmentMock.mockReset();
   createMemberTagMock.mockReset();
   updateMemberTagMock.mockReset();
   deleteMemberTagMock.mockReset();
@@ -283,7 +287,7 @@ describe("PUT /members/:memberId/tags", () => {
       memberId: MEMBER_ID,
       orgId: ORG_ID,
       tagIds: [TAG_ID],
-      assignedBy: null,
+      assignedBy: SELF_PROFILE_ID,
     });
     await expect(res.json()).resolves.toEqual([tagRow()]);
   });
@@ -347,7 +351,7 @@ describe("PUT /members/:memberId/tags", () => {
 });
 
 describe("member scoping (PLA-1195)", () => {
-  it("GET /tags and PUT /members/:memberId/tags stay org-level: an org key alone is enough", async () => {
+  it("GET /tags stays org-level but tag writes require a member token", async () => {
     listMemberTagsWithMemberCountMock.mockResolvedValue([]);
     const list = await tagsRouter.request("/tags", { headers: ORG_KEY_ONLY });
     expect(list.status).toBe(200);
@@ -359,7 +363,7 @@ describe("member scoping (PLA-1195)", () => {
       headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
       body: JSON.stringify({ tagIds: [TAG_ID] }),
     });
-    expect(put.status).toBe(200);
+    expect(put.status).toBe(401);
   });
 
   it("GET /members/:memberId/tags returns 401 with an org key but no member token", async () => {
@@ -390,5 +394,82 @@ describe("GET /members/me/tags (PLA-1195)", () => {
     const res = await tagsRouter.request("/members/me/tags", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
     expect(res.status).toBe(200);
     expect(getMemberTagsMock).toHaveBeenCalledWith(SELF_PROFILE_ID, ORG_ID);
+  });
+});
+
+describe("admin tag mutations", () => {
+  it.each([
+    ["POST", "/tags", { name: "VIP" }],
+    ["PATCH", `/tags/${TAG_ID}`, { name: "VIP" }],
+    ["DELETE", `/tags/${TAG_ID}`, undefined],
+    ["PUT", `/members/${MEMBER_ID}/tags`, { tagIds: [TAG_ID] }],
+    ["POST", `/members/${MEMBER_ID}/tags/${TAG_ID}`, undefined],
+    ["DELETE", `/members/${MEMBER_ID}/tags/${TAG_ID}`, undefined],
+  ])("%s %s rejects missing, regular, and inactive admins", async (method, path, body) => {
+    for (const [prime, status] of [
+      [() => ({}), 401],
+      [asMember, 403],
+      [asPendingAdmin, 403],
+    ] as const) {
+      const memberHeaders = prime();
+      const res = await tagsRouter.request(path, {
+        method,
+        headers: { ...ORG_KEY_ONLY, ...memberHeaders, "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      expect(res.status).toBe(status);
+    }
+    expect(createMemberTagMock).not.toHaveBeenCalled();
+    expect(updateMemberTagMock).not.toHaveBeenCalled();
+    expect(deleteMemberTagMock).not.toHaveBeenCalled();
+    expect(setMemberTagsMock).not.toHaveBeenCalled();
+    expect(changeMemberTagAssignmentMock).not.toHaveBeenCalled();
+  });
+
+  it("maps duplicate tag names to a conflict", async () => {
+    createMemberTagMock.mockRejectedValue(new Error("query failed", { cause: { code: "23505" } }));
+    const res = await tagsRouter.request("/tags", {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ name: "VIP" }),
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it("assigns only the requested tag and records the acting admin", async () => {
+    changeMemberTagAssignmentMock.mockResolvedValue({ memberId: MEMBER_ID, tagId: TAG_ID });
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags/${TAG_ID}`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+    });
+    expect(res.status).toBe(200);
+    expect(changeMemberTagAssignmentMock).toHaveBeenCalledWith({
+      memberId: MEMBER_ID,
+      tagId: TAG_ID,
+      orgId: ORG_ID,
+      assignedBy: SELF_PROFILE_ID,
+      remove: false,
+    });
+  });
+
+  it.each([new InvalidMemberError(), new InvalidMemberTagError()])(
+    "hides cross-org assignment targets",
+    async (error) => {
+      changeMemberTagAssignmentMock.mockRejectedValue(error);
+      const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags/${TAG_ID}`, {
+        method: "POST",
+        headers: AUTH_HEADER,
+      });
+      expect(res.status).toBe(404);
+    },
+  );
+
+  it("maps duplicate assignments to a conflict", async () => {
+    changeMemberTagAssignmentMock.mockRejectedValue({ code: "23505" });
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags/${TAG_ID}`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+    });
+    expect(res.status).toBe(409);
   });
 });

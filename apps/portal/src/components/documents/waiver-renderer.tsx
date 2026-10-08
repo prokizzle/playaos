@@ -1,3 +1,4 @@
+import { sanitizeContractHtml } from "@playa-os/portal-data/documents/contract-html";
 import { interpolateWaiverContent, type WaiverVars } from "@playa-os/portal-data/waivers/interpolate";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 
@@ -27,7 +28,15 @@ export function WaiverRenderer({ content, vars, className }: WaiverRendererProps
             <h2 className="mb-2 font-semibold text-lg">
               {index + 1}. {section.heading}
             </h2>
-            <div className="whitespace-pre-wrap text-base-content/80 text-sm leading-relaxed">{section.body}</div>
+            {section.format === "html" ? (
+              <div
+                className="text-base-content/80 text-sm leading-relaxed"
+                // biome-ignore lint/security/noDangerouslySetInnerHtml: contract sanitizer removes scripts, event handlers, and unsafe links.
+                dangerouslySetInnerHTML={{ __html: sanitizeContractHtml(section.body) }}
+              />
+            ) : (
+              <div className="whitespace-pre-wrap text-base-content/80 text-sm leading-relaxed">{section.body}</div>
+            )}
           </section>
         ))}
       </div>

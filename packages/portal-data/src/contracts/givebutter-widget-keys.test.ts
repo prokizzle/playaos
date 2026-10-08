@@ -6,7 +6,9 @@ import {
   DEFAULT_WIDGET_ID,
   DONATION_TIER_KEYS,
   DUES_TIER_KEYS,
+  duesTierKeyFromFeeTierName,
   FALLBACK_TIER_KEYS,
+  feeTierNameFromDuesTierKey,
   getDuesTierKey,
   getRvAddonTierKey,
   RV_ADDON_TIER_KEYS,
@@ -79,6 +81,20 @@ describe("Givebutter Widget Keys", () => {
 
     it("returns 'default' for unknown values", () => {
       expect(getDuesTierKey("unknown")).toBe("default");
+    });
+
+    it("keys the base_dues fee tier on the member-facing `base` widget key", () => {
+      expect(getDuesTierKey("base_dues")).toBe("base");
+    });
+  });
+
+  describe("dues tier key ↔ fee tier name", () => {
+    it("maps only the base tier between its key and its fee_tiers name", () => {
+      expect(feeTierNameFromDuesTierKey("base")).toBe("base_dues");
+      expect(feeTierNameFromDuesTierKey("base_dues")).toBe("base_dues");
+      expect(feeTierNameFromDuesTierKey("supporter")).toBe("supporter");
+      expect(duesTierKeyFromFeeTierName("base_dues")).toBe("base");
+      expect(duesTierKeyFromFeeTierName("standard")).toBe("standard");
     });
   });
 

@@ -119,7 +119,7 @@ async function resolvePlatformProvider(): Promise<EmailProvider> {
  * decrypted; a raw plaintext object (older services/api tRPC writes) is used
  * as-is. The fallback is removed in a follow-up once the backfill completes.
  */
-async function resolveCredentials(integration: {
+export async function resolveCredentials(integration: {
   credentialsVaultId: string | null;
   credentials: unknown;
 }): Promise<Record<string, unknown>> {

@@ -129,6 +129,34 @@ describe("ExecutePanel", () => {
     expect(await screen.findByTestId("execute-conflicts-profiles")).toHaveTextContent("2 already existed");
   });
 
+  it("shows the runner's warnings about source data a finished table did not import", async () => {
+    renderPanel({
+      withState: true,
+      events: [
+        {
+          type: "run_started",
+          tables: [{ targetTable: "givebutter_tier_mappings", sourceTable: "givebutter_active_tier" }],
+        },
+        {
+          type: "table_done",
+          result: {
+            targetTable: "givebutter_tier_mappings",
+            sourceTable: "givebutter_active_tier",
+            read: 1,
+            inserted: 1,
+            skipped: 0,
+            status: "done",
+            warnings: ["Givebutter selections not migrated: rv_30amp"],
+          },
+        },
+        { type: "run_done", result: { tables: [] } },
+      ],
+    });
+    expect(await screen.findByTestId("execute-warning-givebutter_tier_mappings")).toHaveTextContent(
+      "Givebutter selections not migrated: rv_30amp",
+    );
+  });
+
   it("shows a success summary when every table imported", async () => {
     renderPanel({
       withState: true,

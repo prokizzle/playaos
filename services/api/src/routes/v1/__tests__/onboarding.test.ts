@@ -5,6 +5,9 @@ const listChecklistItemsMock = vi.fn();
 const listMemberCustomChecklistItemsMock = vi.fn();
 const listOnboardingProgressMock = vi.fn();
 const upsertOnboardingProgressMock = vi.fn();
+const createCustomMock = vi.fn();
+const updateCustomMock = vi.fn();
+const deleteCustomMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -17,6 +20,9 @@ vi.mock("@playa-os/db", async () => {
     listMemberCustomChecklistItems: listMemberCustomChecklistItemsMock,
     listOnboardingProgress: listOnboardingProgressMock,
     upsertOnboardingProgress: upsertOnboardingProgressMock,
+    createMemberCustomChecklistItem: createCustomMock,
+    updateMemberCustomChecklistItem: updateCustomMock,
+    deleteMemberCustomChecklistItem: deleteCustomMock,
   };
 });
 
@@ -241,5 +247,85 @@ describe("GET /onboarding/custom-items (PLA-1340)", () => {
     const res = await onboardingRouter.request("/onboarding/custom-items", { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(401);
     expect(listMemberCustomChecklistItemsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("custom checklist writes", () => {
+  const id = "99999999-9999-4999-8999-999999999999";
+  const item = { id, orgId: ORG, userId: SELF_PROFILE_ID, categoryId: id, name: "Socks", completed: false, year: 2027 };
+  const headers = { ...AUTH_HEADER, "Content-Type": "application/json" };
+  it("creates for acting member and explicit camp year", async () => {
+    createCustomMock.mockResolvedValue(item);
+    const response = await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ categoryId: id, name: " Socks ", year: 2027 }),
+    });
+    expect(response.status).toBe(201);
+    expect(createCustomMock).toHaveBeenCalledWith({
+      orgId: ORG,
+      userId: SELF_PROFILE_ID,
+      categoryId: id,
+      name: "Socks",
+      year: 2027,
+    });
+  });
+  it("requires a year and rejects client identity", async () => {
+    for (const body of [
+      { categoryId: id, name: "Socks" },
+      { categoryId: id, name: "Socks", year: 2027, userId: OTHER_PROFILE_ID },
+    ]) {
+      const response = await onboardingRouter.request("/onboarding/custom-items", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(400);
+    }
+    expect(createCustomMock).not.toHaveBeenCalled();
+  });
+  it("returns 404 for foreign category", async () => {
+    createCustomMock.mockResolvedValue(null);
+    const response = await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ categoryId: id, name: "Socks", year: 2027 }),
+    });
+    expect(response.status).toBe(404);
+  });
+  it.each(["PATCH", "DELETE"])("%s pins even admins to their own items", async (method) => {
+    updateCustomMock.mockResolvedValue(item);
+    deleteCustomMock.mockResolvedValue({ id });
+    const response = await onboardingRouter.request(`/onboarding/custom-items/${id}`, {
+      method,
+      headers,
+      ...(method === "PATCH" ? { body: JSON.stringify({ completed: true }) } : {}),
+    });
+    expect(response.status).toBe(200);
+    expect(method === "PATCH" ? updateCustomMock : deleteCustomMock).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG, userId: SELF_PROFILE_ID, itemId: id }),
+    );
+  });
+  it.each(["PATCH", "DELETE"])("%s rejects foreign or missing item", async (method) => {
+    updateCustomMock.mockResolvedValue(null);
+    deleteCustomMock.mockResolvedValue(null);
+    const response = await onboardingRouter.request(`/onboarding/custom-items/${id}`, {
+      method,
+      headers,
+      ...(method === "PATCH" ? { body: JSON.stringify({ completed: false }) } : {}),
+    });
+    expect(response.status).toBe(404);
+  });
+  it.each(["POST", "PATCH", "DELETE"])("%s requires member and write scope", async (method) => {
+    const url = `/onboarding/custom-items${method === "POST" ? "" : `/${id}`}`;
+    const body = method === "POST" ? { categoryId: id, name: "Socks", year: 2027 } : { completed: true };
+    const request = {
+      method,
+      headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+      ...(method !== "DELETE" ? { body: JSON.stringify(body) } : {}),
+    };
+    expect((await onboardingRouter.request(url, request)).status).toBe(401);
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["onboarding:read"], plan: "free" });
+    expect((await onboardingRouter.request(url, { ...request, headers })).status).toBe(403);
   });
 });

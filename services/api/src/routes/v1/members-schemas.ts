@@ -62,6 +62,7 @@ export const AdminNotificationPrefsSchema = z
     payments: z.boolean(),
     shifts: z.boolean(),
     logistics: z.boolean(),
+    shiftCoverageAlerts: z.boolean(),
   })
   .openapi("AdminNotificationPrefs");
 
@@ -72,10 +73,18 @@ export const MemberPreferencesSchema = z
   })
   .openapi("MemberPreferences");
 
+const AdminNotificationPrefsPatchSchema = AdminNotificationPrefsSchema.partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: "adminNotifications cannot be empty" });
+
 export const MemberPreferencesUpdateSchema = z
   .object({
-    emailMarketingOptIn: z.boolean(),
-    adminNotifications: AdminNotificationPrefsSchema.optional(),
+    emailMarketingOptIn: z.boolean().optional(),
+    adminNotifications: AdminNotificationPrefsPatchSchema.optional(),
+  })
+  .strict()
+  .refine((value) => value.emailMarketingOptIn !== undefined || value.adminNotifications !== undefined, {
+    message: "Preferences cannot be empty",
   })
   .openapi("MemberPreferencesUpdate");
 
@@ -112,15 +121,22 @@ export const DeleteDeviceBodySchema = z.object({ token: z.string().min(1).max(50
 export const DeleteDeviceResponseSchema = z.object({ unregistered: z.boolean() }).openapi("DeleteDeviceResponse");
 
 export const CreatePhotoUploadUrlBodySchema = z
-  .object({ contentType: z.enum(["image/jpeg", "image/png", "image/webp"]) })
+  .object({
+    contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+    kind: z.enum(["avatar", "original"]).optional(),
+  })
   .openapi("CreatePhotoUploadUrlBody");
 
 export const PhotoUploadUrlResponseSchema = z
   .object({ uploadUrl: z.string(), path: z.string(), token: z.string(), key: z.string() })
   .openapi("PhotoUploadUrlResponse");
 
-export const SetPhotoBodySchema = z.object({ key: z.string() }).openapi("SetPhotoBody");
+export const SetPhotoBodySchema = z
+  .object({ key: z.string(), originalKey: z.string().nullable().optional() })
+  .openapi("SetPhotoBody");
 
-export const PhotoResponseSchema = z.object({ avatarUrl: z.string() }).openapi("PhotoResponse");
+export const PhotoResponseSchema = z
+  .object({ avatarUrl: z.string(), originalUrl: z.string().nullable() })
+  .openapi("PhotoResponse");
 
 export const DeletePhotoResponseSchema = z.object({ success: z.boolean() }).openapi("DeletePhotoResponse");
