@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-08 — Waffles cutover open decisions D1, D4, D5, D6 ([ADR-103](../../docs/decisions/103-waffles-cutover-open-decisions.md), index [044](../decisions/044-waffles-cutover-open-decisions.md))
+
+No import behaviour change; readiness guidance now matches the approved bin metadata losses and year-global visibility. Communications and Reporting intent backlinks, decision status metadata, and the coverage audit now point to the accepted disposition; monitoring scope distinguishes personal interviewer tokens from the camp connection.
+
+- **Rule.** After the flip, no waffles-admin path touches the legacy database. Each feature is swapped, linked out to the portal, or hidden, and a guard test enforces it (PLA-1388).
+- **D1.** Waffles packing bins become containers and placements on `/api/v1` (PLA-1387). Container visibility becomes account-global across years, including empty bins; placements retain their source year. The adapter, import and organizer swap are required before the flip.
+- **D4.** No Google token import; admins and interviewers reconnect and the interviewer-token health cron is armed and verified before the flip (PLA-1389/PLA-1216). The camp-calendar token refreshes on demand and is verified separately.
+- **D5.** The Google Contacts sync on approval is wanted but deferred past the flip (PLA-1390).
+- **D6.** A disposition table covers every feature that has no endpoint.
+
 ## 2026-10-08 — Crash-screen feedback review fixes
 
 The global crash screen loads its own CSS and fixes the report button inside the viewport. It offers reporting only when the SDK has an enabled DSN and the existing browser filter accepts the exception, and clears stale report IDs when the error changes. Reporting and Audit intent now records member bug/crash reporting. Existing Sentry instrumentation decision is unchanged. MemberNav tests keep the real navigation and drawer implementations while avoiding unrelated UI-kit imports that caused cold-import setup timeouts.

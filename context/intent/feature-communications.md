@@ -31,6 +31,8 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 
 ## Related
 
+- [Decision: Waffles cutover open decisions](../decisions/044-waffles-cutover-open-decisions.md)
+
 - [Project Intent](project-intent.md)
 - [Decision: Email and Notification Providers](../decisions/008-email-and-notifications.md)
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)

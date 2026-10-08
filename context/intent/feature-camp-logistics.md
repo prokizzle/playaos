@@ -95,6 +95,7 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [Feature: Public API and Embeds](feature-public-api-and-embeds.md)
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
 - [Decision: Packing item placements](../decisions/017-packing-item-placements.md)
+- [Decision: Waffles cutover open decisions — bins become containers](../decisions/044-waffles-cutover-open-decisions.md)
 - [Decision: Camp services are org-scoped](../decisions/021-camp-services.md)
 - [Decision: Member packing notes live on packing_item_status](../decisions/022-packing-status-member-notes.md)
 - [Decision: Per-camp integration config without credentials](../decisions/030-per-org-integration-config-without-credentials.md)
