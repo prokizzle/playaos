@@ -93,6 +93,7 @@ automate the parts specific to them.
 ## Related
 
 - [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md)
+- [Decision: waffles-admin signs in through PlayaOS OAuth](../decisions/043-waffles-playaos-oauth-sign-in.md)
 
 - [Decision: Generated Developer Documentation](../decisions/039-generated-developer-documentation.md)
 - [Decision: First-party Developer Documentation](../decisions/041-first-party-developer-documentation.md)
