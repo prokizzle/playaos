@@ -41,7 +41,7 @@ Source `pack_bin_items` references either a camp item or a custom member item. T
 
 Required work before claiming coverage:
 
-- Decide where bin transport method, ordering, and year are preserved; notes require an explicit supported convention, not silent concatenation.
+- Apply [ADR-103 D1](../decisions/103-waffles-cutover-open-decisions.md#d1-packing-bins--containers-and-placements-pla-1387): preserve bin names and ownership, drop transport method and sort order, and make containers account-global across years, including empty bins. Record these losses and skipped placements without canonical slugs in the import report; placement years are preserved. This accepted disposition supersedes the earlier requirement to preserve bin transport/order/year metadata.
 - Map provisioned auth identities to existing/provisioned global accounts without mixing memberships.
 - Migrate custom items into the canonical personal layer; translate source category references and item identities.
 - Map statuses, notes, and placements using the original camp year and canonical slugs.

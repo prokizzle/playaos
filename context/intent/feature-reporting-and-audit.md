@@ -34,6 +34,8 @@ questions that would otherwise become interpersonal disputes.
 
 ## Related
 
+- [Decision: Waffles cutover open decisions](../decisions/044-waffles-cutover-open-decisions.md)
+
 - [Project Intent](project-intent.md)
 - [Feature: Multi-Tenancy and Org Context](feature-multi-tenancy.md)
 - [Feature: Camp Logistics](feature-camp-logistics.md)

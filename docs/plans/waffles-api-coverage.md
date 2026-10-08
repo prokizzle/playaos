@@ -279,7 +279,7 @@ This section records the operations added for the Waffles backend switch ([ADR-1
 Still open for this surface:
 - `apps/docs/openapi.json` has not been regenerated for these operations (`pnpm export-openapi`, then `--check`).
 - The Givebutter catalog-sync and tier-drift jobs are in the services/api registry but no pg_cron migration schedules them.
-- D6 (features with no v1 endpoint) is undecided.
+- D6 (features with no v1 endpoint) is decided by [ADR-103](../decisions/103-waffles-cutover-open-decisions.md): every feature is swapped, linked out to the portal, or hidden; its readiness gates still block the flip.
 
 ## What this means for the plan
 
