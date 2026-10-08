@@ -37,6 +37,7 @@ const actionIcons: Record<ApplicationAuditAction, React.ReactNode> = {
   interview_completed: <ClipboardCheck className="h-4 w-4 text-success" />,
   interviewer_assigned: <UserPlus className="h-4 w-4" />,
   red_flag_added: <Flag className="h-4 w-4 text-error" />,
+  referrer_updated: <UserPlus className="h-4 w-4" />,
 };
 
 // Labels come from the contract so a new action cannot render as a raw key, and so the

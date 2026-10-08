@@ -213,3 +213,42 @@ export async function setMemberTags(input: {
     }
   });
 }
+
+/** Add/remove one assignment without replacing unrelated tags or racing a read/modify/write. */
+export async function changeMemberTagAssignment(input: {
+  memberId: string;
+  tagId: string;
+  orgId: string;
+  assignedBy: string;
+  remove?: boolean;
+}) {
+  const { memberId, tagId, orgId, assignedBy, remove } = input;
+  return dbAdmin.transaction(async (tx) => {
+    const [member] = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)))
+      .for("share");
+    if (!member) throw new InvalidMemberError();
+    const [tag] = await tx
+      .select({ id: memberTags.id })
+      .from(memberTags)
+      .where(and(eq(memberTags.id, tagId), eq(memberTags.orgId, orgId)))
+      .for("share");
+    if (!tag) throw new InvalidMemberTagError();
+    if (remove) {
+      await tx
+        .delete(memberTagAssignments)
+        .where(
+          and(
+            eq(memberTagAssignments.orgId, orgId),
+            eq(memberTagAssignments.userId, memberId),
+            eq(memberTagAssignments.tagId, tagId),
+          ),
+        );
+    } else {
+      await tx.insert(memberTagAssignments).values({ userId: memberId, tagId, orgId, assignedBy });
+    }
+    return { memberId, tagId };
+  });
+}

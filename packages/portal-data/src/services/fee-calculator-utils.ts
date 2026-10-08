@@ -8,7 +8,7 @@ export function selectFeeTierName(shelterType: string | null, rvAmperage: number
     return getRvDuesType(rvAmperage >= 50 ? 50 : 30);
   }
 
-  return "base";
+  return "base_dues";
 }
 
 export function isDiscountCurrentlyValid(input: {

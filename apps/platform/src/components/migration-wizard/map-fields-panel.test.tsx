@@ -27,10 +27,11 @@ const VALID_SOURCES: SourceTableSchema[] = [
   src("payments", ["amount", "user_id"]),
   src("dues_payments", ["payment_id", "description", "price", "total", "user_id", "paid_by_user_id"]),
   src("shelters", ["shelter_type", "year", "owner_user_id", "rv_dues_payer_user_id"]),
-  src("shelter_assignments", ["shelter_id", "user_id"]),
+  src("shelter_assignments", ["shelter_id", "user_id", "status", "requested_payer_user_id"]),
   src("fee_tiers", ["name", "display_name", "amount", "year"]),
   src("fee_assignments", ["user_id", "year", "fee_tier_id", "assigned_by"]),
   src("givebutter_widgets", ["category", "widget_id"]),
+  src("givebutter_active_tier", ["tier", "campaign_id", "item_id"]),
   src("important_dates", ["title", "date", "year"]),
   src("packing_list_categories", ["name"]),
   src("packing_list_items", ["category_id", "name"]),
@@ -45,6 +46,7 @@ const VALID_SOURCES: SourceTableSchema[] = [
   src("shift_signups", ["shift_id", "user_id", "signed_up_by_user_id"]),
   src("interviewers", ["user_id"]),
   src("interviewer_availability", ["interviewer_id", "day_of_week", "start_time", "end_time"]),
+  src("availability_overrides", ["interviewer_id", "override_date", "override_type", "start_time", "end_time"]),
   src("booking_links", ["slug"]),
   src("interview_bookings", [
     "booking_link_id",
@@ -59,7 +61,16 @@ const VALID_SOURCES: SourceTableSchema[] = [
   src("meetings", ["title", "created_by"]),
   src("meeting_date_options", ["meeting_id", "starts_at"]),
   src("meeting_rsvps", ["meeting_id", "date_option_id", "user_id"]),
-  src("scholarships", ["user_id", "promo_code", "discount_amount", "year"]),
+  src("scholarships", ["user_id", "promo_code", "discount_amount", "year", "givebutter_discount_code_id"]),
+  src("refund_events", [
+    "givebutter_refund_id",
+    "givebutter_transaction_id",
+    "amount",
+    "refunded_at",
+    "payment_id",
+    "linked_by",
+    "raw_payload",
+  ]),
   src("playa_resources", ["title", "category"]),
   src("sap_allocations", []),
   src("sap_assignments", ["user_id"]),
@@ -69,6 +80,7 @@ const VALID_SOURCES: SourceTableSchema[] = [
   src("bike_rentals", ["member_id", "type_id"]),
   src("email_broadcasts", ["subject", "body", "year"]),
   src("email_broadcast_recipients", ["broadcast_id", "user_id", "email"]),
+  src("email_logs", ["email_type", "subject", "status", "user_id", "broadcast_id"]),
   src("device_tokens", ["user_id", "token"]),
   src("dismissed_duplicates", ["profile_id_a", "profile_id_b"]),
   src("app_config", []),
@@ -99,15 +111,43 @@ function renderPanel(schemaAction: GetSourceSchemaAction) {
   );
 }
 
+/** Enter the source camp year the default plan's year-less tables require. */
+function enterCampYears(year: string) {
+  for (const target of ["shelter_payer_requests", "givebutter_tier_mappings"]) {
+    fireEvent.change(screen.getByLabelText(`Source camp year (${target})`), { target: { value: year } });
+  }
+}
+
 describe("MapFieldsPanel", () => {
-  it("reads the schema, seeds the default plan, and reports it ready when it validates clean", async () => {
+  it("blocks until the operator enters the source camp years, then reports the plan ready", async () => {
     const schemaAction = vi.fn().mockResolvedValue({ ok: true, tables: VALID_SOURCES });
     renderPanel(schemaAction);
 
-    expect(await screen.findByText(/ready to continue/i)).toBeInTheDocument();
+    // The year-less payer requests and base-dues Givebutter selection never infer a year.
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/explicit source camp year as a constant for pending payer requests/);
+    expect(alert).toHaveTextContent(/source camp year the base dues Givebutter selection belongs to/);
+    expect(screen.queryByText(/ready to continue/i)).not.toBeInTheDocument();
     expect(schemaAction).toHaveBeenCalledWith("handle");
     // One row per mapped table, each labelled "source → target".
     expect(screen.getByText(/profiles → profiles/)).toBeInTheDocument();
+
+    enterCampYears("2026");
+
+    expect(await screen.findByText(/ready to continue/i)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps blocking on a camp year that is not a four-digit year", async () => {
+    const schemaAction = vi.fn().mockResolvedValue({ ok: true, tables: VALID_SOURCES });
+    renderPanel(schemaAction);
+    await screen.findByRole("alert");
+
+    enterCampYears("26");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/source camp year/);
+    expect(screen.queryByText(/ready to continue/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Source camp year (givebutter_tier_mappings)")).toHaveValue("26");
   });
 
   it("surfaces blocking errors when a required target column has no source to satisfy it", async () => {
@@ -145,6 +185,8 @@ describe("MapFieldsPanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Temporary glitch.");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
+    expect(await screen.findByText(/profiles → profiles/)).toBeInTheDocument();
+    enterCampYears("2026");
     expect(await screen.findByText(/ready to continue/i)).toBeInTheDocument();
     expect(schemaAction).toHaveBeenCalledTimes(2);
   });

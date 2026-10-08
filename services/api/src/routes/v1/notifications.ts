@@ -5,10 +5,12 @@ import {
   InvalidNotificationRecipientError,
   listNotifications,
 } from "@playa-os/db";
+import { adminPushHistory, dispatchAdminPush } from "@playa-os/portal-data/notifications/admin-dispatch";
 import { getNotificationsLastSeenAt, markNotificationsSeen } from "@playa-os/portal-data/notifications/inbox";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isActiveAdminMember, requireMember, scopeToMember } from "../../middleware/member-auth";
+import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -166,6 +168,86 @@ export const notificationsRouter = new OpenAPIHono();
 
 // POST /notifications (the camp sending) stays org-level; the reads are member-scoped.
 notificationsRouter.use("*", ...withApiKeyAndMember());
+
+notificationsRouter.openapi(
+  createRoute({
+    method: "post",
+    path: "/notifications/dispatch",
+    tags: ["Notifications"],
+    summary: "Queue a camp device push broadcast",
+    security: [{ apiKey: [], memberToken: [] }],
+    request: {
+      body: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: z.object({
+              audience: z.enum(["all", "member", "admin"]).optional(),
+              role: z.enum(["all", "member", "admin"]).optional(),
+              userIds: z.array(z.string().uuid()).max(1000).optional(),
+              category: z.string().min(1).max(100).optional(),
+              data: z.record(z.string(), z.unknown()).optional(),
+              title: z.string().trim().min(1).max(100),
+              body: z.string().trim().min(1).max(500),
+            }),
+          },
+        },
+      },
+    },
+    responses: {
+      404: { description: "Recipient not found", content: { "application/json": { schema: ErrorSchema } } },
+      401: { description: "Unauthorized", content: { "application/json": { schema: ErrorSchema } } },
+      403: { description: "Forbidden", content: { "application/json": { schema: ErrorSchema } } },
+      429: rateLimit429(ErrorSchema),
+      202: {
+        description: "Queued for Expo delivery",
+        content: {
+          "application/json": { schema: z.object({ queued: z.literal(true), recipientCount: z.number().int() }) },
+        },
+      },
+    },
+  }),
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const actor = requireAdminMember(c);
+    try {
+      return c.json(await dispatchAdminPush({ orgId, actorProfileId: actor.profileId, ...c.req.valid("json") }), 202);
+    } catch (error) {
+      if (error instanceof InvalidNotificationRecipientError)
+        return c.json({ error: error.message, code: error.code }, 404);
+      throw error;
+    }
+  },
+);
+
+notificationsRouter.openapi(
+  createRoute({
+    method: "get",
+    path: "/notifications/history",
+    tags: ["Notifications"],
+    security: [{ apiKey: [], memberToken: [] }],
+    request: {
+      query: z.object({
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+        offset: z.coerce.number().int().min(0).default(0),
+      }),
+    },
+    responses: {
+      200: {
+        description: "Camp notification history",
+        content: {
+          "application/json": { schema: z.object({ notifications: z.array(NotificationSchema), total: z.number() }) },
+        },
+      },
+    },
+  }),
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    requireAdminMember(c);
+    const result = await adminPushHistory(orgId, c.req.valid("query"));
+    return c.json({ notifications: result.notifications.map(mapNotification), total: result.total }, 200);
+  },
+);
 
 notificationsRouter.openapi(seenRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");

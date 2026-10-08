@@ -28,6 +28,7 @@ import { and, eq, ne } from "drizzle-orm";
 
 import { PAYMENT_STATUSES } from "../../contracts/dues";
 import { matchByEmail } from "../../members/email-match";
+import { linkInboxRefundsToPayment } from "../../payments/refund-inbox";
 import { categorizeLineItem, determineDuesType, resolveTierDues } from "./dues-helpers";
 import { lockGivebutterTransaction, lockPaymentRow } from "./transaction-lock";
 
@@ -175,6 +176,7 @@ export async function processGivebutterPayment(
 
       if (!payment) return { success: false, error: "Failed to find or create payment for transaction" };
       if (payment.orgId !== orgId) return { success: false, error: PAYMENT_ORG_MISMATCH_ERROR };
+      await linkInboxRefundsToPayment(tx, orgId, String(payload.data.id), payment.id);
 
       // Read the status under the row lock the refund RPC also takes. An unlocked read could
       // miss a refund that commits before the update below, which would then write the payment

@@ -307,11 +307,11 @@ export const discountCodes = pgTable(
       name: "discount_codes_org_id_organizations_id_fk",
     }),
     unique("discount_codes_code_key").on(table.code),
-    pgPolicy("discount_codes_select_org", {
+    pgPolicy("discount_codes_select_admin", {
       as: "permissive",
       for: "select",
       to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
+      using: sql`((org_id = current_org_id()) AND current_is_org_admin(org_id))`,
     }),
     check(
       "discount_codes_discount_type_check",
@@ -463,3 +463,47 @@ export const pricingWindows = pgTable(
     }),
   ],
 );
+
+/** Verified provider refund inbox; server-only with org-scoped finance authorization. */
+export const refundEvents = pgTable(
+  "refund_events",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    givebutterRefundId: text("givebutter_refund_id").notNull(),
+    givebutterTransactionId: text("givebutter_transaction_id").notNull(),
+    amount: numeric({ precision: 10, scale: 2 }).notNull(),
+    method: text(),
+    reason: text(),
+    status: text().notNull().default("succeeded"),
+    refundedAt: timestamp("refunded_at", { withTimezone: true, mode: "string" }).notNull(),
+    paymentId: uuid("payment_id"),
+    linkedBy: uuid("linked_by"),
+    linkedAt: timestamp("linked_at", { withTimezone: true, mode: "string" }),
+    rawPayload: jsonb("raw_payload").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("refund_events_org_provider_id_key").on(table.orgId, table.givebutterRefundId),
+    index("refund_events_unmatched_idx").on(table.orgId, table.refundedAt).where(sql`${table.paymentId} IS NULL`),
+    index("refund_events_payment_id_idx").on(table.paymentId).where(sql`${table.paymentId} IS NOT NULL`),
+    index("refund_events_linked_by_idx").on(table.linkedBy).where(sql`${table.linkedBy} IS NOT NULL`),
+    check("refund_events_amount_check", sql`${table.amount} >= 0`),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "refund_events_org_id_fkey",
+    }).onDelete("cascade"),
+    // A deleted payment returns the refund to the unmatched inbox rather than losing it.
+    foreignKey({
+      columns: [table.paymentId],
+      foreignColumns: [payments.id],
+      name: "refund_events_payment_id_fkey",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.linkedBy],
+      foreignColumns: [profiles.id],
+      name: "refund_events_linked_by_fkey",
+    }).onDelete("set null"),
+  ],
+).enableRLS();

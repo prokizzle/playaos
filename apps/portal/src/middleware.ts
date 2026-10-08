@@ -27,6 +27,8 @@ const PUBLIC_ROUTES = [
   "/login",
   "/login/sso-callback",
   "/apply",
+  "/confirm/shelter",
+  "/schedule",
   "/api/health",
   "/api/status",
   "/api/webhooks",

@@ -30,6 +30,7 @@ export const profiles = pgTable(
     emergencyContact: text("emergency_contact"),
     birthday: date(),
     profilePhotoPath: text("profile_photo_path"),
+    profilePhotoOriginalPath: text("profile_photo_original_path"),
     role: text().default("applicant"),
     status: text().default("registered"),
     yearJoined: integer("year_joined"),

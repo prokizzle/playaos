@@ -1,0 +1,113 @@
+import { dbAdmin } from "@playa-os/db/client";
+import { documentSignatures, documents } from "@playa-os/db/schema";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { deleteFile, getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
+import { and, eq, isNotNull } from "drizzle-orm";
+
+import { renderDocumentContract } from "./admin";
+import { buildContractSignedPdf } from "./contract-pdf";
+import type { MemberSigningErrorCode, SignMemberDocumentSignature } from "./member-signing";
+import { randomUUID } from "node:crypto";
+
+/** Strict contract signing keeps the source snapshot, signature and completed PDF together. */
+export async function signContractDocument(input: {
+  orgId: string;
+  profileId: string;
+  documentId: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  signature?: SignMemberDocumentSignature;
+}): Promise<
+  | { ok: true; value: { id: string; signedAt: string; signedPdfPath: string } }
+  | { ok: false; code: MemberSigningErrorCode; error: string }
+> {
+  const name = input.signature?.signerName?.trim();
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(input.signature?.dataUrl ?? "");
+  if (!name || !match) return { ok: false, code: "validation", error: "Legal name and PNG signature are required" };
+  const png = Buffer.from(match[1], "base64");
+  if (png.length === 0 || png.length > 2 * 1024 * 1024)
+    return { ok: false, code: "validation", error: "Signature image must be between 1 byte and 2 MB" };
+  const id = randomUUID();
+  const imagePath = `${input.orgId}/signatures/${input.profileId}/${id}.png`;
+  const pdfPath = `${input.orgId}/signatures/${input.profileId}/${id}.pdf`;
+  const uploaded: Array<[string, string]> = [];
+  try {
+    const value = await dbAdmin.transaction(async (tx) => {
+      // Serialize signatures with edits/unpublishing of this document so the snapshot is exact.
+      const [document] = await tx
+        .select()
+        .from(documents)
+        .where(
+          and(
+            eq(documents.id, input.documentId),
+            eq(documents.orgId, input.orgId),
+            isNotNull(documents.publishedAt),
+            eq(documents.isActive, true),
+          ),
+        )
+        .for("share");
+      if (!document) return { ok: false as const, code: "not_found" as const, error: "Document not found" };
+      const existing = await tx.query.documentSignatures.findFirst({
+        where: and(
+          eq(documentSignatures.documentId, input.documentId),
+          eq(documentSignatures.userId, input.profileId),
+          eq(documentSignatures.orgId, input.orgId),
+        ),
+      });
+      if (existing) return { ok: false as const, code: "conflict" as const, error: "Document is already signed" };
+      const html = document.content ? (await renderDocumentContract(input.orgId, input.documentId)).html : null;
+      const signedAt = new Date().toISOString();
+      const pdf = await buildContractSignedPdf({
+        documentName: document.name,
+        htmlContent: html,
+        filePath: document.filePath,
+        externalUrl: document.externalUrl,
+        signaturePngBuffer: png,
+        legalName: name,
+        signedAtLabel: signedAt,
+        downloadDocumentsFile: async (path) => {
+          const response = await fetch(await getSignedDownloadUrl("documents", path, 60), {
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!response.ok) throw new Error("Failed to download source document");
+          return Buffer.from(await response.arrayBuffer());
+        },
+      });
+      await uploadFile("signature-images", imagePath, png, "image/png");
+      uploaded.push(["signature-images", imagePath]);
+      await uploadFile("signed-pdfs", pdfPath, Buffer.from(pdf), "application/pdf");
+      uploaded.push(["signed-pdfs", pdfPath]);
+      await tx.insert(documentSignatures).values({
+        id,
+        documentId: input.documentId,
+        userId: input.profileId,
+        orgId: input.orgId,
+        signerName: name,
+        signatureType: input.signature?.type ?? "drawn",
+        ipAddress: input.ipAddress ?? null,
+        userAgent: input.userAgent ?? null,
+        signedContent: html ?? document.content,
+        signedAt,
+        signatureImagePath: imagePath,
+        signedPdfPath: pdfPath,
+      });
+      return { ok: true as const, value: { id, signedAt, signedPdfPath: pdfPath } };
+    });
+    return value;
+  } catch (error) {
+    await Promise.all(
+      uploaded.map(([bucket, path]) =>
+        deleteFile(bucket, path).catch((cleanupError) => logError(cleanupError, { action: "contractSigning.cleanup" })),
+      ),
+    );
+    const code =
+      error && typeof error === "object" && "code" in error
+        ? error.code
+        : error instanceof Error && error.cause && typeof error.cause === "object" && "code" in error.cause
+          ? error.cause.code
+          : null;
+    if (code === "23505") return { ok: false, code: "conflict", error: "Document is already signed" };
+    logError(error, { action: "contractSigning", extra: { documentId: input.documentId, orgId: input.orgId } });
+    return { ok: false, code: "internal", error: "Failed to build or store signed document" };
+  }
+}

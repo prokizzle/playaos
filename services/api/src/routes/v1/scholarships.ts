@@ -1,6 +1,13 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getScholarshipById, listScholarships } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
+import { requireFinanceProfile } from "@playa-os/portal-data/payments/admin";
+import { readScholarshipProviderState } from "@playa-os/portal-data/scholarships/admin-read";
+import {
+  createProviderScholarship,
+  deleteProviderScholarship,
+  updateProviderScholarshipStatus,
+} from "@playa-os/portal-data/scholarships/provider-write";
 import {
   createScholarship,
   deleteScholarship,
@@ -11,8 +18,8 @@ import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../.
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { canAccessMemberRow, requireMember, scopeToMember } from "../../middleware/member-auth";
-import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { paymentOperation } from "./payments-admin";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const SCHOLARSHIP_STATUSES = ["assigned", "used", "expired"] as const;
@@ -41,14 +48,21 @@ const scholarshipIdParam = z.object({ id: z.string().uuid().openapi({ descriptio
 const CreateScholarshipBodySchema = z
   .object({
     userId: z.string().uuid(),
-    promoCode: z.string().min(1),
+    promoCode: z.string().trim().min(1),
+    providerManaged: z.boolean().optional(),
     discountAmount: z.number().positive(),
     reason: z.string().optional(),
     year: z.number().int().optional(),
   })
   .openapi("CreateScholarshipBody");
 
-const UpdateScholarshipBodySchema = z.object({ status: z.enum(SCHOLARSHIP_STATUSES) }).openapi("UpdateScholarshipBody");
+const UpdateScholarshipBodySchema = z
+  .object({
+    status: z.enum(SCHOLARSHIP_STATUSES),
+    verifyProvider: z.boolean().optional(),
+    providerManaged: z.boolean().optional(),
+  })
+  .openapi("UpdateScholarshipBody");
 
 function throwScholarshipWriteError(code: string, error: string): never {
   if (code === "not_found") throw new NotFoundError("Scholarship");
@@ -113,7 +127,7 @@ const deleteScholarshipRoute = createRoute({
   description:
     "Admin-only. Deactivates the discount code, then deletes the scholarship. Requires scholarships:write and a member token (PLA-1266).",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { params: scholarshipIdParam },
+  request: { params: scholarshipIdParam, query: z.object({ providerManaged: z.enum(["true", "false"]).optional() }) },
   responses: {
     200: {
       content: { "application/json": { schema: z.object({ id: z.string(), deleted: z.boolean() }) } },
@@ -216,8 +230,10 @@ scholarshipsRouter.openapi(getRoute, async (c) => {
 
 scholarshipsRouter.openapi(createScholarshipRoute, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:write");
-  requireAdminMember(c);
+  await paymentOperation(() => requireFinanceProfile(orgId, requireMember(c).profileId));
   const body = c.req.valid("json");
+  if (body.providerManaged)
+    return c.json(serializeScholarship(await paymentOperation(() => createProviderScholarship(orgId, body))), 201);
   const result = await createScholarship({ db: dbAdmin, orgId, data: body });
   if (!result.ok) throwScholarshipWriteError(result.code, result.error);
   const row = await getScholarshipById(result.value.id, orgId);
@@ -227,9 +243,18 @@ scholarshipsRouter.openapi(createScholarshipRoute, async (c) => {
 
 scholarshipsRouter.openapi(updateScholarshipRoute, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:write");
-  requireAdminMember(c);
+  await paymentOperation(() => requireFinanceProfile(orgId, requireMember(c).profileId));
   const { id } = c.req.valid("param");
-  const { status } = c.req.valid("json");
+  const { status, verifyProvider, providerManaged } = c.req.valid("json");
+  if (providerManaged)
+    return c.json(
+      serializeScholarship(await paymentOperation(() => updateProviderScholarshipStatus(orgId, id, status))),
+      200,
+    );
+  if (status === "used" && verifyProvider) {
+    const state = await paymentOperation(() => readScholarshipProviderState(orgId, id));
+    if (state.givebutterUsed < 1) throw new ConflictError("Givebutter has not recorded this code as redeemed");
+  }
   const result = await updateScholarshipStatus({ db: dbAdmin, orgId, scholarshipId: id, status });
   if (!result.ok) throwScholarshipWriteError(result.code, result.error);
   const row = await getScholarshipById(id, orgId);
@@ -239,8 +264,10 @@ scholarshipsRouter.openapi(updateScholarshipRoute, async (c) => {
 
 scholarshipsRouter.openapi(deleteScholarshipRoute, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:write");
-  requireAdminMember(c);
+  await paymentOperation(() => requireFinanceProfile(orgId, requireMember(c).profileId));
   const { id } = c.req.valid("param");
+  if (c.req.valid("query").providerManaged === "true")
+    return c.json(await paymentOperation(() => deleteProviderScholarship(orgId, id)), 200);
   const result = await deleteScholarship({ db: dbAdmin, orgId, scholarshipId: id });
   if (!result.ok) throwScholarshipWriteError(result.code, result.error);
   return c.json({ id, deleted: true as const }, 200);

@@ -4,7 +4,7 @@
  * Bearer-auth HTTP client with 429 retry (respects Retry-After),
  * Zod response parsing, and error classification.
  */
-import type { z } from "zod";
+import { z } from "zod";
 
 import { buildGivebutterHeaders, buildGivebutterUrl, GIVEBUTTER_MAX_RETRIES, getRetryDelayMs } from "./request-options";
 import {
@@ -43,6 +43,7 @@ export class GivebutterClient {
       });
 
       if (res.ok) {
+        if (res.status === 204) return schema.parse(undefined);
         const json: unknown = await res.json();
         const parsed = schema.safeParse(json);
         if (!parsed.success)
@@ -62,6 +63,58 @@ export class GivebutterClient {
     throw new GivebutterApiError("Max retries exceeded", 429);
   }
 
+  async createDiscountCode(
+    campaignId: string,
+    body: {
+      code: string;
+      type: "fixed";
+      amount: number;
+      uses: number;
+      items: number[];
+      all_items: false;
+      active: boolean;
+    },
+  ) {
+    const code = z.object({ id: z.coerce.string(), active: z.boolean(), used: z.coerce.number().int().nonnegative() });
+    const response = await this.request(
+      `/campaigns/${encodeURIComponent(campaignId)}/discount-codes`,
+      z.union([z.object({ data: code }), code]),
+      { method: "POST", body: JSON.stringify(body) },
+    );
+    return "data" in response ? response.data : response;
+  }
+  async deleteDiscountCode(campaignId: string, codeId: string) {
+    try {
+      await this.request(
+        `/campaigns/${encodeURIComponent(campaignId)}/discount-codes/${encodeURIComponent(codeId)}`,
+        z.unknown(),
+        { method: "DELETE" },
+      );
+    } catch (error) {
+      if (error instanceof GivebutterApiError && error.statusCode === 404) return;
+      throw error;
+    }
+  }
+
+  async updateDiscountCode(campaignId: string, codeId: string, active: boolean) {
+    const code = z.object({ active: z.boolean(), used: z.coerce.number().int().nonnegative() });
+    const response = await this.request(
+      `/campaigns/${encodeURIComponent(campaignId)}/discount-codes/${encodeURIComponent(codeId)}`,
+      z.union([z.object({ data: code }), code]),
+      { method: "PATCH", body: JSON.stringify({ active }) },
+    );
+    return "data" in response ? response.data : response;
+  }
+
+  async getDiscountCode(campaignId: string, codeId: string) {
+    const code = z.object({ active: z.boolean(), used: z.coerce.number().int().nonnegative() });
+    const response = await this.request(
+      `/campaigns/${encodeURIComponent(campaignId)}/discount-codes/${encodeURIComponent(codeId)}`,
+      z.union([z.object({ data: code }), code]),
+    );
+    return "data" in response ? response.data : response;
+  }
+
   async getCampaigns() {
     const firstPage = await this.request("/campaigns?per_page=100", campaignsSchema);
     const pages = [firstPage.data];
@@ -73,6 +126,39 @@ export class GivebutterClient {
     }
 
     return { data: pages.flat() };
+  }
+
+  async getCatalogCampaigns() {
+    const first = await this.request("/campaigns?per_page=100", campaignsSchema);
+    const last = first.meta?.last_page ?? 1;
+    if (last > GIVEBUTTER_MAX_PAGES) throw new GivebutterApiError("Campaign catalog exceeds supported page count", 502);
+    const rows = [...first.data];
+    for (let page = 2; page <= last; page++)
+      rows.push(...(await this.request(`/campaigns?per_page=100&page=${page}`, campaignsSchema)).data);
+    return rows;
+  }
+
+  async getCampaignTicketItems(campaignId: string) {
+    const schema = z.object({
+      data: z.array(
+        z.object({
+          id: z.coerce.number().int().positive(),
+          campaign_id: z.coerce.number().int().positive(),
+          name: z.string(),
+          price: z.coerce.number(),
+          active: z.boolean(),
+        }),
+      ),
+      meta: z.object({ last_page: z.coerce.number().int().positive() }),
+    });
+    const path = `/campaigns/${encodeURIComponent(campaignId)}/items/tickets?per_page=100`;
+    const first = await this.request(path, schema);
+    if (first.meta.last_page > GIVEBUTTER_MAX_PAGES)
+      throw new GivebutterApiError("Ticket catalog exceeds supported page count", 502);
+    const rows = [...first.data];
+    for (let page = 2; page <= first.meta.last_page; page++)
+      rows.push(...(await this.request(`${path}&page=${page}`, schema)).data);
+    return rows;
   }
 
   async getItems(campaignId: string) {

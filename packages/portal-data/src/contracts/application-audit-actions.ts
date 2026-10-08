@@ -30,6 +30,7 @@ export const APPLICATION_AUDIT_ACTIONS = [
   "interview_completed",
   "interviewer_assigned",
   "red_flag_added",
+  "referrer_updated",
 ] as const;
 
 export type ApplicationAuditAction = (typeof APPLICATION_AUDIT_ACTIONS)[number];
@@ -51,6 +52,7 @@ export const APPLICATION_AUDIT_ACTION_LABELS: Record<ApplicationAuditAction, str
   interview_completed: "Vibe check completed",
   interviewer_assigned: "Interviewer assigned",
   red_flag_added: "Red flag added",
+  referrer_updated: "Referrer updated",
 };
 
 export function isApplicationAuditAction(value: unknown): value is ApplicationAuditAction {

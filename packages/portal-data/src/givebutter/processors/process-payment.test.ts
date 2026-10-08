@@ -54,6 +54,8 @@ const drizzleMock = vi.hoisted(() => ({
 const isVariantQuery = (condition: unknown): boolean => JSON.stringify(condition).includes("split_part");
 
 vi.mock("@playa-os/db/schema", () => schemaMock);
+const linkInboxRefunds = vi.hoisted(() => vi.fn());
+vi.mock("../../payments/refund-inbox", () => ({ linkInboxRefundsToPayment: linkInboxRefunds }));
 vi.mock("drizzle-orm", () => drizzleMock);
 vi.mock("../../contracts/dues", () => ({ PAYMENT_STATUSES: ["pending", "succeeded", "failed", "refunded"] }));
 
@@ -285,6 +287,18 @@ describe("processGivebutterPayment", () => {
     });
     // Never touches the other org's payment row.
     expect(updates.some((u) => u.table === schemaMock.payments)).toBe(false);
+    expect(linkInboxRefunds).not.toHaveBeenCalled();
+  });
+
+  it("links early-arriving inbox refunds to the payment it records", async () => {
+    const { db } = createDbMock({
+      payer: { id: "profile-1" },
+      insertedPayment: { id: "payment-1", orgId: "org-1", paymentStatus: "succeeded" },
+      existingDues: [],
+      addOnCandidates: [],
+    });
+    await processGivebutterPayment({ db }, PAYMENT, "org-1");
+    expect(linkInboxRefunds).toHaveBeenCalledWith(expect.anything(), "org-1", String(PAYMENT.data.id), "payment-1");
   });
 
   // PLA-1186: concurrent deliveries of one transaction must not both insert dues lines.

@@ -1,5 +1,6 @@
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { render } from "react-email";
+import type { Resend } from "resend";
 
 import { EMAIL_PREVIEW_TEMPLATES } from "./preview-config";
 import { EMAIL_PREVIEW_METADATA } from "./preview-metadata";
@@ -20,8 +21,12 @@ export interface SyncResult {
  * Templates are matched by name (prefixed with "[PlayaOS]") — new ones are
  * created, existing ones are updated in place.
  */
-export async function syncTemplatesToResend(): Promise<SyncResult[]> {
-  const resend = getResend();
+export async function syncTemplatesToResend(options?: {
+  resend: Resend;
+  prefix: string;
+  orgId: string;
+}): Promise<SyncResult[]> {
+  const resend = options?.resend ?? getResend();
 
   // Fetch all existing Resend templates in one call (we have <100)
   const { data: existing, error: listError } = await enqueueResend(() => resend.templates.list({ limit: 100 }));
@@ -32,6 +37,9 @@ export async function syncTemplatesToResend(): Promise<SyncResult[]> {
   const existingByName = new Map((existing?.data ?? []).map((t) => [t.name, t.id]));
 
   const results: SyncResult[] = [];
+  // Base content is per camp, not per template — load it once rather than once per render.
+  const { fetchEmailBaseContent } = await import("./email-content");
+  const baseContent = options ? await fetchEmailBaseContent("published", options.orgId) : undefined;
 
   for (const template of EMAIL_PREVIEW_TEMPLATES) {
     const meta = EMAIL_PREVIEW_METADATA.find((m) => m.id === template.id);
@@ -39,8 +47,8 @@ export async function syncTemplatesToResend(): Promise<SyncResult[]> {
 
     // This syncs the whole deployment's template library into one shared Resend account —
     // there's no orgId in scope to brand the prefix per-camp (PLA-1101).
-    const name = `[PlayaOS] ${meta.name}`;
-    const html = await render(template.getElement());
+    const name = `${options?.prefix ?? "[PlayaOS]"} ${meta.name}`;
+    const html = await render(template.getElement(baseContent ? { baseContent } : undefined));
     const existingId = existingByName.get(name);
 
     if (existingId) {

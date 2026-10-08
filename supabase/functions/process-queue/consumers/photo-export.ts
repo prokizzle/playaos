@@ -33,6 +33,7 @@ export interface PhotoExportJob {
   status: string;
   profile_ids: string[] | null;
   file_name: string;
+  filters?: { year?: number };
 }
 
 export interface PhotoExportProfile {
@@ -41,6 +42,13 @@ export interface PhotoExportProfile {
   last_name: string | null;
   email: string | null;
   profile_photo_path: string | null;
+  profile_photo_original_path?: string | null;
+  name?: string | null;
+  role?: string | null;
+  status?: string | null;
+  attendance_response?: string | null;
+  photo_filename?: string;
+  photo_export_error?: string;
 }
 
 export interface PhotoExportJobPatch {
@@ -57,10 +65,20 @@ export interface PhotoExportJobPatch {
 
 export interface PhotoExportDeps {
   getJob(jobId: string, orgId: string): Promise<PhotoExportJob | null>;
-  updateJob(id: string, orgId: string, patch: PhotoExportJobPatch): Promise<void>;
-  listProfiles(orgId: string, ids: string[]): Promise<PhotoExportProfile[]>;
+  updateJob(
+    id: string,
+    orgId: string,
+    patch: PhotoExportJobPatch,
+  ): Promise<void>;
+  listProfiles(
+    orgId: string,
+    ids: string[],
+    year?: number,
+  ): Promise<PhotoExportProfile[]>;
   uploadArchive(path: string, bytes: Uint8Array): Promise<void>;
-  fetchPhoto(url: string): Promise<{ bytes: Uint8Array; contentType: string | null }>;
+  fetchPhoto(
+    url: string,
+  ): Promise<{ bytes: Uint8Array; contentType: string | null }>;
   /** Stored (uncompressed) ZIP of `files`, keyed by path. */
   buildZip(files: Record<string, Uint8Array>): Uint8Array;
   /** Abort the whole build once the archive would exceed this many bytes. */
@@ -73,7 +91,9 @@ async function createDefaultDeps(): Promise<PhotoExportDeps> {
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
   }
-  const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
+  const { createClient } = await import(
+    "https://esm.sh/@supabase/supabase-js@2"
+  );
   const { zipSync } = await import("https://esm.sh/fflate@0.8.2");
   const supabase = createClient(supabaseUrl, serviceRoleKey);
 
@@ -83,7 +103,7 @@ async function createDefaultDeps(): Promise<PhotoExportDeps> {
     async getJob(jobId, orgId) {
       const { data, error } = await supabase
         .from("member_photo_export_jobs")
-        .select("id, org_id, status, profile_ids, file_name")
+        .select("id, org_id, status, profile_ids, file_name, filters")
         .eq("id", jobId)
         .eq("org_id", orgId)
         .maybeSingle();
@@ -96,17 +116,42 @@ async function createDefaultDeps(): Promise<PhotoExportDeps> {
         .update(patch)
         .eq("id", id)
         .eq("org_id", orgId);
-      if (error) throw new Error(`Failed to update export job: ${error.message}`);
+      if (error) {
+        throw new Error(`Failed to update export job: ${error.message}`);
+      }
     },
-    async listProfiles(orgId, ids) {
+    async listProfiles(orgId, ids, year) {
       if (ids.length === 0) return [];
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, first_name, last_name, email, profile_photo_path")
+        .select(
+          "id, name, first_name, last_name, email, role, status, profile_photo_path, profile_photo_original_path",
+        )
         .eq("org_id", orgId)
         .in("id", ids);
       if (error) throw new Error(`Failed to load profiles: ${error.message}`);
-      return (data ?? []) as PhotoExportProfile[];
+      const rows = (data ?? []) as PhotoExportProfile[];
+      if (year !== undefined) {
+        const { data: attendance, error: attendanceError } = await supabase
+          .from("member_camp_years").select("user_id, attendance_response").eq(
+            "org_id",
+            orgId,
+          ).eq("year", year).in("user_id", ids);
+        if (attendanceError) {
+          throw new Error(
+            `Failed to load attendance: ${attendanceError.message}`,
+          );
+        }
+        const byMember = new Map(
+          (attendance ?? []).map((
+            row: { user_id: string; attendance_response: string | null },
+          ) => [row.user_id, row.attendance_response]),
+        );
+        for (const row of rows) {
+          row.attendance_response = byMember.get(row.id) ?? null;
+        }
+      }
+      return rows;
     },
     async uploadArchive(path, bytes) {
       const { error } = await supabase.storage
@@ -115,9 +160,33 @@ async function createDefaultDeps(): Promise<PhotoExportDeps> {
       if (error) throw new Error(`Failed to upload archive: ${error.message}`);
     },
     async fetchPhoto(url) {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`Photo fetch failed: HTTP ${res.status}`);
-      return { bytes: new Uint8Array(await res.arrayBuffer()), contentType: res.headers.get("content-type") };
+      let path = url;
+      if (url.includes("://")) {
+        const parsed = new URL(url);
+        const marker = "/photos/";
+        const offset = parsed.pathname.indexOf(marker);
+        if (offset < 0) throw new Error("Photo is not in the photos bucket");
+        path = decodeURIComponent(
+          parsed.pathname.slice(offset + marker.length),
+        );
+      }
+      path = path.replace(/^\/?photos\//, "");
+      if (
+        path.split("/").some((part) => part === ".." || part === ".") ||
+        path.startsWith("/")
+      ) throw new Error("Invalid photo path");
+      const { data, error } = await supabase.storage.from("photos").download(
+        path,
+      );
+      if (error || !data) {
+        throw new Error(
+          `Photo download failed: ${error?.message ?? "missing"}`,
+        );
+      }
+      return {
+        bytes: new Uint8Array(await data.arrayBuffer()),
+        contentType: data.type,
+      };
     },
   };
 }
@@ -138,21 +207,56 @@ export function extensionFor(contentType: string | null, url: string): string {
 }
 
 function slug(value: string | null): string {
-  return (value ?? "").trim().replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
+  return (value ?? "").trim().replace(/[^a-zA-Z0-9]+/g, "-").replace(
+    /^-+|-+$/g,
+    "",
+  ).toLowerCase();
 }
 
 /** `001-lastname-firstname.jpg` — the index prefix keeps duplicates unique. */
-export function photoFileName(profile: PhotoExportProfile, index: number, ext: string): string {
-  const parts = [String(index + 1).padStart(3, "0"), slug(profile.last_name) || "member", slug(profile.first_name)]
+export function photoFileName(
+  profile: PhotoExportProfile,
+  index: number,
+  ext: string,
+): string {
+  const parts = [
+    String(index + 1).padStart(3, "0"),
+    slug(profile.last_name) || "member",
+    slug(profile.first_name),
+  ]
     .filter(Boolean)
     .join("-");
   return `photos/${parts}.${ext}`;
 }
 
 export function buildMemberCsv(profiles: PhotoExportProfile[]): string {
-  const header = ["first_name", "last_name", "email", "has_photo"].join(",");
+  const header = [
+    "first_name",
+    "last_name",
+    "email",
+    "has_photo",
+    "member_id",
+    "name",
+    "role",
+    "status",
+    "attendance_response",
+    "photo_filename",
+    "missing_photo_reason",
+  ].join(",");
   const rows = profiles.map((p) =>
-    [csvEscape(p.first_name ?? ""), csvEscape(p.last_name ?? ""), csvEscape(p.email ?? ""), p.profile_photo_path ? "yes" : "no"].join(","),
+    [
+      p.first_name ?? "",
+      p.last_name ?? "",
+      p.email ?? "",
+      p.profile_photo_original_path || p.profile_photo_path ? "yes" : "no",
+      p.id,
+      p.name ?? [p.first_name, p.last_name].filter(Boolean).join(" "),
+      p.role ?? "",
+      p.status ?? "",
+      p.attendance_response ?? "",
+      p.photo_filename ?? "",
+      p.photo_export_error ?? "",
+    ].map(csvEscape).join(",")
   );
   return [header, ...rows].join("\r\n") + "\r\n";
 }
@@ -165,15 +269,29 @@ export async function processPhotoExportMessage(
   const msg = message as unknown as PhotoExportMessage;
   const job = await resolved.getJob(msg.jobId, msg.orgId);
   if (!job) {
-    console.warn(`photo-export: job ${msg.jobId} not found for org ${msg.orgId}; dropping`);
+    console.warn(
+      `photo-export: job ${msg.jobId} not found for org ${msg.orgId}; dropping`,
+    );
     return;
   }
   if (job.status === "completed") return;
 
-  await resolved.updateJob(job.id, job.org_id, { status: "processing", started_at: new Date().toISOString(), error_message: null });
+  await resolved.updateJob(job.id, job.org_id, {
+    status: "processing",
+    started_at: new Date().toISOString(),
+    error_message: null,
+  });
 
   try {
-    const profiles = await resolved.listProfiles(job.org_id, job.profile_ids ?? []);
+    const profiles = (await resolved.listProfiles(
+      job.org_id,
+      job.profile_ids ?? [],
+      job.filters?.year,
+    )).map((profile) => ({
+      ...profile,
+      photo_filename: "",
+      photo_export_error: "",
+    }));
     const files: Record<string, Uint8Array> = {};
     let included = 0;
     let missing = 0;
@@ -181,16 +299,23 @@ export async function processPhotoExportMessage(
     let totalBytes = 0;
 
     for (const [index, profile] of profiles.entries()) {
-      if (!profile.profile_photo_path) {
+      const photoPath = profile.profile_photo_original_path ||
+        profile.profile_photo_path;
+      if (!photoPath) {
         missing++;
+        profile.photo_export_error = "No profile photo uploaded";
         continue;
       }
       let photo: { bytes: Uint8Array; contentType: string | null };
       try {
-        photo = await resolved.fetchPhoto(profile.profile_photo_path);
+        photo = await resolved.fetchPhoto(photoPath);
       } catch (err) {
         failed++;
-        console.error(`photo-export: skipping photo for profile ${profile.id}`, err);
+        profile.photo_export_error = "Photo download failed";
+        console.error(
+          `photo-export: skipping photo for profile ${profile.id}`,
+          err,
+        );
         continue;
       }
       // The cap aborts the whole build — checked outside the per-photo catch so an
@@ -199,8 +324,9 @@ export async function processPhotoExportMessage(
         throw new Error(`Archive exceeds ${resolved.maxArchiveBytes} bytes`);
       }
       totalBytes += photo.bytes.length;
-      const ext = extensionFor(photo.contentType, profile.profile_photo_path);
-      files[photoFileName(profile, index, ext)] = photo.bytes;
+      const ext = extensionFor(photo.contentType, photoPath);
+      profile.photo_filename = photoFileName(profile, index, ext);
+      files[profile.photo_filename] = photo.bytes;
       included++;
     }
 
@@ -221,7 +347,10 @@ export async function processPhotoExportMessage(
     });
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error";
-    await resolved.updateJob(job.id, job.org_id, { status: "failed", error_message: reason });
+    await resolved.updateJob(job.id, job.org_id, {
+      status: "failed",
+      error_message: reason,
+    });
     throw err;
   }
 }

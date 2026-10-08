@@ -20,6 +20,9 @@ const {
 
   const mockTx = {
     execute: vi.fn().mockResolvedValue(undefined),
+    select: vi.fn(() => ({
+      from: vi.fn(() => ({ where: vi.fn(() => ({ for: vi.fn().mockResolvedValue([{ status: "invite_sent" }]) })) })),
+    })),
     query: {
       interviewBookings: {
         findFirst: vi.fn().mockResolvedValue(undefined),

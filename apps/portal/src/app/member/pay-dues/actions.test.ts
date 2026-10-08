@@ -39,6 +39,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 // `commitmentRows`, `memberCommitmentRows`, `memberAddOnRows`.
 
 const mockUpdateWhere = vi.fn();
+const mockUpdateSet = vi.fn();
 const memberCampYearsFindFirst = vi.fn();
 
 let feeTiersRows: unknown[] = [];
@@ -108,12 +109,15 @@ vi.mock("@playa-os/db/client", () => {
       },
       select: (columns: unknown) => selectChain(columns),
       update: () => ({
-        set: () => ({
-          where: (...args: unknown[]) => {
-            mockUpdateWhere(...args);
-            return Promise.resolve();
-          },
-        }),
+        set: (values: unknown) => {
+          mockUpdateSet(values);
+          return {
+            where: (...args: unknown[]) => {
+              mockUpdateWhere(...args);
+              return Promise.resolve();
+            },
+          };
+        },
       }),
     },
   };
@@ -146,6 +150,16 @@ describe("saveDuesTier", () => {
 
     expect(result).toEqual({ success: true });
     expect(mockUpdateWhere).toHaveBeenCalled();
+  });
+
+  it("looks up the base_dues fee tier but stores the member-facing `base` key (D2)", async () => {
+    feeTiersRows = [{ id: "tier-1", name: "base_dues", eligibilityRules: [] }];
+
+    const result = await saveDuesTier("base_dues");
+
+    expect(result).toEqual({ success: true });
+    // profiles.selected_dues_tier's CHECK allows `base`, not `base_dues`.
+    expect(mockUpdateSet).toHaveBeenCalledWith({ selectedDuesTier: "base" });
   });
 
   it("saves the tier when a commitment rule passes", async () => {

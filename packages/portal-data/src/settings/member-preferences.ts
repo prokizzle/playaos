@@ -11,6 +11,7 @@ export interface AdminNotificationPrefs {
   payments: boolean;
   shifts: boolean;
   logistics: boolean;
+  shiftCoverageAlerts: boolean;
 }
 
 export interface MemberPreferences {
@@ -29,6 +30,7 @@ const DEFAULT_ADMIN_PREFS: AdminNotificationPrefs = {
   payments: true,
   shifts: true,
   logistics: true,
+  shiftCoverageAlerts: false,
 };
 
 function isAdminRole(role: string | null | undefined): boolean {
@@ -42,8 +44,13 @@ function toPreferences(profile: {
 }): MemberPreferences {
   const value: MemberPreferences = { emailMarketingOptIn: profile.emailMarketingOptIn ?? false };
   if (isAdminRole(profile.role)) {
-    const raw = (profile.adminNotificationPrefs as Partial<AdminNotificationPrefs> | null) ?? {};
-    value.adminNotifications = { ...DEFAULT_ADMIN_PREFS, ...raw };
+    const raw = profile.adminNotificationPrefs;
+    const stored = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+    const prefs = { ...DEFAULT_ADMIN_PREFS };
+    for (const key of Object.keys(prefs) as Array<keyof AdminNotificationPrefs>) {
+      if (typeof stored[key] === "boolean") prefs[key] = stored[key];
+    }
+    value.adminNotifications = prefs;
   }
   return value;
 }
@@ -71,47 +78,56 @@ export async function updateMemberPreferences(input: {
   db: Db;
   orgId: string;
   profileId: string;
-  emailMarketingOptIn: boolean;
-  adminNotifications?: AdminNotificationPrefs;
+  emailMarketingOptIn?: boolean;
+  adminNotifications?: Partial<AdminNotificationPrefs>;
 }): Promise<Result> {
   const { db, orgId, profileId, emailMarketingOptIn, adminNotifications } = input;
   try {
-    const profile = await db.query.profiles.findFirst({
-      columns: { emailMarketingOptIn: true, role: true },
-      where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-    });
-    if (!profile) return { ok: false, code: "not_found", error: "Profile not found" };
-
-    const updates: Partial<typeof profiles.$inferInsert> = {};
-    // Stamp opt-in/opt-out timestamps only when the value actually changes, so an
-    // unrelated PATCH (e.g. admin notifications) cannot rewrite the compliance
-    // audit trail (Seer ref 17080623/0).
-    if (emailMarketingOptIn !== (profile.emailMarketingOptIn ?? false)) {
-      updates.emailMarketingOptIn = emailMarketingOptIn;
-      if (emailMarketingOptIn) {
-        updates.marketingOptInAt = new Date().toISOString();
-      } else {
-        updates.marketingOptOutAt = new Date().toISOString();
-      }
-    }
-
-    if (adminNotifications !== undefined) {
-      if (!isAdminRole(profile.role)) {
-        return { ok: false, code: "forbidden", error: "Admin notification preferences require admin role" };
-      }
-      updates.adminNotificationPrefs = adminNotifications;
-    }
-
-    if (Object.keys(updates).length > 0) {
-      const updated = await db
-        .update(profiles)
-        .set(updates)
+    return await db.transaction(async (tx): Promise<Result> => {
+      // Serialize read/merge/write so concurrent partial updates preserve other flags.
+      const [profile] = await tx
+        .select({
+          emailMarketingOptIn: profiles.emailMarketingOptIn,
+          adminNotificationPrefs: profiles.adminNotificationPrefs,
+          role: profiles.role,
+        })
+        .from(profiles)
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
-        .returning({ id: profiles.id });
-      if (!updated[0]) return { ok: false, code: "not_found", error: "Profile not found" };
-    }
+        .for("update");
+      if (!profile) return { ok: false, code: "not_found", error: "Profile not found" };
 
-    return getMemberPreferences({ db, orgId, profileId });
+      const updates: Partial<typeof profiles.$inferInsert> = {};
+      // Stamp opt-in/opt-out timestamps only when the value actually changes, so an
+      // unrelated PATCH (e.g. admin notifications) cannot rewrite the compliance
+      // audit trail (Seer ref 17080623/0).
+      if (emailMarketingOptIn !== undefined && emailMarketingOptIn !== (profile.emailMarketingOptIn ?? false)) {
+        updates.emailMarketingOptIn = emailMarketingOptIn;
+        if (emailMarketingOptIn) {
+          updates.marketingOptInAt = new Date().toISOString();
+        } else {
+          updates.marketingOptOutAt = new Date().toISOString();
+        }
+      }
+
+      if (adminNotifications !== undefined) {
+        if (!isAdminRole(profile.role)) {
+          return { ok: false, code: "forbidden", error: "Admin notification preferences require admin role" };
+        }
+        const existing = toPreferences(profile).adminNotifications;
+        updates.adminNotificationPrefs = { ...existing, ...adminNotifications };
+      }
+
+      if (Object.keys(updates).length > 0) {
+        const updated = await tx
+          .update(profiles)
+          .set(updates)
+          .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
+          .returning({ id: profiles.id });
+        if (!updated[0]) return { ok: false, code: "not_found", error: "Profile not found" };
+      }
+
+      return { ok: true, value: toPreferences({ ...profile, ...updates }) };
+    });
   } catch (err) {
     logError(err, { action: "members/preferences-update", extra: { orgId, profileId } });
     return { ok: false, code: "internal", error: "Failed to update preferences" };

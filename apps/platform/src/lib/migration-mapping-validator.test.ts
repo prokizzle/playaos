@@ -197,6 +197,8 @@ describe("validateMappingPlan — WAFW default", () => {
     src("fee_tiers", ["name", "display_name", "amount", "year"]),
     src("fee_assignments", ["user_id", "year", "fee_tier_id", "assigned_by"]),
     src("givebutter_widgets", ["category", "widget_id"]),
+    src("givebutter_active_tier", ["tier", "campaign_id", "item_id", "updated_at"]),
+    src("email_logs", ["id", "email_type", "subject", "created_at", "status", "retry_count"]),
     src("important_dates", ["title", "date", "year"]),
     src("packing_list_categories", ["name"]),
     src("packing_list_items", ["category_id", "name"]),
@@ -211,6 +213,7 @@ describe("validateMappingPlan — WAFW default", () => {
     src("shift_signups", ["shift_id", "user_id", "signed_up_by_user_id"]),
     src("interviewers", ["user_id"]),
     src("interviewer_availability", ["interviewer_id", "day_of_week", "start_time", "end_time"]),
+    src("availability_overrides", ["interviewer_id", "override_date", "override_type"]),
     src("booking_links", ["slug"]),
     src("interview_bookings", [
       "booking_link_id",
@@ -226,6 +229,15 @@ describe("validateMappingPlan — WAFW default", () => {
     src("meeting_date_options", ["meeting_id", "starts_at"]),
     src("meeting_rsvps", ["meeting_id", "date_option_id", "user_id"]),
     src("scholarships", ["user_id", "promo_code", "discount_amount", "year"]),
+    src("refund_events", [
+      "givebutter_refund_id",
+      "givebutter_transaction_id",
+      "amount",
+      "refunded_at",
+      "payment_id",
+      "linked_by",
+      "raw_payload",
+    ]),
     src("playa_resources", ["title", "category"]),
     src("sap_allocations", []),
     src("sap_assignments", ["user_id"]),
@@ -241,9 +253,70 @@ describe("validateMappingPlan — WAFW default", () => {
     src("application_audit_logs", ["application_id", "action"]),
   ];
 
-  it("validates with zero errors against a realistic source", () => {
+  it("requires explicit payer and base-dues camp years, then validates the realistic source", () => {
     const { errors } = validateMappingPlan(WAFW_DEFAULT_PLAN, SOURCES);
-    expect(errors).toEqual([]);
+    expect(errors).toEqual([
+      expect.objectContaining({ table: "shelter_payer_requests", column: "year" }),
+      expect.objectContaining({ table: "shelter_payer_requests", column: "year" }),
+      {
+        table: "givebutter_tier_mappings",
+        message: "Select the source camp year the base dues Givebutter selection belongs to",
+      },
+    ]);
+    const configured: MappingPlan = {
+      ...WAFW_DEFAULT_PLAN,
+      tables: WAFW_DEFAULT_PLAN.tables.map((table) =>
+        table.targetTable === "shelter_payer_requests"
+          ? {
+              ...table,
+              columns: [...table.columns, { kind: "constant" as const, targetColumn: "year", value: "2024" }],
+            }
+          : table.targetTable === "givebutter_tier_mappings"
+            ? { ...table, campYear: 2024 }
+            : table,
+      ),
+    };
+    expect(validateMappingPlan(configured, SOURCES).errors).toEqual([]);
+  });
+
+  it("rejects a typed-in fee_tier_id for the base-dues selection (it resolves through the fee_tiers id-map)", () => {
+    const configured: MappingPlan = {
+      ...WAFW_DEFAULT_PLAN,
+      tables: WAFW_DEFAULT_PLAN.tables.map((table) =>
+        table.targetTable === "givebutter_tier_mappings"
+          ? {
+              ...table,
+              campYear: 2024,
+              columns: [
+                ...table.columns,
+                {
+                  kind: "constant" as const,
+                  targetColumn: "fee_tier_id",
+                  value: "11111111-1111-4111-8111-111111111111",
+                },
+              ],
+            }
+          : table,
+      ),
+    };
+    const errors = validateMappingPlan(configured, SOURCES).errors.filter(
+      (e) => e.table === "givebutter_tier_mappings",
+    );
+    expect(errors.some((e) => e.column === "fee_tier_id" && /resolved from the imported/.test(e.message))).toBe(true);
+  });
+
+  it("rejects an out-of-range base-dues camp year", () => {
+    const configured: MappingPlan = {
+      ...WAFW_DEFAULT_PLAN,
+      tables: WAFW_DEFAULT_PLAN.tables.map((table) =>
+        table.targetTable === "givebutter_tier_mappings" ? { ...table, campYear: 26 } : table,
+      ),
+    };
+    expect(
+      validateMappingPlan(configured, SOURCES).errors.some(
+        (e) => e.table === "givebutter_tier_mappings" && /camp year/.test(e.message),
+      ),
+    ).toBe(true);
   });
 
   it("treats the auth_provisioned id column as consumed, not dropped", () => {

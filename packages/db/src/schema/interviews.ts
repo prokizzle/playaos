@@ -13,6 +13,7 @@ import {
   time,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -291,3 +292,33 @@ export const interviewBookings = pgTable(
     ),
   ],
 );
+
+/**
+ * Per-interviewer calendar feed bearer tokens. Server-only: RLS enabled with no
+ * policies and no browser grants — read and rotated through dbAdmin. Kept off
+ * `profiles`, whose org-wide SELECT would expose every admin's token to any member.
+ */
+export const profileCalendarFeedTokens = pgTable(
+  "profile_calendar_feed_tokens",
+  {
+    profileId: uuid("profile_id").primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    token: uuid().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("profile_calendar_feed_tokens_token_key").on(table.token),
+    index("profile_calendar_feed_tokens_org_id_idx").on(table.orgId),
+    foreignKey({
+      columns: [table.profileId],
+      foreignColumns: [profiles.id],
+      name: "profile_calendar_feed_tokens_profile_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "profile_calendar_feed_tokens_org_id_fkey",
+    }).onDelete("cascade"),
+  ],
+).enableRLS();

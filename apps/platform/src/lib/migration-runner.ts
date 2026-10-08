@@ -17,7 +17,15 @@ import type {
   TargetTableName,
 } from "./migration-mapping-types";
 import { targetColumnMeta } from "./migration-target-schema";
-import { applyGenerator, applySplit, deriveFanoutYear, generateUuid, resolveMemberFk } from "./migration-transforms";
+import {
+  applyGenerator,
+  applySplit,
+  deriveFanoutYear,
+  generateUuid,
+  isWafwPayerRequest,
+  requirePayerRequestYear,
+  resolveMemberFk,
+} from "./migration-transforms";
 
 export type SourceRow = Record<string, unknown>;
 export type TargetRow = Record<string, unknown>;
@@ -37,15 +45,20 @@ export interface OrphanMember {
 /** Target FK-dependency order: profiles first, then rows that reference them, then join tables. */
 export const TARGET_ORDER: readonly TargetTableName[] = [
   "profiles",
+  // Interviewer calendar feed tokens hang off the imported profile (keyed on profile_id).
+  "profile_calendar_feed_tokens",
   "applications",
   "member_camp_years",
   "payments",
   "shelters",
   "dues_payments",
+  "refund_events",
   "shelter_assignments",
+  "shelter_payer_requests",
   "fee_tiers",
   "fee_assignments",
   "givebutter_widgets",
+  "givebutter_tier_mappings",
   "important_dates",
   // Camp content / ops (parents before the rows that reference them).
   "packing_list_categories",
@@ -61,11 +74,14 @@ export const TARGET_ORDER: readonly TargetTableName[] = [
   "shift_signups",
   "interviewers",
   "interviewer_availability",
+  "availability_overrides",
   "booking_links",
   "interview_bookings",
   "meetings",
   "meeting_date_options",
   "meeting_rsvps",
+  // A migrated scholarship's discount code row precedes the scholarship that links to it.
+  "discount_codes",
   "scholarships",
   "playa_resources",
   "sap_allocations",
@@ -76,6 +92,7 @@ export const TARGET_ORDER: readonly TargetTableName[] = [
   "bike_rentals",
   "email_broadcasts",
   "email_broadcast_recipients",
+  "email_logs",
   "device_tokens",
   "dismissed_duplicates",
   "app_config",
@@ -84,6 +101,13 @@ export const TARGET_ORDER: readonly TargetTableName[] = [
 ];
 
 export interface RunnerPorts {
+  /**
+   * Verify the target fee tier the base-dues provider selection resolved to (through the fee_tiers
+   * id-map) is this org's active `base_dues` tier for `year`; throws otherwise.
+   */
+  validateBaseDuesTier?(feeTierId: string, year: number): Promise<void>;
+  /** Merge only the contractTemplate object into the existing target org settings. */
+  mergeContractTemplate?(template: Record<string, unknown>): Promise<void>;
   /** All source rows for a table (the adapter paginates). */
   readSource(sourceTable: string): Promise<SourceRow[]>;
   /**
@@ -116,6 +140,8 @@ export interface TableResult {
   status: "done" | "error";
   /** Sample failure message when {@link TableResult.status} is `error`. */
   error?: string;
+  /** Source data a `done` table deliberately did not import (e.g. unmapped provider selections). */
+  warnings?: string[];
 }
 
 export interface RunResult {
@@ -177,7 +203,8 @@ function applyColumns(columns: ColumnMapping[], source: SourceRow, orgId: string
       case "value_map": {
         const raw = source[c.sourceColumn];
         // A source null stays null (a nullable target column); an unmapped non-null value falls back.
-        out[c.targetColumn] = raw == null ? null : (c.map[str(raw)] ?? c.fallback);
+        // Without a fallback an unmapped value passes through unchanged (a rename of a few legacy values).
+        out[c.targetColumn] = raw == null ? null : (c.map[str(raw)] ?? c.fallback ?? raw);
         break;
       }
       case "drop":
@@ -262,6 +289,8 @@ function transformMain(
   isMemberSource: boolean,
   autoCopy: AutoCopyContext,
 ): MainOutcome {
+  if (mapping.rowTransform === "wafw_shelter_payer_request" && !isWafwPayerRequest(source)) return { kind: "skip" };
+  if (mapping.rowTransform === "wafw_shelter_assignment" && isWafwPayerRequest(source)) return { kind: "skip" };
   const row = applyColumns(mapping.columns, source, orgId);
   // Same-name auto-copy — the premise the validator's required-coverage check relies on, and without
   // which every unmapped NOT NULL column (`referral_code`, `payment_id`, `amount`, …) would be absent
@@ -274,6 +303,7 @@ function transformMain(
     row[srcCol] = value;
   }
   stampRouteOrg(row, orgId);
+  if (mapping.rowTransform === "wafw_shelter_payer_request") row.year = requirePayerRequestYear(row.year);
   for (const fk of mapping.fkRemaps) {
     // Member FKs resolve through the member map; table FKs through the referenced table's id-map.
     const lookup = fk.resolveVia === "table_id" ? (fkRemapLookups.get(fk.mapKey ?? "") ?? EMPTY_LOOKUP) : memberLookup;
@@ -281,7 +311,8 @@ function transformMain(
     if (res.kind === "skip") return { kind: "skip" };
     row[fk.targetColumn] = res.value;
   }
-  row.id = targetId;
+  // A feed token row is keyed on its profile (no `id` column); see recordedTargetId.
+  if (mapping.rowTransform !== "wafw_calendar_feed_token") row.id = targetId;
   // A member profile links to its Supabase auth user: `profiles.id` is the WAFW auth user id (or the
   // one just provisioned for an orphan), and `supabase_user_id` must carry the same id for the
   // auth-link unique index to resolve logins/RLS (PLA-835). Snake-case key → remapped on insert.
@@ -369,6 +400,168 @@ async function provisionMembersForAuth(
   return provisioned;
 }
 
+/** The source `givebutter_active_tier` selection (and target fee tier name) for base dues. */
+const BASE_DUES_TIER = "base_dues";
+/** Source fee tier names that denote base dues: legacy Waffles `base` is renamed to `base_dues` on import. */
+const SOURCE_BASE_TIER_NAMES: ReadonlySet<string> = new Set(["base", BASE_DUES_TIER]);
+/** The id-map the base-dues selection resolves its target fee tier through (the fee_tiers mapping's key). */
+const FEE_TIERS_MAP_KEY = "fee_tiers";
+
+/**
+ * Turn the source `givebutter_active_tier` rows into the single base-dues tier mapping row. The target
+ * fee tier is resolved at run time: the operator's {@link TableMapping.campYear} picks the source base
+ * fee tier, whose imported id comes from the fee_tiers id-map — never a target UUID typed up front.
+ * Other provider selections (standard/supporter/patron/rv_*) have no target mapping and are reported as
+ * warnings rather than silently dropped.
+ */
+async function prepareBaseDuesProvider(
+  mapping: TableMapping,
+  sourceRows: SourceRow[],
+  ports: RunnerPorts,
+  warnings: string[],
+): Promise<SourceRow[]> {
+  const year = mapping.campYear;
+  if (year === undefined || !Number.isInteger(year))
+    throw new Error("Select the source camp year the base dues Givebutter selection belongs to");
+  if (mapping.columns.some((c) => c.kind !== "drop" && c.kind !== "split" && c.targetColumn === "fee_tier_id"))
+    throw new Error("The base dues fee tier is resolved from the imported fee tiers; remove the fee_tier_id mapping");
+  if (!ports.validateBaseDuesTier) throw new Error("Base dues fee tier validation support is required");
+
+  const others = sourceRows.filter((s) => s.tier !== BASE_DUES_TIER).map((s) => str(s.tier));
+  if (others.length > 0)
+    warnings.push(
+      `Givebutter selections not migrated (only base_dues has a target mapping): ${others.join(", ")}. Configure them in PlayaOS after cutover.`,
+    );
+  const selected = sourceRows.filter((s) => s.tier === BASE_DUES_TIER);
+  if (selected.length !== 1) throw new Error("Exactly one source base_dues provider selection is required");
+  const [source] = selected;
+  if (!source?.campaign_id || !source.item_id)
+    throw new Error("Source base_dues campaign and item identifiers are required");
+
+  const baseTiers = (await ports.readSource("fee_tiers")).filter(
+    (t) => SOURCE_BASE_TIER_NAMES.has(str(t.name)) && Number(t.year) === year,
+  );
+  if (baseTiers.length !== 1)
+    throw new Error(`Exactly one source base dues fee tier is required for ${year} (found ${baseTiers.length})`);
+  const feeTierId = (await ports.loadLookup(FEE_TIERS_MAP_KEY)).get(str(baseTiers[0]?.id));
+  if (!feeTierId) throw new Error(`Import the source ${year} base dues fee tier before its Givebutter selection`);
+  await ports.validateBaseDuesTier(feeTierId, year);
+
+  return [
+    {
+      ...source,
+      id: BASE_DUES_TIER,
+      fee_tier_id: feeTierId,
+      campaign_id: String(source.campaign_id),
+      item_id: String(source.item_id),
+    },
+  ];
+}
+
+/**
+ * Shape source scholarships into the `discount_codes` rows PlayaOS scholarships link to (one-use, fixed,
+ * base-dues-scoped codes). Waffles keeps the Givebutter code id and its synced state on the scholarship
+ * itself; PlayaOS keeps them on the discount code, so without this row used/expire/refresh/delete on a
+ * migrated scholarship cannot reach its Givebutter code. The campaign is the source base-dues selection.
+ */
+async function prepareScholarshipDiscountCodes(sourceRows: SourceRow[], ports: RunnerPorts): Promise<SourceRow[]> {
+  let campaignId: string | null = null;
+  if (sourceRows.some((s) => s.givebutter_discount_code_id != null)) {
+    const base = (await ports.readSource("givebutter_active_tier")).filter((s) => s.tier === BASE_DUES_TIER);
+    if (base.length !== 1 || !base[0]?.campaign_id)
+      throw new Error("Scholarship Givebutter codes require the source base_dues Givebutter campaign selection");
+    campaignId = String(base[0].campaign_id);
+  }
+  return sourceRows.map((s) => {
+    const linked = s.givebutter_discount_code_id != null;
+    return {
+      ...s,
+      givebutter_discount_code_id: linked ? String(s.givebutter_discount_code_id) : null,
+      givebutter_campaign_id: linked ? campaignId : null,
+      // The last synced provider state wins; a never-synced code falls back to the scholarship status.
+      is_active: typeof s.givebutter_active === "boolean" ? s.givebutter_active : s.status === "assigned",
+      current_uses: s.givebutter_used != null ? Number(s.givebutter_used) : s.status === "used" ? 1 : 0,
+      max_uses: 1,
+      applies_to: [BASE_DUES_TIER],
+    };
+  });
+}
+
+/**
+ * Waffles stores Givebutter refund/transaction ids as bigint; PlayaOS keys refunds on the text id. Keep
+ * the first row per refund id (the target is unique on `(org_id, givebutter_refund_id)`; a refund the
+ * PlayaOS webhook already recorded is conflict-skipped on insert) and report source duplicates.
+ */
+function prepareRefundEvents(sourceRows: SourceRow[], warnings: string[]): SourceRow[] {
+  const seen = new Set<string>();
+  const out: SourceRow[] = [];
+  const ordered = [...sourceRows].sort(
+    (a, b) => str(a.created_at).localeCompare(str(b.created_at)) || str(a.id).localeCompare(str(b.id)),
+  );
+  for (const s of ordered) {
+    const refundId = str(s.givebutter_refund_id);
+    if (seen.has(refundId)) continue;
+    seen.add(refundId);
+    out.push({
+      ...s,
+      givebutter_refund_id: refundId,
+      givebutter_transaction_id: s.givebutter_transaction_id == null ? null : String(s.givebutter_transaction_id),
+    });
+  }
+  const duplicates = sourceRows.length - out.length;
+  if (duplicates > 0)
+    warnings.push(
+      `${duplicates} duplicate source refund row(s) for an already-seen Givebutter refund id were not imported.`,
+    );
+  return out;
+}
+
+/** A bearer token PlayaOS stores as a uuid; anything else could never resolve a feed request. */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Waffles keeps an interviewer's calendar feed token on `profiles`; PlayaOS keeps it in the server-only
+ * `profile_calendar_feed_tokens` table (one row per profile, the token UNIQUE). Keep only profiles that
+ * have a token, drop malformed ones, and keep the first profile per token (by source id) so the unique
+ * index cannot fail the table; report what was left behind so the interviewer can rotate a new feed URL.
+ */
+function prepareCalendarFeedTokens(sourceRows: SourceRow[], warnings: string[]): SourceRow[] {
+  const seen = new Set<string>();
+  const out: SourceRow[] = [];
+  let invalid = 0;
+  let duplicates = 0;
+  const ordered = sourceRows
+    .filter((s) => s.calendar_feed_token != null && str(s.calendar_feed_token).trim() !== "")
+    .sort((a, b) => str(a.id).localeCompare(str(b.id)));
+  for (const s of ordered) {
+    const token = str(s.calendar_feed_token).trim().toLowerCase();
+    if (!UUID_RE.test(token)) {
+      invalid++;
+      continue;
+    }
+    if (seen.has(token)) {
+      duplicates++;
+      continue;
+    }
+    seen.add(token);
+    out.push({ ...s, calendar_feed_token: token });
+  }
+  if (invalid > 0)
+    warnings.push(
+      `${invalid} calendar feed token(s) were not UUIDs and were not imported; those feeds must be re-issued.`,
+    );
+  if (duplicates > 0)
+    warnings.push(
+      `${duplicates} calendar feed token(s) were shared by more than one profile; only the first profile keeps the token.`,
+    );
+  return out;
+}
+
+/** The id the runner records for an inserted row: its `id`, or the profile key for a feed token row. */
+function recordedTargetId(mapping: TableMapping, row: TargetRow, targetId: string): string {
+  return mapping.rowTransform === "wafw_calendar_feed_token" ? str(row.profile_id) : targetId;
+}
+
 async function runTable(
   mapping: TableMapping,
   orgId: string,
@@ -385,8 +578,70 @@ async function runTable(
     throw new Error("profiles must use a source_column or auth_provisioned id strategy for auth provisioning");
   }
 
-  const sourceRows = await ports.readSource(mapping.sourceTable);
-  const alreadyImported = await ports.loadLookup(mapping.sourceTable);
+  let sourceRows = await ports.readSource(mapping.sourceTable);
+  const warnings: string[] = [];
+  if (mapping.rowTransform === "wafw_base_dues_provider") {
+    sourceRows = await prepareBaseDuesProvider(mapping, sourceRows, ports, warnings);
+  }
+  if (mapping.rowTransform === "wafw_scholarship_discount_code") {
+    sourceRows = await prepareScholarshipDiscountCodes(sourceRows, ports);
+  }
+  if (mapping.rowTransform === "wafw_refund_event") {
+    sourceRows = prepareRefundEvents(sourceRows, warnings);
+  }
+  if (mapping.rowTransform === "wafw_calendar_feed_token") {
+    sourceRows = prepareCalendarFeedTokens(sourceRows, warnings);
+  }
+  if (mapping.rowTransform === "wafw_contract_template") {
+    const source = sourceRows[0];
+    if (source) {
+      if (!ports.mergeContractTemplate)
+        throw new Error("Contract template migration requires organization settings merge support");
+      const fields = {
+        camp_name: "campName",
+        legal_entity: "legalEntity",
+        logo_path: "logoUrl",
+        address_lines: "addressLines",
+        contract_footer_text: "footerText",
+      };
+      const template: Record<string, unknown> = {};
+      for (const [sourceKey, targetKey] of Object.entries(fields))
+        if (source[sourceKey] !== undefined) template[targetKey] = source[sourceKey];
+      await ports.mergeContractTemplate(template);
+    }
+  }
+  if (mapping.rowTransform === "wafw_document_content") {
+    const sections = await ports.readSource("contract_sections");
+    sourceRows = sourceRows.map((document) => {
+      const published = document.is_active === true;
+      if (published && (typeof document.created_at !== "string" || !Number.isFinite(Date.parse(document.created_at)))) {
+        throw new Error("Active WAF documents require their source created_at timestamp for publication");
+      }
+      const migrated = {
+        ...document,
+        published_at: published ? document.created_at : null,
+        requires_esignature: document.document_type === "required",
+      };
+      const matching = sections
+        .filter((section) => section.document_id === document.id)
+        .sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || str(a.id).localeCompare(str(b.id)));
+      if (matching.length === 0) return migrated;
+      return {
+        ...migrated,
+        html_content: {
+          title: str(document.title),
+          sections: matching.map((section) => ({
+            id: str(section.id),
+            heading: str(section.title),
+            body: str(section.body_html),
+            format: "html",
+            required: true,
+          })),
+        },
+      };
+    });
+  }
+  const alreadyImported = await ports.loadLookup(mapping.idMapKey ?? mapping.sourceTable);
 
   // Deterministic target id per source row — computed once and reused for the lookup pre-seed, the
   // row build, and the recorded mapping.
@@ -458,15 +713,21 @@ async function runTable(
       continue;
     }
     rows.push(outcome.row);
-    mappings.push({ sourceUuid: sid, targetId });
+    mappings.push({ sourceUuid: sid, targetId: recordedTargetId(mapping, outcome.row, targetId) });
   }
   const insertedIds = rows.length === 0 ? [] : await ports.writeRows(mapping.targetTable, rows);
   const inserted = insertedIds.length;
   const insertedSet = new Set(insertedIds);
+  // discount_codes.code is UNIQUE across every camp, so a conflict-ignored scholarship code leaves its
+  // scholarship unlinked (no Givebutter identity for used/expire/refresh/delete). Never let that pass silently.
+  if (mapping.rowTransform === "wafw_scholarship_discount_code" && inserted < rows.length)
+    warnings.push(
+      `${rows.length - inserted} scholarship promo code(s) already exist in PlayaOS and were not imported; their scholarships will have no linked Givebutter code. Rename or reconcile the codes, then re-run discount_codes and scholarships.`,
+    );
   // Record an id-map entry only for rows the DB actually inserted. A conflict-ignored row (its target
   // PK already existed and wasn't ours) must NOT get a mapping — otherwise a re-run would treat that
   // source row as already-imported and skip it forever, silently dropping it.
-  await recordInserted(ports, mapping.sourceTable, mappings, insertedSet);
+  await recordInserted(ports, mapping.idMapKey ?? mapping.sourceTable, mappings, insertedSet);
 
   // memberLookup was seeded with every source member before the insert (so self-referential FKs
   // resolve in any order). Drop the members whose profile row was conflict-ignored this run: their
@@ -509,6 +770,7 @@ async function runTable(
     inserted,
     skipped,
     status: "done",
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 
@@ -543,7 +805,10 @@ export async function runMigration(
     if (signal?.aborted) break;
     emit({ type: "table_started", targetTable: mapping.targetTable, sourceTable: mapping.sourceTable });
     try {
-      const result = await runTable(mapping, orgId, ports, memberLookup, mapping.sourceTable === memberSource, emit);
+      // Only the profiles mapping itself is the member source; another mapping that reads the same source
+      // table (the calendar feed tokens) is an ordinary child table resolving through the member map.
+      const isMemberSource = mapping.sourceTable === memberSource && mapping.targetTable === "profiles";
+      const result = await runTable(mapping, orgId, ports, memberLookup, isMemberSource, emit);
       tables.push(result);
       emit({ type: "table_done", result });
     } catch (err) {

@@ -1,3 +1,4 @@
+import { processGivebutterDiscountCleanupMessage } from "./consumers/givebutter-discount-cleanup.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { processAdminNotifMessage } from "./consumers/admin-notif.ts";
@@ -30,6 +31,7 @@ const QUEUE_MAP: Record<string, string> = {
   givebutter_refund: "playaos_givebutter_refund_queue",
   givebutter_replay: "playaos_givebutter_replay_queue",
   givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_queue",
+  givebutter_discount_cleanup: "playaos_givebutter_discount_cleanup_queue",
   bm_sync: "playaos_bm_sync_queue",
   bm_embed: "playaos_bm_embed_queue",
   photo_export: "playaos_photo_export_queue",
@@ -45,6 +47,7 @@ const DLQ_MAP: Record<string, string> = {
   givebutter_refund: "playaos_givebutter_refund_dlq",
   givebutter_replay: "playaos_givebutter_replay_dlq",
   givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_dlq",
+  givebutter_discount_cleanup: "playaos_givebutter_discount_cleanup_dlq",
   bm_sync: "playaos_bm_sync_dlq",
   bm_embed: "playaos_bm_embed_dlq",
   photo_export: "playaos_photo_export_dlq",
@@ -60,6 +63,7 @@ const MAX_RETRIES: Record<string, number> = {
   givebutter_refund: 5,
   givebutter_replay: 5,
   givebutter_orphan_cleanup: 5,
+  givebutter_discount_cleanup: 5,
   bm_sync: 3,
   bm_embed: 3,
   photo_export: 3,
@@ -252,6 +256,9 @@ Deno.serve(async (req) => {
             break;
           case "givebutter_replay":
             await processGivebutterReplayMessage(msg.message);
+            break;
+          case "givebutter_discount_cleanup":
+            await processGivebutterDiscountCleanupMessage(msg.message);
             break;
           case "givebutter_orphan_cleanup":
             await processGivebutterOrphanCleanupMessage(msg.message);

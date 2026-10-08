@@ -244,3 +244,39 @@ describe("GivebutterClient", () => {
     );
   });
 });
+
+it("reads every ticket-item catalog page with source IDs and active state", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      jsonResponse({
+        data: [{ id: 1, campaign_id: 9, name: "Base", price: "995", active: true }],
+        meta: { last_page: 2 },
+      }),
+    )
+    .mockResolvedValueOnce(
+      jsonResponse({
+        data: [{ id: 2, campaign_id: 9, name: "Inactive", price: 50, active: false }],
+        meta: { last_page: 2 },
+      }),
+    );
+  try {
+    expect(await new GivebutterClient("key").getCampaignTicketItems("9")).toEqual([
+      { id: 1, campaign_id: 9, name: "Base", price: 995, active: true },
+      { id: 2, campaign_id: 9, name: "Inactive", price: 50, active: false },
+    ]);
+    expect(fetch.mock.calls[1][0]).toContain("/campaigns/9/items/tickets?per_page=100&page=2");
+  } finally {
+    fetch.mockRestore();
+  }
+});
+it("refuses a truncated catalog instead of replacing cache with partial data", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(jsonResponse({ data: [], meta: { last_page: 101 } }));
+  try {
+    await expect(new GivebutterClient("key").getCatalogCampaigns()).rejects.toThrow("exceeds supported page count");
+  } finally {
+    fetch.mockRestore();
+  }
+});

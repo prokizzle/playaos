@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-10-07 — Waffles cutover API (PR A fix pass)
+
+These fixes land on `feat/waffles-cutover-api` before publishing `@playaos/api-client` 0.55.0. They are recorded in [ADR-101 notes](../../docs/decisions/101-waffles-cutover-compatibility.md#notes-2026-10-07-cutover-api-fix-pass), [ADR-051](../../docs/decisions/051-email-retry-resend.md) and [ADR-053](../../docs/decisions/053-encrypt-integration-credentials-at-rest-vault.md).
+
+- **Calendar feed tokens.** Interviewer feed tokens moved off `profiles` into the deny-all `profile_calendar_feed_tokens` table, so camp members can no longer read or set them. The feed also requires the token holder to be an active admin.
+- **Migration order.** The 9 cutover migrations were renamed to `20261007130000`–`130008` so they apply after `20261007120000`. They now set lock and statement timeouts, use guarded `ADD`s, and validate the documents check constraint as a `NOT VALID` → `VALIDATE` pair. `refund_events.linked_by` and `payment_id` are `ON DELETE SET NULL`.
+- **Import mapping.** The import now covers 48 seeded tables across 50 target types. New since the last count: synthesized scholarship `discount_codes` links, `refund_events` (deduplicated by refund id, conflict-skipped against webhook rows) and `availability_overrides`.
+- **Base-dues tier.** `fee_tiers.name` `base` is renamed to `base_dues`. The base-dues Givebutter selection resolves through the `fee_tiers` id-map for an operator-entered camp year, and a mapping conflict fails the table instead of being ignored.
+- **Email.** `email_retries` is the single retry system. The admin delivery tab reads it, and every non-immediate `sendEmail` failure is recorded there. Migrated failed/queued `email_logs` import as the terminal `legacy_failed`/`legacy_unsent`.
+- **Contact sync.** `POST /email/contacts/sync` now syncs one camp's members and 6 segments through its own Resend client, within a 45s budget.
+- **Invitation delivery.** A definite send failure releases the invitation claim, and `POST /email/delivery/applications/{applicationId}/release` releases stuck claims. Invite and rebook no longer hold a row lock across the Resend or booking-token calls.
+- **Scholarships.** Givebutter calls now run before the row lock, and conflicting changes are rechecked under it. Deleting a scholarship deactivates the code, deletes the local row, and only then deletes the Givebutter code or queues its cleanup (`get_givebutter_api_key` RPC, `service_role` only). A failed cleanup enqueue never masks the original error.
+- **Member operations.** The attendance and bike-interest operations default to the active camp year. An FK-coverage test fails when a new profile FK is missing from `deleteCampProfile`.
+- **Givebutter jobs.** Added `givebutter-catalog-sync` and `givebutter-tier-drift-check` to the services/api job registry, with unarmed invokers `cron_givebutter_catalog_sync()` / `cron_givebutter_tier_drift_check()` (migration `20261007130010`). Arm them (`0 3 * * *`, `0 13 * * *`) or run the sync by hand before the flip.
+- **PlayaOS on `base_dues`.** Migration `20261007130009` renames existing `base` fee tiers to `base_dues` (skipping an org-year that already has one, with a NOTICE) and redefines `dues_summary` on it. `resolveTierDues` and `selectFeeTierName` look up `base_dues`; the member-facing tier key (`profiles.selected_dues_tier`, widget keys) stays `base` and is translated at the pay-dues boundary.
+- **Calendar feed token import.** The seeded plan copies each Waffles `profiles.calendar_feed_token` into `profile_calendar_feed_tokens` (skipping null and malformed tokens, deduping on the unique token), so existing subscriptions keep resolving.
+- **Interview invite reply-to.** The portal's manual-scheduling invite builds its reply-to with `applicationReplyAddress()`, so an unset `RESEND_INBOUND_DOMAIN` omits the header instead of sending `reply-<id>@`.
+- **Open before the flag flip.** The operator steps in the [Phase 3 runbook](../../docs/plans/waffles-phase-3-migration-plan.md#cutover-operator-steps-api-pr): connect Givebutter, reconcile any existing base_dues tier mapping, enter both source camp years in map-fields, check the snapshot for colliding promo codes, and arm or run the catalog jobs.
+
+## 2026-10-07 — Waffles migration readiness
+
+- Migration inspection now names unmapped/disabled email suppression and personal packing sources, including unknown counts. Partial rehearsals remain possible.
+- Reconciled [Phase 3 readiness](../../docs/plans/waffles-phase-3-migration-plan.md) against 44 supported target types and 43 seeded mappings. Recorded suppression uniqueness and global packing ownership mismatches rather than silently discarding source data.
+- Updated [multi-tenancy intent](../intent/feature-multi-tenancy.md). No production migration or schema change performed.
+
 ## 2026-10-06 — Admin packing writes on `/api/v1`
 
 - Added admin-only category create/update/delete and camp-item delete-by-slug routes. Existing slug-based `PUT /packing/camp-items` handles item create/update.

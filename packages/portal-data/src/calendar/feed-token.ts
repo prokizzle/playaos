@@ -4,7 +4,11 @@ import { and, eq } from "drizzle-orm";
 
 import { randomBytes } from "node:crypto";
 
-/** camp_settings key under which a per-org calendar feed token is stored. */
+/**
+ * camp_settings key under which a per-org calendar feed token is stored. This is the
+ * camp important-dates feed; per-interviewer booking feeds use the separate server-only
+ * `profile_calendar_feed_tokens` table (UUID tokens, see scheduling/calendar-feed.ts).
+ */
 const FEED_TOKEN_KEY = "calendar_feed_token";
 const FEED_TOKEN_PREFIX = "cal_";
 /** Full token shape: cal_ + 32 hex chars (see generateFeedToken). */

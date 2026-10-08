@@ -14,6 +14,14 @@ const getPublishedDocumentByIdMock = vi.fn();
 const getDocumentByIdMock = vi.fn();
 const countDocumentSignaturesMock = vi.fn();
 const listDocumentSignaturesMock = vi.fn();
+const management = vi.hoisted(() => ({
+  source: vi.fn(),
+  signature: vi.fn(),
+  sections: vi.fn(),
+  save: vi.fn(),
+  page: vi.fn(),
+  upload: vi.fn(),
+}));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -46,6 +54,19 @@ vi.mock("@playa-os/portal-data/documents/member-signing", () => ({
   getMemberDocumentDownloadUrl: (...args: unknown[]) => getMemberDocumentDownloadUrlMock(...args),
 }));
 
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2026) }));
+vi.mock("@playa-os/portal-data/documents/admin", async () => ({
+  ...(await vi.importActual<typeof import("@playa-os/portal-data/documents/admin")>(
+    "@playa-os/portal-data/documents/admin",
+  )),
+  sourceDocumentDownloadUrl: management.source,
+  signatureDownloadUrl: management.signature,
+  getContractSections: management.sections,
+  saveContractSections: management.save,
+  memberDocumentPage: management.page,
+  createDocumentUploadUrl: management.upload,
+  deleteDocumentWithStorage: (orgId: string, id: string) => deleteDocumentMock(id, orgId),
+}));
 const { documentsRouter } = await import("../documents");
 const { v1Router } = await import("../index");
 const { errorHandler } = await import("../../../middleware/error-handler");
@@ -81,6 +102,7 @@ function makeDoc(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   asAdmin();
   vi.clearAllMocks();
+  getDocumentByIdMock.mockResolvedValue(makeDoc());
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -182,7 +204,7 @@ describe("POST /documents (create)", () => {
     createDocumentMock.mockResolvedValue(makeDoc({ name: "Code of Conduct", documentType: "policy" }));
     const res = await documentsRouter.request("/documents", {
       method: "POST",
-      headers: AUTH_HEADER,
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
       body: JSON.stringify({ title: "Code of Conduct", type: "policy", body: { blocks: [] }, requiresSignature: true }),
     });
     expect(res.status).toBe(201);
@@ -199,7 +221,7 @@ describe("POST /documents (create)", () => {
   it("rejects an invalid document type (400)", async () => {
     const res = await documentsRouter.request("/documents", {
       method: "POST",
-      headers: AUTH_HEADER,
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
       body: JSON.stringify({ title: "X", type: "not-a-type" }),
     });
     expect(res.status).toBe(400);
@@ -215,7 +237,7 @@ describe("POST /documents (create)", () => {
     });
     const res = await documentsRouter.request("/documents", {
       method: "POST",
-      headers: AUTH_HEADER,
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
       body: JSON.stringify({ title: "X", type: "waiver" }),
     });
     expect(res.status).toBe(403);
@@ -227,7 +249,7 @@ describe("PATCH /documents/:id (update)", () => {
     updateDocumentMock.mockResolvedValue(makeDoc({ name: "Renamed" }));
     const res = await documentsRouter.request(`/documents/${DOC_ID}`, {
       method: "PATCH",
-      headers: AUTH_HEADER,
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
       body: JSON.stringify({ title: "Renamed" }),
     });
     expect(res.status).toBe(200);
@@ -238,7 +260,7 @@ describe("PATCH /documents/:id (update)", () => {
     updateDocumentMock.mockResolvedValue(null);
     const res = await documentsRouter.request(`/documents/${DOC_ID}`, {
       method: "PATCH",
-      headers: AUTH_HEADER,
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
       body: JSON.stringify({ title: "Renamed" }),
     });
     expect(res.status).toBe(404);
@@ -247,7 +269,7 @@ describe("PATCH /documents/:id (update)", () => {
   it("rejects an empty body with 400 (refine: at least one field)", async () => {
     const res = await documentsRouter.request(`/documents/${DOC_ID}`, {
       method: "PATCH",
-      headers: AUTH_HEADER,
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(400);
@@ -258,7 +280,10 @@ describe("PATCH /documents/:id (update)", () => {
 describe("DELETE /documents/:id", () => {
   it("deletes the document", async () => {
     deleteDocumentMock.mockResolvedValue(true);
-    const res = await documentsRouter.request(`/documents/${DOC_ID}`, { method: "DELETE", headers: AUTH_HEADER });
+    const res = await documentsRouter.request(`/documents/${DOC_ID}`, {
+      method: "DELETE",
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual({ id: DOC_ID, deleted: true });
@@ -267,7 +292,10 @@ describe("DELETE /documents/:id", () => {
 
   it("returns 404 when the document does not exist in this org", async () => {
     deleteDocumentMock.mockResolvedValue(false);
-    const res = await documentsRouter.request(`/documents/${DOC_ID}`, { method: "DELETE", headers: AUTH_HEADER });
+    const res = await documentsRouter.request(`/documents/${DOC_ID}`, {
+      method: "DELETE",
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
     expect(res.status).toBe(404);
   });
 });
@@ -275,7 +303,10 @@ describe("DELETE /documents/:id", () => {
 describe("POST /documents/:id/publish", () => {
   it("publishes the document and returns it with publishedAt set", async () => {
     publishDocumentMock.mockResolvedValue(makeDoc({ publishedAt: "2026-06-10T12:00:00.000Z" }));
-    const res = await documentsRouter.request(`/documents/${DOC_ID}/publish`, { method: "POST", headers: AUTH_HEADER });
+    const res = await documentsRouter.request(`/documents/${DOC_ID}/publish`, {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.publishedAt).toBe("2026-06-10T12:00:00.000Z");
@@ -284,7 +315,10 @@ describe("POST /documents/:id/publish", () => {
 
   it("returns 404 when the document is missing", async () => {
     publishDocumentMock.mockResolvedValue(null);
-    const res = await documentsRouter.request(`/documents/${DOC_ID}/publish`, { method: "POST", headers: AUTH_HEADER });
+    const res = await documentsRouter.request(`/documents/${DOC_ID}/publish`, {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
     expect(res.status).toBe(404);
   });
 });
@@ -414,4 +448,86 @@ describe("member document signing (PLA-1258)", () => {
     });
     expect(res.status).toBe(404);
   });
+});
+
+describe("document management authorization", () => {
+  it("forbids members and key-only writes", async () => {
+    asMember("member");
+    for (const path of ["/documents/upload-url", `/documents/${DOC_ID}/sections`]) {
+      const method = path.endsWith("sections") ? "PUT" : "POST";
+      const payload =
+        method === "PUT"
+          ? { sections: [{ title: "Terms", bodyHtml: "<p>Terms</p>", sortOrder: 0 }] }
+          : { fileName: "x.pdf", contentType: "application/pdf" };
+      const res = await documentsRouter.request(path, {
+        method,
+        headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+        body: JSON.stringify(payload),
+      });
+      expect(res.status).toBe(403);
+    }
+    expect(management.save).not.toHaveBeenCalled();
+    expect(management.upload).not.toHaveBeenCalled();
+  });
+  it("preserves member ownership and attachment preference for storage downloads", async () => {
+    asMember("member");
+    management.source.mockResolvedValue({ url: "signed" });
+    management.signature.mockResolvedValue({ url: "signed", fileName: "file.pdf" });
+    expect(
+      (
+        await documentsRouter.request("/documents/source-download-url", {
+          method: "POST",
+          headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+          body: JSON.stringify({ filePath: "file.pdf", download: true }),
+        })
+      ).status,
+    ).toBe(200);
+    expect(management.source).toHaveBeenCalledWith({
+      orgId: ORG_ID,
+      filePath: "file.pdf",
+      download: true,
+      admin: false,
+    });
+    expect(
+      (
+        await documentsRouter.request(`/documents/signatures/${DOC_ID}/download-url`, {
+          headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+        })
+      ).status,
+    ).toBe(200);
+    expect(management.signature).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG_ID, profileId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", admin: false }),
+    );
+  });
+  it("routes member page before document-id matching and scopes own signatures", async () => {
+    asMember("member");
+    management.page.mockResolvedValue({ defaultLegalName: "Name", documents: [], pastYearGroups: [] });
+    const res = await documentsRouter.request("/members/documents/page?year=2027", {
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
+    expect(res.status).toBe(200);
+    expect(management.page).toHaveBeenCalledWith(ORG_ID, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", 2027);
+  });
+  it("rejects foreign storage paths before create", async () => {
+    const res = await documentsRouter.request("/documents", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+      body: JSON.stringify({ title: "File", type: "resource", filePath: "other-org/private.pdf" }),
+    });
+    expect(res.status).toBe(400);
+    expect(createDocumentMock).not.toHaveBeenCalled();
+  });
+});
+
+it("resolves admin active-year lists and rejects conflicting explicit years", async () => {
+  listDocumentsMock.mockResolvedValue([]);
+  const res = await documentsRouter.request("/documents?activeYear=true", {
+    headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+  });
+  expect(res.status).toBe(200);
+  expect(listDocumentsMock).toHaveBeenCalledWith(ORG_ID, { year: 2026, documentType: undefined });
+  const conflict = await documentsRouter.request("/documents?activeYear=true&year=2025", {
+    headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+  });
+  expect(conflict.status).toBe(400);
 });

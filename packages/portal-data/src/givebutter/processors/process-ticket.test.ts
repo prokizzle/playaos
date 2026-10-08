@@ -60,6 +60,8 @@ const drizzleMock = vi.hoisted(() => ({
 const isVariantQuery = (condition: unknown): boolean => JSON.stringify(condition).includes("split_part");
 
 vi.mock("@playa-os/db/schema", () => schemaMock);
+const linkInboxRefunds = vi.hoisted(() => vi.fn());
+vi.mock("../../payments/refund-inbox", () => ({ linkInboxRefundsToPayment: linkInboxRefunds }));
 vi.mock("drizzle-orm", () => drizzleMock);
 
 import { ATTENDEE_AMBIGUOUS_ERROR, PAYMENT_ORG_MISMATCH_ERROR, processGivebutterTicket } from "./process-ticket";
@@ -423,7 +425,7 @@ describe("processGivebutterTicket", () => {
   });
 
   it("resolves the fee tier for tier dues and preserves the specific dues type", async () => {
-    const { db, inserts } = createDbMock({
+    const { db, inserts, selects } = createDbMock({
       attendee: { id: "profile-1", status: "active" },
       payment: { id: "payment-1", orgId: "org-1" },
       feeTier: { id: "ft-1" },
@@ -434,10 +436,14 @@ describe("processGivebutterTicket", () => {
 
     const duesInsert = inserts.find((c) => c.table === schemaMock.duesPayments);
     expect(duesInsert?.values).toMatchObject({ duesType: "base_dues", feeTierId: "ft-1", category: "base_dues" });
+    // D2: the base tier's fee_tiers name is `base_dues` itself, not the suffix-stripped `base`.
+    const tierLookup = selects.find((s) => s.table === schemaMock.feeTiers);
+    expect(tierLookup).toBeDefined();
+    if (tierLookup) expectConditionIncludes(tierLookup.where, schemaMock.feeTiers.name, "base_dues");
   });
 
   it("resolves the fee tier for a non-base tier and keeps the specific dues type", async () => {
-    const { db, inserts } = createDbMock({
+    const { db, inserts, selects } = createDbMock({
       attendee: { id: "profile-1", status: "active" },
       payment: { id: "payment-1", orgId: "org-1" },
       feeTier: { id: "ft-supporter" },
@@ -452,6 +458,9 @@ describe("processGivebutterTicket", () => {
 
     const duesInsert = inserts.find((c) => c.table === schemaMock.duesPayments);
     expect(duesInsert?.values).toMatchObject({ duesType: "supporter_dues", feeTierId: "ft-supporter" });
+    const tierLookup = selects.find((s) => s.table === schemaMock.feeTiers);
+    if (tierLookup) expectConditionIncludes(tierLookup.where, schemaMock.feeTiers.name, "supporter");
+    expect(tierLookup).toBeDefined();
   });
 
   it("auto-activates an approved attendee once base dues are covered", async () => {

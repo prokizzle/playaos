@@ -2,14 +2,18 @@ import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 
 import { accountsRouter } from "./accounts";
+import { adminBikesRouter } from "./admin-bikes";
 import { announcementsRouter } from "./announcements";
+import { applicationMessagingRouter } from "./application-messaging";
 import { applicationsRouter } from "./applications";
 import { applicationsAdminRouter } from "./applications-admin";
 import { auditRouter } from "./audit";
 import { bikeRentalsRouter } from "./bike-rentals";
 import { bikesRouter } from "./bikes";
 import { bookkeepingRouter } from "./bookkeeping";
+import { bookkeepingAdminRouter } from "./bookkeeping-admin";
 import { budgetRouter } from "./budget";
+import { campSettingsAdminRouter } from "./camp-settings-admin";
 import { checkinsRouter } from "./checkins";
 import { contactsRouter } from "./contacts";
 import { documentsRouter } from "./documents";
@@ -17,26 +21,49 @@ import { duesRouter } from "./dues";
 import { emailsRouter } from "./emails";
 import { exportRouter } from "./export";
 import { givebutterRouter } from "./givebutter";
+import { givebutterCatalogAdminRouter } from "./givebutter-catalog-admin";
+import { givebutterWidgetsAdminRouter } from "./givebutter-widgets-admin";
 import { groupsRouter } from "./groups";
 import { importantDatesRouter } from "./important-dates";
+import { importantDatesAdminRouter } from "./important-dates-admin";
 import { inventoryRouter } from "./inventory";
 import { kitchenRouter } from "./kitchen";
 import { logisticsRouter } from "./logistics";
 import { meetingsRouter } from "./meetings";
+import { memberBikesRouter } from "./member-bikes";
+import { memberBootstrapRouter } from "./member-bootstrap";
+import { memberOnboardingRouter } from "./member-onboarding";
+import { memberPushPreferencesRouter } from "./member-push-preferences";
+import { memberSelfProfileRouter } from "./member-self-profile";
 import { membersRouter } from "./members";
+import { membersAdminOperationsRouter } from "./members-admin-operations";
 import { notificationsRouter } from "./notifications";
 import { onboardingRouter } from "./onboarding";
 import { orgRouter } from "./org";
 import { packingRouter } from "./packing";
 import { paymentsRouter } from "./payments";
+import { paymentsAdminRouter } from "./payments-admin";
 import { photoExportsRouter } from "./photo-exports";
+import { publicBookingRouter } from "./public-booking";
 import { realtimeRouter } from "./realtime";
 import { referralsRouter } from "./referrals";
 import { reportsRouter } from "./reports";
 import { sapRouter } from "./sap";
 import { schedulingRouter } from "./scheduling";
+import { schedulingAdminRouter } from "./scheduling-admin";
+import { schedulingFeedRouter } from "./scheduling-feed";
 import { scholarshipsRouter } from "./scholarships";
+import { scholarshipsAdminRouter } from "./scholarships-admin";
+import { shelterPayerRequestsRouter } from "./shelter-payer-requests";
+import { shelterSelfRouter } from "./shelter-self";
+import { shelterSocialRouter } from "./shelter-social";
 import { sheltersRouter } from "./shelters";
+import { sheltersAdminOperationsRouter } from "./shelters-admin-operations";
+import { shiftMemberMobileRouter } from "./shift-member-mobile";
+import { shiftMemberViewRouter } from "./shift-member-view";
+import { shiftOperationsRouter } from "./shift-operations";
+import { shiftPlannerRouter } from "./shift-planner";
+import { shiftWorkflowRouter } from "./shift-workflow";
 import { shiftsRouter } from "./shifts";
 import { summerCampRouter } from "./summer-camp";
 import { tagsRouter } from "./tags";
@@ -95,6 +122,8 @@ v1Router.route("/", realtimeRouter);
 v1Router.route("/", bikesRouter);
 v1Router.route("/", bikeRentalsRouter);
 v1Router.route("/", referralsRouter);
+v1Router.route("/", shelterPayerRequestsRouter);
+v1Router.route("/", shelterSocialRouter);
 v1Router.route("/", sheltersRouter);
 v1Router.route("/", kitchenRouter);
 v1Router.route("/", inventoryRouter);
@@ -104,6 +133,7 @@ v1Router.route("/", logisticsRouter);
 v1Router.route("/", vehiclePassesRouter);
 v1Router.route("/", vendorsRouter);
 v1Router.route("/", ticketsRouter);
+v1Router.route("/", scholarshipsAdminRouter);
 v1Router.route("/", scholarshipsRouter);
 v1Router.route("/", meetingsRouter);
 v1Router.route("/", onboardingRouter);
@@ -115,6 +145,10 @@ v1Router.route("/", exportRouter);
 v1Router.route("/", photoExportsRouter);
 v1Router.route("/", summerCampRouter);
 // Mounted last — see note above (avoids /members/{id} shadowing literal /members/* routes).
+v1Router.route("/", memberBootstrapRouter);
+v1Router.route("/", shelterSelfRouter);
+v1Router.route("/", memberBikesRouter);
+v1Router.route("/", membersAdminOperationsRouter);
 v1Router.route("/", membersRouter);
 
 // OpenAPI document metadata — single source of truth shared by the live
@@ -148,3 +182,41 @@ export const openApiDocConfig = {
 v1Router.doc("/openapi.json", openApiDocConfig);
 
 v1Router.get("/docs", swaggerUI({ url: "/api/v1/openapi.json" }));
+
+v1Router.route("/", memberOnboardingRouter);
+v1Router.route("/", applicationMessagingRouter);
+
+v1Router.route("/", shiftOperationsRouter);
+
+v1Router.route("/", shiftPlannerRouter);
+v1Router.route("/", shiftWorkflowRouter);
+
+v1Router.route("/", memberSelfProfileRouter);
+
+v1Router.route("/", memberPushPreferencesRouter);
+
+v1Router.route("/", shiftMemberViewRouter);
+
+v1Router.route("/", shiftMemberMobileRouter);
+
+v1Router.route("/", sheltersAdminOperationsRouter);
+
+v1Router.route("/", publicBookingRouter);
+
+v1Router.route("/", campSettingsAdminRouter);
+
+v1Router.route("/", adminBikesRouter);
+
+v1Router.route("/", paymentsAdminRouter);
+
+v1Router.route("/", schedulingAdminRouter);
+
+v1Router.route("/", schedulingFeedRouter);
+
+v1Router.route("/", importantDatesAdminRouter);
+
+v1Router.route("/", bookkeepingAdminRouter);
+
+v1Router.route("/", givebutterWidgetsAdminRouter);
+
+v1Router.route("/", givebutterCatalogAdminRouter);

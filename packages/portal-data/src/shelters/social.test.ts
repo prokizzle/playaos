@@ -1,0 +1,176 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  transaction: vi.fn(),
+  select: vi.fn(),
+  shelter: vi.fn(),
+  assignment: vi.fn(),
+  profile: vi.fn(),
+  org: vi.fn(),
+  insert: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+  email: vi.fn(),
+  upsert: vi.fn(),
+  verify: vi.fn(),
+  sign: vi.fn(),
+}));
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: {
+    transaction: mocks.transaction,
+    select: mocks.select,
+    delete: mocks.remove,
+    query: { shelters: { findFirst: mocks.shelter } },
+  },
+}));
+vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
+vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+vi.mock("./join-token", () => ({ verifyShelterJoinToken: mocks.verify, signShelterJoinToken: mocks.sign }));
+
+import { decideShelterJoin, listShelterInviteCandidates, previewShelterJoin, requestShelterJoin } from "./social";
+
+const actor = { orgId: "org-1", userId: "requester-1", shelterId: "shelter-1" };
+const shelter = {
+  id: actor.shelterId,
+  ownerUserId: "owner-1",
+  orgId: actor.orgId,
+  name: "Tent",
+  year: 2027,
+  maxOccupants: 2,
+};
+let selections: unknown[][];
+const tx = {
+  select: mocks.select,
+  query: {
+    profiles: { findFirst: mocks.profile },
+    organizations: { findFirst: mocks.org },
+    shelterAssignments: { findFirst: mocks.assignment },
+  },
+  insert: mocks.insert,
+  update: mocks.update,
+  delete: mocks.remove,
+};
+beforeEach(() => {
+  vi.resetAllMocks();
+  selections = [];
+  mocks.transaction.mockImplementation(async (callback) => callback(tx));
+  mocks.verify.mockReturnValue({
+    orgId: actor.orgId,
+    assignmentId: "assignment-1",
+    shelterId: actor.shelterId,
+    ownerUserId: "owner-1",
+  });
+  mocks.sign.mockReturnValue("signed-token");
+  mocks.email.mockResolvedValue({ success: true });
+  mocks.profile.mockResolvedValue({ id: "profile", email: "owner@example.com", firstName: "Owner", name: "Member" });
+  mocks.org.mockResolvedValue({ slug: "camp", customDomain: "camp.example.com", customDomainVerifiedAt: "2026-01-01" });
+  mocks.select.mockImplementation(() => {
+    const rows = selections.shift() ?? [];
+    const chain = {
+      from: () => chain,
+      where: () => chain,
+      for: () => Promise.resolve(rows),
+      innerJoin: () => chain,
+      // biome-ignore lint/suspicious/noThenProperty: Intentional awaitable Drizzle query mock.
+      then: (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve),
+    };
+    return chain;
+  });
+  mocks.insert.mockReturnValue({ values: () => ({ returning: () => Promise.resolve([{ id: "assignment-1" }]) }) });
+  mocks.update.mockReturnValue({ set: () => ({ where: () => Promise.resolve() }) });
+  mocks.remove.mockReturnValue({ where: () => Promise.resolve() });
+});
+
+describe("shelter social workflows", () => {
+  it("rolls back reservation when email fails", async () => {
+    selections = [[shelter], [{ userId: "owner-1" }]];
+    mocks.email.mockResolvedValue({ success: false });
+    await expect(requestShelterJoin(actor)).rejects.toThrow("Failed to send");
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(mocks.remove).toHaveBeenCalledTimes(1);
+  });
+  it("keeps a committed, emailed request when marking the wizard done fails", async () => {
+    selections = [[shelter], [{ userId: "owner-1" }]];
+    mocks.upsert.mockRejectedValue(new Error("connection dropped"));
+    expect(await requestShelterJoin(actor)).toEqual({ id: "assignment-1" });
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it("sends the owner email only after the reservation transaction commits", async () => {
+    selections = [[shelter], [{ userId: "owner-1" }]];
+    let inTransaction = false;
+    mocks.transaction.mockImplementation(async (callback) => {
+      inTransaction = true;
+      try {
+        return await callback(tx);
+      } finally {
+        inTransaction = false;
+      }
+    });
+    mocks.email.mockImplementation(async () => {
+      expect(inTransaction).toBe(false);
+      return { success: true };
+    });
+    expect(await requestShelterJoin(actor)).toEqual({ id: "assignment-1" });
+    expect(mocks.email).toHaveBeenCalledTimes(1);
+  });
+  it("completes wizard for shelter year after signed email succeeds", async () => {
+    selections = [[shelter], [{ userId: "owner-1" }]];
+    expect(await requestShelterJoin(actor)).toEqual({ id: "assignment-1" });
+    expect(mocks.sign).toHaveBeenCalledWith({
+      assignmentId: "assignment-1",
+      shelterId: shelter.id,
+      ownerUserId: shelter.ownerUserId,
+      orgId: actor.orgId,
+    });
+    expect(mocks.upsert).toHaveBeenCalledWith(actor.userId, 2027, actor.orgId, { shelterWizardDone: true }, tx);
+  });
+  it("rejects capacity before inserting or emailing", async () => {
+    selections = [[shelter], [{ userId: "owner-1" }, { userId: "other" }]];
+    await expect(requestShelterJoin(actor)).rejects.toThrow("capacity");
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.email).not.toHaveBeenCalled();
+  });
+  it("rejects invalid/wrong-org tokens before database access", async () => {
+    mocks.verify.mockReturnValue(null);
+    await expect(previewShelterJoin({ orgId: "foreign", token: "token" })).rejects.toThrow("Invalid or expired");
+    await expect(decideShelterJoin({ orgId: "foreign", token: "token", approved: true })).rejects.toThrow(
+      "Invalid or expired",
+    );
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+  it("invalidates emailed capability when ownership changes", async () => {
+    selections = [[{ ...shelter, ownerUserId: "new-owner" }]];
+    await expect(decideShelterJoin({ orgId: actor.orgId, token: "token", approved: true })).rejects.toThrow(
+      "not found",
+    );
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+  it("approval replay is idempotent and cannot reverse confirmed state", async () => {
+    selections = [[shelter], [shelter]];
+    mocks.assignment.mockResolvedValue({ id: "assignment-1", status: "confirmed" });
+    expect(await decideShelterJoin({ orgId: actor.orgId, token: "token", approved: true })).toEqual({
+      success: true,
+      status: "confirmed",
+    });
+    await expect(decideShelterJoin({ orgId: actor.orgId, token: "token", approved: false })).rejects.toThrow(
+      "already resolved",
+    );
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it("decline frees reservation instead of leaving capacity-consuming declined row", async () => {
+    selections = [[shelter]];
+    mocks.assignment.mockResolvedValue({ id: "assignment-1", status: "pending" });
+    expect(await decideShelterJoin({ orgId: actor.orgId, token: "token", approved: false })).toEqual({
+      success: true,
+      status: "declined",
+    });
+    expect(mocks.remove).toHaveBeenCalledTimes(1);
+  });
+  it("does not expose invitation candidate emails to non-owner", async () => {
+    mocks.shelter.mockResolvedValue(shelter);
+    await expect(listShelterInviteCandidates(actor)).rejects.toThrow("Only the owner");
+    expect(mocks.select).not.toHaveBeenCalled();
+  });
+});

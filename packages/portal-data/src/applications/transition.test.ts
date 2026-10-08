@@ -1,4 +1,5 @@
-import { applicationAuditLogs, memberCampYears, memberCommitments } from "@playa-os/db/schema";
+import { applicationAuditLogs, memberCampYears, memberCommitments, profiles } from "@playa-os/db/schema";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
@@ -310,4 +311,102 @@ describe("transitionApplicationForOrg — CAMP_CAPACITY gate (PLA-1003 review)",
     expect(res.ok).toBe(true);
     expect(selectCount()).toBe(3);
   });
+});
+
+describe("approval compatibility", () => {
+  it.each([false, true])(
+    "activation opt-in %s preserves ordinary approval default",
+    async (activateMemberOnApproval) => {
+      const tx = makeTx({
+        application: { userId: "member", status: "interviewed", agreesToPrinciples: true, year: 2027 },
+        profileStatus: "interviewed",
+      });
+      const writes: Array<{ table: unknown; fields: unknown }> = [];
+      const original = tx.update;
+      Object.assign(tx, {
+        update: (table: unknown) => ({
+          set: (fields: unknown) => {
+            writes.push({ table, fields });
+            return original().set();
+          },
+        }),
+      });
+      const result = await transitionApplicationForOrg({
+        db: makeDb(tx) as never,
+        ...base,
+        to: "approved",
+        activateMemberOnApproval,
+      });
+      expect(result.ok).toBe(true);
+      expect(writes.find((write) => write.table === profiles)?.fields).toEqual({
+        status: activateMemberOnApproval ? "active" : "approved",
+        role: "member",
+      });
+    },
+  );
+  it("copies application answers when creating its camp-year", async () => {
+    const { tx, inserts } = makeRecordingTx({
+      application: {
+        userId: "member",
+        status: "interviewed",
+        agreesToPrinciples: true,
+        year: 2027,
+        ticketStatus: "looking",
+        buildAvailable: false,
+        strikeAvailable: true,
+      },
+    });
+    const result = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
+    expect(result.ok).toBe(true);
+    expect(inserts.find((insert) => insert.table === memberCampYears)?.values).toMatchObject({
+      year: 2027,
+      ticketStatus: "need_ticket",
+      isBuildWeek: false,
+      isStrike: true,
+    });
+  });
+  it("rejects activation on unrelated transitions", async () => {
+    const result = await transitionApplicationForOrg({
+      db: makeDb({}) as never,
+      ...base,
+      to: "rejected",
+      activateMemberOnApproval: true,
+    });
+    expect(result).toMatchObject({ ok: false, code: "invalid_transition" });
+  });
+});
+
+it("approval backfill preserves existing non-null ticket/build/strike values", async () => {
+  const { tx } = makeRecordingTx({
+    application: {
+      userId: "member",
+      status: "interviewed",
+      agreesToPrinciples: true,
+      year: 2027,
+      ticketStatus: "looking",
+      buildAvailable: true,
+      strikeAvailable: false,
+    },
+  });
+  const original = tx.insert;
+  const conflicts: Array<Record<string, unknown>> = [];
+  tx.insert = (table) => ({
+    values: (values) => {
+      const result = original(table).values(values);
+      if (table === memberCampYears) {
+        Object.assign(result, {
+          onConflictDoUpdate: (conflict: { set: Record<string, unknown> }) => {
+            conflicts.push(conflict.set);
+            return Promise.resolve();
+          },
+        });
+      }
+      return result;
+    },
+  });
+  await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
+  for (const column of ["ticketStatus", "isBuildWeek", "isStrike"]) {
+    const fragment = conflicts[0][column] as Parameters<PgDialect["sqlToQuery"]>[0];
+    expect(new PgDialect().sqlToQuery(fragment).sql).toMatch(/^coalesce\(/);
+  }
 });

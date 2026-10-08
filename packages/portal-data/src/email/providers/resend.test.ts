@@ -15,6 +15,7 @@ vi.mock("../resend-client", () => ({
 }));
 
 import { ResendProvider } from "./resend";
+import { EmailRejectedError } from "./types";
 
 describe("ResendProvider", () => {
   it("sends email via Resend SDK", async () => {
@@ -50,6 +51,22 @@ describe("ResendProvider", () => {
         react: {} as React.ReactElement,
       }),
     ).rejects.toThrow("Invalid key");
+  });
+
+  it.each([
+    [422, true],
+    [429, true],
+    [409, false],
+    [500, false],
+    [null, false],
+  ])("marks a %s response as a definite rejection: %s", async (statusCode, definite) => {
+    mockResendSend.mockResolvedValue({ data: null, error: { message: "nope", statusCode } });
+    const provider = new ResendProvider("re_test");
+    const error = await provider
+      .sendEmail({ from: "x <x@x.com>", to: "y@y.com", subject: "S", react: {} as React.ReactElement })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error instanceof EmailRejectedError).toBe(definite);
   });
 
   it("exposes provider name", () => {

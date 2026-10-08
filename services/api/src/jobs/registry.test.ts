@@ -11,6 +11,8 @@ const {
   runMemberReminders,
   runScheduledJobRunAlerts,
   runWebhookAlerts,
+  runGivebutterCatalogSync,
+  runGivebutterTierDriftCheck,
 } = vi.hoisted(() => ({
   captureMessage: vi.fn(),
   processDueRetries: vi.fn(),
@@ -22,6 +24,8 @@ const {
   runMemberReminders: vi.fn(),
   runScheduledJobRunAlerts: vi.fn(),
   runWebhookAlerts: vi.fn(),
+  runGivebutterCatalogSync: vi.fn(),
+  runGivebutterTierDriftCheck: vi.fn(),
 }));
 
 vi.mock("@playa-os/portal-data/email/retry-executor", () => ({ processDueRetries }));
@@ -36,6 +40,7 @@ vi.mock("@playa-os/portal-data/ops/cron-alerts", () => ({
 }));
 vi.mock("@playa-os/portal-data/google/token-health", () => ({ runGoogleTokenHealth }));
 vi.mock("../lib/sentry", () => ({ captureMessage }));
+vi.mock("./givebutter-catalog", () => ({ runGivebutterCatalogSync, runGivebutterTierDriftCheck }));
 
 import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config";
 
@@ -417,6 +422,48 @@ describe("google-token-health run status", () => {
     runGoogleTokenHealth.mockResolvedValue(stats({ skippedNoCreds: 1, refreshDeferred: 1 }));
     await expect(scheduledJobs["google-token-health"].run({ deadlineAt: Date.now() + 1000 })).resolves.toMatchObject({
       status: "partial",
+    });
+  });
+
+  it("givebutter-catalog-sync reports partial when a camp failed", async () => {
+    runGivebutterCatalogSync.mockResolvedValue({ orgs: 2, synced: 1, orgErrors: 1, deadlineHit: false });
+    const deadlineAt = Date.now() + 60_000;
+
+    await expect(scheduledJobs["givebutter-catalog-sync"].run({ deadlineAt })).resolves.toEqual({
+      status: "partial",
+      stats: { orgs: 2, synced: 1, orgErrors: 1, deadlineHit: false },
+    });
+    expect(runGivebutterCatalogSync).toHaveBeenCalledWith({ deadlineAt });
+  });
+
+  it("givebutter-tier-drift-check sends one Sentry warning per camp and drift kind", async () => {
+    runGivebutterTierDriftCheck.mockResolvedValue({
+      orgs: 1,
+      checked: 1,
+      orgErrors: 0,
+      deadlineHit: false,
+      findings: [
+        {
+          orgId: "org-a",
+          kind: "campaign_inactive",
+          message: "Base Dues campaign is not active",
+          campaignId: 42,
+          itemId: 17,
+        },
+      ],
+    });
+
+    await expect(
+      scheduledJobs["givebutter-tier-drift-check"].run({ deadlineAt: Date.now() + 60_000 }),
+    ).resolves.toEqual({
+      status: "success",
+      stats: { orgs: 1, checked: 1, orgErrors: 0, deadlineHit: false, findings: 1 },
+    });
+    expect(captureMessage).toHaveBeenCalledWith("Base Dues campaign is not active", {
+      level: "warning",
+      tags: { area: "cron", job: "givebutter-tier-drift-check", orgId: "org-a", kind: "campaign_inactive" },
+      fingerprint: ["cron-givebutter-tier-drift", "org-a", "campaign_inactive"],
+      extra: { campaignId: 42, itemId: 17 },
     });
   });
 });

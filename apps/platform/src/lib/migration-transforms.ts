@@ -166,3 +166,22 @@ export function deriveFanoutYear(row: {
   }
   return null;
 }
+
+/** WAF stored pre-shelter payer requests beside real assignments, without a camp year. */
+export function isWafwPayerRequest(row: Record<string, unknown>): boolean {
+  return (
+    row.status === "pending" &&
+    row.shelter_id == null &&
+    typeof row.requested_payer_user_id === "string" &&
+    row.requested_payer_user_id.length > 0
+  );
+}
+
+/** A pending request must be assigned the operator's source/import camp year, never the server year. */
+export function requirePayerRequestYear(value: unknown): number {
+  const year =
+    typeof value === "number" ? value : typeof value === "string" && /^\d{4}$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isInteger(year) || year < 2000 || year > 2100)
+    throw new Error("Pending shelter payer requests require an explicit source/import camp year mapping");
+  return year;
+}

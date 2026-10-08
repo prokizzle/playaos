@@ -59,12 +59,15 @@ app.use(
   }),
 );
 
-app.use(
-  "*",
+app.use("*", async (c, next) =>
   bodyLimit({
-    maxSize: 256 * 1024,
-    onError: (c) => c.json({ error: "Payload too large", code: "PAYLOAD_TOO_LARGE" }, 413),
-  }),
+    // A 2 MiB signature PNG expands to roughly 2.7 MiB in its JSON data URL.
+    maxSize:
+      c.req.method === "POST" && /^\/api\/v1\/members\/documents\/[^/]+\/sign$/.test(c.req.path)
+        ? 3 * 1024 * 1024
+        : 256 * 1024,
+    onError: (ctx) => ctx.json({ error: "Payload too large", code: "PAYLOAD_TOO_LARGE" }, 413),
+  })(c, next),
 );
 
 app.onError(errorHandler);

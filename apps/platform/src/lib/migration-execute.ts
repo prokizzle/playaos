@@ -11,6 +11,7 @@ import {
   appConfig,
   applicationAuditLogs,
   applications,
+  availabilityOverrides,
   bikeInventory,
   bikeRentals,
   bikeTypes,
@@ -19,6 +20,7 @@ import {
   checklistItems,
   dbAdmin,
   deviceTokens,
+  discountCodes,
   discountsApplied,
   dismissedDuplicates,
   documentSignatures,
@@ -26,8 +28,10 @@ import {
   duesPayments,
   emailBroadcastRecipients,
   emailBroadcasts,
+  emailLogs,
   feeAssignments,
   feeTiers,
+  givebutterTierMappings,
   givebutterWidgets,
   importantDates,
   interviewBookings,
@@ -39,16 +43,20 @@ import {
   memberCampYears,
   memberTagAssignments,
   memberTags,
+  organizations,
   packingListCategories,
   packingListItems,
   payments,
   playaResources,
+  profileCalendarFeedTokens,
   profiles,
+  refundEvents,
   sapAllocations,
   sapAssignments,
   sapDayAllocations,
   scholarships,
   shelterAssignments,
+  shelterPayerRequests,
   shelters,
   shiftSignups,
   shifts,
@@ -58,7 +66,7 @@ import {
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
-import { getTableColumns, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
 import { toDrizzleRow } from "./migration-column-remap";
@@ -71,15 +79,18 @@ import { migrationSourceFetch, normalizeSourceUrl, parseContentRangeCount } from
 /** Maps each plan target table to its Drizzle table for the dynamic insert. */
 const TARGET_TABLES: Record<TargetTableName, PgTable> = {
   profiles,
+  profile_calendar_feed_tokens: profileCalendarFeedTokens,
   applications,
   member_camp_years: memberCampYears,
   payments,
   dues_payments: duesPayments,
   shelters,
   shelter_assignments: shelterAssignments,
+  shelter_payer_requests: shelterPayerRequests,
   fee_tiers: feeTiers,
   fee_assignments: feeAssignments,
   givebutter_widgets: givebutterWidgets,
+  givebutter_tier_mappings: givebutterTierMappings,
   important_dates: importantDates,
   packing_list_categories: packingListCategories,
   packing_list_items: packingListItems,
@@ -94,12 +105,15 @@ const TARGET_TABLES: Record<TargetTableName, PgTable> = {
   shift_signups: shiftSignups,
   interviewers,
   interviewer_availability: interviewerAvailability,
+  availability_overrides: availabilityOverrides,
   booking_links: bookingLinks,
   interview_bookings: interviewBookings,
   meetings,
   meeting_date_options: meetingDateOptions,
   meeting_rsvps: meetingRsvps,
+  discount_codes: discountCodes,
   scholarships,
+  refund_events: refundEvents,
   playa_resources: playaResources,
   sap_allocations: sapAllocations,
   sap_assignments: sapAssignments,
@@ -108,6 +122,7 @@ const TARGET_TABLES: Record<TargetTableName, PgTable> = {
   bike_inventory: bikeInventory,
   bike_rentals: bikeRentals,
   email_broadcasts: emailBroadcasts,
+  email_logs: emailLogs,
   email_broadcast_recipients: emailBroadcastRecipients,
   device_tokens: deviceTokens,
   dismissed_duplicates: dismissedDuplicates,
@@ -134,6 +149,42 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
   const { orgId, serviceRoleKey } = session;
 
   return {
+    validateBaseDuesTier: async (feeTierId, year) => {
+      const tier = await dbAdmin.query.feeTiers.findFirst({
+        where: and(
+          eq(feeTiers.id, feeTierId),
+          eq(feeTiers.orgId, orgId),
+          eq(feeTiers.name, "base_dues"),
+          eq(feeTiers.year, year),
+          eq(feeTiers.isActive, true),
+        ),
+      });
+      if (!tier)
+        throw new Error(`The imported base dues fee tier is not this organization's active base_dues tier for ${year}`);
+    },
+    mergeContractTemplate: async (template) => {
+      await dbAdmin.transaction(async (tx) => {
+        const [org] = await tx
+          .select({ settings: organizations.settings })
+          .from(organizations)
+          .where(eq(organizations.id, orgId))
+          .for("update");
+        if (!org) throw new Error("Target organization not found");
+        const settings =
+          org.settings && typeof org.settings === "object" && !Array.isArray(org.settings) ? org.settings : {};
+        const existing =
+          "contractTemplate" in settings &&
+          settings.contractTemplate &&
+          typeof settings.contractTemplate === "object" &&
+          !Array.isArray(settings.contractTemplate)
+            ? settings.contractTemplate
+            : {};
+        await tx
+          .update(organizations)
+          .set({ settings: { ...settings, contractTemplate: { ...existing, ...template } } })
+          .where(eq(organizations.id, orgId));
+      });
+    },
     readSource: (sourceTable) => readSourceRows(baseUrl, serviceRoleKey, sourceTable, signal),
     writeRows: (targetTable, rows) => writeTargetRows(targetTable, rows),
     recordMappings: (mapKey, entries) =>
@@ -308,22 +359,53 @@ async function readSourceRows(
   return rows;
 }
 
+/**
+ * Tables where a conflict must fail the table instead of being ignored: an existing
+ * `givebutter_tier_mappings` row for the target base_dues tier was configured in PlayaOS and may point
+ * at a different campaign/item — silently keeping either side would take payments against the wrong
+ * Givebutter item. The operator reconciles it, then re-runs the table.
+ */
+const STRICT_CONFLICT_TABLES: ReadonlySet<TargetTableName> = new Set(["givebutter_tier_mappings"]);
+
+/**
+ * Target tables keyed on something other than `id` (schema property name). The runner records these
+ * rows' id-map entries against the same key (see `recordedTargetId` in the runner).
+ */
+const KEY_COLUMNS: Partial<Record<TargetTableName, string>> = { profile_calendar_feed_tokens: "profileId" };
+
+/** Postgres unique_violation, possibly wrapped by Drizzle's query error. */
+function isUniqueViolation(err: unknown): boolean {
+  const code = (e: unknown) => (e && typeof e === "object" && "code" in e ? (e as { code: unknown }).code : undefined);
+  return code(err) === "23505" || code((err as { cause?: unknown } | null)?.cause) === "23505";
+}
+
 /** Insert target rows with conflict-ignore on the PK, chunked, inside one transaction. */
 async function writeTargetRows(targetTable: TargetTableName, rows: TargetRow[]): Promise<string[]> {
   if (rows.length === 0) return [];
   const table = TARGET_TABLES[targetTable];
+  const strict = STRICT_CONFLICT_TABLES.has(targetTable);
   const insertedIds: string[] = [];
-  await dbAdmin.transaction(async (tx) => {
-    // Defer deferrable FK checks to COMMIT. The self-referential `profiles.referred_by_user_id` (made
-    // DEFERRABLE by the PLA-1307 migration) crosses the 500-row chunk boundary: chunk 0 can hold a row
-    // whose referrer is in chunk 1, which an immediate, per-statement check rejects and rolls the whole
-    // table back. Deferring lets it resolve once every profile row is present. Non-deferrable
-    // constraints (every other FK here) still check immediately, so enforcement is unchanged.
-    await tx.execute(sql`set constraints all deferred`);
-    for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
-      insertedIds.push(...(await insertChunk(tx, table, rows.slice(i, i + WRITE_CHUNK))));
-    }
-  });
+  await dbAdmin
+    .transaction(async (tx) => {
+      // Defer deferrable FK checks to COMMIT. The self-referential `profiles.referred_by_user_id` (made
+      // DEFERRABLE by the PLA-1307 migration) crosses the 500-row chunk boundary: chunk 0 can hold a row
+      // whose referrer is in chunk 1, which an immediate, per-statement check rejects and rolls the whole
+      // table back. Deferring lets it resolve once every profile row is present. Non-deferrable
+      // constraints (every other FK here) still check immediately, so enforcement is unchanged.
+      await tx.execute(sql`set constraints all deferred`);
+      for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
+        insertedIds.push(
+          ...(await insertChunk(tx, table, rows.slice(i, i + WRITE_CHUNK), strict, KEY_COLUMNS[targetTable])),
+        );
+      }
+    })
+    .catch((err: unknown) => {
+      if (strict && isUniqueViolation(err))
+        throw new Error(
+          `"${targetTable}" already has a row for this target; reconcile the existing PlayaOS configuration, then re-run this table.`,
+        );
+      throw err;
+    });
   return insertedIds;
 }
 
@@ -334,14 +416,19 @@ async function writeTargetRows(targetTable: TargetTableName, rows: TargetRow[]):
  * returns only the inserted rows; projecting just `id` keeps the result small (no full rows over the
  * wire) while letting the runner record an id-map entry for exactly the rows it wrote.
  */
-async function insertChunk(tx: Tx, table: PgTable, chunk: TargetRow[]): Promise<string[]> {
+async function insertChunk(
+  tx: Tx,
+  table: PgTable,
+  chunk: TargetRow[],
+  strict = false,
+  keyColumn = "id",
+): Promise<string[]> {
   // The plan addresses columns by DB (snake_case) name; Drizzle `.values()` keys off the schema
   // property (camelCase) name, so remap or the columns silently drop (see toDrizzleRow / PLA-835).
   const rows = chunk.map((r) => toDrizzleRow(table, r));
-  const inserted = await tx
-    .insert(table)
-    .values(rows as unknown as (typeof table.$inferInsert)[])
-    .onConflictDoNothing()
-    .returning({ id: getTableColumns(table).id });
+  const insert = tx.insert(table).values(rows as unknown as (typeof table.$inferInsert)[]);
+  const key = getTableColumns(table)[keyColumn];
+  if (!key) throw new Error(`Target table has no "${keyColumn}" key column`);
+  const inserted = await (strict ? insert : insert.onConflictDoNothing()).returning({ id: key });
   return inserted.map((r) => String(r.id));
 }

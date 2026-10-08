@@ -109,8 +109,8 @@ function fakePorts(
     readSource: async (t) => sources[t] ?? [],
     writeRows: async (t, rows) => {
       writes.push({ table: t, rows });
-      // Fake DB: every row inserts cleanly, so return each row's id.
-      return rows.map((r) => String(r.id));
+      // Fake DB: every row inserts cleanly, so return each row's key (a feed token row is keyed on its profile).
+      return rows.map((r) => String(r.id ?? r.profile_id));
     },
     recordMappings: async (t, entries) => {
       const m = recorded[t] ?? new Map();
@@ -773,5 +773,489 @@ describe("runMigration", () => {
     expect(rows[1]).toMatchObject({ category: "tickets" });
     expect(rows[2]).toMatchObject({ category: "other" });
     expect(rows[3]).toMatchObject({ category: null });
+  });
+});
+
+it("splits WAF payer requests, isolates resumable IDs, and preserves the selected camp year", async () => {
+  const { WAFW_DEFAULT_PLAN } = await import("./wafw-default-mapping");
+  const tables = WAFW_DEFAULT_PLAN.tables
+    .filter((t) => ["profiles", "shelter_assignments", "shelter_payer_requests"].includes(t.targetTable))
+    .map(
+      (t): TableMapping =>
+        t.targetTable === "profiles"
+          ? { ...t, enabled: false }
+          : t.targetTable === "shelter_payer_requests"
+            ? { ...t, columns: [...t.columns, { kind: "constant", targetColumn: "year", value: "2024" }] }
+            : t,
+    );
+  const { ports, writes, recorded } = fakePorts(
+    {
+      shelter_assignments: [
+        { id: "assigned", user_id: "a", shelter_id: "s", status: "confirmed" },
+        { id: "pending", user_id: "a", shelter_id: null, status: "pending", requested_payer_user_id: "b" },
+      ],
+    },
+    {
+      profiles: new Map([
+        ["a", "target-a"],
+        ["b", "target-b"],
+      ]),
+      shelters: new Map([["s", "target-s"]]),
+    },
+  );
+  await runMigration(plan(tables), "org-1", ports);
+  expect(writes.find((w) => w.table === "shelter_assignments")?.rows).toHaveLength(1);
+  expect(writes.find((w) => w.table === "shelter_payer_requests")?.rows).toEqual([
+    expect.objectContaining({ requester_id: "target-a", payer_id: "target-b", year: 2024, org_id: "org-1" }),
+  ]);
+  expect(recorded.shelter_assignments.has("pending")).toBe(false);
+  expect(recorded["shelter_assignments:payer_requests"].has("assigned")).toBe(false);
+  await runMigration(plan(tables), "org-1", ports);
+  expect(writes).toHaveLength(2);
+});
+
+it("preserves ordered editable contract HTML, external URLs, and signature evidence", async () => {
+  const { WAFW_DEFAULT_PLAN } = await import("./wafw-default-mapping");
+  const tables = WAFW_DEFAULT_PLAN.tables
+    .filter((t) => ["profiles", "documents", "document_signatures"].includes(t.targetTable))
+    .map((t) => (t.targetTable === "profiles" ? { ...t, enabled: false } : t));
+  const { ports, writes } = fakePorts(
+    {
+      documents: [
+        {
+          id: "doc",
+          title: "Agreement",
+          external_url: "https://example.org/doc",
+          html_content: "old",
+          is_active: true,
+          document_type: "required",
+          created_at: "2024-01-02T00:00:00Z",
+        },
+      ],
+      contract_sections: [
+        { id: "second", document_id: "doc", title: "Two", body_html: "<p>two</p>", sort_order: 2 },
+        { id: "first", document_id: "doc", title: "One", body_html: "<p>one</p>", sort_order: 1 },
+      ],
+      document_signatures: [
+        {
+          id: "sig",
+          document_id: "doc",
+          user_id: "a",
+          legal_name: "A Name",
+          signed_content_snapshot: "<p>Signed</p>",
+          user_agent: "UA",
+        },
+      ],
+    },
+    { profiles: new Map([["a", "target-a"]]) },
+  );
+  await runMigration(plan(tables), "org-1", ports);
+  expect(writes.find((w) => w.table === "documents")?.rows[0]).toMatchObject({
+    external_url: "https://example.org/doc",
+    published_at: "2024-01-02T00:00:00Z",
+    requires_esignature: true,
+    content: {
+      title: "Agreement",
+      sections: [
+        { id: "first", heading: "One", body: "<p>one</p>", format: "html" },
+        { id: "second", heading: "Two", body: "<p>two</p>", format: "html" },
+      ],
+    },
+  });
+  expect(writes.find((w) => w.table === "document_signatures")?.rows[0]).toMatchObject({
+    signer_name: "A Name",
+    signed_content: "<p>Signed</p>",
+    user_agent: "UA",
+  });
+});
+
+it("preserves WAF contract letterhead through the organization settings merge port", async () => {
+  const { WAFW_DEFAULT_PLAN } = await import("./wafw-default-mapping");
+  const mapping = WAFW_DEFAULT_PLAN.tables.find((table) => table.targetTable === "app_config");
+  if (!mapping) throw new Error("Missing app config mapping");
+  const { ports, writes } = fakePorts({
+    app_config: [
+      {
+        id: "config",
+        camp_name: "Camp",
+        legal_entity: "Camp LLC",
+        logo_path: "https://example.org/logo.png",
+        address_lines: ["A street"],
+        contract_footer_text: "Legal footer",
+      },
+    ],
+  });
+  const merged: Record<string, unknown>[] = [];
+  ports.mergeContractTemplate = async (template) => {
+    merged.push(template);
+  };
+  await runMigration(plan([mapping]), "org-a", ports);
+  expect(merged).toEqual([
+    {
+      campName: "Camp",
+      legalEntity: "Camp LLC",
+      logoUrl: "https://example.org/logo.png",
+      addressLines: ["A street"],
+      footerText: "Legal footer",
+    },
+  ]);
+  expect(writes[0]?.rows[0]).not.toHaveProperty("legal_entity");
+});
+
+/** Profiles imported on an earlier run: disabled here, but it names the member id-map children resolve through. */
+const PROFILES_SEEDED: TableMapping = { ...PROFILES_AUTH_PROVISIONED, enabled: false };
+
+/** The default plan's mapping for a target, with optional overrides. */
+async function defaultMapping(target: string, overrides: Partial<TableMapping> = {}): Promise<TableMapping> {
+  const { WAFW_DEFAULT_PLAN } = await import("./wafw-default-mapping");
+  const mapping = WAFW_DEFAULT_PLAN.tables.find((table) => table.targetTable === target);
+  if (!mapping) throw new Error(`missing ${target} mapping`);
+  return { ...mapping, ...overrides };
+}
+
+describe("base dues provider selection", () => {
+  const sources = {
+    givebutter_active_tier: [
+      { tier: "base_dues", campaign_id: 12, item_id: 34 },
+      { tier: "rv_30amp", campaign_id: 56, item_id: 78 },
+    ],
+    fee_tiers: [
+      { id: "src-base-2025", name: "base", year: 2025 },
+      { id: "src-base-2026", name: "base", year: 2026 },
+      { id: "src-std-2026", name: "standard", year: 2026 },
+    ],
+  };
+  const feeTierMap = { fee_tiers: new Map([["src-base-2026", "target-tier-2026"]]) };
+
+  it("resolves the target tier through the fee_tiers id-map for the operator's camp year", async () => {
+    const mapping = await defaultMapping("givebutter_tier_mappings", { campYear: 2026 });
+    const { ports, writes } = fakePorts(sources, feeTierMap);
+    const verified: [string, number][] = [];
+    ports.validateBaseDuesTier = async (id, year) => {
+      verified.push([id, year]);
+    };
+    const result = await runMigration(plan([mapping]), "org-a", ports);
+    expect(verified).toEqual([["target-tier-2026", 2026]]);
+    expect(writes.flatMap((write) => write.rows)).toHaveLength(1);
+    expect(writes[0]?.rows[0]).toMatchObject({
+      org_id: "org-a",
+      fee_tier_id: "target-tier-2026",
+      campaign_id: "12",
+      item_id: "34",
+    });
+    // The rv selection has no target mapping: reported, not silently dropped.
+    expect(result.tables[0]).toMatchObject({ status: "done" });
+    expect(result.tables[0]?.warnings?.[0]).toMatch(/rv_30amp/);
+  });
+
+  it("fails the table without a camp year, before writing", async () => {
+    const mapping = await defaultMapping("givebutter_tier_mappings");
+    const { ports, writes } = fakePorts(sources, feeTierMap);
+    ports.validateBaseDuesTier = async () => undefined;
+    const result = await runMigration(plan([mapping]), "org-a", ports);
+    expect(result.tables[0]).toMatchObject({ status: "error", error: expect.stringMatching(/camp year/) });
+    expect(writes).toEqual([]);
+  });
+
+  it("fails when the source base tier for that year has not been imported", async () => {
+    const mapping = await defaultMapping("givebutter_tier_mappings", { campYear: 2025 });
+    const { ports, writes } = fakePorts(sources, feeTierMap);
+    ports.validateBaseDuesTier = async () => undefined;
+    const result = await runMigration(plan([mapping]), "org-a", ports);
+    expect(result.tables[0]).toMatchObject({ status: "error", error: expect.stringMatching(/Import the source 2025/) });
+    expect(writes).toEqual([]);
+  });
+
+  it("fails when the imported tier does not validate as the year's active base_dues tier", async () => {
+    const mapping = await defaultMapping("givebutter_tier_mappings", { campYear: 2026 });
+    const { ports, writes } = fakePorts(sources, feeTierMap);
+    ports.validateBaseDuesTier = async () => {
+      throw new Error("not the active base_dues tier for 2026");
+    };
+    const result = await runMigration(plan([mapping]), "org-a", ports);
+    expect(result.tables[0]).toMatchObject({ status: "error", error: "not the active base_dues tier for 2026" });
+    expect(writes).toEqual([]);
+  });
+
+  it("rejects an explicit fee_tier_id mapping instead of trusting a typed-in UUID", async () => {
+    const base = await defaultMapping("givebutter_tier_mappings", { campYear: 2026 });
+    const mapping: TableMapping = {
+      ...base,
+      columns: [...base.columns, { kind: "constant", targetColumn: "fee_tier_id", value: "typed-uuid" }],
+    };
+    const { ports, writes } = fakePorts(sources, feeTierMap);
+    ports.validateBaseDuesTier = async () => undefined;
+    const result = await runMigration(plan([mapping]), "org-a", ports);
+    expect(result.tables[0]).toMatchObject({ status: "error", error: expect.stringMatching(/fee_tier_id/) });
+    expect(writes).toEqual([]);
+  });
+});
+
+it("renames the legacy base fee tier to base_dues and passes other tier names through", async () => {
+  const mapping = await defaultMapping("fee_tiers");
+  const { ports, writes } = fakePorts({
+    fee_tiers: [
+      { id: "a", name: "base", display_name: "Base Dues", amount: 995, year: 2026 },
+      { id: "b", name: "rv_30amp", display_name: "RV 30A", amount: 100, year: 2026 },
+    ],
+  });
+  await runMigration(plan([mapping]), "org-a", ports);
+  expect(writes[0]?.rows.map((row) => row.name)).toEqual(["base_dues", "rv_30amp"]);
+});
+
+describe("scholarship discount codes", () => {
+  const scholarships = [
+    {
+      id: "sch-1",
+      user_id: "a",
+      promo_code: "WAFFLE50",
+      discount_amount: 50,
+      reason: "need",
+      status: "assigned",
+      year: 2026,
+      givebutter_discount_code_id: 901,
+      givebutter_active: true,
+      givebutter_used: 0,
+      givebutter_last_synced_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: "sch-2",
+      user_id: "b",
+      promo_code: "OLD25",
+      discount_amount: 25,
+      status: "used",
+      year: 2025,
+      givebutter_discount_code_id: null,
+      givebutter_active: null,
+      givebutter_used: null,
+    },
+  ];
+
+  it("synthesizes a one-use code per scholarship and links the scholarship to it", async () => {
+    const codes = await defaultMapping("discount_codes");
+    const sch = await defaultMapping("scholarships");
+    const { ports, writes, recorded } = fakePorts(
+      { scholarships, givebutter_active_tier: [{ tier: "base_dues", campaign_id: 12, item_id: 34 }] },
+      {
+        profiles: new Map([
+          ["a", "target-a"],
+          ["b", "target-b"],
+        ]),
+      },
+    );
+    await runMigration(plan([PROFILES_SEEDED, sch, codes]), "org-a", ports);
+
+    const codeRows = writes.find((w) => w.table === "discount_codes")?.rows ?? [];
+    expect(codeRows[0]).toMatchObject({
+      org_id: "org-a",
+      code: "WAFFLE50",
+      discount_value: 50,
+      discount_type: "fixed",
+      year: 2026,
+      max_uses: 1,
+      applies_to: ["base_dues"],
+      is_active: true,
+      current_uses: 0,
+      givebutter_discount_code_id: "901",
+      givebutter_campaign_id: "12",
+    });
+    // A never-synced code: no provider linkage, state from the scholarship status.
+    expect(codeRows[1]).toMatchObject({
+      code: "OLD25",
+      is_active: false,
+      current_uses: 1,
+      givebutter_discount_code_id: null,
+      givebutter_campaign_id: null,
+    });
+    for (const row of codeRows) {
+      expect(row).not.toHaveProperty("user_id");
+      expect(row).not.toHaveProperty("promo_code");
+      expect(row).not.toHaveProperty("givebutter_active");
+    }
+
+    const codeIds = recorded["scholarships:discount_codes"];
+    const schRows = writes.find((w) => w.table === "scholarships")?.rows ?? [];
+    expect(schRows[0]).toMatchObject({ user_id: "target-a", discount_code_id: codeIds?.get("sch-1") });
+    expect(schRows[1]).toMatchObject({ user_id: "target-b", discount_code_id: codeIds?.get("sch-2") });
+    expect(schRows[0]).not.toHaveProperty("givebutter_discount_code_id");
+  });
+
+  it("warns when a promo code already exists in PlayaOS and its scholarship is left unlinked", async () => {
+    const codes = await defaultMapping("discount_codes");
+    const { ports } = fakePorts({
+      scholarships,
+      givebutter_active_tier: [{ tier: "base_dues", campaign_id: 12, item_id: 34 }],
+    });
+    // discount_codes.code is globally UNIQUE: the second code conflict-ignores.
+    ports.writeRows = async (_t, rows) => rows.slice(0, 1).map((r) => String(r.id));
+    const result = await runMigration(plan([codes]), "org-a", ports);
+    expect(result.tables[0]).toMatchObject({
+      status: "done",
+      inserted: 1,
+      warnings: [expect.stringMatching(/1 scholarship promo code\(s\) already exist/)],
+    });
+  });
+
+  it("fails rather than create a provider-linked code with no base dues campaign", async () => {
+    const codes = await defaultMapping("discount_codes");
+    const { ports, writes } = fakePorts({ scholarships, givebutter_active_tier: [] });
+    const result = await runMigration(plan([codes]), "org-a", ports);
+    expect(result.tables[0]).toMatchObject({ status: "error", error: expect.stringMatching(/base_dues Givebutter/) });
+    expect(writes).toEqual([]);
+  });
+});
+
+it("imports refund events with text provider ids, remapped links, and one row per refund id", async () => {
+  const mapping = await defaultMapping("refund_events");
+  const { ports, writes, recorded } = fakePorts(
+    {
+      refund_events: [
+        {
+          id: "r1",
+          givebutter_refund_id: 7001,
+          givebutter_transaction_id: 8001,
+          amount: 50,
+          status: "succeeded",
+          refunded_at: "2026-02-01T00:00:00Z",
+          payment_id: "pay-src",
+          linked_by: "a",
+          linked_at: "2026-02-02T00:00:00Z",
+          raw_payload: { id: 7001 },
+          created_at: "2026-02-01T00:00:00Z",
+        },
+        {
+          id: "r2",
+          givebutter_refund_id: 7001,
+          givebutter_transaction_id: 8001,
+          amount: 50,
+          refunded_at: "2026-02-01T00:00:00Z",
+          payment_id: null,
+          linked_by: null,
+          raw_payload: { id: 7001 },
+          created_at: "2026-02-03T00:00:00Z",
+        },
+        {
+          id: "r3",
+          givebutter_refund_id: 7002,
+          givebutter_transaction_id: 8002,
+          amount: 10,
+          refunded_at: "2026-02-04T00:00:00Z",
+          payment_id: "pay-missing",
+          linked_by: null,
+          raw_payload: { id: 7002 },
+          created_at: "2026-02-04T00:00:00Z",
+        },
+      ],
+    },
+    { profiles: new Map([["a", "target-a"]]), payments: new Map([["pay-src", "pay-target"]]) },
+  );
+  const result = await runMigration(plan([PROFILES_SEEDED, mapping]), "org-a", ports);
+  const rows = writes[0]?.rows ?? [];
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatchObject({
+    org_id: "org-a",
+    givebutter_refund_id: "7001",
+    givebutter_transaction_id: "8001",
+    payment_id: "pay-target",
+    linked_by: "target-a",
+    raw_payload: { id: 7001 },
+  });
+  // An unresolvable payment keeps the refund unlinked rather than dropping it.
+  expect(rows[1]).toMatchObject({ givebutter_refund_id: "7002", payment_id: null });
+  expect(result.tables[0]?.warnings?.[0]).toMatch(/1 duplicate source refund/);
+  expect(recorded.refund_events?.has("r1")).toBe(true);
+});
+
+it("moves calendar feed tokens to the side table, keyed on the resolved profile, without re-provisioning", async () => {
+  const tokens = await defaultMapping("profile_calendar_feed_tokens");
+  const tokenA = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const { ports, writes, recorded, provisionCalls } = fakePorts({
+    profiles: [
+      { id: "a", email: "a@example.com", calendar_feed_token: tokenA.toUpperCase(), created_at: "2024-01-01" },
+      // Shares a's token: the UNIQUE token keeps only the first profile (by source id).
+      { id: "b", email: "b@example.com", calendar_feed_token: tokenA },
+      { id: "c", email: "c@example.com", calendar_feed_token: null },
+      { id: "d", email: "d@example.com", calendar_feed_token: "not-a-uuid" },
+    ],
+  });
+  const result = await runMigration(plan([PROFILES_AUTH_PROVISIONED, tokens]), "org-a", ports);
+
+  // Members are provisioned once, by the profiles mapping only.
+  expect(provisionCalls).toHaveLength(1);
+  const tokenWrite = writes.find((w) => w.table === "profile_calendar_feed_tokens");
+  expect(tokenWrite?.rows).toEqual([{ org_id: "org-a", token: tokenA, profile_id: "prov-a" }]);
+  // Never written onto profiles, and recorded under its own map key against the profile key.
+  expect(writes.find((w) => w.table === "profiles")?.rows[0]).not.toHaveProperty("calendar_feed_token");
+  expect(recorded["profiles:calendar_feed_tokens"]).toEqual(new Map([["a", "prov-a"]]));
+  const tokenResult = result.tables.find((t) => t.targetTable === "profile_calendar_feed_tokens");
+  expect(tokenResult?.warnings).toEqual([
+    expect.stringMatching(/1 calendar feed token\(s\) were not UUIDs/),
+    expect.stringMatching(/1 calendar feed token\(s\) were shared/),
+  ]);
+});
+
+it("skips a calendar feed token whose profile was not imported", async () => {
+  const tokens = await defaultMapping("profile_calendar_feed_tokens");
+  const { ports, writes } = fakePorts(
+    {
+      profiles: [
+        { id: "a", calendar_feed_token: "0f8fad5b-d9cb-469f-a165-70867728950e" },
+        { id: "gone", calendar_feed_token: "7c9e6679-7425-40de-944b-e07fc1f90ae7" },
+      ],
+    },
+    { profiles: new Map([["a", "target-a"]]) },
+  );
+  await runMigration(plan([PROFILES_SEEDED, tokens]), "org-a", ports);
+  expect(writes[0]?.rows).toEqual([
+    { org_id: "org-a", token: "0f8fad5b-d9cb-469f-a165-70867728950e", profile_id: "target-a" },
+  ]);
+});
+
+it("imports interviewer availability overrides against the imported interviewer", async () => {
+  const mapping = await defaultMapping("availability_overrides");
+  const { ports, writes } = fakePorts(
+    {
+      availability_overrides: [
+        { id: "o1", interviewer_id: "int-src", override_date: "2026-03-01", override_type: "block" },
+        { id: "o2", interviewer_id: "int-gone", override_date: "2026-03-02", override_type: "block" },
+      ],
+    },
+    { interviewers: new Map([["int-src", "int-target"]]) },
+  );
+  await runMigration(plan([mapping]), "org-a", ports);
+  expect(writes[0]?.rows).toHaveLength(1);
+  expect(writes[0]?.rows[0]).toMatchObject({ interviewer_id: "int-target", override_type: "block" });
+});
+
+it("retains failed email evidence in a terminal status and keeps absent delivery timestamps", async () => {
+  const { WAFW_DEFAULT_PLAN } = await import("./wafw-default-mapping");
+  const mapping = WAFW_DEFAULT_PLAN.tables.find((table) => table.targetTable === "email_logs");
+  if (!mapping) throw new Error("missing email log mapping");
+  const { ports, writes } = fakePorts({
+    email_logs: [
+      {
+        id: "log",
+        email_type: "welcome",
+        subject: "Welcome",
+        status: "failed",
+        sent_at: null,
+        template_id: "bulk_import_welcome",
+        template_variables: { firstName: "A" },
+        recipient_email: "a@example.com",
+        error: "delivery failed",
+        retry_count: 2,
+        created_at: "2024-01-01T00:00:00Z",
+      },
+    ],
+  });
+  await runMigration(plan([mapping]), "org-a", ports);
+  // D3: email_retries is the only retry system — a migrated failed send imports terminal, never retryable.
+  expect(writes[0]?.rows[0]).toMatchObject({
+    status: "legacy_failed",
+    sent_at: null,
+    template_id: "bulk_import_welcome",
+    template_variables: { firstName: "A" },
+    error: "delivery failed",
+    retry_count: 2,
   });
 });

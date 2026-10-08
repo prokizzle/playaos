@@ -49,3 +49,21 @@ export async function renderEmailTemplatePreview(id: string): Promise<string | n
   if (!template) return null;
   return render(template.getElement());
 }
+
+export async function renderCampEmailCmsPreview(orgId: string, id: string) {
+  const [{ EMAIL_PREVIEW_TEMPLATES }, { render }, { fetchEmailBaseContent, fetchEmailTemplateDraft }] =
+    await Promise.all([import("./preview-config"), import("react-email"), import("./email-content")]);
+  const template = EMAIL_PREVIEW_TEMPLATES.find((item) => item.id === id);
+  if (!template) return null;
+  const [baseContent, draft] = await Promise.all([
+    fetchEmailBaseContent("draft", orgId),
+    fetchEmailTemplateDraft(template.id),
+  ]);
+  return {
+    html: await render(template.getElement({ baseContent })),
+    cmsAvailable: draft !== null,
+    storyId: draft?.storyId ?? null,
+    templateContent: draft?.content ?? null,
+    baseContent,
+  };
+}

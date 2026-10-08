@@ -19,6 +19,8 @@ export interface ExecuteTable {
   skipped: number;
   /** Sample failure message when {@link ExecuteTable.status} is `error`. */
   error?: string;
+  /** Source data a `done` table deliberately did not import (from the runner's table result). */
+  warnings?: string[];
 }
 
 /** Live state of the execute step, accumulated from the runner's streamed progress events. */
@@ -125,6 +127,7 @@ export function applyExecuteEvent(prev: ExecuteState | null, event: ProgressEven
         read: event.result.read,
         inserted: event.result.inserted,
         skipped: event.result.skipped,
+        ...(event.result.warnings ? { warnings: event.result.warnings } : {}),
       }));
     case "table_error":
       return updateTable(prev, event.targetTable, (t) => ({ ...t, status: "error", error: event.error }));

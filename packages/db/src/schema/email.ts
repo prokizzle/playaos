@@ -128,6 +128,12 @@ export const emailLogs = pgTable(
     complainedAt: timestamp("complained_at", { withTimezone: true, mode: "string" }),
     bounceType: text("bounce_type"),
     providerMessageId: text("provider_message_id"),
+    templateId: text("template_id"),
+    templateVariables: jsonb("template_variables"),
+    recipientEmail: text("recipient_email"),
+    error: text("error"),
+    retryCount: integer("retry_count").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
   (table) => [
     index("idx_email_logs_broadcast").using("btree", table.broadcastId.asc().nullsLast().op("uuid_ops")),

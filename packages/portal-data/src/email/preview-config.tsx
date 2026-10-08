@@ -12,6 +12,7 @@ import { ApplicationReceivedEmail } from "./templates/application-received";
 import { ApplicationStatusEmail } from "./templates/application-status";
 import { BroadcastEmail } from "./templates/broadcast";
 import { BulkImportWelcomeEmail } from "./templates/bulk-import-welcome";
+import { ChatGroupInvitationEmail } from "./templates/chat-group-invitation";
 import { DocumentReminderEmail } from "./templates/document-reminder";
 import { DonationThanksEmail } from "./templates/donation-thanks";
 import { InterviewCancellationEmail } from "./templates/interview-cancellation";
@@ -405,6 +406,20 @@ See you there!`}
         applicantName="Jordan Chen"
         applicantEmail="jordan@example.com"
         applicationsUrl={previewUrl("/admin/applications")}
+        baseContent={baseContent}
+      />
+    ),
+  },
+  {
+    id: "chat_group_invitation",
+    getElement: ({ baseContent } = {}) => (
+      <ChatGroupInvitationEmail
+        firstName="Jordan"
+        groupName="Camp Chat"
+        platform="whatsapp"
+        description="Camp logistics and updates"
+        inviteLink="https://example.com/chat"
+        invitedByName="Rowan"
         baseContent={baseContent}
       />
     ),

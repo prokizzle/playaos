@@ -79,6 +79,12 @@ describe("portal middleware", () => {
     expect(mockGetSession).not.toHaveBeenCalled();
   });
 
+  it("passes signed shelter confirmations without checking Supabase auth", async () => {
+    const response = await middleware(makeRequest("/confirm/shelter/signed-token"));
+    expect(mockGetSession).not.toHaveBeenCalled();
+    expect(response.headers.get("location")).toBeNull();
+  });
+
   it("passes /apply without checking Supabase auth", async () => {
     const req = makeRequest("/apply");
     await middleware(req);

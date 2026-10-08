@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getVehiclePassById, listVehiclePasses } from "@playa-os/db";
+import { getVehiclePassById, InvalidMemberError, listVehiclePasses, upsertMemberTicketFields } from "@playa-os/db";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
@@ -107,6 +107,20 @@ const updateVehiclePassRoute = createRoute({
   },
 });
 
+const upsertVehiclePassRoute = createRoute({
+  method: "put",
+  path: "/members/{memberId}/vehicle-passes/{year}",
+  tags: ["Vehicle Passes"],
+  summary: "Upsert a member's vehicle-passes for a camp year",
+  description: "Admin-only. Creates the camp-year row if missing; omitted fields stay unchanged.",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: z.object({ memberId: z.string().uuid(), year: z.coerce.number().int().min(2000).max(2100) }),
+    body: { content: { "application/json": { schema: UpdateVehiclePassBodySchema } }, required: true },
+  },
+  responses: updateVehiclePassRoute.responses,
+});
+
 export const vehiclePassesRouter = new OpenAPIHono();
 
 vehiclePassesRouter.use("*", ...withApiKeyAndMember());
@@ -161,4 +175,17 @@ vehiclePassesRouter.openapi(updateVehiclePassRoute, async (c) => {
   const updated = await getVehiclePassById(id, orgId);
   if (!updated) throw new NotFoundError("Vehicle pass", id);
   return c.json(serializeVehiclePass(updated), 200);
+});
+
+vehiclePassesRouter.openapi(upsertVehiclePassRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "vehicle-passes:write");
+  requireAdminMember(c);
+  const { memberId, year } = c.req.valid("param");
+  try {
+    const row = await upsertMemberTicketFields(memberId, year, orgId, c.req.valid("json"));
+    return c.json(serializeVehiclePass(row), 200);
+  } catch (error) {
+    if (error instanceof InvalidMemberError) throw new NotFoundError("Member", memberId);
+    throw error;
+  }
 });

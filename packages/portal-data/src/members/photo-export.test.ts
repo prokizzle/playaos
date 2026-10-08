@@ -17,11 +17,29 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 vi.mock("@playa-os/db/schema", () => ({
-  profiles: { id: "id", orgId: "orgId", role: "role", status: "status", name: "name", email: "email" },
-  memberPhotoExportJobs: { id: "id", orgId: "orgId", storagePath: "storagePath", createdAt: "createdAt" },
+  memberCampYears: { orgId: "campOrg", userId: "campUser", year: "year", attendanceResponse: "attendance" },
+  profiles: {
+    isTestAccount: "isTest",
+    firstName: "firstName",
+    lastName: "lastName",
+    id: "id",
+    orgId: "orgId",
+    role: "role",
+    status: "status",
+    name: "name",
+    email: "email",
+  },
+  memberPhotoExportJobs: {
+    requestedByProfileId: "requestedBy",
+    id: "id",
+    orgId: "orgId",
+    storagePath: "storagePath",
+    createdAt: "createdAt",
+  },
 }));
 
 vi.mock("drizzle-orm", () => ({
+  sql: (...a: unknown[]) => ({ op: "sql", a }),
   and: (...a: unknown[]) => ({ op: "and", a }),
   or: (...a: unknown[]) => ({ op: "or", a }),
   eq: (...a: unknown[]) => ({ op: "eq", a }),
@@ -30,10 +48,11 @@ vi.mock("drizzle-orm", () => ({
   desc: (...a: unknown[]) => ({ op: "desc", a }),
 }));
 
+vi.mock("../queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2026) }));
 vi.mock("@playa-os/queue", () => ({ enqueue: mockEnqueue }));
 vi.mock("@playa-os/portal-infra/storage/client", () => ({ getSignedDownloadUrl: mockSigned }));
 
-import { createMemberPhotoExportJob, getMemberPhotoExportDownloadUrl } from "./photo-export";
+import { createMemberPhotoExportJob, getMemberPhotoExportDownloadUrl, getMemberPhotoExportJob } from "./photo-export";
 
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 const JOB_ID = "11111111-1111-4111-8111-111111111111";
@@ -83,4 +102,26 @@ describe("getMemberPhotoExportDownloadUrl", () => {
     mockFindFirst.mockResolvedValue(undefined);
     await expect(getMemberPhotoExportDownloadUrl(ORG_ID, JOB_ID)).resolves.toBeNull();
   });
+});
+
+it("excludes test accounts and resolves attendance against the explicit camp year", async () => {
+  mockWhere.mockResolvedValue([]);
+  mockReturning.mockResolvedValue([{ id: JOB_ID, fileName: "x.zip" }]);
+  await createMemberPhotoExportJob({
+    orgId: ORG_ID,
+    profileId: "admin",
+    filters: { attending: "true", year: 2028, search: "a%b" },
+  });
+  const filter = JSON.stringify(mockWhere.mock.calls[0][0]);
+  expect(filter).toContain('"isTest",false');
+  expect(filter).toContain("2028");
+  expect(filter).toContain("campOrg");
+  expect(filter).toContain("campUser");
+  expect(filter).toContain("a\\\\%b");
+});
+it("scopes export lookup to requesting admin as well as camp", async () => {
+  await getMemberPhotoExportJob(ORG_ID, JOB_ID, "admin-owner");
+  const filter = JSON.stringify(mockFindFirst.mock.calls[0][0]);
+  expect(filter).toContain(ORG_ID);
+  expect(filter).toContain('"requestedBy","admin-owner"');
 });

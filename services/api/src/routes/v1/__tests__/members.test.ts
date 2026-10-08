@@ -621,3 +621,83 @@ describe("profile photo (PLA-1263)", () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe("partial preference contract", () => {
+  beforeEach(() => {
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "k", scopes: ["members:write"], plan: "free" });
+  });
+
+  it("accepts coverage-only patch without marketing consent", async () => {
+    updateMemberPreferencesMock.mockResolvedValue({ ok: true, value: { emailMarketingOptIn: true } });
+    const res = await membersRouter.request("/members/me/preferences", {
+      method: "PATCH",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ adminNotifications: { shiftCoverageAlerts: true } }),
+    });
+    expect(res.status).toBe(200);
+    expect(updateMemberPreferencesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: ORG_ID,
+        profileId: SELF_PROFILE_ID,
+        emailMarketingOptIn: undefined,
+        adminNotifications: { shiftCoverageAlerts: true },
+      }),
+    );
+  });
+
+  it.each([{}, { adminNotifications: {} }, { adminNotifications: { unknown: true } }])(
+    "rejects invalid patch %j",
+    async (body) => {
+      const res = await membersRouter.request("/members/me/preferences", {
+        method: "PATCH",
+        headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(400);
+      expect(updateMemberPreferencesMock).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("admin member photo cutover", () => {
+  beforeEach(() =>
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "k",
+      scopes: ["members:read", "members:write"],
+      plan: "free",
+    }),
+  );
+  it("forbids ordinary members from replacing another member's photo", async () => {
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}/photo`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "photo" }),
+    });
+    expect(res.status).toBe(403);
+    expect(setProfilePhotoMock).not.toHaveBeenCalled();
+  });
+  it("checks target membership before signing original upload URLs", async () => {
+    getProfileByIdMock.mockResolvedValue(null);
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}/photo/upload-url`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ contentType: "image/jpeg", kind: "original" }),
+    });
+    expect(res.status).toBe(404);
+    expect(getProfileByIdMock).toHaveBeenCalledWith(OTHER_PROFILE_ID, ORG_ID);
+    expect(createProfilePhotoUploadUrlMock).not.toHaveBeenCalled();
+  });
+  it("preserves explicit original clearing after best-effort upload failure", async () => {
+    setProfilePhotoMock.mockResolvedValue({ ok: true, value: { avatarUrl: "photo", originalUrl: null } });
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}/photo`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "photo", originalKey: null }),
+    });
+    expect(res.status).toBe(200);
+    expect(setProfilePhotoMock).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG_ID, profileId: OTHER_PROFILE_ID, originalKey: null }),
+    );
+  });
+});

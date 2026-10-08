@@ -9,15 +9,18 @@
 /** Target tables the v1 migration writes into (7 core membership tables + 2 fan-out targets). */
 export type TargetTableName =
   | "profiles"
+  | "profile_calendar_feed_tokens"
   | "applications"
   | "member_camp_years"
   | "payments"
   | "dues_payments"
   | "shelters"
   | "shelter_assignments"
+  | "shelter_payer_requests"
   | "fee_tiers"
   | "fee_assignments"
   | "givebutter_widgets"
+  | "givebutter_tier_mappings"
   | "important_dates"
   | "packing_list_categories"
   | "packing_list_items"
@@ -32,12 +35,15 @@ export type TargetTableName =
   | "shift_signups"
   | "interviewers"
   | "interviewer_availability"
+  | "availability_overrides"
   | "booking_links"
   | "interview_bookings"
   | "meetings"
   | "meeting_date_options"
   | "meeting_rsvps"
+  | "discount_codes"
   | "scholarships"
+  | "refund_events"
   | "playa_resources"
   | "sap_allocations"
   | "sap_assignments"
@@ -47,6 +53,7 @@ export type TargetTableName =
   | "bike_rentals"
   | "email_broadcasts"
   | "email_broadcast_recipients"
+  | "email_logs"
   | "device_tokens"
   | "dismissed_duplicates"
   | "app_config"
@@ -81,10 +88,11 @@ export type ColumnMapping =
   /**
    * Map a source column's discrete values onto a target's allowed set (e.g. a CHECK-constrained
    * enum). `map` translates known source values; `fallback` is used for any unmapped non-null value
-   * (a source null stays null). Use this instead of a bare copy when the source has values the
-   * target rejects.
+   * (a source null stays null). Without a `fallback`, an unmapped value passes through unchanged — use
+   * that to rename a few legacy values (e.g. fee tier `base` → `base_dues`) without folding the rest.
+   * Use this instead of a bare copy when the source has values the target rejects.
    */
-  | { kind: "value_map"; sourceColumn: string; targetColumn: string; map: Record<string, string>; fallback: string }
+  | { kind: "value_map"; sourceColumn: string; targetColumn: string; map: Record<string, string>; fallback?: string }
   | { kind: "drop"; sourceColumn: string; reason?: string };
 
 /**
@@ -159,6 +167,24 @@ export interface TableMapping {
   /** Operator can skip a whole table. */
   enabled: boolean;
   idStrategy: IdStrategy;
+  /** Separate persistent map when one source table feeds multiple targets. */
+  idMapKey?: string;
+  /** Named, tested source row transforms; never free-form executable configuration. */
+  rowTransform?:
+    | "wafw_shelter_assignment"
+    | "wafw_shelter_payer_request"
+    | "wafw_document_content"
+    | "wafw_contract_template"
+    | "wafw_base_dues_provider"
+    | "wafw_scholarship_discount_code"
+    | "wafw_refund_event"
+    | "wafw_calendar_feed_token";
+  /**
+   * The source camp year a year-less source table belongs to, chosen by the operator in the map-fields
+   * step (`wafw_base_dues_provider`: which source `fee_tiers` base row the active Givebutter selection
+   * belongs to). Never inferred from the server clock.
+   */
+  campYear?: number;
   columns: ColumnMapping[];
   fkRemaps: FkRemap[];
   fanouts?: FanoutMapping[];

@@ -13,6 +13,7 @@ import {
 } from "@playa-os/portal-data/ops/cron-alerts";
 
 import { captureMessage } from "../lib/sentry";
+import { runGivebutterCatalogSync, runGivebutterTierDriftCheck } from "./givebutter-catalog";
 /**
  * Node jobs pg_cron can invoke through `POST /api/internal/jobs/:job` (PLA-1185,
  * ADR-089). This registry is the only thing the route dispatches to.
@@ -96,6 +97,43 @@ export const scheduledJobs = {
       const stats = await runGivebutterWebhookActivities({ deadlineAt });
       const partial = stats.orgErrors > 0 || stats.truncated || stats.deadlineHit;
       return { status: partial ? "partial" : "success", stats: { ...stats } };
+    },
+  },
+
+  /**
+   * Refresh each camp's cached Givebutter campaign/item catalog (Waffles `givebutter-catalog-sync`).
+   * Ships unarmed: its `cron_givebutter_catalog_sync()` invoker exists (20261007130010) but is not scheduled.
+   */
+  "givebutter-catalog-sync": {
+    budgetMs: 30_000,
+    maxOverrunMs: 20_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await runGivebutterCatalogSync({ deadlineAt });
+      const partial = stats.orgErrors > 0 || stats.deadlineHit;
+      return { status: partial ? "partial" : "success", stats: { ...stats } };
+    },
+  },
+
+  /**
+   * Warn when a camp's Base Dues tier points at an inactive or missing campaign/item, or the
+   * catalog is over 48h stale (Waffles `givebutter-tier-drift-check`). One Sentry issue per camp
+   * and drift kind. Ships unarmed: invoker `cron_givebutter_tier_drift_check()` exists but is not scheduled.
+   */
+  "givebutter-tier-drift-check": {
+    budgetMs: 15_000,
+    maxOverrunMs: 5_000,
+    run: async ({ deadlineAt }) => {
+      const { findings, ...stats } = await runGivebutterTierDriftCheck({ deadlineAt });
+      for (const finding of findings) {
+        captureMessage(finding.message, {
+          level: "warning",
+          tags: { area: "cron", job: "givebutter-tier-drift-check", orgId: finding.orgId, kind: finding.kind },
+          fingerprint: ["cron-givebutter-tier-drift", finding.orgId, finding.kind],
+          extra: { campaignId: finding.campaignId, itemId: finding.itemId },
+        });
+      }
+      const partial = stats.orgErrors > 0 || stats.deadlineHit;
+      return { status: partial ? "partial" : "success", stats: { ...stats, findings: findings.length } };
     },
   },
 

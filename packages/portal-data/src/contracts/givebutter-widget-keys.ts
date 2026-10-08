@@ -74,8 +74,25 @@ export function assertValidTierKey(category: WidgetCategory, tierKey: string): v
  */
 export function getDuesTierKey(selectedTier: string | null): string {
   if (!selectedTier) return "default";
-  const valid = DUES_TIER_KEYS.includes(selectedTier as DuesTierKey);
-  return valid ? selectedTier : "default";
+  const key = duesTierKeyFromFeeTierName(selectedTier);
+  const valid = DUES_TIER_KEYS.includes(key as DuesTierKey);
+  return valid ? key : "default";
+}
+
+/** `fee_tiers.name` of the base dues tier (D2). Its member selection and widget key stay `base`. */
+export const BASE_DUES_FEE_TIER_NAME = "base_dues";
+
+/**
+ * Member-facing tier key (`profiles.selected_dues_tier`, widget tier key) for a `fee_tiers.name`:
+ * the base tier is named `base_dues` but keyed `base`; every other tier's key is its name.
+ */
+export function duesTierKeyFromFeeTierName(name: string): string {
+  return name === BASE_DUES_FEE_TIER_NAME ? "base" : name;
+}
+
+/** Inverse of {@link duesTierKeyFromFeeTierName}: the `fee_tiers.name` a stored tier key selects. */
+export function feeTierNameFromDuesTierKey(key: string): string {
+  return key === "base" ? BASE_DUES_FEE_TIER_NAME : key;
 }
 
 /**

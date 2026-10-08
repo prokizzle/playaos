@@ -47,6 +47,8 @@ async function main() {
   const contents = execFileSync("pnpm", ["exec", "biome", "format", "--stdin-file-path", "apps/docs/openapi.json"], {
     input: JSON.stringify(spec, null, 2),
     encoding: "utf8",
+    // The formatted spec outgrew execFileSync's 1 MiB default buffer (ENOBUFS).
+    maxBuffer: 64 * 1024 * 1024,
   });
   const normalizedSpec = contents.trimEnd();
   if (process.argv.includes("--check")) {

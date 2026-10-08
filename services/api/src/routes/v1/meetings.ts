@@ -1,11 +1,18 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getMeetingById, listMeetings } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { createMeeting, deactivateMeeting } from "@playa-os/portal-data/meetings";
+import {
+  cancelMeetingRsvp,
+  createMeeting,
+  deactivateMeeting,
+  sendMeetingInvitations,
+  setMeetingRsvp,
+} from "@playa-os/portal-data/meetings";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
+import { requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -52,6 +59,7 @@ const meetingIdParam = z.object({ id: z.string().uuid().openapi({ description: "
 const CreateMeetingBodySchema = z
   .object({
     title: z.string().min(1),
+    notifyMembers: z.boolean().optional(),
     description: z.string().optional().nullable(),
     isMandatory: z.boolean(),
     targetGroup: z.enum(["all_members", "admins", "virgin_burners"]),
@@ -144,9 +152,62 @@ const deleteMeetingRoute = createRoute({
 
 export const meetingsRouter = new OpenAPIHono();
 
+const rsvpResponses = {
+  200: { content: { "application/json": { schema: z.object({ ok: z.literal(true) }) } }, description: "Saved" },
+  401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+  403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+  404: { content: { "application/json": { schema: ErrorSchema } }, description: "Meeting date option not found" },
+  429: rateLimit429(ErrorSchema),
+};
+
+const rsvpRoute = createRoute({
+  method: "put",
+  path: "/meetings/{id}/rsvp",
+  tags: ["Meetings"],
+  summary: "Choose the acting member's meeting date",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: {
+    params: meetingIdParam,
+    body: {
+      content: { "application/json": { schema: z.object({ dateOptionId: z.string().uuid() }) } },
+      required: true,
+    },
+  },
+  responses: rsvpResponses,
+});
+
+const cancelRsvpRoute = createRoute({
+  method: "delete",
+  path: "/meetings/{id}/rsvp",
+  tags: ["Meetings"],
+  summary: "Cancel the acting member's meeting response",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: meetingIdParam },
+  responses: rsvpResponses,
+});
+
 // Org-level reads are camp-visible (ADR-086); the write routes require an admin
 // member token, so the router installs the member-aware middleware (PLA-1266).
 meetingsRouter.use("*", ...withApiKeyAndMember());
+
+meetingsRouter.openapi(rsvpRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "meetings:write");
+  const { profileId } = requireMember(c);
+  const { id: meetingId } = c.req.valid("param");
+  const { dateOptionId } = c.req.valid("json");
+  if (!(await setMeetingRsvp({ db: dbAdmin, orgId, profileId, meetingId, dateOptionId }))) {
+    throw new NotFoundError("Meeting date option", dateOptionId);
+  }
+  return c.json({ ok: true as const }, 200);
+});
+
+meetingsRouter.openapi(cancelRsvpRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "meetings:write");
+  const { profileId } = requireMember(c);
+  const { id: meetingId } = c.req.valid("param");
+  await cancelMeetingRsvp({ db: dbAdmin, orgId, profileId, meetingId });
+  return c.json({ ok: true as const }, 200);
+});
 
 function serializeMeeting(row: NonNullable<Awaited<ReturnType<typeof getMeetingById>>>) {
   return {
@@ -201,6 +262,17 @@ meetingsRouter.openapi(createMeetingRoute, async (c) => {
   }
   const meeting = await getMeetingById(result.value.id, orgId);
   if (!meeting) throw new NotFoundError("Meeting", result.value.id);
+  if (body.notifyMembers) {
+    await sendMeetingInvitations(orgId, {
+      id: meeting.id,
+      year: meeting.year,
+      title: meeting.title,
+      description: meeting.description,
+      isMandatory: meeting.isMandatory,
+      targetGroup: body.targetGroup,
+      dateOptions: meeting.meetingDateOptions,
+    });
+  }
   return c.json(serializeMeeting(meeting), 201);
 });
 

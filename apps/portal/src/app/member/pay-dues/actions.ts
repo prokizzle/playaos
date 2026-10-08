@@ -12,6 +12,10 @@ import {
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import {
+  duesTierKeyFromFeeTierName,
+  feeTierNameFromDuesTierKey,
+} from "@playa-os/portal-data/contracts/givebutter-widget-keys";
 import type { TierEligibilityRule } from "@playa-os/portal-data/contracts/tier-eligibility-rule";
 import {
   type EligibilityContext,
@@ -50,7 +54,8 @@ export async function saveDuesTier(tier: DuesTier) {
       .from(feeTiers)
       .where(
         and(
-          eq(feeTiers.name, tier),
+          // The base tier is named base_dues; accept its member-facing `base` key too (D2).
+          eq(feeTiers.name, feeTierNameFromDuesTierKey(tier)),
           eq(feeTiers.orgId, orgId),
           eq(feeTiers.year, currentYear),
           eq(feeTiers.isActive, true),
@@ -143,7 +148,8 @@ export async function saveDuesTier(tier: DuesTier) {
   try {
     await dbAdmin
       .update(profiles)
-      .set({ selectedDuesTier: tier } as Record<string, unknown>)
+      // profiles.selected_dues_tier stores the member-facing tier key (`base`, not `base_dues`).
+      .set({ selectedDuesTier: duesTierKeyFromFeeTierName(tierRow.name) } as Record<string, unknown>)
       .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
   } catch (error) {
     logError(error, { action: "saveDuesTier" });

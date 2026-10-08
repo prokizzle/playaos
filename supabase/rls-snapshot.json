@@ -240,6 +240,12 @@
       ]
     },
     {
+      "table": "application_workflow_deliveries",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "applications",
       "rls_enabled": true,
       "realtime_published": true,
@@ -720,13 +726,13 @@
       "realtime_published": false,
       "policies": [
         {
-          "name": "discount_codes_select_org",
+          "name": "discount_codes_select_admin",
           "cmd": "SELECT",
           "permissive": "PERMISSIVE",
           "roles": [
             "authenticated"
           ],
-          "using": "(org_id = current_org_id())",
+          "using": "((org_id = current_org_id()) AND current_is_org_admin(org_id))",
           "with_check": null
         }
       ]
@@ -2336,6 +2342,12 @@
       ]
     },
     {
+      "table": "profile_calendar_feed_tokens",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "profile_edit_logs",
       "rls_enabled": true,
       "realtime_published": false,
@@ -2527,6 +2539,12 @@
       "policies": []
     },
     {
+      "table": "refund_events",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "reminder_sends",
       "rls_enabled": true,
       "realtime_published": false,
@@ -2676,6 +2694,12 @@
           "with_check": null
         }
       ]
+    },
+    {
+      "table": "shelter_payer_requests",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
     },
     {
       "table": "shelters",

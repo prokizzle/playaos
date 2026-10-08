@@ -23,6 +23,19 @@ vi.mock("@playa-os/auth", async () => ({
 }));
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
+vi.mock("@playa-os/portal-data/payments/admin", async () => ({
+  requireFinanceProfile: async (_orgId: string, _profileId: string) => {
+    const { getMemberProfileForSupabaseUserMock } = await import("./member-token-helpers");
+    // Mirrors the production predicate: an active profile with the explicit `finance` or
+    // `super_admin` admin role. A plain `admin` role is not enough (D9).
+    const profile = await getMemberProfileForSupabaseUserMock();
+    const roles: string[] = profile?.adminRoles ?? [];
+    if (profile?.status !== "active" || !(roles.includes("finance") || roles.includes("super_admin"))) {
+      const { ForbiddenError } = await import("@playa-os/portal-infra/errors");
+      throw new ForbiddenError("Finance role required");
+    }
+  },
+}));
 
 const createScholarshipMock = vi.fn();
 const updateScholarshipStatusMock = vi.fn();
@@ -35,7 +48,20 @@ vi.mock("@playa-os/portal-data/scholarships/write", () => ({
 
 const { scholarshipsRouter } = await import("../scholarships");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
+const { asAdmin, asMember, getMemberProfileForSupabaseUserMock, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } =
+  await import("./member-token-helpers");
+
+/** An admin holding the explicit `finance` admin role — the only callers allowed to write. */
+function asFinance() {
+  const header = asAdmin();
+  getMemberProfileForSupabaseUserMock.mockResolvedValue({
+    id: SELF_PROFILE_ID,
+    role: "admin",
+    status: "active",
+    adminRoles: ["finance"],
+  });
+  return header;
+}
 
 scholarshipsRouter.onError(errorHandler);
 
@@ -173,7 +199,7 @@ describe("scholarship writes (PLA-1266)", () => {
     getScholarshipByIdMock.mockResolvedValue(scholarshipRow());
     const res = await scholarshipsRouter.request("/scholarships", {
       method: "POST",
-      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      headers: { ...ORG_KEY_ONLY, ...asFinance(), "Content-Type": "application/json" },
       body: JSON.stringify({ userId: "44444444-4444-4444-8444-444444444444", promoCode: "CAMP50", discountAmount: 50 }),
     });
     expect(res.status).toBe(201);
@@ -183,7 +209,7 @@ describe("scholarship writes (PLA-1266)", () => {
     createScholarshipMock.mockResolvedValue({ ok: false, code: "conflict", error: "duplicate" });
     const res = await scholarshipsRouter.request("/scholarships", {
       method: "POST",
-      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      headers: { ...ORG_KEY_ONLY, ...asFinance(), "Content-Type": "application/json" },
       body: JSON.stringify({ userId: "44444444-4444-4444-8444-444444444444", promoCode: "CAMP50", discountAmount: 50 }),
     });
     expect(res.status).toBe(409);
@@ -198,12 +224,22 @@ describe("scholarship writes (PLA-1266)", () => {
     expect(res.status).toBe(403);
   });
 
+  it("POST returns 403 for a plain admin without the finance role", async () => {
+    const res = await scholarshipsRouter.request("/scholarships", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: "44444444-4444-4444-8444-444444444444", promoCode: "CAMP50", discountAmount: 50 }),
+    });
+    expect(res.status).toBe(403);
+    expect(createScholarshipMock).not.toHaveBeenCalled();
+  });
+
   it("PATCH /scholarships/{id} updates the status", async () => {
     updateScholarshipStatusMock.mockResolvedValue({ ok: true, value: { id: SCHOLARSHIP_ID } });
     getScholarshipByIdMock.mockResolvedValue(scholarshipRow({ status: "used" }));
     const res = await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
       method: "PATCH",
-      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      headers: { ...ORG_KEY_ONLY, ...asFinance(), "Content-Type": "application/json" },
       body: JSON.stringify({ status: "used" }),
     });
     expect(res.status).toBe(200);
@@ -213,7 +249,7 @@ describe("scholarship writes (PLA-1266)", () => {
     updateScholarshipStatusMock.mockResolvedValue({ ok: false, code: "conflict", error: "Invalid transition" });
     const res = await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
       method: "PATCH",
-      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      headers: { ...ORG_KEY_ONLY, ...asFinance(), "Content-Type": "application/json" },
       body: JSON.stringify({ status: "used" }),
     });
     expect(res.status).toBe(409);
@@ -223,7 +259,7 @@ describe("scholarship writes (PLA-1266)", () => {
     deleteScholarshipMock.mockResolvedValue({ ok: true, value: { id: SCHOLARSHIP_ID } });
     const res = await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
       method: "DELETE",
-      headers: { ...ORG_KEY_ONLY, ...asAdmin() },
+      headers: { ...ORG_KEY_ONLY, ...asFinance() },
     });
     expect(res.status).toBe(200);
   });
@@ -232,7 +268,7 @@ describe("scholarship writes (PLA-1266)", () => {
     deleteScholarshipMock.mockResolvedValue({ ok: false, code: "not_found", error: "not found" });
     const res = await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
       method: "DELETE",
-      headers: { ...ORG_KEY_ONLY, ...asAdmin() },
+      headers: { ...ORG_KEY_ONLY, ...asFinance() },
     });
     expect(res.status).toBe(404);
   });
