@@ -4,12 +4,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // vi.mock factories are hoisted above every other statement, so anything they
 // reference must be hoisted too (CLAUDE.md: use vi.hoisted for these).
-const { mockVerifySupabaseJwt, mockGetMemberProfile } = vi.hoisted(() => ({
+const { mockVerifySupabaseJwt, mockGetMemberProfile, mockIsOAuthClientBoundToOrg } = vi.hoisted(() => ({
   mockVerifySupabaseJwt: vi.fn(),
   mockGetMemberProfile: vi.fn(),
+  mockIsOAuthClientBoundToOrg: vi.fn(),
 }));
 vi.mock("@playa-os/auth", () => ({ verifySupabaseJwt: mockVerifySupabaseJwt }));
-vi.mock("@playa-os/db", () => ({ getMemberProfileForSupabaseUser: mockGetMemberProfile }));
+vi.mock("@playa-os/db", () => ({
+  getMemberProfileForSupabaseUser: mockGetMemberProfile,
+  isOAuthClientBoundToOrg: mockIsOAuthClientBoundToOrg,
+}));
 
 import { errorHandler } from "./error-handler";
 import {
@@ -65,6 +69,7 @@ describe("memberAuth", () => {
   beforeEach(() => {
     mockVerifySupabaseJwt.mockReset();
     mockGetMemberProfile.mockReset();
+    mockIsOAuthClientBoundToOrg.mockReset();
   });
 
   it("passes through with no member context when the header is absent", async () => {
@@ -171,6 +176,52 @@ describe("memberAuth", () => {
 
     expect(res.status).toBe(401);
     expect(mockGetMemberProfile).not.toHaveBeenCalled();
+  });
+
+  describe("OAuth client binding (PLA-1381)", () => {
+    const CLIENT_ID = "waffles-admin-client";
+
+    it("does not look up a client for a plain session token", async () => {
+      mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims() });
+      mockGetMemberProfile.mockResolvedValue({ id: PROFILE_ID, role: "member", status: "active" });
+
+      const res = await buildApp().request("/me", withToken("jwt"));
+
+      expect(res.status).toBe(200);
+      expect(mockIsOAuthClientBoundToOrg).not.toHaveBeenCalled();
+    });
+
+    it("accepts a token whose client is registered for the key's org", async () => {
+      mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims({ client_id: CLIENT_ID }) });
+      mockIsOAuthClientBoundToOrg.mockResolvedValue(true);
+      mockGetMemberProfile.mockResolvedValue({ id: PROFILE_ID, role: "member", status: "active" });
+
+      const res = await buildApp().request("/me", withToken("jwt"));
+
+      expect(res.status).toBe(200);
+      expect(mockIsOAuthClientBoundToOrg).toHaveBeenCalledWith(CLIENT_ID, ORG_ID);
+    });
+
+    it("returns 403 for a token from a client not registered for the key's org, before resolving a profile", async () => {
+      mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims({ client_id: "rogue-dcr-client" }) });
+      mockIsOAuthClientBoundToOrg.mockResolvedValue(false);
+
+      const res = await buildApp().request("/org", withToken("jwt"));
+
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { code: string }).code).toBe("FORBIDDEN");
+      expect(mockGetMemberProfile).not.toHaveBeenCalled();
+    });
+
+    it("returns 403 for a non-string client_id without a lookup", async () => {
+      mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims({ client_id: 42 }) });
+
+      const res = await buildApp().request("/org", withToken("jwt"));
+
+      expect(res.status).toBe(403);
+      expect(mockIsOAuthClientBoundToOrg).not.toHaveBeenCalled();
+      expect(mockGetMemberProfile).not.toHaveBeenCalled();
+    });
   });
 
   it("returns 401 when a member token is presented but no API key context exists (ordering guard)", async () => {

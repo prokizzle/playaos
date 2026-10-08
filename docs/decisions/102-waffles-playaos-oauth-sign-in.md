@@ -16,7 +16,7 @@ Waffles must not need a Supabase URL. `apps/auth` now exposes the OAuth endpoint
 
 The forwards add the publishable `apikey` header and never log the body. Tokens are unchanged: Supabase still issues them with the PlayaOS issuer, so `memberAuth` (including the PLA-1381 `client_id` check) is unaffected.
 
-In waffles-admin, every `{PLAYAOS_SUPABASE_URL}/auth/v1/oauth/…` and `/auth/v1/logout` reference in this ADR is replaced by `{PLAYAOS_AUTH_URL}/oauth/{authorize,token,logout}`, and the env `PLAYAOS_SUPABASE_URL` is replaced by `PLAYAOS_AUTH_URL` (`https://auth.playaos.app` in production). PlayaOS-side references to `{PLAYAOS_SUPABASE_URL}` (issuer, admin client deletion) still mean the Supabase project.
+In waffles-admin, every `{PLAYAOS_SUPABASE_URL}/auth/v1/oauth/…` and `/auth/v1/logout` reference in this ADR is replaced by `{NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL}/oauth/{authorize,token,logout}`, and the env `PLAYAOS_SUPABASE_URL` is replaced by the auth origin `https://auth.playaos.app`, read from the existing SDK env `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL`. PlayaOS-side references to `{PLAYAOS_SUPABASE_URL}` (issuer, admin client deletion) still mean the Supabase project.
 
 **Why:** waffles-admin then knows only PlayaOS URLs. If PlayaOS moves off Supabase's OAuth server (still beta), only `apps/auth` changes.
 
@@ -79,7 +79,7 @@ Accepted covers the browser sign-in flow described here. The items under "Prereq
      ```
      {PLAYAOS_SUPABASE_URL}/auth/v1/oauth/authorize
        ?response_type=code
-       &client_id={PLAYAOS_OAUTH_CLIENT_ID}
+       &client_id={NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID}
        &redirect_uri={APP}/auth/playaos/callback
        &scope=openid%20profile%20email
        &code_challenge={code_challenge}
@@ -107,7 +107,7 @@ Accepted covers the browser sign-in flow described here. The items under "Prereq
 
 | Area | File / module | Change |
 |---|---|---|
-| Env | `src/lib/playaos/env.ts` | Add, all server-only and required only under `playaos`: `PLAYAOS_SUPABASE_URL`, `PLAYAOS_OAUTH_CLIENT_ID`, `PLAYAOS_OAUTH_CLIENT_SECRET`, `PLAYAOS_OAUTH_REDIRECT_URI`, `PLAYAOS_SESSION_SECRET` (AEAD key). |
+| Env | `src/lib/playaos/env.ts` | Required under `playaos`: public auth origin `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL` and client id `NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID`; server-only `PLAYAOS_CLIENT_SECRET`, `PLAYAOS_OAUTH_REDIRECT_URI`, `PLAYAOS_SESSION_SECRET` (AEAD key). |
 | OAuth helpers | new `src/lib/playaos/oauth/` (`pkce.ts`, `session-cookie.ts`, `token-endpoint.ts`) | PKCE and state generation; seal and open the transaction and session cookies with authenticated encryption; `exchangeCode()` and `refresh()` against the token endpoint. Unit-tested with the endpoint mocked. |
 | Routes | new `src/app/(auth)/auth/playaos/start/route.ts`, `callback/route.ts`, `logout/route.ts` | Steps 2, 5-6 and 9. The existing `/auth/callback` stays as the legacy callback. |
 | Token seam | `src/lib/playaos/token.ts` | `getMemberToken()` branches on `globalBackend()`: `playaos` reads the access token from the request cookie, `legacy` keeps the current code. |
@@ -133,11 +133,11 @@ Accepted covers the browser sign-in flow described here. The items under "Prereq
      "clientType": "confidential",
      "redirectUris": ["https://wafflecamp.com/auth/playaos/callback"],
      "requiresShortSession": false,
-     "clientSecretRef": "vercel:waffles-admin/PLAYAOS_OAUTH_CLIENT_SECRET"
+     "clientSecretRef": "vercel:waffles-admin/PLAYAOS_CLIENT_SECRET"
    }
    ```
 
-   The 201 response returns `client.clientId` and `client.clientSecret` **once**. Put them straight into the waffles-admin Vercel project as `PLAYAOS_OAUTH_CLIENT_ID` and `PLAYAOS_OAUTH_CLIENT_SECRET`. Do not paste them into tickets or chat, and never commit them. `clientSecretRef` is only a label naming where the secret lives (compare platform's `"SDK_CONFIDENTIAL"`). The route also stores a bcrypt hash of the secret (`apps/auth/src/lib/supabase/oauth-admin.ts:137`). `requiresShortSession` has no effect on Supabase-issued tokens.
+   The 201 response returns `client.clientId` and `client.clientSecret` **once**. Put them straight into the waffles-admin Vercel project as `NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID` and `PLAYAOS_CLIENT_SECRET`. Do not paste them into tickets or chat, and never commit them. `clientSecretRef` is only a label naming where the secret lives (compare platform's `"SDK_CONFIDENTIAL"`). The route also stores a bcrypt hash of the secret (`apps/auth/src/lib/supabase/oauth-admin.ts:137`). `requiresShortSession` has no effect on Supabase-issued tokens.
 
 2. **Redirect URIs.** Supabase requires exact matches, with no wildcards. Register each callback explicitly:
    - production: `https://wafflecamp.com/auth/playaos/callback`;
@@ -211,8 +211,8 @@ Direction for mobile, to be designed separately before the flip: the app becomes
 
 Before `PLAYAOS_BACKEND=playaos` in production:
 
-1. `memberAuth` `client_id`/org DB lookup shipped in PlayaOS (change 3).
-2. Waffles confidential client provisioned in production; client id and secret in waffles-admin Vercel env with `PLAYAOS_AUTH_URL` (see amendment), `PLAYAOS_OAUTH_REDIRECT_URI` and `PLAYAOS_SESSION_SECRET`.
+1. `memberAuth` `client_id`/org DB lookup shipped in PlayaOS (change 3). **Done**: PLA-1381, `isOAuthClientBoundToOrg` in `packages/db/src/queries/oauth-clients.ts`.
+2. Waffles confidential client registered for `https://wafflecamp.com/auth/playaos/callback`. **Done 2026-10-08**: the existing "Camp portal SDK" client (wafflecamp org) was reused and the URI added on Supabase and in `oauth_clients`. waffles-admin Vercel env per its runbook: `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL`, `NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID`, `PLAYAOS_CLIENT_SECRET`, `PLAYAOS_OAUTH_REDIRECT_URI`, `PLAYAOS_SESSION_SECRET`.
 3. Production redirect URI registered, and the full flow rehearsed on a fixed staging host.
 4. waffles-admin browser flow shipped: routes, `/auth/playaos` in `publicRoutes`, request-cookie refresh, sealed cookies, `post-auth.ts` branch, apply button, login UI.
 5. Mobile and bearer routes (`api/member/*`, `api/admin/*`) migrated to PlayaOS tokens, with the app release ordered ahead of the flip.

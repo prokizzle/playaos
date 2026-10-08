@@ -1,5 +1,5 @@
 import { verifySupabaseJwt } from "@playa-os/auth";
-import { getMemberProfileForSupabaseUser } from "@playa-os/db";
+import { getMemberProfileForSupabaseUser, isOAuthClientBoundToOrg } from "@playa-os/db";
 import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
 import type { Role } from "@playa-os/shared/types";
 import type { Context, MiddlewareHandler } from "hono";
@@ -58,6 +58,10 @@ function isRole(value: string | null): value is Role {
  * - Header present but the token does not verify → 401. A presented-but-bad
  *   token must never silently downgrade to an org-level call.
  * - Token verifies but the user has no profile in the key's org → 403.
+ * - Token carries `client_id` that is not a live `oauth_clients` row in the
+ *   key's org → 403 (PLA-1381 / ADR-102). Dynamic Client Registration is on,
+ *   so without this a token minted for any self-registered client would act
+ *   as a member token. Plain session tokens (no `client_id`) are unaffected.
  * - No unverified-decode fallback, even outside production. `auth.ts` has one
  *   for dev convenience; a member-scoping credential does not get one.
  *
@@ -90,6 +94,12 @@ export function memberAuth(): MiddlewareHandler {
     const supabaseUserId = result.claims.sub;
     if (!UUID_RE.test(supabaseUserId)) {
       throw new UnauthenticatedError("Member token invalid: malformed subject");
+    }
+
+    // Claims are not schema-validated, so a non-string client_id fails closed too.
+    const clientId: unknown = result.claims.client_id;
+    if (clientId !== undefined && (typeof clientId !== "string" || !(await isOAuthClientBoundToOrg(clientId, orgId)))) {
+      throw new ForbiddenError("Member token was issued to a client not registered for this organization");
     }
 
     const profile = await getMemberProfileForSupabaseUser(supabaseUserId, orgId);
