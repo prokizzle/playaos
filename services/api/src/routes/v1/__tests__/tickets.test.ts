@@ -13,6 +13,7 @@ vi.mock("@playa-os/db", async () => {
     upsertMemberTicketFields: upsertMemberTicketFieldsMock,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    isAccountDeletionPending: vi.fn().mockResolvedValue(false),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     listTickets: listTicketsMock,
     listAdminTicketRows: listAdminTicketRowsMock,

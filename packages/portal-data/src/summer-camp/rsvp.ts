@@ -1,5 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { summerCampEvents, summerCampRsvps } from "@playa-os/db/schema";
+import { profiles, summerCampEvents, summerCampRsvps } from "@playa-os/db/schema";
 import { NotFoundError } from "@playa-os/portal-infra/errors";
 import { and, count, desc, eq } from "drizzle-orm";
 
@@ -147,4 +147,32 @@ export async function cancelSummerCampRsvp(input: {
   // The row was deleted between the read and the update.
   if (!updated) throw new NotFoundError("Summer camp RSVP", eventId);
   return updated;
+}
+
+/** Shared attendee presentation omits private dietary, payment and member notes. */
+export async function listSummerCampAttendees(orgId: string, eventId: string) {
+  const event = await getSummerCampEvent(orgId, eventId);
+  if (!event?.isActive) throw new NotFoundError("Summer camp event", eventId);
+  const rows = await dbAdmin
+    .select({
+      profileId: summerCampRsvps.userId,
+      nightsAttending: summerCampRsvps.nightsAttending,
+      isDayTripOnly: summerCampRsvps.isDayTripOnly,
+      profile: { name: profiles.name, playaName: profiles.playaName, profilePhotoPath: profiles.profilePhotoPath },
+    })
+    .from(summerCampRsvps)
+    .innerJoin(profiles, and(eq(profiles.id, summerCampRsvps.userId), eq(profiles.orgId, orgId)))
+    .where(
+      and(
+        eq(summerCampRsvps.orgId, orgId),
+        eq(summerCampRsvps.eventId, eventId),
+        eq(summerCampRsvps.status, "confirmed"),
+      ),
+    );
+  return rows.map((row) => ({
+    ...row,
+    nightsAttending: Array.isArray(row.nightsAttending)
+      ? row.nightsAttending.filter((night): night is string => typeof night === "string")
+      : [],
+  }));
 }

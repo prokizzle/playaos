@@ -36,6 +36,19 @@ export default async function AccountSettingsPage() {
         <PasswordSection hasPassword={hasPassword} actions={{ changePassword, setPassword }} />
         <EmailSection currentEmail={email} actions={{ changeEmail }} />
         <ConnectedAccountsSection />
+        <section className="rounded-box border border-error/30 p-6">
+          <h2 className="mb-2 font-semibold text-xl">Delete account</h2>
+          <p className="mb-4 text-base-content/70">
+            Delete your global PlayaOS account across every camp. Review the retained financial and signed records and
+            confirm deletion on the account page.
+          </p>
+          <a
+            className="btn btn-error"
+            href={`${(process.env.AUTH_APP_URL ?? `https://auth.${process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app"}`).replace(/\/+$/, "")}/account/delete`}
+          >
+            Review account deletion
+          </a>
+        </section>
       </div>
     </div>
   );

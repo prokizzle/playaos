@@ -1,7 +1,7 @@
-import { getActiveCampYear } from "../queries/active-year";
+import { getActiveYear } from "../queries/active-year";
 import { sheetdb } from "./client";
 import { requireSheetdbConfig } from "./config";
-import { SheetdbError, SheetdbSheetEmptyError, SheetdbSheetNotFoundError } from "./errors";
+import { SheetdbError, SheetdbNotEnabledError, SheetdbSheetEmptyError, SheetdbSheetNotFoundError } from "./errors";
 import { buildUnifiedExportTabs } from "./unified-export";
 
 /**
@@ -31,7 +31,9 @@ function fixHint(error: Error): string {
 
 export async function syncGoogleSheets(orgId: string): Promise<SheetdbSyncResult> {
   const { apiId } = await requireSheetdbConfig(orgId);
-  const year = await getActiveCampYear(orgId);
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) throw new SheetdbNotEnabledError("Configure an active camp year before syncing Google Sheets");
+  const year = activeYear.year;
   const tabs = await buildUnifiedExportTabs(orgId, year);
   const client = sheetdb(apiId);
 

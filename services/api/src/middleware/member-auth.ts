@@ -1,5 +1,5 @@
 import { verifySupabaseJwt } from "@playa-os/auth";
-import { getMemberProfileForSupabaseUser, isOAuthClientBoundToOrg } from "@playa-os/db";
+import { getMemberProfileForSupabaseUser, isAccountDeletionPending, isOAuthClientBoundToOrg } from "@playa-os/db";
 import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
 import type { Role } from "@playa-os/shared/types";
 import type { Context, MiddlewareHandler } from "hono";
@@ -94,6 +94,10 @@ export function memberAuth(): MiddlewareHandler {
     const supabaseUserId = result.claims.sub;
     if (!UUID_RE.test(supabaseUserId)) {
       throw new UnauthenticatedError("Member token invalid: malformed subject");
+    }
+
+    if (await isAccountDeletionPending(supabaseUserId)) {
+      throw new ForbiddenError("Account deletion is pending or completed");
     }
 
     // Claims are not schema-validated, so a non-string client_id fails closed too.

@@ -1,5 +1,36 @@
 # Changelog
 
+## 2026-10-09 — Export year gate, atomic exhausted queue handoff and document bucket repair
+
+- Deletion records `auth_pending` when cleanup commits; the Auth-user delete trigger finalizes that marker atomically, including lost responses and later commits. Webhook logs use no-store responses.
+- The shared Google Sheets sync requires a real active camp-year row before constructing or clearing tabs; direct API requests return an actionable setup error instead of falling back to the server calendar year.
+- Move exhausted messages through a service-only database transaction that locks the source, respects an active replay dispatch lease, releases the matching replay claim, inserts one DLQ copy, and deletes the source together. Apply the RPC migration before deploying the queue consumer that calls it.
+- Failed checkpoint publication removes unpublished temporary bytes while preserving the destination.
+- Storage imports assign the supported document, video, and photo MIME types using case-insensitive extensions, so repaired bucket restrictions accept supported legacy objects.
+- Repair existing documents buckets to private access and supported MIME types while preserving unrestricted NULL settings, larger size limits, and custom MIME types. Runtime database regressions cover retries, failed DLQ inserts, privileges, and existing bucket settings.
+
+## 2026-10-08 — Consolidated final Waffles web cutover
+
+One implementation branch per repo consolidates browser facade swaps, verified portal destinations,
+account-global organizer/imports, resumable checksum-verified storage, visible-page polling and
+seven-tab Vault-backed export. Member-safe org configuration supplies the active camp year.
+Webhook commands claim immutable replay versions; camp-account remediation protects global
+identities and dependent history. [ADR-103](../../docs/decisions/103-waffles-cutover-open-decisions.md)
+records the accepted polling/retained-mobile amendment. [ADR-104](../../docs/decisions/104-global-self-service-account-deletion.md)
+and [index 045](../decisions/045-global-account-deletion.md) record auth-owned global deletion retries,
+anonymized financial/history anchors and stale-session guards. Authentication, multi-tenancy,
+logistics, communications, reporting and public API intents now describe the implementation.
+
+Code checks and local runtime RLS are distinct from live acceptance: two snapshots, identity and
+storage reconciliation, Google/provider ownership, real seven-tab rehearsal, installed mobile API
+host and notice delivery remain evidenced by the [runbook](../../docs/runbooks/waffles-final-cutover-readiness.md).
+Production flag flip, 72-hour observation and legacy decommission are not claimed complete.
+
+Production migration preflight exposed a stranded API-key timestamp update. Personal-key
+verification now awaits that best-effort write before returning, so serverless request completion
+cannot freeze it while holding a database lock; write failures still preserve valid authentication.
+The regression holds the update open and verifies authentication does not return prematurely.
+
 ## 2026-10-08 — Waffles cutover open decisions D1, D4, D5, D6 ([ADR-103](../../docs/decisions/103-waffles-cutover-open-decisions.md), index [044](../decisions/044-waffles-cutover-open-decisions.md))
 
 No import behaviour change; readiness guidance now matches the approved bin metadata losses and year-global visibility. Communications and Reporting intent backlinks, decision status metadata, and the coverage audit now point to the accepted disposition; monitoring scope distinguishes personal interviewer tokens from the camp connection.

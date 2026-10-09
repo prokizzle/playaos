@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GetSourceSchemaAction, SourceTableSchema } from "@/lib/migration-types";
 
@@ -35,6 +35,10 @@ const VALID_SOURCES: SourceTableSchema[] = [
   src("important_dates", ["title", "date", "year"]),
   src("packing_list_categories", ["name"]),
   src("packing_list_items", ["category_id", "name"]),
+  src("member_custom_packing_items", ["id", "user_id", "year", "name", "status"]),
+  src("member_packing_items", ["id", "user_id", "item_id", "year", "status"]),
+  src("pack_bins", ["id", "user_id", "name", "year"]),
+  src("pack_bin_items", ["id", "bin_id", "item_id", "custom_item_id", "year"]),
   src("checklist_categories", ["name"]),
   src("checklist_items", ["category_id", "name"]),
   src("member_tags", ["name"]),
@@ -119,6 +123,26 @@ function enterCampYears(year: string) {
 }
 
 describe("MapFieldsPanel", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it("edits only the selected source mapping when two sources share a target", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    renderPanel(vi.fn().mockResolvedValue({ ok: true, tables: VALID_SOURCES }));
+    const member = await screen.findByRole("checkbox", { name: "member_packing_items → packing_item_status" });
+    const custom = screen.getByRole("checkbox", { name: "member_custom_packing_items → packing_item_status" });
+    fireEvent.click(member);
+    expect(member).not.toBeChecked();
+    expect(custom).toBeChecked();
+    const policy = screen.getByLabelText(
+      "Unmapped-column policy for member_custom_packing_items → packing_item_status",
+    );
+    fireEvent.change(policy, { target: { value: "drop" } });
+    expect(policy).toHaveValue("drop");
+    expect(consoleError.mock.calls.some((call) => String(call[0]).includes("same key"))).toBe(false);
+    expect(screen.getByLabelText("Unmapped-column policy for member_packing_items → packing_item_status")).toHaveValue(
+      "warn",
+    );
+  });
+
   it("blocks until the operator enters the source camp years, then reports the plan ready", async () => {
     const schemaAction = vi.fn().mockResolvedValue({ ok: true, tables: VALID_SOURCES });
     renderPanel(schemaAction);

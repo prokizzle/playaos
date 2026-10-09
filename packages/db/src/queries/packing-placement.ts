@@ -52,9 +52,16 @@ async function lockOwnedContainer(
   return rows.length > 0;
 }
 
+export class PackingContainerNotFoundError extends Error {
+  constructor() {
+    super("Container not found or not owned by user");
+    this.name = "PackingContainerNotFoundError";
+  }
+}
+
 async function assertOwnedContainer(tx: Tx, supabaseUserId: string, containerId: string): Promise<void> {
   if (!(await lockOwnedContainer(tx, supabaseUserId, containerId, "share"))) {
-    throw new Error("Container not found or not owned by user");
+    throw new PackingContainerNotFoundError();
   }
 }
 

@@ -44,6 +44,14 @@ tenant that keeps its own app (ADR-084/085) — wears the `waffles` pack shipped
 - A failed request cannot silently write to a different backend.
 - Production migration requires source-data reconciliation and operational acceptance; code readiness alone is insufficient.
 
+## Account lifecycle
+
+The auth app offers verified, explicitly confirmed global deletion across camps. Personal data and
+login access are removed; financial attribution, signed agreements and historical camp records remain
+on anonymized detached profiles. Owners and sole usable administrators must transfer responsibility;
+pending cleanup rejects stale sessions and remains retryable outside the camp portal. See
+[decision 045](../decisions/045-global-account-deletion.md) and [ADR-104](../../docs/decisions/104-global-self-service-account-deletion.md).
+
 ## Related
 
 - [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md)

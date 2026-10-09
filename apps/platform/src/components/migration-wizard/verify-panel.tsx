@@ -60,7 +60,7 @@ export function VerifyPanel({ orgName }: { orgName: string }) {
           </thead>
           <tbody>
             {report.tables.map((t) => (
-              <tr key={t.targetTable}>
+              <tr key={`${t.sourceTable}->${t.targetTable}`}>
                 <td className="font-mono text-xs">{t.targetTable}</td>
                 <td className="font-mono text-base-content/60 text-xs">{t.sourceTable}</td>
                 <td className="text-right">{t.read.toLocaleString()}</td>
@@ -100,7 +100,7 @@ export function VerifyPanel({ orgName }: { orgName: string }) {
             {report.tables
               .filter((t) => t.error)
               .map((t) => (
-                <li key={t.targetTable}>
+                <li key={`${t.sourceTable}->${t.targetTable}`}>
                   <span className="font-mono text-xs">{t.targetTable}</span>: {t.error}
                 </li>
               ))}

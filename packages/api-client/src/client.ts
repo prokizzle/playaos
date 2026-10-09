@@ -1,6 +1,9 @@
 import { type ApiClientError, parseError } from "./error.js";
 import type {
   Account,
+  AdminAccountsOperation,
+  AdminAccountsPage,
+  AdminBikeInterestRow,
   AdminBikeInventory,
   AdminBikeOperation,
   AdminBikeOperationResult,
@@ -16,6 +19,7 @@ import type {
   AdminImportantDateOperation,
   AdminImportOperation,
   AdminImportResult,
+  AdminInterviewBooking,
   AdminMemberExportRow,
   AdminMemberOperation,
   AdminNotificationPrefs,
@@ -29,6 +33,7 @@ import type {
   AdminShift,
   AdminShiftType,
   AdminTicketRow,
+  AdminWebhooksPage,
   AnnouncementSendPayload,
   AnnouncementSendResponse,
   Application,
@@ -143,9 +148,13 @@ import type {
   PackingCampAdminList,
   PackingCampCategoryInput,
   PackingCampItem,
+  PackingContainer,
+  PackingContainerInput,
+  PackingContainerListResponse,
   PackingItemStatus,
   PackingListResponse,
   PackingPersonalItem,
+  PackingPlacementListResponse,
   Paginated,
   PaginationParams,
   PaymentLedgerRow,
@@ -164,6 +173,7 @@ import type {
   SelectCalendarInput,
   SetAvailabilityInput,
   SetAvailabilityResponse,
+  SheetsSyncResult,
   Shelter,
   Shift,
   ShiftAdminOperation,
@@ -171,6 +181,7 @@ import type {
   ShiftAdminWorkflow,
   ShiftAdminWorkflowResult,
   ShiftPlannerData,
+  SummerCampAttendee,
   SummerCampEvent,
   SummerCampRsvp,
   SummerCampRsvpInput,
@@ -188,7 +199,9 @@ import type {
   WaiverSignPayload,
   WaiverSignResponse,
   WaiverStatus,
+  WebhookCandidate,
   WebhookLog,
+  WebhookMatchSelection,
 } from "./types.js";
 
 export type { ApiClientError };
@@ -517,6 +530,8 @@ export class PlayaOSClient {
   };
 
   readonly scheduling = {
+    booking: (id: string, opts?: { signal?: AbortSignal }): Promise<AdminInterviewBooking> =>
+      request(buildUrl(this.baseUrl, `/admin/scheduling/bookings/${encodeURIComponent(id)}`), this.auth, opts?.signal),
     adminSettings: (opts?: { signal?: AbortSignal }): Promise<SchedulingAdminSettings> =>
       request(buildUrl(this.baseUrl, "/admin/scheduling/settings"), this.auth, opts?.signal),
     adminOperation: (
@@ -771,6 +786,12 @@ export class PlayaOSClient {
 
   /** Summer-camp events + the acting member's RSVP (PLA-1270). */
   readonly summerCamp = {
+    listAttendees: (eventId: string, opts?: { signal?: AbortSignal }): Promise<SummerCampAttendee[]> =>
+      request(
+        buildUrl(this.baseUrl, `/summer-camp/events/${encodeURIComponent(eventId)}/attendees`),
+        this.auth,
+        opts?.signal,
+      ),
     listEvents: (opts?: { signal?: AbortSignal }): Promise<SummerCampEvent[]> =>
       request(buildUrl(this.baseUrl, "/summer-camp/events"), this.auth, opts?.signal),
 
@@ -1014,6 +1035,8 @@ export class PlayaOSClient {
 
   /** Bookkeeping reads (PLA-1345): camp-year list + ops-binder export preview. */
   readonly bookkeeping = {
+    syncGoogleSheets: (opts?: { signal?: AbortSignal }): Promise<SheetsSyncResult> =>
+      post(buildUrl(this.baseUrl, "/admin/bookkeeping/sheets/sync"), this.auth, undefined, opts?.signal),
     adminOperation: (payload: BookkeepingAdminOperation, opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
       post(buildUrl(this.baseUrl, "/admin/bookkeeping/operations"), this.auth, payload, opts?.signal),
     years: (opts?: { signal?: AbortSignal }): Promise<CampYearWithCounts[]> =>
@@ -1428,6 +1451,11 @@ export class PlayaOSClient {
   };
 
   readonly bikes = {
+    adminInterest: (
+      params?: { year?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ year: number; data: AdminBikeInterestRow[] }> =>
+      request(buildUrl(this.baseUrl, "/admin/bikes/interest", params), this.auth, opts?.signal),
     adminOperation: (payload: AdminBikeOperation, opts?: { signal?: AbortSignal }): Promise<AdminBikeOperationResult> =>
       post(buildUrl(this.baseUrl, "/admin/bikes/operations"), this.auth, payload, opts?.signal),
     memberStatus: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<MemberBikeStatus> =>
@@ -1574,6 +1602,49 @@ export class PlayaOSClient {
    * and 401 on an org key alone.
    */
   readonly packing = {
+    containers: {
+      list: (params?: { year?: number }, opts?: { signal?: AbortSignal }): Promise<PackingContainerListResponse> =>
+        request(buildUrl(this.baseUrl, "/packing/containers", params), this.auth, opts?.signal),
+      create: (payload: PackingContainerInput, opts?: { signal?: AbortSignal }): Promise<{ id: string }> =>
+        post(buildUrl(this.baseUrl, "/packing/containers"), this.auth, payload, opts?.signal),
+      update: (
+        id: string,
+        payload: Partial<Omit<PackingContainerInput, "year">> & { year: number },
+        opts?: { signal?: AbortSignal },
+      ): Promise<PackingContainer> =>
+        sendV1(
+          "PATCH",
+          buildUrl(this.baseUrl, `/packing/containers/${encodeURIComponent(id)}`),
+          this.auth,
+          payload,
+          opts?.signal,
+        ),
+      remove: (id: string, params: { year: number }, opts?: { signal?: AbortSignal }): Promise<{ ok: true }> =>
+        sendV1(
+          "DELETE",
+          buildUrl(this.baseUrl, `/packing/containers/${encodeURIComponent(id)}`, params),
+          this.auth,
+          undefined,
+          opts?.signal,
+        ),
+    },
+    placements: {
+      list: (
+        params?: { year?: number; shelter?: string; filter?: "packed" | "unpacked"; containerId?: string },
+        opts?: { signal?: AbortSignal },
+      ): Promise<PackingPlacementListResponse> =>
+        request(buildUrl(this.baseUrl, "/packing/placements", params), this.auth, opts?.signal),
+      place: (
+        payload: { slug: string; containerId: string; year: number; shelter?: string },
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ ok: true }> =>
+        sendV1("PUT", buildUrl(this.baseUrl, "/packing/placements"), this.auth, payload, opts?.signal),
+      unpack: (
+        payload: { slug: string; year: number; shelter?: string },
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ ok: true }> =>
+        sendV1("DELETE", buildUrl(this.baseUrl, "/packing/placements"), this.auth, payload, opts?.signal),
+    },
     /** The resolved list: curated base + camp layer + personal layer (ADR-071). */
     list: (
       params?: { year?: number; shelter?: string },
@@ -1932,6 +2003,41 @@ export class PlayaOSClient {
   // JWT for a camp admin/super_admin. The org boundary is enforced server-side
   // from the JWT claims; these endpoints do not use the X-Camp-Key.
   readonly admin = {
+    accounts: {
+      page: (opts?: { signal?: AbortSignal }): Promise<AdminAccountsPage> =>
+        request(buildUrl(this.baseUrl, "/admin/accounts"), this.auth, opts?.signal),
+      operate: (payload: AdminAccountsOperation, opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
+        post(buildUrl(this.baseUrl, "/admin/accounts"), this.auth, payload, opts?.signal),
+    },
+    webhooks: {
+      page: (opts?: { signal?: AbortSignal }): Promise<AdminWebhooksPage> =>
+        request(buildUrl(this.baseUrl, "/admin/webhooks"), this.auth, opts?.signal),
+      candidates: (
+        payer: { firstName: string | null; lastName: string | null; phone: string | null },
+        opts?: { signal?: AbortSignal },
+      ): Promise<WebhookCandidate[]> =>
+        post(buildUrl(this.baseUrl, "/admin/webhooks/candidates"), this.auth, payer, opts?.signal),
+      retry: (id: string, opts?: { signal?: AbortSignal }): Promise<{ queued: true }> =>
+        post(
+          buildUrl(this.baseUrl, `/admin/webhooks/${encodeURIComponent(id)}/retry`),
+          this.auth,
+          undefined,
+          opts?.signal,
+        ),
+      match: (
+        id: string,
+        selection: WebhookMatchSelection,
+        opts?: { signal?: AbortSignal },
+      ): Promise<{ queued: true }> =>
+        post(
+          buildUrl(this.baseUrl, `/admin/webhooks/${encodeURIComponent(id)}/match`),
+          this.auth,
+          selection,
+          opts?.signal,
+        ),
+      retryFailed: (opts?: { signal?: AbortSignal }): Promise<{ queued: number; failed: number }> =>
+        post(buildUrl(this.baseUrl, "/admin/webhooks/retry-failed"), this.auth, undefined, opts?.signal),
+    },
     applications: {
       workflow: (
         id: string,

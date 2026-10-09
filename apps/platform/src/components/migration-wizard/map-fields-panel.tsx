@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Button, Card, Checkbox, Field, Input, Select } from "@playaos/ui-kit";
 
 import type { MappingPlan, TableMapping, UnmappedSourcePolicy } from "@/lib/migration-mapping-types";
-import { validateMappingPlan } from "@/lib/migration-mapping-validator";
+import { type ValidationIssue, validateMappingPlan } from "@/lib/migration-mapping-validator";
 import type { GetSourceSchemaAction } from "@/lib/migration-types";
 import { WAFW_DEFAULT_PLAN } from "@/lib/wafw-default-mapping";
 
@@ -22,6 +22,17 @@ const POLICY_LABELS: Record<UnmappedSourcePolicy, string> = {
   warn: "Warn on extra columns",
   fail: "Block on extra columns",
 };
+
+/** Repeated source-specific issues can share target, column, and message. */
+function keyedIssues(issues: ValidationIssue[]) {
+  const occurrences = new Map<string, number>();
+  return issues.map((issue) => {
+    const identity = `${issue.table}.${issue.column}.${issue.message}`;
+    const occurrence = occurrences.get(identity) ?? 0;
+    occurrences.set(identity, occurrence + 1);
+    return { issue, key: `${identity}.${occurrence}` };
+  });
+}
 
 /**
  * The source camp year a year-less table needs from the operator, or null when the table needs none:
@@ -99,11 +110,13 @@ export function MapFieldsPanel({ schemaAction }: MapFieldsPanelProps) {
     if (connection && !sourceSchemas) loadSchema();
   }, [connection, sourceSchemas, loadSchema]);
 
-  function updateTable(targetTable: string, change: Partial<TableMapping>) {
+  function updateTable(mapping: TableMapping, change: Partial<TableMapping>) {
     if (!mappingPlan || !sourceSchemas) return;
     const next: MappingPlan = {
       ...mappingPlan,
-      tables: mappingPlan.tables.map((t) => (t.targetTable === targetTable ? { ...t, ...change } : t)),
+      tables: mappingPlan.tables.map((t) =>
+        t.sourceTable === mapping.sourceTable && t.targetTable === mapping.targetTable ? { ...t, ...change } : t,
+      ),
     };
     setMappingPlan(next);
     setValidation(validateMappingPlan(next, sourceSchemas));
@@ -142,8 +155,8 @@ export function MapFieldsPanel({ schemaAction }: MapFieldsPanelProps) {
 
       {errors.length > 0 ? (
         <ul role="alert" className="mt-3 space-y-1 text-error text-sm">
-          {errors.map((e) => (
-            <li key={`${e.table}.${e.column}.${e.message}`}>
+          {keyedIssues(errors).map(({ issue: e, key }) => (
+            <li key={key}>
               <span className="font-mono">{e.table}</span>: {e.message}
             </li>
           ))}
@@ -158,8 +171,8 @@ export function MapFieldsPanel({ schemaAction }: MapFieldsPanelProps) {
             {warnings.length} warning{warnings.length === 1 ? "" : "s"}
           </summary>
           <ul className="mt-1 space-y-1">
-            {warnings.map((w) => (
-              <li key={`${w.table}.${w.column}.${w.message}`}>
+            {keyedIssues(warnings).map(({ issue: w, key }) => (
+              <li key={key}>
                 <span className="font-mono">{w.table}</span>: {w.message}
               </li>
             ))}
@@ -170,15 +183,16 @@ export function MapFieldsPanel({ schemaAction }: MapFieldsPanelProps) {
       <ul className="mt-4 space-y-2">
         {mappingPlan.tables.map((t) => {
           const campYear = campYearOf(t);
-          const yearId = `camp-year-${t.targetTable}`;
+          const mappingId = `${t.sourceTable}->${t.targetTable}`;
+          const yearId = `camp-year-${mappingId}`;
           return (
             <li
-              key={t.targetTable}
+              key={mappingId}
               className="flex flex-wrap items-center justify-between gap-3 rounded border border-base-300 p-3"
             >
               <Checkbox
                 checked={t.enabled}
-                onChange={(e) => updateTable(t.targetTable, { enabled: e.target.checked })}
+                onChange={(e) => updateTable(t, { enabled: e.target.checked })}
                 label={
                   <span className="font-mono text-sm">
                     {t.sourceTable} → {t.targetTable}
@@ -193,22 +207,20 @@ export function MapFieldsPanel({ schemaAction }: MapFieldsPanelProps) {
                     autoComplete="off"
                     placeholder="e.g. 2026"
                     className="w-32"
-                    value={yearDrafts[t.targetTable] ?? campYear}
+                    value={yearDrafts[mappingId] ?? campYear}
                     disabled={!t.enabled}
                     onChange={(e) => {
                       const raw = e.target.value;
-                      setYearDrafts((prev) => ({ ...prev, [t.targetTable]: raw }));
-                      updateTable(t.targetTable, withCampYear(t, raw));
+                      setYearDrafts((prev) => ({ ...prev, [mappingId]: raw }));
+                      updateTable(t, withCampYear(t, raw));
                     }}
                   />
                 </Field>
               ) : null}
               <Select
-                aria-label={`Unmapped-column policy for ${t.targetTable}`}
+                aria-label={`Unmapped-column policy for ${t.sourceTable} → ${t.targetTable}`}
                 value={t.unmappedSourcePolicy ?? mappingPlan.unmappedSourcePolicy}
-                onChange={(e) =>
-                  updateTable(t.targetTable, { unmappedSourcePolicy: e.target.value as UnmappedSourcePolicy })
-                }
+                onChange={(e) => updateTable(t, { unmappedSourcePolicy: e.target.value as UnmappedSourcePolicy })}
                 disabled={!t.enabled}
                 className="w-56"
               >

@@ -91,6 +91,18 @@ automate the parts specific to them.
 - A failed request cannot silently write to a different backend.
 - Production migration requires source-data reconciliation and operational acceptance; code readiness alone is insufficient.
 
+## Final Waffles web contracts
+
+Verified member/admin v1 adapters cover account-owned packing organizers, seven-tab export,
+summer-camp attendees/presentation, webhook matching/replay, booking calendar lookup, bike-interest
+readiness and conservative camp-account remediation. Account remediation never deletes a global
+Auth identity or silently cascades unrelated history. The SDK release supplies the same contracts.
+The API exposes the org's active camp year; selected years take precedence over server-clock dates.
+See [decision 044](../decisions/044-waffles-cutover-open-decisions.md), the
+[readiness runbook](../../docs/runbooks/waffles-final-cutover-readiness.md) and
+[packing/storage guide](../../docs/guides/waffles-packing-storage-import.md). Production evidence is
+separate from passing adapter tests.
+
 ## Related
 
 - [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md)

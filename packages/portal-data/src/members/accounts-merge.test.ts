@@ -1,0 +1,103 @@
+import { beforeEach, expect, it, vi } from "vitest";
+
+const fake = vi.hoisted(() => ({
+  profiles: [] as unknown[],
+  execute: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+  audit: vi.fn(),
+}));
+vi.mock("@playa-os/db/client", () => ({
+  dbAdmin: {
+    transaction: async (run: (tx: unknown) => unknown) =>
+      run({
+        select: () => ({ from: () => ({ where: () => ({ for: async () => fake.profiles }) }) }),
+        execute: fake.execute,
+        update: () => ({ set: fake.update }),
+        delete: () => ({ where: fake.remove }),
+        insert: () => ({ values: fake.audit }),
+      }),
+  },
+}));
+vi.mock("@playa-os/db/schema", () => ({ profiles: { id: "id", orgId: "org", role: "role" }, accountMergeLogs: {} }));
+vi.mock("drizzle-orm", () => {
+  const sql = Object.assign(
+    (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings: [...strings], values }),
+    { identifier: (value: string) => value },
+  );
+  return { sql, eq: (...a: unknown[]) => a, and: (...a: unknown[]) => a, inArray: (...a: unknown[]) => a };
+});
+
+import { mergeCampProfiles } from "./accounts-merge";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  fake.profiles = [];
+  fake.execute.mockResolvedValue([]);
+});
+it("rejects cross-org/missing profile before deleting anything", async () => {
+  fake.profiles = [{ id: "primary" }];
+  await expect(mergeCampProfiles("org", "actor", "primary", "foreign")).rejects.toThrow("not found");
+  expect(fake.remove).not.toHaveBeenCalled();
+});
+it("refuses merging two different authenticated accounts without touching global identity", async () => {
+  fake.profiles = [
+    { id: "primary", supabaseUserId: "auth-a" },
+    { id: "duplicate", supabaseUserId: "auth-b" },
+  ];
+  await expect(mergeCampProfiles("org", "actor", "primary", "duplicate")).rejects.toThrow("different sign-in accounts");
+  expect(fake.execute).not.toHaveBeenCalled();
+});
+it("cannot remove the acting administrator", async () => {
+  await expect(mergeCampProfiles("org", "duplicate", "primary", "duplicate")).rejects.toThrow("own profile");
+});
+it("refuses loss of dependent camp history rather than cascading it", async () => {
+  fake.profiles = [
+    { id: "primary", role: "member", supabaseUserId: null },
+    { id: "duplicate", role: "member", supabaseUserId: null },
+  ];
+  fake.execute
+    .mockResolvedValueOnce([{ table_name: "document_signatures", column_name: "user_id", has_org: true }])
+    .mockResolvedValueOnce([{ count: 1 }]);
+  await expect(mergeCampProfiles("org", "actor", "primary", "duplicate")).rejects.toThrow("document_signatures");
+  expect(fake.remove).not.toHaveBeenCalled();
+});
+
+it("rejects cross-camp dependent references even when the profile itself belongs to the camp", async () => {
+  fake.profiles = [
+    { id: "primary", role: "member" },
+    { id: "duplicate", role: "member" },
+  ];
+  fake.execute
+    .mockResolvedValueOnce([{ table_name: "dues_payments", column_name: "user_id", has_org: true }])
+    .mockResolvedValueOnce([{ count: 1, foreign_count: 1 }]);
+  await expect(mergeCampProfiles("org", "actor", "primary", "duplicate")).rejects.toThrow("another camp");
+  expect(fake.remove).not.toHaveBeenCalled();
+});
+it("keeps superadmin as primary", async () => {
+  fake.profiles = [
+    { id: "primary", role: "member" },
+    { id: "duplicate", role: "super_admin" },
+  ];
+  await expect(mergeCampProfiles("org", "actor", "primary", "duplicate")).rejects.toThrow("super admin");
+  expect(fake.remove).not.toHaveBeenCalled();
+});
+it("merges a simple camp duplicate with an atomic audit receipt and no auth deletion", async () => {
+  fake.profiles = [
+    { id: "primary", role: "member", supabaseUserId: null },
+    { id: "duplicate", role: "member", supabaseUserId: null, email: "duplicate@example.com" },
+  ];
+  expect(await mergeCampProfiles("org", "actor", "primary", "duplicate")).toEqual({
+    authTransferred: false,
+    primaryProfileId: "primary",
+    mergedProfileEmail: "duplicate@example.com",
+  });
+  expect(fake.audit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      orgId: "org",
+      mergedBy: "actor",
+      details: expect.objectContaining({ globalIdentityChanged: false }),
+    }),
+  );
+  expect(fake.remove).toHaveBeenCalledOnce();
+});

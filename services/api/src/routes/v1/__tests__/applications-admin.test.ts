@@ -28,6 +28,7 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    isAccountDeletionPending: vi.fn().mockResolvedValue(false),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     getProfileById: vi.fn().mockResolvedValue({ name: "Admin Ada" }),
     getApplicationById: getApplicationByIdMock,

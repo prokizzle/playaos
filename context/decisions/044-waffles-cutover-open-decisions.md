@@ -12,6 +12,14 @@ The Waffles flip was blocked on four decisions that had been named but never wri
 - **D5 contacts sync on approval:** wanted, deferred past the flip (PLA-1390). It is to be rebuilt on a camp-level credential as a background job; manual portal sync covers the gap.
 - **D6 features with no endpoint:** each one gets a swap, link-out or hide entry in ADR-103's table. The D1 organizer adapter/import/swap, D4 Google reconnect/monitoring, self-service account deletion, the seven-tab SheetDB trigger, and resolution of realtime PLA-1383 remain explicit flip prerequisites.
 
+## Implementation amendment
+
+The final web implementation uses 15-second visible-page polling and immediate successful-write
+refresh, an auth-owned global deletion retry surface, and explicit retained legacy mobile deployment
+routing. Production acceptance remains evidence-gated; no installed-mobile hostname or 72-hour
+watch is inferred from source. The [readiness runbook](../../docs/runbooks/waffles-final-cutover-readiness.md)
+records the live checks separately from code validation.
+
 ## Related
 
 - [042 Waffles cutover compatibility](042-waffles-cutover-compatibility.md)

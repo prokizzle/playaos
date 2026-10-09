@@ -406,6 +406,61 @@ const IMPORTANT_DATES: TableMapping = {
   fkRemaps: [],
 };
 
+const PERSONAL_PACKING_ITEMS: TableMapping = {
+  sourceTable: "member_custom_packing_items",
+  targetTable: "personal_items",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  columns: [],
+  fkRemaps: [],
+};
+const MEMBER_PACKING_STATUS: TableMapping = {
+  sourceTable: "member_packing_items",
+  targetTable: "packing_item_status",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  columns: [],
+  fkRemaps: [],
+};
+const CUSTOM_PACKING_STATUS: TableMapping = {
+  sourceTable: "member_custom_packing_items",
+  targetTable: "packing_item_status",
+  enabled: true,
+  idMapKey: "member_custom_packing_items:status",
+  idStrategy: { kind: "auto" },
+  columns: [],
+  fkRemaps: [],
+};
+
+/** Account-owned packing imports deliberately have no org stamp or source ownership copy. */
+const PACK_BINS: TableMapping = {
+  sourceTable: "pack_bins",
+  targetTable: "containers",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  columns: [
+    { kind: "copy", sourceColumn: "name", targetColumn: "name" },
+    { kind: "constant", targetColumn: "type", value: "other" },
+    ...["year", "transport_type", "sort_order", "user_id"].map((sourceColumn) => ({
+      kind: "drop" as const,
+      sourceColumn,
+      reason: "ADR-103 account-global containers",
+    })),
+  ],
+  fkRemaps: [],
+};
+const PACK_BIN_ITEMS: TableMapping = {
+  sourceTable: "pack_bin_items",
+  targetTable: "packing_item_placements",
+  enabled: true,
+  idStrategy: { kind: "auto" },
+  columns: [
+    { kind: "copy", sourceColumn: "year", targetColumn: "year" },
+    ...["bin_id", "item_id", "custom_item_id"].map((sourceColumn) => ({ kind: "drop" as const, sourceColumn })),
+  ],
+  fkRemaps: [],
+};
+
 // ── Bucket A: camp content / ops ──
 
 const PACKING_LIST_CATEGORIES = same("packing_list_categories");
@@ -638,6 +693,11 @@ export const WAFW_DEFAULT_PLAN: MappingPlan = {
     IMPORTANT_DATES,
     PACKING_LIST_CATEGORIES,
     PACKING_LIST_ITEMS,
+    PERSONAL_PACKING_ITEMS,
+    MEMBER_PACKING_STATUS,
+    CUSTOM_PACKING_STATUS,
+    PACK_BINS,
+    PACK_BIN_ITEMS,
     CHECKLIST_CATEGORIES,
     CHECKLIST_ITEMS,
     MEMBER_TAGS,

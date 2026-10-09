@@ -22,6 +22,7 @@ vi.mock("@playa-os/db", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db")),
   validateApiKey: mocks.key,
   checkRateLimit: mocks.rate,
+  isAccountDeletionPending: vi.fn().mockResolvedValue(false),
   getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
 }));
 vi.mock("@playa-os/auth", async () => ({

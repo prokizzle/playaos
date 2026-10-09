@@ -23,6 +23,7 @@ export const MemberSchema = z
     yearJoined: z.number().int().nullable().optional(),
     adminRoles: z.array(z.string()).nullable().optional(),
     isDeveloper: z.boolean().nullable().optional(),
+    burningManBefore: z.boolean().nullable().optional(),
     // Admin-only projection (PLA-1312): present only when the caller is an admin.
     // The camp's admin member editor edits the whole profile row; these are the
     // editable fields the curated member shape omits. No credentials are included.

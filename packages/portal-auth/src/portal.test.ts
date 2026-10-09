@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
+  mockIsAccountDeletionPending,
   mockHeaders,
   mockResolveOrgFromHost,
   mockProfilesFindFirst,
@@ -11,6 +12,7 @@ const {
   mockSupabaseClaimsToOrgContext,
 } = vi.hoisted(() => {
   return {
+    mockIsAccountDeletionPending: vi.fn(),
     mockHeaders: vi.fn(),
     mockResolveOrgFromHost: vi.fn(),
     mockProfilesFindFirst: vi.fn(),
@@ -36,6 +38,8 @@ vi.mock("next/headers", () => ({ headers: () => mockHeaders() }));
 vi.mock("./org-context", () => ({
   resolveOrgFromHost: (...args: unknown[]) => mockResolveOrgFromHost(...args),
 }));
+
+vi.mock("@playa-os/db", () => ({ isAccountDeletionPending: mockIsAccountDeletionPending }));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -68,6 +72,7 @@ function jwtWithIssuer(issuer: string): string {
 }
 
 beforeEach(() => {
+  mockIsAccountDeletionPending.mockReset().mockResolvedValue(false);
   mockHeaders.mockReset();
   mockResolveOrgFromHost.mockReset();
   mockProfilesFindFirst.mockReset();
@@ -88,6 +93,19 @@ afterEach(() => {
 });
 
 describe("requirePortalAuth", () => {
+  it("rejects a pending global deletion even before its active profile has been scrubbed", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        "x-playaos-auth-provider": "supabase",
+        "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockIsAccountDeletionPending.mockResolvedValue(true);
+    await expect(requirePortalAuth()).rejects.toThrow("Account deletion is pending or completed");
+    expect(mockProfilesFindFirst).not.toHaveBeenCalled();
+  });
   it("throws AuthError when no Supabase auth context is available", async () => {
     mockHeaders.mockResolvedValue(new Headers());
     await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);

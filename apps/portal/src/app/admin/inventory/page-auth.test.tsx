@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { describe, expect, it, vi } from "vitest";
 
+import AdminInventoryPage from "./page";
+
 const { mockRequireAdminContext } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
 }));
@@ -40,8 +42,6 @@ vi.mock("./inventory-table-row", () => ({ InventoryTableRow: () => null }));
 describe("AdminInventoryPage auth gate (V2)", () => {
   it("calls requireAdminContext, not requireOrgContext, before doing any work", async () => {
     mockRequireAdminContext.mockRejectedValueOnce(new Error("admin only"));
-    const { default: AdminInventoryPage } = await import("./page");
-
     await expect(AdminInventoryPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("admin only");
 
     expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
