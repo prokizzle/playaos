@@ -1,3 +1,4 @@
+export * from "./account-deletion";
 // Drizzle-based query helpers with org_id filtering
 
 export * from "./accounts";

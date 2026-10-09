@@ -6,7 +6,7 @@
  * or has no header row. Routes should map every `SheetdbError` to 502.
  *
  * `SheetdbNotEnabledError` is deliberately NOT a `SheetdbError`: a camp with no
- * active SheetDB integration is a 403 (operator has not connected a sheet), not
+ * active SheetDB integration or active camp year is a 403 (incomplete export setup), not
  * a vendor outage — an `instanceof SheetdbError` check must never swallow it and
  * report a misleading 502.
  *
@@ -45,7 +45,7 @@ export class SheetdbSheetEmptyError extends SheetdbError {
   }
 }
 
-/** The camp has no active SheetDB integration. Not a vendor failure — see the file docblock. */
+/** The camp export setup is incomplete. Not a vendor failure — see the file docblock. */
 export class SheetdbNotEnabledError extends Error {
   constructor(message = "Google Sheets export is not enabled for this camp") {
     super(message);

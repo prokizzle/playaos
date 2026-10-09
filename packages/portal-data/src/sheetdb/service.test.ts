@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   requireSheetdbConfig: vi.fn(),
-  getActiveCampYear: vi.fn(),
+  getActiveYear: vi.fn(),
   buildUnifiedExportTabs: vi.fn(),
   sync: vi.fn(),
   sheetdb: vi.fn(),
 }));
 
 vi.mock("./config", () => ({ requireSheetdbConfig: mocks.requireSheetdbConfig }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: mocks.getActiveCampYear }));
+vi.mock("../queries/active-year", () => ({ getActiveYear: mocks.getActiveYear }));
 vi.mock("./unified-export", () => ({ buildUnifiedExportTabs: mocks.buildUnifiedExportTabs }));
 vi.mock("./client", () => ({
   sheetdb: (apiId: string) => {
@@ -29,7 +29,7 @@ const TABS = [
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireSheetdbConfig.mockResolvedValue({ apiId: "api-1" });
-  mocks.getActiveCampYear.mockResolvedValue(2026);
+  mocks.getActiveYear.mockResolvedValue({ year: 2026 });
   mocks.buildUnifiedExportTabs.mockResolvedValue(TABS);
   mocks.sync.mockResolvedValue(undefined);
 });
@@ -42,10 +42,18 @@ describe("syncGoogleSheets", () => {
     expect(mocks.sync).not.toHaveBeenCalled();
   });
 
+  it("refuses to clear any tab when no camp year is active", async () => {
+    mocks.getActiveYear.mockResolvedValue(null);
+    await expect(syncGoogleSheets("org-1")).rejects.toThrow("active camp year");
+    expect(mocks.buildUnifiedExportTabs).not.toHaveBeenCalled();
+    expect(mocks.sheetdb).not.toHaveBeenCalled();
+    expect(mocks.sync).not.toHaveBeenCalled();
+  });
+
   it("builds the active year's tabs and syncs each one in order", async () => {
     const result = await syncGoogleSheets("org-1");
 
-    expect(mocks.getActiveCampYear).toHaveBeenCalledWith("org-1");
+    expect(mocks.getActiveYear).toHaveBeenCalledWith("org-1");
     expect(mocks.buildUnifiedExportTabs).toHaveBeenCalledWith("org-1", 2026);
     expect(mocks.sheetdb).toHaveBeenCalledWith("api-1");
     expect(mocks.sync.mock.calls).toEqual([

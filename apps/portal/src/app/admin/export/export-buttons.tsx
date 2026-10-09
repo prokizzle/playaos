@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import type { SheetdbSyncResult } from "@playa-os/portal-data/sheetdb/service";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { CheckCircle, Download, Loader2, Sheet, XCircle } from "lucide-react";
@@ -13,7 +14,7 @@ import {
   exportKitchenPacket,
   exportMasterPacket,
 } from "./actions";
-import { syncCamperInfoToSheets, syncPurchaseListToSheets } from "./sheets-actions";
+import { syncAllGoogleSheets } from "./sheets-actions";
 
 interface ExportButtonsProps {
   type: "all" | "master" | "kitchen" | "infrastructure" | "build_strike";
@@ -98,12 +99,11 @@ export function ExportButtons({ type }: ExportButtonsProps) {
 }
 
 interface SyncToSheetsButtonProps {
-  syncAction: () => Promise<Result<{ rowCount: number }>>;
+  syncAction: () => Promise<Result<SheetdbSyncResult>>;
   label: string;
-  itemLabel?: string;
 }
 
-export function SyncToSheetsButton({ syncAction, label, itemLabel = "rows" }: SyncToSheetsButtonProps) {
+export function SyncToSheetsButton({ syncAction, label }: SyncToSheetsButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
@@ -115,7 +115,10 @@ export function SyncToSheetsButton({ syncAction, label, itemLabel = "rows" }: Sy
       const result = await syncAction();
 
       if (result.success) {
-        setStatus({ type: "success", message: `Synced ${result.data.rowCount} ${itemLabel} to Google Sheets` });
+        setStatus({
+          type: "success",
+          message: `Synced ${result.data.year}: ${result.data.tabs.map((tab) => `${tab.name} (${tab.rows} rows)`).join(", ")}`,
+        });
       } else {
         setStatus({ type: "error", message: result.error });
       }
@@ -156,10 +159,6 @@ export function SyncToSheetsButton({ syncAction, label, itemLabel = "rows" }: Sy
   );
 }
 
-export function SyncCamperInfoButton() {
-  return <SyncToSheetsButton syncAction={syncCamperInfoToSheets} label="Sync Camper Info" itemLabel="members" />;
-}
-
-export function SyncPurchaseListButton() {
-  return <SyncToSheetsButton syncAction={syncPurchaseListToSheets} label="Sync Purchase List" itemLabel="items" />;
+export function SyncAllSheetsButton() {
+  return <SyncToSheetsButton syncAction={syncAllGoogleSheets} label="Sync All Seven Tabs" />;
 }

@@ -1,6 +1,13 @@
 import { notFound, redirect } from "next/navigation";
 
-import { dbAdmin, getGlobalAccountById, isPlatformStaff, organizations, profiles } from "@playa-os/db";
+import {
+  dbAdmin,
+  getGlobalAccountById,
+  isAccountDeletionPending,
+  isPlatformStaff,
+  organizations,
+  profiles,
+} from "@playa-os/db";
 import type { User } from "@supabase/supabase-js";
 import { and, eq } from "drizzle-orm";
 
@@ -25,7 +32,7 @@ export async function getPlatformUser(): Promise<PlatformUser | null> {
     console.error("[platform][auth]", error);
     throw error;
   }
-  if (!user) return null;
+  if (!user || (await isAccountDeletionPending(user.id))) return null;
 
   // Apple account-delete / consent-revoked marks global_accounts inactive.
   const account = await getGlobalAccountById(user.id);
@@ -72,6 +79,7 @@ export interface OrgAccess {
 }
 
 export async function requireOrgAccess(orgId: string, userId: string): Promise<OrgAccess | null> {
+  if (await isAccountDeletionPending(userId)) return null;
   const org = await dbAdmin.query.organizations.findFirst({
     columns: { id: true, name: true, slug: true, ownerSupabaseUserId: true },
     where: eq(organizations.id, orgId),

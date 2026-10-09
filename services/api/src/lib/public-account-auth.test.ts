@@ -6,18 +6,33 @@ vi.mock("@playa-os/auth", () => ({
   verifySupabaseJwt: vi.fn(),
 }));
 
-vi.mock("@playa-os/db", () => ({ verifyPublicApiKey: vi.fn(), getGlobalAccountById: vi.fn() }));
+vi.mock("@playa-os/db", () => ({
+  verifyPublicApiKey: vi.fn(),
+  getGlobalAccountById: vi.fn(),
+  isAccountDeletionPending: vi.fn(),
+}));
 
 import { verifySupabaseJwt } from "@playa-os/auth";
-import { getGlobalAccountById, verifyPublicApiKey } from "@playa-os/db";
+import { getGlobalAccountById, isAccountDeletionPending, verifyPublicApiKey } from "@playa-os/db";
 
 import { getPublicAccount } from "./public-account-auth";
 
 type VerifyResult = Awaited<ReturnType<typeof verifySupabaseJwt>>;
 
 describe("getPublicAccount", () => {
+  it.each(["jwt", "personal-key"])("rejects pending deletion through %s authentication", async (kind) => {
+    vi.mocked(isAccountDeletionPending).mockResolvedValue(true);
+    vi.mocked(verifySupabaseJwt).mockResolvedValue({ ok: true, claims: { sub: "account-id" } } as VerifyResult);
+    vi.mocked(verifyPublicApiKey).mockResolvedValue({ supabaseUserId: "account-id", email: "a@b.com", keyId: "key" });
+    expect(await getPublicAccount(kind === "jwt" ? "Bearer eyABC" : "Bearer pk_user_test")).toMatchObject({
+      account: null,
+      status: 401,
+    });
+    expect(getGlobalAccountById).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(isAccountDeletionPending).mockReset().mockResolvedValue(false);
     vi.mocked(getGlobalAccountById).mockResolvedValue({
       id: "22222222-2222-4222-8222-222222222222",
       email: "a@b.com",

@@ -24,6 +24,7 @@ export interface MemberPresenterSource {
   adminRoles?: unknown;
   /** Developer flag grants admin surfaces without an admin role (PLA-1189). Full member only. */
   isDeveloper?: boolean | null;
+  burningManBefore?: boolean | null;
   // Admin-only editable profile fields (PLA-1312). Returned only to an admin
   // caller; none are credentials — see presentMemberForAdmin.
   referredByUserId?: string | null;
@@ -103,6 +104,7 @@ export function presentMember(member: MemberPresenterSource) {
     emergencyContactPhone: member.emergencyContactPhone,
     adminRoles: normalizeAdminRoles(member.adminRoles),
     isDeveloper: member.isDeveloper ?? null,
+    burningManBefore: member.burningManBefore ?? null,
   };
 }
 

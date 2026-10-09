@@ -146,3 +146,8 @@ describe("presentMemberForAdmin", () => {
     expect(out).not.toHaveProperty("expoPushToken");
   });
 });
+
+it("preserves prior Burning Man attendance for the acting member checklist", () => {
+  expect(presentMember({ ...member, burningManBefore: false })).toHaveProperty("burningManBefore", false);
+  expect(presentMember({ ...member, burningManBefore: true })).toHaveProperty("burningManBefore", true);
+});

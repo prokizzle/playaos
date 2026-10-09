@@ -63,6 +63,10 @@ export const TARGET_ORDER: readonly TargetTableName[] = [
   // Camp content / ops (parents before the rows that reference them).
   "packing_list_categories",
   "packing_list_items",
+  "personal_items",
+  "packing_item_status",
+  "containers",
+  "packing_item_placements",
   "checklist_categories",
   "checklist_items",
   "member_tags",
@@ -101,6 +105,19 @@ export const TARGET_ORDER: readonly TargetTableName[] = [
 ];
 
 export interface RunnerPorts {
+  /** Resolve the canonical slug from the imported target row, with account/org ownership checked. */
+  resolvePackingItemSlug?(kind: "camp" | "personal", targetId: string, accountId: string): Promise<string>;
+
+  /** Verify/provision the global account from this org's mapped profile; check container ownership. */
+  validatePackingOwner?(supabaseUserId: string, containerId?: string): Promise<void>;
+  /** Commit target rows and their durable source maps together; no orphan writes on retry. */
+  writeMappedRows?(
+    target: TargetTableName,
+    rows: TargetRow[],
+    mapKey: string,
+    entries: { sourceUuid: string; targetId: string }[],
+  ): Promise<string[]>;
+
   /**
    * Verify the target fee tier the base-dues provider selection resolved to (through the fee_tiers
    * id-map) is this org's active `base_dues` tier for `year`; throws otherwise.
@@ -562,6 +579,232 @@ function recordedTargetId(mapping: TableMapping, row: TargetRow, targetId: strin
   return mapping.rowTransform === "wafw_calendar_feed_token" ? str(row.profile_id) : targetId;
 }
 
+function isGlobalPackingTarget(target: TargetTableName): boolean {
+  return ["containers", "packing_item_placements", "personal_items", "packing_item_status"].includes(target);
+}
+
+function packingYear(value: unknown): number {
+  const year = Number(value);
+  if (value == null || !Number.isInteger(year) || year < 2000 || year > 2100)
+    throw new Error("Packing progress requires its explicit source year");
+  return year;
+}
+
+async function runPersonalPackingTable(mapping: TableMapping, ports: RunnerPorts): Promise<TableResult> {
+  if (!ports.validatePackingOwner || !ports.writeMappedRows || !ports.resolvePackingItemSlug)
+    throw new Error("Canonical packing requires ownership, slug resolution and atomic mapped writes");
+  const personal = mapping.targetTable === "personal_items";
+  const custom = mapping.sourceTable === "member_custom_packing_items";
+  const expectedKey = personal
+    ? "member_custom_packing_items"
+    : custom
+      ? "member_custom_packing_items:status"
+      : "member_packing_items";
+  if (
+    (personal && !custom) ||
+    (!personal && !custom && mapping.sourceTable !== "member_packing_items") ||
+    (mapping.idMapKey ?? mapping.sourceTable) !== expectedKey
+  )
+    throw new Error("Canonical packing requires the supported source table and durable map key");
+  const source = await ports.readSource(mapping.sourceTable);
+  const auth = await ports.loadLookup("authuser:members");
+  const prior = await ports.loadLookup(expectedKey);
+  const categoryRows = personal ? await ports.readSource("packing_list_categories") : [];
+  const categories = new Map(categoryRows.map((category) => [str(category.id), str(category.name)]));
+  const itemIds = personal
+    ? new Map<string, string>()
+    : await ports.loadLookup(custom ? "member_custom_packing_items" : "packing_list_items");
+  const warnings: string[] = [];
+  if (personal)
+    warnings.push(
+      "Personal items are account-global across years; priority/cost/buy_location are retained as readable item notes; progress retains source year.",
+    );
+  const rows: TargetRow[] = [];
+  const entries: { sourceUuid: string; targetId: string }[] = [];
+  const keys = new Set<string>();
+  let skipped = 0;
+  for (const s of source) {
+    const sid = str(s.id);
+    if (!sid) throw new Error("Personal packing source row requires an id");
+    if (prior.has(sid)) {
+      skipped++;
+      continue;
+    }
+    const owner = auth.get(str(s.user_id));
+    if (!owner) {
+      skipped++;
+      warnings.push(`Skipped ${sid}: missing durable auth identity`);
+      continue;
+    }
+    await ports.validatePackingOwner(owner);
+    const year = packingYear(s.year);
+    const id = generateUuid();
+    let row: TargetRow;
+    if (personal) {
+      const category = categories.get(str(s.category_id));
+      if (!str(s.name).trim() || !category)
+        throw new Error(`Personal item ${sid} requires its source name and category`);
+      const metadata = ["priority", "cost", "buy_location"]
+        .filter((key) => s[key] != null)
+        .map((key) => `Legacy ${key.replaceAll("_", " ")}: ${str(s[key])}`);
+      row = {
+        id,
+        supabase_user_id: owner,
+        name: s.name,
+        category,
+        notes: [str(s.notes), metadata.join("\n")].filter(Boolean).join("\n\n") || null,
+      };
+      if (s.created_at != null) row.created_at = s.created_at;
+    } else {
+      const itemId = itemIds.get(custom ? sid : str(s.item_id));
+      if (!itemId) {
+        skipped++;
+        warnings.push(`Skipped ${sid}: no durable canonical item mapping`);
+        continue;
+      }
+      const slug = await ports.resolvePackingItemSlug(custom ? "personal" : "camp", itemId, owner);
+      const sourceStatus = str(s.status);
+      if (!["review", "have", "need", "nope", "packed", "camp_has"].includes(sourceStatus))
+        throw new Error(`Packing progress ${sid} has unsupported source status`);
+      if (sourceStatus === "review") warnings.push(`Progress ${sid}: legacy review mapped to need; notes retained`);
+      const key = JSON.stringify([owner, slug, year]);
+      if (keys.has(key)) throw new Error(`Conflicting source progress for ${slug} in ${year}`);
+      keys.add(key);
+      row = {
+        id,
+        supabase_user_id: owner,
+        slug,
+        year,
+        status: sourceStatus === "review" ? "need" : sourceStatus,
+        member_notes: s.member_notes ?? null,
+      };
+      if (s.updated_at != null) row.updated_at = s.updated_at;
+    }
+    rows.push(row);
+    entries.push({ sourceUuid: sid, targetId: id });
+  }
+  const ids = rows.length ? await ports.writeMappedRows(mapping.targetTable, rows, expectedKey, entries) : [];
+  if (ids.length !== rows.length) throw new Error("Canonical packing conflicts require reconciliation");
+  return {
+    targetTable: mapping.targetTable,
+    sourceTable: mapping.sourceTable,
+    read: source.length,
+    inserted: ids.length,
+    skipped,
+    status: "done",
+    warnings,
+  };
+}
+
+async function runPackingTable(mapping: TableMapping, ports: RunnerPorts): Promise<TableResult> {
+  if (!ports.validatePackingOwner || !ports.writeMappedRows)
+    throw new Error("Global packing import requires ownership validation and atomic row/id-map writes");
+  if (mapping.idStrategy.kind !== "auto" || mapping.fkRemaps.length || mapping.fanouts?.length)
+    throw new Error("Global packing imports require generated ids and the supported ownership resolver");
+  if (mapping.targetTable === "personal_items" || mapping.targetTable === "packing_item_status")
+    return runPersonalPackingTable(mapping, ports);
+  const expectedSource = mapping.targetTable === "containers" ? "pack_bins" : "pack_bin_items";
+  if (mapping.sourceTable !== expectedSource || (mapping.idMapKey && mapping.idMapKey !== expectedSource))
+    throw new Error("Global packing imports require their supported source table and durable map key");
+  const source = await ports.readSource(mapping.sourceTable);
+  const auth = await ports.loadLookup("authuser:members");
+  const prior = await ports.loadLookup(mapping.idMapKey ?? mapping.sourceTable);
+  const warnings: string[] = [];
+  const containersTarget = mapping.targetTable === "containers";
+  if (containersTarget)
+    warnings.push(
+      "ADR-103: transport_type and sort_order dropped; all containers, including empty bins, are visible in every year.",
+    );
+  const bins = containersTarget ? source : await ports.readSource("pack_bins");
+  const binById = new Map(bins.map((bin) => [str(bin.id), bin]));
+  const containerIds = containersTarget ? new Map<string, string>() : await ports.loadLookup("pack_bins");
+  const items = containersTarget ? [] : await ports.readSource("packing_list_items");
+  const custom = containersTarget ? [] : await ports.readSource("member_custom_packing_items");
+  const progress = containersTarget ? [] : await ports.readSource("member_packing_items");
+  const itemsById = new Map(items.map((item) => [str(item.id), item]));
+  const customById = new Map(custom.map((item) => [str(item.id), item]));
+  const campIds = containersTarget ? new Map<string, string>() : await ports.loadLookup("packing_list_items");
+  const personalIds = containersTarget
+    ? new Map<string, string>()
+    : await ports.loadLookup("member_custom_packing_items");
+  const rows: TargetRow[] = [];
+  const entries: { sourceUuid: string; targetId: string }[] = [];
+  const placementKeys = new Set<string>();
+  let skipped = 0;
+  for (const s of source) {
+    const sid = str(s.id);
+    if (!sid) throw new Error("Packing source row requires an id");
+    if (prior.has(sid)) {
+      skipped++;
+      continue;
+    }
+    const bin = containersTarget ? s : binById.get(str(s.bin_id));
+    const owner = bin ? auth.get(str(bin.user_id)) : undefined;
+    const containerId = containersTarget ? undefined : containerIds.get(str(s.bin_id));
+    if (!owner || (!containersTarget && !containerId)) {
+      skipped++;
+      warnings.push(`Skipped ${sid}: missing durable auth identity or imported bin`);
+      continue;
+    }
+    await ports.validatePackingOwner(owner, containerId);
+    const id = generateUuid();
+    let row: TargetRow;
+    if (containersTarget) {
+      if (typeof s.name !== "string" || !s.name.trim()) throw new Error(`Bin ${sid} requires a name`);
+      row = { id, supabase_user_id: owner, name: s.name, type: "other" };
+      if (s.created_at != null) row.created_at = s.created_at;
+    } else {
+      const year = Number(s.year);
+      if (s.year == null || !Number.isInteger(year) || year < 2000 || year > 2100)
+        throw new Error(`Placement ${sid} requires its explicit source year`);
+      if (Boolean(s.item_id) === Boolean(s.custom_item_id))
+        throw new Error(`Placement ${sid} must reference exactly one item`);
+      const item = s.custom_item_id ? customById.get(str(s.custom_item_id)) : itemsById.get(str(s.item_id));
+      if (s.custom_item_id && item?.user_id !== bin?.user_id)
+        throw new Error(`Placement ${sid} references another member's custom item`);
+      const mappedItemId = s.custom_item_id ? personalIds.get(str(s.custom_item_id)) : campIds.get(str(s.item_id));
+      const slug =
+        mappedItemId && ports.resolvePackingItemSlug
+          ? await ports.resolvePackingItemSlug(s.custom_item_id ? "personal" : "camp", mappedItemId, owner)
+          : "";
+      if (!slug) {
+        skipped++;
+        warnings.push(`Skipped ${sid}: item has no canonical slug`);
+        continue;
+      }
+      const key = JSON.stringify([owner, slug, year]);
+      if (placementKeys.has(key)) throw new Error(`Conflicting source placements for ${slug} in ${year}`);
+      placementKeys.add(key);
+      const sourceProgress = s.custom_item_id
+        ? item
+        : progress.find(
+            (entry) => entry.user_id === bin?.user_id && entry.item_id === s.item_id && Number(entry.year) === year,
+          );
+      if (sourceProgress?.status !== "packed")
+        warnings.push(
+          `Placement ${sid}: source status ${str(sourceProgress?.status) || "absent"} retained independently from bin assignment; reconcile before cutover`,
+        );
+      row = { id, supabase_user_id: owner, slug, year, container_id: containerId };
+    }
+    rows.push(row);
+    entries.push({ sourceUuid: sid, targetId: id });
+  }
+  const ids = rows.length
+    ? await ports.writeMappedRows(mapping.targetTable, rows, mapping.idMapKey ?? mapping.sourceTable, entries)
+    : [];
+  if (ids.length !== rows.length)
+    throw new Error("Global packing conflicts require reconciliation; no source row may silently disappear");
+  return {
+    targetTable: mapping.targetTable,
+    sourceTable: mapping.sourceTable,
+    read: source.length,
+    inserted: ids.length,
+    skipped,
+    status: "done",
+    warnings,
+  };
+}
+
 async function runTable(
   mapping: TableMapping,
   orgId: string,
@@ -578,6 +821,7 @@ async function runTable(
     throw new Error("profiles must use a source_column or auth_provisioned id strategy for auth provisioning");
   }
 
+  if (isGlobalPackingTarget(mapping.targetTable)) return runPackingTable(mapping, ports);
   let sourceRows = await ports.readSource(mapping.sourceTable);
   const warnings: string[] = [];
   if (mapping.rowTransform === "wafw_base_dues_provider") {
@@ -743,6 +987,7 @@ async function runTable(
   // keyed by the parent member, so a fan-out whose write failed after the main row imported is
   // regenerated on a re-run instead of being lost.
   for (const f of mapping.fanouts ?? []) {
+    if (isGlobalPackingTarget(f.targetTable)) throw new Error("Global packing cannot be written by a tenant fan-out");
     const existing = await ports.loadLookup(fanoutKey(f));
     const fRows: TargetRow[] = [];
     const fMappings: { sourceUuid: string; targetId: string }[] = [];

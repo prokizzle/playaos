@@ -99,6 +99,10 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/rls-realtime-session.integration.test.ts \
   src/__tests__/bm-reference-rls.integration.test.ts \
   src/__tests__/infra-tables-rls.integration.test.ts \
+  src/__tests__/account-deletion.integration.test.ts \
+  src/__tests__/account-deletion-cleanup.integration.test.ts \
+  src/__tests__/documents-storage.integration.test.ts \
+  src/__tests__/queue-dlq.integration.test.ts \
   src/__tests__/listings-grants.integration.test.ts \
   src/__tests__/packing-template-rls.integration.test.ts \
   src/__tests__/rls-select-only-writes.integration.test.ts \
@@ -112,7 +116,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/refund-events-rls.integration.test.ts \
   src/__tests__/shelter-payer-requests-rls.integration.test.ts \
   src/__tests__/rls-snapshot-current.integration.test.ts \
-  --pool=forks
+  --pool=forks --maxWorkers=4
 
 # PLA-1185: the email retry executor's claim, ranking and window SQL, run through dbAdmin.
 pnpm --filter @playa-os/portal-data exec vitest run \

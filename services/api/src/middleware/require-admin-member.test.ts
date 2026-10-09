@@ -7,7 +7,10 @@ const { mockVerifySupabaseJwt, mockGetMemberProfile } = vi.hoisted(() => ({
   mockGetMemberProfile: vi.fn(),
 }));
 vi.mock("@playa-os/auth", () => ({ verifySupabaseJwt: mockVerifySupabaseJwt }));
-vi.mock("@playa-os/db", () => ({ getMemberProfileForSupabaseUser: mockGetMemberProfile }));
+vi.mock("@playa-os/db", () => ({
+  isAccountDeletionPending: vi.fn().mockResolvedValue(false),
+  getMemberProfileForSupabaseUser: mockGetMemberProfile,
+}));
 
 import { errorHandler } from "./error-handler";
 import { MEMBER_TOKEN_HEADER, memberAuth } from "./member-auth";

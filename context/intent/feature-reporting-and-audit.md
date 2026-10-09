@@ -26,8 +26,10 @@ questions that would otherwise become interpersonal disputes.
     `packages/portal-data/src/sheetdb/unified-export.ts` and synced by `service.ts` (PLA-1187);
     the camp's SheetDB config is an `org_integrations` row with the API ID in Vault
     ([decision 030](../decisions/030-per-org-integration-config-without-credentials.md)). The
-    admin export page still runs the legacy two-tab env-var sync. No `/api/v1` trigger exists yet,
-    and the Waffles org's row is not seeded (waits on PLA-1170).
+    admin export page and member-admin `POST /api/v1/admin/bookkeeping/sheets/sync` use the
+    seven-tab Vault-backed service. Waffles uses the same trigger. Production integration
+    configuration and a real seven-tab rehearsal remain pending; see the
+    [cutover evidence runbook](../../docs/runbooks/waffles-final-cutover-readiness.md).
 - [ ] Significant changes are recorded with who made them
 - [ ] Figures reflect the correct camp year
 - [ ] Application-audit findings reach each camp's admins (digest), and webhook / scheduled-job failures reach a watched ops channel (Sentry)

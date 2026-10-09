@@ -33,6 +33,17 @@ delegate administration without handing over everything.
 - [x] An org can submit a custom domain in settings; after DNS verification that origin may be allowlisted for absolute post-login redirects (cookie session bounce stays on `{slug}.{BASE_DOMAIN}`), and unverified hosts are refused (PLA-1221 / ADR-090)
 - [ ] A first-party app on another domain (waffles-admin on `wafflecamp.com`) signs its members in through PlayaOS: the member is redirected to PlayaOS to sign in and approve access once, and returns signed in without a separate password. A migrated member's first sign-in uses an emailed code. The client talks only to `auth.playaos.app/oauth/{authorize,token,logout}`, never to the Supabase project URL (D8, ADR-102 and its 2026-10-08 amendment)
 
+## Account lifecycle
+
+The auth app offers verified, explicitly confirmed global deletion across camps. Personal data and
+login access are removed; financial attribution, signed agreements and historical camp records remain
+on anonymized detached profiles. Owners and sole usable administrators must transfer responsibility;
+pending cleanup rejects stale sessions and remains retryable outside the camp portal. See
+[decision 045](../decisions/045-global-account-deletion.md) and [ADR-104](../../docs/decisions/104-global-self-service-account-deletion.md).
+Before the deletion migration has ever been installed, ordinary auth remains available through an
+uncached, history-verified compatibility check; deletion cannot start without the durable claim table.
+After installation, a missing table or unverifiable history fails closed.
+
 ## Related
 
 - [Decision: Member Token Alongside Org Key](../decisions/028-api-member-token-alongside-org-key.md)

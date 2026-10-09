@@ -9,7 +9,7 @@ import { clearStoredLoginParams, readStoredLoginParams, type StoredLoginParams }
 import { resolveNeutralLoginRedirect } from "../actions";
 
 /** `return_to` paths served by this auth app (not the platform host). */
-const AUTH_LOCAL_RETURN_TO_PREFIXES = ["/oauth/"] as const;
+const AUTH_LOCAL_RETURN_TO_PREFIXES = ["/oauth/", "/account/delete"] as const;
 
 function readNeutralLoginParamsFromUrl(searchParams: URLSearchParams): StoredLoginParams | null {
   const returnTo = searchParams.get("return_to");

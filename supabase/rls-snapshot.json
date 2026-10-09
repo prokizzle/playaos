@@ -3,6 +3,12 @@
   "schema": "public",
   "tables": [
     {
+      "table": "account_deletions",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "account_merge_logs",
       "rls_enabled": true,
       "realtime_published": false,

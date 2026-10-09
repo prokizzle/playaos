@@ -58,7 +58,11 @@ export function buildDryRunPreview(
       sourceTable: t.sourceTable,
       targetTable: t.targetTable,
       sourceRows,
-      willMigrate: t.enabled ? (t.rowTransform?.startsWith("wafw_shelter_") ? null : sourceRows) : 0,
+      willMigrate: t.enabled
+        ? t.rowTransform?.startsWith("wafw_shelter_") || t.targetTable === "packing_item_placements"
+          ? null
+          : sourceRows
+        : 0,
       skipped: t.enabled ? 0 : sourceRows,
       warnings: warningsByTarget.get(t.targetTable) ?? 0,
       status: t.enabled ? "migrate" : "skip",

@@ -4,6 +4,7 @@ const {
   createServerSupabaseClient,
   getGlobalAccountById,
   isPlatformStaff,
+  isAccountDeletionPending,
   notFound,
   orgFindFirst,
   profileFindFirst,
@@ -12,6 +13,7 @@ const {
   createServerSupabaseClient: vi.fn(),
   getGlobalAccountById: vi.fn(),
   isPlatformStaff: vi.fn(),
+  isAccountDeletionPending: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
@@ -48,6 +50,7 @@ vi.mock("@playa-os/db", () => ({
   dbAdmin: { query: { organizations: { findFirst: orgFindFirst }, profiles: { findFirst: profileFindFirst } } },
   getGlobalAccountById,
   isPlatformStaff,
+  isAccountDeletionPending,
   organizations: {},
   profiles: {},
 }));
@@ -56,7 +59,7 @@ vi.mock("drizzle-orm", () => ({ and: vi.fn(), eq: vi.fn() }));
 
 vi.mock("./supabase-server", () => ({ createServerSupabaseClient }));
 
-import { requireOrgAccess, requirePlatformStaff } from "./platform-auth";
+import { getPlatformUser, requireOrgAccess, requirePlatformStaff } from "./platform-auth";
 
 const ORG_ID = "00000000-0000-4000-8000-000000000001";
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -64,6 +67,7 @@ const ORG_ROW = { id: ORG_ID, name: "Camp Foo", slug: "camp-foo" };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  isAccountDeletionPending.mockReset().mockResolvedValue(false);
   mockSupabaseUser(PLATFORM_USER);
   getGlobalAccountById.mockResolvedValue({
     id: USER_ID,
@@ -161,5 +165,18 @@ describe("requireOrgAccess", () => {
   it("returns null when the org does not exist", async () => {
     orgFindFirst.mockResolvedValue(undefined);
     await expect(requireOrgAccess(ORG_ID, USER_ID)).resolves.toBeNull();
+  });
+});
+
+describe("pending global deletion", () => {
+  it("refuses a still-valid platform session", async () => {
+    isAccountDeletionPending.mockResolvedValue(true);
+    expect(await getPlatformUser()).toBeNull();
+    expect(getGlobalAccountById).not.toHaveBeenCalled();
+  });
+  it("refuses owner access without trusting the caller's prior check", async () => {
+    isAccountDeletionPending.mockResolvedValue(true);
+    orgFindFirst.mockResolvedValue({ ...ORG_ROW, ownerSupabaseUserId: USER_ID });
+    expect(await requireOrgAccess(ORG_ID, USER_ID)).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import {
   type getSummerCampEvent,
   getSummerCampRsvp,
   listActiveSummerCampEvents,
+  listSummerCampAttendees,
   upsertSummerCampRsvp,
 } from "@playa-os/portal-data/summer-camp/rsvp";
 import { NotFoundError as ActionNotFoundError } from "@playa-os/portal-infra/errors";
@@ -38,6 +39,15 @@ const SummerCampEventSchema = z
     registrationDeadline: z.string().nullable(),
     availableNights: z.array(z.string()),
     costPerNight: z.string().nullable(),
+    heroImageUrl: z.string().nullable(),
+    detailsMarkdown: z.string().nullable(),
+    itinerary: z.unknown(),
+    packingList: z.unknown(),
+    directionsUrl: z.string().nullable(),
+    directionsNotes: z.string().nullable(),
+    groupChatUrl: z.string().nullable(),
+    airbnbCostPerPerson: z.string().nullable(),
+    foodCostPerPerson: z.string().nullable(),
   })
   .openapi("SummerCampEvent");
 
@@ -50,6 +60,8 @@ const SummerCampRsvpSchema = z
     isDayTripOnly: z.boolean(),
     dietaryRestrictions: z.string().nullable(),
     notes: z.string().nullable(),
+    owesFood: z.boolean(),
+    amountPaid: z.string(),
   })
   .openapi("SummerCampRsvp");
 
@@ -79,6 +91,15 @@ function presentEvent(event: EventRow) {
     registrationDeadline: event.registrationDeadline,
     availableNights: Array.isArray(event.availableNights) ? (event.availableNights as string[]) : [],
     costPerNight: event.costPerNight,
+    heroImageUrl: event.heroImageUrl,
+    detailsMarkdown: event.detailsMarkdown,
+    itinerary: event.itinerary,
+    packingList: event.packingList,
+    directionsUrl: event.directionsUrl,
+    directionsNotes: event.directionsNotes,
+    groupChatUrl: event.groupChatUrl,
+    airbnbCostPerPerson: event.airbnbCostPerPerson,
+    foodCostPerPerson: event.foodCostPerPerson,
   };
 }
 
@@ -91,6 +112,8 @@ function presentRsvp(rsvp: RsvpRow) {
     isDayTripOnly: rsvp.isDayTripOnly,
     dietaryRestrictions: rsvp.dietaryRestrictions,
     notes: rsvp.notes,
+    owesFood: rsvp.owesFood,
+    amountPaid: rsvp.amountPaid,
   };
 }
 
@@ -172,6 +195,7 @@ summerCampRouter.use("*", ...withApiKeyAndMember());
 
 summerCampRouter.openapi(listEventsRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
+  requireMember(c);
   const events = await listActiveSummerCampEvents(orgId);
   return c.json(events.map(presentEvent), 200);
 });
@@ -207,4 +231,41 @@ summerCampRouter.openapi(deleteRsvpRoute, async (c) => {
   const { eventId } = c.req.valid("param");
   const rsvp = await cancelSummerCampRsvp({ orgId, profileId: member.profileId, eventId }).catch(toApiError);
   return c.json(presentRsvp(rsvp), 200);
+});
+
+const attendeesRoute = createRoute({
+  method: "get",
+  path: "/summer-camp/events/{eventId}/attendees",
+  tags: ["Summer Camp"],
+  summary: "List confirmed attendees",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: z.object({ eventId: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: "Confirmed attendee presentation",
+      content: {
+        "application/json": {
+          schema: z.array(
+            z.object({
+              profileId: z.string().uuid(),
+              nightsAttending: z.array(z.string()),
+              isDayTripOnly: z.boolean(),
+              profile: z.object({
+                name: z.string().nullable(),
+                playaName: z.string().nullable(),
+                profilePhotoPath: z.string().nullable(),
+              }),
+            }),
+          ),
+        },
+      },
+    },
+    ...errorResponses,
+  },
+});
+summerCampRouter.openapi(attendeesRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  requireMember(c);
+  const { eventId } = c.req.valid("param");
+  return c.json(await listSummerCampAttendees(orgId, eventId).catch(toApiError), 200);
 });

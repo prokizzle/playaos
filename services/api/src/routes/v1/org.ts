@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getOrgConfig } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { updateOrg } from "@playa-os/portal-data/org/admin";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { ApiError, NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -20,6 +21,7 @@ const OrgSchema = z
     features: z.record(z.string(), z.unknown()).nullable(),
     plan: z.string().nullable(),
     logoUrl: z.string().nullable(),
+    activeCampYear: z.number().int(),
   })
   .openapi("Org");
 
@@ -95,6 +97,7 @@ orgRouter.openapi(getRoute, async (c) => {
       features: org.features as Record<string, unknown> | null,
       plan: org.plan,
       logoUrl: org.logoUrl,
+      activeCampYear: await getActiveCampYear(orgId),
     },
     200,
   );

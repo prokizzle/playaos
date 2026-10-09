@@ -29,6 +29,16 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 - [x] Application-audit digests reach camp admins when interviews desync from bookings (PLA-1218; soft-dispatched when Vault is armed)
 - [x] Google admin Calendar token health runs on the ADR-089 Node path: refresh within 48h, warn the token owner on failure or 48h–7d expiry (PLA-1216; job unarmed; Edge cron-token-expiry removed)
 
+## Waffles web update and delivery boundaries
+
+The cutover uses 15-second polling only while a page is visible, with focus/reconnect and immediate
+successful-write refresh. Member notification inbox reads are pinned to the verified recipient;
+initial history is not re-announced as new notifications. This replaces browser legacy subscriptions,
+not the independently retained mobile deployment. Google interviewer reconnect/token-health and
+camp-calendar refresh, provider sender/queue ownership and actual member notice delivery remain
+operational gates in the [readiness runbook](../../docs/runbooks/waffles-final-cutover-readiness.md).
+See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
+
 ## Related
 
 - [Decision: Waffles cutover open decisions](../decisions/044-waffles-cutover-open-decisions.md)

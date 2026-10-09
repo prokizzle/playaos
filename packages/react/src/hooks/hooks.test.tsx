@@ -63,6 +63,7 @@ const ORG: OrgConfig = {
   id: "org1",
   name: "Test Camp",
   slug: "test-camp",
+  activeCampYear: 2026,
   preset: null,
   customDomain: null,
   settings: null,

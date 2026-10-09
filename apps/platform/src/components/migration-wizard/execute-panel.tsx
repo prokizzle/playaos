@@ -88,7 +88,7 @@ export function ExecutePanel({ executeUrl }: ExecutePanelProps) {
                 // and isn't ours) — surfaced so a partial import isn't mistaken for a clean one.
                 const conflicts = Math.max(0, t.read - t.skipped - t.inserted);
                 return (
-                  <tr key={t.targetTable} data-testid={`execute-row-${t.targetTable}`}>
+                  <tr key={`${t.sourceTable}->${t.targetTable}`} data-testid={`execute-row-${t.targetTable}`}>
                     <td className="font-mono text-xs">
                       {t.sourceTable} → {t.targetTable}
                       {t.status === "done" && conflicts > 0 ? (

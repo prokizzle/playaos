@@ -39,6 +39,11 @@ vi.mock("@playa-os/db", () => {
     importantDates: table("important_dates"),
     packingListCategories: table("packing_list_categories"),
     packingListItems: table("packing_list_items"),
+    containers: table("containers"),
+    packingItemPlacements: table("packing_item_placements"),
+    packingItemStatus: table("packing_item_status"),
+    personalItems: table("personal_items"),
+    globalAccounts: table("global_accounts"),
     checklistCategories: table("checklist_categories"),
     checklistItems: table("checklist_items"),
     memberTags: table("member_tags"),
@@ -312,5 +317,15 @@ describe("recordMappings / loadLookup", () => {
 
     expect(loadIdMap).toHaveBeenCalledWith(fakeTx, "org-1", "members");
     expect(map.get("src")).toBe("tgt");
+  });
+});
+
+describe("global packing write boundary", () => {
+  it("rejects global packing through the generic tenant writer before any database mutation", async () => {
+    const ports = createRunnerPorts(CONFIG);
+    await expect(ports.writeRows("personal_items", [{ id: "item", supabase_user_id: "unverified" }])).rejects.toThrow(
+      /atomic/,
+    );
+    expect(txInsert).not.toHaveBeenCalled();
   });
 });

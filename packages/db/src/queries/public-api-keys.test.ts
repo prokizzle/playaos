@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 // `limit()` is the terminal for verifyPublicApiKey's lookup; update().set().where()
-// is the best-effort last-used bump (awaited -> void).
+// is the best-effort last-used bump, which must settle before verification returns.
 const selectRows: Array<{
   id: string;
   supabaseUserId: string;
@@ -27,9 +27,16 @@ const selectChain = {
   },
 };
 let updateRejects = false;
+let pendingUpdate: Promise<void> | undefined;
+let updateStarted = false;
 const updateChain = {
   set: () => ({
-    where: () => (updateRejects ? Promise.reject(new Error("last_used_at write failed")) : Promise.resolve(undefined)),
+    where: () => {
+      updateStarted = true;
+      return (
+        pendingUpdate ?? (updateRejects ? Promise.reject(new Error("last_used_at write failed")) : Promise.resolve())
+      );
+    },
   }),
 };
 
@@ -40,6 +47,36 @@ vi.mock("../client", () => ({
 import { verifyPublicApiKey } from "./public-api-keys";
 
 describe("verifyPublicApiKey", () => {
+  it("finishes the timestamp write before returning so a serverless response cannot freeze an open transaction", async () => {
+    selectRows.length = 0;
+    selectRows.push({
+      id: "key-pending",
+      supabaseUserId: "11111111-1111-4111-8111-111111111111",
+      email: "owner@example.com",
+      accountStatus: "active",
+    });
+    updateRejects = false;
+    updateStarted = false;
+    let releaseUpdate: (() => void) | undefined;
+    pendingUpdate = new Promise<void>((resolve) => {
+      releaseUpdate = resolve;
+    });
+    let verificationReturned = false;
+    const verification = verifyPublicApiKey("pk_user_valid").then((result) => {
+      verificationReturned = true;
+      return result;
+    });
+    try {
+      await vi.waitFor(() => expect(updateStarted).toBe(true));
+      expect(verificationReturned).toBe(false);
+      releaseUpdate?.();
+      await expect(verification).resolves.toMatchObject({ keyId: "key-pending" });
+    } finally {
+      releaseUpdate?.();
+      pendingUpdate = undefined;
+    }
+  });
+
   it("returns null (without querying) for a key missing the pk_user_ prefix", async () => {
     expect(await verifyPublicApiKey("not-a-key")).toBeNull();
   });

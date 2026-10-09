@@ -67,6 +67,13 @@ function checkTargets(
 }
 
 function validateFanout(fan: FanoutMapping, errors: ValidationIssue[]): void {
+  if (["containers", "packing_item_placements", "personal_items", "packing_item_status"].includes(fan.targetTable)) {
+    errors.push({
+      table: fan.targetTable,
+      message: "Global packing targets require their dedicated ownership resolver, not a tenant fan-out",
+    });
+    return;
+  }
   const meta = targetColumnMeta(fan.targetTable);
   const written = [fan.parentUserIdColumn, fan.yearColumn, ...fan.columns.flatMap(columnTargets)];
   const writtenSet = checkTargets(fan.targetTable, written, meta, errors);
@@ -147,6 +154,17 @@ function validateTableMapping(
   }
 
   const written = [...t.columns.flatMap(columnTargets), ...t.fkRemaps.map((fk) => fk.targetColumn)];
+  if (["containers", "packing_item_placements", "personal_items", "packing_item_status"].includes(t.targetTable)) {
+    written.push("supabase_user_id");
+    if (t.targetTable === "packing_item_placements") written.push("slug", "container_id");
+    if (t.targetTable === "personal_items") written.push("category", "name");
+    if (t.targetTable === "packing_item_status") written.push("slug", "year", "status");
+    if (t.idStrategy.kind !== "auto" || t.fkRemaps.length || t.fanouts?.length)
+      errors.push({
+        table: t.targetTable,
+        message: "Global packing requires generated ids and the supported ownership resolver",
+      });
+  }
   // The base-dues transform supplies fee_tier_id itself (resolved through the fee_tiers id-map).
   if (t.rowTransform === "wafw_base_dues_provider") written.push("fee_tier_id");
   // A source_column / remap_table / auth_provisioned id strategy supplies the PK `id`.
