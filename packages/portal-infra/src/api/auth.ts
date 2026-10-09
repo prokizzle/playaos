@@ -6,6 +6,7 @@ import {
   supabaseClaimsToOrgContext,
   verifySupabaseJwt,
 } from "@playa-os/auth";
+import { isAccountDeletionPending } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema/profiles";
 import { and, eq } from "drizzle-orm";
@@ -35,6 +36,9 @@ export async function getAuthenticatedUser(request: NextRequest): Promise<Authen
     return { user: null, error: "Invalid or expired token", status: 401 };
   }
 
+  if (await isAccountDeletionPending(supabaseResult.claims.sub)) {
+    return { user: null, error: "Account deletion is pending or completed", status: 401 };
+  }
   const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
   if (!orgContext.ok) {
     return { user: null, error: "Invalid token: missing org context", status: 401 };

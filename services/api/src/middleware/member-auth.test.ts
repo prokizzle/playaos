@@ -4,15 +4,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // vi.mock factories are hoisted above every other statement, so anything they
 // reference must be hoisted too (CLAUDE.md: use vi.hoisted for these).
-const { mockVerifySupabaseJwt, mockGetMemberProfile, mockIsOAuthClientBoundToOrg } = vi.hoisted(() => ({
-  mockVerifySupabaseJwt: vi.fn(),
-  mockGetMemberProfile: vi.fn(),
-  mockIsOAuthClientBoundToOrg: vi.fn(),
-}));
+const { mockVerifySupabaseJwt, mockGetMemberProfile, mockIsOAuthClientBoundToOrg, mockIsAccountDeletionPending } =
+  vi.hoisted(() => ({
+    mockVerifySupabaseJwt: vi.fn(),
+    mockGetMemberProfile: vi.fn(),
+    mockIsOAuthClientBoundToOrg: vi.fn(),
+    mockIsAccountDeletionPending: vi.fn(),
+  }));
 vi.mock("@playa-os/auth", () => ({ verifySupabaseJwt: mockVerifySupabaseJwt }));
 vi.mock("@playa-os/db", () => ({
   getMemberProfileForSupabaseUser: mockGetMemberProfile,
   isOAuthClientBoundToOrg: mockIsOAuthClientBoundToOrg,
+  isAccountDeletionPending: mockIsAccountDeletionPending,
 }));
 
 import { errorHandler } from "./error-handler";
@@ -66,10 +69,19 @@ function validClaims(overrides: Record<string, unknown> = {}) {
 }
 
 describe("memberAuth", () => {
+  it("rejects a pending or completed deletion even with a valid JWT and active profile", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: validClaims() });
+    mockGetMemberProfile.mockResolvedValue({ id: PROFILE_ID, role: "member", status: "active" });
+    mockIsAccountDeletionPending.mockResolvedValue(true);
+    const res = await buildApp().request("/me", withToken("valid-session"));
+    expect(res.status).toBe(403);
+    expect(mockGetMemberProfile).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     mockVerifySupabaseJwt.mockReset();
     mockGetMemberProfile.mockReset();
     mockIsOAuthClientBoundToOrg.mockReset();
+    mockIsAccountDeletionPending.mockReset().mockResolvedValue(false);
   });
 
   it("passes through with no member context when the header is absent", async () => {

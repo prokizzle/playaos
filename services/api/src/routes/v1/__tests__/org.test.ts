@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
 const getOrgConfigMock = vi.fn();
+const getActiveCampYearMock = vi.fn();
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: (...args: unknown[]) => getActiveCampYearMock(...args),
+}));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -23,6 +28,7 @@ const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getActiveCampYearMock.mockResolvedValue(2027);
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -46,9 +52,15 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
     });
     const res = await orgRouter.request("/org", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { settings: { timezone: string }; features: { packing: boolean } };
+    const body = (await res.json()) as {
+      settings: { timezone: string };
+      features: { packing: boolean };
+      activeCampYear: number;
+    };
     expect(body.settings.timezone).toBe("America/Los_Angeles");
     expect(body.features.packing).toBe(true);
+    expect(body.activeCampYear).toBe(2027);
+    expect(getActiveCampYearMock).toHaveBeenCalledWith(ORG);
     expect(getOrgConfigMock).toHaveBeenCalledWith(ORG);
   });
 

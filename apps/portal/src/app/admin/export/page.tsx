@@ -4,10 +4,10 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Card } from "@playaos/ui-kit";
 import { and, eq, sql } from "drizzle-orm";
-import { ChefHat, Download, FileDown, Hammer, Package, Sheet, ShoppingCart, Zap } from "lucide-react";
+import { ChefHat, Download, FileDown, Hammer, Package, Sheet, Zap } from "lucide-react";
 import type { Metadata } from "next";
 
-import { ExportButtons, SyncCamperInfoButton, SyncPurchaseListButton } from "./export-buttons";
+import { ExportButtons, SyncAllSheetsButton } from "./export-buttons";
 
 export const metadata: Metadata = {
   title: "Ops Binder Export | Admin",
@@ -96,44 +96,21 @@ export default async function ExportPage() {
       </Card>
 
       {/* Google Sheets Sync */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card title="Camper Info Sheet">
-          <div className="flex items-center gap-2 text-secondary">
-            <Sheet className="h-5 w-5" />
-            <p className="text-base-content/60 text-sm">
-              Push roster to the &ldquo;{year} Camp Roster&rdquo; tab — clears and rewrites all rows
-            </p>
-          </div>
-          <div className="mt-2 text-base-content/60 text-sm">
-            <ul className="list-inside list-disc space-y-1">
-              <li>Active members ({memberCount} campers)</li>
-              <li>Shelter assignments, shifts, dues status</li>
-              <li>Emergency contacts and ticket info</li>
-            </ul>
-          </div>
-          <div className="mt-4">
-            <SyncCamperInfoButton />
-          </div>
-        </Card>
-
-        <Card title="Purchase List Sheet">
-          <div className="flex items-center gap-2 text-secondary">
-            <ShoppingCart className="h-5 w-5" />
-            <p className="text-base-content/60 text-sm">
-              Push inventory needs to the &ldquo;{year} - Need to Purchase?&rdquo; tab
-            </p>
-          </div>
-          <div className="mt-2 text-base-content/60 text-sm">
-            <ul className="list-inside list-disc space-y-1">
-              <li>Items needing purchase from inventory</li>
-              <li>Quantities, costs, and purchase URLs</li>
-            </ul>
-          </div>
-          <div className="mt-4">
-            <SyncPurchaseListButton />
-          </div>
-        </Card>
-      </div>
+      <Card title="Google Sheets Export">
+        <div className="flex items-center gap-2 text-secondary">
+          <Sheet className="h-5 w-5" />
+          <p className="text-base-content/60 text-sm">
+            Sync the active {year} camp year to all seven tabs: Members, Shift signups, Shelters, Power, Headcount,
+            Dietary, and Menu. This clears and rewrites each tab.
+          </p>
+        </div>
+        <p className="mt-2 text-base-content/60 text-sm">
+          Uses this camp’s configured SheetDB integration. Create the exact tab names and header rows before syncing.
+        </p>
+        <div className="mt-4">
+          <SyncAllSheetsButton />
+        </div>
+      </Card>
 
       {/* Individual Packets */}
       <div className="grid gap-6 md:grid-cols-2">

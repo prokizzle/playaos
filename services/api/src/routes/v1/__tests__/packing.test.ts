@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
+const getActiveCampYearMock = vi.fn();
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: (...args: unknown[]) => getActiveCampYearMock(...args),
+}));
 const getResolvedPackingListMock = vi.fn();
 const setPackingItemStatusMock = vi.fn();
 const listPersonalItemsMock = vi.fn();
@@ -34,6 +39,7 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    isAccountDeletionPending: vi.fn().mockResolvedValue(false),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
     getResolvedPackingList: getResolvedPackingListMock,
     setPackingItemStatus: setPackingItemStatusMock,
@@ -65,6 +71,7 @@ function authed() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getActiveCampYearMock.mockResolvedValue(2027);
   asMember();
   isKnownPackingSlugMock.mockResolvedValue(true);
   setPackingItemStatusMock.mockResolvedValue(true);
@@ -109,12 +116,13 @@ describe("GET /packing", () => {
     );
   });
 
-  it("defaults year to the current BM year", async () => {
+  it("defaults year to the camp active year", async () => {
     getResolvedPackingListMock.mockResolvedValue([]);
     const res = await packingRouter.request("/packing", { headers: authed() });
     expect(res.status).toBe(200);
-    const { currentBmYear } = await import("@playa-os/db");
-    expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ year: currentBmYear() }));
+    expect(getActiveCampYearMock).toHaveBeenCalledWith(ORG);
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ year: 2027 }));
+    expect(await res.json()).toMatchObject({ year: 2027 });
   });
 
   it("401s on an org key alone (ADR-086 fails closed)", async () => {
@@ -438,4 +446,22 @@ describe("admin packing writes require admin member token", () => {
     expect(deletePackingCategoryMock).not.toHaveBeenCalled();
     expect(deletePackingCampItemBySlugMock).not.toHaveBeenCalled();
   });
+});
+
+it("defaults status writes to the camp active year", async () => {
+  const res = await packingRouter.request("/packing/items/status", {
+    method: "PUT",
+    headers: { ...authed(), "Content-Type": "application/json" },
+    body: JSON.stringify({ slug: "water/item", status: "have" }),
+  });
+  expect(res.status).toBe(200);
+  expect(setPackingItemStatusMock).toHaveBeenCalledWith(SELF_SUB, "water/item", 2027, "have");
+  expect(isKnownPackingSlugMock).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG, year: 2027 }));
+});
+
+it("defaults admin camp-layer queries to the camp active year", async () => {
+  listPackingCampAdminMock.mockResolvedValue({ categories: [], items: [], year: 2027 });
+  const res = await packingRouter.request("/packing/camp-items", { headers: { ...ORG_KEY_ONLY, ...asAdmin() } });
+  expect(res.status).toBe(200);
+  expect(listPackingCampAdminMock).toHaveBeenCalledWith(ORG, 2027);
 });

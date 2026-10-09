@@ -174,7 +174,7 @@ The browser flow does not cover these surfaces, and each authenticates against t
 - **waffles-admin's own MCP server.** `waffles-admin: src/app/api/mcp/route.ts` uses `withMcpAuth` (`waffles-admin: src/lib/mcp/server.ts:45`) and is excluded from the proxy (`waffles-admin: src/proxy.ts:40-42`).
 - **waffles-admin's own OAuth consent UI.** `waffles-admin: src/app/oauth/consent/page.tsx` is a public route that does its own `getUser()` against the legacy project (`waffles-admin: src/lib/supabase/middleware.ts:153`).
 
-Direction for mobile, to be designed separately before the flip: the app becomes its own **public** OAuth client of the same server (authorization code + PKCE, a native or universal-link redirect URI, `clientType: "public"` with the Waffles `orgId`) and sends the PlayaOS access token as `Authorization: Bearer`. Under `playaos`, `getAuthenticatedUser` verifies against PlayaOS (PlayaOS issuer and JWKS, or forward and let `/members/me` decide) and stops returning the legacy Supabase client. The MCP server and the consent UI need either the same treatment or an explicit retirement decision. All three are flip blockers.
+Direction for mobile is a separate public authorization-code + PKCE client with a native/universal-link callback. The final web cutover amendment retains shipped mobile on its independently verified legacy deployment/API host until that migration is released. Browser and compatible bearer operations use PlayaOS; unsupported mobile-only operations on the PlayaOS web deployment return `LEGACY_MOBILE_HOST_REQUIRED`. The installed binary's real API host, OAuth redirects and required legacy workers must be verified before the web flip. Source example URLs are not evidence. MCP/consent surfaces still require a real swap or explicit retirement. See [ADR-103 implementation amendment](103-waffles-cutover-open-decisions.md#2026-10-08-implementation-amendment).
 
 ## Security considerations
 
@@ -247,7 +247,7 @@ Before `PLAYAOS_BACKEND=playaos` in production:
 
 - `getMemberToken()` stays the single seam. Roughly 300 call-site lines need no change (317 non-test lines in waffles-admin `src` match `getPlayaos(`, `requirePlayaos*(` or `getCurrentMember(` on `origin/main`).
 - Tokens are native PlayaOS Supabase JWTs, so `memberAuth`, `/members/me` and RLS behave as for any PlayaOS session.
-- Login, passcode delivery, social providers and account recovery live in one place (`auth.playaos.app`) once the flag flips. The legacy Waffles auth project can be retired with the rest of the legacy backend.
+- Login, passcode delivery, social providers and account recovery live in one place (`auth.playaos.app`) once the flag flips. The legacy Waffles auth project remains while shipped mobile or retained jobs depend on it; retirement follows a separate verified migration.
 - Rollback is the same single flag flip as the rest of the cutover.
 
 ### Bad / Risks

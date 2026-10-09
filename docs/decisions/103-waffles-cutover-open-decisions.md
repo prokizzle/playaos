@@ -78,12 +78,38 @@ A guard test in waffles-admin fails when a route, page or action reaches Supabas
 
 These are readiness gates, not claims that the destination already exists:
 
-- **Packing organizer (PLA-1387):** ship and verify the v1 container/placement adapter, import bins and sluggable placements with the losses above reported, and swap the Waffles organizer onto that surface before the flip. The current v1 packing router has no container or placement routes.
+- **Packing organizer (PLA-1387):** ship and verify the v1 container/placement adapter, import bins and sluggable placements with the losses above reported, and swap the Waffles organizer onto that surface before the flip. The implemented v1 adapter provides these routes; production import and verification remain cutover gates.
 - **Google reconnect and monitoring (D4, PLA-1389/PLA-1216):** every interviewer with booking slots reconnects in the portal, a super admin connects the camp calendar, and the currently unarmed `google-token-health` cron is armed and verified for interviewer tokens before the flip. The camp-calendar connection must be verified separately; its token refreshes on demand and is outside the cron’s monitoring scope.
 
 - **Account deletion:** `/member/settings/account` currently has no self-service deletion control. Before the flip, ship and verify a supported member deletion flow in the portal, record its exact URL in the Waffles runbook, and update every deletion link to that URL. The current settings link alone does not satisfy app-store requirements.
 - **SheetDB:** expose and verify the existing seven-tab export through a supported trigger, seed the Waffles integration, and swap the Waffles sync onto it. The portal two-tab workflow and CSV exports are not accepted substitutes.
 - **Realtime (PLA-1383):** verify actual member, application, dues and shift updates through event-backed streams, or record and accept a polling replacement before the flip. Placeholder messages and heartbeat pings do not satisfy this gate.
+
+## 2026-10-08 implementation amendment
+
+The approved final web cutover is consolidated into one PlayaOS PR and one Waffles PR.
+Browser updates use 15-second visible-page polling, focus/reconnect refresh and immediate
+successful-write refresh. Hidden pages stop polling. No heartbeat-only stream is advertised as
+realtime; second-session behavior remains an operational acceptance check.
+
+Self-service account deletion lives at `https://auth.playaos.app/account/delete`, linked from portal
+account settings. It deletes the global login and personal resources across camps after explicit
+confirmation and protects sole usable administrators/owners. Financial attribution remains in
+anonymized detached profile tombstones under ADR-096. A durable service-only deletion marker
+blocks stale sessions and new ownership claims while cleanup is retryable from the auth app.
+
+The web flag does not migrate installed mobile clients. Their existing legacy deployment, host,
+identity store and required workers remain until a separately verified mobile migration. Browser
+routes use sealed-cookie or verified bearer adapters; unsupported mobile-only operations on the
+PlayaOS web deployment return `LEGACY_MOBILE_HOST_REQUIRED` without touching the legacy
+backend. The actual shipped binary's API host and retained routing must be proven before flip.
+Neither source examples nor a guessed hostname satisfy this requirement.
+
+API adapters, organizer and storage manifests establish code readiness, not production acceptance.
+Two real snapshot rehearsals, identity reconciliation, application-path storage downloads, provider
+ownership, Google reconnect/monitoring, seven-tab export rehearsal and notice delivery are still
+required by the [readiness runbook](../runbooks/waffles-final-cutover-readiness.md). The 72-hour
+watch begins after a verified flag flip; decommissioning is a later operation.
 
 ## Consequences
 

@@ -37,22 +37,6 @@ const QUEUE_MAP: Record<string, string> = {
   photo_export: "playaos_photo_export_queue",
 };
 
-const DLQ_MAP: Record<string, string> = {
-  email: "playaos_email_dlq",
-  push: "playaos_push_dlq",
-  webhook_side_effects: "playaos_webhook_side_effects_dlq",
-  admin_notification: "playaos_admin_notification_dlq",
-  document_signing: "playaos_document_signing_dlq",
-  outbound_webhook: "playaos_outbound_webhook_dlq",
-  givebutter_refund: "playaos_givebutter_refund_dlq",
-  givebutter_replay: "playaos_givebutter_replay_dlq",
-  givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_dlq",
-  givebutter_discount_cleanup: "playaos_givebutter_discount_cleanup_dlq",
-  bm_sync: "playaos_bm_sync_dlq",
-  bm_embed: "playaos_bm_embed_dlq",
-  photo_export: "playaos_photo_export_dlq",
-};
-
 const MAX_RETRIES: Record<string, number> = {
   email: 3,
   push: 3,
@@ -100,13 +84,11 @@ interface PgmqMessage {
   message: Record<string, unknown>;
 }
 
-// deno-lint-ignore no-explicit-any
-type SupabaseLike = { rpc: (fn: string, args: Record<string, unknown>) => Promise<any> };
+type SupabaseLike = {
+  rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ error: { message: string } | null }>;
+};
 
-/**
- * Move a message to its DLQ and drop it from the source queue. Leaves the
- * message in place when the DLQ send fails, so it retries rather than vanishes.
- */
+/** Atomically release an exhausted claim, copy to its DLQ, and remove the source. */
 async function moveToDlq(
   supabase: SupabaseLike,
   queue: string,
@@ -114,22 +96,13 @@ async function moveToDlq(
   reason: string,
   retryCount: number,
 ): Promise<void> {
-  const { error: dlqError } = await supabase.rpc("pgmq_send", {
-    queue_name: DLQ_MAP[queue],
-    message: { ...msg.message, retryCount, error: reason, failedAt: new Date().toISOString() },
-  });
-  if (dlqError) {
-    console.error(`Failed to send msg ${msg.msg_id} to DLQ:`, dlqError);
-    // Leave message in source queue for retry
-    return;
-  }
-  const { error: deleteError } = await supabase.rpc("pgmq_delete", {
+  const { error } = await supabase.rpc("pgmq_move_to_dlq", {
     queue_name: QUEUE_MAP[queue],
     msg_id: msg.msg_id,
+    reason,
+    retry_count: retryCount,
   });
-  if (deleteError) {
-    console.error(`Failed to delete msg ${msg.msg_id} after DLQ send:`, deleteError);
-  }
+  if (error) throw new Error(`Failed to move msg ${msg.msg_id} to DLQ: ${error.message}`);
   console.warn(`Moved msg ${msg.msg_id} to DLQ: ${reason}`);
 }
 
@@ -255,7 +228,7 @@ Deno.serve(async (req) => {
             await processGivebutterRefundMessage(msg.message);
             break;
           case "givebutter_replay":
-            await processGivebutterReplayMessage(msg.message);
+            await processGivebutterReplayMessage({ ...msg.message, replayClaimId: String(msg.msg_id) });
             break;
           case "givebutter_discount_cleanup":
             await processGivebutterDiscountCleanupMessage(msg.message);

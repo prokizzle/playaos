@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
-const { listMock, getEventMock, getRsvpMock, upsertMock, cancelMock } = vi.hoisted(() => ({
+const { attendeesMock, listMock, getEventMock, getRsvpMock, upsertMock, cancelMock } = vi.hoisted(() => ({
+  attendeesMock: vi.fn(),
   listMock: vi.fn(),
   getEventMock: vi.fn(),
   getRsvpMock: vi.fn(),
@@ -13,6 +14,7 @@ vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
     ...actual,
+    isAccountDeletionPending: vi.fn().mockResolvedValue(false),
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
@@ -22,6 +24,7 @@ vi.mock("@playa-os/db", async () => {
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
 
 vi.mock("@playa-os/portal-data/summer-camp/rsvp", () => ({
+  listSummerCampAttendees: attendeesMock,
   listActiveSummerCampEvents: listMock,
   getSummerCampEvent: getEventMock,
   getSummerCampRsvp: getRsvpMock,
@@ -156,5 +159,29 @@ describe("DELETE /summer-camp/events/{id}/rsvp", () => {
     });
     expect(res.status).toBe(200);
     expect(((await res.json()) as Record<string, unknown>).status).toBe("cancelled");
+  });
+});
+
+describe("summer camp cutover parity", () => {
+  it("returns confirmed attendee presentation scoped to the org and event", async () => {
+    attendeesMock.mockResolvedValue([
+      {
+        profileId: "member-1",
+        nightsAttending: [],
+        isDayTripOnly: true,
+        profile: { name: "Sam", playaName: null, profilePhotoPath: null },
+      },
+    ]);
+    const response = await summerCampRouter.request(`/summer-camp/events/${EVENT_ID}/attendees`, {
+      headers: MEMBER_HEADER_FULL,
+    });
+    expect(response.status).toBe(200);
+    expect(attendeesMock).toHaveBeenCalledWith(ORG_ID, EVENT_ID);
+    expect(await response.json()).toHaveLength(1);
+  });
+  it("refuses attendee reads without the member credential", async () => {
+    const response = await summerCampRouter.request(`/summer-camp/events/${EVENT_ID}/attendees`, { headers: ORG_KEY });
+    expect(response.status).toBe(401);
+    expect(attendeesMock).not.toHaveBeenCalled();
   });
 });

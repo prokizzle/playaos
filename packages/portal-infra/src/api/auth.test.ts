@@ -2,8 +2,9 @@ import type { NextRequest } from "next/server";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockValidateApiKey, profileFindFirst } = vi.hoisted(() => ({
+const { mockValidateApiKey, profileFindFirst, mockIsAccountDeletionPending } = vi.hoisted(() => ({
   mockValidateApiKey: vi.fn(),
+  mockIsAccountDeletionPending: vi.fn(),
   profileFindFirst: vi.fn(),
 }));
 const { mockVerifySupabaseJwt, mockSupabaseClaimsToOrgContext } = vi.hoisted(() => ({
@@ -27,7 +28,7 @@ vi.mock("@playa-os/auth", async () => {
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
-  return { ...actual, validateApiKey: mockValidateApiKey };
+  return { ...actual, validateApiKey: mockValidateApiKey, isAccountDeletionPending: mockIsAccountDeletionPending };
 });
 
 vi.mock("@playa-os/db/client", () => ({
@@ -74,7 +75,17 @@ const apiCtx = (overrides: Partial<ApiKeyContext> = {}): ApiKeyContext => ({
 });
 
 describe("getAuthenticatedUser", () => {
+  it("rejects a pending or completed global deletion before looking up a profile", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: { sub: "00000000-0000-4000-8000-000000000001" } });
+    mockIsAccountDeletionPending.mockResolvedValue(true);
+    const result = await getAuthenticatedUser(
+      authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`),
+    );
+    expect(result).toMatchObject({ user: null, status: 401, error: "Account deletion is pending or completed" });
+    expect(profileFindFirst).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
+    mockIsAccountDeletionPending.mockReset().mockResolvedValue(false);
     mockVerifySupabaseJwt.mockReset();
     mockSupabaseClaimsToOrgContext.mockReset();
     profileFindFirst.mockReset();
@@ -350,6 +361,7 @@ describe("getAuthenticatedUser", () => {
 
 describe("authenticateApiKeyRequest", () => {
   beforeEach(() => {
+    mockIsAccountDeletionPending.mockReset().mockResolvedValue(false);
     mockValidateApiKey.mockReset();
   });
 

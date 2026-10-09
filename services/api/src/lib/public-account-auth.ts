@@ -1,5 +1,5 @@
 import { extractBearerToken, looksLikeSupabaseJwt, verifySupabaseJwt } from "@playa-os/auth";
-import { getGlobalAccountById, verifyPublicApiKey } from "@playa-os/db";
+import { getGlobalAccountById, isAccountDeletionPending, verifyPublicApiKey } from "@playa-os/db";
 
 /**
  * Authenticate a gift-layer PUBLIC account (M4/M6) from either a Supabase JWT
@@ -31,6 +31,9 @@ export async function getPublicAccount(authorizationHeader: string | null | unde
     if (!verified) {
       return { account: null, error: "Invalid or revoked API key", status: 401 };
     }
+    if (await isAccountDeletionPending(verified.supabaseUserId)) {
+      return { account: null, error: "Account deletion is pending or completed", status: 401 };
+    }
     return { account: { supabaseUserId: verified.supabaseUserId, email: verified.email }, error: null };
   }
 
@@ -44,6 +47,9 @@ export async function getPublicAccount(authorizationHeader: string | null | unde
     return { account: null, error: "Invalid or expired token", status: 401 };
   }
 
+  if (await isAccountDeletionPending(result.claims.sub)) {
+    return { account: null, error: "Account deletion is pending or completed", status: 401 };
+  }
   const account = await getGlobalAccountById(result.claims.sub);
   if (!account || account.status !== "active") {
     return { account: null, error: "Account is no longer active", status: 401 };

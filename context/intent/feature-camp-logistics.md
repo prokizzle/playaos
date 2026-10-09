@@ -86,6 +86,24 @@ down, the list has to say "unavailable". An empty list would look like nobody bo
 - [x] A member can read their camp-composed packing list and packing bins through the hosted MCP after picking a camp; a wrong camp is refused (PLA-1209)
 - [x] The push queue drain sends Expo notifications for an org's registered device tokens, and members can register tokens without waiting on mobile cutover (PLA-1182)
 
+## Account lifecycle
+
+The auth app offers verified, explicitly confirmed global deletion across camps. Personal data and
+login access are removed; financial attribution, signed agreements and historical camp records remain
+on anonymized detached profiles. Owners and sole usable administrators must transfer responsibility;
+pending cleanup rejects stale sessions and remains retryable outside the camp portal. See
+[decision 045](../decisions/045-global-account-deletion.md) and [ADR-104](../../docs/decisions/104-global-self-service-account-deletion.md).
+
+## Waffles packing import and organizer
+
+Account-owned containers and placement reads/writes are exposed through the verified member v1
+API. Reads compose the current camp layer; source placement years are retained. The importer uses
+durable auth and item maps for canonical camp/personal slugs, includes empty bins across years and
+records approved metadata/status conversions. The organizer keeps its existing workflow while
+removing transport controls unsupported by containers. See [decision 044](../decisions/044-waffles-cutover-open-decisions.md)
+and the [packing/storage import guide](../../docs/guides/waffles-packing-storage-import.md).
+Live source reconciliation and application-path storage checks remain cutover gates.
+
 ## Related
 
 - [Project Intent](project-intent.md)

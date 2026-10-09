@@ -123,6 +123,24 @@ const doneResult = (targetTable: TableResult["targetTable"], sourceTable: string
 });
 
 describe("applyExecuteEvent", () => {
+  it("tracks shared-target sources independently through completion, errors, and reruns", () => {
+    const member = { targetTable: "packing_item_status" as const, sourceTable: "member_packing_items" };
+    const custom = { targetTable: "packing_item_status" as const, sourceTable: "member_custom_packing_items" };
+    let state = applyExecuteEvent(null, { type: "run_started", tables: [member, custom] });
+    state = applyExecuteEvent(state, { type: "table_started", ...member });
+    expect(state?.tables.map((t) => t.status)).toEqual(["running", "pending"]);
+    state = applyExecuteEvent(state, {
+      type: "table_done",
+      result: doneResult(member.targetTable, member.sourceTable, 7),
+    });
+    state = applyExecuteEvent(state, { type: "table_error", ...custom, error: "custom failed" });
+    expect(state?.tables.map((t) => t.status)).toEqual(["done", "error"]);
+    state = applyExecuteEvent(state, { type: "run_started", tables: [custom] });
+    expect(state?.tables.map((t) => t.status)).toEqual(["done", "pending"]);
+    expect(state?.tables[0].inserted).toBe(7);
+    expect(state?.tables[1].sourceTable).toBe(custom.sourceTable);
+  });
+
   const started = (): ExecuteState | null =>
     applyExecuteEvent(null, {
       type: "run_started",

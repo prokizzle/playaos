@@ -2,12 +2,14 @@ import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 
 import { accountsRouter } from "./accounts";
+import { accountsAdminRouter } from "./accounts-admin";
 import { adminBikesRouter } from "./admin-bikes";
 import { announcementsRouter } from "./announcements";
 import { applicationMessagingRouter } from "./application-messaging";
 import { applicationsRouter } from "./applications";
 import { applicationsAdminRouter } from "./applications-admin";
 import { auditRouter } from "./audit";
+import { bikeInterestAdminRouter } from "./bike-interest-admin";
 import { bikeRentalsRouter } from "./bike-rentals";
 import { bikesRouter } from "./bikes";
 import { bookkeepingRouter } from "./bookkeeping";
@@ -54,6 +56,7 @@ import { schedulingAdminRouter } from "./scheduling-admin";
 import { schedulingFeedRouter } from "./scheduling-feed";
 import { scholarshipsRouter } from "./scholarships";
 import { scholarshipsAdminRouter } from "./scholarships-admin";
+import { sheetdbRouter } from "./sheetdb";
 import { shelterPayerRequestsRouter } from "./shelter-payer-requests";
 import { shelterSelfRouter } from "./shelter-self";
 import { shelterSocialRouter } from "./shelter-social";
@@ -71,6 +74,7 @@ import { tasksRouter } from "./tasks";
 import { ticketsRouter } from "./tickets";
 import { vehiclePassesRouter } from "./vehicle-passes";
 import { vendorsRouter } from "./vendors";
+import { webhookAdminRouter } from "./webhook-admin";
 
 export const v1Router = new OpenAPIHono();
 
@@ -144,6 +148,10 @@ v1Router.route("/", reportsRouter);
 v1Router.route("/", exportRouter);
 v1Router.route("/", photoExportsRouter);
 v1Router.route("/", summerCampRouter);
+v1Router.route("/", sheetdbRouter);
+v1Router.route("/", accountsAdminRouter);
+v1Router.route("/", bikeInterestAdminRouter);
+v1Router.route("/", webhookAdminRouter);
 // Mounted last — see note above (avoids /members/{id} shadowing literal /members/* routes).
 v1Router.route("/", memberBootstrapRouter);
 v1Router.route("/", shelterSelfRouter);

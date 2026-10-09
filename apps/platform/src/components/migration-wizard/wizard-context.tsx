@@ -77,14 +77,18 @@ function pendingTable(targetTable: TargetTableName, sourceTable: string): Execut
   return { targetTable, sourceTable, status: "pending", read: 0, inserted: 0, skipped: 0 };
 }
 
-/** Replace one table (matched by target) in the execute state via `update`; no-op if absent. */
+/** Replace one table (matched by source and target) in the execute state via `update`; no-op if absent. */
 function updateTable(
   prev: ExecuteState | null,
   targetTable: TargetTableName,
+  sourceTable: string,
   update: (table: ExecuteTable) => ExecuteTable,
 ): ExecuteState | null {
   if (!prev) return prev;
-  return { ...prev, tables: prev.tables.map((t) => (t.targetTable === targetTable ? update(t) : t)) };
+  return {
+    ...prev,
+    tables: prev.tables.map((t) => (t.targetTable === targetTable && t.sourceTable === sourceTable ? update(t) : t)),
+  };
 }
 
 /**
@@ -99,11 +103,13 @@ export function applyExecuteEvent(prev: ExecuteState | null, event: ProgressEven
       if (existing.length === 0) {
         return { status: "running", tables: event.tables.map((d) => pendingTable(d.targetTable, d.sourceTable)) };
       }
-      const reset = new Set(event.tables.map((d) => d.targetTable));
-      const tables = existing.map((t) => (reset.has(t.targetTable) ? pendingTable(t.targetTable, t.sourceTable) : t));
+      const reset = new Set(event.tables.map((d) => `${d.sourceTable}->${d.targetTable}`));
+      const tables = existing.map((t) =>
+        reset.has(`${t.sourceTable}->${t.targetTable}`) ? pendingTable(t.targetTable, t.sourceTable) : t,
+      );
       // Append any descriptor not already tracked (defensive — a re-run subset is normally a subset).
       for (const d of event.tables) {
-        if (!existing.some((t) => t.targetTable === d.targetTable))
+        if (!existing.some((t) => t.targetTable === d.targetTable && t.sourceTable === d.sourceTable))
           tables.push(pendingTable(d.targetTable, d.sourceTable));
       }
       return { status: "running", tables, error: undefined };
@@ -118,9 +124,9 @@ export function applyExecuteEvent(prev: ExecuteState | null, event: ProgressEven
           }
         : prev;
     case "table_started":
-      return updateTable(prev, event.targetTable, (t) => ({ ...t, status: "running" }));
+      return updateTable(prev, event.targetTable, event.sourceTable, (t) => ({ ...t, status: "running" }));
     case "table_done":
-      return updateTable(prev, event.result.targetTable, () => ({
+      return updateTable(prev, event.result.targetTable, event.result.sourceTable, () => ({
         targetTable: event.result.targetTable,
         sourceTable: event.result.sourceTable,
         status: "done",
@@ -130,7 +136,11 @@ export function applyExecuteEvent(prev: ExecuteState | null, event: ProgressEven
         ...(event.result.warnings ? { warnings: event.result.warnings } : {}),
       }));
     case "table_error":
-      return updateTable(prev, event.targetTable, (t) => ({ ...t, status: "error", error: event.error }));
+      return updateTable(prev, event.targetTable, event.sourceTable, (t) => ({
+        ...t,
+        status: "error",
+        error: event.error,
+      }));
     case "run_done":
       return prev ? { ...prev, status: "done" } : { status: "done", tables: [] };
     case "run_failed":

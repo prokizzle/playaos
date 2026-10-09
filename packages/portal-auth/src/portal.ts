@@ -7,6 +7,7 @@ import {
   verifySupabaseJwt,
 } from "@playa-os/auth";
 import { buildOrgAbility, isPlainFeaturesObject } from "@playa-os/casl";
+import { isAccountDeletionPending } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { orgAbilities, profiles } from "@playa-os/db/schema";
 import { AuthError } from "@playa-os/portal-infra/errors/errors";
@@ -109,6 +110,9 @@ async function buildSupabasePortalContext(
   org: NonNullable<Awaited<ReturnType<typeof resolveOrgFromHost>>>,
   context: SupabaseHeaderContext,
 ) {
+  if (await isAccountDeletionPending(context.supabaseUserId)) {
+    throw new AuthError("Account deletion is pending or completed");
+  }
   // The org is authoritative from the host; the profile is the unique
   // (orgId, supabaseUserId) row (profiles_supabase_user_id_org_id_key). The
   // session does not need to carry an org_id claim — this is what fixes the

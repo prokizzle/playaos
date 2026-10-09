@@ -95,9 +95,9 @@ export async function verifyPublicApiKey(rawKey: string): Promise<VerifiedPublic
       .limit(1),
   );
   if (!row || row.accountStatus !== "active") return null;
-  // Best-effort last-used timestamp — fire-and-forget so a transient write
-  // failure can neither reject a valid key nor sit on the request's hot path.
-  void dbAdmin
+  // Finish the best-effort write before returning: serverless request completion
+  // can freeze an unawaited query with its database transaction still open.
+  await dbAdmin
     .update(publicApiKeys)
     .set({ lastUsedAt: new Date().toISOString() })
     .where(eq(publicApiKeys.id, row.id))

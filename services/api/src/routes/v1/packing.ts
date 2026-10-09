@@ -1,7 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   createPersonalItem,
-  currentBmYear,
   deletePersonalItem,
   getResolvedPackingList,
   listPersonalItems,
@@ -9,6 +8,7 @@ import {
   setPackingItemStatus,
   togglePersonalItemStatus,
 } from "@playa-os/db";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { isKnownPackingSlug } from "@playa-os/portal-data/queries/packing";
 import {
   createPackingCategory,
@@ -29,6 +29,7 @@ import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { registerPackingOrganizerRoutes } from "./packing-organizer";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 function mapPortalError(err: unknown): never {
@@ -280,7 +281,11 @@ const listRoute = createRoute({
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
-      year: z.coerce.number().int().optional().openapi({ description: "Camp year; defaults to the current BM year" }),
+      year: z.coerce
+        .number()
+        .int()
+        .optional()
+        .openapi({ description: "Camp year; defaults to the camp’s active year" }),
       shelter: z
         .string()
         .optional()
@@ -411,13 +416,14 @@ const deletePersonalRoute = createRoute({
 export const packingRouter = new OpenAPIHono();
 
 packingRouter.use("*", ...withApiKeyAndMember());
+registerPackingOrganizerRoutes(packingRouter);
 
 packingRouter.openapi(listCampItemsRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   requireAdminMember(c);
   try {
     const { year } = c.req.valid("query");
-    const result = await listPackingCampAdmin(orgId, year ?? currentBmYear());
+    const result = await listPackingCampAdmin(orgId, year ?? (await getActiveCampYear(orgId)));
     return c.json(result, 200);
   } catch (err) {
     mapPortalError(err);
@@ -483,7 +489,7 @@ packingRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { supabaseUserId } = requireMember(c);
   const { year, shelter } = c.req.valid("query");
-  const resolvedYear = year ?? currentBmYear();
+  const resolvedYear = year ?? (await getActiveCampYear(orgId));
   const items = await getResolvedPackingList({ supabaseUserId, orgId, year: resolvedYear, shelter });
   return c.json({ items, year: resolvedYear }, 200);
 });
@@ -492,7 +498,7 @@ packingRouter.openapi(setStatusRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const { supabaseUserId } = requireMember(c);
   const { slug, status, year, shelter } = c.req.valid("json");
-  const resolvedYear = year ?? currentBmYear();
+  const resolvedYear = year ?? (await getActiveCampYear(orgId));
   // `setPackingItemStatus` upserts whatever slug it is handed — it carries no FK and
   // no org check. Unvalidated, that writes orphan rows for any typo, and for a
   // synthetic `camp:<uuid>` slug it would let a member holding one camp's key set

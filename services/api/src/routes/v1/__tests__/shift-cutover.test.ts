@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@playa-os/db", async () => ({
   validateApiKey: mocks.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+  isAccountDeletionPending: vi.fn().mockResolvedValue(false),
   getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
 }));
 vi.mock("@playa-os/auth", async () => ({

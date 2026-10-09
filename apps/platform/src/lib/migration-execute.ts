@@ -18,6 +18,7 @@ import {
   bookingLinks,
   checklistCategories,
   checklistItems,
+  containers,
   dbAdmin,
   deviceTokens,
   discountCodes,
@@ -33,6 +34,7 @@ import {
   feeTiers,
   givebutterTierMappings,
   givebutterWidgets,
+  globalAccounts,
   importantDates,
   interviewBookings,
   interviewerAvailability,
@@ -44,9 +46,12 @@ import {
   memberTagAssignments,
   memberTags,
   organizations,
+  packingItemPlacements,
+  packingItemStatus,
   packingListCategories,
   packingListItems,
   payments,
+  personalItems,
   playaResources,
   profileCalendarFeedTokens,
   profiles,
@@ -94,6 +99,10 @@ const TARGET_TABLES: Record<TargetTableName, PgTable> = {
   important_dates: importantDates,
   packing_list_categories: packingListCategories,
   packing_list_items: packingListItems,
+  containers,
+  packing_item_placements: packingItemPlacements,
+  packing_item_status: packingItemStatus,
+  personal_items: personalItems,
   checklist_categories: checklistCategories,
   checklist_items: checklistItems,
   member_tags: memberTags,
@@ -149,6 +158,53 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
   const { orgId, serviceRoleKey } = session;
 
   return {
+    resolvePackingItemSlug: async (kind, targetId, accountId) => {
+      if (kind === "personal") {
+        const [item] = await dbAdmin
+          .select({ id: personalItems.id, overridesSlug: personalItems.overridesSlug })
+          .from(personalItems)
+          .where(and(eq(personalItems.id, targetId), eq(personalItems.supabaseUserId, accountId)));
+        if (!item) throw new Error("Imported personal item does not belong to the mapped account");
+        return item.overridesSlug ?? `me:${item.id}`;
+      }
+      const [item] = await dbAdmin
+        .select({ id: packingListItems.id, overridesSlug: packingListItems.overridesSlug })
+        .from(packingListItems)
+        .where(and(eq(packingListItems.id, targetId), eq(packingListItems.orgId, orgId)));
+      if (!item) throw new Error("Imported camp item is outside the target organization");
+      return item.overridesSlug ?? `camp:${item.id}`;
+    },
+    validatePackingOwner: async (supabaseUserId, containerId) => {
+      await dbAdmin.transaction((tx) => validatePackingOwner(tx, orgId, supabaseUserId, containerId));
+    },
+    writeMappedRows: async (target, rows, mapKey, entries) => {
+      if (!["containers", "packing_item_placements", "personal_items", "packing_item_status"].includes(target))
+        throw new Error("Atomic global writer only supports packing targets");
+      return dbAdmin.transaction(async (tx) => {
+        for (const row of rows) {
+          if (
+            typeof row.supabase_user_id !== "string" ||
+            (target === "packing_item_placements" && typeof row.container_id !== "string")
+          )
+            throw new Error("Global packing requires account and container identities");
+          await validatePackingOwner(
+            tx,
+            orgId,
+            row.supabase_user_id,
+            typeof row.container_id === "string" ? row.container_id : undefined,
+          );
+        }
+        const ids: string[] = [];
+        for (let offset = 0; offset < rows.length; offset += WRITE_CHUNK)
+          ids.push(...(await insertChunk(tx, TARGET_TABLES[target], rows.slice(offset, offset + WRITE_CHUNK), true)));
+        await recordIdMap(
+          tx,
+          orgId,
+          entries.map((entry) => ({ ...entry, sourceTable: mapKey })),
+        );
+        return ids;
+      });
+    },
     validateBaseDuesTier: async (feeTierId, year) => {
       const tier = await dbAdmin.query.feeTiers.findFirst({
         where: and(
@@ -198,6 +254,28 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
     loadLookup: (mapKey) => dbAdmin.transaction((tx) => loadIdMap(tx, orgId, mapKey)),
     provisionAuthUsers: (members) => provisionAuthUsers(orgId, members),
   };
+}
+
+/** Only a membership in the migration's target org can provision an account-owned row. */
+async function validatePackingOwner(tx: Tx, orgId: string, accountId: string, containerId?: string): Promise<void> {
+  const [profile] = await tx
+    .select({ email: profiles.email })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), eq(profiles.supabaseUserId, accountId)))
+    .limit(1);
+  if (!profile) throw new Error("Packing owner has no imported membership in the target organization");
+  await tx
+    .insert(globalAccounts)
+    .values({ id: accountId, email: profile.email })
+    .onConflictDoNothing({ target: globalAccounts.id });
+  if (containerId) {
+    const [container] = await tx
+      .select({ id: containers.id })
+      .from(containers)
+      .where(and(eq(containers.id, containerId), eq(containers.supabaseUserId, accountId)))
+      .for("update");
+    if (!container) throw new Error("Imported packing container does not belong to the mapped account");
+  }
 }
 
 /** id-map key under which provisioned auth users are recorded, so re-runs never duplicate them. */
@@ -381,6 +459,8 @@ function isUniqueViolation(err: unknown): boolean {
 
 /** Insert target rows with conflict-ignore on the PK, chunked, inside one transaction. */
 async function writeTargetRows(targetTable: TargetTableName, rows: TargetRow[]): Promise<string[]> {
+  if (["containers", "packing_item_placements", "personal_items", "packing_item_status"].includes(targetTable))
+    throw new Error("Global packing requires the ownership-validated atomic row/id-map writer");
   if (rows.length === 0) return [];
   const table = TARGET_TABLES[targetTable];
   const strict = STRICT_CONFLICT_TABLES.has(targetTable);

@@ -3,6 +3,7 @@
  * Prefer a domain subpath (ADR-064) when you only need one area.
  */
 
+export { accountDeletions } from "./account-deletion";
 export { adminTeamMembers, adminTeams } from "./admin-teams";
 export {
   applicationAuditLogs,

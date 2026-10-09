@@ -13,6 +13,7 @@ describe("createServerSupabaseClient", () => {
     createClient.mockClear();
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://sup.test");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    vi.stubEnv("SUPABASE_SECRET_KEY", undefined);
   });
 
   afterEach(() => {
@@ -32,7 +33,7 @@ describe("createServerSupabaseClient", () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     const { createServerSupabaseClient } = await import("./server");
     expect(() => createServerSupabaseClient()).toThrow(
-      "NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set",
+      "NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY must be set",
     );
   });
 
@@ -40,7 +41,16 @@ describe("createServerSupabaseClient", () => {
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     const { createServerSupabaseClient } = await import("./server");
     expect(() => createServerSupabaseClient()).toThrow(
-      "NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set",
+      "NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY must be set",
     );
+  });
+
+  it("prefers the current secret key over the legacy service role key", async () => {
+    vi.stubEnv("SUPABASE_SECRET_KEY", "current-secret");
+    const { createServerSupabaseClient } = await import("./server");
+    createServerSupabaseClient();
+    expect(createClient).toHaveBeenCalledWith("https://sup.test", "current-secret", {
+      auth: { persistSession: false },
+    });
   });
 });

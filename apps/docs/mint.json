@@ -25,6 +25,13 @@
       "pages": ["embed-widgets/quickstart", "embed-widgets/dues", "embed-widgets/directory", "embed-widgets/reference"]
     },
     {
+      "group": "Account Remediation",
+      "pages": [
+        "api-reference/account-remediation/get-admin-accounts",
+        "api-reference/account-remediation/post-admin-accounts"
+      ]
+    },
+    {
       "group": "Accounts",
       "pages": ["api-reference/accounts/get-accounts", "api-reference/accounts/post-accounts-bulk-invite"]
     },
@@ -81,6 +88,7 @@
         "api-reference/bikes/post-members-bikes-interest",
         "api-reference/bikes/get-members-bikes-status",
         "api-reference/bikes/delete-members-bikes-rentalid",
+        "api-reference/bikes/get-admin-bikes-interest",
         "api-reference/bikes/get-members-me-bikes",
         "api-reference/bikes/post-members-me-bikes",
         "api-reference/bikes/post-admin-bikes-operations"
@@ -305,6 +313,13 @@
     {
       "group": "Packing",
       "pages": [
+        "api-reference/packing/get-packing-containers",
+        "api-reference/packing/post-packing-containers",
+        "api-reference/packing/patch-packing-containers-id",
+        "api-reference/packing/delete-packing-containers-id",
+        "api-reference/packing/get-packing-placements",
+        "api-reference/packing/put-packing-placements",
+        "api-reference/packing/delete-packing-placements",
         "api-reference/packing/get-packing-camp-items",
         "api-reference/packing/put-packing-camp-items",
         "api-reference/packing/delete-packing-camp-items",
@@ -353,7 +368,11 @@
     },
     {
       "group": "Reports",
-      "pages": ["api-reference/reports/get-reports-dashboard", "api-reference/reports/get-reports-build-strike"]
+      "pages": [
+        "api-reference/reports/get-reports-dashboard",
+        "api-reference/reports/get-reports-build-strike",
+        "api-reference/reports/post-admin-bookkeeping-sheets-sync"
+      ]
     },
     {
       "group": "SAP",
@@ -382,6 +401,7 @@
         "api-reference/scheduling/post-scheduling-calendar-interviewerid-disconnect",
         "api-reference/scheduling/post-booking-tokens",
         "api-reference/scheduling/get-booking-tokens-applicationid",
+        "api-reference/scheduling/get-admin-scheduling-bookings-id",
         "api-reference/scheduling/get-public-booking-token",
         "api-reference/scheduling/get-public-booking-token-slots",
         "api-reference/scheduling/post-public-booking-token-book",
@@ -462,7 +482,8 @@
         "api-reference/summer-camp/get-summer-camp-events",
         "api-reference/summer-camp/get-summer-camp-events-eventid-rsvp",
         "api-reference/summer-camp/put-summer-camp-events-eventid-rsvp",
-        "api-reference/summer-camp/delete-summer-camp-events-eventid-rsvp"
+        "api-reference/summer-camp/delete-summer-camp-events-eventid-rsvp",
+        "api-reference/summer-camp/get-summer-camp-events-eventid-attendees"
       ]
     },
     {
@@ -499,7 +520,17 @@
         "api-reference/vehicle-passes/put-members-memberid-vehicle-passes-year"
       ]
     },
-    { "group": "Vendors", "pages": ["api-reference/vendors/get-vendors", "api-reference/vendors/get-vendors-id"] }
+    { "group": "Vendors", "pages": ["api-reference/vendors/get-vendors", "api-reference/vendors/get-vendors-id"] },
+    {
+      "group": "Webhook Administration",
+      "pages": [
+        "api-reference/webhook-administration/get-admin-webhooks",
+        "api-reference/webhook-administration/post-admin-webhooks-candidates",
+        "api-reference/webhook-administration/post-admin-webhooks-id-retry",
+        "api-reference/webhook-administration/post-admin-webhooks-id-match",
+        "api-reference/webhook-administration/post-admin-webhooks-retry-failed"
+      ]
+    }
   ],
   "openapi": "openapi.json",
   "footerSocials": {}

@@ -39,6 +39,7 @@ vi.mock("@playa-os/db", async () => {
     publishDocument: publishDocumentMock,
     listPublishedDocuments: listPublishedDocumentsMock,
     getPublishedDocumentById: getPublishedDocumentByIdMock,
+    isAccountDeletionPending: vi.fn().mockResolvedValue(false),
     getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
   };
 });

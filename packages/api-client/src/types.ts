@@ -41,6 +41,7 @@ export interface Member {
   yearJoined?: number | null;
   adminRoles?: string[] | null;
   isDeveloper?: boolean | null;
+  burningManBefore?: boolean | null;
   // Admin-only projection of `GET /members/{id}` (PLA-1312): present only when
   // the caller is an admin. The camp's admin member editor edits the full
   // profile row; these are the editable fields the curated shape omits.
@@ -169,6 +170,48 @@ export interface ImportantDate {
   year: number;
 }
 
+export interface SummerCampAttendee {
+  profileId: string;
+  nightsAttending: string[];
+  isDayTripOnly: boolean;
+  profile: { name: string | null; playaName: string | null; profilePhotoPath: string | null };
+}
+
+export interface SheetsSyncResult {
+  year: number;
+  tabs: { name: string; rows: number }[];
+}
+export interface AdminWebhooksPage {
+  logs: {
+    id: string;
+    provider: string;
+    eventType: string;
+    processingStatus: string | null;
+    errorMessage: string | null;
+    createdAt: string | null;
+    processedAt: string | null;
+    payload: unknown;
+  }[];
+  queueStatus: {
+    queueName: string;
+    queueDepth: number;
+    maxReadCount: number;
+    oldestEnqueuedAt: string | null;
+    archivedCount: number;
+    latestArchivedAt: string | null;
+  }[];
+}
+export interface WebhookCandidate {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  status: string;
+  signals: { name: "exact" | "partial" | "none"; phone: "exact" | "none" };
+  score: number;
+}
+export type WebhookMatchSelection = { kind: "candidate"; profileId: string } | { kind: "email"; email: string };
+
 export interface SummerCampEvent {
   id: string;
   name: string;
@@ -182,11 +225,22 @@ export interface SummerCampEvent {
   registrationDeadline: string | null;
   availableNights: string[];
   costPerNight: string | null;
+  heroImageUrl: string | null;
+  detailsMarkdown: string | null;
+  itinerary: unknown;
+  packingList: unknown;
+  directionsUrl: string | null;
+  directionsNotes: string | null;
+  groupChatUrl: string | null;
+  airbnbCostPerPerson: string | null;
+  foodCostPerPerson: string | null;
 }
 
 export type SummerCampRsvpStatus = "pending" | "confirmed" | "cancelled";
 
 export interface SummerCampRsvp {
+  owesFood: boolean;
+  amountPaid: string;
   id: string;
   eventId: string;
   status: SummerCampRsvpStatus;
@@ -544,6 +598,7 @@ export interface AdminShelter {
 }
 
 export interface OrgConfig {
+  activeCampYear: number;
   id: string;
   name: string;
   slug: string;
@@ -2464,3 +2519,90 @@ export interface AdminGivebutterCatalog {
 export type AdminGivebutterCatalogOperation =
   | { action: "sync" }
   | { action: "set_active_tier"; tier: "base_dues"; campaignId: number; itemId: number };
+
+export type PackingContainerType = "hdx_tote" | "suitcase" | "box" | "bag" | "other";
+export interface PackingContainer {
+  id: string;
+  name: string;
+  type: PackingContainerType;
+  size: string | null;
+  description: string | null;
+}
+export interface PackingContainerInput {
+  name: string;
+  type?: PackingContainerType;
+  size?: string | null;
+  description?: string | null;
+  year: number;
+}
+export interface PackingContainerListResponse {
+  containers: (PackingContainer & { itemCount: number })[];
+  year: number;
+}
+export interface PackingPlacementListResponse {
+  items: PackingItem[];
+  year: number;
+  total: number;
+}
+
+export interface AdminInterviewBooking {
+  id: string;
+  applicationId: string;
+  startsAt: string;
+  endsAt: string;
+  candidateName: string;
+  candidateEmail: string;
+  timezone: string;
+}
+
+export interface AccountReviewProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  status: string | null;
+  role: string | null;
+  supabaseUserId: string | null;
+  createdAt: string | null;
+  provider: string | null;
+  lastSignIn: string | null;
+}
+export interface AdminAccountsPage {
+  duplicates: {
+    normalizedName: string;
+    distance: number;
+    profiles: (AccountReviewProfile & { applicationCount: number; campYears: number[]; campYearCount: number })[];
+  }[];
+  needsAttention: (AccountReviewProfile & {
+    category: "registered-admin" | "registered-member" | "new-user-signed-in";
+    applicationCount: number;
+  })[];
+  orphans: { id: string; email: string | null; createdAt: string | null; invitedAt: string | null; provider: null }[];
+}
+export type AdminAccountsOperation =
+  | { action: "promote" | "delete"; profileIds: string[] }
+  | { action: "dismiss"; profileIdA: string; profileIdB: string }
+  | { action: "merge"; primaryId: string; duplicateId: string };
+export interface AdminBikeInterestRow {
+  userId: string;
+  wantsBikeRental: boolean | null;
+  bikeTypePreference: string | null;
+  arrivalDate: string | null;
+  attendanceResponse: string | null;
+  transportMode: string | null;
+  shelterWizardDone: boolean | null;
+  hasConfirmedShelter: boolean;
+  hasUnsignedDocuments: boolean;
+  profiles: {
+    name: string | null;
+    email: string | null;
+    firstName: string | null;
+    lastName: string | null;
+    phone: string | null;
+    emergencyContactName: string | null;
+    emergencyContactPhone: string | null;
+    dietaryRestrictions: string[] | null;
+    tshirtSize: string | null;
+    onboardingPasswordDone: boolean | null;
+  } | null;
+}

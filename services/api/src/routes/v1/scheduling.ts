@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { dbAdmin } from "@playa-os/db/client";
 import { getInterviewerAvailability, setInterviewerAvailability } from "@playa-os/portal-data/scheduling/availability";
+import { getAdminBooking } from "@playa-os/portal-data/scheduling/booking-lookup";
 import {
   disconnectCalendar,
   getCalendarStatus,
@@ -313,4 +314,41 @@ schedulingRouter.openapi(getTokenRoute, async (c) => {
   const result = await getBookingToken(dbAdmin, orgId, c.req.valid("param").applicationId);
   if (!result) throw new NotFoundError("Booking token");
   return c.json(result, 200);
+});
+
+const adminBookingRoute = createRoute({
+  method: "get",
+  path: "/admin/scheduling/bookings/{id}",
+  tags: ["Scheduling"],
+  summary: "Get a booking for calendar export",
+  security: [{ apiKey: [], memberToken: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: "Booking",
+      content: {
+        "application/json": {
+          schema: z.object({
+            id: z.string().uuid(),
+            applicationId: z.string().uuid(),
+            startsAt: z.string(),
+            endsAt: z.string(),
+            candidateName: z.string(),
+            candidateEmail: z.string(),
+            timezone: z.string(),
+          }),
+        },
+      },
+    },
+    404: { description: "Booking not found", content: { "application/json": { schema: ErrorSchema } } },
+    ...authResponses,
+  },
+});
+schedulingRouter.openapi(adminBookingRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "applications:read");
+  requireAdminMember(c);
+  const booking = await getAdminBooking(orgId, c.req.valid("param").id);
+  if (!booking) throw new NotFoundError("Booking");
+  c.header("Cache-Control", "no-store");
+  return c.json(booking, 200);
 });

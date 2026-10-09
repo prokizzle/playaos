@@ -62,14 +62,14 @@ export async function processGivebutterReplayMessage(message: Record<string, unk
   const logParams = new URLSearchParams({
     id: `eq.${webhookLogId}`,
     org_id: `eq.${orgId}`,
-    select: "payload,event_type,org_id",
+    select: "payload,event_type,org_id,processing_status",
   });
   const logRes = await fetch(`${supabaseUrl}/rest/v1/webhook_logs?${logParams}`, { headers: dbHeaders });
   if (!logRes.ok) {
     const body = await logRes.text().catch(() => "");
     throw new Error(`Failed to fetch webhook log ${webhookLogId}: ${logRes.status} ${body}`);
   }
-  const logRows = (await logRes.json()) as Array<{ payload: unknown; event_type: string; org_id: string }>;
+  const logRows = (await logRes.json()) as Array<{ payload: unknown; event_type: string; org_id: string; processing_status?: string }>;
   if (!logRows?.length) {
     throw new Error(`Webhook log ${webhookLogId} not found`);
   }
@@ -77,6 +77,42 @@ export async function processGivebutterReplayMessage(message: Record<string, unk
   if (logRows[0].org_id !== orgId) {
     throw new Error(`Webhook log ${webhookLogId} belongs to org ${logRows[0].org_id}, not ${orgId}`);
   }
+
+  let payload = logRows[0].payload;
+  let replayVersion = message.replayVersion;
+  let metadata = typeof payload === "object" && payload !== null ? payload as Record<string, unknown> : {};
+  if (logRows[0].processing_status === "processed") return;
+  const versioned = typeof replayVersion === "number" && Number.isInteger(replayVersion) && replayVersion > 0;
+  if (versioned) {
+    if (metadata.playaos_replay_version !== replayVersion || metadata.playaos_replay_state !== "queued") return;
+  } else {
+    const claimId = typeof message.replayClaimId === "string" ? message.replayClaimId : `legacy:${webhookLogId}`;
+    if (metadata.playaos_replay_state === "queued") {
+      // Only the original queue message may resume an unversioned legacy claim.
+      // Admin versions clear this id, so an old message cannot replay a new payer.
+      if (metadata.playaos_replay_claim_id !== claimId) return;
+      replayVersion = metadata.playaos_replay_version;
+    } else {
+      if (metadata.playaos_replay_claim_id === claimId) return;
+      const previousVersion = metadata.playaos_replay_version;
+      const previousState = metadata.playaos_replay_state;
+      replayVersion = typeof previousVersion === "number" && Number.isSafeInteger(previousVersion) && previousVersion >= 0 ? previousVersion + 1 : 1;
+      const claimed = { ...metadata, playaos_replay_version: replayVersion, playaos_replay_state: "queued", playaos_replay_claim_id: claimId };
+      const claimParams = new URLSearchParams({ id: `eq.${webhookLogId}`, org_id: `eq.${orgId}`, "payload->>playaos_replay_version": previousVersion == null ? "is.null" : `eq.${previousVersion}`, "payload->>playaos_replay_state": previousState == null ? "is.null" : `eq.${previousState}` });
+      if (logRows[0].processing_status) claimParams.set("processing_status", `eq.${logRows[0].processing_status}`);
+      const claim = await fetch(`${supabaseUrl}/rest/v1/webhook_logs?${claimParams}`, {
+        method: "PATCH", headers: { ...dbHeaders, "Content-Type": "application/json", Prefer: "return=representation" },
+        body: JSON.stringify({ processing_status: "pending", payload: claimed }),
+      });
+      if (!claim.ok) throw new Error("Failed to claim legacy webhook replay");
+      const claimedRows = await claim.json() as Array<{ payload: Record<string, unknown> }>;
+      if (!claimedRows[0]) return; // An admin/other queue delivery claimed it first.
+      metadata = claimedRows[0].payload;
+      payload = metadata;
+    }
+  }
+
+  if (typeof replayVersion !== "number" || !Number.isSafeInteger(replayVersion) || replayVersion < 1) throw new Error("Invalid replay claim version");
 
   // 2. Resolve the org's webhook secret via the locked-down SECURITY DEFINER RPC
   // (ADR-053). It reads the secret from Vault when the integration has been
@@ -112,37 +148,63 @@ export async function processGivebutterReplayMessage(message: Record<string, unk
   // 3. POST to the camp subdomain so middleware's Host→x-org-host rewrite keeps
   // the correct tenant. Do not send x-org-host — middleware overwrites it anyway.
   const replayUrl = `https://${slug}.${baseDomain}/api/webhooks/givebutter`;
-  const replayRes = await fetch(replayUrl, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      signature: secret,
-    },
-    body: JSON.stringify(logRows[0].payload),
-  });
-
-  if (!replayRes.ok) {
-    const body = await replayRes.text().catch(() => "");
-    throw new Error(`Replay failed: ${replayRes.status} ${body}`);
+  // Queue visibility is 30 seconds. Claim this dispatch atomically before I/O;
+  // keep state queued so admin rematches stay blocked and crash recovery expires.
+  const leaseUntil = metadata.playaos_replay_dispatch_until;
+  if (typeof leaseUntil === "string" && Date.parse(leaseUntil) > Date.now()) {
+    throw new Error("Webhook replay dispatch is already in progress");
   }
-
-  // 4. Mark the source log processed. The live receiver may also write a separate
-  // row keyed by event:data.id; this updates the import/failure row we just replayed.
-  const patchParams = new URLSearchParams({
+  const dispatchId = crypto.randomUUID();
+  const dispatchParams = new URLSearchParams({
     id: `eq.${webhookLogId}`,
     org_id: `eq.${orgId}`,
+    "payload->>playaos_replay_version": `eq.${replayVersion}`,
+    "payload->>playaos_replay_state": "eq.queued",
+    "payload->>playaos_replay_dispatch_id": metadata.playaos_replay_dispatch_id == null ? "is.null" : `eq.${metadata.playaos_replay_dispatch_id}`,
+    processing_status: "neq.processed",
   });
-  const patchRes = await fetch(`${supabaseUrl}/rest/v1/webhook_logs?${patchParams}`, {
-    method: "PATCH",
-    headers: { ...dbHeaders, "Content-Type": "application/json", Prefer: "return=minimal" },
-    body: JSON.stringify({
-      processing_status: "processed",
-      processed_at: new Date().toISOString(),
-      error_message: null,
-    }),
+  const dispatched = { ...metadata, playaos_replay_dispatch_id: dispatchId, playaos_replay_dispatch_until: new Date(Date.now() + 330_000).toISOString() };
+  const claim = await fetch(`${supabaseUrl}/rest/v1/webhook_logs?${dispatchParams}`, {
+    method: "PATCH", headers: { ...dbHeaders, "Content-Type": "application/json", Prefer: "return=representation" },
+    body: JSON.stringify({ payload: dispatched }), signal: AbortSignal.timeout(10_000),
   });
-  if (!patchRes.ok) {
-    const body = await patchRes.text().catch(() => "");
-    throw new Error(`Replay succeeded but failed to mark webhook log processed: ${patchRes.status} ${body}`);
+  if (!claim.ok) throw new Error("Failed to claim webhook replay dispatch");
+  if (!(await claim.json() as unknown[]).length) throw new Error("Webhook replay dispatch claim changed");
+  dispatchParams.set("payload->>playaos_replay_dispatch_id", `eq.${dispatchId}`);
+  let receiverFinishedWithFailure = false;
+  try {
+    const replayRes = await fetch(replayUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", signature: secret },
+      body: JSON.stringify(payload),
+      // Stop waiting after 25s; ambiguity retains the lease until receiver expiry.
+      signal: AbortSignal.timeout(25_000),
+    });
+    if (!replayRes.ok) {
+      receiverFinishedWithFailure = true;
+      throw new Error(`Replay failed: ${replayRes.status}`);
+    }
+    const patchRes = await fetch(`${supabaseUrl}/rest/v1/webhook_logs?${dispatchParams}`, {
+      method: "PATCH", headers: { ...dbHeaders, "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify({
+        payload: { ...metadata, playaos_replay_state: "completed", playaos_replay_dispatch_id: null, playaos_replay_dispatch_until: null },
+        processing_status: "processed", processed_at: new Date().toISOString(), error_message: null,
+      }), signal: AbortSignal.timeout(10_000),
+    });
+    if (!patchRes.ok || !(await patchRes.json() as unknown[]).length) {
+      throw new Error("Replay succeeded but failed to mark webhook log processed: dispatch claim changed or update failed");
+    }
+  } catch (error) {
+    // A rejected/aborted POST or failed completion is ambiguous: the receiver
+    // may still be running. Retain the lease beyond its 300-second limit.
+    if (!receiverFinishedWithFailure) throw error;
+    // An actual non-2xx response confirms the receiver finished; release our lease.
+    const release = await fetch(`${supabaseUrl}/rest/v1/webhook_logs?${dispatchParams}`, {
+      method: "PATCH", headers: { ...dbHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ payload: { ...metadata, playaos_replay_dispatch_id: null, playaos_replay_dispatch_until: null } }), signal: AbortSignal.timeout(10_000),
+    });
+    if (!release.ok) throw new Error("Failed to release webhook replay dispatch");
+    throw error;
   }
+
 }

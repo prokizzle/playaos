@@ -4,6 +4,8 @@ const renderMock = vi.hoisted(() => vi.fn());
 vi.mock("react-email", () => ({ render: renderMock }));
 
 import { listEmailTemplates, renderEmailTemplatePreview } from "./templates-admin";
+// Transform the preview components during module loading, outside the timed assertions.
+import "./preview-config";
 
 describe("listEmailTemplates", () => {
   it("returns the registry with codeOnly flags", () => {
@@ -17,10 +19,6 @@ describe("listEmailTemplates", () => {
 });
 
 describe("renderEmailTemplatePreview", () => {
-  // `renderEmailTemplatePreview` lazily imports `./preview-config` (every email
-  // component) and `react-email`; under the full-suite run those transforms can
-  // exceed the default 5s. Give the first call room, or test 1 times out and its
-  // late render call leaks into test 2's assertion (order-dependent failure).
   it("renders a known template to HTML", async () => {
     renderMock.mockResolvedValue("<html>x</html>");
     expect(await renderEmailTemplatePreview("broadcast")).toBe("<html>x</html>");

@@ -59,6 +59,7 @@ describe("WAFW_DEFAULT_PLAN", () => {
       "booking_links",
       "checklist_categories",
       "checklist_items",
+      "containers",
       "device_tokens",
       "discount_codes",
       "dismissed_duplicates",
@@ -82,9 +83,13 @@ describe("WAFW_DEFAULT_PLAN", () => {
       "member_camp_years",
       "member_tag_assignments",
       "member_tags",
+      "packing_item_placements",
+      "packing_item_status",
+      "packing_item_status",
       "packing_list_categories",
       "packing_list_items",
       "payments",
+      "personal_items",
       "playa_resources",
       "profile_calendar_feed_tokens",
       "profiles",
@@ -102,9 +107,13 @@ describe("WAFW_DEFAULT_PLAN", () => {
     ]);
   });
 
-  it("stamps the org_id on every target table", () => {
+  it("stamps tenant tables and excludes account-global packing targets", () => {
     for (const t of WAFW_DEFAULT_PLAN.tables) {
       const orgStamp = t.columns.find((c) => c.kind === "org_id");
+      if (["containers", "packing_item_placements", "personal_items", "packing_item_status"].includes(t.targetTable)) {
+        expect(orgStamp).toBeUndefined();
+        continue;
+      }
       expect(orgStamp, `${t.targetTable} missing org_id stamp`).toBeDefined();
       expect(orgStamp).toEqual({ kind: "org_id", targetColumn: "org_id" });
     }
@@ -125,12 +134,20 @@ describe("WAFW_DEFAULT_PLAN", () => {
     // target name — the stale `members` / `payment_line_items` names made the plan unvalidatable. The
     // exceptions are deliberate re-shapes of a differently-named or shared source table.
     const reshaped: Record<string, string> = {
+      personal_items: "member_custom_packing_items",
+      packing_item_status: "member_packing_items",
+      containers: "pack_bins",
+      packing_item_placements: "pack_bin_items",
       shelter_payer_requests: "shelter_assignments",
       givebutter_tier_mappings: "givebutter_active_tier",
       discount_codes: "scholarships",
       profile_calendar_feed_tokens: "profiles",
     };
     for (const t of WAFW_DEFAULT_PLAN.tables) {
+      if (t.idMapKey === "member_custom_packing_items:status") {
+        expect(t.sourceTable).toBe("member_custom_packing_items");
+        continue;
+      }
       expect(t.sourceTable, `${t.targetTable} source table`).toBe(reshaped[t.targetTable] ?? t.targetTable);
     }
   });
