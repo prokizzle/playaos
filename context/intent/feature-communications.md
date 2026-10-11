@@ -18,6 +18,11 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 
 ## Acceptance Criteria
 
+- [x] Notification links stay within the camp site.
+
+
+- [x] Members can read their own sent messages and acknowledge individual messages without marking other messages read.
+
 - [ ] Members are notified automatically at key lifecycle moments
 - [x] In-app notifications update live for an active portal session without blocking navigation
 - [ ] Administrators can send announcements to the camp or a subset
@@ -40,6 +45,8 @@ operational gates in the [readiness runbook](../../docs/runbooks/waffles-final-c
 See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 
 ## Related
+
+- [Decision: Mobile notification inbox](../decisions/048-mobile-notification-inbox.md)
 
 - [Decision: Waffles cutover open decisions](../decisions/044-waffles-cutover-open-decisions.md)
 

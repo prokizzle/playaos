@@ -45,6 +45,7 @@ support quiet, dignified variation in what different members owe.
 - [x] A dues line keeps its member attribution: `dues_payments.user_id` is ON DELETE RESTRICT, so removing a profile cannot silently null who the row belongs to; the duplicate-profile merge moves the attribution to the surviving profile first (PLA-1153)
 
 ## Related
+- [Decision: Self-only mobile member dashboard](../decisions/049-mobile-member-dashboard.md)
 
 - [Project Intent](project-intent.md)
 - [Decision: Payments and Dues Approach](../decisions/006-payments-and-dues.md)

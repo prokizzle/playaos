@@ -84,6 +84,7 @@ import type {
   CreateScholarshipInput,
   DailyHeadcount,
   DashboardMetrics,
+  DirectoryMembersListResponse,
   DocumentWriteInput,
   DuesCreatePayload,
   DuesCreateResponse,
@@ -122,6 +123,7 @@ import type {
   MemberDuesStatus,
   MemberGroup,
   MemberGroupRosterRow,
+  MemberInboxPage,
   MemberOnboardingUpdate,
   MemberPreferences,
   MemberProfileDetails,
@@ -705,6 +707,21 @@ export class PlayaOSClient {
       opts?: { signal?: AbortSignal },
     ): Promise<MembersListResponse> => request(buildUrl(this.baseUrl, "/members", params), this.auth, opts?.signal),
 
+    /** Verified-member, fixed-safe directory list/detail; filters precede pagination. */
+    directory: (
+      params?: PaginationParams & {
+        offset?: number;
+        q?: string;
+        id?: string;
+        homeCity?: string;
+        shelterId?: string;
+        shiftTypeId?: string;
+        attending?: "true" | "false";
+      },
+      opts?: { signal?: AbortSignal },
+    ): Promise<DirectoryMembersListResponse> =>
+      request(buildUrl(this.baseUrl, "/members", { ...params, directory: "true" }), this.auth, opts?.signal),
+
     /**
      * Full profile (phone, emergency contact). Requires a member token; pass
      * `"me"` for the acting member — non-admins may fetch only themselves.
@@ -1064,6 +1081,11 @@ export class PlayaOSClient {
   };
 
   readonly notifications = {
+    inbox: (params?: { limit?: number; offset?: number }, opts?: { signal?: AbortSignal }): Promise<MemberInboxPage> =>
+      request(buildUrl(this.baseUrl, "/notifications/inbox", params), this.auth, opts?.signal),
+    markRead: (notificationIds: string[], opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
+      sendV1("PUT", buildUrl(this.baseUrl, "/notifications/inbox/read"), this.auth, { notificationIds }, opts?.signal),
+
     dispatch: (
       payload: { audience: "all" | "member" | "admin"; title: string; body: string },
       opts?: { signal?: AbortSignal },

@@ -1,9 +1,12 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   createNotification,
+  getMemberInbox,
   getNotificationById,
+  InboxNotificationNotFoundError,
   InvalidNotificationRecipientError,
   listNotifications,
+  markMemberInboxRead,
 } from "@playa-os/db";
 import { adminPushHistory, dispatchAdminPush } from "@playa-os/portal-data/notifications/admin-dispatch";
 import { getNotificationsLastSeenAt, markNotificationsSeen } from "@playa-os/portal-data/notifications/inbox";
@@ -246,6 +249,111 @@ notificationsRouter.openapi(
     requireAdminMember(c);
     const result = await adminPushHistory(orgId, c.req.valid("query"));
     return c.json({ notifications: result.notifications.map(mapNotification), total: result.total }, 200);
+  },
+);
+
+const InboxMessageSchema = z
+  .object({
+    id: z.string().uuid(),
+    category: z.string(),
+    title: z.string(),
+    body: z.string(),
+    data: z.object({ link: z.string() }).nullable(),
+    sentAt: z.string().nullable(),
+    createdAt: z.string(),
+    readAt: z.string().nullable(),
+  })
+  .openapi("MemberInboxNotification");
+
+notificationsRouter.openapi(
+  createRoute({
+    method: "get",
+    path: "/notifications/inbox",
+    tags: ["Notifications"],
+    summary: "Read the acting member's sent-message inbox",
+    security: [{ apiKey: [], memberToken: [] }],
+    request: {
+      query: z.object({
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+        offset: z.coerce
+          .number()
+          .int()
+          .min(0)
+          .max(Number.MAX_SAFE_INTEGER - 100)
+          .default(0),
+      }),
+    },
+    responses: {
+      200: {
+        description: "Own inbox page and whole-inbox counts",
+        content: {
+          "application/json": {
+            schema: z.object({
+              notifications: z.array(InboxMessageSchema),
+              total: z.number().int(),
+              unreadCount: z.number().int(),
+            }),
+          },
+        },
+      },
+      400: { description: "Invalid pagination", content: { "application/json": { schema: ErrorSchema } } },
+      401: { description: "Unauthorized", content: { "application/json": { schema: ErrorSchema } } },
+      403: { description: "Insufficient scope", content: { "application/json": { schema: ErrorSchema } } },
+      429: rateLimit429(ErrorSchema),
+    },
+  }),
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:read");
+    const member = requireMember(c);
+    const { limit, offset } = c.req.valid("query");
+    return c.json(await getMemberInbox(orgId, member.profileId, limit, offset), 200);
+  },
+);
+
+notificationsRouter.openapi(
+  createRoute({
+    method: "put",
+    path: "/notifications/inbox/read",
+    tags: ["Notifications"],
+    summary: "Acknowledge specific messages in the acting member's inbox",
+    security: [{ apiKey: [], memberToken: [] }],
+    request: {
+      body: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: z
+              .object({
+                notificationIds: z.array(z.string().uuid()).min(1).max(100),
+              })
+              .strict(),
+          },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: "Acknowledged",
+        content: { "application/json": { schema: z.object({ success: z.literal(true) }) } },
+      },
+      400: { description: "Invalid IDs", content: { "application/json": { schema: ErrorSchema } } },
+      401: { description: "Unauthorized", content: { "application/json": { schema: ErrorSchema } } },
+      403: { description: "Insufficient scope", content: { "application/json": { schema: ErrorSchema } } },
+      404: { description: "Message not in own inbox", content: { "application/json": { schema: ErrorSchema } } },
+      429: rateLimit429(ErrorSchema),
+    },
+  }),
+  async (c) => {
+    const { orgId } = requireApiScope(c, "members:write");
+    const member = requireMember(c);
+    try {
+      await markMemberInboxRead(orgId, member.profileId, c.req.valid("json").notificationIds);
+      return c.json({ success: true as const }, 200);
+    } catch (error) {
+      if (error instanceof InboxNotificationNotFoundError)
+        return c.json({ error: error.message, code: "NOT_FOUND" }, 404);
+      throw error;
+    }
   },
 );
 

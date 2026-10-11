@@ -141,3 +141,23 @@ export const PhotoResponseSchema = z
   .openapi("PhotoResponse");
 
 export const DeletePhotoResponseSchema = z.object({ success: z.boolean() }).openapi("DeletePhotoResponse");
+
+/** Directory mode has no contact or administrative fields, even for admins. */
+export const DirectoryMemberSchema = z
+  .object({
+    id: z.string(),
+    name: z.string().nullable(),
+    playaName: z.string().nullable(),
+    directoryNameDisplay: z.string().nullable(),
+    profilePhotoPath: z.string().nullable(),
+    homeCity: z.string().nullable(),
+    role: z.string().nullable(),
+    bio: z.string().nullable(),
+    yearJoined: z.number().int().nullable(),
+    is747Alumni: z.boolean(),
+    showSocialsInDirectory: z.boolean(),
+    socialMedia: z.record(z.string(), z.unknown()).nullable(),
+    yearsAttended: z.array(z.number().int()),
+    attendanceResponse: z.string().nullable(),
+  })
+  .openapi("DirectoryMember");

@@ -23,6 +23,7 @@ export * from "./kitchen";
 export * from "./logistics";
 export * from "./marketplace-moderation";
 export * from "./meetings";
+export * from "./member-inbox";
 export * from "./member-tags";
 export * from "./notifications";
 export * from "./oauth-clients";

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { validateApiKey, bootstrap, dashboard } = vi.hoisted(() => ({
+const { validateApiKey, bootstrap, dashboard, mobile } = vi.hoisted(() => ({
   validateApiKey: vi.fn(),
   bootstrap: vi.fn(),
   dashboard: vi.fn(),
+  mobile: vi.fn(),
 }));
 vi.mock("@playa-os/db", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db")),
@@ -19,6 +20,10 @@ vi.mock("@playa-os/auth", async () => ({
 vi.mock("@playa-os/portal-data/members/bootstrap", () => ({
   getMemberBootstrap: bootstrap,
   getMemberDashboard: dashboard,
+}));
+vi.mock("@playa-os/portal-data/members/mobile-dashboard", () => ({
+  getMobileMemberDashboard: mobile,
+  MissingMobileCampYearError: class extends Error {},
 }));
 const { memberBootstrapRouter } = await import("../member-bootstrap");
 const { errorHandler } = await import("../../../middleware/error-handler");
@@ -52,6 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   bootstrap.mockReset();
   dashboard.mockReset();
+  mobile.mockReset();
   asMember();
   validateApiKey.mockResolvedValue({ orgId: ORG_ID, scopes: ["members:read"], keyId: "key-1", plan: "free" });
   bootstrap.mockResolvedValue({
@@ -97,4 +103,52 @@ describe("member bootstrap authorization", () => {
     });
     expect(response.status).toBe(500);
   });
+});
+
+it.each(["member", "admin"] as const)(
+  "pins the mobile briefing for %s regardless of supplied profile/org/year",
+  async (role) => {
+    asMember(role);
+    mobile.mockResolvedValue({
+      year: 2027,
+      failedSections: [],
+      profile: {
+        id: SELF_PROFILE_ID,
+        name: "Me",
+        email: null,
+        role,
+        status: "active",
+        playaName: null,
+        homeCity: null,
+        profilePhotoUrl: null,
+        isAttendingThisYear: true,
+      },
+      hasPaidBaseDues: true,
+      payment: null,
+      shelter: null,
+      upcomingShifts: [],
+      unsignedDocumentsCount: 0,
+      importantDates: [],
+      referralLink: null,
+    });
+    const response = await memberBootstrapRouter.request(
+      "/members/me/mobile-dashboard?dateFrom=2027-08-19&profileId=other&orgId=other&year=2040",
+      { headers: { ...key, ...MEMBER_HEADER } },
+    );
+    expect(response.status).toBe(200);
+    expect(mobile).toHaveBeenCalledWith(ORG_ID, SELF_PROFILE_ID, "2027-08-19");
+  },
+);
+it("requires a member and a valid calendar cutoff for mobile briefing", async () => {
+  expect(
+    (await memberBootstrapRouter.request("/members/me/mobile-dashboard?dateFrom=2027-08-19", { headers: key })).status,
+  ).toBe(401);
+  expect(
+    (
+      await memberBootstrapRouter.request("/members/me/mobile-dashboard?dateFrom=2027-02-30", {
+        headers: { ...key, ...MEMBER_HEADER },
+      })
+    ).status,
+  ).toBe(400);
+  expect(mobile).not.toHaveBeenCalled();
 });

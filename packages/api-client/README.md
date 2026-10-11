@@ -125,3 +125,24 @@ try {
 
 For AI agent access, use the companion [@playaos/mcp](https://www.npmjs.com/package/@playaos/mcp) package.
 
+
+
+### Member-safe directory
+
+`client.withMember(token).members.directory({ q, homeCity, attending, id, shelterId, shiftTypeId,
+limit, offset })` calls `GET /api/v1/members?directory=true`. It requires a camp member token,
+returns display-safe `DirectoryMember` rows and a filtered `total`, and uses the same safe projection
+for admin callers. `q` matches real/playa names, not email; city/search input is literal. Optional
+`id` selects one directory entry for detail without using the self/admin private profile endpoint.
+Attendance and shift-type membership use the camp's active year. Apply filters before pagination;
+missing/ineligible/cross-camp IDs give an empty page. Deploy the server contract before clients.
+
+The typed helper is added on the migration branch and requires its next SDK publication; the
+companion adapter uses a tested additive-query bridge on the already published 0.56 client.
+
+### Member inbox (migration branch)
+
+`client.withMember(jwt).notifications.inbox({ limit, offset })` returns own sent messages, total
+and whole-inbox unread count. `notifications.markRead(ids)` acknowledges only those messages
+(up to 100 IDs); it never calls `markSeen()`. Receipt state respects the existing portal high-water
+mark. These helpers require the next SDK publication and the ADR-107 API/schema deployment.

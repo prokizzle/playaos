@@ -1,7 +1,10 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
   profile: vi.fn(),
+  rows: vi.fn(),
+  readWhere: vi.fn(),
   travel: vi.fn(),
   signup: vi.fn(),
   execute: vi.fn(),
@@ -12,6 +15,13 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
+    query: { profiles: { findFirst: m.profile }, memberCampYears: { findFirst: m.travel } },
+    select: () => ({
+      from: () => ({
+        innerJoin: () => ({ where: m.readWhere }),
+        where: m.where,
+      }),
+    }),
     transaction: async (fn: (tx: unknown) => unknown) =>
       fn({
         query: {
@@ -27,7 +37,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 vi.mock("../queries/active-year", () => ({ getActiveYear: vi.fn() }));
-const { runMemberShiftAction } = await import("./member-mobile");
+const { getMobileShifts, runMemberShiftAction } = await import("./member-mobile");
 beforeEach(() => {
   vi.resetAllMocks();
   m.profile.mockResolvedValue({ id: "self", status: "active" });
@@ -37,6 +47,7 @@ beforeEach(() => {
   m.values.mockReturnValue({ onConflictDoNothing: () => ({ returning: m.returning }) });
   m.returning.mockResolvedValue([{ id: "signup" }]);
   m.remove.mockReturnValue({ where: m.where });
+  m.readWhere.mockReturnValue({ orderBy: m.rows });
 });
 it("rejects inactive members before locking or inserting", async () => {
   m.profile.mockResolvedValue({ status: "pending" });
@@ -92,4 +103,18 @@ it("cancels owned signup without imposing a new past-shift gate", async () => {
   });
   expect(m.remove).toHaveBeenCalledOnce();
   expect(m.execute).not.toHaveBeenCalled();
+});
+
+it("pins the dashboard year and excludes canceled/waitlisted signup rows", async () => {
+  m.rows.mockResolvedValue([{ id: "shift", date: "2030-08-28", maxSlots: 2, type: { id: "build" } }]);
+  m.where.mockResolvedValue([{ id: "signup", shiftId: "shift", userId: "self", status: "signed_up" }]);
+  const result = await getMobileShifts("org", "self", "my-shifts", "2030-08-20", 2030);
+  expect(result.shifts[0]).toMatchObject({ signupId: "signup", currentSignups: 1 });
+  const dialect = new PgDialect();
+  const shiftCondition = dialect.sqlToQuery(m.readWhere.mock.calls[0][0]);
+  expect(shiftCondition.params).toEqual(["org", "2030-08-20", 2030]);
+  expect(shiftCondition.sql).toContain('"shifts"."year"');
+  const signupCondition = dialect.sqlToQuery(m.where.mock.calls[0][0]);
+  expect(signupCondition.sql).toContain('"canceled_at" is null');
+  expect(signupCondition.sql).toContain('"waitlisted_at" is null');
 });

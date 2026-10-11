@@ -44,6 +44,13 @@ details is the only approach that scales.
 - A failed request cannot silently write to a different backend.
 - Production migration requires source-data reconciliation and operational acceptance; code readiness alone is insufficient.
 
+## Member attendance history
+
+- Members can save profile details and personal attendance history together.
+- Deselecting a past year preserves its travel and ticket records; future attendance planning remains intact.
+- History cannot claim future years, and one camp's history update cannot affect another camp.
+- An explicit annual attendance choice takes precedence when supplied with a history update.
+
 ## Related
 
 - [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md)
@@ -59,6 +66,8 @@ details is the only approach that scales.
 - [Decision: Admin member-photo exports run as a pgmq job into a private bucket](../decisions/040-member-photo-export-jobs.md) — PLA-1217
 - [Anti-Pattern: RLS keyed on a claim browser sessions don't carry](../knowledge/anti-patterns/rls-keyed-on-missing-claim.md) — why phone_verifications ended up server-only (no session policy) rather than on an OAuth-only claim (PLA-1272)
 
+- [Decision: Member attendance history](../decisions/046-member-attendance-history.md)
+
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-09-16 (PLA-1087 applicant socials as clickable buttons)
@@ -66,4 +75,5 @@ details is the only approach that scales.
 - **Updated**: 2026-09-30 (PLA-1217 admin member-photo export: private bucket + pgmq job)
 - **Updated**: 2026-09-30 (PLA-1272 phone verification: Twilio OTP + server-only RLS)
 - **Updated**: 2026-10-07 (Waffles cutover: invitation delivery-claim release, active-year default for member operations, profile-delete FK guard)
+- **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
 - **Status**: Active (already implemented)

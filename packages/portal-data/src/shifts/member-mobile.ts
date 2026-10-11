@@ -1,12 +1,18 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 
 import { getActiveYear } from "../queries/active-year";
 import { ShiftAdminOperationError } from "./admin-operations";
 
-export async function getMobileShifts(orgId: string, profileId: string, type: "available" | "my-shifts", date: string) {
-  const active = await getActiveYear(orgId);
+export async function getMobileShifts(
+  orgId: string,
+  profileId: string,
+  type: "available" | "my-shifts",
+  date: string,
+  year?: number,
+) {
+  const active = year === undefined ? await getActiveYear(orgId) : { year };
   const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)),
   });
@@ -31,7 +37,7 @@ export async function getMobileShifts(orgId: string, profileId: string, type: "a
     })
     .from(shifts)
     .innerJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
-    .where(and(eq(shifts.orgId, orgId), gte(shifts.shiftDate, date)))
+    .where(and(eq(shifts.orgId, orgId), gte(shifts.shiftDate, date), ...(active ? [eq(shifts.year, active.year)] : [])))
     .orderBy(asc(shifts.shiftDate), asc(shifts.startTime));
   const signups = rows.length
     ? await dbAdmin
@@ -40,6 +46,8 @@ export async function getMobileShifts(orgId: string, profileId: string, type: "a
         .where(
           and(
             eq(shiftSignups.orgId, orgId),
+            isNull(shiftSignups.canceledAt),
+            isNull(shiftSignups.waitlistedAt),
             inArray(
               shiftSignups.shiftId,
               rows.map((row) => row.id),

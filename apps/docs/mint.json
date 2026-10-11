@@ -248,6 +248,7 @@
       "pages": [
         "api-reference/members/get-members-me-bootstrap",
         "api-reference/members/get-members-me-dashboard",
+        "api-reference/members/get-members-me-mobile-dashboard",
         "api-reference/members/post-members-admin-operation",
         "api-reference/members/post-members-admin-import-operation",
         "api-reference/members/get-members-admin-id-detail",
@@ -284,6 +285,8 @@
       "pages": [
         "api-reference/notifications/post-notifications-dispatch",
         "api-reference/notifications/get-notifications-history",
+        "api-reference/notifications/get-notifications-inbox",
+        "api-reference/notifications/put-notifications-inbox-read",
         "api-reference/notifications/put-notifications-seen",
         "api-reference/notifications/get-notifications",
         "api-reference/notifications/post-notifications",
