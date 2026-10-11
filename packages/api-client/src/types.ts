@@ -1931,6 +1931,8 @@ export interface MemberTravelUpdate {
   cookOrCleanPreference?: "cook" | "clean" | "no_preference" | null;
 }
 export interface MemberSelfProfilePatch {
+  /** Replace attendance history through the current calendar year without deleting annual records. */
+  yearsAttended?: number[];
   profile?: MemberProfileUpdate;
   campYear?: MemberTravelUpdate;
   year?: number;
@@ -2605,4 +2607,43 @@ export interface AdminBikeInterestRow {
     tshirtSize: string | null;
     onboardingPasswordDone: boolean | null;
   } | null;
+}
+
+/** Fixed display-safe summary from GET /members?directory=true (ADR-106). */
+export interface DirectoryMember {
+  id: string;
+  name: string | null;
+  playaName: string | null;
+  directoryNameDisplay: string | null;
+  profilePhotoPath: string | null;
+  homeCity: string | null;
+  role: string | null;
+  bio: string | null;
+  yearJoined: number | null;
+  is747Alumni: boolean;
+  showSocialsInDirectory: boolean;
+  socialMedia: Record<string, unknown> | null;
+  yearsAttended: number[];
+  attendanceResponse: string | null;
+}
+export interface DirectoryMembersListResponse extends Paginated<DirectoryMember> {
+  total: number;
+}
+
+/** Acting member only; operational recipient/error metadata is excluded. */
+export interface MemberInboxNotification {
+  id: string;
+  category: string;
+  title: string;
+  body: string;
+  data: { link: string } | null;
+  sentAt: string | null;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface MemberInboxPage {
+  notifications: MemberInboxNotification[];
+  total: number;
+  unreadCount: number;
 }

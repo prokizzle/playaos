@@ -25,6 +25,7 @@ import { getMember, isAdminMember, requireMember, resolveMemberTarget } from "..
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import {
+  presentDirectoryMember,
   presentMember,
   presentMemberForAdmin,
   presentMemberSummary,
@@ -35,6 +36,7 @@ import {
   DeleteDeviceBodySchema,
   DeleteDeviceResponseSchema,
   DeletePhotoResponseSchema,
+  DirectoryMemberSchema,
   MemberDevicesResponseSchema,
   MemberPreferencesSchema,
   MemberPreferencesUpdateSchema,
@@ -48,7 +50,10 @@ import {
 } from "./members-schemas";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
-const MembersListResponseSchema = paginatedResponse(MemberSchema, "MembersListResponse").extend({
+const MembersListResponseSchema = paginatedResponse(
+  z.union([MemberSchema, DirectoryMemberSchema]),
+  "MembersListResponse",
+).extend({
   total: z.number().int().openapi({ description: "Total rows matching the filters, across all pages" }),
 });
 
@@ -112,7 +117,8 @@ const listRoute = createRoute({
   path: "/members",
   tags: ["Members"],
   summary: "List camp members",
-  description: "List camp members, optionally filtered by role or status.",
+  description:
+    "List camp members using an org API key. Directory mode additionally requires a verified X-PlayaOS-Member-Token; other list modes remain org-level.",
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
@@ -129,7 +135,22 @@ const listRoute = createRoute({
         .string()
         .optional()
         .openapi({ description: "Comma-separated statuses; wins over `status` (e.g. active,inactive)" }),
-      q: z.string().optional().openapi({ description: "Case-insensitive search on name or email" }),
+      q: z
+        .string()
+        .optional()
+        .openapi({ description: "Name/email search; directory mode searches name/playa name only" }),
+      directory: z
+        .enum(["true"])
+        .optional()
+        .openapi({ description: "Verified-member directory projection, fixed roles and name order" }),
+      id: z.string().uuid().optional().openapi({ description: "Directory-only profile ID filter" }),
+      homeCity: z.string().min(1).max(200).optional().openapi({ description: "Directory-only literal city substring" }),
+      shelterId: z.string().uuid().optional().openapi({ description: "Directory-only shelter membership filter" }),
+      shiftTypeId: z
+        .string()
+        .uuid()
+        .optional()
+        .openapi({ description: "Directory-only active-year shift-type membership filter" }),
       sortBy: z
         .enum(["name", "email", "role", "status", "createdAt"])
         .optional()
@@ -386,7 +407,7 @@ const selfUpdateRoute = createRoute({
 
 export const membersRouter = new OpenAPIHono();
 
-// GET /members (directory summary) stays org-level; other routes are member-scoped.
+// GET /members stays org-level except directory=true, which requires a verified member token.
 membersRouter.use("*", ...withApiKeyAndMember());
 
 membersRouter.openapi(listRoute, async (c) => {
@@ -397,6 +418,11 @@ membersRouter.openapi(listRoute, async (c) => {
     roles,
     statuses,
     q,
+    directory,
+    id,
+    homeCity,
+    shelterId,
+    shiftTypeId,
     sortBy,
     sortOrder,
     attending,
@@ -407,6 +433,9 @@ membersRouter.openapi(listRoute, async (c) => {
   if (cursor !== undefined && rawOffset !== undefined) {
     throw new ValidationError("Provide either cursor or offset, not both");
   }
+  if (directory && requireMember(c).role === "applicant") throw new ForbiddenError("Camp membership required");
+  if (!directory && (id || homeCity || shelterId || shiftTypeId))
+    throw new ValidationError("Directory filters require directory=true");
   const offset = rawOffset ?? decodeCursor(cursor);
 
   const parseList = (value: string | undefined) =>
@@ -419,13 +448,14 @@ membersRouter.openapi(listRoute, async (c) => {
   // The year is the org's active camp year, not the server clock (AGENTS).
   const year = await getActiveCampYear(orgId);
   const filters = {
-    role,
-    status,
-    roles: parseList(roles),
-    statuses: parseList(statuses),
+    role: directory ? undefined : role,
+    status: directory ? undefined : status,
+    roles: directory ? undefined : parseList(roles),
+    statuses: directory ? undefined : parseList(statuses),
     search: q,
-    sortBy,
-    sortOrder,
+    sortBy: directory ? ("name" as const) : sortBy,
+    sortOrder: directory ? ("asc" as const) : sortOrder,
+    ...(directory ? { directory: true, id, homeCity, shelterId, shiftTypeId, year } : {}),
     // Attendance is only meaningful against a year, so the two travel together.
     ...(attending !== undefined ? { attending: attending === "true", year } : {}),
   };
@@ -435,16 +465,19 @@ membersRouter.openapi(listRoute, async (c) => {
     countProfiles(orgId, filters),
   ]);
   const page = paginate(members, limit, offset);
-  const enrichment = await getMemberListEnrichment(
-    orgId,
-    page.data.map((m) => m.id),
-    year,
-  );
+  const profileIds = page.data.map((member) => member.id);
+  const enrichment = directory
+    ? await getMemberListEnrichment(orgId, profileIds, year, { directory: true })
+    : await getMemberListEnrichment(orgId, profileIds, year);
 
   // Admin callers get contact + shelter state for the members table; the
   // org-key-only directory summary stays free of PII (PLA-1312).
   const caller = getMember(c);
-  const present = caller && isAdminMember(caller) ? presentMemberSummaryForAdmin : presentMemberSummary;
+  const present = directory
+    ? presentDirectoryMember
+    : caller && isAdminMember(caller)
+      ? presentMemberSummaryForAdmin
+      : presentMemberSummary;
 
   return c.json(
     { data: page.data.map((m) => present(m, enrichment.get(m.id))), nextCursor: page.nextCursor, total },

@@ -80,6 +80,40 @@ describe("profile queries", () => {
     mockSelect.mockReturnValue({ from: (...a: unknown[]) => mockFrom(...a) });
   });
 
+  it("directory predicates use literal name/playa-name/city search and scoped membership", async () => {
+    mockFindMany.mockResolvedValue([]);
+    await listProfiles("org-1", {
+      directory: true,
+      id: "profile-1",
+      search: "100%_",
+      homeCity: "New_",
+      shelterId: "shelter-1",
+      shiftTypeId: "type-1",
+      year: 2030,
+    });
+    const query = mockFindMany.mock.calls[0][0];
+    const where = rendered(query.where);
+    expect(where.sql).toContain('"profiles"."org_id"');
+    expect(where.sql).toContain('"profiles"."playa_name"');
+    expect(where.sql).not.toContain('"profiles"."email"');
+    expect(where.sql).toContain('"profiles"."is_test_account"');
+    expect(where.params).toEqual(
+      expect.arrayContaining(["org-1", "member", "admin", false, "profile-1", "%100\\%\\_%", "%New\\_%"]),
+    );
+    expect(mockWhere).toHaveBeenCalledTimes(3);
+    const subqueries = mockWhere.mock.calls.map(([where]) => rendered(where));
+    expect(subqueries[0].params).toEqual(["org-1", "shelter-1", "confirmed"]);
+    const shelterJoin = rendered(mockInnerJoin.mock.calls[0][1]);
+    expect(shelterJoin.params).toEqual(["org-1"]);
+    expect(shelterJoin.sql).toContain('"shelters"."org_id"');
+    expect(shelterJoin.sql).toContain('"shelters"."id" = "shelter_assignments"."shelter_id"');
+    expect(subqueries[1].params).toEqual(["org-1", "type-1", 2030]);
+    expect(subqueries[2].params).toContain("org-1");
+    expect(subqueries[2].sql).toContain('"canceled_at" is null');
+    expect(subqueries[2].sql).toContain('"waitlisted_at" is null');
+    expect(query.orderBy).toHaveLength(2);
+  });
+
   it("getProfileById queries by id and org", async () => {
     mockFindFirst.mockResolvedValue({ id: "p1" });
     const r = await getProfileById("p1", "org-1");
@@ -244,6 +278,9 @@ describe("getDirectoryMemberDetail", () => {
     expect(d?.bio).toBe("hi");
     expect(d?.arrivalDate).toBe("2026-08-25");
     expect(d?.yearsAttended).toEqual([2024, 2026]);
+    const history = rendered(mockWhere.mock.calls[mockWhere.mock.calls.length - 2][0]);
+    expect(history.params).toEqual(["m1", "org-1", "attending", new Date().getUTCFullYear()]);
+    expect(history.sql).toContain('"member_camp_years"."year" <=');
   });
 
   it("sanitizes socials — trims, drops non-string/empty, and skips unsafe keys", async () => {

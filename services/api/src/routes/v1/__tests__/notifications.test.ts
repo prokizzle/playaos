@@ -7,6 +7,8 @@ const validateApiKeyMock = vi.fn();
 const listNotificationsMock = vi.fn();
 const getNotificationByIdMock = vi.fn();
 const createNotificationMock = vi.fn();
+const getMemberInboxMock = vi.fn();
+const markMemberInboxReadMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -19,6 +21,8 @@ vi.mock("@playa-os/db", async () => {
     listNotifications: listNotificationsMock,
     getNotificationById: getNotificationByIdMock,
     createNotification: createNotificationMock,
+    getMemberInbox: getMemberInboxMock,
+    markMemberInboxRead: markMemberInboxReadMock,
   };
 });
 
@@ -302,5 +306,115 @@ describe("PUT /notifications/seen (PLA-1261)", () => {
     const body = await res.json();
     expect(body.seenAt).toBe("2026-09-26T00:00:00.000Z");
     expect(markNotificationsSeenMock).toHaveBeenCalledWith(expect.objectContaining({ profileId: SELF_PROFILE_ID }));
+  });
+});
+
+describe("member inbox contract", () => {
+  const id = "44444444-4444-4444-8444-444444444444";
+  beforeEach(() => {
+    getMemberInboxMock.mockReset();
+    getMemberInboxMock.mockResolvedValue({ notifications: [], total: 0, unreadCount: 0 });
+    markMemberInboxReadMock.mockReset();
+    markMemberInboxReadMock.mockResolvedValue(undefined);
+  });
+
+  it.each([asMember, asAdmin])(
+    "pins reads to the acting recipient regardless of admin privileges",
+    async (setActor) => {
+      setActor();
+      const response = await notificationsRouter.request("/notifications/inbox?limit=20&offset=10", {
+        headers: AUTH_HEADER,
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ notifications: [], total: 0, unreadCount: 0 });
+      expect(getMemberInboxMock).toHaveBeenCalledWith(ORG_ID, SELF_PROFILE_ID, 20, 10);
+    },
+  );
+
+  it("ignores a caller-supplied recipient instead of widening access", async () => {
+    asAdmin();
+    await notificationsRouter.request(`/notifications/inbox?recipientId=${OTHER_PROFILE_ID}`, { headers: AUTH_HEADER });
+    expect(getMemberInboxMock).toHaveBeenCalledWith(ORG_ID, SELF_PROFILE_ID, 50, 0);
+  });
+
+  it("requires a member token for inbox reads and acknowledgements", async () => {
+    expect((await notificationsRouter.request("/notifications/inbox", { headers: ORG_KEY_ONLY })).status).toBe(401);
+    expect(
+      (
+        await notificationsRouter.request("/notifications/inbox/read", {
+          method: "PUT",
+          headers: { ...ORG_KEY_ONLY, "Content-Type": "application/json" },
+          body: JSON.stringify({ notificationIds: [id] }),
+        })
+      ).status,
+    ).toBe(401);
+    expect(markMemberInboxReadMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["limit=0", "limit=101", "offset=-1", "offset=1.5", "offset=9007199254740991"])(
+    "validates pagination %s",
+    async (query) => {
+      expect(
+        (await notificationsRouter.request(`/notifications/inbox?${query}`, { headers: AUTH_HEADER })).status,
+      ).toBe(400);
+      expect(getMemberInboxMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("acknowledges explicit IDs as self without advancing the seen mark", async () => {
+    asAdmin();
+    const res = await notificationsRouter.request("/notifications/inbox/read", {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ notificationIds: [id] }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    expect(markMemberInboxReadMock).toHaveBeenCalledWith(ORG_ID, SELF_PROFILE_ID, [id]);
+  });
+
+  it.each([[], ["bad-id"], Array.from({ length: 101 }, () => id)])(
+    "rejects invalid acknowledgement batches",
+    async (notificationIds) => {
+      const res = await notificationsRouter.request("/notifications/inbox/read", {
+        method: "PUT",
+        headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+        body: JSON.stringify({ notificationIds }),
+      });
+      expect(res.status).toBe(400);
+      expect(markMemberInboxReadMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects forged profile identifiers in acknowledgement bodies", async () => {
+    const res = await notificationsRouter.request("/notifications/inbox/read", {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ notificationIds: [id], profileId: OTHER_PROFILE_ID }),
+    });
+    expect(res.status).toBe(400);
+    expect(markMemberInboxReadMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves not-found errors for inaccessible messages", async () => {
+    const { InboxNotificationNotFoundError } = await import("@playa-os/db");
+    markMemberInboxReadMock.mockRejectedValue(new InboxNotificationNotFoundError());
+    const res = await notificationsRouter.request("/notifications/inbox/read", {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ notificationIds: [id] }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("requires write scope to acknowledge", async () => {
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: id, scopes: ["members:read"], plan: "free" });
+    const res = await notificationsRouter.request("/notifications/inbox/read", {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ notificationIds: [id] }),
+    });
+    expect(res.status).toBe(403);
+    expect(markMemberInboxReadMock).not.toHaveBeenCalled();
   });
 });

@@ -68,8 +68,18 @@ describe("member self profile", () => {
     expect(response.status).toBe(200);
     expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body);
   });
+  it("binds attendance-history-only writes to the verified member", async () => {
+    asMember();
+    updateMock.mockResolvedValue({ ok: true, value: { profileId: SELF_PROFILE_ID, year: null } });
+    expect(
+      (await router.request(url, { method: "PATCH", headers, body: JSON.stringify({ yearsAttended: [2025] }) })).status,
+    ).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { yearsAttended: [2025] });
+  });
   it.each([
     {},
+    { yearsAttended: [2099] },
+    { yearsAttended: [2025, 2025] },
     { profile: { role: "admin" } },
     { profileId: SELF_PROFILE_ID, profile: { bio: "test" } },
     { profile: { orgId: ORG } },

@@ -61,6 +61,7 @@ export { globalAccounts, listingFlags, listingImages, listingReplies, listings, 
 export { meetingDateOptions, meetingRsvps, meetings } from "./meetings";
 export { memberPhotoExportJobs } from "./member-photo-export-jobs";
 export { memberGroupMembers, memberGroups, memberTagAssignments, memberTags } from "./member-tags-groups";
+export { notificationReads } from "./notification-reads";
 export {
   apiKeys,
   exchangeCodes,

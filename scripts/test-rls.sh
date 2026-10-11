@@ -115,6 +115,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/dues-summary-discount-codes-rls.integration.test.ts \
   src/__tests__/refund-events-rls.integration.test.ts \
   src/__tests__/shelter-payer-requests-rls.integration.test.ts \
+  src/__tests__/member-inbox.integration.test.ts \
   src/__tests__/rls-snapshot-current.integration.test.ts \
   --pool=forks --maxWorkers=4
 

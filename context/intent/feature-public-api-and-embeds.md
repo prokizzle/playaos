@@ -17,6 +17,13 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- [x] Members can retrieve their personal camp briefing with active assignments and a camp invitation link.
+
+- [x] Integrations can fetch a member’s own inbox and unread count, then acknowledge explicit messages without exposing other recipients.
+
+- [x] Camp members can search real/playa names, filter attendance or location, and open shared
+  campmate details without accessing private contact or administrative information.
+
 - [ ] Camps can issue and revoke their own API credentials
 - [ ] Credentials grant access only to the issuing camp's data
 - [ ] Camps can embed portal functionality in their own website
@@ -103,7 +110,19 @@ See [decision 044](../decisions/044-waffles-cutover-open-decisions.md), the
 [packing/storage guide](../../docs/guides/waffles-packing-storage-import.md). Production evidence is
 separate from passing adapter tests.
 
+## Member attendance history
+
+- Members can save profile details and personal attendance history together.
+- Deselecting a past year preserves its travel and ticket records; future attendance planning remains intact.
+- History cannot claim future years, and one camp's history update cannot affect another camp.
+- An explicit annual attendance choice takes precedence when supplied with a history update.
+
 ## Related
+- [Decision: Self-only mobile member dashboard](../decisions/049-mobile-member-dashboard.md)
+
+- [Decision: Mobile notification inbox](../decisions/048-mobile-notification-inbox.md)
+
+- [Decision: Member-safe mobile directory](../decisions/047-mobile-directory.md)
 
 - [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md)
 - [Decision: waffles-admin signs in through PlayaOS OAuth](../decisions/043-waffles-playaos-oauth-sign-in.md)
@@ -126,7 +145,10 @@ separate from passing adapter tests.
 - [Pattern: Zod Boundary Validation](../knowledge/patterns/zod-boundary-validation.md)
 - [Anti-pattern: Personal OAuth via Org API Key](../knowledge/anti-patterns/personal-oauth-via-org-api-key.md)
 
+- [Decision: Member attendance history](../decisions/046-member-attendance-history.md)
+
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-10-07 (Waffles cutover operations on `/api/v1`, server-only calendar feed token); 2026-10-06 (admin in-house bike reads); 2026-10-06 (documents admin read contract); 2026-10-05 (admin tag counts + bulk assignments read); 2026-10-05 (PLA-1323 first-party developer docs); 2026-09-28 (PLA-1149 tsdown type-only export guard); 2026-09-28 (PLA-1233 SAP slot-reduction/assignment-write serialization); 2026-09-15 (PLA-1202 SAP on `/api/v1`, gap G14; G15 contacts sync resolved as portal-only, no code); 2026-09-15 (PLA-1232 fleet rental cancel on `/api/v1`); 2026-09-15 (PLA-1203 embed-admin + member writes → `/api/v1`); 2026-09-14 (PLA-1204 camp packing camp-items); 2026-09-14 (PLA-1206 fleet `GET /bikes/{id}`); 2026-09-14 (PLA-1207 idempotent v1 middleware)
+- **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
 - **Status**: Active (already implemented)

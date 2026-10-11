@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  presentDirectoryMember,
   presentMember,
   presentMemberForAdmin,
   presentMemberSummary,
@@ -150,4 +151,35 @@ describe("presentMemberForAdmin", () => {
 it("preserves prior Burning Man attendance for the acting member checklist", () => {
   expect(presentMember({ ...member, burningManBefore: false })).toHaveProperty("burningManBefore", false);
   expect(presentMember({ ...member, burningManBefore: true })).toHaveProperty("burningManBefore", true);
+});
+
+describe("fixed directory projection", () => {
+  it("gates socials on explicit opt-in and strips contacts and administrative fields", () => {
+    expect(presentDirectoryMember({ ...member, showSocialsInDirectory: true }).socialMedia).toEqual({
+      instagram: "ada",
+    });
+    for (const optIn of [undefined, false, null]) {
+      const result = presentDirectoryMember({ ...member, showSocialsInDirectory: optIn });
+      expect(result.socialMedia).toBeNull();
+      expect(result.showSocialsInDirectory).toBe(false);
+      expect(result).not.toHaveProperty("email");
+      expect(result).not.toHaveProperty("emergencyContactPhone");
+    }
+  });
+});
+
+it.each([presentMemberSummary, presentDirectoryMember])("sanitizes opted-in social values in %s", (present) => {
+  expect(
+    present({
+      ...member,
+      showSocialsInDirectory: true,
+      socialMedia: { instagram: "ada", facebook: { nested: true }, twitter: 42, tiktok: null },
+    }).socialMedia,
+  ).toEqual({ instagram: "ada" });
+  for (const raw of [null, undefined, "invalid", ["invalid"], { facebook: false }]) {
+    expect(present({ ...member, showSocialsInDirectory: true, socialMedia: raw }).socialMedia).toBeNull();
+  }
+  expect(
+    present({ ...member, showSocialsInDirectory: false, socialMedia: { instagram: "ada" } }).socialMedia,
+  ).toBeNull();
 });

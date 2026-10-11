@@ -5,6 +5,7 @@ import { waiverContentSchema } from "@playa-os/portal-data/waivers/types";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
+import { registerMobileDashboard } from "./member-mobile-dashboard";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
 const text = z.string().nullable();
@@ -138,3 +139,5 @@ memberBootstrapRouter.openapi(dashboardRoute, async (c) => {
   const { profileId } = requireMember(c);
   return c.json(MemberDashboardSchema.parse(await getMemberDashboard({ orgId, profileId })), 200);
 });
+
+registerMobileDashboard(memberBootstrapRouter);

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-11 — Mobile API review corrections
+
+- Clarified the directory mode's intentional member-token requirement in route documentation. Regenerated the tracked OpenAPI contract for all consolidated mobile endpoints to satisfy the CI drift check. Authorization remains unchanged under ADR 106.
+
+## 2026-10-11 — Native member dashboard contract
+
+- Added a verified self-only briefing using the configured camp year, scoped financial/assignment reads, completed signatures and explicit independent failures. Missing amounts remain unknown; no readiness policy or schema migration changed.
+- [ADR 108](../../docs/decisions/108-mobile-member-dashboard.md) and [decision 049](../decisions/049-mobile-member-dashboard.md) document the companion bridge and native adoption order. Deployment and device acceptance remain pending.
+- Verification: API/data suites passed 4,621 tests (8 skipped); 19 focused aggregate/authorization regressions passed. API and portal-data typechecks, changed-source Biome, API production build and changed-document links passed.
+
+## 2026-10-09 — Mobile member attendance history (WAF-380)
+
+- Add history-only and combined profile/history updates to the authenticated self-profile contract. Scoped member locking and the existing transaction protect replacements; attendance flags preserve travel/ticket records and future planning rows.
+- Membership lifecycle and public API intents now require nondestructive personal history saves. [ADR-105](../../docs/decisions/105-member-attendance-history-replacement.md) and [index 046](../decisions/046-member-attendance-history.md) record validation and annual-field precedence. Multi-tenancy intent is unchanged: every operation remains bound to the authenticated member and organization. No schema migration or production activation occurs.
+
 ## 2026-10-09 — Export year gate, atomic exhausted queue handoff and document bucket repair
 
 - Deletion records `auth_pending` when cleanup commits; the Auth-user delete trigger finalizes that marker atomically, including lost responses and later commits. Webhook logs use no-store responses.
@@ -750,7 +765,7 @@ exercising DNS, routing and org-from-host resolution — matching the
 `playa-os-api — health` convention. `apps/portal/src/middleware.test.ts` pins the
 contract: the probe path is served with no session lookup or refresh call, and `/`
 still redirects to `/login`. Recorded as the
-[liveness-probe-through-auth-chain](knowledge/anti-patterns/liveness-probe-through-auth-chain.md)
+[liveness-probe-through-auth-chain](../knowledge/anti-patterns/liveness-probe-through-auth-chain.md)
 anti-pattern.
 
 ## [Root marketing app stops reporting unrecognized Server Action POSTs] - 2026-09-25
@@ -3012,3 +3027,73 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 - Share developer instructions across marketing, platform, quickstart and public agent guide. Distinguish REST/embed hosts and keys, and legacy SDK identity tokens from Supabase member JWTs.
 - Populate newly created API keys and matching OAuth client credentials in the same page's setup prompt without storing secrets outside component memory. Align personal agent prompts and hosted MCP onboarding.
 - ADR-099 records the generation boundary and source of truth. Patch Mintlify's front-matter parser for the security-pinned js-yaml 4 API.
+
+
+## 2026-10-10 — Member-safe directory contract
+
+- [Public API](../intent/feature-public-api-and-embeds.md) and
+  [Directory](../intent/feature-marketplace-and-directory.md): camp members can search/filter shared
+  campmate information and open safe details; applicants cannot enumerate this directory mode.
+- [ADR-106 index](../decisions/047-mobile-directory.md): explicit `directory=true` on GET `/members`
+  fixes roles/projection/order and applies literal name/playa-name/city, exact-ID and scoped relation
+  filters before shared list/count pagination. General admin list behavior stays unchanged.
+- Directory enrichment includes confirmed attendance history only and skips private shelter reads;
+  general admin enrichment remains unchanged.
+- Directory mode never returns private contacts or admin enrichment, even to an admin; socials
+  require explicit opt-in. Active year comes from the org. SDK gains typed `members.directory`.
+- API deployment must precede companion adapter/mobile release. No schema/auth activation change.
+- Local verification: 226 files / 2,269 tests passed; 27 files / 233 tests skipped by existing configuration. API/database/client checks, API production build, OpenAPI and generated-doc checks passed.
+
+## 2026-10-10 — Member inbox contract prerequisite
+
+- [Communications](../intent/feature-communications.md) and [Public API](../intent/feature-public-api-and-embeds.md): member-scoped sent-message inbox, counts and explicit-message acknowledgement. Admin sessions also stay pinned to self.
+- [Decision 048](../decisions/048-mobile-notification-inbox.md) indexes ADR-107: server-only receipts, tenant-scoped joins, atomic validation, idempotent writes and existing portal high-water compatibility. Explicit role/all broadcasts are included; operational metadata is omitted.
+- Applied the additive migration only to local Supabase, pulled the new schema into an isolated output directory and regenerated the effective RLS snapshot. Remote schema, companion/mobile adoption and native OAuth activation remain pending.
+- Existing tenant-scoping and authenticated API patterns apply; portal inbox behavior is unchanged.
+- Verification: 226 files / 2,287 affected tests passed (28 files / 249 existing runtime-dependent tests skipped in the unit run); the separate local runtime/RLS run passed 237 tests, including all 16 inbox SQL/isolation tests. Database/client/API type checks, package builds, API production build, lint, OpenAPI/docs drift checks, generated app docs and RLS snapshot checks passed.
+
+- Feature intent is unchanged: this documents the existing member-token requirement and publishes the already implemented API contracts.
+
+- Verification: source Biome has zero errors; root and API production builds and OpenAPI freshness check pass. Full fork-pool tests pass 1,102 files / 11,070 tests (30 files / 258 tests intentionally skipped). No SQL change since the explicit 237-test runtime RLS pass.
+
+## 2026-10-11 — Complete mobile contract review corrections
+
+- Dashboard and directory shift membership exclude canceled/waitlisted assignments; the dashboard pins its resolved year through the shift read. Restored camp referral links using verified organization routing.
+- Added receipt cascade indexes and mirrored them in Drizzle; imported the new table declaration from locally regenerated Supabase types. Generated the dashboard API reference and navigation and clarified the expanded profile validation message.
+- Updated dashboard/inbox decision outcomes and public API intent. Shift and inbox functional intent are otherwise unchanged: these fixes restore the already intended active-assignment and receipt behavior.
+
+- Verification: all 1,102 test files / 11,072 tests pass (30 files / 258 tests intentionally skipped); root/API production builds, workspace package builds, portal-data types, source lint, OpenAPI/docs freshness, and Mintlify validation pass. Runtime RLS passes all 237 tests after reset; the first run hit an account-deletion fixture deadlock and passed on bounded retry. Local Drizzle introspection confirms both cascade indexes.
+
+## 2026-10-11 — Final inbox and directory review corrections
+
+- Communications links accept only same-site absolute paths, matching the existing portal policy.
+- Directory shelter filters include confirmed assignments only. Updated feature criteria and decisions 047/048; regressions cover safe/unsafe links and the scoped membership predicate.
+
+- Verification: 1,103 files / 11,081 tests pass (30 files / 258 tests intentionally skipped); 237 runtime RLS tests and 31 targeted regressions pass. Root/API production builds, database build/types, source Biome and diff checks pass.
+
+## 2026-10-11 — Dashboard shelter readiness correction
+
+- Confirmed shelter assignments only are included in the self-only dashboard; tenant, member and active-year constraints remain pinned. The existing public API intent criterion for active assignments is unchanged. Decision 049 records the projection rationale.
+- Production receipt prerequisite applied using Supabase CLI after a dry run confirmed it was the sole pending migration. Verified ledger entry, RLS, browser-role read denial and both cascade indexes on the production API project.
+
+- Verification: full fork-pool suite again passes 1,103 files / 11,081 tests (30 files / 258 tests intentionally skipped), all 12 dashboard regressions, source Biome, portal-data types and root/API production builds. Database/schema code is unchanged since the 237-test runtime RLS pass.
+
+- Reconciled ADR-107 and its Context Mesh index with the verified production schema state; API deployment and companion/native adoption remain pending. This is documentation only; code verification is unchanged.
+
+## 2026-10-11 — Consistent member social projections
+
+- Reused the existing member-detail social string-map sanitizer for summary/directory output, retaining opt-in gating and rejecting malformed non-string values. Existing directory intent is unchanged; decision 047 records consistent projection behavior.
+
+- Verification: all 1,103 files / 11,083 tests pass (30 files / 258 tests intentionally skipped), 39 targeted presenter/profile tests and 237 runtime RLS tests pass. Database build/types, source Biome and root/API production builds pass.
+
+## 2026-10-11 — Directory shelter tenant join
+
+- Shelter directory filtering verifies tenant ownership of the referenced shelter as well as its confirmed assignment. Added a join-predicate regression; other directory membership filters already verify the referenced shift tenant before selecting signups. Existing directory camp-boundary intent is unchanged.
+
+- Verification: all 1,103 files / 11,083 tests pass (30 files / 258 tests intentionally skipped), profile predicate regression and 237 runtime RLS tests pass. Source Biome, database build/types and root/API production builds pass.
+
+## 2026-10-11 — Consistent directory attendance history
+
+- Directory summary/detail history includes only confirmed attendance through the current UTC calendar year, matching self-profile history. Future active-year planning remains separate and admin annual-year listing stays unchanged. Updated decision 047 and deterministic regressions; attendance-history intent is unchanged.
+
+- Verification: all 1,103 files / 11,083 tests pass (30 files / 258 tests intentionally skipped), 27 targeted profile/enrichment tests and 237 runtime RLS tests pass. Source Biome, database build/types and root/API production builds pass.

@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, ilike, inArray, notInArray, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, lte, notInArray, or, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
 import { campYears, memberCampYears, memberDuesStatus, profiles, shelterAssignments, shelters } from "../schema/schema";
+import { shiftSignups, shifts } from "../schema/shifts";
 import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "./admin-teams";
 
 export type ProfileSortColumn = "name" | "email" | "role" | "status" | "createdAt";
@@ -23,9 +24,20 @@ type ProfileFilters = {
   attending?: boolean;
   /** Camp year the `attending` filter reads; ignored otherwise. */
   year?: number;
+  /** Member-safe directory mode; q never searches email. */
+  directory?: boolean;
+  id?: string;
+  homeCity?: string;
+  shelterId?: string;
+  shiftTypeId?: string;
   limit?: number;
   offset?: number;
 };
+
+/** Treat member directory input as literal text, not SQL LIKE wildcards. */
+function escapeDirectoryLike(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
 
 /** Shared WHERE for list/count so the two can never drift apart. */
 function profileWhere(orgId: string, filters: ProfileFilters): SQL {
@@ -36,10 +48,52 @@ function profileWhere(orgId: string, filters: ProfileFilters): SQL {
   if (filters.roles && filters.roles.length > 0) conditions.push(inArray(profiles.role, filters.roles));
   if (filters.statuses && filters.statuses.length > 0) conditions.push(inArray(profiles.status, filters.statuses));
 
+  if (filters.directory) {
+    conditions.push(inArray(profiles.role, ["member", "admin"]), eq(profiles.isTestAccount, false));
+    if (filters.id) conditions.push(eq(profiles.id, filters.id));
+    if (filters.homeCity) conditions.push(ilike(profiles.homeCity, `%${escapeDirectoryLike(filters.homeCity)}%`));
+    if (filters.shelterId) {
+      const assignedIds = dbAdmin
+        .select({ userId: shelterAssignments.userId })
+        .from(shelterAssignments)
+        .innerJoin(shelters, and(eq(shelters.id, shelterAssignments.shelterId), eq(shelters.orgId, orgId)))
+        .where(
+          and(
+            eq(shelterAssignments.orgId, orgId),
+            eq(shelterAssignments.shelterId, filters.shelterId),
+            eq(shelterAssignments.status, "confirmed"),
+          ),
+        );
+      conditions.push(inArray(profiles.id, assignedIds));
+    }
+    if (filters.shiftTypeId && filters.year !== undefined) {
+      const shiftIds = dbAdmin
+        .select({ id: shifts.id })
+        .from(shifts)
+        .where(
+          and(eq(shifts.orgId, orgId), eq(shifts.shiftTypeId, filters.shiftTypeId), eq(shifts.year, filters.year)),
+        );
+      const signupIds = dbAdmin
+        .select({ userId: shiftSignups.userId })
+        .from(shiftSignups)
+        .where(
+          and(
+            eq(shiftSignups.orgId, orgId),
+            inArray(shiftSignups.shiftId, shiftIds),
+            isNull(shiftSignups.canceledAt),
+            isNull(shiftSignups.waitlistedAt),
+          ),
+        );
+      conditions.push(inArray(profiles.id, signupIds));
+    }
+  }
+
   const search = filters.search?.trim();
   if (search) {
-    const like = `%${search}%`;
-    conditions.push(or(ilike(profiles.name, like), ilike(profiles.email, like)) as SQL);
+    const like = `%${filters.directory ? escapeDirectoryLike(search) : search}%`;
+    conditions.push(
+      or(ilike(profiles.name, like), ilike(filters.directory ? profiles.playaName : profiles.email, like)) as SQL,
+    );
   }
 
   // Attendance is a function of a camp-year row, not a profiles column. A
@@ -207,6 +261,7 @@ export async function getMemberListEnrichment(
   orgId: string,
   profileIds: string[],
   year: number,
+  options: { directory?: boolean } = {},
 ): Promise<Map<string, MemberListEnrichment>> {
   const out = new Map<string, MemberListEnrichment>();
   if (profileIds.length === 0) return out;
@@ -231,15 +286,21 @@ export async function getMemberListEnrichment(
     .where(and(eq(memberCampYears.orgId, orgId), inArray(memberCampYears.userId, profileIds)))
     .orderBy(asc(memberCampYears.year));
 
+  const historyYear = new Date().getUTCFullYear();
   for (const row of campYearRows) {
     const entry = out.get(row.userId);
     if (!entry) continue;
-    entry.yearsAttended.push(row.year);
+    if (!options.directory || (row.attendanceResponse === "attending" && row.year <= historyYear)) {
+      entry.yearsAttended.push(row.year);
+    }
     if (row.year === year) {
       entry.attendanceResponse = row.attendanceResponse ?? null;
       entry.shelterWizardDone = row.shelterWizardDone ?? null;
     }
   }
+
+  // Directory history is confirmed attendance only, and never needs admin shelter context.
+  if (options.directory) return out;
 
   const yearShelters = await dbAdmin
     .select({ id: shelters.id })
@@ -392,7 +453,7 @@ export interface DirectoryMemberDetail extends DirectoryProfileRow {
  *  sanitize before returning so callers get a value that matches its type. */
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
-function toStringMap(raw: unknown): Record<string, string> | null {
+export function toStringMap(raw: unknown): Record<string, string> | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
@@ -461,7 +522,14 @@ export async function getDirectoryMemberDetail(orgId: string, memberId: string):
   const yearRows = await dbAdmin
     .select({ year: memberCampYears.year })
     .from(memberCampYears)
-    .where(and(eq(memberCampYears.userId, memberId), eq(memberCampYears.orgId, orgId)))
+    .where(
+      and(
+        eq(memberCampYears.userId, memberId),
+        eq(memberCampYears.orgId, orgId),
+        eq(memberCampYears.attendanceResponse, "attending"),
+        lte(memberCampYears.year, new Date().getUTCFullYear()),
+      ),
+    )
     .orderBy(asc(memberCampYears.year));
 
   const teamNames = await getAdminTeamNamesByProfile(orgId, activeYear?.year ?? new Date().getFullYear(), [memberId]);

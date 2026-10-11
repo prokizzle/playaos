@@ -702,3 +702,86 @@ describe("admin member photo cutover", () => {
     );
   });
 });
+
+describe("member-safe directory mode", () => {
+  it("requires a member token rather than an organization key alone", async () => {
+    const response = await membersRouter.request("/members?directory=true", { headers: ORG_KEY_ONLY });
+    expect(response.status).toBe(401);
+    expect(listProfilesMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses applicant directory enumeration", async () => {
+    asMember("applicant");
+    const response = await membersRouter.request("/members?directory=true", { headers: ADMIN_HEADER });
+    expect(response.status).toBe(403);
+    expect(listProfilesMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["member", "admin"])("uses the fixed directory projection for %s callers", async (role) => {
+    if (role === "member") asMember();
+    listProfilesMock.mockResolvedValue([
+      profileRow({
+        homeCity: "Oakland",
+        playaName: "Sparkle",
+        showSocialsInDirectory: false,
+        socialMedia: { instagram: "private" },
+        adminRoles: ["finance"],
+      }),
+    ]);
+    const response = await membersRouter.request(
+      `/members?directory=true&id=${OTHER_PROFILE_ID}&q=Sparkle&homeCity=Oak&attending=true&limit=2&offset=4`,
+      { headers: ADMIN_HEADER },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.data[0]).toMatchObject({ playaName: "Sparkle", homeCity: "Oakland", socialMedia: null });
+    for (const key of [
+      "email",
+      "phone",
+      "emergencyContactPhone",
+      "adminRoles",
+      "orgId",
+      "firstName",
+      "lastName",
+      "invitedAt",
+    ])
+      expect(body.data[0]).not.toHaveProperty(key);
+    const filters = {
+      directory: true,
+      id: OTHER_PROFILE_ID,
+      search: "Sparkle",
+      homeCity: "Oak",
+      attending: true,
+      year: 2026,
+      sortBy: "name",
+      sortOrder: "asc",
+    };
+    expect(listProfilesMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ ...filters, limit: 3, offset: 4 }));
+    expect(countProfilesMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining(filters));
+    expect(getMemberListEnrichmentMock).toHaveBeenCalledWith(ORG_ID, [SELF_PROFILE_ID], 2026, { directory: true });
+    expect(getProfileByIdMock).not.toHaveBeenCalled();
+  });
+
+  it("returns an empty page for a missing or ineligible detail id", async () => {
+    asMember();
+    listProfilesMock.mockResolvedValue([]);
+    countProfilesMock.mockResolvedValue(0);
+    const response = await membersRouter.request(`/members?directory=true&id=${OTHER_PROFILE_ID}`, {
+      headers: ADMIN_HEADER,
+    });
+    expect(await response.json()).toMatchObject({ data: [], total: 0, nextCursor: null });
+  });
+
+  it("validates directory-only IDs and refuses filters outside directory mode", async () => {
+    for (const query of [
+      "directory=true&id=nope",
+      "homeCity=Oak",
+      "directory=true&shelterId=nope",
+      "directory=true&shiftTypeId=nope",
+    ]) {
+      const response = await membersRouter.request(`/members?${query}`, { headers: ADMIN_HEADER });
+      expect(response.status).toBe(400);
+    }
+    expect(listProfilesMock).not.toHaveBeenCalled();
+  });
+});
