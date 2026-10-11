@@ -1860,6 +1860,12 @@
       ]
     },
     {
+      "table": "notification_reads",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "oauth_clients",
       "rls_enabled": true,
       "realtime_published": false,

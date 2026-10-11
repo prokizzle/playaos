@@ -21,6 +21,12 @@ have never met, and putting names to faces before arrival makes the camp cohere 
 
 ## Acceptance Criteria
 
+- [x] Filtering campmates by shelter includes only confirmed shelter members.
+
+
+- [x] Camp members can search real/playa names, filter attendance or location, and open shared
+  campmate details without accessing private contact or administrative information.
+
 - [ ] Members can browse a directory of their campmates
 - [ ] Members can post listings visible to their camp
 - [ ] Members can search and filter listings
@@ -29,6 +35,8 @@ have never met, and putting names to faces before arrival makes the camp cohere 
 - [x] Public browsing survives a brief database pool rejection instead of erroring (PLAYA-OS-15)
 
 ## Related
+
+- [Decision: Member-safe mobile directory](../decisions/047-mobile-directory.md)
 
 - [Project Intent](project-intent.md)
 - [Decision: Marketplace Scope and Visibility](../decisions/009-marketplace-scope.md)

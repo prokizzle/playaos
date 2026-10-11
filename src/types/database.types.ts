@@ -11308,6 +11308,127 @@ export type Database = {
           },
         ];
       };
+      notification_reads: {
+        Row: {
+          notification_id: string;
+          org_id: string;
+          profile_id: string;
+          read_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          notification_id: string;
+          org_id: string;
+          profile_id: string;
+          read_at?: string;
+        };
+        Update: {
+          notification_id?: string;
+          org_id?: string;
+          profile_id?: string;
+          read_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "notification_reads_notification_id_fkey";
+            columns: ["notification_id"];
+            isOneToOne: false;
+            referencedRelation: "notification_log";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notification_reads_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "interviewer_workload";
+            referencedColumns: ["interviewer_id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "liability_alerts";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "member_current_year";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "member_dues_status";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "shelter_occupancy";
+            referencedColumns: ["owner_id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "shift_eligibility_pool";
+            referencedColumns: ["profile_id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "shift_gap_members";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "ticket_gaps";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "user_payment_breakdown";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "user_payment_status";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "notification_reads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "user_shift_eligibility";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       oauth_clients: {
         Row: {
           client_id: string;

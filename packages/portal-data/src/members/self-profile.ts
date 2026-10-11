@@ -2,7 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { campYears, memberCampYears } from "@playa-os/db/schema/camp-years";
 import { transportMode } from "@playa-os/db/schema/enums";
 import { profiles } from "@playa-os/db/schema/profiles";
-import { and, eq, ilike, inArray, ne } from "drizzle-orm";
+import { and, eq, ilike, inArray, lte, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
@@ -84,11 +84,25 @@ export const memberSelfProfilePatchSchema = z
     profile: memberProfileFieldsSchema.optional(),
     campYear: memberTravelFieldsSchema.optional(),
     year: z.number().int().optional(),
+    yearsAttended: z
+      .array(z.number().int().min(1900).max(9999))
+      .max(150)
+      .refine((years) => new Set(years).size === years.length, "Attendance years must be unique")
+      .refine(
+        (years) => years.every((year) => year <= new Date().getUTCFullYear()),
+        "Attendance history cannot include future years",
+      )
+      .optional(),
   })
   .strict()
-  .refine((value) => Object.keys(value.profile ?? {}).length + Object.keys(value.campYear ?? {}).length > 0, {
-    message: "At least one profile or camp-year field is required",
-  });
+  .refine(
+    (value) =>
+      value.yearsAttended !== undefined ||
+      Object.keys(value.profile ?? {}).length + Object.keys(value.campYear ?? {}).length > 0,
+    {
+      message: "At least one profile, camp-year, or attendance-history field is required",
+    },
+  );
 export type MemberSelfProfilePatch = z.infer<typeof memberSelfProfilePatchSchema>;
 export const memberSelfProfileFieldsSchema = z
   .object({
@@ -284,6 +298,7 @@ export async function getMemberSelfProfile(orgId: string, profileId: string, yea
           eq(memberCampYears.orgId, orgId),
           eq(memberCampYears.userId, profileId),
           eq(memberCampYears.attendanceResponse, "attending"),
+          lte(memberCampYears.year, new Date().getUTCFullYear()),
         ),
       ),
   ]);
@@ -368,6 +383,40 @@ export async function updateMemberSelfProfile(orgId: string, profileId: string, 
         ),
       });
       if (!referrer) return { ok: false as const, code: "validation" as const, error: "Invalid referrer" };
+    }
+    if (payload.yearsAttended !== undefined) {
+      // Serialize history replacements for this member without locking another camp's profile.
+      const [locked] = await tx
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
+        .for("update");
+      if (!locked) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
+      const existing = await tx
+        .select({ year: memberCampYears.year })
+        .from(memberCampYears)
+        .where(
+          and(
+            eq(memberCampYears.orgId, orgId),
+            eq(memberCampYears.userId, profileId),
+            lte(memberCampYears.year, new Date().getUTCFullYear()),
+          ),
+        );
+      const selected = new Set(payload.yearsAttended);
+      const removed = existing.filter((row) => !selected.has(row.year)).map((row) => row.year);
+      if (removed.length)
+        await tx
+          .update(memberCampYears)
+          .set({ attendanceResponse: "not_attending", updatedAt: new Date().toISOString() })
+          .where(
+            and(
+              eq(memberCampYears.orgId, orgId),
+              eq(memberCampYears.userId, profileId),
+              inArray(memberCampYears.year, removed),
+            ),
+          );
+      for (const year of payload.yearsAttended)
+        await upsertCampYear(profileId, year, orgId, { attendanceResponse: "attending" }, tx);
     }
     if (payload.profile && Object.keys(payload.profile).length)
       await tx

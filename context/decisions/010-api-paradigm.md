@@ -45,6 +45,8 @@ PLA-937).
 
 ## Related
 
+- [Decision: Member-safe mobile directory](047-mobile-directory.md)
+
 - [Project Intent](../intent/project-intent.md)
 - [Feature: Public API and Embeds](../intent/feature-public-api-and-embeds.md)
 - [Decision: Monorepo Architecture](002-monorepo-architecture.md)

@@ -2546,6 +2546,46 @@
           "createdAt"
         ]
       },
+      "MemberInboxNotification": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "link": {
+                "type": "string"
+              }
+            },
+            "required": ["link"]
+          },
+          "sentAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "readAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "category", "title", "body", "data", "sentAt", "createdAt", "readAt"]
+      },
       "CreateNotification": {
         "type": "object",
         "properties": {
@@ -7015,6 +7055,184 @@
           "yearsAttended"
         ]
       },
+      "MobileMemberDashboard": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "failedSections": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["profile", "payment", "documents", "shelter", "shifts", "dates"]
+            }
+          },
+          "profile": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              },
+              "email": {
+                "type": "string",
+                "nullable": true
+              },
+              "role": {
+                "type": "string",
+                "nullable": true
+              },
+              "status": {
+                "type": "string",
+                "nullable": true
+              },
+              "playaName": {
+                "type": "string",
+                "nullable": true
+              },
+              "homeCity": {
+                "type": "string",
+                "nullable": true
+              },
+              "profilePhotoUrl": {
+                "type": "string",
+                "nullable": true
+              },
+              "isAttendingThisYear": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "email",
+              "role",
+              "status",
+              "playaName",
+              "homeCity",
+              "profilePhotoUrl",
+              "isAttendingThisYear"
+            ]
+          },
+          "hasPaidBaseDues": {
+            "type": "boolean"
+          },
+          "payment": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "status": {
+                "type": "string",
+                "nullable": true
+              },
+              "amountOwed": {
+                "type": "number",
+                "nullable": true
+              },
+              "amountPaid": {
+                "type": "number",
+                "nullable": true
+              },
+              "remaining": {
+                "type": "number",
+                "nullable": true
+              }
+            },
+            "required": ["status", "amountOwed", "amountPaid", "remaining"]
+          },
+          "shelter": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name", "type"]
+          },
+          "upcomingShifts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "startTime": {
+                  "type": "string"
+                },
+                "endTime": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "date", "startTime", "endTime"]
+            }
+          },
+          "unsignedDocumentsCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "importantDates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "category": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": ["id", "title", "date", "description", "category"]
+            }
+          },
+          "referralLink": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "year",
+          "failedSections",
+          "profile",
+          "hasPaidBaseDues",
+          "payment",
+          "shelter",
+          "upcomingShifts",
+          "unsignedDocumentsCount",
+          "importantDates",
+          "referralLink"
+        ]
+      },
       "MemberShelterPage": {
         "type": "object",
         "properties": {
@@ -7498,13 +7716,99 @@
         },
         "required": ["id", "firstName", "lastName", "name", "email", "role", "status", "orgId", "createdAt"]
       },
+      "DirectoryMember": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "playaName": {
+            "type": "string",
+            "nullable": true
+          },
+          "directoryNameDisplay": {
+            "type": "string",
+            "nullable": true
+          },
+          "profilePhotoPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "homeCity": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "nullable": true
+          },
+          "bio": {
+            "type": "string",
+            "nullable": true
+          },
+          "yearJoined": {
+            "type": "integer",
+            "nullable": true
+          },
+          "is747Alumni": {
+            "type": "boolean"
+          },
+          "showSocialsInDirectory": {
+            "type": "boolean"
+          },
+          "socialMedia": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": {
+              "nullable": true
+            }
+          },
+          "yearsAttended": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "attendanceResponse": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "playaName",
+          "directoryNameDisplay",
+          "profilePhotoPath",
+          "homeCity",
+          "role",
+          "bio",
+          "yearJoined",
+          "is747Alumni",
+          "showSocialsInDirectory",
+          "socialMedia",
+          "yearsAttended",
+          "attendanceResponse"
+        ]
+      },
       "MembersListResponse": {
         "type": "object",
         "properties": {
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Member"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Member"
+                },
+                {
+                  "$ref": "#/components/schemas/DirectoryMember"
+                }
+              ]
             }
           },
           "nextCursor": {
@@ -19991,6 +20295,214 @@
                     }
                   },
                   "required": ["notifications", "total"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/inbox": {
+      "get": {
+        "tags": ["Notifications"],
+        "summary": "Read the acting member's sent-message inbox",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": 0,
+              "maximum": 9007199254740891,
+              "default": 0
+            },
+            "required": false,
+            "name": "offset",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own inbox page and whole-inbox counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "notifications": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MemberInboxNotification"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "unreadCount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": ["notifications", "total", "unreadCount"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/inbox/read": {
+      "put": {
+        "tags": ["Notifications"],
+        "summary": "Acknowledge specific messages in the acting member's inbox",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "notificationIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": ["notificationIds"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acknowledged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [true]
+                    }
+                  },
+                  "required": ["success"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid IDs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Message not in own inbox",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError"
                 }
               }
             }
@@ -36055,6 +36567,136 @@
         }
       }
     },
+    "/members/me/mobile-dashboard": {
+      "get": {
+        "tags": ["Members"],
+        "summary": "Self-only native member briefing",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": true,
+            "name": "dateFrom",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Member briefing with independent availability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileMemberDashboard"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/members/me/shelters": {
       "get": {
         "tags": ["Shelters"],
@@ -39129,7 +39771,7 @@
       "get": {
         "tags": ["Members"],
         "summary": "List camp members",
-        "description": "List camp members, optionally filtered by role or status.",
+        "description": "List camp members using an org API key. Directory mode additionally requires a verified X-PlayaOS-Member-Token; other list modes remain org-level.",
         "security": [
           {
             "apiKey": []
@@ -39180,11 +39822,67 @@
           {
             "schema": {
               "type": "string",
-              "description": "Case-insensitive search on name or email"
+              "description": "Name/email search; directory mode searches name/playa name only"
             },
             "required": false,
-            "description": "Case-insensitive search on name or email",
+            "description": "Name/email search; directory mode searches name/playa name only",
             "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["true"],
+              "description": "Verified-member directory projection, fixed roles and name order"
+            },
+            "required": false,
+            "description": "Verified-member directory projection, fixed roles and name order",
+            "name": "directory",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Directory-only profile ID filter"
+            },
+            "required": false,
+            "description": "Directory-only profile ID filter",
+            "name": "id",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Directory-only literal city substring"
+            },
+            "required": false,
+            "description": "Directory-only literal city substring",
+            "name": "homeCity",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Directory-only shelter membership filter"
+            },
+            "required": false,
+            "description": "Directory-only shelter membership filter",
+            "name": "shelterId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Directory-only active-year shift-type membership filter"
+            },
+            "required": false,
+            "description": "Directory-only active-year shift-type membership filter",
+            "name": "shiftTypeId",
             "in": "query"
           },
           {
@@ -42167,7 +42865,7 @@
       },
       "patch": {
         "tags": ["Members"],
-        "summary": "Atomically update the acting member's profile and camp-year travel fields",
+        "summary": "Atomically update the acting member's profile, attendance history and camp-year travel fields",
         "security": [
           {
             "apiKey": [],
@@ -42468,6 +43166,15 @@
                   },
                   "year": {
                     "type": "integer"
+                  },
+                  "yearsAttended": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1900,
+                      "maximum": 9999
+                    },
+                    "maxItems": 150
                   }
                 },
                 "additionalProperties": false

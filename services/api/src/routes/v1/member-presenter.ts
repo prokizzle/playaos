@@ -1,4 +1,5 @@
 import { normalizeAdminRoles } from "@playa-os/auth";
+import { toStringMap } from "@playa-os/db";
 
 export interface MemberPresenterSource {
   id: string;
@@ -67,7 +68,7 @@ export function presentMemberSummary(member: MemberPresenterSource, enrichment: 
     createdAt: member.createdAt,
     bio: member.bio,
     playaName: member.playaName,
-    socialMedia: member.showSocialsInDirectory ? (member.socialMedia as Record<string, unknown> | null) : null,
+    socialMedia: member.showSocialsInDirectory ? toStringMap(member.socialMedia) : null,
     showSocialsInDirectory: member.showSocialsInDirectory ?? undefined,
     profilePhotoPath: member.profilePhotoPath,
     yearJoined: member.yearJoined,
@@ -130,5 +131,25 @@ export function presentMemberForAdmin(member: MemberPresenterSource) {
     homeCity: member.homeCity ?? null,
     directoryNameDisplay: member.directoryNameDisplay ?? null,
     isTestAccount: member.isTestAccount ?? false,
+  };
+}
+
+/** Directory projection stays identical for member/admin callers and omits private contacts. */
+export function presentDirectoryMember(member: MemberPresenterSource, enrichment: MemberEnrichment = {}) {
+  return {
+    id: member.id,
+    name: member.name,
+    playaName: member.playaName ?? null,
+    directoryNameDisplay: member.directoryNameDisplay ?? null,
+    profilePhotoPath: member.profilePhotoPath ?? null,
+    homeCity: member.homeCity ?? null,
+    role: member.role,
+    bio: member.bio ?? null,
+    yearJoined: member.yearJoined ?? null,
+    is747Alumni: member.is747Alumni ?? false,
+    showSocialsInDirectory: member.showSocialsInDirectory === true,
+    socialMedia: member.showSocialsInDirectory === true ? toStringMap(member.socialMedia) : null,
+    yearsAttended: enrichment.yearsAttended ?? [],
+    attendanceResponse: enrichment.attendanceResponse ?? null,
   };
 }

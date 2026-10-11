@@ -39,7 +39,7 @@ const patchRoute = createRoute({
   method: "patch",
   path: "/members/me/profile",
   tags: ["Members"],
-  summary: "Atomically update the acting member's profile and camp-year travel fields",
+  summary: "Atomically update the acting member's profile, attendance history and camp-year travel fields",
   security,
   request: { body: { required: true, content: { "application/json": { schema: memberSelfProfilePatchSchema } } } },
   responses: {

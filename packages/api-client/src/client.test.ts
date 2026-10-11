@@ -74,6 +74,33 @@ describe("PlayaOSClient", () => {
     expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("https://x/api/v1/dues?userId=u-1&year=2026");
   });
 
+  it("members.directory sends safe-mode filters and the verified member token", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [], total: 0, nextCursor: null }), { status: 200 }),
+    );
+    const client = createClient({ baseUrl: "https://x", apiKey: "pk" }).withMember("member-token");
+    await client.members.directory({
+      q: "Sparkle",
+      id: "m1",
+      homeCity: "New_",
+      shelterId: "s1",
+      shiftTypeId: "t1",
+      attending: "false",
+      limit: 1,
+      offset: 10,
+    });
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    const params = new URL(String(url)).searchParams;
+    expect(params.get("directory")).toBe("true");
+    expect(params.get("q")).toBe("Sparkle");
+    expect(params.get("homeCity")).toBe("New_");
+    expect(params.get("id")).toBe("m1");
+    expect(params.get("shelterId")).toBe("s1");
+    expect(params.get("shiftTypeId")).toBe("t1");
+    expect(params.get("offset")).toBe("10");
+    expect(new Headers(init?.headers).get("X-PlayaOS-Member-Token")).toBe("member-token");
+  });
+
   it("members.list sends role and status filters", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
     const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
@@ -1665,5 +1692,35 @@ describe("emails.syncContacts resume cursor", () => {
     const final = await c.emails.syncContacts({ cursor: first.cursor });
     expect(final).toMatchObject({ skipped: false, cursor: null });
     expect(fetchMock.mock.calls[1][0]).toBe("https://x/api/v1/email/contacts/sync?cursor=cur-1");
+  });
+});
+
+describe("member inbox transport", () => {
+  beforeEach(() =>
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }))),
+  );
+  afterEach(() => vi.unstubAllGlobals());
+  it("sends member identity and pagination to the dedicated inbox", async () => {
+    const client = createClient({ baseUrl: "https://x", apiKey: "pk" }).withMember("member-jwt");
+    await client.notifications.inbox({ limit: 100, offset: 100 });
+    expect(fetch).toHaveBeenCalledWith(
+      "https://x/api/v1/notifications/inbox?limit=100&offset=100",
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: "Bearer pk", "X-PlayaOS-Member-Token": "member-jwt" }),
+      }),
+    );
+  });
+  it("sends only explicit IDs without calling whole-inbox markSeen", async () => {
+    const client = createClient({ baseUrl: "https://x", apiKey: "pk" }).withMember("member-jwt");
+    await client.notifications.markRead(["notification-1"]);
+    expect(fetch).toHaveBeenCalledWith(
+      "https://x/api/v1/notifications/inbox/read",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ notificationIds: ["notification-1"] }),
+        headers: expect.objectContaining({ "X-PlayaOS-Member-Token": "member-jwt" }),
+      }),
+    );
+    expect(fetch).toHaveBeenCalledOnce();
   });
 });
