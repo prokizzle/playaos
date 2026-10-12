@@ -31,10 +31,16 @@ questions that would otherwise become interpersonal disputes.
     configuration and a real seven-tab rehearsal remain pending; see the
     [cutover evidence runbook](../../docs/runbooks/waffles-final-cutover-readiness.md).
 - [ ] Significant changes are recorded with who made them
+- [ ] Operators can verify database-change audit metadata without exposing credentials or query values
+- [ ] Audit delivery and retention are verified independently of event generation
 - [ ] Figures reflect the correct camp year
 - [ ] Application-audit findings reach each camp's admins (digest), and webhook / scheduled-job failures reach a watched ops channel (Sentry)
 
 ## Related
+
+- [Anti-pattern: Extension presence is not coverage](../knowledge/anti-patterns/installed-extension-is-not-audit-coverage.md)
+
+- [Decision: Safe database audit metadata](../decisions/049-pgaudit-metadata.md)
 
 - [Decision: Waffles cutover open decisions](../decisions/044-waffles-cutover-open-decisions.md)
 
