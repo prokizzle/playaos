@@ -3103,3 +3103,9 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 Added member-authenticated directory choices with confirmed self shelter membership in the active camp year and safe camp shift-type names. Administrative shift-type access remains unchanged; no database migration. See ADR-109 and the directory decision index.
 
 Directory-options contract documentation includes the canonical OpenAPI export, generated reference page, navigation and resource table. Export and documentation checks pass; scope definitions are unchanged.
+
+## 2026-10-12 — PLA-1374 privileged function grants
+
+Live catalog audit confirmed browser EXECUTE grants on internal privileged functions. Prepared a service-only grant migration with reviewed RLS predicate exceptions and a runtime catalog/role-denial guard (ADR-110). Multi-tenancy intent now records this boundary. Verification: 240 isolated runtime tests, 11,094 root unit tests, root production build, database typecheck, zero-error root Biome and context links pass. At initial implementation, production application was pending; pgaudit remains disabled and is tracked separately by PLA-1145.
+
+Review clarification: the migration leaves all extension-owned routines under extension management; the runtime guard audits them and exempts only pgaudit-owned event triggers. Production rollout evidence is recorded on PLA-1374.
