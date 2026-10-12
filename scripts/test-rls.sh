@@ -99,6 +99,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/rls-realtime-session.integration.test.ts \
   src/__tests__/bm-reference-rls.integration.test.ts \
   src/__tests__/infra-tables-rls.integration.test.ts \
+  src/__tests__/security-definer-grants.integration.test.ts \
   src/__tests__/account-deletion.integration.test.ts \
   src/__tests__/account-deletion-cleanup.integration.test.ts \
   src/__tests__/documents-storage.integration.test.ts \
