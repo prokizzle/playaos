@@ -1,108 +1,117 @@
-# Runbook — pgaudit compliance logging (PLA-344)
+# Runbook — database audit metadata (PLA-1145)
 
-## What is enabled
+## Verified baseline and intended configuration
 
-| Setting | Value | Meaning |
-|---------|-------|---------|
-| Extension | `pgaudit` | In `shared_preload_libraries` on Supabase |
-| `pgaudit.log` | `write, ddl, role` | All DML + schema + grants |
-| `pgaudit.log_parameter` | `on` | Bind params in the log line |
-| `pgaudit.log_relation` | `on` | Table names for multi-relation statements |
+On 2026-10-12, production had pgAudit installed but pgaudit.log=none, parameter logging off
+and relation logging off. The earlier database-level migration swallowed configuration
+failures; extension presence was not proof of audit coverage.
 
-Migration `20260810070000_pla344_pgaudit.sql` creates the extension and
-**best-effort** sets database GUCs. On hosted Supabase the migrator role often
-cannot `ALTER DATABASE … SET pgaudit.*` — apply the same settings via:
+The role-scoped fix is described in [ADR-111](../decisions/111-pgaudit-metadata-without-query-payloads.md).
+Production rollout and external-delivery evidence are recorded on
+[PLA-1145](https://linear.app/feelingmindful/issue/PLA-1145).
 
-1. Dashboard → Database → **Custom Postgres Config** (if available), or
-2. Supabase support ticket: set `pgaudit.log = 'write, ddl, role'`,
-   `pgaudit.log_parameter = on`, `pgaudit.log_relation = on` for the project.
+| Setting | Intended value |
+|---------|----------------|
+| Login roles | postgres, rls_client, authenticator, scoped to the current database |
+| pgaudit.log | write, ddl, role |
+| pgaudit.log_relation | on |
+| pgaudit.log_statement | off |
+| pgaudit.log_parameter | off (hosted default; restricted by Supabase) |
+| log_statement | none for those roles, avoiding duplicate unredacted core DDL output |
 
-Locally, `supabase_admin` can apply them; the migration logs a NOTICE when it
-cannot.
+Role defaults apply on fresh login sessions. SET ROLE does not load another role's pgAudit
+configuration. Existing pool sessions may retain earlier settings: verify effective settings
+on a fresh direct connection and wait for/review pool recycling before claiming full rollout.
+Do not terminate shared sessions or restart the database solely to obtain a green check.
 
-Logs are **Postgres server logs**, not a SQL table. On Supabase Pro, stream them
-with **Log Drains** (Dashboard → Project Settings → Log Drains) to Datadog /
-Logflare / etc.
+## Verify configuration and event generation
 
-## Log line shape
+Run `scripts/audit/pgaudit-health.sql` weekly and after upgrades, restores, or connection-profile
+changes using the existing database connection environment, for example:
 
+```sh
+psql --set ON_ERROR_STOP=1 --file scripts/audit/pgaudit-health.sql
 ```
-AUDIT: SESSION,1,1,WRITE,INSERT,TABLE,public.profiles,...
-```
 
-Typical fields:
+The SQL raises on drift; ON_ERROR_STOP makes the command fail rather than merely print bad values.
+Require all three login profiles to exist and match the intended classes, statement suppression,
+relation metadata and core logging policy. An absent parameter override is valid only if the
+inherited value is off. Validate the effective-settings query from fresh relevant logins;
+metadata for stored role defaults alone is not proof that an existing session adopted them.
 
-| Field | Source |
-|-------|--------|
-| Timestamp | Postgres log timestamp |
-| User | DB role (`postgres`, `authenticated`, `service_role`, …) |
-| Operation | INSERT / UPDATE / DELETE / CREATE … |
-| Table | `public.<table>` when `log_relation=on` |
-| Parameters | Present when `log_parameter=on` |
+Run `pnpm test:rls` before pushing changes. Its pgAudit fixture uses local-only fresh logins for
+all three roles and successful writes with non-secret bind/literal canaries. It requires emitted
+write metadata and absence of both values in local Postgres logs.
 
-**JWT `org_id`:** pgaudit records the *database* role, not the Supabase JWT claim.
-Tenant identity for browser sessions is enforced by RLS (`current_org_id()`). For
-forensics that need org + member, join app-level audit tables (`application_audit_logs`,
-`profile_edit_logs`) with the time window from the pgaudit line.
+After deployment, use a fresh application login to create a uniquely named temporary table,
+insert non-secret bind/literal canaries, and drop the table (or use ON COMMIT DROP). Query
+Supabase Postgres logs in the exact probe window for AUDIT events.
+Confirm operation/relation metadata, actor scope and payload suppression. Never use real
+credentials as a canary. Do not persist probe rows in a camp.
 
-## Selective SELECT audit on `profiles`
+## Query logs and establish delivery
 
-Global SELECT logging is too noisy. For a time-boxed investigation:
+Supabase Logs / Explorer can filter `source = 'postgres_logs'` and audit messages. Select a
+specific time window and record event counts without copying unrelated user log records:
 
 ```sql
--- Superuser / dashboard SQL only — reverts after session ends.
-SET pgaudit.log = 'read, write';
-SET pgaudit.log_relation = on;
--- … run the investigation queries …
-RESET pgaudit.log;
+SELECT timestamp, event_message
+FROM logs
+WHERE source = 'postgres_logs' AND event_message LIKE '%AUDIT:%'
+ORDER BY timestamp DESC LIMIT 20;
 ```
 
-Or grant a dedicated role with:
+For external delivery, first inspect existing drains and reuse an approved destination where
+possible. Native drains cost $60/month plus events and egress, outside the spend cap. Creation
+requires management access (`supabase login` / scoped management token), not a project service
+key. Configure the approved Axiom dataset/ingest token or other existing destination, verify
+arrival of the probe event, record destination/access/retention, and remove temporary credential
+files. Do not mark delivery complete from a configured drain without receipt evidence.
+
+## Scope and limits
+
+This stream records database operation/relation/login-role metadata. It does not identify the
+human represented by an RLS JWT and does not populate application_audit_logs/profile_edit_logs.
+Use those product audit tables for member-level history; correlate operational events by time
+and table. With payload suppression, do not promise searches by member UUID in SQL parameters.
+
+pgAudit payload suppression is not a universal redaction policy. Core error statements,
+function RAISE output, other database login roles and other services have independent settings.
+Do not embed secrets in SQL literals or DDL. Do not enable bind logging or statement text as a
+routine troubleshooting shortcut.
+
+## Member investigation for the last 30 days
+
+Use product audit tables for member-level history. Supply the verified camp and profile UUIDs
+as psql variables (`org_id` and `profile_id`); keep both sides of tenant joins scoped:
 
 ```sql
-ALTER ROLE rls_client SET pgaudit.log = 'read, write';
-```
-
-## Query: "all data access for member X in the last 30 days"
-
-1. **App audit tables** (preferred for member-scoped product events):
-
-```sql
--- Profile field edits
-SELECT created_at, actor_user_id, field_name, old_value, new_value
+SELECT created_at, editor_user_id, changes
 FROM public.profile_edit_logs
-WHERE profile_id = $member_id
+WHERE org_id = :'org_id'::uuid AND profile_id = :'profile_id'::uuid
   AND created_at > now() - interval '30 days'
 ORDER BY created_at DESC;
 
--- Application workflow events
-SELECT created_at, actor_user_id, action, metadata
-FROM public.application_audit_logs
-WHERE application_id IN (
-  SELECT id FROM public.applications WHERE user_id = $member_id
-)
-AND created_at > now() - interval '30 days'
-ORDER BY created_at DESC;
+SELECT l.created_at, l.actor_user_id, l.action, l.details
+FROM public.application_audit_logs l
+JOIN public.applications a ON a.id = l.application_id AND a.org_id = l.org_id
+WHERE l.org_id = :'org_id'::uuid AND a.user_id = :'profile_id'::uuid
+  AND l.created_at > now() - interval '30 days'
+ORDER BY l.created_at DESC;
 ```
 
-2. **pgaudit / Log Drain** — filter last 30 days for:
+Correlate retained pgAudit events by time, relation and login role. Do not search suppressed
+query parameters for member UUIDs or assume the database log destination retains 30 days;
+verify its retention independently.
 
-- `WRITE` statements whose SQL or parameters contain the member UUID
-- Tables: `profiles`, `shift_signups`, `dues_payments`, `document_signatures`, …
+## Rollback
 
-Example Logflare / Datadog query (pseudo):
+Capture relevant role settings before changes. Restore only the changed role-and-database keys to their previous
+values; do not RESET ALL or overwrite unrelated search_path/timeout defaults. Review core logging
+and payload suppression before reverting. Fresh sessions are required for rollback defaults too.
 
-```
-service:postgres AUDIT WRITE (profiles OR shift_signups) $member_uuid
-@timestamp:[now-30d TO now]
-```
+## Sources
 
-## Verify locally
-
-```sql
-SHOW pgaudit.log;          -- expect write, ddl, role
-SELECT * FROM pg_extension WHERE extname = 'pgaudit';
-```
-
-Insert a row and confirm an `AUDIT: SESSION,…WRITE…` line appears in
-`supabase_db` logs (`docker logs supabase_db_playa-os 2>&1 | grep AUDIT`).
+- [Supabase pgAudit](https://supabase.com/docs/guides/database/extensions/pgaudit)
+- [pgAudit settings](https://github.com/pgaudit/pgaudit/blob/main/README.md)
+- [Log drain pricing](https://supabase.com/docs/guides/platform/manage-your-usage/log-drains)
