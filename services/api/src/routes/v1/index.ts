@@ -34,6 +34,7 @@ import { logisticsRouter } from "./logistics";
 import { meetingsRouter } from "./meetings";
 import { memberBikesRouter } from "./member-bikes";
 import { memberBootstrapRouter } from "./member-bootstrap";
+import { memberDirectoryOptionsRouter } from "./member-directory-options";
 import { memberOnboardingRouter } from "./member-onboarding";
 import { memberPushPreferencesRouter } from "./member-push-preferences";
 import { memberSelfProfileRouter } from "./member-self-profile";
@@ -103,6 +104,7 @@ v1Router.openAPIRegistry.registerComponent("securitySchemes", "memberToken", {
 // /members/bikes, /members/shelter) registered by other routers — Hono matches
 // mounted sub-apps in registration order, so the param route would otherwise
 // swallow those paths and fail uuid validation.
+v1Router.route("/", memberDirectoryOptionsRouter);
 v1Router.route("/", accountsRouter);
 v1Router.route("/", applicationsRouter);
 v1Router.route("/", applicationsAdminRouter);

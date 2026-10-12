@@ -15,6 +15,9 @@ A separate query mode preserves existing admin list behavior and prevents email-
 Private detail reads and client-side whole-camp filtering were rejected in ADR-106.
 
 ## Outcomes
+
+[ADR-109](../../docs/decisions/109-member-directory-options.md) adds member-safe directory filter choices, with self-only confirmed shelter membership and minimal camp shift-type fields. The canonical OpenAPI export and generated reference/navigation are committed together; both documentation drift checks pass.
+
 Directory attendance history excludes future calendar years, matching self-profile history; active-camp-year attendance remains available independently, and general admin annual history remains unchanged.
 
 Shelter filtering verifies both assignment and referenced shelter tenant ownership; the ID-only foreign key alone cannot establish the boundary.

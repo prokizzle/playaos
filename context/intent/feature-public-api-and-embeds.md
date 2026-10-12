@@ -17,6 +17,8 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- [x] Members can choose their own shelter or camp shift category when browsing campmates without administrative access.
+
 - [x] Members can retrieve their personal camp briefing with active assignments and a camp invitation link.
 
 - [x] Integrations can fetch a member’s own inbox and unread count, then acknowledge explicit messages without exposing other recipients.

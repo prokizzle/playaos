@@ -3097,3 +3097,9 @@ Each is drawn from a defect that actually occurred in this repository, not a hyp
 - Directory summary/detail history includes only confirmed attendance through the current UTC calendar year, matching self-profile history. Future active-year planning remains separate and admin annual-year listing stays unchanged. Updated decision 047 and deterministic regressions; attendance-history intent is unchanged.
 
 - Verification: all 1,103 files / 11,083 tests pass (30 files / 258 tests intentionally skipped), 27 targeted profile/enrichment tests and 237 runtime RLS tests pass. Source Biome, database build/types and root/API production builds pass.
+
+## 2026-10-12 — Directory filter options
+
+Added member-authenticated directory choices with confirmed self shelter membership in the active camp year and safe camp shift-type names. Administrative shift-type access remains unchanged; no database migration. See ADR-109 and the directory decision index.
+
+Directory-options contract documentation includes the canonical OpenAPI export, generated reference page, navigation and resource table. Export and documentation checks pass; scope definitions are unchanged.
