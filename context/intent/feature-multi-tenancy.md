@@ -38,6 +38,11 @@ tenant that keeps its own app (ADR-084/085) — wears the `waffles` pack shipped
 
 - [x] Waffles migration previews identify missing suppression and personal packing preservation separately from intentional exclusions; unknown source counts remain unresolved. Partial rehearsals do not establish production readiness.
 
+## Privileged operations
+
+- Browser callers cannot transfer other accounts' identities, read unrestricted authentication metadata or invoke internal jobs.
+- Authorized members retain the access checks needed for ordinary camp workflows.
+
 ## Cutover acceptance
 
 - Existing camp workflows retain their authorization, annual state, notifications, editable contracts, and signed records when their backend changes.
@@ -53,6 +58,9 @@ pending cleanup rejects stale sessions and remains retryable outside the camp po
 [decision 045](../decisions/045-global-account-deletion.md) and [ADR-104](../../docs/decisions/104-global-self-service-account-deletion.md).
 
 ## Related
+
+- [Anti-pattern: PUBLIC-only function revocation](../knowledge/anti-patterns/public-only-function-revocation.md)
+- [Decision: Privileged function browser grants](../decisions/048-security-definer-browser-grants.md)
 
 - [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md)
 
