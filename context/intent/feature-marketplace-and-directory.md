@@ -21,6 +21,8 @@ have never met, and putting names to faces before arrival makes the camp cohere 
 
 ## Acceptance Criteria
 
+- [x] Members can choose their confirmed current shelter or camp shift category as directory filters.
+
 - [x] Filtering campmates by shelter includes only confirmed shelter members.
 
 
