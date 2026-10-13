@@ -25,3 +25,11 @@ Pick one and make the repo honest:
 
 Do not leave "coverage theatre." A guard that quietly never runs is the same
 class of mistake as a pre-push hook that no-ops when Docker is down.
+
+## Related failure: a gate that always takes its fallback
+
+PR #2144’s CI gate logged `gh: command not found`; `continue-on-error` kept CI green but every docs-only PR ran the heavy pipeline. A workflow definition is not evidence that its optimization works. PLA-1419 uses the bundled GitHub API client instead of assuming CLI tools exist on the runner.
+
+Verify a representative live run: the detector must output true, each required job must report success, and dependency installation/build/test steps must be skipped. Local tests should execute the actual detector script, including API failures and partial/truncated file lists.
+
+- [Decision: Docs-only CI gate](../../decisions/032-ci-docs-only-gate.md)
