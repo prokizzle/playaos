@@ -3117,3 +3117,21 @@ Prepared explicit application login-role pgAudit defaults, payload-suppression r
 Verification: 242 isolated runtime tests (including actual payload checks), 11,094 root unit tests, root production build, database typecheck, zero-error root Biome and context links pass. A fresh deployed API database connection confirmed the disabled pre-change baseline.
 
 Review correction: role-and-database defaults take precedence over existing generic overrides. The health SQL now raises on drift rather than returning successful rows with incorrect values; runtime coverage exercises conflicting overrides and rollback.
+
+
+## [Scheduled-job ping verified with transaction-local fixtures] - 2026-10-12
+
+PLA-1314: verified the Postgres → pg_net → API → ledger no-send ping with HTTP 200
+and a successful empty-stats run. Review exposed indirect dispatchers that become eligible
+when shared Vault entries are provisioned; the initial committed setup was rolled back,
+and the ledger shows no non-ping Node runs during that window.
+
+The isolated repeat at 2026-10-13 02:54 UTC created and deleted fixture Vault entries
+inside one transaction. An independent session observed zero entries, and none persisted.
+Removed the temporary API key, restored the original deployment and normal domain assignment;
+API health remains 200 and the machine route is unconfigured/503 again. All 25 cron definitions
+are unchanged. Existing route/key-guard tests: 31 pass. Job arming remains separately gated.
+
+- [Decision: Node scheduled jobs via API](../decisions/031-node-scheduled-jobs-via-api.md)
+- [Anti-pattern: Shared secrets implicitly arm scheduled jobs](../knowledge/anti-patterns/shared-secrets-implicitly-arm-jobs.md)
+- [Operator evidence: PLA-1314](https://linear.app/feelingmindful/issue/PLA-1314)

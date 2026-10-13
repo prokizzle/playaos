@@ -52,6 +52,18 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
 
 ## Outcomes
 
+- **2026-10-12 CDT / 2026-10-13 UTC (PLA-1314):** production no-send ping verified.
+  The first successful probe exposed an indirect arming boundary: existing application-audit,
+  webhook-alerts and scheduled-job-alerts functions dispatch Node jobs when both shared Vault
+  entries exist. Provisioning those entries changes eligibility even with identical cron rows.
+  Removed the committed entries and restored the API; only the probe had executed.
+  Repeated the probe with fixture entries created and deleted inside one transaction. A second
+  session observed zero entries, and zero persisted after commit. pg_net request `530229`
+  returned HTTP 200; run `3328aeb7-b732-4ae2-b29d-639d1db14d24` completed `success` with empty stats.
+  Removed the temporary API key and promoted the original deployment; the machine route again
+  fails closed with 503. All 25 cron definitions stayed unchanged, with no non-ping Node runs.
+  [Operator evidence: PLA-1314](https://linear.app/feelingmindful/issue/PLA-1314).
+
 - **2026-09-14 (PLA-1185 PR 1):** decision and mapping recorded, with nothing built or scheduled.
   - Per-camp audit warnings: PR #1957.
   - The switched-off path and the email-retry executor fixes: PLA-1185 PR 3.
@@ -75,6 +87,8 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
   Waffles cutover — arm when first calendar admin connects or Phase 3 imports rows.
 
 ## Related
+
+- [Anti-pattern: Shared secrets implicitly arm scheduled jobs](../knowledge/anti-patterns/shared-secrets-implicitly-arm-jobs.md)
 
 - [Feature: Communications](../intent/feature-communications.md)
 - [Feature: Reporting and Audit](../intent/feature-reporting-and-audit.md)
