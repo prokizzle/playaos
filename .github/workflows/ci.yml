@@ -22,6 +22,8 @@ jobs:
   # full suite runs.
   ci_gate:
     name: CI gate
+    permissions:
+      pull-requests: read
     runs-on: self-hosted
     timeout-minutes: 2
     outputs:
@@ -31,38 +33,41 @@ jobs:
         id: docs_only
         if: github.event_name == 'pull_request'
         continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_FILES_URL: ${{ github.event.pull_request.url }}/files
-        run: |
-          set -euo pipefail
-          # The pull-request files REST endpoint stops at 3000 files. If we hit
-          # that cap, later paths are unknown — fail closed to full CI.
-          # --paginate emits one JSON array per page. Slurp before counting /
-          # listing so multi-page PRs stay a single integer and a flat file list.
-          files_json="$(gh api --paginate "$PR_FILES_URL")"
-          count="$(printf '%s' "$files_json" | jq -s 'map(length) | add // 0')"
-          if [ "$count" -ge 3000 ]; then
-            echo "PR files API returned ${count} paths (cap is 3000) — not docs-only"
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # Include previous_filename so a rename into docs/*.md cannot hide a
-          # non-doc source path and bypass required checks.
-          files="$(printf '%s' "$files_json" | jq -s -r 'add // [] | .[] | .filename, (.previous_filename // empty)')"
-          if [ -z "$files" ]; then
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # docs-only iff EVERY changed path (new and previous) is under docs/ or ends in .md.
-          # Do not use grep -q here: with pipefail, early exit + SIGPIPE on a large list can
-          # flip the branch and mark a mixed PR docs-only.
-          non_docs="$(printf '%s\n' "$files" | grep -vE '^docs/|\.md$' || true)"
-          if [ -n "$non_docs" ]; then
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "docs_only=true" >> "$GITHUB_OUTPUT"
-          fi
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            let count = 0;
+            let docsOnly = true;
+            try {
+              const pages = github.paginate.iterator(github.rest.pulls.listFiles, {
+                ...context.repo,
+                pull_number: context.issue.number,
+                per_page: 100,
+              });
+              for await (const { data } of pages) {
+                if (!Array.isArray(data)) throw new Error("Invalid PR files response");
+                count += data.length;
+                // The API truncates at 3,000 files; unseen paths require full CI.
+                if (count >= 3000) {
+                  docsOnly = false;
+                  break;
+                }
+                for (const file of data) {
+                  // A rename into docs must not hide the original code path.
+                  const paths = [file?.filename];
+                  if (file?.previous_filename !== undefined) paths.push(file.previous_filename);
+                  if (paths.some((path) => typeof path !== "string" || !path || !/^docs\/|\.md$/.test(path))) {
+                    docsOnly = false;
+                    break;
+                  }
+                }
+                if (!docsOnly) break;
+              }
+            } catch (error) {
+              core.warning(`Docs-only detection failed; running full CI: ${error}`);
+              docsOnly = false;
+            }
+            core.setOutput("docs_only", docsOnly && count > 0);
 
   lint:
     name: Lint

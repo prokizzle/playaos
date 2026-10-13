@@ -1,6 +1,6 @@
 # 056. Skip heavy CI work for docs-only pull requests
 
-**Status:** Accepted (amended 2026-09-14 — Graphite removed)
+**Status:** Accepted (amended 2026-10-12 — bundled API client replaces runner CLI)
 
 **Date:** 2026-07-25
 
@@ -13,7 +13,7 @@ The first version of this ADR folded a docs-only detector into Graphite's `optim
 ## Decision
 
 1. **Remove** `withgraphite/graphite-ci-action` from `ci.yml` and `lint-postgres-migrations.yml`. No stack-dedup skip.
-2. **`ci_gate` job** (pull_request only for detection): list changed files via `gh api --paginate …/files` and set `docs_only=true` **iff every changed file matches `^docs/` or `.md$`**. On `push` to main, `docs_only` is forced `false`. Fail-safe: any error leaves the output unset → treated as `false` → full suite runs.
+2. **`ci_gate` job** (pull_request only for detection): list changed files using the bundled GitHub API client in `actions/github-script` (pinned commit), iterating every `/pulls/{number}/files` page and set `docs_only=true` **iff every changed file matches `^docs/` or `.md$`**. On `push` to main, `docs_only` is forced `false`. Fail-safe: API errors emit `false`; an action failure leaves the output unset, also treated as `false`, so the full suite runs.
 3. **Required jobs always run** (`Lint` / `Type Check` / `Build` / `Unit Tests`). When `docs_only=true`, each job's first step succeeds immediately and every real step is gated with `if: env.DOCS_ONLY != 'true'`, so branch protection sees **success** in seconds instead of ~3 min of install/build/test.
 4. Migration squawk stays path-filtered on the workflow `on.pull_request.paths` only — no separate optimizer job.
 
@@ -25,7 +25,12 @@ Scope of docs-only: `docs/**` and any `*.md` (ADRs, Context Mesh, READMEs). Work
 - **+** No third-party CI optimizer dependency; detection is explicit and owned in-repo.
 - **+** Fail-closed: uncertain detection runs the full suite.
 - **−** Content-based: a PR that touches docs **and** any non-docs file correctly runs full CI.
-- **−** Depends on `gh` + the files API on the self-hosted runner; if unavailable, full CI runs (status quo).
+- **−** Depends on the GitHub files API; API errors, malformed/empty responses, or the 3,000-file truncation boundary run full CI. Renames classify both new and previous paths.
+- **+** No host-installed `gh`, `jq`, checkout, or package installation is needed for detection.
+
+## Outcomes
+
+- 2026-10-12: PR #2144 proved the shell detector was falling back to full CI because the self-hosted runner lacks `gh`. PLA-1419 replaces it with GitHub’s bundled API client and exercises the actual inline workflow script, including rename and pagination failure cases. Live docs-only validation is recorded in the issue after rollout.
 
 ## Cross-references
 
