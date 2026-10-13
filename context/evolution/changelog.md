@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-10-12 — Restore docs-only CI detection (PLA-1419)
+
+- Replaced the CI gate’s missing host `gh`/`jq` dependencies with GitHub’s bundled API client. Markdown/docs-only PRs still report successful required checks without heavy work; mixed changes, pushes, renames from code, empty/malformed results, API failures and the 3,000-file boundary run full CI.
+- Updated [ADR-056](../../docs/decisions/056-ci-skip-docs-only-prs.md) and [decision 032](../decisions/032-ci-docs-only-gate.md). Feature intents are unchanged because this repairs build infrastructure without changing product behavior.
+
 ## 2026-10-11 — Mobile API review corrections
 
 - Clarified the directory mode's intentional member-token requirement in route documentation. Regenerated the tracked OpenAPI contract for all consolidated mobile endpoints to satisfy the CI drift check. Authorization remains unchanged under ADR 106.
