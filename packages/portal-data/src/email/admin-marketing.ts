@@ -1,15 +1,9 @@
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  emailBroadcastRecipients,
-  emailBroadcasts,
-  organizations,
-  orgIntegrations,
-  profiles,
-} from "@playa-os/db/schema";
+import { emailBroadcastRecipients, emailBroadcasts, orgIntegrations, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { broadcastPreparationPayloadSchema, pgmqName } from "@playa-os/queue";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { render } from "react-email";
-import { Resend } from "resend";
 import { z } from "zod";
 
 import type { SegmentKey } from "../contracts/segments";
@@ -17,37 +11,13 @@ import { getActiveCampYear } from "../queries/active-year";
 import { EmailAdminError } from "./admin-delivery";
 import { type EmailRecipientFilter, getEmailRecipients } from "./admin-recipients";
 import { getEmailSendProps } from "./email-content";
-import { resolveCredentials } from "./providers/resolve";
+import { marketingContext } from "./marketing-context";
 import { enqueueResend } from "./resend-client";
 import { setupResendContactSync, syncAllContacts } from "./resend-contacts";
 import { syncTemplatesToResend } from "./sync-templates";
 import { BroadcastEmail } from "./templates/broadcast";
 import { randomUUID } from "node:crypto";
 
-async function marketingContext(orgId: string) {
-  const integration = await dbAdmin.query.orgIntegrations.findFirst({
-    where: and(
-      eq(orgIntegrations.orgId, orgId),
-      eq(orgIntegrations.provider, "resend"),
-      eq(orgIntegrations.isActive, true),
-    ),
-  });
-  if (!integration)
-    throw new EmailAdminError("validation", "Configure this camp's Resend integration before using marketing email");
-  const credentials = await resolveCredentials(integration);
-  if (typeof credentials.apiKey !== "string" || !credentials.apiKey)
-    throw new EmailAdminError("validation", "Resend integration credentials are missing");
-  const org = await dbAdmin.query.organizations.findFirst({ where: eq(organizations.id, orgId) });
-  if (!org) throw new EmailAdminError("not_found", "Camp not found");
-  const metadata = z
-    .object({
-      fromAddress: z.string().optional(),
-      replyTo: z.string().optional(),
-      segmentIds: z.record(z.string(), z.string()).optional(),
-    })
-    .parse(integration.metadata);
-  return { resend: new Resend(credentials.apiKey), integration, org, metadata };
-}
 export async function setupEmailContacts(orgId: string) {
   const context = await marketingContext(orgId);
   const result = await setupResendContactSync({ resend: context.resend, prefix: `[${context.org.slug}] ` });
@@ -121,6 +91,8 @@ export async function syncCampEmailTemplates(orgId: string) {
   const context = await marketingContext(orgId);
   return syncTemplatesToResend({ resend: context.resend, prefix: `[${context.org.slug}]`, orgId });
 }
+const MAX_CUSTOM_BROADCAST_RECIPIENTS = 5_000;
+
 export async function sendCampBroadcast(
   orgId: string,
   actorProfileId: string,
@@ -129,66 +101,24 @@ export async function sendCampBroadcast(
   const context = await marketingContext(orgId);
   if (!context.metadata.fromAddress?.trim() || /[\r\n]/.test(context.metadata.fromAddress))
     throw new EmailAdminError("validation", "Configure the camp's verified Resend fromAddress");
-  const recipients = input.segmentKey ? [] : await getEmailRecipients(orgId, input.filter ?? {});
+  const fromAddress = context.metadata.fromAddress;
+  const recipients = input.segmentKey
+    ? []
+    : await getEmailRecipients(orgId, input.filter ?? {}, MAX_CUSTOM_BROADCAST_RECIPIENTS + 1);
   if (!input.segmentKey && !recipients.length)
     throw new EmailAdminError("validation", "No recipients match the filter criteria");
-  let segmentId = input.segmentKey ? context.metadata.segmentIds?.[input.segmentKey] : undefined;
+  if (recipients.length > MAX_CUSTOM_BROADCAST_RECIPIENTS) {
+    throw new EmailAdminError(
+      "validation",
+      "Custom broadcasts support up to 5,000 recipients; use a configured segment for larger audiences",
+    );
+  }
+  const segmentId = input.segmentKey ? context.metadata.segmentIds?.[input.segmentKey] : undefined;
   if (input.segmentKey && !segmentId)
     throw new EmailAdminError("validation", `Segment ${input.segmentKey} is not configured; run contact setup first`);
   const id = randomUUID();
   const isHtml = /<[^>]+>/.test(input.body);
-  await dbAdmin.transaction(async (tx) => {
-    await tx.insert(emailBroadcasts).values({
-      id,
-      orgId,
-      sentBy: actorProfileId,
-      subject: input.subject,
-      body: isHtml ? "" : input.body,
-      bodyHtml: isHtml ? input.body : null,
-      filterCriteria: input.filter ?? { segmentKey: input.segmentKey },
-      filters: input.filter ?? { segmentKey: input.segmentKey },
-      recipientCount: recipients.length,
-      year: await getActiveCampYear(orgId),
-    });
-    if (recipients.length)
-      await tx.insert(emailBroadcastRecipients).values(
-        recipients.map((recipient) => ({
-          orgId,
-          broadcastId: id,
-          userId: recipient.id,
-          email: recipient.email,
-          sentAt: null,
-        })),
-      );
-  });
-  if (!segmentId) {
-    const created = await enqueueResend(() =>
-      context.resend.segments.create({ name: `[${context.org.slug}] Broadcast ${id}` }),
-    );
-    if (created.error || !created.data)
-      throw new Error(created.error?.message ?? "Failed to create broadcast audience");
-    segmentId = created.data.id;
-    for (const recipient of recipients) {
-      const existing = await enqueueResend(() => context.resend.contacts.get(recipient.email));
-      if (existing.error && existing.error.statusCode !== 404)
-        throw new Error(`Failed to read recipient: ${existing.error.message}`);
-      if (existing.data) {
-        const added = await enqueueResend(() =>
-          context.resend.contacts.segments.add({ contactId: existing.data.id, segmentId: segmentId as string }),
-        );
-        if (added.error) throw new Error(`Failed to prepare recipient: ${added.error.message}`);
-      } else {
-        const contact = await enqueueResend(() =>
-          context.resend.contacts.create({
-            email: recipient.email,
-            firstName: recipient.name?.split(" ")[0] ?? "",
-            segments: [{ id: segmentId as string }],
-          }),
-        );
-        if (contact.error) throw new Error(`Failed to prepare recipient: ${contact.error.message}`);
-      }
-    }
-  }
+  const year = await getActiveCampYear(orgId);
   const props = await getEmailSendProps(
     "broadcast",
     { firstName: "{{{FIRST_NAME|Member}}}", subject: input.subject, body: input.body },
@@ -203,6 +133,86 @@ export async function sendCampBroadcast(
       baseContent: props.baseContent,
     }),
   );
+  if (!input.segmentKey) {
+    const payload = broadcastPreparationPayloadSchema.parse({
+      type: "broadcast_preparation",
+      orgId,
+      broadcastId: id,
+      retryCount: 0,
+    });
+    await dbAdmin.transaction(async (tx) => {
+      const [readiness] = await tx.execute<{ enabled: boolean }>(
+        sql`SELECT public.is_broadcast_preparation_enabled() AS enabled`,
+      );
+      if (readiness?.enabled !== true) {
+        throw new EmailAdminError("validation", "Background broadcast sending is not enabled yet");
+      }
+      await tx.insert(emailBroadcasts).values({
+        id,
+        orgId,
+        sentBy: actorProfileId,
+        subject: input.subject,
+        body: isHtml ? "" : input.body,
+        bodyHtml: isHtml ? input.body : null,
+        filterCriteria: input.filter ?? {},
+        filters: input.filter ?? {},
+        recipientCount: recipients.length,
+        year,
+        preparationStatus: "queued",
+        preparationData: {
+          html,
+          text: input.body.replace(/<[^>]+>/g, " "),
+          from: fromAddress,
+          replyTo: context.metadata.replyTo,
+          name: `[${context.org.slug}] ${id}`,
+        },
+      });
+      await tx.insert(emailBroadcastRecipients).values(
+        recipients.map((recipient) => ({
+          orgId,
+          broadcastId: id,
+          userId: recipient.id,
+          email: recipient.email,
+          sentAt: null,
+        })),
+      );
+      await tx.execute(
+        sql`select public.pgmq_send(${pgmqName("broadcast_preparation")}, ${JSON.stringify(payload)}::jsonb)`,
+      );
+    });
+    return {
+      success: true as const,
+      status: "queued" as const,
+      broadcastId: id,
+      sent: 0,
+      failed: 0,
+      total: recipients.length,
+    };
+  }
+  await dbAdmin.transaction(async (tx) => {
+    await tx.insert(emailBroadcasts).values({
+      id,
+      orgId,
+      sentBy: actorProfileId,
+      subject: input.subject,
+      body: isHtml ? "" : input.body,
+      bodyHtml: isHtml ? input.body : null,
+      filterCriteria: input.filter ?? { segmentKey: input.segmentKey },
+      filters: input.filter ?? { segmentKey: input.segmentKey },
+      recipientCount: recipients.length,
+      year,
+    });
+    if (recipients.length)
+      await tx.insert(emailBroadcastRecipients).values(
+        recipients.map((recipient) => ({
+          orgId,
+          broadcastId: id,
+          userId: recipient.id,
+          email: recipient.email,
+          sentAt: null,
+        })),
+      );
+  });
   const broadcast = await enqueueResend(() =>
     context.resend.broadcasts.create({
       name: `[${context.org.slug}] ${id}`,
@@ -229,7 +239,14 @@ export async function sendCampBroadcast(
         .where(and(eq(emailBroadcastRecipients.orgId, orgId), eq(emailBroadcastRecipients.broadcastId, id)));
     })
     .catch((error) => logError(error, { action: "email.broadcast.acceptedAudit", extra: { orgId, broadcastId: id } }));
-  return { success: true as const, sent: recipients.length, failed: 0, total: recipients.length };
+  return {
+    success: true as const,
+    status: "sent" as const,
+    broadcastId: id,
+    sent: recipients.length,
+    failed: 0,
+    total: recipients.length,
+  };
 }
 export async function campEmailHistory(orgId: string) {
   const year = await getActiveCampYear(orgId);
@@ -238,6 +255,8 @@ export async function campEmailHistory(orgId: string) {
       id: emailBroadcasts.id,
       subject: emailBroadcasts.subject,
       recipientCount: emailBroadcasts.recipientCount,
+      preparationStatus: emailBroadcasts.preparationStatus,
+      preparationError: emailBroadcasts.preparationError,
       sentAt: emailBroadcasts.sentAt,
       senderName: profiles.name,
     })

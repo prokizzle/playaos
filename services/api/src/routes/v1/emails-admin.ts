@@ -117,7 +117,14 @@ emailsAdminRouter.openapi(
       ),
     },
     responses: response(
-      z.object({ success: z.literal(true), sent: z.number(), failed: z.number(), total: z.number() }),
+      z.object({
+        success: z.literal(true),
+        status: z.enum(["queued", "sent"]),
+        broadcastId: z.string().uuid(),
+        sent: z.number(),
+        failed: z.number(),
+        total: z.number(),
+      }),
     ),
   }),
   async (c) => {
@@ -138,6 +145,8 @@ emailsAdminRouter.openapi(
             id: z.string(),
             subject: z.string(),
             recipientCount: z.number().nullable(),
+            preparationStatus: z.string().nullable(),
+            preparationError: z.string().nullable(),
             sentAt: z.string().nullable(),
             senderName: z.string().nullable(),
           }),

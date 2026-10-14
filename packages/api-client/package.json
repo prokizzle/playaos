@@ -1,6 +1,6 @@
 {
   "name": "@playaos/api-client",
-  "version": "0.56.0",
+  "version": "0.56.2",
   "description": "Typed API client for PlayaOS \u2014 manage camp members, dues, shifts, applications, waivers, and annotations",
   "type": "module",
   "main": "./dist/index.js",

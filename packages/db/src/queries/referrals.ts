@@ -34,9 +34,13 @@ export async function getReferralById(id: string, orgId: string) {
 }
 
 /** Org-scoped code lookup that ignores applicant codes. */
-export async function findEligibleReferrerByCode(orgId: string, code: string) {
+export async function findEligibleReferrerByCode(
+  orgId: string,
+  code: string,
+  client: Pick<typeof dbAdmin, "query"> = dbAdmin,
+) {
   if (!code) return null;
-  return dbAdmin.query.profiles.findFirst({
+  return client.query.profiles.findFirst({
     columns: { id: true, role: true },
     where: and(
       eq(profiles.orgId, orgId),

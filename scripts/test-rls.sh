@@ -105,6 +105,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/account-deletion-cleanup.integration.test.ts \
   src/__tests__/documents-storage.integration.test.ts \
   src/__tests__/queue-dlq.integration.test.ts \
+  src/__tests__/broadcast-dispatch.integration.test.ts \
   src/__tests__/listings-grants.integration.test.ts \
   src/__tests__/packing-template-rls.integration.test.ts \
   src/__tests__/rls-select-only-writes.integration.test.ts \

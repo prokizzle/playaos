@@ -785,3 +785,46 @@ describe("member-safe directory mode", () => {
     expect(listProfilesMock).not.toHaveBeenCalled();
   });
 });
+
+describe("original-only photo writes", () => {
+  beforeEach(() =>
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "k", scopes: ["members:write"], plan: "free" }),
+  );
+  it("commits an original for the authenticated member without an avatar key", async () => {
+    setProfilePhotoMock.mockResolvedValue({ ok: true, value: { avatarUrl: "avatar", originalUrl: "original" } });
+    const res = await membersRouter.request("/members/me/photo", {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+      body: JSON.stringify({ originalKey: "original" }),
+    });
+    expect(res.status).toBe(200);
+    expect(setProfilePhotoMock).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG_ID, profileId: SELF_PROFILE_ID, key: undefined, originalKey: "original" }),
+    );
+  });
+  it("allows an admin original-only write for a member in their camp", async () => {
+    setProfilePhotoMock.mockResolvedValue({ ok: true, value: { avatarUrl: "avatar", originalUrl: "original" } });
+    const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}/photo`, {
+      method: "POST",
+      headers: { ...ORG_KEY_ONLY, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ originalKey: "original" }),
+    });
+    expect(res.status).toBe(200);
+    expect(setProfilePhotoMock).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG_ID, profileId: OTHER_PROFILE_ID, originalKey: "original" }),
+    );
+    expect(setProfilePhotoMock.mock.calls[0]?.[0].key).toBeUndefined();
+  });
+  it.each([{}, { originalKey: null }, { originalKey: "" }, { key: "" }])(
+    "rejects a missing usable key %j",
+    async (body) => {
+      const res = await membersRouter.request("/members/me/photo", {
+        method: "POST",
+        headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(400);
+      expect(setProfilePhotoMock).not.toHaveBeenCalled();
+    },
+  );
+});

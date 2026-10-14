@@ -31,59 +31,46 @@ describe("clearShiftsForDate", () => {
   });
 });
 
+const operationMocks = vi.hoisted(() => ({ run: vi.fn() }));
+vi.mock("@playa-os/portal-data/shifts/admin-operations", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@playa-os/portal-data/shifts/admin-operations")>();
+  return { ...original, runShiftAdminOperation: operationMocks.run };
+});
+
 describe("copyShiftDay", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDefaults();
-    mocks.mockInsertValues.mockResolvedValue([]);
+    operationMocks.run.mockReset().mockResolvedValue({ copiedCount: 1, skippedCount: 2 });
   });
 
-  it("copies shifts from source to target date", async () => {
-    mocks.mockSelectWhere.mockResolvedValueOnce([
-      {
-        shiftTypeId: "type-1",
-        startTime: "09:00",
-        endTime: "12:00",
-        maxSlots: 4,
-        notes: null,
-      },
-    ]);
+  it("delegates to the canonical copy operation with the authenticated org and preserves skipped counts", async () => {
+    const result = await copyShiftDay("2025-12-31", "2026-01-01");
+    expect(operationMocks.run).toHaveBeenCalledWith("org-1", {
+      action: "copy_day",
+      sourceDate: "2025-12-31",
+      targetDate: "2026-01-01",
+      publish: true,
+    });
+    expect(result).toEqual({ success: true, data: { copiedCount: 1, skippedCount: 2 } });
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
+    expect(mocks.invalidateAdminShifts).toHaveBeenCalledOnce();
+  });
 
+  it("preserves zero copies when all source shifts already exist", async () => {
+    operationMocks.run.mockResolvedValue({ copiedCount: 0, skippedCount: 3 });
+    await expect(copyShiftDay("2025-08-28", "2025-08-29")).resolves.toEqual({
+      success: true,
+      data: { copiedCount: 0, skippedCount: 3 },
+    });
+  });
+
+  it("surfaces a missing source day's validation error without invalidating", async () => {
+    const { ShiftAdminOperationError } = await import("@playa-os/portal-data/shifts/admin-operations");
+    operationMocks.run.mockRejectedValue(new ShiftAdminOperationError("validation", "No shifts found on source date"));
     const result = await copyShiftDay("2025-08-28", "2025-08-29");
-
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.copiedCount).toBe(1);
-    expect(mocks.mockInsertValues).toHaveBeenCalled();
-  });
-
-  it("derives copied shift year from target date", async () => {
-    mocks.mockSelectWhere.mockResolvedValueOnce([
-      {
-        shiftTypeId: "type-1",
-        startTime: "09:00",
-        endTime: "12:00",
-        maxSlots: 4,
-        notes: null,
-      },
-    ]);
-
-    await copyShiftDay("2025-12-31", "2026-01-01");
-
-    expect(mocks.mockInsertValues).toHaveBeenCalledWith([
-      expect.objectContaining({
-        shiftDate: "2026-01-01",
-        year: 2026,
-      }),
-    ]);
-  });
-
-  it("returns error when no shifts on source date", async () => {
-    mocks.mockSelectWhere.mockResolvedValueOnce([]);
-
-    const result = await copyShiftDay("2025-08-28", "2025-08-29");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("No shifts found on source date");
+    expect(result).toMatchObject({ success: false, error: "No shifts found on source date" });
+    expect(mocks.invalidateAdminShifts).not.toHaveBeenCalled();
   });
 });
 

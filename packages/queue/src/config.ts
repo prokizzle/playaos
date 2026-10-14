@@ -27,6 +27,7 @@ export const QUEUE_CONFIG: Record<QueueName, QueueConfig> = {
   bm_embed: { maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 120 },
   // One archive per invoke: building + uploading a ZIP can exceed the default lease,
   // and a second worker on the same job would only redo the work.
+  broadcast_preparation: { maxRetries: 5, batchSize: 1, visibilityTimeoutSeconds: 120 },
   photo_export: { maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 300 },
 };
 

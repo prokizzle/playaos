@@ -18,15 +18,22 @@ const PROFILE_ID = "550e8400-e29b-41d4-a716-446655440000";
 function mockDb({
   current = { profilePhotoPath: null },
   updated = [{ id: PROFILE_ID }],
+  onSet,
 }: {
   current?: { profilePhotoPath: string | null; profilePhotoOriginalPath?: string | null };
   updated?: Array<{ id: string }>;
+  onSet?: (values: unknown) => void;
 } = {}) {
   const tx = {
     select: () => ({
       from: () => ({ where: () => ({ for: () => ({ limit: () => Promise.resolve([current]) }) }) }),
     }),
-    update: () => ({ set: () => ({ where: () => ({ returning: () => Promise.resolve(updated) }) }) }),
+    update: () => ({
+      set: (values: unknown) => {
+        onSet?.(values);
+        return { where: () => ({ returning: () => Promise.resolve(updated) }) };
+      },
+    }),
   };
   return { transaction: (cb: (t: typeof tx) => unknown) => cb(tx) } as never;
 }
@@ -208,3 +215,52 @@ it("rejects an oversized cropped photo before committing pointers", async () => 
   });
   expect(result).toMatchObject({ ok: false, code: "validation" });
 });
+
+it("updates only the original photo while preserving the locked avatar", async () => {
+  const avatarUrl = "https://cdn/photos/current-avatar.jpg";
+  const set = vi.fn();
+  const result = await setProfilePhoto({
+    db: mockDb({ current: { profilePhotoPath: avatarUrl }, onSet: set }),
+    orgId: "org-1",
+    profileId: PROFILE_ID,
+    originalKey: `${PROFILE_ID}/original-new.jpg`,
+  });
+  expect(result).toEqual({ ok: true, value: { avatarUrl, originalUrl: "https://cdn/photos/x.jpg" } });
+  expect(set).toHaveBeenCalledWith({ profilePhotoOriginalPath: "https://cdn/photos/x.jpg" });
+  expect(storage.deleteFile).not.toHaveBeenCalled();
+});
+
+it("requires an avatar before an original-only upload can commit", async () => {
+  const set = vi.fn();
+  const result = await setProfilePhoto({
+    db: mockDb({ onSet: set }),
+    orgId: "org-1",
+    profileId: PROFILE_ID,
+    originalKey: `${PROFILE_ID}/original.jpg`,
+  });
+  expect(result).toMatchObject({ ok: false, code: "validation", error: "Upload a profile photo first" });
+  expect(set).not.toHaveBeenCalled();
+});
+
+it.each(["avatar", "original"])(
+  "preserves a shared storage key still referenced after replacing the %s",
+  async (kind) => {
+    const shared = `${PROFILE_ID}/shared.jpg`;
+    storage.extractStorageKey.mockReturnValue(shared);
+    const result = await setProfilePhoto({
+      db: mockDb({
+        current: {
+          profilePhotoPath: "https://cdn/photos/shared.jpg",
+          profilePhotoOriginalPath: "https://cdn/photos/shared.jpg",
+        },
+      }),
+      orgId: "org-1",
+      profileId: PROFILE_ID,
+      ...(kind === "avatar"
+        ? { key: `${PROFILE_ID}/new-avatar.jpg` }
+        : { originalKey: `${PROFILE_ID}/new-original.jpg` }),
+    });
+    expect(result.ok).toBe(true);
+    expect(storage.deleteFile).not.toHaveBeenCalled();
+  },
+);

@@ -32,3 +32,24 @@ Transforms shrink decoded payload (square crop + WebP) without changing upload q
 - Bucket `photos` is **public** so the render CDN path works without a signed URL per tile.
 - Portal directory pages remain auth-gated; policies allow `authenticated` SELECT/INSERT/UPDATE/DELETE on the bucket.
 - Documents/exports stay on separate private buckets (`documents`, `signed-pdfs`).
+
+## Original-photo uploads and request limits
+
+The member profile UI uploads originals directly to storage through a signed URL.
+Public API clients should use the same flow for originals up to 15 MiB (avatars up
+to 5 MiB), using JPEG, PNG or WebP:
+
+1. `POST /api/v1/members/me/photo/upload-url` with `contentType` and
+   `kind: "original"` (`client.members.createPhotoUploadUrl` in the SDK).
+2. PUT the image bytes directly to the returned `uploadUrl`, using that content type.
+3. `POST /api/v1/members/me/photo` with `{ "originalKey": "<returned key>" }`
+   (`client.members.setPhoto`). This preserves the existing avatar; an avatar must
+   already exist. The server checks the stored object's ownership, type and size.
+
+The older portal `/api/member/profile/photo` multipart endpoint is a small-file
+compatibility route. Keep its **entire serialized request below 4 MB**, including
+both images and multipart overhead. This is the supported client transport budget,
+not an additional runtime validator. Its per-object checks do not make larger
+request bodies deployable: [Vercel limits function request bodies to 4.5 MB](https://vercel.com/docs/functions/limitations#request-body-size)
+and rejects oversized requests before the route runs. Use signed uploads for larger
+images rather than sending originals through this endpoint.

@@ -1724,3 +1724,26 @@ describe("member inbox transport", () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 });
+
+describe("original-only photo client payloads", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("posts original-only payloads on both self and admin photo routes", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ avatarUrl: "avatar", originalUrl: "original" }), { status: 200 }),
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createClient({ baseUrl: "https://camp.example", apiKey: "pk" }).withMember("member-token");
+    await client.members.setPhoto({ originalKey: "member/original.jpg" });
+    await client.members.adminSetPhoto("member", { originalKey: "member/original.jpg" });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "https://camp.example/api/v1/members/me/photo",
+      "https://camp.example/api/v1/members/member/photo",
+    ]);
+    for (const [, init] of fetchMock.mock.calls)
+      expect(JSON.parse(init.body)).toEqual({ originalKey: "member/original.jpg" });
+  });
+});

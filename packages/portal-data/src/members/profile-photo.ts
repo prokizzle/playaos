@@ -95,19 +95,20 @@ export async function setProfilePhoto(input: {
   db: Db;
   orgId: string;
   profileId: string;
-  key: string;
+  key?: string;
   originalKey?: string | null;
 }): Promise<
   { ok: true; value: { avatarUrl: string; originalUrl: string | null } } | { ok: false; code: ErrorCode; error: string }
 > {
   const { db, orgId, profileId, key } = input;
   // A client may only point its profile at a key inside its own namespace.
-  if (!ownsPhotoKey(profileId, key)) return { ok: false, code: "validation", error: "Invalid photo key" };
+  if ((key !== undefined && !ownsPhotoKey(profileId, key)) || (key === undefined && !input.originalKey))
+    return { ok: false, code: "validation", error: "Invalid photo key" };
 
   if (input.originalKey && !ownsPhotoKey(profileId, input.originalKey))
     return { ok: false, code: "validation", error: "Invalid original photo key" };
   try {
-    await verifyUploadedPhoto(key, 5 * 1024 * 1024);
+    if (key !== undefined) await verifyUploadedPhoto(key, 5 * 1024 * 1024);
     if (input.originalKey) await verifyUploadedPhoto(input.originalKey, 15 * 1024 * 1024);
     let replacedOriginalKey: string | null = null;
     let replacedKey: string | null = null;
@@ -124,7 +125,9 @@ export async function setProfilePhoto(input: {
       const current = rows[0];
       if (!current) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
 
-      const avatarUrl = getPublicUrl(BUCKET, key);
+      // Original-only uploads preserve the avatar read under the row lock, including concurrent replacements.
+      const avatarUrl = key === undefined ? current.profilePhotoPath : getPublicUrl(BUCKET, key);
+      if (!avatarUrl) return { ok: false as const, code: "validation" as const, error: "Upload a profile photo first" };
       const originalUrl =
         input.originalKey === undefined
           ? (current.profilePhotoOriginalPath ?? null)
@@ -134,7 +137,7 @@ export async function setProfilePhoto(input: {
       const updated = await tx
         .update(profiles)
         .set({
-          profilePhotoPath: avatarUrl,
+          ...(key !== undefined ? { profilePhotoPath: avatarUrl } : {}),
           ...(input.originalKey !== undefined ? { profilePhotoOriginalPath: originalUrl } : {}),
         })
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
@@ -142,15 +145,18 @@ export async function setProfilePhoto(input: {
       if (!updated[0]) return { ok: false as const, code: "not_found" as const, error: "Member not found" };
 
       const previous = current.profilePhotoPath ? extractStorageKey(current.profilePhotoPath, BUCKET) : null;
-      if (previous && previous !== key && previous !== input.originalKey) replacedKey = previous;
       const previousOriginal = current.profilePhotoOriginalPath
         ? extractStorageKey(current.profilePhotoOriginalPath, BUCKET)
         : null;
+      const currentAvatarKey = key === undefined ? previous : key;
+      const currentOriginalKey = input.originalKey === undefined ? previousOriginal : input.originalKey;
+      if (key !== undefined && previous && previous !== currentAvatarKey && previous !== currentOriginalKey)
+        replacedKey = previous;
       if (
         input.originalKey !== undefined &&
         previousOriginal &&
-        previousOriginal !== input.originalKey &&
-        previousOriginal !== key
+        previousOriginal !== currentOriginalKey &&
+        previousOriginal !== currentAvatarKey
       )
         replacedOriginalKey = previousOriginal;
       return { ok: true as const, value: { avatarUrl, originalUrl } };

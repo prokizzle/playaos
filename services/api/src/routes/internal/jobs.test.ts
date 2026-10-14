@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const broadcastPreparation = vi.hoisted(() => vi.fn());
+vi.mock("@playa-os/portal-data/email/broadcast-preparation", () => ({
+  processBroadcastPreparation: broadcastPreparation,
+}));
+
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -60,6 +65,22 @@ describe("POST /api/internal/jobs/:job", () => {
     vi.restoreAllMocks();
   });
 
+  it("requires a strict target only for broadcast preparation", async () => {
+    for (const body of [VALID_BODY, { ...VALID_BODY, target: { orgId: "invalid", broadcastId: "invalid" } }]) {
+      expect((await postJob("broadcast-preparation", body)).status).toBe(400);
+    }
+    const target = {
+      orgId: "11111111-1111-4111-8111-111111111111",
+      broadcastId: "22222222-2222-4222-8222-222222222222",
+    };
+    expect((await postJob("ping", { ...VALID_BODY, target })).status).toBe(400);
+    expect(acquireJobLease).not.toHaveBeenCalled();
+    broadcastPreparation.mockResolvedValue({ done: false, progressed: true, prepared: 20 });
+    const res = await postJob("broadcast-preparation", { ...VALID_BODY, target });
+    expect(res.status).toBe(200);
+    expect(broadcastPreparation).toHaveBeenCalledWith({ ...target, deadlineAt: expect.any(Number) });
+    await expect(res.json()).resolves.toMatchObject({ status: "partial", stats: { prepared: 20 } });
+  });
   it("checks the key before the job lookup, so unknown names aren't revealed", async () => {
     const res = await postJob("no-such-job", VALID_BODY, "Bearer wrong");
 

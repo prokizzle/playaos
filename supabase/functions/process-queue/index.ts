@@ -1,3 +1,4 @@
+import { processBroadcastPreparationMessage } from "./consumers/broadcast-preparation.ts";
 import { processGivebutterDiscountCleanupMessage } from "./consumers/givebutter-discount-cleanup.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -35,6 +36,7 @@ const QUEUE_MAP: Record<string, string> = {
   bm_sync: "playaos_bm_sync_queue",
   bm_embed: "playaos_bm_embed_queue",
   photo_export: "playaos_photo_export_queue",
+  broadcast_preparation: "playaos_broadcast_preparation_queue",
 };
 
 const MAX_RETRIES: Record<string, number> = {
@@ -51,6 +53,7 @@ const MAX_RETRIES: Record<string, number> = {
   bm_sync: 3,
   bm_embed: 3,
   photo_export: 3,
+  broadcast_preparation: 5,
 };
 
 /** Overrides only — default qty=10, vt=30. Keep in sync with packages/queue/src/config.ts. */
@@ -67,6 +70,7 @@ const BATCH_SIZE: Partial<Record<string, number>> = {
   bm_embed: 1,
   // One archive per invoke: building + uploading a ZIP can exceed 30s.
   photo_export: 1,
+  broadcast_preparation: 1,
 };
 
 const VT_SECONDS: Partial<Record<string, number>> = {
@@ -74,6 +78,7 @@ const VT_SECONDS: Partial<Record<string, number>> = {
   bm_sync: 300,
   bm_embed: 120,
   photo_export: 300,
+  broadcast_preparation: 120,
 };
 
 interface PgmqMessage {
@@ -241,6 +246,9 @@ Deno.serve(async (req) => {
             break;
           case "bm_embed":
             await processBmEmbedMessage(msg.message);
+            break;
+          case "broadcast_preparation":
+            await processBroadcastPreparationMessage(msg.message);
             break;
           case "photo_export":
             await processPhotoExportMessage(msg.message);

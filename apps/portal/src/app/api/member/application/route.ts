@@ -6,9 +6,11 @@ import { applications, profiles } from "@playa-os/db/schema";
 import {
   assertApplicationProfileSync,
   assertValidProfileTransition,
+  ContractError,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { contractPreconditionMessage } from "@playa-os/portal-infra/errors/contract-error";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -176,82 +178,105 @@ export async function POST(request: NextRequest) {
 
     const data = validated.data;
 
-    // Check for existing application this year
-    const existing = await dbAdmin.query.applications.findFirst({
-      columns: { id: true, status: true },
-      where: and(eq(applications.userId, user.id), eq(applications.year, CURRENT_YEAR), eq(applications.orgId, orgId)),
+    return await dbAdmin.transaction(async (tx) => {
+      // Lock before validating so concurrent administrative changes cannot be overwritten.
+      const [profile] = await tx
+        .select({ status: profiles.status })
+        .from(profiles)
+        .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)))
+        .for("update")
+        .limit(1);
+      if (!profile) return apiError("Member not found", 404);
+
+      // Check for existing application this year
+      const existing = await tx.query.applications.findFirst({
+        columns: { id: true, status: true },
+        where: and(
+          eq(applications.userId, user.id),
+          eq(applications.year, CURRENT_YEAR),
+          eq(applications.orgId, orgId),
+        ),
+      });
+
+      if (existing && existing.status !== "draft") {
+        return apiError("You have already submitted an application for this year", 400);
+      }
+
+      assertValidProfileTransition(profile.status as ProfileStatus | null, "pending");
+
+      // Look up referral code if provided
+      let referredByUserId: string | null = null;
+      if (data.referralCode) {
+        const referrer = await findEligibleReferrerByCode(orgId, data.referralCode, tx);
+        referredByUserId = referrer?.id || null;
+      }
+
+      // Update profile name
+      await tx
+        .update(profiles)
+        .set({ firstName: data.firstName, lastName: data.lastName, phone: data.phone })
+        .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)));
+
+      const applicationData = {
+        userId: user.id,
+        year: CURRENT_YEAR,
+        status: "pending",
+        submittedAt: new Date().toISOString(),
+        howHeard: data.howHeard,
+        burningManBefore: data.burningManBefore === "yes",
+        shelterType: data.shelterType,
+        shelterMates: data.shelterMates,
+        ticketStatus: data.ticketStatus,
+        buildAvailable: data.buildAvailable,
+        buildArrival: data.buildArrival,
+        buildSkills: data.buildSkills,
+        strikeAvailable: data.strikeAvailable,
+        strikeDeparture: data.strikeDeparture,
+        strikeHelp: data.strikeHelp,
+        whyJoin: data.aboutYourself,
+        agreesToPrinciples: data.agreesToPrinciples,
+        referredByUserId,
+        draftStep: null,
+        orgId,
+      };
+
+      let resultId: string;
+      if (existing) {
+        // Update existing draft
+        const [updated] = await tx
+          .update(applications)
+          .set(applicationData)
+          .where(
+            and(
+              eq(applications.id, existing.id),
+              eq(applications.userId, user.id),
+              eq(applications.orgId, orgId),
+              eq(applications.status, "draft"),
+            ),
+          )
+          .returning({ id: applications.id });
+        if (!updated) throw new ContractError("Cannot modify a submitted application", "precondition");
+        resultId = updated.id;
+      } else {
+        // Create new application
+        const [inserted] = await tx.insert(applications).values(applicationData).returning({ id: applications.id });
+        resultId = inserted.id;
+      }
+
+      // Update profile status to pending
+      await tx
+        .update(profiles)
+        .set({ status: "pending" })
+        .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)));
+
+      // Postcondition: application and profile statuses are in sync
+      assertApplicationProfileSync("pending", "pending");
+
+      return apiSuccess({ success: true, applicationId: resultId });
     });
-
-    if (existing && existing.status !== "draft") {
-      return apiError("You have already submitted an application for this year", 400);
-    }
-
-    // Look up referral code if provided
-    let referredByUserId: string | null = null;
-    if (data.referralCode) {
-      const referrer = await findEligibleReferrerByCode(orgId, data.referralCode);
-      referredByUserId = referrer?.id || null;
-    }
-
-    // Update profile name
-    await dbAdmin
-      .update(profiles)
-      .set({ firstName: data.firstName, lastName: data.lastName, phone: data.phone })
-      .where(eq(profiles.id, user.id));
-
-    const applicationData = {
-      userId: user.id,
-      year: CURRENT_YEAR,
-      status: "pending",
-      submittedAt: new Date().toISOString(),
-      howHeard: data.howHeard,
-      burningManBefore: data.burningManBefore === "yes",
-      shelterType: data.shelterType,
-      shelterMates: data.shelterMates,
-      ticketStatus: data.ticketStatus,
-      buildAvailable: data.buildAvailable,
-      buildArrival: data.buildArrival,
-      buildSkills: data.buildSkills,
-      strikeAvailable: data.strikeAvailable,
-      strikeDeparture: data.strikeDeparture,
-      strikeHelp: data.strikeHelp,
-      whyJoin: data.aboutYourself,
-      agreesToPrinciples: data.agreesToPrinciples,
-      referredByUserId,
-      draftStep: null,
-      orgId,
-    };
-
-    let resultId: string;
-    if (existing) {
-      // Update existing draft
-      const [updated] = await dbAdmin
-        .update(applications)
-        .set(applicationData)
-        .where(eq(applications.id, existing.id))
-        .returning({ id: applications.id });
-      resultId = updated.id;
-    } else {
-      // Create new application
-      const [inserted] = await dbAdmin.insert(applications).values(applicationData).returning({ id: applications.id });
-      resultId = inserted.id;
-    }
-
-    // Contract: Validate profile status transition (registered -> pending)
-    const profileForTransition = await dbAdmin.query.profiles.findFirst({
-      columns: { status: true },
-      where: eq(profiles.id, user.id),
-    });
-    assertValidProfileTransition((profileForTransition?.status ?? null) as ProfileStatus | null, "pending");
-
-    // Update profile status to pending
-    await dbAdmin.update(profiles).set({ status: "pending" }).where(eq(profiles.id, user.id));
-
-    // Postcondition: application and profile statuses are in sync
-    assertApplicationProfileSync("pending", "pending");
-
-    return apiSuccess({ success: true, applicationId: resultId });
   } catch (error) {
+    const message = contractPreconditionMessage(error);
+    if (message !== null) return apiError(message, 400);
     logError(error, { action: "member/application" });
     return apiError("Failed to submit application", 500);
   }
@@ -279,23 +304,6 @@ export async function PATCH(request: NextRequest) {
 
     const data = validated.data;
 
-    // Update profile name if provided
-    if (data.firstName || data.lastName) {
-      const existingProfile = await dbAdmin.query.profiles.findFirst({
-        columns: { firstName: true, lastName: true },
-        where: eq(profiles.id, user.id),
-      });
-
-      const firstName = data.firstName || existingProfile?.firstName || "";
-      const lastName = data.lastName || existingProfile?.lastName || "";
-
-      if (firstName || lastName) {
-        const profileUpdate: Partial<typeof profiles.$inferInsert> = { firstName, lastName };
-        if (data.phone !== undefined) profileUpdate.phone = data.phone;
-        await dbAdmin.update(profiles).set(profileUpdate).where(eq(profiles.id, user.id));
-      }
-    }
-
     // Build update data
     const updateData: Partial<typeof applications.$inferInsert> = {
       draftStep: data.draftStep,
@@ -317,34 +325,73 @@ export async function PATCH(request: NextRequest) {
     if (data.aboutYourself !== undefined) updateData.whyJoin = data.aboutYourself;
     if (data.agreesToPrinciples !== undefined) updateData.agreesToPrinciples = data.agreesToPrinciples;
 
-    // Check for existing application
-    const existing = await dbAdmin.query.applications.findFirst({
-      columns: { id: true, status: true },
-      where: and(eq(applications.userId, user.id), eq(applications.year, CURRENT_YEAR), eq(applications.orgId, orgId)),
+    return await dbAdmin.transaction(async (tx) => {
+      // Drafts and submissions share the same lock, so a stale draft cannot undo a submission.
+      const [profile] = await tx
+        .select({ firstName: profiles.firstName, lastName: profiles.lastName })
+        .from(profiles)
+        .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)))
+        .for("update")
+        .limit(1);
+      if (!profile) return apiError("Member not found", 404);
+      // Check for existing application
+      const existing = await tx.query.applications.findFirst({
+        columns: { id: true, status: true },
+        where: and(
+          eq(applications.userId, user.id),
+          eq(applications.year, CURRENT_YEAR),
+          eq(applications.orgId, orgId),
+        ),
+      });
+
+      if (existing && existing.status !== "draft") {
+        return apiError("Cannot modify a submitted application", 400);
+      }
+
+      // Update profile name if provided
+      if (data.firstName || data.lastName) {
+        const firstName = data.firstName || profile.firstName || "";
+        const lastName = data.lastName || profile.lastName || "";
+
+        if (firstName || lastName) {
+          const profileUpdate: Partial<typeof profiles.$inferInsert> = { firstName, lastName };
+          if (data.phone !== undefined) profileUpdate.phone = data.phone;
+          await tx
+            .update(profiles)
+            .set(profileUpdate)
+            .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)));
+        }
+      }
+
+      let resultId: string;
+      if (existing) {
+        const [updated] = await tx
+          .update(applications)
+          .set(updateData)
+          .where(
+            and(
+              eq(applications.id, existing.id),
+              eq(applications.userId, user.id),
+              eq(applications.orgId, orgId),
+              eq(applications.status, "draft"),
+            ),
+          )
+          .returning({ id: applications.id });
+        if (!updated) throw new ContractError("Cannot modify a submitted application", "precondition");
+        resultId = updated.id;
+      } else {
+        const [inserted] = await tx
+          .insert(applications)
+          .values({ ...updateData, userId: user.id, year: CURRENT_YEAR, orgId })
+          .returning({ id: applications.id });
+        resultId = inserted.id;
+      }
+
+      return apiSuccess({ success: true, applicationId: resultId });
     });
-
-    if (existing && existing.status !== "draft") {
-      return apiError("Cannot modify a submitted application", 400);
-    }
-
-    let resultId: string;
-    if (existing) {
-      const [updated] = await dbAdmin
-        .update(applications)
-        .set(updateData)
-        .where(eq(applications.id, existing.id))
-        .returning({ id: applications.id });
-      resultId = updated.id;
-    } else {
-      const [inserted] = await dbAdmin
-        .insert(applications)
-        .values({ ...updateData, userId: user.id, year: CURRENT_YEAR, orgId })
-        .returning({ id: applications.id });
-      resultId = inserted.id;
-    }
-
-    return apiSuccess({ success: true, applicationId: resultId });
   } catch (error) {
+    const message = contractPreconditionMessage(error);
+    if (message !== null) return apiError(message, 400);
     logError(error, { action: "member/application" });
     return apiError("Failed to save draft", 500);
   }

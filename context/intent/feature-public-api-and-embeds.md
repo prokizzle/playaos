@@ -17,6 +17,8 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- [x] Integrations can replace an original member photo independently of the directory avatar; empty photo updates are rejected.
+
 - [x] Members can choose their own shelter or camp shift category when browsing campmates without administrative access.
 
 - [x] Members can retrieve their personal camp briefing with active assignments and a camp invitation link.
@@ -120,6 +122,8 @@ separate from passing adapter tests.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
 
 ## Related
+
+- [Decision: Durable broadcast preparation](../decisions/052-durable-broadcast-preparation.md)
 - [Decision: Self-only mobile member dashboard](../decisions/049-mobile-member-dashboard.md)
 
 - [Decision: Mobile notification inbox](../decisions/048-mobile-notification-inbox.md)

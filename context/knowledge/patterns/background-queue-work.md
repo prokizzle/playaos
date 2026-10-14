@@ -31,6 +31,16 @@ try {
 }
 ```
 
+## Atomic preparation and safe sends
+
+`sendCampBroadcast` commits the broadcast, recipient snapshot and `pgmq_send` through the same transaction. The worker records each prepared recipient and creates a provider draft with `send: false`. It commits `send_pending` before sending; retries reconcile that identifier instead of sending again. Never enqueue through a separate connection inside the row transaction.
+
+```ts
+await tx.execute(
+  sql`select public.pgmq_send(${pgmqName("broadcast_preparation")}, ${JSON.stringify(payload)}::jsonb)`,
+);
+```
+
 ## Files Using This Pattern
 
 - `packages/queue/**` — the queue package
@@ -38,6 +48,8 @@ try {
 - `apps/portal/src/lib/members/invite-email.ts` — enqueue helper
 
 ## Related
+
+- [Decision: Durable broadcast preparation](../../decisions/052-durable-broadcast-preparation.md)
 
 - [Decision: Email and Notification Providers](../../decisions/008-email-and-notifications.md)
 - [Feature: Communications](../../intent/feature-communications.md)
