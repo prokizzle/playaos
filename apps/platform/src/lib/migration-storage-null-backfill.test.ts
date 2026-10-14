@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const mocks = vi.hoisted(() => ({
+  set: vi.fn(),
   where: vi.fn(),
   returning: vi.fn(),
   upload: vi.fn(),
@@ -22,7 +23,10 @@ vi.mock("@playa-os/db", async () => {
     dbAdmin: {
       transaction: async (callback: (tx: object) => unknown) => callback({}),
       update: () => ({
-        set: () => ({ where: mocks.where }),
+        set: (values: unknown) => {
+          mocks.set(values);
+          return { where: mocks.where };
+        },
       }),
     },
   };
@@ -35,7 +39,15 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 vi.mock("@playa-os/portal-infra/supabase/server", () => ({
   createServiceClient: () => ({
-    storage: { from: () => ({ download: mocks.targetDownload, upload: mocks.upload }) },
+    storage: {
+      from: (bucket: string) => ({
+        download: mocks.targetDownload,
+        upload: mocks.upload,
+        getPublicUrl: (path: string) => ({
+          data: { publicUrl: `https://target.supabase.co/storage/v1/object/public/${bucket}/${path}` },
+        }),
+      }),
+    },
   }),
 }));
 
@@ -94,4 +106,54 @@ describe("missing imported original photo", () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+});
+
+it.each(["profile_photo_path", "profile_photo_original_path"])(
+  "rewrites %s as a renderable public photo URL",
+  async (column) => {
+    mocks.where.mockReturnValue({ returning: mocks.returning });
+    mocks.returning.mockResolvedValue([{ id: "profile" }]);
+    mocks.targetDownload.mockResolvedValue({ data: new Blob(["photo"]), error: null });
+    const directory = await mkdtemp(join(tmpdir(), "cutover-photo-url-"));
+    try {
+      const result = await runStorageCopy(session, [{ ...reference, column }], join(directory, "manifest.json"));
+      const entry = result.entries[0];
+      const value = Object.values(mocks.set.mock.calls[0][0])[0] as string;
+      expect(value).toBe(`https://target.supabase.co/storage/v1/object/public/photos/${entry.destinationPath}`);
+      const { avatarImageUrl } = await import("@playa-os/portal-infra/storage/image-transform");
+      expect(avatarImageUrl(value)).toContain("https://target.supabase.co/storage/v1/render/image/public/photos/");
+      const query = new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0]);
+      expect(query.params).toContain(value);
+      expect(entry.status).toBe("rewritten");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+it("keeps private document rewrites as object keys", async () => {
+  mocks.where.mockReturnValue({ returning: mocks.returning });
+  mocks.returning.mockResolvedValue([{ id: "profile" }]);
+  mocks.targetDownload.mockResolvedValue({ data: new Blob(["photo"]), error: null });
+  const directory = await mkdtemp(join(tmpdir(), "cutover-document-key-"));
+  try {
+    const result = await runStorageCopy(
+      session,
+      [
+        {
+          sourceTable: "documents",
+          sourceId: "member",
+          column: "file_path",
+          sourceBucket: "documents",
+          sourcePath: "contract.pdf",
+          previousValue: "contract.pdf",
+        },
+      ],
+      join(directory, "manifest.json"),
+    );
+    expect(mocks.set).toHaveBeenCalledWith({ filePath: result.entries[0].destinationPath });
+    expect(result.entries[0].status).toBe("rewritten");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

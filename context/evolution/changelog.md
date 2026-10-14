@@ -3232,3 +3232,8 @@ ADR-112 and the broadcast recovery runbook now explicitly record the existing wh
 Recorded the accepted unused-segment risk after lost provider creation responses and a scoped cleanup procedure that preserves recorded and provider-referenced segments. The send reservation/reconciliation boundary is unchanged; no exactly-once segment-creation claim is made.
 
 Day-copy deduplication now also reserves each accepted source slot within the batch, so duplicate legacy source rows cannot be republished. Regressions cover empty and partially populated target days with correct copied/skipped counts and portal publication.
+
+
+## 2026-10-14 — Imported photo rendering
+
+Storage-copy rewrites now preserve the public image URL contract for directory avatars and originals, while private document fields retain object keys. Compare-and-set accepts the same previously migrated key to repair old checkpoints without overwriting member edits. Regressions exercise the real adapter write and avatar transform. Membership Lifecycle intent updated; ADR-101 remains the governing cutover decision.

@@ -23,6 +23,8 @@ details is the only approach that scales.
 
 ## Acceptance Criteria
 
+- [x] Imported member photos remain visible in the directory and profile after storage migration.
+
 - [x] Invalid application transitions are rejected before saving; submissions cannot select another member or camp, change privileges, or leave application and membership statuses inconsistent (PLA-1398).
 
 - [x] Members can upload or replace their original camp photo separately from their directory avatar, and see when the original has been saved (PLA-1377).

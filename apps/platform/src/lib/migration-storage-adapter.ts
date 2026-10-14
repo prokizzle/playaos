@@ -128,16 +128,22 @@ export async function runStorageCopy(
         const property = Object.entries(columns).find(([, column]) => column.name === entry.column)?.[0];
         if (!property) throw new Error("Missing storage target column");
         const column = columns[property as keyof typeof columns];
+        // Profile fields are rendered directly by avatars; private document fields remain object keys.
+        const value =
+          entry.sourceTable === "profiles"
+            ? target.storage.from(entry.destinationBucket).getPublicUrl(entry.destinationPath).data.publicUrl
+            : entry.destinationPath;
         const rewritten = await dbAdmin
           .update(table)
-          .set({ [property]: entry.destinationPath })
+          .set({ [property]: value })
           .where(
             and(
               eq(table.id, entry.targetId),
               eq(table.orgId, session.orgId),
               or(
                 entry.previousValue === null ? isNull(column) : eq(column, entry.previousValue),
-                eq(column, entry.destinationPath),
+                eq(column, value),
+                value !== entry.destinationPath ? eq(column, entry.destinationPath) : undefined,
               ),
             ),
           )
