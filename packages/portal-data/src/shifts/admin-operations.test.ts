@@ -149,3 +149,36 @@ it("rejects editing missing or foreign signups", async () => {
   ).rejects.toMatchObject({ code: "not_found" });
   expect(mocks.set).not.toHaveBeenCalled();
 });
+
+it("can preserve immediate publication for the portal's day-copy workflow", async () => {
+  mocks.where.mockResolvedValueOnce(sourceDay).mockResolvedValueOnce([]);
+  await runShiftAdminOperation("org", {
+    action: "copy_day",
+    sourceDate: "2030-08-25",
+    targetDate: "2031-08-25",
+    publish: true,
+  });
+  expect(mocks.values).toHaveBeenCalledWith([
+    expect.objectContaining({ isPublished: true }),
+    expect.objectContaining({ isPublished: true }),
+  ]);
+});
+
+it.each([
+  { existing: [], copiedCount: 2, skippedCount: 2 },
+  { existing: [sourceDay[0]], copiedCount: 1, skippedCount: 3 },
+])("skips duplicate source slots with target $existing", async ({ existing, copiedCount, skippedCount }) => {
+  mocks.where.mockResolvedValueOnce([...sourceDay, ...sourceDay]).mockResolvedValueOnce(existing);
+  await expect(
+    runShiftAdminOperation("org", {
+      action: "copy_day",
+      sourceDate: "2030-08-25",
+      targetDate: "2031-08-25",
+      publish: true,
+    }),
+  ).resolves.toEqual({ copiedCount, skippedCount });
+  const inserted = mocks.values.mock.calls[0]?.[0] as Array<{ startTime: string; isPublished: boolean }>;
+  expect(inserted).toHaveLength(copiedCount);
+  expect(new Set(inserted.map((row) => row.startTime)).size).toBe(copiedCount);
+  expect(inserted.every((row) => row.isPublished)).toBe(true);
+});

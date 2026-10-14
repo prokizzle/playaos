@@ -7,6 +7,16 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, BarChart3, Eye, MousePointer, Send } from "lucide-react";
+
+const PREPARATION_LABELS: Record<string, string> = {
+  queued: "Queued",
+  preparing: "Preparing audience",
+  ready: "Ready to send",
+  send_pending: "Awaiting confirmation",
+  uncertain: "Needs confirmation",
+  failed: "Preparation failed",
+};
+
 export default async function EmailHistoryPage() {
   // V2: admin entry-gate (was no auth at all — emailBroadcastStats + sender
   // names are admin-only data; previously any signed-in user could view).
@@ -37,11 +47,12 @@ export default async function EmailHistoryPage() {
   // ids first so the stats view query is bounded SQL-side (instead of
   // loading every org's stats and post-filtering).
   const broadcastDetails = await dbAdmin
-    .select({ id: emailBroadcasts.id, senderName: profiles.name })
+    .select({ id: emailBroadcasts.id, senderName: profiles.name, preparationStatus: emailBroadcasts.preparationStatus })
     .from(emailBroadcasts)
     .leftJoin(profiles, and(eq(emailBroadcasts.sentBy, profiles.id), eq(profiles.orgId, orgId)))
     .where(and(eq(emailBroadcasts.year, year), eq(emailBroadcasts.orgId, orgId)));
 
+  const preparationMap = new Map(broadcastDetails.map((b) => [b.id, b.preparationStatus]));
   const senderMap = new Map(broadcastDetails.map((b) => [b.id, b.senderName]));
   const broadcastIds = broadcastDetails.map((b) => b.id);
 
@@ -74,7 +85,7 @@ export default async function EmailHistoryPage() {
         <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">
-              {visibleBroadcasts.reduce((sum, b) => sum + (b.recipientCount || 0), 0)}
+              {visibleBroadcasts.reduce((sum, b) => sum + (b.sentAt ? b.recipientCount || 0 : 0), 0)}
             </div>
             <div className="text-base-content/60 text-sm">Total Sent</div>
           </div>
@@ -126,7 +137,14 @@ export default async function EmailHistoryPage() {
             <tbody>
               {visibleBroadcasts.map((b) => (
                 <tr key={b.id ?? ""}>
-                  <td className="max-w-xs truncate font-medium">{b.subject}</td>
+                  <td className="max-w-xs truncate font-medium">
+                    <span className="block truncate">{b.subject}</span>
+                    {!b.sentAt && b.id && preparationMap.get(b.id) && (
+                      <span className="block text-base-content/60 text-xs lg:hidden">
+                        {PREPARATION_LABELS[preparationMap.get(b.id) ?? ""] ?? "Draft"}
+                      </span>
+                    )}
+                  </td>
                   <td className="hidden text-sm md:table-cell">{(b.id && senderMap.get(b.id)) || "Unknown"}</td>
                   <td className="hidden sm:table-cell">
                     <span className="badge badge-ghost">{b.recipientCount || 0}</span>
@@ -144,7 +162,9 @@ export default async function EmailHistoryPage() {
                     </div>
                   </td>
                   <td className="hidden text-base-content/60 text-sm lg:table-cell">
-                    {b.sentAt ? new Date(b.sentAt).toLocaleDateString() : "Draft"}
+                    {b.sentAt
+                      ? new Date(b.sentAt).toLocaleDateString()
+                      : (PREPARATION_LABELS[preparationMap.get(b.id ?? "") ?? ""] ?? "Draft")}
                   </td>
                 </tr>
               ))}

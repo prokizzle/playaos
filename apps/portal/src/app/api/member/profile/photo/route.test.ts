@@ -48,9 +48,10 @@ function mockMemberAuth(user: { id: string; orgId: string } = { id: "user-1", or
   mockGetAuthenticatedUser.mockResolvedValue({ user, error: null, status: 200 });
 }
 
-function makeUploadRequest(file?: File): NextRequest {
+function makeUploadRequest(file?: File, original?: File): NextRequest {
   const formData = new FormData();
   if (file) formData.append("photo", file);
+  if (original) formData.append("originalPhoto", original);
   return new Request("http://localhost/api/member/profile/photo", {
     method: "POST",
     headers: { Authorization: "Bearer test-token" },
@@ -116,6 +117,47 @@ describe("POST /api/member/profile/photo", () => {
       expect.objectContaining({ orgId: "org-1", profileId: "user-1", key: expect.stringMatching(keyMatcher) }),
     );
     expect((await res.json()).avatarUrl).toBe("https://cdn/photos/user-1/x.jpg");
+  });
+
+  it("uploads an optional original under the authenticated member and passes both keys", async () => {
+    const res = await POST(
+      makeUploadRequest(
+        createTestFile("avatar.jpg", "image/jpeg", 10),
+        createTestFile("original.png", "image/png", 6 * 1024 * 1024),
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(mockUploadFile).toHaveBeenCalledTimes(2);
+    expect(mockSetProfilePhoto).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        profileId: "user-1",
+        originalKey: expect.stringMatching(/^user-1\/original-[0-9a-f-]+\.png$/),
+      }),
+    );
+  });
+
+  it.each([
+    ["image/gif", 10],
+    ["image/jpeg", 16 * 1024 * 1024],
+    ["image/jpeg", 0],
+  ])("rejects an invalid original before uploading either object (%s, %s)", async (type, size) => {
+    const res = await POST(
+      makeUploadRequest(createTestFile("avatar.jpg", "image/jpeg", 10), createTestFile("original", type, size)),
+    );
+    expect(res.status).toBe(400);
+    expect(mockUploadFile).not.toHaveBeenCalled();
+  });
+
+  it("cleans both unreferenced objects after a failed profile update", async () => {
+    mockSetProfilePhoto.mockResolvedValueOnce({ ok: false, code: "not_found", error: "missing" });
+    await POST(
+      makeUploadRequest(
+        createTestFile("avatar.jpg", "image/jpeg", 10),
+        createTestFile("original.jpg", "image/jpeg", 10),
+      ),
+    );
+    expect(mockDeleteFile).toHaveBeenCalledTimes(2);
   });
 
   it("derives the extension from the MIME type (webp / png)", async () => {

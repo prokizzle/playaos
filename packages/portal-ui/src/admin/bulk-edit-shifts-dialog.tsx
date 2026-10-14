@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { eachDayOfInterval, format, parseISO } from "date-fns";
 import { Copy, Edit, Trash2 } from "lucide-react";
@@ -9,11 +10,8 @@ import { Copy, Edit, Trash2 } from "lucide-react";
 interface BulkEditShiftsDialogProps {
   eventStartDate?: string;
   eventEndDate?: string;
-  onClearDay: (date: string) => Promise<{ error?: string; success?: boolean; deletedCount?: number }>;
-  onCopyDay: (
-    sourceDate: string,
-    targetDate: string,
-  ) => Promise<{ error?: string; success?: boolean; copiedCount?: number }>;
+  onClearDay: (date: string) => Promise<Result<{ deletedCount: number }>>;
+  onCopyDay: (sourceDate: string, targetDate: string) => Promise<Result<{ copiedCount: number; skippedCount: number }>>;
 }
 
 type EditMode = "clear" | "copy";
@@ -68,7 +66,7 @@ export function BulkEditShiftsDialog({
     setLoading(false);
 
     if (result.success) {
-      setSuccess(`Cleared ${result.deletedCount || 0} shifts from ${selectedDate}`);
+      setSuccess(`Cleared ${result.data.deletedCount} shifts from ${selectedDate}`);
       setSelectedDate("");
     } else if (result.error) {
       setError(result.error);
@@ -100,7 +98,9 @@ export function BulkEditShiftsDialog({
     setLoading(false);
 
     if (result.success) {
-      setSuccess(`Copied ${result.copiedCount || 0} shifts from ${selectedDate} to ${targetDate}`);
+      setSuccess(
+        `Copied ${result.data.copiedCount} shifts from ${selectedDate} to ${targetDate}; skipped ${result.data.skippedCount} existing shifts. New copies are visible to members.`,
+      );
       setSelectedDate("");
       setTargetDate("");
     } else if (result.error) {
@@ -217,7 +217,8 @@ export function BulkEditShiftsDialog({
             ) : (
               <>
                 <p className="text-base-content/60 text-sm">
-                  Copy the shift structure from one day to another. Does not copy signups.
+                  Copy the shift structure from one day to another. Existing shifts are skipped. New copies are visible
+                  to members and do not include signups.
                 </p>
 
                 <fieldset className="fieldset">

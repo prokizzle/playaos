@@ -1,5 +1,82 @@
 # Changelog
 
+## 2026-10-13 — Preserve shared photo objects
+
+- Cleanup compares replaced keys with both committed photo references, preserving a shared object when only one reference changes. Both replacement directions have regressions.
+- Document the bounded preparation transaction’s connection tradeoff in ADR-112.
+
+
+## 2026-10-13 — Bound broadcast snapshots and normalize dispatch config
+
+- Limit custom audience reads to cap plus one and reject oversized submissions without truncating or queuing.
+- Normalize surrounding spaces, tabs and line breaks on all dispatch URL/key reads.
+
+
+## 2026-10-13 — Broadcast dispatch readiness
+
+- Refuse custom submissions before any writes when dispatch is disabled or unconfigured. Preserve bounded preselected-segment sending.
+
+
+## 2026-10-13 — Final cutover review corrections
+
+- Dispatch the actual pgmq payload from the Edge entrypoint and validate the complete Deno worker entrypoint.
+- Require a submitted draft to remain draft at update time; reject a zero-row update before setting pending.
+- Refresh affected Supabase table/RPC definitions from the isolated migrated schema and model the preparation checks in Drizzle.
+- Resolve static import-order findings in job regressions.
+
+
+## 2026-10-13 — Broadcast migration lock safety
+
+- Split check validation from nullable column creation, releasing the initial table lock before validation. Reuse the existing broadcast recipient index instead of adding a blocking index.
+
+
+## 2026-10-13 — Reconcile queued provider acceptance
+
+- Treat an existing provider broadcast reported as queued as accepted after an ambiguous send response, preserving the same provider identifier without sending again.
+
+
+## 2026-10-13 — Native broadcast history accuracy
+
+- Exclude pending audiences from Total Sent and show preparation state in compact native portal history rows. The same behavior is covered in the Waffles frontend.
+
+
+## 2026-10-13 — Repeat application submission feedback
+
+- Serialize draft saves under the same profile lock and reject submitted applications before any draft/contact writes; export the public photo payload type.
+- Preserve the friendly duplicate-application response for pending members while locking the profile and validating new transitions before any writes.
+
+
+## 2026-10-13 — Cutover workflow review corrections
+
+- Referral lookups now use the caller transaction, avoiding another pool checkout while a profile lock is held. Corrected the portal copy dialog’s publication text.
+- The public photo schema and client types now support original-only writes, require a usable avatar/original key, and preserve existing avatar-only/explicit-original-clear requests. Regenerated OpenAPI; six API input regressions and a client payload regression cover the contract.
+- Recorded [nested pool checkouts](../knowledge/anti-patterns/global-client-inside-transaction.md) and updated the public API intent.
+
+## 2026-10-13 — Validate application submissions before writes (PLA-1398)
+
+- The member submission adapter locks the authenticated org-scoped profile, validates the transition before saving, and commits profile/application writes in one transaction. Caller-provided identities, status and roles remain outside the validated field allowlist. Invalid transitions return a safe validation response rather than partially saving data.
+- Updated [Membership Lifecycle](../intent/feature-membership-lifecycle.md). Follows existing authorization, contract, and transaction conventions; no schema or architecture change.
+
+## 2026-10-13 — Original member photos and reminders (PLA-1377)
+
+- Members can upload an original image separately through a signed storage URL, preserving the current avatar under the existing profile lock. Storage metadata and member ownership are checked before committing; JPEG/PNG/WebP originals are limited to 15 MiB. The multipart profile-photo API also accepts an optional original with cleanup on update failure.
+- Replaced the full-size reminder no-op with the existing weekly claim/send mechanism, scoped to active attending members with an avatar and no original. Reminder settings remain opt-in; no jobs were armed or messages sent.
+- Updated [Membership Lifecycle](../intent/feature-membership-lifecycle.md) and [Communications](../intent/feature-communications.md), following [cutover compatibility](../decisions/042-waffles-cutover-compatibility.md).
+
+## 2026-10-13 — Safe portal shift-day copies (PLA-1378)
+
+- Portal copies now use the shared org-scoped, locked operation rather than inserting duplicate shifts. The dialog reads the server result envelope for copied/skipped and cleared counts and preserves immediate publication in the portal. The API/Waffles operation remains draft-by-default; the portal has no publish control.
+- Updated [Shifts and Labor](../intent/feature-shifts-and-labor.md); follows the existing [domain logic pattern](../knowledge/patterns/domain-logic-in-portal-data.md). No new architecture or schema choice.
+- Regression tests fail against the old adapter. The affected shift/API suite and all three dialog regressions pass; the final full suite passed 11,138 tests.
+
+## 2026-10-13 — Durable custom-audience broadcasts (PLA-1376)
+
+- Queue filtered audience preparation atomically with a recipient snapshot.
+- Resume bounded contact preparation and reconcile ambiguous provider sends without automatic resending.
+- Expose queued/progress/error state; existing broadcasts remain outside the worker.
+- Document [ADR-112](../../docs/decisions/112-durable-broadcast-preparation.md). The queue cron entry is registered disabled; no jobs or credential values are activated.
+
+
 ## 2026-10-12 — Restore docs-only CI detection (PLA-1419)
 
 - Replaced the CI gate’s missing host `gh`/`jq` dependencies with GitHub’s bundled API client. Markdown/docs-only PRs still report successful required checks without heavy work; mixed changes, pushes, renames from code, empty/malformed results, API failures and the 3,000-file boundary run full CI.
@@ -3140,3 +3217,18 @@ are unchanged. Existing route/key-guard tests: 31 pass. Job arming remains separ
 - [Decision: Node scheduled jobs via API](../decisions/031-node-scheduled-jobs-via-api.md)
 - [Anti-pattern: Shared secrets implicitly arm scheduled jobs](../knowledge/anti-patterns/shared-secrets-implicitly-arm-jobs.md)
 - [Operator evidence: PLA-1314](https://linear.app/feelingmindful/issue/PLA-1314)
+
+
+## 2026-10-13 — Photo upload transport documentation
+
+Clarified the multipart compatibility route’s supported total request budget and documented the existing signed original-photo upload flow in the [photo runbook](../../docs/runbooks/profile-photo-image-transforms.md#original-photo-uploads-and-request-limits). Storage object limits are separate from the deployment request-body limit; no runtime behavior changed.
+
+Native avatar uploads now use unique member-owned keys and the shared locked photo update, preserving any old avatar object still referenced as the original. Failed updates clean up only the new unreferenced object. Adapter regressions cover repeated uploads, delegation and failure cleanup.
+
+Broadcast continuations report progress on budget exhaustion only when this invocation committed the ready state. Merely loading an existing ready broadcast no longer resets the bounded deferral/DLQ budget. A deadline-expiry regression covers the unchanged-state case.
+
+ADR-112 and the broadcast recovery runbook now explicitly record the existing whole-audience failure policy: contact rejection is visible, queue retries are bounded, and unresolved failures require DLQ/operator recovery rather than silent recipient exclusion. Runtime behavior is unchanged.
+
+Recorded the accepted unused-segment risk after lost provider creation responses and a scoped cleanup procedure that preserves recorded and provider-referenced segments. The send reservation/reconciliation boundary is unchanged; no exactly-once segment-creation claim is made.
+
+Day-copy deduplication now also reserves each accepted source slot within the batch, so duplicate legacy source rows cannot be republished. Regressions cover empty and partially populated target days with correct copied/skipped counts and portal publication.

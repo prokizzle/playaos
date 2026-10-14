@@ -7998,17 +7998,38 @@
         "required": ["avatarUrl", "originalUrl"]
       },
       "SetPhotoBody": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string"
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "originalKey": {
+                "type": "string",
+                "nullable": true,
+                "minLength": 1
+              }
+            },
+            "required": ["key"]
           },
-          "originalKey": {
-            "type": "string",
-            "nullable": true
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "originalKey": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["originalKey"]
           }
-        },
-        "required": ["key"]
+        ],
+        "description": "Provide an avatar key or a non-null original key. Original-only writes preserve the current avatar."
       },
       "DeletePhotoResponse": {
         "type": "object",
@@ -12687,6 +12708,14 @@
                       "type": "boolean",
                       "enum": [true]
                     },
+                    "status": {
+                      "type": "string",
+                      "enum": ["queued", "sent"]
+                    },
+                    "broadcastId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
                     "sent": {
                       "type": "number"
                     },
@@ -12697,7 +12726,7 @@
                       "type": "number"
                     }
                   },
-                  "required": ["success", "sent", "failed", "total"]
+                  "required": ["success", "status", "broadcastId", "sent", "failed", "total"]
                 }
               }
             }
@@ -12851,6 +12880,14 @@
                             "type": "number",
                             "nullable": true
                           },
+                          "preparationStatus": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "preparationError": {
+                            "type": "string",
+                            "nullable": true
+                          },
                           "sentAt": {
                             "type": "string",
                             "nullable": true
@@ -12860,7 +12897,15 @@
                             "nullable": true
                           }
                         },
-                        "required": ["id", "subject", "recipientCount", "sentAt", "senderName"]
+                        "required": [
+                          "id",
+                          "subject",
+                          "recipientCount",
+                          "preparationStatus",
+                          "preparationError",
+                          "sentAt",
+                          "senderName"
+                        ]
                       }
                     }
                   },

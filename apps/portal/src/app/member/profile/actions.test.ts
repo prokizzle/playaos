@@ -56,7 +56,13 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
 // Mock Supabase storage
 const mockUploadFile = vi.fn();
 const mockGetPublicUrl = vi.fn();
+const mockDeleteFile = vi.fn();
+const mockSetProfilePhoto = vi.fn();
+vi.mock("@playa-os/portal-data/members/profile-photo", () => ({
+  setProfilePhoto: (...args: unknown[]) => mockSetProfilePhoto(...args),
+}));
 vi.mock("@playa-os/portal-infra/storage/client", () => ({
+  deleteFile: (...args: unknown[]) => mockDeleteFile(...args),
   uploadFile: (...args: unknown[]) => mockUploadFile(...args),
   getPublicUrl: (...args: unknown[]) => mockGetPublicUrl(...args),
 }));
@@ -666,6 +672,11 @@ describe("uploadPhoto", () => {
     vi.clearAllMocks();
     mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
     mockUpdateWhere.mockResolvedValue(undefined);
+    mockDeleteFile.mockReset().mockResolvedValue(undefined);
+    mockSetProfilePhoto.mockReset().mockResolvedValue({
+      ok: true,
+      value: { avatarUrl: "https://cdn.example.com/user-123.jpg", originalUrl: null },
+    });
     mockUploadFile.mockResolvedValue({ path: "user-123.jpg" });
     mockGetPublicUrl.mockReturnValue("https://cdn.example.com/user-123.jpg");
   });
@@ -734,13 +745,48 @@ describe("uploadPhoto", () => {
 
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.jpg");
-    expect(mockUploadFile).toHaveBeenCalledWith("photos", "user-123.jpg", expect.any(File), "image/jpeg");
-    expect(mockGetPublicUrl).toHaveBeenCalledWith("photos", "user-123.jpg");
-    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(mockUploadFile).toHaveBeenCalledWith(
+      "photos",
+      expect.stringMatching(/^user-123\/[^/]+\.jpg$/),
+      expect.any(File),
+      "image/jpeg",
+    );
+    expect(mockSetProfilePhoto).toHaveBeenCalledWith({
+      db: expect.anything(),
+      orgId: "org-1",
+      profileId: "user-123",
+      key: mockUploadFile.mock.calls[0][1],
+    });
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+    expect(mockDeleteFile).not.toHaveBeenCalled();
+  });
+
+  it("uses a fresh key on every upload and delegates cleanup of shared photo references", async () => {
+    const form = new FormData();
+    form.append("photo", makeFile("image", "photo.jpg", "image/jpeg"));
+    await uploadPhoto(form);
+    await uploadPhoto(form);
+    const keys = mockUploadFile.mock.calls.map((call) => call[1]);
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(mockSetProfilePhoto).toHaveBeenCalledTimes(2);
+    expect(mockFindFirst).not.toHaveBeenCalled();
+    expect(mockDeleteFile).not.toHaveBeenCalled();
+  });
+
+  it("removes only its new unreferenced upload when the locked update fails", async () => {
+    mockSetProfilePhoto.mockResolvedValueOnce({ ok: false, code: "internal", error: "Update failed" });
+    const form = new FormData();
+    form.append("photo", makeFile("image", "photo.jpg", "image/jpeg"));
+    const result = await uploadPhoto(form);
+    expect(result.success).toBe(false);
+    expect(mockDeleteFile).toHaveBeenCalledExactlyOnceWith("photos", mockUploadFile.mock.calls[0][1]);
   });
 
   it("derives extension from MIME type, not filename", async () => {
-    mockGetPublicUrl.mockReturnValue("https://cdn.example.com/user-123.png");
+    mockSetProfilePhoto.mockResolvedValue({
+      ok: true,
+      value: { avatarUrl: "https://cdn.example.com/user-123.png", originalUrl: null },
+    });
 
     const formData = new FormData();
     const imageFile = makeFile("image", "IMG_20240301.dat", "image/png");
@@ -748,7 +794,12 @@ describe("uploadPhoto", () => {
 
     const result = await uploadPhoto(formData);
 
-    expect(mockUploadFile).toHaveBeenCalledWith("photos", "user-123.png", expect.any(File), "image/png");
+    expect(mockUploadFile).toHaveBeenCalledWith(
+      "photos",
+      expect.stringMatching(/^user-123\/[^/]+\.png$/),
+      expect.any(File),
+      "image/png",
+    );
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.png");
   });
@@ -765,7 +816,7 @@ describe("uploadPhoto", () => {
   });
 
   it("returns error when profile update fails after upload", async () => {
-    mockUpdateWhere.mockRejectedValueOnce(new Error("Profile update failed"));
+    mockSetProfilePhoto.mockResolvedValueOnce({ ok: false, code: "internal", error: "Profile update failed" });
 
     const formData = new FormData();
     const imageFile = makeFile("image", "photo.jpg", "image/jpeg");
@@ -778,7 +829,10 @@ describe("uploadPhoto", () => {
   });
 
   it("uploads webp photo successfully with correct extension", async () => {
-    mockGetPublicUrl.mockReturnValue("https://cdn.example.com/user-123.webp");
+    mockSetProfilePhoto.mockResolvedValue({
+      ok: true,
+      value: { avatarUrl: "https://cdn.example.com/user-123.webp", originalUrl: null },
+    });
 
     const formData = new FormData();
     const imageFile = makeFile("image", "photo.webp", "image/webp");
@@ -787,7 +841,12 @@ describe("uploadPhoto", () => {
     const result = await uploadPhoto(formData);
 
     expect(result.success).toBe(true);
-    expect(mockUploadFile).toHaveBeenCalledWith("photos", "user-123.webp", expect.any(File), "image/webp");
+    expect(mockUploadFile).toHaveBeenCalledWith(
+      "photos",
+      expect.stringMatching(/^user-123\/[^/]+\.webp$/),
+      expect.any(File),
+      "image/webp",
+    );
     if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.webp");
   });
 

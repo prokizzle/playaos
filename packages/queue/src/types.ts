@@ -14,6 +14,7 @@ export const QUEUE_NAMES = [
   "bm_sync",
   "bm_embed",
   "photo_export",
+  "broadcast_preparation",
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];
@@ -167,6 +168,14 @@ export const photoExportPayloadSchema = z.object({
   retryCount: z.number(),
 });
 
+/** A durable custom-audience broadcast. Credentials/content remain in their owned stores. */
+export const broadcastPreparationPayloadSchema = z.object({
+  type: z.literal("broadcast_preparation"),
+  broadcastId: z.string().uuid(),
+  orgId: z.string().uuid(),
+  retryCount: z.number().int().nonnegative(),
+});
+
 // ---------------------------------------------------------------------------
 // Payload types — inferred from the schemas above (no drift possible).
 // ---------------------------------------------------------------------------
@@ -199,6 +208,7 @@ export const queuePayloadSchema = z.discriminatedUnion("type", [
   bmSyncPayloadSchema,
   bmEmbedPayloadSchema,
   photoExportPayloadSchema,
+  broadcastPreparationPayloadSchema,
 ]);
 
 export type QueuePayload = z.infer<typeof queuePayloadSchema>;
@@ -222,4 +232,5 @@ export const QUEUE_PAYLOAD_SCHEMAS: Record<QueueName, z.ZodType<QueuePayload>> =
   bm_sync: bmSyncPayloadSchema,
   bm_embed: bmEmbedPayloadSchema,
   photo_export: photoExportPayloadSchema,
+  broadcast_preparation: broadcastPreparationPayloadSchema,
 };

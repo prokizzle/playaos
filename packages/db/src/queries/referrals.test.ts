@@ -101,3 +101,14 @@ describe("createReferral", () => {
     expect(mockInsert).not.toHaveBeenCalled();
   });
 });
+
+it("uses a caller-owned transaction for referral lookup without checking out another connection", async () => {
+  vi.clearAllMocks();
+  const findFirst = vi.fn().mockResolvedValue({ id: "ref", role: "member" });
+  const client = { query: { profiles: { findFirst } } } as unknown as NonNullable<
+    Parameters<typeof findEligibleReferrerByCode>[2]
+  >;
+  await expect(findEligibleReferrerByCode("org-1", "ABCD1234", client)).resolves.toEqual({ id: "ref", role: "member" });
+  expect(findFirst).toHaveBeenCalledOnce();
+  expect(mockFindFirst).not.toHaveBeenCalled();
+});

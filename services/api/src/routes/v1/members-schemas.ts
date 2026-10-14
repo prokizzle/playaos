@@ -133,8 +133,13 @@ export const PhotoUploadUrlResponseSchema = z
   .openapi("PhotoUploadUrlResponse");
 
 export const SetPhotoBodySchema = z
-  .object({ key: z.string(), originalKey: z.string().nullable().optional() })
-  .openapi("SetPhotoBody");
+  .union([
+    z.object({ key: z.string().min(1), originalKey: z.string().min(1).nullable().optional() }),
+    z.object({ key: z.string().min(1).optional(), originalKey: z.string().min(1) }),
+  ])
+  .openapi("SetPhotoBody", {
+    description: "Provide an avatar key or a non-null original key. Original-only writes preserve the current avatar.",
+  });
 
 export const PhotoResponseSchema = z
   .object({ avatarUrl: z.string(), originalUrl: z.string().nullable() })

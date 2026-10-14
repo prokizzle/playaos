@@ -22,7 +22,7 @@ export interface EmailRecipientFilter {
   roles?: string[];
   memberIds?: string[];
 }
-export async function getEmailRecipients(orgId: string, filter: EmailRecipientFilter) {
+export async function getEmailRecipients(orgId: string, filter: EmailRecipientFilter, limit?: number) {
   const conditions: SQL[] = [eq(profiles.orgId, orgId)];
   if (filter.memberIds?.length) conditions.push(inArray(profiles.id, filter.memberIds));
   else {
@@ -53,11 +53,13 @@ export async function getEmailRecipients(orgId: string, filter: EmailRecipientFi
       }
     }
   }
-  const recipients = await dbAdmin
+  if (limit !== undefined) conditions.push(sql`nullif(btrim(${profiles.email}::text, E' \t\r\n'), '') IS NOT NULL`);
+  const query = dbAdmin
     .select({ id: profiles.id, name: profiles.name, email: profiles.email })
     .from(profiles)
     .where(and(...conditions))
     .orderBy(asc(profiles.name));
+  const recipients = await (limit === undefined ? query : query.limit(limit));
   return recipients.filter((row): row is typeof row & { email: string } => Boolean(row.email?.trim()));
 }
 export async function getEmailComposerOptions(orgId: string, q?: string) {

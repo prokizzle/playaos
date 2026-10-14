@@ -44,6 +44,11 @@ if (result.value.created) await enqueueInviteEmail(dbAdmin, { /* … */ });
 
 ## Related
 
+- [Anti-pattern: Global client inside a transaction](../anti-patterns/global-client-inside-transaction.md)
+
+- [Feature: Shifts and Labor](../../intent/feature-shifts-and-labor.md)
+- [Feature: Membership Lifecycle](../../intent/feature-membership-lifecycle.md)
+
 - [Decision: Monorepo Architecture](../../decisions/002-monorepo-architecture.md)
 - [Decision: API Paradigm](../../decisions/010-api-paradigm.md)
 - [Pattern: Server Action Authorization](server-action-authorization.md)

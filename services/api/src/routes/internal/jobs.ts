@@ -27,6 +27,7 @@ const invocationSchema = z
   .object({
     invocationId: z.string().uuid(),
     scheduledAt: z.string().datetime(),
+    target: z.object({ orgId: z.string().uuid(), broadcastId: z.string().uuid() }).strict().optional(),
   })
   .strict();
 
@@ -54,7 +55,10 @@ internalJobs.post("/:job", async (c) => {
   if (!parsed.success) {
     return c.json({ error: "invalid_body", details: parsed.error.flatten() }, 400);
   }
-  const { invocationId } = parsed.data;
+  const { invocationId, target } = parsed.data;
+  if ((name === "broadcast-preparation") !== Boolean(target)) {
+    return c.json({ error: "invalid_job_target" }, 400);
+  }
 
   const runId = await acquireJobLease(name, invocationId, SCHEDULED_JOB_LEASE_MS);
   if (!runId) {
@@ -64,7 +68,7 @@ internalJobs.post("/:job", async (c) => {
 
   const startedAt = Date.now();
   try {
-    const result = await job.run({ deadlineAt: startedAt + job.budgetMs });
+    const result = await job.run({ deadlineAt: startedAt + job.budgetMs, ...(target ? { target } : {}) });
     await finishJobRun(runId, result.status, result.stats);
     logger.info({
       level: "info",

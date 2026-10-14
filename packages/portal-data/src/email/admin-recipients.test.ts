@@ -41,6 +41,14 @@ beforeEach(() => {
 });
 
 describe("getEmailRecipients", () => {
+  it("bounds the database audience read and excludes blank emails before the limit", async () => {
+    m.results.push([{ id: "p1", name: "Member", email: "member@example.com" }]);
+    await expect(getEmailRecipients("org-1", {}, 5_001)).resolves.toHaveLength(1);
+    expect(m.calls.find((call) => call.method === "limit")?.args).toEqual([5_001]);
+    expect(whereAt().sql.toLowerCase()).toContain("nullif(btrim(");
+    expect(whereAt().sql.toLowerCase()).toContain("is not null");
+  });
+
   it("targets explicit member ids within the camp and ignores the other filters", async () => {
     m.results.push([{ id: "p1", name: "A", email: "a@example.com" }]);
     await getEmailRecipients("org-1", { memberIds: ["p1"], status: ["active"], isAttending: true });

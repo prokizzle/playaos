@@ -8,6 +8,8 @@ const m = vi.hoisted(() => ({
   updateSet: vi.fn(),
   transaction: vi.fn(),
   txInsert: vi.fn(),
+  txValues: vi.fn(),
+  txExecute: vi.fn(),
   txUpdate: vi.fn(),
   recipients: vi.fn(),
   setup: vi.fn(),
@@ -73,10 +75,12 @@ beforeEach(() => {
   m.org.mockResolvedValue({ id: "org-1", slug: "waffles" });
   m.recipients.mockResolvedValue([{ id: "p1", name: "Ada Lovelace", email: "ada@example.com" }]);
   m.activeYear.mockResolvedValue(2030);
-  m.txInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
+  m.txValues.mockResolvedValue(undefined);
+  m.txExecute.mockReset().mockResolvedValue([{ enabled: true }]);
+  m.txInsert.mockReturnValue({ values: m.txValues });
   m.txUpdate.mockReturnValue({ set: () => ({ where: vi.fn().mockResolvedValue(undefined) }) });
   m.transaction.mockImplementation(async (fn: (tx: unknown) => unknown) =>
-    fn({ insert: m.txInsert, update: m.txUpdate }),
+    fn({ insert: m.txInsert, update: m.txUpdate, execute: m.txExecute }),
   );
   m.segmentsCreate.mockResolvedValue({ data: { id: "seg-new" }, error: null });
   m.contactsGet.mockResolvedValue({ data: null, error: { statusCode: 404, message: "missing" } });
@@ -198,6 +202,8 @@ describe("sendCampBroadcast", () => {
   it("sends to a configured segment without preparing individual contacts", async () => {
     await expect(sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "allMembers" })).resolves.toEqual({
       success: true,
+      status: "sent",
+      broadcastId: expect.any(String),
       sent: 0,
       failed: 0,
       total: 0,
@@ -209,45 +215,85 @@ describe("sendCampBroadcast", () => {
     );
   });
 
-  it("builds a one-off audience from filtered recipients, creating missing contacts and linking existing ones", async () => {
+  it("atomically queues the frozen filtered audience without contacting the provider", async () => {
+    const orgId = "11111111-1111-4111-8111-111111111111";
     m.recipients.mockResolvedValue([
-      { id: "p1", name: "Ada Lovelace", email: "ada@example.com" },
+      { id: "p1", name: "Ada", email: "ada@example.com" },
       { id: "p2", name: "Grace", email: "grace@example.com" },
     ]);
-    m.contactsGet
-      .mockResolvedValueOnce({ data: null, error: { statusCode: 404, message: "missing" } })
-      .mockResolvedValueOnce({ data: { id: "existing" }, error: null });
-    await expect(sendCampBroadcast("org-1", "actor", { ...input, filter: { status: ["active"] } })).resolves.toEqual({
+    const result = await sendCampBroadcast(orgId, "actor", { ...input, filter: { status: ["active"] } });
+    expect(result).toEqual({
       success: true,
-      sent: 2,
+      status: "queued",
+      broadcastId: expect.any(String),
+      sent: 0,
       failed: 0,
       total: 2,
     });
-    expect(m.recipients).toHaveBeenCalledWith("org-1", { status: ["active"] });
-    expect(m.contactsCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ email: "ada@example.com", firstName: "Ada", segments: [{ id: "seg-new" }] }),
-    );
-    expect(m.contactSegmentAdd).toHaveBeenCalledWith({ contactId: "existing", segmentId: "seg-new" });
-    expect(m.broadcastsCreate).toHaveBeenCalledWith(expect.objectContaining({ segmentId: "seg-new" }));
+    expect(m.recipients).toHaveBeenCalledWith(orgId, { status: ["active"] }, 5_001);
+    expect(m.transaction).toHaveBeenCalledTimes(1);
+    expect(m.txValues.mock.calls[0][0]).toMatchObject({
+      id: result.broadcastId,
+      orgId,
+      year: 2030,
+      preparationStatus: "queued",
+      preparationData: { html: "<p>html</p>", from: "Camp <camp@example.com>" },
+    });
+    expect(m.txValues.mock.calls[1][0]).toEqual([
+      { orgId, broadcastId: result.broadcastId, userId: "p1", email: "ada@example.com", sentAt: null },
+      { orgId, broadcastId: result.broadcastId, userId: "p2", email: "grace@example.com", sentAt: null },
+    ]);
+    expect(m.txExecute).toHaveBeenCalledTimes(2);
+    expect(m.contactsGet).not.toHaveBeenCalled();
+    expect(m.segmentsCreate).not.toHaveBeenCalled();
+    expect(m.broadcastsCreate).not.toHaveBeenCalled();
   });
 
-  it("fails loudly when a recipient lookup errors for a reason other than not-found", async () => {
-    m.contactsGet.mockResolvedValue({ data: null, error: { statusCode: 500, message: "boom" } });
-    await expect(sendCampBroadcast("org-1", "actor", input)).rejects.toThrow("Failed to read recipient: boom");
+  it("rejects an oversized audience without saving a truncated snapshot", async () => {
+    m.recipients.mockResolvedValue(
+      Array.from({ length: 5_001 }, (_, index) => ({ id: `p${index}`, name: "Member", email: `${index}@example.com` })),
+    );
+    await expect(sendCampBroadcast("11111111-1111-4111-8111-111111111111", "actor", input)).rejects.toMatchObject({
+      code: "validation",
+    });
+    expect(m.recipients).toHaveBeenCalledWith(expect.any(String), {}, 5_001);
+    expect(m.transaction).not.toHaveBeenCalled();
+    expect(m.broadcastsCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejects custom broadcasts before writing when background sending is disabled", async () => {
+    m.txExecute.mockResolvedValueOnce([{ enabled: false }]);
+    await expect(sendCampBroadcast("11111111-1111-4111-8111-111111111111", "actor", input)).rejects.toMatchObject({
+      code: "validation",
+      message: "Background broadcast sending is not enabled yet",
+    });
+    expect(m.txValues).not.toHaveBeenCalled();
+    expect(m.broadcastsCreate).not.toHaveBeenCalled();
+  });
+
+  it("does not report success if the atomic queue write fails", async () => {
+    m.txExecute.mockResolvedValueOnce([{ enabled: true }]).mockRejectedValueOnce(new Error("queue unavailable"));
+    await expect(sendCampBroadcast("11111111-1111-4111-8111-111111111111", "actor", input)).rejects.toThrow(
+      "queue unavailable",
+    );
     expect(m.broadcastsCreate).not.toHaveBeenCalled();
   });
 
   it("throws when Resend rejects the broadcast and only logs a failed post-send audit", async () => {
     m.broadcastsCreate.mockResolvedValueOnce({ data: null, error: { message: "unverified domain" } });
-    await expect(sendCampBroadcast("org-1", "actor", input)).rejects.toThrow("unverified domain");
+    await expect(sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "allMembers" })).rejects.toThrow(
+      "unverified domain",
+    );
 
     let call = 0;
     m.transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => {
       call++;
       if (call === 2) throw new Error("audit write failed");
-      return fn({ insert: m.txInsert, update: m.txUpdate });
+      return fn({ insert: m.txInsert, update: m.txUpdate, execute: m.txExecute });
     });
-    await expect(sendCampBroadcast("org-1", "actor", input)).resolves.toMatchObject({ success: true });
+    await expect(sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "allMembers" })).resolves.toMatchObject({
+      success: true,
+    });
     expect(m.log).toHaveBeenCalledWith(
       expect.any(Error),
       expect.objectContaining({ action: "email.broadcast.acceptedAudit" }),

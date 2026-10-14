@@ -5,6 +5,7 @@ import { profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema"
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { runShiftAdminOperation, ShiftAdminOperationError } from "@playa-os/portal-data/shifts/admin-operations";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -108,39 +109,21 @@ export async function copyShiftDay(sourceDate: string, targetDate: string) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-      const year = Number(sourceDate.slice(0, 4));
-      const targetYear = Number(targetDate.slice(0, 4));
-
-      const sourceShifts = await dbAdmin
-        .select({
-          shiftTypeId: shifts.shiftTypeId,
-          startTime: shifts.startTime,
-          endTime: shifts.endTime,
-          maxSlots: shifts.maxSlots,
-          notes: shifts.notes,
-        })
-        .from(shifts)
-        .where(and(eq(shifts.shiftDate, sourceDate), eq(shifts.year, year), eq(shifts.orgId, orgId)));
-
-      if (sourceShifts.length === 0) {
-        throw new ValidationError("No shifts found on source date");
+      try {
+        const result = await runShiftAdminOperation(orgId, {
+          action: "copy_day",
+          sourceDate,
+          targetDate,
+          publish: true,
+        });
+        invalidate.adminShifts();
+        return { copiedCount: result.copiedCount ?? 0, skippedCount: result.skippedCount ?? 0 };
+      } catch (error) {
+        if (error instanceof ShiftAdminOperationError && error.code === "validation") {
+          throw new ValidationError(error.message);
+        }
+        throw error;
       }
-
-      const newShifts = sourceShifts.map((s) => ({
-        shiftTypeId: s.shiftTypeId,
-        shiftDate: targetDate,
-        startTime: s.startTime,
-        endTime: s.endTime,
-        maxSlots: s.maxSlots,
-        notes: s.notes,
-        year: targetYear,
-        orgId,
-      }));
-
-      await dbAdmin.insert(shifts).values(newShifts);
-
-      invalidate.adminShifts();
-      return { copiedCount: newShifts.length };
     },
     { action: "copyShiftDay" },
   );

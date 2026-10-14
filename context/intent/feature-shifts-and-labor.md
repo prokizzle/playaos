@@ -21,6 +21,8 @@ legible and reduces the resentment that builds when the same few people carry th
 
 ## Acceptance Criteria
 
+- [x] Repeating a day copy skips shifts already present, reports copied and skipped counts, and preserves immediate member visibility without carrying over signups (PLA-1378).
+
 - [ ] Administrators can define shifts and the coverage each requires
 - [ ] Members can browse and sign up for available shifts
 - [ ] Members can see the commitments they have made
@@ -33,6 +35,8 @@ legible and reduces the resentment that builds when the same few people carry th
 
 ## Related
 
+- [Pattern: Domain logic in portal-data](../knowledge/patterns/domain-logic-in-portal-data.md)
+
 - [Project Intent](project-intent.md)
 - [Feature: Membership Lifecycle](feature-membership-lifecycle.md)
 - [Pattern: Camp Year Derivation](../knowledge/patterns/camp-year-derivation.md)
@@ -42,6 +46,8 @@ legible and reduces the resentment that builds when the same few people carry th
 - [Decision: Retire the configurable task category/status plumbing](../decisions/039-retire-configurable-task-categories.md)
 
 ## Status
+- **Status**: Active
+- **Updated**: 2026-10-13 (safe repeat copies with immediate portal publication)
 - **Updated**: 2026-09-29 (configurable task-status plumbing retired; built-in three-state model enforced — PLA-1283); 2026-09-15 (admin tasks use getActiveYear — PLA-1150)
 
 ## Waffles cutover adapters (2026-10-07)

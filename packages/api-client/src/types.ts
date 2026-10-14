@@ -2647,3 +2647,6 @@ export interface MemberInboxPage {
   total: number;
   unreadCount: number;
 }
+
+/** An original can be replaced without uploading/replacing the existing avatar. */
+export type SetPhotoPayload = { key: string; originalKey?: string | null } | { key?: string; originalKey: string };

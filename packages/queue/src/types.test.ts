@@ -12,6 +12,18 @@ describe("queue naming", () => {
 });
 
 describe("queue payload schemas", () => {
+  it("validates both broadcast target identities and excludes content/credentials from dispatch", () => {
+    const payload = {
+      type: "broadcast_preparation",
+      orgId: "11111111-1111-4111-8111-111111111111",
+      broadcastId: "22222222-2222-4222-8222-222222222222",
+      retryCount: 0,
+    };
+    expect(queuePayloadSchema.parse(payload)).toEqual(payload);
+    expect(queuePayloadSchema.safeParse({ ...payload, orgId: "invalid" }).success).toBe(false);
+    expect(queuePayloadSchema.safeParse({ ...payload, broadcastId: "invalid" }).success).toBe(false);
+    expect(queuePayloadSchema.parse({ ...payload, apiKey: "secret", html: "private content" })).toEqual(payload);
+  });
   it("has a schema for every queue name", () => {
     for (const q of QUEUE_NAMES) {
       expect(QUEUE_PAYLOAD_SCHEMAS[q]).toBeDefined();

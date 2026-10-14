@@ -6193,6 +6193,7 @@ export type Database = {
           id: string;
           opened_at: string | null;
           org_id: string;
+          prepared_at: string | null;
           sent_at: string | null;
           user_id: string;
         };
@@ -6207,6 +6208,7 @@ export type Database = {
           id?: string;
           opened_at?: string | null;
           org_id: string;
+          prepared_at?: string | null;
           sent_at?: string | null;
           user_id: string;
         };
@@ -6220,6 +6222,7 @@ export type Database = {
           id?: string;
           opened_at?: string | null;
           org_id?: string;
+          prepared_at?: string | null;
           sent_at?: string | null;
           user_id?: string;
         };
@@ -6340,6 +6343,9 @@ export type Database = {
           filters: Json | null;
           id: string;
           org_id: string;
+          preparation_data: Json | null;
+          preparation_error: string | null;
+          preparation_status: string | null;
           recipient_count: number | null;
           sent_at: string | null;
           sent_by: string | null;
@@ -6355,6 +6361,9 @@ export type Database = {
           filters?: Json | null;
           id?: string;
           org_id: string;
+          preparation_data?: Json | null;
+          preparation_error?: string | null;
+          preparation_status?: string | null;
           recipient_count?: number | null;
           sent_at?: string | null;
           sent_by?: string | null;
@@ -6369,6 +6378,9 @@ export type Database = {
           filters?: Json | null;
           id?: string;
           org_id?: string;
+          preparation_data?: Json | null;
+          preparation_error?: string | null;
+          preparation_status?: string | null;
           recipient_count?: number | null;
           sent_at?: string | null;
           sent_by?: string | null;
@@ -18564,6 +18576,10 @@ export type Database = {
       };
     };
     Functions: {
+      is_broadcast_preparation_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
+
+      get_broadcast_job_dispatch_config: { Args: Record<PropertyKey, never>; Returns: Json };
+
       _bm_safe_timestamptz: { Args: { p: string }; Returns: string };
       _invoke_queue_worker: { Args: { queue_name: string }; Returns: undefined };
       _invoke_scheduled_job: { Args: { p_job: string }; Returns: undefined };
