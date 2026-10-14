@@ -134,3 +134,7 @@ and durable id maps with that checkpoint path. The adapter checks checkpoint ide
 verifies destination checksums, and resumes the remaining copies and field rewrites.
 Serialize recovery on the original worker host; a worker on another host needs its
 own reviewed checkpoint rather than sharing this local mutex.
+
+## Custom-audience broadcast deployment (PLA-1376)
+
+The durable preparation path requires its migration, API job, paired dispatch credentials and Edge consumer before custom-audience sends are enabled. Follow the [deployment and recovery runbook](broadcast-preparation.md). Code verification does not replace a consented non-production queue-drain receipt, and configuring broadcasts must not arm unrelated scheduled jobs.

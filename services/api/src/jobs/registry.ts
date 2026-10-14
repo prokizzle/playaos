@@ -1,3 +1,4 @@
+import { processBroadcastPreparation } from "@playa-os/portal-data/email/broadcast-preparation";
 import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config";
 import { processDueRetries } from "@playa-os/portal-data/email/retry-executor";
 import { runKitchenBriefing } from "@playa-os/portal-data/email/send-kitchen-briefing";
@@ -25,6 +26,8 @@ import { runGivebutterCatalogSync, runGivebutterTierDriftCheck } from "./givebut
 export interface ScheduledJobContext {
   /** Epoch ms. Stop starting new work once `Date.now()` passes this. */
   deadlineAt: number;
+  /** Only the queue-backed broadcast job accepts a targeted payload. */
+  target?: { orgId: string; broadcastId: string };
 }
 
 export interface ScheduledJobResult {
@@ -53,6 +56,16 @@ export const scheduledJobs = {
     budgetMs: 1_000,
     maxOverrunMs: 0,
     run: async () => ({ status: "success", stats: {} }),
+  },
+
+  "broadcast-preparation": {
+    budgetMs: 30_000,
+    maxOverrunMs: 10_000,
+    run: async ({ deadlineAt, target }) => {
+      if (!target) throw new Error("Broadcast job target is required");
+      const result = await processBroadcastPreparation({ ...target, deadlineAt });
+      return { status: result.done ? "success" : "partial", stats: { ...result } };
+    },
   },
 
   /**

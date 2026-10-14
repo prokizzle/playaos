@@ -13,8 +13,9 @@ const dbMock = vi.hoisted(() => {
   const deleteChain = { where: deleteWhere };
 
   const selectWhere = vi.fn().mockResolvedValue([]);
+  const innerJoin = vi.fn(() => ({ where: selectWhere }));
   const selectFrom = vi.fn(() => ({
-    innerJoin: vi.fn(() => ({ where: selectWhere })),
+    innerJoin,
     where: selectWhere,
   }));
   const select = vi.fn(() => ({ from: selectFrom }));
@@ -32,6 +33,7 @@ const dbMock = vi.hoisted(() => {
     select,
     insertReturning,
     selectWhere,
+    innerJoin,
     insertChain,
   };
 });
@@ -58,6 +60,7 @@ vi.mock("@playa-os/db/schema", () => ({
     name: "p.name",
     email: "p.email",
     profilePhotoPath: "p.profilePhotoPath",
+    profilePhotoOriginalPath: "p.profilePhotoOriginalPath",
     onboardingPasswordDone: "p.onboardingPasswordDone",
   },
   memberCampYears: {
@@ -229,7 +232,7 @@ describe("runOrgMemberReminders", () => {
     expect(dbMock.delete).not.toHaveBeenCalled();
   });
 
-  it("no-ops photo_fullsize when enabled (no original-photo column yet)", async () => {
+  it("sends no full-size reminders when no members need an original photo", async () => {
     getEnabledReminderTypes.mockResolvedValueOnce(new Set(["photo_fullsize"]));
 
     const stats = await runOrgMemberReminders("org-1", "waffles", 2026);
@@ -248,5 +251,40 @@ describe("runMemberReminders", () => {
 
     expect(stats.orgs).toBe(1);
     expect(stats.sent).toBe(0);
+  });
+});
+
+describe("original photo reminders", () => {
+  it("sends only for active attending members with an avatar but no original and claims the week", async () => {
+    getEnabledReminderTypes.mockResolvedValue(new Set(["photo_fullsize"]));
+    dbMock.selectWhere.mockResolvedValueOnce([{ id: "p1", name: "Ada", email: "ada@example.com" }]);
+    const stats = await runOrgMemberReminders("org-1", "waffles", 2026);
+    expect(stats.sent).toBe(1);
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-1", memberId: "p1" }));
+    const filters = JSON.stringify(dbMock.selectWhere.mock.calls[0]);
+    expect(filters).toContain("p.profilePhotoOriginalPath");
+    expect(filters).toContain("p.profilePhotoPath");
+    expect(filters).toContain("active");
+    expect(filters).toContain("org-1");
+    expect(dbMock.innerJoin).toHaveBeenCalledWith(expect.anything(), {
+      type: "and",
+      args: expect.arrayContaining([
+        { type: "eq", left: "mcy.orgId", right: "org-1" },
+        { type: "eq", left: "mcy.year", right: 2026 },
+        { type: "eq", left: "mcy.attendanceResponse", right: "attending" },
+      ]),
+    });
+    expect(dbMock.insertChain.values).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "photo_fullsize", orgId: "org-1", profileId: "p1" }),
+    );
+  });
+  it("does not resend when the weekly claim already exists", async () => {
+    getEnabledReminderTypes.mockResolvedValue(new Set(["photo_fullsize"]));
+    dbMock.selectWhere.mockResolvedValueOnce([{ id: "p1", name: "Ada", email: "ada@example.com" }]);
+    dbMock.insertReturning.mockResolvedValueOnce([]);
+    const stats = await runOrgMemberReminders("org-1", "waffles", 2026);
+    expect(stats.sent).toBe(0);
+    expect(stats.skipped).toBe(1);
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 });

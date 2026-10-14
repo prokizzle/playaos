@@ -5,6 +5,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
+import { setProfilePhoto } from "@playa-os/portal-data/members/profile-photo";
 import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
@@ -12,12 +13,13 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { deleteFile, extractStorageKey, getPublicUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
+import { deleteFile, uploadFile } from "@playa-os/portal-infra/storage/client";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Profile } from "./profile.types";
 import { mergeProfileWithCampYear } from "./profile-transforms";
+import { randomUUID } from "node:crypto";
 
 const profileSchema = z.object({
   first_name: z.string().min(1, "First name is required"),
@@ -338,44 +340,20 @@ export async function uploadPhoto(formData: FormData) {
       }
 
       const fileExt = ALLOWED_MIME_TYPES[file.type];
-      const key = `${userId}.${fileExt}`;
+      const key = `${userId}/${randomUUID()}.${fileExt}`;
       const bucket = "photos";
 
-      // Delete previous photo if format changed (e.g., jpg→webp)
-      const existingProfile = await dbAdmin.query.profiles.findFirst({
-        columns: { profilePhotoPath: true },
-        where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
-      });
-
-      if (existingProfile?.profilePhotoPath) {
-        try {
-          const oldKey = extractStorageKey(existingProfile.profilePhotoPath, bucket);
-          if (oldKey && oldKey !== key) {
-            await deleteFile(bucket, oldKey).catch((err) => {
-              logError(err, { action: "uploadPhoto.cleanupOldPhoto", extra: { oldKey } });
-            });
-          }
-        } catch (err) {
-          logError(err, {
-            action: "uploadPhoto.cleanupOldPhoto",
-            extra: { profilePhotoPath: existingProfile.profilePhotoPath },
-          });
-        }
-      }
-
-      // Upload directly to Supabase Storage
       await uploadFile(bucket, key, file, file.type);
-
-      const publicUrl = getPublicUrl(bucket, key);
-
-      try {
-        await dbAdmin
-          .update(profiles)
-          .set({ profilePhotoPath: publicUrl })
-          .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
-      } catch {
-        throw new Error("Photo saved to storage but Profile update failed. Please try again.");
+      const result = await setProfilePhoto({ db: dbAdmin, orgId, profileId: userId, key });
+      if (!result.ok) {
+        // Only this unique, unreferenced upload is ours to clean up on failure.
+        await deleteFile(bucket, key).catch((err) => {
+          logError(err, { action: "uploadPhoto.cleanup", extra: { key } });
+        });
+        if (result.code === "validation") throw new ValidationError(result.error);
+        throw new Error(result.error);
       }
+      const publicUrl = result.value.avatarUrl;
 
       invalidate.memberProfile();
       track(userId, EVENTS.PROFILE_PHOTO_UPLOADED);

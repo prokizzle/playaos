@@ -23,6 +23,10 @@ details is the only approach that scales.
 
 ## Acceptance Criteria
 
+- [x] Invalid application transitions are rejected before saving; submissions cannot select another member or camp, change privileges, or leave application and membership statuses inconsistent (PLA-1398).
+
+- [x] Members can upload or replace their original camp photo separately from their directory avatar, and see when the original has been saved (PLA-1377).
+
 - [ ] Prospective members can apply through the camp's public site
 - [ ] Camps can define their own application and onboarding questions
 - [ ] Administrators can accept, reject, or waitlist applicants
@@ -53,6 +57,10 @@ details is the only approach that scales.
 
 ## Related
 
+- [Anti-pattern: Global client inside a transaction](../knowledge/anti-patterns/global-client-inside-transaction.md)
+
+- [Pattern: Domain logic in portal-data](../knowledge/patterns/domain-logic-in-portal-data.md)
+
 - [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md)
 
 - [Project Intent](project-intent.md)
@@ -69,6 +77,7 @@ details is the only approach that scales.
 - [Decision: Member attendance history](../decisions/046-member-attendance-history.md)
 
 ## Status
+- **Updated**: 2026-10-13 (original photo uploads and application transition validation)
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-09-16 (PLA-1087 applicant socials as clickable buttons)
 - **Updated**: 2026-09-17 (PLA-1220 retire silent-skip member-status pg_net webhook)

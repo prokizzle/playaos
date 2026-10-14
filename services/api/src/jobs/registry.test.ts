@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const broadcastPreparation = vi.hoisted(() => vi.fn());
+vi.mock("@playa-os/portal-data/email/broadcast-preparation", () => ({
+  processBroadcastPreparation: broadcastPreparation,
+}));
+
 const {
   captureMessage,
   processDueRetries,
@@ -51,6 +56,19 @@ describe("scheduled job registry", () => {
     vi.clearAllMocks();
   });
 
+  it("runs the targeted broadcast worker within its bounded budget", async () => {
+    const job = scheduledJobs["broadcast-preparation"];
+    const target = { orgId: "org", broadcastId: "broadcast" };
+    const deadlineAt = Date.now() + job.budgetMs;
+    expect(job.budgetMs).toBe(30_000);
+    broadcastPreparation.mockResolvedValue({ done: true, progressed: true, prepared: 0 });
+    await expect(job.run({ deadlineAt, target })).resolves.toEqual({
+      status: "success",
+      stats: { done: true, progressed: true, prepared: 0 },
+    });
+    expect(broadcastPreparation).toHaveBeenCalledWith({ ...target, deadlineAt });
+    await expect(job.run({ deadlineAt })).rejects.toThrow("target is required");
+  });
   it("only registers names the SQL invoker accepts", () => {
     for (const name of Object.keys(scheduledJobs)) {
       expect(name).toMatch(/^[a-z][a-z0-9-]{1,62}$/);

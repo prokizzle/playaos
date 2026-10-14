@@ -18,6 +18,11 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 
 ## Acceptance Criteria
 
+- [x] When enabled, active attending members with a directory photo but no original receive at most one original-photo reminder each week; saving the original clears eligibility (PLA-1377).
+- [x] Organizers receive queued feedback while a custom audience is prepared in the background.
+- [x] Interrupted preparation can resume without asking organizers to resubmit.
+- [x] An uncertain send is held for reconciliation rather than sending a duplicate announcement.
+
 - [x] Notification links stay within the camp site.
 
 
@@ -46,6 +51,8 @@ See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 
 ## Related
 
+- [Decision: Durable broadcast preparation](../decisions/052-durable-broadcast-preparation.md)
+
 - [Decision: Mobile notification inbox](../decisions/048-mobile-notification-inbox.md)
 
 - [Decision: Waffles cutover open decisions](../decisions/044-waffles-cutover-open-decisions.md)
@@ -58,6 +65,7 @@ See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 - [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md)
 
 ## Status
+- **Updated**: 2026-10-13 (original-photo reminder eligibility and weekly deduplication)
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-09-17 (PLA-1218 application-audit admin digests)
 - **Status**: Active (already implemented)

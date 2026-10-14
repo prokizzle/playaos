@@ -175,6 +175,7 @@ import type {
   SelectCalendarInput,
   SetAvailabilityInput,
   SetAvailabilityResponse,
+  SetPhotoPayload,
   SheetsSyncResult,
   Shelter,
   Shift,
@@ -631,7 +632,7 @@ export class PlayaOSClient {
       ),
     adminSetPhoto: (
       id: string,
-      payload: { key: string; originalKey?: string | null },
+      payload: SetPhotoPayload,
       opts?: { signal?: AbortSignal },
     ): Promise<{ avatarUrl: string; originalUrl: string | null }> =>
       post(buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}/photo`), this.auth, payload, opts?.signal),
@@ -655,7 +656,7 @@ export class PlayaOSClient {
       post(buildUrl(this.baseUrl, "/members/me/photo/upload-url"), this.auth, payload, opts?.signal),
 
     setPhoto: (
-      payload: { key: string; originalKey?: string | null },
+      payload: SetPhotoPayload,
       opts?: { signal?: AbortSignal },
     ): Promise<{ avatarUrl: string; originalUrl: string | null }> =>
       post(buildUrl(this.baseUrl, "/members/me/photo"), this.auth, payload, opts?.signal),
@@ -1865,8 +1866,14 @@ export class PlayaOSClient {
     broadcast: (
       payload: { subject: string; body: string; filter?: EmailRecipientFilter; segmentKey?: EmailSegmentKey },
       opts?: { signal?: AbortSignal },
-    ): Promise<{ success: true; sent: number; failed: number; total: number }> =>
-      post(buildUrl(this.baseUrl, "/email/broadcasts"), this.auth, payload, opts?.signal),
+    ): Promise<{
+      success: true;
+      status?: "queued" | "sent";
+      broadcastId?: string;
+      sent: number;
+      failed: number;
+      total: number;
+    }> => post(buildUrl(this.baseUrl, "/email/broadcasts"), this.auth, payload, opts?.signal),
     history: (opts?: {
       signal?: AbortSignal;
     }): Promise<{
@@ -1874,6 +1881,8 @@ export class PlayaOSClient {
         id: string;
         subject: string;
         recipientCount: number | null;
+        preparationStatus?: string | null;
+        preparationError?: string | null;
         sentAt: string | null;
         senderName: string | null;
       }[];

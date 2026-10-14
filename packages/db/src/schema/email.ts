@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   foreignKey,
   index,
   integer,
@@ -23,6 +24,17 @@ import { profiles } from "./profiles";
  * See ADR-064.
  */
 
+export interface BroadcastPreparationData {
+  html: string;
+  text: string;
+  from: string;
+  replyTo?: string;
+  name: string;
+  segmentId?: string;
+  providerBroadcastId?: string;
+  sendStartedAt?: string;
+}
+
 export const emailBroadcasts = pgTable(
   "email_broadcasts",
   {
@@ -36,10 +48,21 @@ export const emailBroadcasts = pgTable(
     year: integer().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     bodyHtml: text("body_html"),
+    preparationStatus: text("preparation_status"),
+    preparationData: jsonb("preparation_data").$type<BroadcastPreparationData>(),
+    preparationError: text("preparation_error"),
     filters: jsonb().default({}),
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
+    check(
+      "email_broadcasts_preparation_status_check",
+      sql`${table.preparationStatus} IS NULL OR ${table.preparationStatus} IN ('queued','preparing','ready','send_pending','sent','failed','uncertain')`,
+    ),
+    check(
+      "email_broadcasts_preparation_data_check",
+      sql`${table.preparationData} IS NULL OR jsonb_typeof(${table.preparationData}) = 'object'`,
+    ),
     index("idx_email_broadcasts_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     index("idx_email_broadcasts_sent_at").using("btree", table.sentAt.asc().nullsLast().op("timestamptz_ops")),
     index("idx_email_broadcasts_sent_by").using("btree", table.sentBy.asc().nullsLast().op("uuid_ops")),
@@ -70,6 +93,7 @@ export const emailBroadcastRecipients = pgTable(
     broadcastId: uuid("broadcast_id").notNull(),
     userId: uuid("user_id").notNull(),
     email: citext("email").notNull(),
+    preparedAt: timestamp("prepared_at", { withTimezone: true, mode: "string" }),
     sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).defaultNow(),
     deliveredAt: timestamp("delivered_at", { withTimezone: true, mode: "string" }),
     openedAt: timestamp("opened_at", { withTimezone: true, mode: "string" }),

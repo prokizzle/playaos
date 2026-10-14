@@ -668,13 +668,90 @@ const sendPhotoAvatar: TypeSender = async ({ orgId, slug, year, isoWeek, deadlin
   return { sent, claimed, skipped };
 };
 
-/**
- * Kept a no-op on purpose. profile_photo_original_path exists, but no member-facing PlayaOS
- * surface uploads an original photo yet (the portal photo route never passes originalKey), so a
- * real sender would email every attending member weekly with no way to clear the reminder.
- * Implement once the member profile page can upload the original (PLA-1377).
- */
-const sendPhotoFullsize: TypeSender = async () => ({ sent: 0, claimed: 0, skipped: 0 });
+const sendPhotoFullsize: TypeSender = async ({ orgId, slug, year, isoWeek, deadlineAt }) => {
+  const baseUrl = orgOrigin(slug);
+  const rows = await dbAdmin
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      email: profiles.email,
+    })
+    .from(profiles)
+    .innerJoin(
+      memberCampYears,
+      and(
+        eq(memberCampYears.userId, profiles.id),
+        eq(memberCampYears.orgId, orgId),
+        eq(memberCampYears.year, year),
+        eq(memberCampYears.attendanceResponse, "attending"),
+      ),
+    )
+    .where(
+      and(
+        eq(profiles.orgId, orgId),
+        eq(profiles.status, "active"),
+        isNotNull(profiles.profilePhotoPath),
+        isNull(profiles.profilePhotoOriginalPath),
+      ),
+    );
+
+  let sent = 0;
+  let claimed = 0;
+  let skipped = 0;
+
+  for (const member of rows) {
+    if (pastDeadline(deadlineAt)) break;
+    if (!member.email) {
+      skipped++;
+      continue;
+    }
+
+    const claimedOk = await claimReminderSend({
+      orgId,
+      type: "photo_fullsize",
+      profileId: member.id,
+      isoWeek,
+    });
+    if (!claimedOk) {
+      skipped++;
+      continue;
+    }
+    claimed++;
+
+    const firstName = firstNameOf(member.name);
+    const photoUrl = `${baseUrl}/member/profile`;
+    const outcome = await sendAfterClaim({
+      orgId,
+      type: "photo_fullsize",
+      profileId: member.id,
+      isoWeek,
+      send: () =>
+        sendEmail({
+          to: String(member.email),
+          subject: "Upload your original camp photo",
+          react: GenericReminderEmail({
+            firstName,
+            body: "Please upload the original, full-size version of your camp photo so camp organizers have a clear photo for camp materials.",
+            actionUrl: photoUrl,
+            actionLabel: "Upload Original Photo",
+            heading: "Original camp photo",
+          }),
+          memberId: member.id,
+          emailType: "announcement",
+          orgId,
+        }),
+    });
+
+    if (outcome === "sent") {
+      sent++;
+    } else {
+      skipped++;
+      if (outcome === "aborted") claimed--;
+    }
+  }
+
+  return { sent, claimed, skipped };
+};
 
 const sendAttendanceNudge: TypeSender = async ({ orgId, slug, year, isoWeek, deadlineAt }) => {
   const baseUrl = orgOrigin(slug);

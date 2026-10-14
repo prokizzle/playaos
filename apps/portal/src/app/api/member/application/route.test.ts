@@ -36,24 +36,41 @@ const mockAppFindFirst = vi.fn();
 const mockProfileFindFirst = vi.fn();
 const mockProfileUpdateWhere = vi.fn().mockResolvedValue(undefined);
 const mockUpdateReturning = vi.fn().mockResolvedValue([{ id: "app-draft-1" }]);
+const mockProfileSet = vi.fn();
+const mockTransaction = vi.fn();
 const mockInsertValues = vi.fn();
 const mockInsertReturning = vi.fn();
 
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
+vi.mock("@playa-os/db/client", () => {
+  const client = {
+    select: () => ({
+      from: () => ({
+        where: (...args: unknown[]) => ({
+          for: () => ({
+            limit: async () => {
+              const profile = await mockProfileFindFirst(...args);
+              return profile ? [profile] : [];
+            },
+          }),
+        }),
+      }),
+    }),
     query: {
       applications: { findFirst: (...args: unknown[]) => mockAppFindFirst(...args) },
       profiles: { findFirst: (...args: unknown[]) => mockProfileFindFirst(...args) },
     },
     update: () => ({
-      set: () => ({
-        where: (...args: unknown[]) => {
-          mockProfileUpdateWhere(...args);
-          return {
-            returning: (...args: unknown[]) => mockUpdateReturning(...args),
-          };
-        },
-      }),
+      set: (data: unknown) => {
+        mockProfileSet(data);
+        return {
+          where: (...args: unknown[]) => {
+            mockProfileUpdateWhere(...args);
+            return {
+              returning: (...args: unknown[]) => mockUpdateReturning(...args),
+            };
+          },
+        };
+      },
     }),
     insert: () => ({
       values: (row: unknown) => {
@@ -63,11 +80,20 @@ vi.mock("@playa-os/db/client", () => ({
         };
       },
     }),
-  },
-}));
+  };
+  return {
+    dbAdmin: {
+      ...client,
+      transaction: async (callback: (tx: typeof client) => Promise<unknown>) => {
+        mockTransaction(client);
+        return callback(client);
+      },
+    },
+  };
+});
 
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
-const { GET, POST } = await import("./route");
+const { GET, POST, PATCH } = await import("./route");
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -185,7 +211,8 @@ describe("POST /api/member/application", () => {
     expect(body.error).toMatch(/50 characters/i);
   });
 
-  it("returns 400 when a non-draft application already exists for the year", async () => {
+  it("returns the duplicate message when an already pending member submits again", async () => {
+    mockProfileFindFirst.mockResolvedValue({ status: "pending" });
     mockAppFindFirst.mockResolvedValue({ id: "app-existing", status: "pending" });
 
     const res = await POST(makePostRequest(validApplication));
@@ -209,6 +236,15 @@ describe("POST /api/member/application", () => {
     expect(mockUpdateReturning).toHaveBeenCalled();
   });
 
+  it("refuses submission when an administrator changed the draft before its update", async () => {
+    mockAppFindFirst.mockResolvedValue({ id: "draft", status: "draft" });
+    mockUpdateReturning.mockResolvedValueOnce([]);
+    const response = await POST(makePostRequest(validApplication));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ error: "Cannot modify a submitted application" });
+    expect(mockProfileSet).not.toHaveBeenCalledWith({ status: "pending" });
+  });
+
   it("resolves referral codes through findEligibleReferrerByCode and stores referredByUserId", async () => {
     const res = await POST(makePostRequest(validApplication));
     expect(res.status).toBe(200);
@@ -216,7 +252,7 @@ describe("POST /api/member/application", () => {
     expect(body.success).toBe(true);
     expect(body.applicationId).toBe("app-new");
 
-    expect(mockFindEligibleReferrerByCode).toHaveBeenCalledWith("org-1", "FRIEND42");
+    expect(mockFindEligibleReferrerByCode).toHaveBeenCalledWith("org-1", "FRIEND42", expect.any(Object));
     const inserted = mockInsertValues.mock.calls[0]?.[0] as { referredByUserId?: string; year?: number };
     expect(inserted?.referredByUserId).toBe("referrer-1");
     expect(inserted?.year).toBe(CURRENT_YEAR);
@@ -230,5 +266,89 @@ describe("POST /api/member/application", () => {
 
     const inserted = mockInsertValues.mock.calls[0]?.[0] as { referredByUserId?: string | null };
     expect(inserted?.referredByUserId).toBeNull();
+  });
+});
+
+describe("application submission transition boundary", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMemberAuth();
+    mockAppFindFirst.mockReset().mockResolvedValue(null);
+    mockProfileFindFirst.mockReset().mockResolvedValue({ status: "registered" });
+    mockInsertReturning.mockReset().mockResolvedValue([{ id: "app-new" }]);
+    mockFindEligibleReferrerByCode.mockReset().mockResolvedValue(null);
+  });
+  it.each(["active", "rejected", "approved"])(
+    "rejects %s before saving profile or application data",
+    async (status) => {
+      mockProfileFindFirst.mockResolvedValue({ status });
+      const result = await POST(makePostRequest(validApplication));
+      expect(result.status).toBe(400);
+      expect(mockProfileSet).not.toHaveBeenCalled();
+      expect(mockInsertValues).not.toHaveBeenCalled();
+    },
+  );
+  it("ignores caller-supplied status, role, userId and orgId", async () => {
+    const result = await POST(
+      makePostRequest({ ...validApplication, userId: "victim", orgId: "other", status: "active", role: "super_admin" }),
+    );
+    expect(result.status).toBe(200);
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user-1", orgId: "org-1", status: "pending" }),
+    );
+    expect(mockProfileSet).toHaveBeenCalledWith({ status: "pending" });
+    expect(mockTransaction).toHaveBeenCalledOnce();
+    expect(mockProfileSet).not.toHaveBeenCalledWith(expect.objectContaining({ role: "super_admin" }));
+  });
+});
+
+it("does not overwrite a draft when the member transition is invalid", async () => {
+  vi.clearAllMocks();
+  mockMemberAuth();
+  mockAppFindFirst.mockResolvedValue({ id: "draft", status: "draft" });
+  mockProfileFindFirst.mockResolvedValue({ status: "active" });
+  const result = await POST(makePostRequest(validApplication));
+  expect(result.status).toBe(400);
+  expect(mockProfileSet).not.toHaveBeenCalled();
+  expect(mockInsertValues).not.toHaveBeenCalled();
+});
+
+it("keeps referral lookup on the submission transaction's connection", async () => {
+  vi.clearAllMocks();
+  mockMemberAuth();
+  mockAppFindFirst.mockResolvedValue(null);
+  mockProfileFindFirst.mockResolvedValue({ status: "registered" });
+  mockFindEligibleReferrerByCode.mockResolvedValue({ id: "ref" });
+  await POST(makePostRequest(validApplication));
+  expect(mockFindEligibleReferrerByCode.mock.calls[0]?.[2]).toBe(mockTransaction.mock.calls[0]?.[0]);
+});
+
+describe("draft submission serialization", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMemberAuth();
+    mockProfileFindFirst
+      .mockReset()
+      .mockResolvedValue({ status: "registered", firstName: "River", lastName: "Camper" });
+    mockAppFindFirst.mockReset().mockResolvedValue(null);
+    mockInsertReturning.mockReset().mockResolvedValue([{ id: "draft-new" }]);
+  });
+  it("locks before checking submitted state and refuses every draft write after submission", async () => {
+    mockAppFindFirst.mockResolvedValue({ id: "submitted", status: "pending" });
+    const response = await PATCH(makePostRequest({ draftStep: 2, firstName: "Changed" }));
+    expect(response.status).toBe(400);
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockProfileFindFirst.mock.invocationCallOrder[0]).toBeLessThan(mockAppFindFirst.mock.invocationCallOrder[0]);
+    expect(mockProfileSet).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+  it("writes partial profile and draft data together under the submission lock", async () => {
+    const response = await PATCH(makePostRequest({ draftStep: 2, firstName: "River", lastName: "Updated" }));
+    expect(response.status).toBe(200);
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockProfileFindFirst.mock.invocationCallOrder[0]).toBeLessThan(mockAppFindFirst.mock.invocationCallOrder[0]);
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: "org-1", userId: "user-1", status: "draft" }),
+    );
   });
 });

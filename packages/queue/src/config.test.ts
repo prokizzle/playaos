@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { isQueueEnabled, QUEUE_CONFIG } from "./config";
+import { QUEUE_NAMES } from "./types";
 
 describe("isQueueEnabled", () => {
   afterEach(() => {
@@ -33,8 +34,9 @@ describe("isQueueEnabled", () => {
 });
 
 describe("QUEUE_CONFIG", () => {
-  it("has config for all 13 queues", () => {
-    expect(Object.keys(QUEUE_CONFIG)).toHaveLength(13);
+  it("has config for every registered queue", () => {
+    expect(Object.keys(QUEUE_CONFIG).sort()).toEqual([...QUEUE_NAMES].sort());
+    expect(QUEUE_CONFIG.broadcast_preparation).toEqual({ maxRetries: 5, batchSize: 1, visibilityTimeoutSeconds: 120 });
     expect(QUEUE_CONFIG.email.maxRetries).toBe(3);
     expect(QUEUE_CONFIG.webhook_side_effects.maxRetries).toBe(5);
     expect(QUEUE_CONFIG.outbound_webhook.maxRetries).toBe(5);

@@ -190,6 +190,7 @@ export type {
   Scholarship,
   ScholarshipStats,
   ScholarshipStatus,
+  SetPhotoPayload,
   SheetsSyncResult,
   ShelterTypeDistribution,
   Shift,

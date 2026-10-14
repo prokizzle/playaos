@@ -26,7 +26,7 @@ export type ShiftAdminOperation =
       maxSlots: number;
     }
   | { action: "clear_day"; date: string }
-  | { action: "copy_day"; sourceDate: string; targetDate: string }
+  | { action: "copy_day"; sourceDate: string; targetDate: string; publish?: boolean }
   | { action: "remove_signup"; id: string }
   | { action: "signup_role"; id: string; role: string };
 
@@ -164,7 +164,12 @@ export async function runShiftAdminOperation(
       const slotKey = (row: { shiftTypeId: string; startTime: string | null; endTime: string | null }) =>
         `${row.shiftTypeId}|${row.startTime}|${row.endTime}`;
       const taken = new Set(existing.map(slotKey));
-      const missing = rows.filter((row) => !taken.has(slotKey(row)));
+      const missing = rows.filter((row) => {
+        const key = slotKey(row);
+        if (taken.has(key)) return false;
+        taken.add(key);
+        return true;
+      });
       if (!missing.length) return { copiedCount: 0, skippedCount: rows.length };
       await tx.insert(shifts).values(
         missing.map((row) => ({
@@ -176,7 +181,7 @@ export async function runShiftAdminOperation(
           endTime: row.endTime,
           maxSlots: row.maxSlots,
           notes: row.notes,
-          isPublished: false,
+          isPublished: operation.publish ?? false,
         })),
       );
       return { copiedCount: missing.length, skippedCount: rows.length - missing.length };
