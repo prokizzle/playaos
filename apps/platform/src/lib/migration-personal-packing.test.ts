@@ -83,13 +83,34 @@ describe("canonical personal packing import", () => {
           slug: "camp:imported-camp",
           year: 2023,
           status: "need",
-          member_notes: "Check first",
+          member_notes: "Not yet reviewed (imported from Waffles).\n\nCheck first",
         }),
       ]),
     );
     expect(f.writes.find((w) => w.table === "packing_item_placements")?.rows[0]).toMatchObject({
       slug: `me:${personalId}`,
       year: 2024,
+    });
+    const count = f.writes.length;
+    await runMigration(f.plan, "org", f.ports);
+    expect(f.writes).toHaveLength(count);
+  });
+  it.each([
+    null,
+    "Decide whether to bring this",
+    "A long original note fills the first line.\nAnother original line.\nMore details to keep.",
+  ])("keeps undecided progress visible when original notes are %s", async (notes) => {
+    const f = fixture();
+    f.source.member_packing_items[0].member_notes = notes;
+    const result = await runMigration(f.plan, "org", f.ports);
+    expect(result.tables.every((table) => table.status === "done")).toBe(true);
+    const status = f.writes
+      .filter((write) => write.table === "packing_item_status")
+      .flatMap((write) => write.rows)
+      .find((row) => row.slug === "camp:imported-camp");
+    expect(status).toMatchObject({
+      status: "need",
+      member_notes: ["Not yet reviewed (imported from Waffles).", notes].filter(Boolean).join("\n\n"),
     });
     const count = f.writes.length;
     await runMigration(f.plan, "org", f.ports);

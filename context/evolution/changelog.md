@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-10-14 — Preserve undecided packing progress on import
+
+- Legacy undecided items retain a member-visible review reminder alongside any existing member notes. The supported status remains unchanged, and reruns do not duplicate annotations.
+- [Camp logistics](../intent/feature-camp-logistics.md) and the [cutover decision](../decisions/044-waffles-cutover-open-decisions.md) document the behavior. Existing imported rows require a separately reviewed repair; this change does not overwrite them.
+
 ## 2026-10-13 — Preserve shared photo objects
 
 - Cleanup compares replaced keys with both committed photo references, preserving a shared object when only one reference changes. Both replacement directions have regressions.
