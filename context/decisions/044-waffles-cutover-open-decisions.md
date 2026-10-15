@@ -14,6 +14,10 @@ The Waffles flip was blocked on four decisions that had been named but never wri
 
 ## Implementation amendment
 
+Legacy undecided packing progress keeps the supported `need` status and prefixes a member-visible
+`not yet reviewed` annotation without replacing existing notes. Source status snapshots remain
+private migration evidence; reruns do not overwrite already imported or member-edited progress.
+
 The final web implementation uses 15-second visible-page polling and immediate successful-write
 refresh, an auth-owned global deletion retry surface, and explicit retained legacy mobile deployment
 routing. Production acceptance remains evidence-gated; no installed-mobile hostname or 72-hour

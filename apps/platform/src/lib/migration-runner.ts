@@ -676,7 +676,10 @@ async function runPersonalPackingTable(mapping: TableMapping, ports: RunnerPorts
         slug,
         year,
         status: sourceStatus === "review" ? "need" : sourceStatus,
-        member_notes: s.member_notes ?? null,
+        member_notes:
+          sourceStatus === "review"
+            ? ["Not yet reviewed (imported from Waffles).", str(s.member_notes)].filter(Boolean).join("\n\n")
+            : (s.member_notes ?? null),
       };
       if (s.updated_at != null) row.updated_at = s.updated_at;
     }
