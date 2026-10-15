@@ -127,7 +127,7 @@ describe("MapFieldsPanel", () => {
   it("edits only the selected source mapping when two sources share a target", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     renderPanel(vi.fn().mockResolvedValue({ ok: true, tables: VALID_SOURCES }));
-    const member = await screen.findByRole("checkbox", { name: "member_packing_items → packing_item_status" });
+    const member = await screen.findByLabelText("member_packing_items → packing_item_status");
     const custom = screen.getByRole("checkbox", { name: "member_custom_packing_items → packing_item_status" });
     fireEvent.click(member);
     expect(member).not.toBeChecked();

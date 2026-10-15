@@ -36,6 +36,8 @@ One process holds an exclusive `<manifestPath>.lock`. After a killed process, ve
 
 ## Required rehearsal evidence
 
+Legacy `review` progress imports as `need` with `Not yet reviewed (imported from Waffles).` prefixed to member notes. Existing notes remain intact after the reminder, so long notes cannot hide it behind the member page's two-line clamp. The annotation preserves the undecided meaning in member-facing data without adding a new status. Retain the original source snapshot and review the conversion counts. Previously mapped rows are skipped on rerun; any earlier imports lacking the annotation require a separate reviewed repair that preserves later member edits.
+
 For each of two snapshots, record full source/target counts, mapping revision, identity reconciliation, packing table warnings, skipped placement ids, placement years and all-year empty-bin visibility. Test a second run against the same snapshot and verify no duplicate bins/placements. Resolve target uniqueness conflicts and unmapped owners before accepting the report.
 
 Prepare the reviewed object inventory; verify destination buckets/configuration and private checkpoint permissions. Run copy against the rehearsal target, require all entries rewritten, and inspect member/admin downloads of cropped/original photos, documents, signed PDFs and signature images. Check checksums by downloading through the actual application path as well as the service adapter. Restore a field from recorded prior value in rehearsal to exercise rollback. Run member-bound organizer reads/writes and cross-account rejection checks through the v1 API.
