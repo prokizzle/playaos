@@ -12,6 +12,8 @@ and existing members can refer newcomers.
 Membership is per year — returning members re-confirm attendance and refresh their details each
 season.
 
+Camp organizers can draft and customize agreements before publishing them for members to read and sign.
+
 ## Why
 
 Choosing who joins is one of the highest-stakes decisions a camp makes, and it is usually done by
@@ -60,6 +62,12 @@ details is the only approach that scales.
 - History cannot claim future years, and one camp's history update cannot affect another camp.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
 
+- [x] Organizers can request changes to agreement text and see the applied changes before publishing
+- [x] The assistant receives the current agreement text and reports failed edits, including requests rejected before an edit can be applied
+- [x] An empty draft cannot be published, and publishing is unavailable while changes are being generated
+- [ ] Agreement purposes are independent: publishing a community agreement must not replace a liability waiver
+- [ ] Organizers can save unfinished drafts and reopen published content for revision
+
 ## Related
 
 - [Decision: Inbound application replies](../decisions/053-inbound-application-replies.md)
@@ -85,6 +93,7 @@ details is the only approach that scales.
 - [Decision: Member attendance history](../decisions/046-member-attendance-history.md)
 
 ## Status
+- **Updated**: 2026-10-16 (AI waiver editing repaired; document lifecycle gaps explicitly outstanding)
 - **Updated**: 2026-10-13 (original photo uploads and application transition validation)
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-09-16 (PLA-1087 applicant socials as clickable buttons)

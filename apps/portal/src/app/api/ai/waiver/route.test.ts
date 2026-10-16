@@ -49,4 +49,20 @@ describe("POST /api/ai/waiver", () => {
     expect(args.providerOptions).toEqual(GATEWAY_PROVIDER_OPTIONS);
     expect(args.providerOptions.gateway.order).toEqual(["anthropic", "vertex", "bedrock"]);
   });
+
+  it("includes existing clause bodies in the model context", async () => {
+    await POST(
+      new Request("http://localhost/api/ai/waiver", {
+        method: "POST",
+        body: JSON.stringify({
+          messages: [{ role: "user", parts: [{ type: "text", text: "Revise this" }] }],
+          draft: {
+            title: "Test",
+            sections: [{ id: "risk", heading: "Risk", body: "Original clause text", required: true }],
+          },
+        }),
+      }),
+    );
+    expect(mockStreamText.mock.calls.at(-1)?.[0].system).toContain("Original clause text");
+  });
 });

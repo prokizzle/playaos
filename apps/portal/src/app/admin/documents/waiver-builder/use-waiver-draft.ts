@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -15,18 +15,24 @@ import type { TemplateSummary, WaiverChatActions, WaiverToolArgs } from "./waive
 export function useWaiverDraft(templates: TemplateSummary[], actions: WaiverChatActions) {
   const router = useRouter();
   const [draft, setDraft] = useState<WaiverContent | null>(null);
+  const draftRef = useRef(draft);
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [isPublishing, startPublish] = useTransition();
 
   const applyToolCall = useCallback((toolName: string, args: WaiverToolArgs) => {
-    setDraft((prev) => applyToolCallToDraft(prev, toolName, args));
+    const next = applyToolCallToDraft(draftRef.current, toolName, args);
+    if (!next) throw new Error("Select a waiver draft before editing");
+    draftRef.current = next;
+    setDraft(next);
+    return next;
   }, []);
 
   const selectTemplate = useCallback(
     (slug: string) => {
       const template = templates.find((t) => t.slug === slug);
       if (!template) return;
+      draftRef.current = template.content;
       setDraft(template.content);
       setSelectedTemplate(slug);
       setPublishError(null);
@@ -35,6 +41,7 @@ export function useWaiverDraft(templates: TemplateSummary[], actions: WaiverChat
   );
 
   const startBlankDraft = useCallback((blank: WaiverContent) => {
+    draftRef.current = blank;
     setDraft(blank);
   }, []);
 
