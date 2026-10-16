@@ -2,6 +2,9 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const receiveApplicationReply = vi.hoisted(() => vi.fn());
+vi.mock("@playa-os/portal-data/applications/receive-reply", () => ({ receiveApplicationReply }));
+
 const verifyResendWebhook = vi.hoisted(() => vi.fn());
 const emailLogFindFirst = vi.hoisted(() => vi.fn());
 const webhookFindFirst = vi.hoisted(() => vi.fn());
@@ -58,12 +61,32 @@ beforeEach(() => {
   setPayloads.length = 0;
   vi.clearAllMocks();
   process.env.RESEND_WEBHOOK_SECRET = "whsec_test";
+  process.env.RESEND_APPLICATION_REPLIES_ENABLED = "true";
   insertValues.mockResolvedValue(undefined);
   updateWhere.mockImplementation(() => Promise.resolve());
   emailLogFindFirst.mockResolvedValue({ id: LOG_ID, orgId: ORG_ID });
 });
 
 describe("resend webhook POST", () => {
+  it("defaults verified receiving events off before any handler or database work", async () => {
+    delete process.env.RESEND_APPLICATION_REPLIES_ENABLED;
+    verifyResendWebhook.mockReturnValue({ type: "email.received", data: { email_id: "incoming" } });
+    const response = await POST(makeRequest());
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(receiveApplicationReply).not.toHaveBeenCalled();
+    expect(emailLogFindFirst).not.toHaveBeenCalled();
+    expect(insertValues).not.toHaveBeenCalled();
+  });
+  it("dispatches only verified received events before outgoing-log lookup", async () => {
+    const event = { type: "email.received", data: { email_id: "incoming" } };
+    verifyResendWebhook.mockReturnValue(event);
+    receiveApplicationReply.mockResolvedValue(Response.json({ received: true }));
+    const request = new Request("https://camp.playaos.app/api/webhooks/resend", { method: "POST", body: "payload" });
+    expect((await POST(request as NextRequest)).status).toBe(200);
+    expect(receiveApplicationReply).toHaveBeenCalledWith(event, "camp.playaos.app");
+    expect(emailLogFindFirst).not.toHaveBeenCalled();
+  });
   it("500s when RESEND_WEBHOOK_SECRET is unset", async () => {
     delete process.env.RESEND_WEBHOOK_SECRET;
     const res = await POST(makeRequest());

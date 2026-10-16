@@ -47,6 +47,8 @@ export const emailQueuePayloadSchema = z.object({
   orgId: z.string(),
   replyTo: z.string().optional(),
   broadcastId: z.string().optional(),
+  idempotencyKey: z.string().optional(),
+  sendBefore: z.string().datetime().optional(),
   retryCount: z.number(),
 });
 

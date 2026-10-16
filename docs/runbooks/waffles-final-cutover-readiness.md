@@ -138,3 +138,26 @@ own reviewed checkpoint rather than sharing this local mutex.
 ## Custom-audience broadcast deployment (PLA-1376)
 
 The durable preparation path requires its migration, API job, paired dispatch credentials and Edge consumer before custom-audience sends are enabled. Follow the [deployment and recovery runbook](broadcast-preparation.md). Code verification does not replace a consented non-production queue-drain receipt, and configuring broadcasts must not arm unrelated scheduled jobs.
+
+## Applicant reply delivery (PLA-1431)
+
+Inbound replies default off: `RESEND_APPLICATION_REPLIES_ENABLED` must remain unset or false until
+the worker/configuration and provider event ownership are verified. The portal rejects signed
+receiving events with uncached 503 before database/queue work while disabled; this is not proof of
+durable provider buffering. Enable the flag through the authorized portal deployment only after
+those gates and the acceptance plan are established.
+
+Do not treat Resend delivery-status webhook acceptance as inbound-reply parity. Before moving
+`email.received`, verify the target `process-queue` worker includes keyed forwarding support
+(`email-idempotency.ts`), with the same Resend account ownership as the portal Receiving API.
+Confirm portal `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `RESEND_INBOUND_DOMAIN` and
+`NEXT_PUBLIC_BASE_DOMAIN` configuration without exposing their values. The receiving endpoint
+is the camp portal's `/api/webhooks/resend`; the existing Waffles public URLs stay unchanged.
+
+Rehearse one authorized test-account manual interview reply: content appears only in its camp
+conversation; assigned interviewer receives the forward and Reply targets the applicant mailbox (not the inbound
+application route); direct interviewer replies are not automatically captured in the conversation; replaying the same receiving email ID
+does not create another message or queue entry. Check worker completion, bounded retries/DLQ
+and old in-flight provider events separately. Preserve imported `resend_id` values. Do not renew
+a forwarding deadline/key for DLQ replay before reconciling the provider outcome. No real applicant
+sends or subscription changes are implied by this checklist. See [ADR-113](../decisions/113-inbound-application-replies.md).

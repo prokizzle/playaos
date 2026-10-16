@@ -2,6 +2,7 @@ import { AwsClient } from "https://esm.sh/aws4fetch@1";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { buildEmailLogRow } from "./email-log.ts";
+import { keyedEmailOptions } from "./email-idempotency.ts";
 import { handleSendFailure } from "./email-retry.ts";
 import { buildSesEmailRequestBody, isEmailLoggable, type EmailPayload } from "./email-send.ts";
 
@@ -28,13 +29,15 @@ export async function processEmailMessage(message: Record<string, unknown>, supa
   let sesMessageId: string | null = null;
   let providerMessageId: string | null = null;
   const resendApiKey = Deno.env.get("RESEND_API_KEY");
+  const idempotencyKey = keyedEmailOptions(message, resendApiKey);
   try {
     if (resendApiKey) {
-      providerMessageId = await sendViaResend({ to, subject, html, from, replyTo, apiKey: resendApiKey });
+      providerMessageId = await sendViaResend({ to, subject, html, from, replyTo, apiKey: resendApiKey, idempotencyKey });
     } else {
       sesMessageId = await sendViaSes({ to, subject, html, from, replyTo }, loggable);
     }
   } catch (sendErr) {
+    if (idempotencyKey) throw sendErr;
     // Record a durable email_retries row for attributable sends with content and ack — the
     // retry registry (6-step backoff), not pgmq's 3-read/DLQ path, owns retries here. Sends
     // that can't be recorded rethrow so pgmq redelivers / dead-letters. See handleSendFailure.
@@ -97,7 +100,7 @@ async function sendViaSes(payload: EmailPayload, attachConfigSet: boolean): Prom
 // Resend (global override)
 // ---------------------------------------------------------------------------
 
-async function sendViaResend(payload: EmailPayload & { apiKey: string }): Promise<string | null> {
+async function sendViaResend(payload: EmailPayload & { apiKey: string; idempotencyKey?: string }): Promise<string | null> {
   const body: Record<string, unknown> = {
     from: payload.from,
     to: payload.to,
@@ -111,6 +114,7 @@ async function sendViaResend(payload: EmailPayload & { apiKey: string }): Promis
     headers: {
       Authorization: `Bearer ${payload.apiKey}`,
       "Content-Type": "application/json",
+      ...(payload.idempotencyKey ? { "Idempotency-Key": payload.idempotencyKey } : {}),
     },
     body: JSON.stringify(body),
   });
