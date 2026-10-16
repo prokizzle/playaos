@@ -33,6 +33,8 @@ const REPO_ROOT = resolve(__dirname, "../../../..");
 
 const ALLOWED_CONSUMERS = [
   "apps/portal/src/app/admin/applications/actions.test-harness.ts",
+  // Global receiving domain and platform sender only; application identity is resolved per org.
+  "packages/portal-data/src/applications/receive-reply.ts",
   "packages/portal-data/src/applications/transition.ts",
   "packages/portal-data/src/config/app-url.ts",
   "packages/portal-data/src/config/org-branding.ts",

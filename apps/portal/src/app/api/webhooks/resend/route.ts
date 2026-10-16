@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { emailLogs, webhookLogs } from "@playa-os/db/schema";
+import { receiveApplicationReply } from "@playa-os/portal-data/applications/receive-reply";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { verifyResendWebhook } from "@playa-os/portal-infra/webhooks/resend";
 import { and, eq, sql } from "drizzle-orm";
@@ -79,6 +80,18 @@ export async function POST(request: NextRequest) {
   );
   if (parsed === null) {
     return Response.json({ error: "Invalid signature" }, { status: 401 });
+  }
+  if (typeof parsed === "object" && "type" in parsed && parsed.type === "email.received") {
+    if (process.env.RESEND_APPLICATION_REPLIES_ENABLED !== "true") {
+      return Response.json(
+        { error: "Inbound replies are not enabled" },
+        {
+          status: 503,
+          headers: { "Cache-Control": "no-store" },
+        },
+      );
+    }
+    return receiveApplicationReply(parsed, new URL(request.url).hostname);
   }
   if (!isResendWebhookEvent(parsed)) {
     return Response.json({ error: "Unexpected payload shape" }, { status: 400 });
