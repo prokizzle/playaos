@@ -3255,3 +3255,15 @@ See [decision 053](../decisions/053-inbound-application-replies.md).
 Review correction: interviewer replies use the validated applicant sender address directly, avoiding a return into inbound processing. Malformed or internal application-route sender addresses are rejected. Direct interviewer replies are not automatically captured in the portal conversation.
 
 Coordinated rollout gate: inbound reply processing defaults off until the reviewed worker, receiving configuration and provider event ownership are verified; outgoing delivery tracking is unchanged.
+
+
+## 2026-10-16 — Repair AI waiver editing through the actual SDK transport
+
+- Correct the SDK tool input adapter, include current clause bodies in requests, and return applied draft results to the conversation.
+- Continue successful tool turns for confirmation, bounded to five requests per user message; stop automatic continuation on failed edits and show the failure.
+- Surface SDK-streamed tool input/output failures from the current user turn, including server-rejected input that never reaches the edit callback; prior-turn errors clear when the organizer sends a new request.
+- Validate incoming edits before mutating the draft; report missing update/removal targets. Preserve failures across mixed-success tool batches and log rejected SDK result writes without unhandled promises.
+- Start scratch drafts with no placeholder clause; prevent publishing during generation.
+- Intent: [Membership Lifecycle](../intent/feature-membership-lifecycle.md). Existing stack decision and component-action pattern remain unchanged; this restores the intended integration, with no new architecture.
+- TDD: observed failures before implementation for SDK input, full clause context, scratch publishing, pending generation, missing targets, malformed additions, tool confirmation, failed-edit retries, and continuation bounds. Integration tests use the installed SDK hook/parser with synthetic SSE responses, not mocked chat.
+- Remaining product work: document-purpose separation, save/resume/manual editing, and purpose-appropriate signing copy. Existing publication still replaces the camp/year active waiver.

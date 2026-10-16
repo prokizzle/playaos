@@ -22,6 +22,7 @@ const draftContextSchema = z
       z.object({
         id: z.string(),
         heading: z.string(),
+        body: z.string(),
         required: z.boolean(),
       }),
     ),
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
     ? `\n\n## Current Draft Context\nTitle: ${parsedBody.data.draft.title}\nSections:\n${parsedBody.data.draft.sections
         .map(
           (section) =>
-            `- sectionId: ${section.id}; heading: ${section.heading}; required: ${section.required ? "yes" : "no"}`,
+            `- sectionId: ${section.id}; heading: ${section.heading}; body: ${JSON.stringify(section.body)}; required: ${section.required ? "yes" : "no"}`,
         )
         .join("\n")}\nUse these exact sectionId values when updating or removing sections.`
     : "\n\n## Current Draft Context\nThe current draft is blank. Add new sections instead of updating or removing existing sections.";

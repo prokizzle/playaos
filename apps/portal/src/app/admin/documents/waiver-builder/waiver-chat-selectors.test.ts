@@ -50,14 +50,14 @@ describe("canPublishDraft", () => {
     expect(canPublishDraft({ title: "T", sections: [] })).toBe(false);
   });
 
-  it("is true with a title and at least one section", () => {
-    expect(canPublishDraft(BLANK_DRAFT)).toBe(true);
+  it("rejects the untouched scratch draft", () => {
+    expect(canPublishDraft(BLANK_DRAFT)).toBe(false);
   });
 });
 
 describe("toolCallArgs", () => {
-  it("returns the args record when present", () => {
-    expect(toolCallArgs({ args: { heading: "x" } })).toEqual({ heading: "x" });
+  it("returns the SDK input record when present", () => {
+    expect(toolCallArgs({ input: { heading: "x" } })).toEqual({ heading: "x" });
   });
 
   it("returns an empty object when args is absent", () => {
