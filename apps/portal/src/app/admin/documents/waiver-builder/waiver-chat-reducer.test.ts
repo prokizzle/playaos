@@ -68,3 +68,14 @@ describe("applyToolCallToDraft", () => {
     expect(BASE.sections).toHaveLength(2);
   });
 });
+
+describe("invalid AI edits", () => {
+  it("rejects a missing target rather than claiming success", () => {
+    expect(() => applyToolCallToDraft(BASE, "updateSection", { sectionId: "missing", body: "New" })).toThrow(
+      "Section not found",
+    );
+  });
+  it("rejects malformed additions before corrupting the draft", () => {
+    expect(() => applyToolCallToDraft(BASE, "addSection", {})).toThrow();
+  });
+});

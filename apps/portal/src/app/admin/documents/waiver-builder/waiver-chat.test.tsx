@@ -30,6 +30,7 @@ vi.mock("@ai-sdk/react", () => ({
 
 vi.mock("ai", () => ({
   DefaultChatTransport: vi.fn(),
+  lastAssistantMessageIsCompleteWithToolCalls: vi.fn().mockReturnValue(false),
 }));
 
 const VALID_CONTENT: WaiverContent = {
@@ -64,6 +65,7 @@ function renderWaiverChat({
           content,
         },
       ]}
+      vars={{ campName: "Test", eventYear: 2030 }}
       actions={{ publishWaiver }}
     />,
   );

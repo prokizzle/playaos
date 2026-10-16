@@ -37,7 +37,7 @@ export function WaiverChat({ templates, vars, actions }: WaiverChatProps) {
       <PreviewPane
         draft={draft}
         vars={vars}
-        canPublish={canPublish}
+        canPublish={canPublish && !isLoading}
         isPublishing={isPublishing}
         publishError={publishError}
         onPublish={publish}
