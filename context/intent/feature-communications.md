@@ -18,6 +18,13 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 
 ## Acceptance Criteria
 
+- [x] Applicant reply processing remains disabled until the delivery system and ownership are accepted for rollout.
+
+- [x] Interviewers can reply directly to applicants from forwarded emails. Those direct replies are not automatically added to the portal conversation.
+
+- [x] Applicant email replies appear in the correct camp conversation and are forwarded to the assigned interviewer. Repeated deliveries do not create duplicate conversations or forwarding jobs; exhausted or uncertain forwarding stays available for reconciliation.
+
+
 - [x] When enabled, active attending members with a directory photo but no original receive at most one original-photo reminder each week; saving the original clears eligibility (PLA-1377).
 - [x] Organizers receive queued feedback while a custom audience is prepared in the background.
 - [x] Interrupted preparation can resume without asking organizers to resubmit.
@@ -50,6 +57,9 @@ operational gates in the [readiness runbook](../../docs/runbooks/waffles-final-c
 See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 
 ## Related
+
+- [Decision: Inbound application replies](../decisions/053-inbound-application-replies.md)
+
 
 - [Decision: Durable broadcast preparation](../decisions/052-durable-broadcast-preparation.md)
 

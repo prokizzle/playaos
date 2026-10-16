@@ -23,6 +23,9 @@ details is the only approach that scales.
 
 ## Acceptance Criteria
 
+- [x] Applicants can reply to manual interview invitations and organizers can read those replies in the application conversation.
+
+
 - [x] Imported member photos remain visible in the directory and profile after storage migration.
 
 - [x] Invalid application transitions are rejected before saving; submissions cannot select another member or camp, change privileges, or leave application and membership statuses inconsistent (PLA-1398).
@@ -58,6 +61,9 @@ details is the only approach that scales.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
 
 ## Related
+
+- [Decision: Inbound application replies](../decisions/053-inbound-application-replies.md)
+
 
 - [Anti-pattern: Global client inside a transaction](../knowledge/anti-patterns/global-client-inside-transaction.md)
 

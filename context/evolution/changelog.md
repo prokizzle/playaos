@@ -3242,3 +3242,16 @@ Day-copy deduplication now also reserves each accepted source slot within the ba
 ## 2026-10-14 — Imported photo rendering
 
 Storage-copy rewrites now preserve the public image URL contract for directory avatars and originals, while private document fields retain object keys. Compare-and-set accepts the same previously migrated key to repair old checkpoints without overwriting member edits. Regressions exercise the real adapter write and avatar transform. Membership Lifecycle intent updated; ADR-101 remains the governing cutover decision.
+
+## 2026-10-16 — Applicant reply parity (PLA-1431)
+
+Verified received-email events retrieve content through the Resend Receiving API, scope the
+application to the portal camp and atomically store the conversation, receipt and forwarding job.
+Duplicate receiving IDs do not enqueue again. Keyed forwards require Resend, bypass the key-losing
+generic retry registry and stop after their conservative retry deadline for DLQ reconciliation.
+Provider subscription changes and an authorized end-to-end mail rehearsal remain operational gates.
+See [decision 053](../decisions/053-inbound-application-replies.md).
+
+Review correction: interviewer replies use the validated applicant sender address directly, avoiding a return into inbound processing. Malformed or internal application-route sender addresses are rejected. Direct interviewer replies are not automatically captured in the portal conversation.
+
+Coordinated rollout gate: inbound reply processing defaults off until the reviewed worker, receiving configuration and provider event ownership are verified; outgoing delivery tracking is unchanged.

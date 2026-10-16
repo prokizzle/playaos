@@ -49,6 +49,9 @@ await tx.execute(
 
 ## Related
 
+- [Decision: Inbound application replies](../../decisions/053-inbound-application-replies.md)
+
+
 - [Decision: Durable broadcast preparation](../../decisions/052-durable-broadcast-preparation.md)
 
 - [Decision: Email and Notification Providers](../../decisions/008-email-and-notifications.md)
