@@ -91,19 +91,23 @@ describe("revokeAppleLinkedAccess", () => {
   it("bans, deactivates profiles/global account, and revokes API keys", async () => {
     const updateUserById = vi.fn().mockResolvedValue({ error: null });
     const signOut = vi.fn().mockResolvedValue({ error: null });
+    const rpc = vi.fn().mockResolvedValue({ error: null });
     const eq = vi.fn().mockResolvedValue({ error: null });
     const update = vi.fn().mockReturnValue({ eq });
     const from = vi.fn().mockReturnValue({ update });
 
     const supabase = {
       auth: { admin: { updateUserById, signOut } },
+      rpc,
       from,
     } as unknown as AppleWebhookSupabase;
 
     await revokeAppleLinkedAccess(supabase, "sb-user-1");
 
     expect(updateUserById).toHaveBeenCalledWith("sb-user-1", { ban_duration: "876600h" });
-    expect(signOut).toHaveBeenCalledWith("sb-user-1", "global");
+    expect(signOut).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledWith("revoke_apple_user_sessions", { p_supabase_user_id: "sb-user-1" });
+    expect(updateUserById.mock.invocationCallOrder[0]).toBeLessThan(rpc.mock.invocationCallOrder[0]);
     expect(from).toHaveBeenCalledWith("profiles");
     expect(from).toHaveBeenCalledWith("global_accounts");
     expect(from).toHaveBeenCalledWith("public_api_keys");
@@ -111,34 +115,28 @@ describe("revokeAppleLinkedAccess", () => {
     expect(eq).toHaveBeenCalledWith("id", "sb-user-1");
   });
 
-  it("throws when the profile update fails after a successful ban", async () => {
-    const eq = vi
-      .fn()
-      .mockResolvedValueOnce({ error: { message: "profile update failed" } });
+  it.each(
+    ["ban", "sessions", "profiles", "global_accounts", "public_api_keys"].flatMap((step) => [
+      { step, rejects: false },
+      { step, rejects: true },
+    ]),
+  )("attempts every revocation when $step fails (rejected promise: $rejects)", async ({ step, rejects }) => {
+    const attempts: string[] = [];
+    async function performStep(name: string) {
+      attempts.push(name);
+      if (name === step) {
+        if (rejects) throw new Error(`${name} failed`);
+        return { error: { message: `${name} failed` } };
+      }
+      return { error: null };
+    }
     const supabase = {
-      auth: {
-        admin: {
-          updateUserById: vi.fn().mockResolvedValue({ error: null }),
-          signOut: vi.fn().mockResolvedValue({ error: null }),
-        },
-      },
-      from: vi.fn().mockReturnValue({ update: vi.fn().mockReturnValue({ eq }) }),
+      auth: { admin: { updateUserById: vi.fn(() => performStep("ban")) } },
+      rpc: vi.fn(() => performStep("sessions")),
+      from: vi.fn((table: string) => ({ update: vi.fn(() => ({ eq: vi.fn(() => performStep(table)) })) })),
     } as unknown as AppleWebhookSupabase;
 
-    await expect(revokeAppleLinkedAccess(supabase, "sb-user-1")).rejects.toThrow("profile update failed");
-  });
-
-  it("throws when the ban call fails", async () => {
-    const supabase = {
-      auth: {
-        admin: {
-          updateUserById: vi.fn().mockResolvedValue({ error: { message: "ban failed" } }),
-        },
-      },
-      from: vi.fn(),
-    } as unknown as AppleWebhookSupabase;
-
-    await expect(revokeAppleLinkedAccess(supabase, "sb-user-1")).rejects.toThrow("ban failed");
-    expect(supabase.from).not.toHaveBeenCalled();
+    await expect(revokeAppleLinkedAccess(supabase, "sb-user-1")).rejects.toThrow(`${step} failed`);
+    expect(attempts).toEqual(["ban", "sessions", "profiles", "global_accounts", "public_api_keys"]);
   });
 });

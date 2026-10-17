@@ -27,7 +27,7 @@ let jwksInFlight: Promise<JwksKey[]> | null = null;
 let lastForceRefreshAt = 0;
 
 /** Base64URL decode to bytes. */
-export function base64UrlDecode(input: string): Uint8Array {
+export function base64UrlDecode(input: string): Uint8Array<ArrayBuffer> {
   const normalized = input.replace(/-/g, "+").replace(/_/g, "/");
   const padLen = (4 - (normalized.length % 4)) % 4;
   const padded = normalized + "=".repeat(padLen);
