@@ -96,6 +96,7 @@ trap cleanup EXIT
 info "Running runtime RLS suites…"
 pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/rls.integration.test.ts \
+  src/__tests__/apple-session-revocation.integration.test.ts \
   src/__tests__/rls-realtime-session.integration.test.ts \
   src/__tests__/bm-reference-rls.integration.test.ts \
   src/__tests__/infra-tables-rls.integration.test.ts \

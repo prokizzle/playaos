@@ -3267,3 +3267,8 @@ Coordinated rollout gate: inbound reply processing defaults off until the review
 - Intent: [Membership Lifecycle](../intent/feature-membership-lifecycle.md). Existing stack decision and component-action pattern remain unchanged; this restores the intended integration, with no new architecture.
 - TDD: observed failures before implementation for SDK input, full clause context, scratch publishing, pending generation, missing targets, malformed additions, tool confirmation, failed-edit retries, and continuation bounds. Integration tests use the installed SDK hook/parser with synthetic SSE responses, not mocked chat.
 - Remaining product work: document-purpose separation, save/resume/manual editing, and purpose-appropriate signing copy. Existing publication still replaces the camp/year active waiver.
+
+
+## 2026-10-17 — Apple webhook durable-session cleanup (PLA-1437)
+
+Corrected the user-ID/JWT mismatch in Apple revocation. The webhook now uses a service-only cleanup after banning the account and attempts all independent account/API-key revocations even on earlier failures, then propagates failures for retry. PostgreSQL checks cover user isolation, refresh-token cascade, duplicate cleanup, the banned-user precondition and browser-role denial. See [Authentication](../intent/feature-authentication.md) and [ADR-114 index](../decisions/054-apple-session-revocation.md). Issued stateless token expiry and production provider acceptance remain separate gates. Deploy the migration before the Edge Function.

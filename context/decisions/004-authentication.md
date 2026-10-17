@@ -37,6 +37,8 @@ mismatches caused production redirect loops, which is why a loop-breaker exists 
 
 ## Related
 
+- [Decision: Apple Session Revocation](054-apple-session-revocation.md)
+
 - [Project Intent](../intent/project-intent.md)
 - [Feature: Authentication and Access Control](../intent/feature-authentication.md)
 - [Decision: Multi-Tenancy Model](003-multi-tenancy-model.md)
