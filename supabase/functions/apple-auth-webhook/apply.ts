@@ -59,9 +59,12 @@ export interface AppleWebhookSupabase {
         id: string,
         attrs: { ban_duration: string },
       ) => Promise<{ error: { message: string } | null }>;
-      signOut?: (id: string, scope?: "global" | "local" | "others") => Promise<{ error: { message: string } | null }>;
     };
   };
+  rpc: (
+    name: "revoke_apple_user_sessions",
+    args: { p_supabase_user_id: string },
+  ) => PromiseLike<{ error: { message: string } | null }>;
   from: (table: string) => {
     update: (values: Record<string, unknown>) => {
       eq: (column: string, value: string) => Promise<{ error: { message: string } | null }>;
@@ -103,35 +106,24 @@ export async function revokeAppleLinkedAccess(
   supabase: AppleWebhookSupabase,
   supabaseUserId: string,
 ): Promise<void> {
-  const { error: banError } = await supabase.auth.admin.updateUserById(supabaseUserId, {
-    ban_duration: "876600h",
-  });
-  if (banError) throw new Error(banError.message);
-
-  if (supabase.auth.admin.signOut) {
-    const { error: signOutError } = await supabase.auth.admin.signOut(supabaseUserId, "global");
-    if (signOutError) {
-      console.error(`Failed to sign out sessions for user ${supabaseUserId}:`, signOutError);
+  const now = new Date().toISOString();
+  const revocations = [
+    () => supabase.auth.admin.updateUserById(supabaseUserId, { ban_duration: "876600h" }),
+    () => supabase.rpc("revoke_apple_user_sessions", { p_supabase_user_id: supabaseUserId }),
+    () =>
+      supabase.from("profiles").update({ status: "inactive", updated_at: now }).eq("supabase_user_id", supabaseUserId),
+    () => supabase.from("global_accounts").update({ status: "inactive", updated_at: now }).eq("id", supabaseUserId),
+    () => supabase.from("public_api_keys").update({ revoked_at: now }).eq("supabase_user_id", supabaseUserId),
+  ];
+  const failures: Error[] = [];
+  for (const revoke of revocations) {
+    try {
+      const { error } = await revoke();
+      if (error) throw new Error(error.message);
+    } catch (error) {
+      failures.push(error instanceof Error ? error : new Error("Apple access revocation failed", { cause: error }));
     }
   }
-
-  const now = new Date().toISOString();
-
-  const { error: profileError } = await supabase
-    .from("profiles")
-    .update({ status: "inactive", updated_at: now })
-    .eq("supabase_user_id", supabaseUserId);
-  if (profileError) throw new Error(profileError.message);
-
-  const { error: globalError } = await supabase
-    .from("global_accounts")
-    .update({ status: "inactive", updated_at: now })
-    .eq("id", supabaseUserId);
-  if (globalError) throw new Error(globalError.message);
-
-  const { error: keysError } = await supabase
-    .from("public_api_keys")
-    .update({ revoked_at: now })
-    .eq("supabase_user_id", supabaseUserId);
-  if (keysError) throw new Error(keysError.message);
+  const [firstFailure] = failures;
+  if (firstFailure) throw new AggregateError(failures, firstFailure.message);
 }
