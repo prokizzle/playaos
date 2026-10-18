@@ -95,6 +95,52 @@ describe("getOrgEmailSender", () => {
     expect(sender.from).toBe("Pickle Crew <mail@brcpickle.org>");
   });
 
+  it("uses the camp SES identity and credentials from Vault", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(org({ name: "Waffles" }));
+    mockFindFirst.mockResolvedValueOnce({ provider: "ses", credentialsVaultId: "camp-vault", credentials: {} });
+    mockGetVaultSecret.mockResolvedValueOnce({
+      fromAddress: "info@wafflecamp.com",
+      region: "us-west-2",
+      credentials: { accessKeyId: "camp-key", secretAccessKey: "camp-secret" },
+    });
+    const sender = await getOrgEmailSender("org-1");
+    expect(sender.from).toBe("Waffles <info@wafflecamp.com>");
+    expect(sender.provider).toMatchObject({ fromAddress: "info@wafflecamp.com", fromName: "Waffles" });
+  });
+
+  it.each([undefined, "Rowan from Waffles"])(
+    "keeps initial and retry SES names identical (%s)",
+    async (configuredName) => {
+      const camp = org({ name: "Waffles", settings: {} });
+      const integration = { provider: "ses", credentialsVaultId: "camp-vault", credentials: {} };
+      const credentials = {
+        fromAddress: "info@wafflecamp.com",
+        ...(configuredName ? { fromName: configuredName } : {}),
+      };
+      mockOrgFindFirst.mockResolvedValueOnce(camp).mockResolvedValueOnce(camp);
+      mockFindFirst.mockResolvedValueOnce(integration).mockResolvedValueOnce(integration);
+      mockGetVaultSecret.mockResolvedValueOnce(credentials).mockResolvedValueOnce(credentials);
+      const initial = await getEmailProvider("org-1");
+      const retry = await getOrgEmailSender("org-1");
+      const fromName = configuredName ?? "Waffles";
+      expect(initial).toMatchObject({ fromName });
+      expect(retry.provider).toMatchObject({ fromName });
+      expect(retry.from).toBe(`${fromName} <info@wafflecamp.com>`);
+    },
+  );
+
+  it("requires direct dispatch for name-only SES integrations but keeps managed fallback queueable", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce(org()).mockResolvedValueOnce(org());
+    mockFindFirst
+      .mockResolvedValueOnce({ provider: "ses", credentialsVaultId: "camp-vault", credentials: {} })
+      .mockResolvedValueOnce(null);
+    mockGetVaultSecret.mockResolvedValueOnce({ fromName: "Rowan from Waffles" });
+    const configured = await getEmailProvider("org-1");
+    const managed = await getEmailProvider("org-1");
+    expect(configured).toMatchObject({ fromName: "Rowan from Waffles", requiresDirectSend: true });
+    expect(managed).toMatchObject({ fromName: "BRC Pickleball Club", requiresDirectSend: false });
+  });
+
   it("quotes a camp name that a From header cannot carry bare", async () => {
     mockOrgFindFirst.mockResolvedValueOnce(org({ name: "Camp (Oasis), BRC" }));
     mockFindFirst.mockResolvedValueOnce({
