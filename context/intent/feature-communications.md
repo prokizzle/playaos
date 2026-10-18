@@ -18,6 +18,8 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 
 ## Acceptance Criteria
 
+- [x] Camps can select delivery tracking for their own messages without rerouting messages sent by legacy systems.
+
 - [x] Applicant reply processing remains disabled until the delivery system and ownership are accepted for rollout.
 
 - [x] Interviewers can reply directly to applicants from forwarded emails. Those direct replies are not automatically added to the portal conversation.

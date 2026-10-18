@@ -10,6 +10,10 @@ const sesCredentialsSchema = z.object({
   region: z.string().trim().min(1).optional(),
   fromName: z.string().optional(),
   fromAddress: z.string().email().optional(),
+  configurationSetName: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    .optional(),
   credentials: z
     .object({
       accessKeyId: z.string().min(1),
@@ -44,6 +48,7 @@ export class SesProvider implements EmailProvider {
   readonly name = "ses";
   readonly requiresDirectSend: boolean;
   private readonly client: SESv2Client;
+  private readonly configurationSetName?: string;
   readonly fromAddress: string;
   readonly fromName: string;
 
@@ -55,7 +60,9 @@ export class SesProvider implements EmailProvider {
       options.configuredIntegration === true ||
       config.fromAddress !== undefined ||
       config.credentials !== undefined ||
-      config.region !== undefined;
+      config.region !== undefined ||
+      config.configurationSetName !== undefined;
+    this.configurationSetName = config.configurationSetName;
     this.fromAddress = config.fromAddress ?? SES_FROM_ADDRESS;
     this.fromName = normalizeFromName(config.fromName);
     this.client = new SESv2Client({
@@ -79,6 +86,7 @@ export class SesProvider implements EmailProvider {
         // AWS must verify the identity and authorize this principal to send as it.
         FromEmailAddress: formatFromAddress(this.fromName, this.fromAddress, { encodeNonAscii: true }),
         Destination: { ToAddresses: [params.to] },
+        ...(this.configurationSetName ? { ConfigurationSetName: this.configurationSetName } : {}),
         ...(params.replyTo ? { ReplyToAddresses: [params.replyTo] } : {}),
         Content: {
           Simple: {
