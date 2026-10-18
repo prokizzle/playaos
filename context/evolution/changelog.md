@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-10-18 — Select camp email event routing
+
+- Direct SES sends and retries can select an existing configuration set without changing shared identity defaults. Invalid names fail before SDK initialization.
+- [Communications](../intent/feature-communications.md) and [per-camp SES senders](../decisions/055-per-camp-ses-senders.md) record the behavior; activation remains a separate operational gate.
+
 ## 2026-10-14 — Preserve undecided packing progress on import
 
 - Legacy undecided items retain a member-visible review reminder alongside any existing member notes. The supported status remains unchanged, and reruns do not duplicate annotations.

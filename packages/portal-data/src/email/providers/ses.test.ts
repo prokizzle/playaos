@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 interface SesCommandInput {
   FromEmailAddress: string;
+  ConfigurationSetName?: string;
   Destination: { ToAddresses: string[] };
   ReplyToAddresses?: string[];
   Content: {
@@ -98,6 +99,21 @@ describe("SesProvider", () => {
     });
   });
 
+  it("selects the configured event pipeline without changing the identity default", async () => {
+    const provider = new SesProvider({ configurationSetName: "playaos-production" });
+    await provider.sendEmail({ to: "member@example.com", subject: "Hi", html: "<p>Hi</p>" });
+    expect(getLastCommandInput().ConfigurationSetName).toBe("playaos-production");
+    expect(provider.requiresDirectSend).toBe(true);
+  });
+
+  it.each(["", " ", "invalid name", "a".repeat(65), "bad/set"])(
+    "rejects invalid configuration set %s without exposing configuration",
+    (configurationSetName) => {
+      expect(() => new SesProvider({ configurationSetName })).toThrow("Invalid SES configuration");
+      expect(mockClientConfigs).toHaveLength(0);
+    },
+  );
+
   it("uses the configured camp identity and credentials, ignoring message From", async () => {
     const credentials = { accessKeyId: "camp-key", secretAccessKey: "camp-secret", sessionToken: "camp-session" };
     await new SesProvider({
@@ -117,6 +133,7 @@ describe("SesProvider", () => {
 
   it("requires direct dispatch for any explicitly configured SES integration", () => {
     expect(new SesProvider().requiresDirectSend).toBe(false);
+    expect(new SesProvider({ configurationSetName: "events" }).requiresDirectSend).toBe(true);
     expect(new SesProvider({ fromAddress: "info@wafflecamp.com" }).requiresDirectSend).toBe(true);
     expect(new SesProvider({ region: "us-west-2" }).requiresDirectSend).toBe(true);
     expect(new SesProvider({ credentials: { accessKeyId: "key", secretAccessKey: "secret" } }).requiresDirectSend).toBe(
