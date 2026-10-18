@@ -24,7 +24,33 @@ routing. Production acceptance remains evidence-gated; no installed-mobile hostn
 watch is inferred from source. The [readiness runbook](../../docs/runbooks/waffles-final-cutover-readiness.md)
 records the live checks separately from code validation.
 
+## Outcomes — 2026-10-18 candidate gate audit
+
+Member bootstrap and dashboard reminders now apply the same published/active document boundary
+as member signing and document pages. Drafts must not become unsignable onboarding gates.
+Read-only target checks found existing Wafflecamp imports with null publication/content fields.
+A separate guarded operational repair backfilled only content, published_at and requires_esignature
+for the two mapped active required agreements, using 6 and 12 original sections respectively.
+Whole-row/map/org CAS checks protected target edits; immediate source fingerprints were unchanged;
+all 99 existing signatures per document were preserved. Canonical schema validation and local PDF
+rendering passed (2 and 3 pages), without creating member signatures. Final frozen reconciliation
+and actual signed-document browser acceptance remain prerequisites to the cutover.
+
+The same publication/active/org predicate applies to portal document lists, camp preparation,
+reminders, mobile counts and bike waiver readiness. Portal signing validates the document before
+any upload/signature insertion; source downloads use the existing authenticated member-scoped
+operation. Administrative draft setup/editing is unchanged.
+
+Generated legacy contract sections retain the source document name and `generated` provenance
+so both PDF engines select content rendering instead of attempting a missing uploaded file. The
+candidate's two existing generated agreements receive the same guarded provenance repair.
+
+Explicit portal document creation, activation and waiver publication establish the publication
+timestamp used by member reads. API draft creation without explicit activation remains a draft;
+ordinary content edits do not silently publish it. Deactivation retains existing portal history.
+
 ## Related
+- [Pattern: Member-visible documents](../knowledge/patterns/member-visible-documents.md)
 
 - [042 Waffles cutover compatibility](042-waffles-cutover-compatibility.md)
 - [043 Waffles sign-in through PlayaOS OAuth](043-waffles-playaos-oauth-sign-in.md)

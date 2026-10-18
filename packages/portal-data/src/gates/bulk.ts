@@ -95,6 +95,7 @@ export async function fetchAllMemberReadiness(orgId: string): Promise<MemberRead
           AND doc.org_id = ${orgId}
           AND doc.year = ${year}
           AND doc.is_active = true
+          AND doc.published_at IS NOT NULL
           AND (
             doc.document_type = 'waiver'
             OR (doc.document_type = 'required' AND doc.name ILIKE '%waiver%')

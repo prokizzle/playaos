@@ -82,6 +82,7 @@ describe("publishWaiver", () => {
         documentType: "waiver",
         year: 2030,
         isActive: true,
+        publishedAt: expect.any(String),
         source: "generated",
         version: 3,
         content: VALID_CONTENT,

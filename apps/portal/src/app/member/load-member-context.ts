@@ -14,7 +14,7 @@ import { type CustomFieldDefinition, parseCustomFieldDefinitions } from "@playa-
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 /**
  * Loads everything MemberLayout needs to decide which onboarding gate to render
@@ -220,6 +220,7 @@ async function loadUnsignedDocuments(profileId: string, orgId: string, year: num
       where: and(
         eq(documents.year, year),
         eq(documents.isActive, true),
+        isNotNull(documents.publishedAt),
         inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
         eq(documents.requiresEsignature, true),
         eq(documents.orgId, orgId),

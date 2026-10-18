@@ -17,6 +17,9 @@ delegate administration without handing over everything.
 
 ## Acceptance Criteria
 
+- [x] Signed-in camp members can manage their sign-in settings before completing camp preparation, even when preparation data is unavailable.
+
+
 - [ ] A person signs in once and reaches every camp they belong to
 - [ ] Roles determine what a person can see and do within a camp
 - [ ] Administrative capabilities are unavailable to ordinary members
@@ -45,6 +48,9 @@ uncached, history-verified compatibility check; deletion cannot start without th
 After installation, a missing table or unverifiable history fails closed.
 
 ## Related
+
+- [Anti-pattern: Pathname exceptions in persistent layouts](../knowledge/anti-patterns/pathname-gates-in-persistent-layout.md)
+
 
 - [Decision: Apple Session Revocation](../decisions/054-apple-session-revocation.md)
 

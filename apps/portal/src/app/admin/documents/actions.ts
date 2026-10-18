@@ -8,7 +8,7 @@ import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { deleteFile, getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 interface CreateDocumentData {
   name: string;
@@ -34,6 +34,8 @@ export async function createDocument(data: CreateDocumentData) {
         requiresEsignature: data.requires_esignature || false,
         year,
         orgId,
+        isActive: true,
+        publishedAt: new Date().toISOString(),
       });
 
       invalidate.adminDocuments();
@@ -49,7 +51,7 @@ export async function toggleDocumentActive(id: string, isActive: boolean) {
 
       await dbAdmin
         .update(documents)
-        .set({ isActive })
+        .set({ isActive, ...(isActive ? { publishedAt: sql`coalesce(${documents.publishedAt}, now())` } : {}) })
         .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
 
       invalidate.adminDocuments();

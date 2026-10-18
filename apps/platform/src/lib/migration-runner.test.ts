@@ -824,7 +824,7 @@ it("preserves ordered editable contract HTML, external URLs, and signature evide
       documents: [
         {
           id: "doc",
-          title: "Agreement",
+          name: "Agreement",
           external_url: "https://example.org/doc",
           html_content: "old",
           is_active: true,
@@ -852,6 +852,7 @@ it("preserves ordered editable contract HTML, external URLs, and signature evide
   await runMigration(plan(tables), "org-1", ports);
   expect(writes.find((w) => w.table === "documents")?.rows[0]).toMatchObject({
     external_url: "https://example.org/doc",
+    source: "generated",
     published_at: "2024-01-02T00:00:00Z",
     requires_esignature: true,
     content: {

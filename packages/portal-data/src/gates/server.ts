@@ -10,7 +10,7 @@ import {
   profiles,
   shelters,
 } from "@playa-os/db/schema";
-import { and, eq, ilike, inArray, or } from "drizzle-orm";
+import { and, eq, ilike, inArray, isNotNull, or } from "drizzle-orm";
 
 import { isAdminRole } from "../contracts/profile-role";
 import { RV_SHELTER_TYPES } from "../contracts/shelters";
@@ -70,12 +70,17 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
     .from(documents)
     .innerJoin(
       documentSignatures,
-      and(eq(documentSignatures.documentId, documents.id), eq(documentSignatures.userId, profileId)),
+      and(
+        eq(documentSignatures.documentId, documents.id),
+        eq(documentSignatures.userId, profileId),
+        eq(documentSignatures.orgId, orgId),
+      ),
     )
     .where(
       and(
         eq(documents.year, year),
         eq(documents.isActive, true),
+        isNotNull(documents.publishedAt),
         or(
           eq(documents.documentType, "waiver"),
           and(eq(documents.documentType, "required"), ilike(documents.name, "%waiver%")),
