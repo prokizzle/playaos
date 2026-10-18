@@ -37,6 +37,17 @@ Replacing shared AWS environment credentials would affect every camp. Hardcoding
 Wafflecamp in the provider would break tenant isolation. SMTP remains an alternative
 but is unnecessary for the existing SES API integration.
 
+## Explicit event routing
+
+Allow an optional `configurationSetName` in the Vault SES configuration and pass it
+to every direct SES send, including retries. This selects an existing event pipeline
+without changing the identity default used by legacy senders. Validate AWS names
+(1–64 ASCII letters, digits, underscores or hyphens). Omission preserves the SES
+identity default; an explicit selection requires direct dispatch. Configuration
+does not enable a destination or prove delivery; verify its SNS/SQS ownership and
+worker configuration before activation. The name constraint follows the
+[AWS configuration-set contract](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_CreateConfigurationSet.html).
+
 ## Operational acceptance
 
 No sends, provider endpoint changes or credential migration are implied. Verify SES
