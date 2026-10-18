@@ -45,6 +45,23 @@ export {
   SidebarNav,
   useEditMode,
 } from "@playaos/ui-default";
+export type {
+  OnboardingAppearance,
+  OnboardingErrorContext,
+  RequiredProfileFields,
+  ShelterWizardActions,
+} from "@playaos/ui-default/onboarding";
+export {
+  AccountGate,
+  AttendanceGate,
+  DocumentSigningGate,
+  OnboardingGateContext,
+  ProfileGate,
+  ShelterWizard,
+  SignedDocumentCopies,
+  type SignedDocumentCopiesProps,
+  type SignedDocumentCopy,
+} from "@playaos/ui-default/onboarding";
 
 export type { AuditTimelineProps, EmailLogEntry, WebhookLogEntry } from "./admin/audit-timeline.js";
 export { AuditTimeline } from "./admin/audit-timeline.js";
@@ -94,6 +111,7 @@ export { InterviewScheduler } from "./interview-scheduler.js";
 // Utilities. Exporting `cn` here gives app-level shims a shared source for
 // class-name merging while package-internal helpers can stay local.
 export { cn } from "./lib/cn.js";
+export { MemberOnboarding, type MemberOnboardingActions, type MemberOnboardingProps } from "./member-onboarding.js";
 export {
   buttonPress,
   cardHover,

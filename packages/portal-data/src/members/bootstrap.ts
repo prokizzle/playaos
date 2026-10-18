@@ -16,9 +16,13 @@ import {
 } from "@playa-os/db/schema";
 import { and, asc, eq, gte, inArray, isNotNull, or } from "drizzle-orm";
 
+import { SIGNABLE_DOCUMENT_TYPES } from "../documents/document-types";
 import { fetchGateCheckInput } from "../gates/server";
 import { getActiveCampYear } from "../queries/active-year";
+import { interpolateWaiverContent, interpolateWaiverString } from "../waivers/interpolate";
 import { parseWaiverContent } from "../waivers/types";
+import { getWaiverVars } from "../waivers/vars";
+import { buildMemberGatePlan } from "./onboarding-gates";
 
 export interface MemberReadContext {
   orgId: string;
@@ -64,9 +68,10 @@ async function requiredDocuments({ orgId, profileId }: MemberReadContext, year: 
         eq(documents.year, year),
         eq(documents.isActive, true),
         isNotNull(documents.publishedAt),
-        eq(documents.documentType, "required"),
+        inArray(documents.documentType, [...SIGNABLE_DOCUMENT_TYPES]),
+        eq(documents.requiresEsignature, true),
       ),
-      columns: { id: true, name: true, description: true, content: true, filePath: true },
+      columns: { id: true, name: true, description: true, content: true, filePath: true, externalUrl: true },
     }),
     dbAdmin.query.documentSignatures.findMany({
       where: and(eq(documentSignatures.orgId, orgId), eq(documentSignatures.userId, profileId)),
@@ -74,7 +79,7 @@ async function requiredDocuments({ orgId, profileId }: MemberReadContext, year: 
     }),
   ]);
   const signedIds = new Set(signed.map((row) => row.documentId));
-  return rows.filter((row) => !signedIds.has(row.id));
+  return { all: rows, unsigned: rows.filter((row) => !signedIds.has(row.id)), signedIds: [...signedIds] };
 }
 
 async function assignedShelters({ orgId, profileId }: MemberReadContext, year: number, confirmedOnly: boolean) {
@@ -95,7 +100,7 @@ async function assignedShelters({ orgId, profileId }: MemberReadContext, year: n
 }
 
 /** Gate data is fetched separately from the dashboard so blocked members do not pay for both. */
-export async function getMemberBootstrap(context: MemberReadContext) {
+async function getMemberPreparation(context: MemberReadContext) {
   const year = await getActiveCampYear(context.orgId);
   const [profile, campYear, confirmedShelterAssignment] = await Promise.all([
     getSelfProfile(context),
@@ -109,18 +114,39 @@ export async function getMemberBootstrap(context: MemberReadContext) {
     }),
     assignedShelters(context, year, true),
   ]);
-  const rows =
-    profile.role !== "applicant" && campYear?.attendanceResponse === "attending"
+  const required =
+    profile.role !== "applicant" && campYear?.attendanceResponse !== "not_attending"
       ? await requiredDocuments(context, year)
-      : [];
-  const unsignedDocuments = rows.map((row) => {
-    if (typeof row.content === "string" || row.content === null) return { ...row, content: row.content };
+      : { all: [], unsigned: [], signedIds: [] };
+  const gates = buildMemberGatePlan({
+    year,
+    profile,
+    campYear: campYear ?? null,
+    documents: required.all,
+    signedDocumentIds: required.signedIds,
+    hasConfirmedShelter: confirmedShelterAssignment !== null,
+  });
+  return { year, profile, campYear: campYear ?? null, confirmedShelterAssignment, gates, required };
+}
+
+/** Status reads must not depend on rendering the content of a later gate. */
+export async function getMemberGatePlan(context: MemberReadContext) {
+  return (await getMemberPreparation(context)).gates;
+}
+
+export async function getMemberBootstrap(context: MemberReadContext) {
+  const { required, ...snapshot } = await getMemberPreparation(context);
+  if (snapshot.gates.nextGate !== "documents") return { ...snapshot, unsignedDocuments: [] };
+  const vars = await getWaiverVars(context.orgId, snapshot.year);
+  const unsignedDocuments = required.unsigned.map((row) => {
+    if (typeof row.content === "string") return { ...row, content: interpolateWaiverString(row.content, vars) };
+    if (row.content === null) return { ...row, content: null };
     const parsed = parseWaiverContent(row.content);
     // A malformed required document must fail closed instead of bypassing signing.
     if (!parsed.success) throw new Error(`Invalid required document content: ${row.id}`);
-    return { ...row, content: parsed.data };
+    return { ...row, content: interpolateWaiverContent(parsed.data, vars) };
   });
-  return { year, profile, campYear: campYear ?? null, confirmedShelterAssignment, unsignedDocuments };
+  return { ...snapshot, unsignedDocuments };
 }
 
 export async function getMemberDashboard(context: MemberReadContext) {
@@ -218,7 +244,7 @@ export async function getMemberDashboard(context: MemberReadContext) {
     year,
     profile,
     gateInput: { ...gateInput, hasProfilePhoto: !!profile.profilePhotoPath },
-    pendingDocuments: pendingDocuments.map(({ id, name }) => ({ id, name })),
+    pendingDocuments: pendingDocuments.unsigned.map(({ id, name }) => ({ id, name })),
     hasShelterAssignment: !!shelter,
     upcomingShiftCount: upcomingShifts.length,
     importantDates: dates,

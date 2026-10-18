@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getMemberBootstrap, getMemberDashboard } from "@playa-os/portal-data/members/bootstrap";
+import { getMemberBootstrap, getMemberDashboard, getMemberGatePlan } from "@playa-os/portal-data/members/bootstrap";
+import { MEMBER_GATE_IDS } from "@playa-os/portal-data/members/onboarding-gates";
 import { waiverContentSchema } from "@playa-os/portal-data/waivers/types";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -33,10 +34,27 @@ const profileSchema = z
     hasEpipen: z.boolean().nullable(),
   })
   .openapi("MemberSelfProfile");
+export const MemberGatePlanSchema = z
+  .object({
+    year: z.number().int(),
+    steps: z.array(
+      z.object({
+        id: z.enum(MEMBER_GATE_IDS),
+        status: z.enum(["complete", "pending", "not_applicable"]),
+        skippable: z.boolean(),
+        requirements: z.array(z.object({ id: z.string(), complete: z.boolean() })),
+      }),
+    ),
+    nextGate: z.enum(MEMBER_GATE_IDS).nullable(),
+    remainingCount: z.number().int().nonnegative(),
+    totalCount: z.number().int().nonnegative(),
+  })
+  .openapi("MemberGatePlan");
 export const MemberBootstrapSchema = z
   .object({
     year: z.number().int(),
     profile: profileSchema,
+    gates: MemberGatePlanSchema,
     campYear: z
       .object({ transportMode: text, attendanceResponse: text, shelterWizardDone: z.boolean().nullable() })
       .nullable(),
@@ -48,10 +66,14 @@ export const MemberBootstrapSchema = z
         description: text,
         content: z.union([z.string(), waiverContentSchema]).nullable(),
         filePath: text,
+        externalUrl: text,
       }),
     ),
   })
-  .openapi("MemberBootstrap");
+  .openapi("MemberBootstrap", {
+    description:
+      "Self preparation snapshot. Unsigned document content is included only when documents is the next gate; gate status is independent of content rendering.",
+  });
 export const MemberDashboardSchema = z
   .object({
     year: z.number().int(),
@@ -129,9 +151,32 @@ const dashboardRoute = createRoute({
 
 export const memberBootstrapRouter = new OpenAPIHono();
 memberBootstrapRouter.use("*", ...withApiKeyAndMember());
+const gatesRoute = createRoute({
+  method: "get",
+  path: "/members/me/gates",
+  tags: ["Members"],
+  summary: "Get the acting member's required onboarding steps and next gate",
+  security: [{ apiKey: [], memberToken: [] }],
+  responses: {
+    200: {
+      content: { "application/json": { schema: MemberGatePlanSchema } },
+      description: "Fresh self-scoped onboarding plan for the active camp year",
+    },
+    401: { content: { "application/json": { schema: errorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: errorSchema } }, description: "Forbidden" },
+    429: rateLimit429(errorSchema),
+  },
+});
+memberBootstrapRouter.openapi(gatesRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  const { profileId } = requireMember(c);
+  c.header("Cache-Control", "private, no-store");
+  return c.json(MemberGatePlanSchema.parse(await getMemberGatePlan({ orgId, profileId })), 200);
+});
 memberBootstrapRouter.openapi(bootstrapRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { profileId } = requireMember(c);
+  c.header("Cache-Control", "private, no-store");
   return c.json(MemberBootstrapSchema.parse(await getMemberBootstrap({ orgId, profileId })), 200);
 });
 memberBootstrapRouter.openapi(dashboardRoute, async (c) => {

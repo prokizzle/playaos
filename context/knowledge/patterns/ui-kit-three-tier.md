@@ -52,6 +52,10 @@ import { Card, PageHeader, Field, Input } from "@playaos/ui-kit";
 - [Decision: Tech Stack](../../decisions/001-tech-stack.md)
 - ADRs: [005](../../../docs/decisions/005-ui-kit-three-tier-architecture.md), [006](../../../docs/decisions/006-ui-kit-dogfooding-strategy.md), [084](../../../docs/decisions/084-waffles-is-a-first-party-tenant.md), [085](../../../docs/decisions/085-waffles-consumes-the-public-api.md)
 
+- [Decision: API-owned onboarding](../../decisions/056-api-owned-member-onboarding.md)
+- [Feature: Member onboarding](../../intent/feature-member-onboarding.md)
+- [Pattern: API-owned onboarding](api-owned-onboarding.md)
+
 ## Status
 - **Created**: 2026-07-29
 - **Status**: Active

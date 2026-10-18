@@ -1,0 +1,31 @@
+# Feature: Member onboarding
+
+## What
+Members see the next outstanding preparation step and how many steps remain. Completed agreements and saved information are recognized automatically across camp interfaces. Camps can customize the appearance while offering the same preparation experience.
+
+## Why
+Members should not repeat completed work or get stuck after signing. Camp teams should preserve their character without maintaining their own preparation rules and forms.
+
+## Acceptance Criteria
+- Existing signatures and saved details count toward completion without being submitted again.
+- The final successful signature advances to the next outstanding step.
+- Failed saves or unavailable status remain visible and do not grant access incorrectly.
+- Members see only their own preparation progress for the current camp year.
+- A later document problem does not prevent earlier attendance or account steps.
+- Members can review externally hosted agreements and retrieve signed copies after advancing.
+- Members see the same camp and year terms in their preview and signed copy.
+- Saved shelters and sharing information survive progress retries without duplicate creation.
+- Camp branding can change without changing which steps are required.
+
+## Related
+- [Project Intent](project-intent.md)
+- [Decision: API-owned onboarding](../decisions/056-api-owned-member-onboarding.md)
+- [Pattern: Three-tier UI kit](../knowledge/patterns/ui-kit-three-tier.md)
+
+- [Pattern: API-owned onboarding](../knowledge/patterns/api-owned-onboarding.md)
+
+- [Pattern: Debounced search](../knowledge/patterns/debounced-async-search.md)
+
+## Status
+- **Created**: 2026-10-18 (Phase: Intent)
+- **Status**: Active

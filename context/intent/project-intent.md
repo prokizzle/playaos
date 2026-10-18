@@ -71,3 +71,5 @@ recommendations/claiming, and schema domain extraction.
 - **Updated**: 2026-08-04 (currency sweep — ADR count, playa feature)
 - **Status**: Active
 - **Note**: Generated from existing codebase analysis.
+
+- [Feature: Member onboarding](feature-member-onboarding.md)

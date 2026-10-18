@@ -1,6 +1,6 @@
 {
   "name": "@playaos/ui-kit",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "PlayaOS branded components \u2014 fully themed, ships precompiled CSS",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -26,7 +26,7 @@
   "keywords": ["playaos", "react", "ui", "design-system"],
   "license": "MIT",
   "peerDependencies": {
-    "@playaos/ui": ">=0.0.0",
+    "@playaos/ui": ">=0.7.0",
     "daisyui": ">=5.0.0",
     "react": ">=19.0.0"
   },
