@@ -61,6 +61,11 @@ export type {
   InterviewSchedulerScheduleInput,
 } from "./InterviewScheduler";
 export { InterviewScheduler } from "./InterviewScheduler";
+export {
+  type MemberOnboardingSnapshot,
+  type OnboardingActionResult,
+  useMemberOnboarding,
+} from "./MemberOnboardingController";
 export type { MemberShellLayoutProps } from "./MemberShellLayout";
 export { MemberShellLayout } from "./MemberShellLayout";
 export type { PageHeaderProps } from "./PageHeader";

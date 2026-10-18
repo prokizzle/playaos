@@ -80,3 +80,26 @@ All components from `@playaos/ui-default` are re-exported. The following receive
 | `DataTable` | Brand muted header and selected row |
 
 All other components (`AdminShellLayout`, `DataTableColumnHeader`, `DataTablePagination`, `DataTableViewOptions`, `DraggableRow`) are re-exported as-is from `@playaos/ui-default`.
+
+
+### Member onboarding
+
+`MemberOnboarding` renders the gate selected by `MemberBootstrap.gates.nextGate`.
+Supply `initialSnapshot`, an authenticated `loadSnapshot` function, and `actions`
+for attendance, account acknowledgement, documents, profile and shelter workflows.
+Use `onReady` to refresh the host shell once the API returns no next gate.
+Failed writes or status reads display a retry action; they never complete a gate.
+
+`appearance` supports `campName`, per-gate `artwork`, `titles`, `descriptions`, and
+`classNames` (`root`, `header`, `content`, `progress`). `header`, `completed`, and
+`accountSettingsUrl` customize the surrounding experience. Credentials belong in
+server actions or the authenticated transport, never in appearance/browser props.
+The API remains the only source for eligibility, ordering, and completion.
+
+Default forms and `OnboardingGateContext` are also available from
+`@playaos/ui-default/onboarding` for advanced composition. These forms must run
+inside the shared container or a provider whose refresh reads canonical progress.
+
+Supply `actions.getSignedCopyUrl` to retain signed-copy downloads outside the active gate. `SignedDocumentCopies` is also exported for host-level placement. Hosts that navigate away on `onReady` should retain their normal signed-documents surface. `actions.shelter.generateShelterName` is optional; the name-generation button is hidden without it. The shared package does not assume a host API route.
+
+For server-rendered hosts, keep `MemberOnboarding` mounted and supply the portal shell through `readyContent` only when the server plan is complete. This outlet replaces the entire gate container once a canonical refresh confirms readiness; it preserves in-progress sharing/confirmation UI across server prop updates. `completed` remains the smaller completion message inside the gate container.

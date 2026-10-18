@@ -1,7 +1,13 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ document: vi.fn(), signature: vi.fn(), org: vi.fn(), signed: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  document: vi.fn(),
+  signature: vi.fn(),
+  org: vi.fn(),
+  signed: vi.fn(),
+  vars: vi.fn(),
+}));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: {
@@ -11,6 +17,7 @@ vi.mock("@playa-os/db/client", () => ({
     },
   },
 }));
+vi.mock("../waivers/vars", () => ({ getWaiverVars: mocks.vars }));
 vi.mock("@playa-os/portal-infra/storage/client", () => ({
   getSignedDownloadUrl: mocks.signed,
   createSignedUploadUrl: vi.fn(),
@@ -28,6 +35,7 @@ import {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.signed.mockResolvedValue("signed");
+  mocks.vars.mockResolvedValue({ campName: "Canonical Camp", eventYear: 2027 });
 });
 const dialect = new PgDialect();
 describe("document tenant and ownership boundaries", () => {
@@ -90,4 +98,34 @@ describe("document tenant and ownership boundaries", () => {
     expect(html).toContain("Legal address");
     expect(html).toContain("Binding terms");
   });
+});
+
+it.each([
+  "<p>{{campName}} agrees for {{eventYear}}</p>",
+  { title: "Agreement", sections: [{ id: "terms", heading: "{{campName}} terms", body: "For {{eventYear}}" }] },
+])("uses canonical legal variables in the strict signed-PDF source (%j)", async (content) => {
+  mocks.document.mockResolvedValue({ name: "Agreement", year: 2027, content });
+  mocks.org.mockResolvedValue({ name: "Canonical Camp", settings: {} });
+  const { html } = await renderDocumentContract("org", "doc");
+  expect(html).toContain("Canonical Camp");
+  expect(html).toContain("2027");
+  expect(html).not.toContain("{{");
+  expect(mocks.vars).toHaveBeenCalledWith("org", 2027);
+});
+
+it("preserves template placeholders when loading editable contract sections", async () => {
+  mocks.document.mockResolvedValue({
+    year: 2027,
+    content: { title: "Terms", sections: [{ id: "a", heading: "{{campName}} terms", body: "For {{eventYear}}" }] },
+  });
+  expect(await getContractSections("org", "doc")).toMatchObject([
+    { title: "{{campName}} terms", bodyHtml: "For {{eventYear}}" },
+  ]);
+  expect(mocks.vars).not.toHaveBeenCalled();
+});
+
+it("rejects malformed structured content before rendering a signed-PDF source", async () => {
+  mocks.document.mockResolvedValue({ name: "Broken", year: 2027, content: { sections: [] } });
+  mocks.org.mockResolvedValue({ name: "Camp", settings: {} });
+  await expect(renderDocumentContract("org", "doc")).rejects.toThrow("Invalid document content");
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-18 — Finish shared onboarding review
+
+- Superseded progress reads no longer show retry errors; only the latest response can advance a gate. Both signing dialog layouts expose their visible heading as the accessible name.
+- Only the current progress read keeps forms busy; active writes remain separately protected. Gate documents match the hosted portal’s e-signature-required policy.
+- File-preview failures block signing until a successful retry; changing the document resets readiness.
+- Added focused regressions; see the [shared onboarding pattern](../knowledge/patterns/api-owned-onboarding.md).
+
 ## 2026-10-18 — Select camp email event routing
 
 - Direct SES sends and retries can select an existing configuration set without changing shared identity defaults. Invalid names fail before SDK initialization.
@@ -3317,3 +3324,13 @@ a queue-enabled dispatch regression cover the distinction.
 - Portal document creation/activation and explicit waiver publication now establish the timestamp required by member visibility; API draft semantics remain unchanged. The independent account route retains the missing-profile no-access redirect.
 
 - 2026-10-18 (PLA-1442): Align member API list/detail and bulk waiver readiness with active, published camp documents; reset signing-test once queues between cases.
+
+## 2026-10-18 — API-owned member onboarding
+
+Added canonical self gate plans and uncached SDK reads. Shared headless refresh, default attendance/account/documents/profile/shelter forms, and a themed container accept camp artwork, copy, classes, and header slots. Completion is inferred from existing records; successful signatures refetch progress without optimistic unlocking. The legacy Waffles backend stays isolated during rollout. Validation and release receipts are recorded in the coordinated PRs.
+
+Review follow-up: gate status no longer depends on parsing a later document. Malformed content remains blocking when signing is selected, while attendance/account screens remain available. Required/waiver classification continues to use the existing shared document-type policy.
+
+Portability/legal review: external-only agreements retain their URLs; preview and PDF resolve canonical camp/year variables without modifying editable templates. Shelter-name generation is injected and optional, asynchronous pickers ignore superseded requests, and signed-copy downloads remain available outside the selected gate. New regressions cover these boundaries.
+
+Recovery follow-up: the shared ready-content outlet preserves sharing/confirmation screens across server layout refreshes. Saved shelter creation/request decisions retry only status reads. Pending-payer read errors are visible and retryable. The existing-payer backend lookup remains non-completing until the join succeeds; its existing transaction regression was verified. Invalid structured content cannot render an empty strict signed-PDF source.

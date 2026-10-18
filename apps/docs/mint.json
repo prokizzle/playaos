@@ -247,6 +247,7 @@
       "group": "Members",
       "pages": [
         "api-reference/members/get-members-me-directory-options",
+        "api-reference/members/get-members-me-gates",
         "api-reference/members/get-members-me-bootstrap",
         "api-reference/members/get-members-me-dashboard",
         "api-reference/members/get-members-me-mobile-dashboard",

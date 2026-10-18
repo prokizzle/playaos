@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { validateApiKey, bootstrap, dashboard, mobile } = vi.hoisted(() => ({
+const { validateApiKey, gatePlan, bootstrap, dashboard, mobile } = vi.hoisted(() => ({
   validateApiKey: vi.fn(),
   bootstrap: vi.fn(),
+  gatePlan: vi.fn(),
   dashboard: vi.fn(),
   mobile: vi.fn(),
 }));
@@ -19,6 +20,7 @@ vi.mock("@playa-os/auth", async () => ({
 }));
 vi.mock("@playa-os/portal-data/members/bootstrap", () => ({
   getMemberBootstrap: bootstrap,
+  getMemberGatePlan: gatePlan,
   getMemberDashboard: dashboard,
 }));
 vi.mock("@playa-os/portal-data/members/mobile-dashboard", () => ({
@@ -53,9 +55,19 @@ const profile = {
   otherAllergies: null,
   hasEpipen: false,
 };
+const gates = {
+  year: 2026,
+  nextGate: "attendance",
+  remainingCount: 1,
+  totalCount: 1,
+  steps: [
+    { id: "attendance", status: "pending", skippable: false, requirements: [{ id: "attending", complete: false }] },
+  ],
+};
 beforeEach(() => {
   vi.clearAllMocks();
   bootstrap.mockReset();
+  gatePlan.mockReset().mockResolvedValue(gates);
   dashboard.mockReset();
   mobile.mockReset();
   asMember();
@@ -66,10 +78,11 @@ beforeEach(() => {
     campYear: null,
     confirmedShelterAssignment: null,
     unsignedDocuments: [],
+    gates,
   });
 });
 describe("member bootstrap authorization", () => {
-  it.each(["bootstrap", "dashboard"])("requires a member token for %s", async (operation) => {
+  it.each(["bootstrap", "dashboard", "gates"])("requires a member token for %s", async (operation) => {
     const response = await memberBootstrapRouter.request(`/members/me/${operation}`, { headers: key });
     expect(response.status).toBe(401);
     expect(bootstrap).not.toHaveBeenCalled();
@@ -89,6 +102,7 @@ describe("member bootstrap authorization", () => {
       campYear: null,
       confirmedShelterAssignment: null,
       unsignedDocuments: [],
+      gates,
     });
     const response = await memberBootstrapRouter.request("/members/me/bootstrap", {
       headers: { ...key, ...MEMBER_HEADER },
@@ -151,4 +165,53 @@ it("requires a member and a valid calendar cutoff for mobile briefing", async ()
     ).status,
   ).toBe(400);
   expect(mobile).not.toHaveBeenCalled();
+});
+
+it("returns only the acting member gate plan and forbids caching it", async () => {
+  const response = await memberBootstrapRouter.request("/members/me/gates?profileId=other&orgId=other&year=2040", {
+    headers: { ...key, ...MEMBER_HEADER },
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(gates);
+  expect(bootstrap).not.toHaveBeenCalled();
+  expect(gatePlan).toHaveBeenCalledWith({ orgId: ORG_ID, profileId: SELF_PROFILE_ID });
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+});
+it("embeds the same canonical plan in uncached bootstrap", async () => {
+  const response = await memberBootstrapRouter.request("/members/me/bootstrap", {
+    headers: { ...key, ...MEMBER_HEADER },
+  });
+  expect((await response.json()).gates).toEqual(gates);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+});
+it("fails the gate read closed when canonical records are unavailable", async () => {
+  gatePlan.mockRejectedValue(new Error("database unavailable"));
+  expect(
+    (await memberBootstrapRouter.request("/members/me/gates", { headers: { ...key, ...MEMBER_HEADER } })).status,
+  ).toBe(500);
+});
+
+it("preserves external-only document URLs in the bootstrap contract", async () => {
+  bootstrap.mockResolvedValue({
+    year: 2026,
+    profile,
+    campYear: null,
+    confirmedShelterAssignment: null,
+    gates,
+    unsignedDocuments: [
+      {
+        id: "external",
+        name: "Terms",
+        description: null,
+        content: null,
+        filePath: null,
+        externalUrl: "https://terms.example/agreement",
+      },
+    ],
+  });
+  const response = await memberBootstrapRouter.request("/members/me/bootstrap", {
+    headers: { ...key, ...MEMBER_HEADER },
+  });
+  expect(response.status).toBe(200);
+  expect((await response.json()).unsignedDocuments[0].externalUrl).toBe("https://terms.example/agreement");
 });

@@ -6629,6 +6629,63 @@
           "profiles"
         ]
       },
+      "MemberGatePlan": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": ["attendance", "account", "documents", "profile", "shelter"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["complete", "pending", "not_applicable"]
+                },
+                "skippable": {
+                  "type": "boolean"
+                },
+                "requirements": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "complete": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": ["id", "complete"]
+                  }
+                }
+              },
+              "required": ["id", "status", "skippable", "requirements"]
+            }
+          },
+          "nextGate": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["attendance", "account", "documents", "profile", "shelter", null]
+          },
+          "remainingCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["year", "steps", "nextGate", "remainingCount", "totalCount"]
+      },
       "MemberBootstrap": {
         "type": "object",
         "properties": {
@@ -6637,6 +6694,9 @@
           },
           "profile": {
             "$ref": "#/components/schemas/MemberSelfProfile"
+          },
+          "gates": {
+            "$ref": "#/components/schemas/MemberGatePlan"
           },
           "campYear": {
             "type": "object",
@@ -6749,13 +6809,18 @@
                 "filePath": {
                   "type": "string",
                   "nullable": true
+                },
+                "externalUrl": {
+                  "type": "string",
+                  "nullable": true
                 }
               },
-              "required": ["id", "name", "description", "content", "filePath"]
+              "required": ["id", "name", "description", "content", "filePath", "externalUrl"]
             }
           }
         },
-        "required": ["year", "profile", "campYear", "confirmedShelterAssignment", "unsignedDocuments"]
+        "required": ["year", "profile", "gates", "campYear", "confirmedShelterAssignment", "unsignedDocuments"],
+        "description": "Self preparation snapshot. Unsigned document content is included only when documents is the next gate; gate status is independent of content rendering."
       },
       "MemberSelfProfile": {
         "type": "object",
@@ -36536,6 +36601,87 @@
           },
           "409": {
             "description": "Invalid webhook state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/me/gates": {
+      "get": {
+        "tags": ["Members"],
+        "summary": "Get the acting member's required onboarding steps and next gate",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fresh self-scoped onboarding plan for the active camp year",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGatePlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {

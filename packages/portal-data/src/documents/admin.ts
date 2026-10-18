@@ -6,7 +6,9 @@ import { createSignedUploadUrl, deleteFile, getSignedDownloadUrl } from "@playa-
 import { and, desc, eq, isNotNull, lt } from "drizzle-orm";
 import { z } from "zod";
 
-import { parseWaiverContent } from "../waivers/types";
+import { interpolateWaiverContent, interpolateWaiverString } from "../waivers/interpolate";
+import { parseWaiverContent, type WaiverContent } from "../waivers/types";
+import { getWaiverVars } from "../waivers/vars";
 import { renderContractHtml } from "./contract-template";
 import { randomUUID } from "node:crypto";
 
@@ -60,7 +62,11 @@ export async function getContractSections(orgId: string, id: string) {
   if (!document) throw new DocumentOperationError("not_found", "Document not found");
   const parsed = parseWaiverContent(document.content);
   if (!parsed.success) return [];
-  return parsed.data.sections.map((section, index) => ({
+  return contractSectionsFromContent(parsed.data);
+}
+
+function contractSectionsFromContent(content: WaiverContent) {
+  return content.sections.map((section, index) => ({
     id: section.id,
     title: section.heading,
     bodyHtml:
@@ -108,7 +114,9 @@ export async function renderDocumentContract(orgId: string, id: string) {
     where: and(eq(documents.id, id), eq(documents.orgId, orgId)),
   });
   if (!document) throw new DocumentOperationError("not_found", "Document not found");
-  if (typeof document.content === "string") return { html: document.content };
+  if (typeof document.content === "string") {
+    return { html: interpolateWaiverString(document.content, await getWaiverVars(orgId, document.year ?? undefined)) };
+  }
   const org = await dbAdmin.query.organizations.findFirst({ where: eq(organizations.id, orgId) });
   const settings = z
     .object({
@@ -124,10 +132,19 @@ export async function renderDocumentContract(orgId: string, id: string) {
     })
     .safeParse(org?.settings);
   const branding = settings.success ? settings.data.contractTemplate : undefined;
+  const parsed = parseWaiverContent(document.content);
+  if (!parsed.success && document.content !== null) {
+    throw new DocumentOperationError("validation", "Invalid document content");
+  }
+  const sections = parsed.success
+    ? contractSectionsFromContent(
+        interpolateWaiverContent(parsed.data, await getWaiverVars(orgId, document.year ?? undefined)),
+      )
+    : [];
   return {
     html: renderContractHtml({
       documentName: document.name,
-      sections: (await getContractSections(orgId, id)).map((section) => ({
+      sections: sections.map((section) => ({
         ...section,
         id: section.id ?? randomUUID(),
       })),
