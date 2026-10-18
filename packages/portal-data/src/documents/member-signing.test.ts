@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { docsFindFirst, sigFindFirst, insertReturning, updateWhere, uploadFile, getSignedDownloadUrl, buildSignedPdf } =
@@ -149,4 +150,14 @@ describe("getMemberDocumentDownloadUrl", () => {
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("not_found");
   });
+});
+
+it.each(["sign", "download"])("%s only selects published active documents in the acting camp", async (operation) => {
+  const input = { orgId: ORG, profileId: PROFILE, documentId: DOC };
+  if (operation === "sign") await signMemberDocument(input);
+  else await getMemberDocumentDownloadUrl(input);
+  const { sql, params } = new PgDialect().sqlToQuery(docsFindFirst.mock.calls[0][0].where);
+  expect(sql).toContain('"documents"."published_at" is not null');
+  expect(sql).toContain('"documents"."is_active"');
+  expect(params).toEqual(expect.arrayContaining([ORG, DOC, true]));
 });

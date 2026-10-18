@@ -2,7 +2,7 @@ import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Button, Card } from "@playaos/ui-kit";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, isNotNull, notInArray } from "drizzle-orm";
 import { AlertTriangle, Bike, CheckCircle, Clock } from "lucide-react";
 
 import { BikeTypeCard } from "./bike-type-card";
@@ -54,7 +54,12 @@ export default async function MemberBikesPage() {
 
   // Check if user has signed bike waiver
   const waiverDoc = await dbAdmin.query.documents.findFirst({
-    where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
+    where: and(
+      eq(documents.documentType, "bike_waiver"),
+      eq(documents.isActive, true),
+      isNotNull(documents.publishedAt),
+      eq(documents.orgId, orgId),
+    ),
     columns: { id: true },
   });
 

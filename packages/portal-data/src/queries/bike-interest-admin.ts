@@ -7,7 +7,7 @@ import {
   shelterAssignments,
   shelters,
 } from "@playa-os/db/schema";
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 
 import { parseWaiverContent } from "../waivers/types";
 
@@ -103,6 +103,7 @@ export async function listAdminBikeInterest(orgId: string, year: number): Promis
           eq(documents.orgId, orgId),
           eq(documents.year, year),
           eq(documents.isActive, true),
+          isNotNull(documents.publishedAt),
           eq(documents.documentType, "required"),
         ),
       ),

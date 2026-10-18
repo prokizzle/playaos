@@ -10,7 +10,7 @@ import { Bell, Palette, Shield } from "lucide-react";
 const settingsNavSections: SidebarNavSection[] = [
   {
     items: [
-      { href: "/member/settings/account", label: "Account & Security", icon: Shield },
+      { href: "/account/settings", label: "Account & Security", icon: Shield },
       { href: "/member/settings/theme", label: "Appearance", icon: Palette },
       { href: "/member/settings/preferences", label: "Preferences", icon: Bell },
     ],

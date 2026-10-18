@@ -130,6 +130,24 @@ describe("portal middleware", () => {
     expect(res.headers.get("x-middleware-request-x-playaos-org-id")).toBe("00000000-0000-4000-8000-000000000002");
   });
 
+  it.each([{}, { rsc: "1" }])(
+    "routes old account settings outside persistent member gates (%j)",
+    async (requestHeaders) => {
+      mockValidSupabaseClaims();
+      mockGetSession.mockResolvedValue({ data: { session: { access_token: "supabase-token" } }, error: null });
+      const result = await middleware(makeRequest("/member/settings/account", "my-camp.playaos.app", requestHeaders));
+      expect(result.status).toBe(307);
+      expect(result.headers.get("location")).toBe("https://my-camp.playaos.app/account/settings");
+    },
+  );
+
+  it("preserves account-link callback query parameters on the settings compatibility redirect", async () => {
+    mockValidSupabaseClaims();
+    mockGetSession.mockResolvedValue({ data: { session: { access_token: "supabase-token" } }, error: null });
+    const result = await middleware(makeRequest("/member/settings/account?code=callback-code", "my-camp.playaos.app"));
+    expect(result.headers.get("location")).toBe("https://my-camp.playaos.app/account/settings?code=callback-code");
+  });
+
   it("allows protected routes with a verified Supabase cookie session", async () => {
     mockValidSupabaseClaims();
     mockGetSession.mockResolvedValue({

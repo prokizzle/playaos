@@ -32,10 +32,22 @@ migration path is recorded across ADR-014 and ADR-018.
 
 ## Outcomes
 
+- 2026-10-18: Credential settings render at `/account/settings`, outside the persistent member
+  onboarding layout. The prior `/member/settings/account` URL redirects there in middleware only
+  after session authentication, preserving rotated cookies. The settings page and actions retain
+  camp identity checks; the shared header and settings panes provide return navigation, the account menu, Appearance and Preferences.
+  This keeps fresh loads and client navigation independent of preparation data without allowing
+  cached layouts to bypass other camp gates.
+
 Cross-subdomain sessions require every deployment to point at the same Supabase project;
 mismatches caused production redirect loops, which is why a loop-breaker exists in the auth app.
 
+The independent settings route retains the shared missing-profile redirect to `/no-access`; unrelated authentication or infrastructure failures still propagate.
+
 ## Related
+
+- [Anti-pattern: Pathname exceptions in persistent layouts](../knowledge/anti-patterns/pathname-gates-in-persistent-layout.md)
+
 
 - [Decision: Apple Session Revocation](054-apple-session-revocation.md)
 

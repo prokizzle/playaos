@@ -17,6 +17,12 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- [x] Members cannot sign or download camp drafts, and unpublished agreements do not appear in preparation requirements or reminders.
+
+
+- [x] Onboarding and dashboard document reminders offer only published active agreements that members can sign.
+
+
 - [x] Integrations can replace an original member photo independently of the directory avatar; empty photo updates are rejected.
 
 - [x] Members can choose their own shelter or camp shift category when browsing campmates without administrative access.
@@ -122,6 +128,9 @@ separate from passing adapter tests.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
 
 ## Related
+
+- [Pattern: Member-visible documents](../knowledge/patterns/member-visible-documents.md)
+
 
 - [Decision: Durable broadcast preparation](../decisions/052-durable-broadcast-preparation.md)
 - [Decision: Self-only mobile member dashboard](../decisions/049-mobile-member-dashboard.md)

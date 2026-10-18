@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockProfile, mockCampYear, mockOrg, mockQuestionnaire, mockDocs, mockSigs, mockSelect } = vi.hoisted(() => ({
@@ -23,18 +24,6 @@ vi.mock("@playa-os/db/client", () => ({
     select: mockSelect,
   },
 }));
-vi.mock("@playa-os/db/schema", () => ({
-  documentSignatures: {},
-  documents: {},
-  memberCampYears: {},
-  organizations: {},
-  campSettings: {},
-  profiles: {},
-  shelterAssignments: {},
-  shelters: {},
-}));
-vi.mock("@playa-os/portal-data/documents/document-types", () => ({ SIGNABLE_DOCUMENT_TYPES: ["waiver"] }));
-vi.mock("drizzle-orm", () => ({ and: vi.fn(), eq: vi.fn(), inArray: vi.fn() }));
 
 // isNotAttending is a pure helper — use the real implementation.
 
@@ -62,6 +51,13 @@ describe("loadMemberContext", () => {
     mockDocs.mockResolvedValue([]);
     mockSigs.mockResolvedValue([]);
     setShelterRows([]);
+  });
+
+  it("loads only published active required documents for the acting camp and year", async () => {
+    await loadMemberContext("user-1", "org-1", 2026);
+    const { sql, params } = new PgDialect().sqlToQuery(mockDocs.mock.calls[0][0].where);
+    expect(sql).toContain('"documents"."published_at" is not null');
+    expect(params).toEqual(expect.arrayContaining(["org-1", 2026, true]));
   });
 
   it("loads unsigned docs and checks shelter for an attending member", async () => {

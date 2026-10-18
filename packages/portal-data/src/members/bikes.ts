@@ -3,7 +3,7 @@ import { bikeInventory, bikeRentals, bikeTypes } from "@playa-os/db/schema/bikes
 import { campYears } from "@playa-os/db/schema/camp-years";
 import { documentSignatures, documents } from "@playa-os/db/schema/documents";
 import { profiles } from "@playa-os/db/schema/profiles";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, isNotNull, notInArray } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 interface Actor {
@@ -38,6 +38,7 @@ async function waiverStatus(db: PostgresJsDatabase<DbSchema>, input: Actor, year
       eq(documents.year, year),
       eq(documents.documentType, "bike_waiver"),
       eq(documents.isActive, true),
+      isNotNull(documents.publishedAt),
     ),
     orderBy: [documents.id],
   });

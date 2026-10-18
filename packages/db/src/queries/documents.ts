@@ -215,7 +215,7 @@ export async function publishDocument(id: string, orgId: string) {
 /** List member-visible (published) documents for an org, newest first. */
 export async function listPublishedDocuments(orgId: string) {
   return dbAdmin.query.documents.findMany({
-    where: and(eq(documents.orgId, orgId), isNotNull(documents.publishedAt)),
+    where: and(eq(documents.orgId, orgId), eq(documents.isActive, true), isNotNull(documents.publishedAt)),
     orderBy: desc(documents.publishedAt),
   });
 }
@@ -223,6 +223,11 @@ export async function listPublishedDocuments(orgId: string) {
 /** Get a single published (member-visible) document by ID, org-scoped. */
 export async function getPublishedDocumentById(id: string, orgId: string) {
   return dbAdmin.query.documents.findFirst({
-    where: and(eq(documents.id, id), eq(documents.orgId, orgId), isNotNull(documents.publishedAt)),
+    where: and(
+      eq(documents.id, id),
+      eq(documents.orgId, orgId),
+      eq(documents.isActive, true),
+      isNotNull(documents.publishedAt),
+    ),
   });
 }
