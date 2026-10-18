@@ -33,6 +33,7 @@ mobile push infrastructure.
 
 ## Related
 
+- [Decision: Per-camp SES senders](055-per-camp-ses-senders.md)
 - [Project Intent](../intent/project-intent.md)
 - [Feature: Communications](../intent/feature-communications.md)
 - [Pattern: Background Queue Work](../knowledge/patterns/background-queue-work.md)

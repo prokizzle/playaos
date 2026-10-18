@@ -123,58 +123,57 @@ export async function sendEmail({
     return { success: false, error: "Recipient address is suppressed", notSent: true };
   }
 
-  // Queue path: pre-render HTML and enqueue
-  // NOTE: Queue path uses global Resend API key via the consumer.
-  // Org-specific providers and template overrides are bypassed.
-  // Emails with attachments fall through to direct send (below).
-  // Bypass queue when attachments are present — consumer doesn't support them
-  if (!immediate && isQueueEnabled("email") && !attachments?.length) {
-    try {
-      const html = await render(react);
-      const payload: EmailQueuePayload = {
-        type: "email",
-        to,
-        subject,
-        emailType,
-        html,
-        from: `${getFromName()} <${getFromEmail()}>`,
-        memberId,
-        orgId,
-        replyTo,
-        broadcastId,
-        retryCount: 0,
-      };
-      const { msgId } = await enqueue("email", payload);
-      logInfo(`Queued "${emailType}" to ${to}, msgId: ${msgId}`, { action: "sendEmail" });
-      return { success: true, id: `queued:${msgId}` };
-    } catch (error) {
-      // PLA-801: the email didn't get queued — record a retry with the content.
-      const retryRecorded = await recordRetry({ orgId, to, subject, emailType, react, error });
-
-      // PLA-1097: a transient queue RPC failure with a retry row recorded will self-heal
-      // via the retry cron — page only when that safety net didn't actually catch it.
-      if (retryRecorded && isTransientQueueError(error)) {
-        logWarning("sendEmail enqueue failed transiently, retry recorded", {
-          action: "sendEmail.enqueue",
-          extra: { emailType, to, error: error instanceof Error ? error.message : String(error) },
-        });
-      } else {
-        logError(error, { action: "sendEmail.enqueue", extra: { emailType, to } });
-      }
-
-      return { success: false, error: error instanceof Error ? error.message : "Queue error" };
-    }
-  }
-
-  // Log email attempt for debugging
-  logInfo(`Attempting to send "${emailType}" to ${to}`, {
-    action: "sendEmail",
-  });
-
-  // Errors raised before the provider call (provider resolution, plan limits) provably sent nothing.
+  // Resolve before enqueue so a camp's SES configuration cannot use global queue credentials.
   let dispatched = false;
   try {
     const provider = await getEmailProvider(orgId);
+    // Queue path: pre-render HTML and enqueue
+    // NOTE: Queue path uses global Resend API key via the consumer.
+    // Explicit camp SES configuration uses the direct/retry path instead.
+    // Emails with attachments fall through to direct send (below).
+    // Bypass queue when attachments are present — consumer doesn't support them
+    if (!provider.requiresDirectSend && !immediate && isQueueEnabled("email") && !attachments?.length) {
+      try {
+        const html = await render(react);
+        const payload: EmailQueuePayload = {
+          type: "email",
+          to,
+          subject,
+          emailType,
+          html,
+          from: `${getFromName()} <${getFromEmail()}>`,
+          memberId,
+          orgId,
+          replyTo,
+          broadcastId,
+          retryCount: 0,
+        };
+        const { msgId } = await enqueue("email", payload);
+        logInfo(`Queued "${emailType}" to ${to}, msgId: ${msgId}`, { action: "sendEmail" });
+        return { success: true, id: `queued:${msgId}` };
+      } catch (error) {
+        // PLA-801: the email didn't get queued — record a retry with the content.
+        const retryRecorded = await recordRetry({ orgId, to, subject, emailType, react, error });
+
+        // PLA-1097: a transient queue RPC failure with a retry row recorded will self-heal
+        // via the retry cron — page only when that safety net didn't actually catch it.
+        if (retryRecorded && isTransientQueueError(error)) {
+          logWarning("sendEmail enqueue failed transiently, retry recorded", {
+            action: "sendEmail.enqueue",
+            extra: { emailType, to, error: error instanceof Error ? error.message : String(error) },
+          });
+        } else {
+          logError(error, { action: "sendEmail.enqueue", extra: { emailType, to } });
+        }
+
+        return { success: false, error: error instanceof Error ? error.message : "Queue error" };
+      }
+    }
+
+    // Log email attempt for debugging
+    logInfo(`Attempting to send "${emailType}" to ${to}`, {
+      action: "sendEmail",
+    });
 
     // Check for Resend template override (only applicable when provider is Resend)
     const override = getTemplateOverride(emailType);
@@ -212,9 +211,8 @@ export async function sendEmail({
 
     logInfo(`Successfully sent "${emailType}" to ${to}, ID: ${result?.id}`, { action: "sendEmail" });
 
-    // Log the email. result.id is the Resend/SMTP provider's message id — SES sets its own
-    // ses_message_id via the queue-consumer path instead, so this only ever populates for
-    // the direct (non-queued) send.
+    // SES events correlate through ses_message_id, including direct camp sends.
+    // Other providers retain their own provider_message_id.
     try {
       await insertEmailLogWithRetry({
         orgId,
@@ -222,7 +220,8 @@ export async function sendEmail({
         emailType,
         broadcastId,
         subject,
-        providerMessageId: result?.id ?? null,
+        providerMessageId: provider.name === "ses" ? null : (result?.id ?? null),
+        ...(provider.name === "ses" ? { sesMessageId: result?.id ?? null } : {}),
       });
     } catch (error) {
       // Email already sent — do not fail the send or enqueue a retry.

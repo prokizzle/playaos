@@ -3272,3 +3272,23 @@ Coordinated rollout gate: inbound reply processing defaults off until the review
 ## 2026-10-17 — Apple webhook durable-session cleanup (PLA-1437)
 
 Corrected the user-ID/JWT mismatch in Apple revocation. The webhook now uses a service-only cleanup after banning the account and attempts all independent account/API-key revocations even on earlier failures, then propagates failures for retry. PostgreSQL checks cover user isolation, refresh-token cascade, duplicate cleanup, the banned-user precondition and browser-role denial. See [Authentication](../intent/feature-authentication.md) and [ADR-114 index](../decisions/054-apple-session-revocation.md). Issued stateless token expiry and production provider acceptance remain separate gates. Deploy the migration before the Edge Function.
+
+
+## 2026-10-17 — Camp SES sender identity
+
+Configured SES senders use camp-specific addresses and optional Vault-held AWS
+credentials. Ordinary mail bypasses the global queue for these configurations,
+using the existing direct/retry path. Platform defaults and queued messages are
+unchanged. See [Communications](../intent/feature-communications.md) and
+[decision 055](../decisions/055-per-camp-ses-senders.md). Google approval and SheetDB
+are deferred for Waffles, Crowded unused. Givebutter account and seven active 2026
+widget mappings match source and target; presence of stored keys is not delivery
+acceptance. No production sends, integration writes or scheduler changes performed.
+
+Review regression coverage verifies identical initial/retry display names, with
+explicit integration name taking precedence over camp defaults. Direct SES sends
+record SES message IDs in the existing delivery-correlation column.
+
+Name-only explicit SES integrations also bypass shared queue credentials; the
+managed fallback still uses its original queue route. A resolver regression and
+a queue-enabled dispatch regression cover the distinction.

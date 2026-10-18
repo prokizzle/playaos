@@ -34,6 +34,37 @@ givebutter-tier-drift-check, member-reminders, kitchen-briefing and google-token
 These are not replacements for every edge function. Inventory each actual schedule before arming;
 source comments saying “unarmed” do not prove production state.
 
+## Immediate Waffles integration scope (owner decision, 2026-10-17)
+
+Google was never live on wafflecamp.com. Its verification demo and first launch are
+future work, not cutover parity requirements. Keep Google jobs unarmed pending
+approval and acceptance. SheetDB is deferred until spring; do not configure or
+clear a production sheet for this cutover. The Google/seven-tab checklist below
+applies when those integrations launch. Crowded is unused and needs no migration.
+
+Use the existing dedicated wafflecamp.com Amazon SES setup for outbound mail;
+retain playaos.app's own setup for platform mail. Per-camp SES integration Vault
+JSON accepts `fromAddress`, `region`, optional `fromName` and optional `credentials`
+with `accessKeyId`, `secretAccessKey`, optional `sessionToken` (ADR-115). Select
+`provider=ses`, `category=transactional`, `scope=org` and the verified camp org.
+Never copy credentials into public metadata or queue payloads. Use privileged
+configuration writes; validate AWS identity, permissions, region and delivery
+before activation. Configured SES sends use the direct/retry path, so runtime AWS
+credentials need not be replaced globally. Before activation verify the Node retry
+route, no-send ping/ledger and email-retry schedule: a recorded retry is not proof
+of processing. This does not configure SES event
+tracking or replace inbound applicant reply receiving (PLA-1431). Its existing
+keyed forwarding path still requires Resend and remains separately gated; this
+change does not claim an SES-only reply-forwarding migration.
+
+Givebutter credentials live in `givebutter_integrations`, separately from
+`org_integrations`. Inspect API-key/signing-secret presence without printing
+values. Extract public account/widget identifiers from source and compare actual
+active year/tier rows; do not replace them with a single fallback widget. Read-only
+2026-10-17 audit found the account and all seven active 2026 mappings already match.
+Do not reconnect blindly: the connect helper provisions a remote webhook. Verify
+provider validity/delivery ownership separately before changing destinations.
+
 ## Google and seven-tab export rehearsal
 
 Do not import legacy Google tokens. Every interviewer with usable booking slots reconnects through

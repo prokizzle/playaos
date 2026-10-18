@@ -51,12 +51,21 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 The cutover uses 15-second polling only while a page is visible, with focus/reconnect and immediate
 successful-write refresh. Member notification inbox reads are pinned to the verified recipient;
 initial history is not re-announced as new notifications. This replaces browser legacy subscriptions,
-not the independently retained mobile deployment. Google interviewer reconnect/token-health and
-camp-calendar refresh, provider sender/queue ownership and actual member notice delivery remain
-operational gates in the [readiness runbook](../../docs/runbooks/waffles-final-cutover-readiness.md).
+not the independently retained mobile deployment. Google calendar launch awaits provider approval
+and is deferred for Waffles; it was not part of the legacy live experience. Provider sender/queue
+ownership and actual member notice delivery remain operational gates in the
+[readiness runbook](../../docs/runbooks/waffles-final-cutover-readiness.md).
 See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 
+## Camp sender identity
+
+- [x] Camps with a dedicated mail service can retain their configured sender identity.
+- [x] Camp sender configuration is respected when ordinary mail and retries are sent.
+- [ ] Wafflecamp sender delivery and inbound applicant replies are accepted operationally.
+
 ## Related
+
+- [Decision: Per-camp SES senders](../decisions/055-per-camp-ses-senders.md)
 
 - [Decision: Inbound application replies](../decisions/053-inbound-application-replies.md)
 

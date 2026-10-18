@@ -3,6 +3,8 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sendBulkEmails, sendEmail } from "./client";
+import { getEmailProvider } from "./providers/resolve";
+import { SesProvider } from "./providers/ses";
 import { EmailRejectedError } from "./providers/types";
 
 const mockReactElement = React.createElement("div", null, "Hi");
@@ -32,6 +34,10 @@ vi.mock("./providers/resolve", () => ({
     sendEmail: mockProviderSendEmail,
   }),
 }));
+
+beforeEach(() => {
+  vi.mocked(getEmailProvider).mockReset().mockResolvedValue({ name: "resend", sendEmail: mockProviderSendEmail });
+});
 
 const { mockIsSuppressed } = vi.hoisted(() => ({
   mockIsSuppressed: vi.fn().mockResolvedValue(false),
@@ -85,6 +91,43 @@ describe("sendEmail (queue path)", () => {
     mockIsQueueEnabled.mockReturnValue(true);
     mockValues.mockReturnValue(Promise.resolve());
     mockInsert.mockReturnValue({ values: mockValues });
+  });
+
+  it("sends camp SES mail directly when the shared queue uses different credentials", async () => {
+    const { getEmailProvider } = await import("./providers/resolve");
+    const send = vi.fn().mockResolvedValue({ id: "camp-ses-id" });
+    vi.mocked(getEmailProvider).mockResolvedValueOnce({ name: "ses", requiresDirectSend: true, sendEmail: send });
+    const result = await sendEmail({
+      to: "user@example.com",
+      subject: "Camp email",
+      react: mockReactElement,
+      emailType: "application_received",
+      orgId: "org-1",
+    });
+    expect(result).toEqual({ success: true, id: "camp-ses-id" });
+    expect(mockValues).toHaveBeenCalledWith(
+      expect.objectContaining({ sesMessageId: "camp-ses-id", providerMessageId: null }),
+    );
+    expect(send).toHaveBeenCalledOnce();
+    expect(mockEnqueue).not.toHaveBeenCalled();
+  });
+
+  it("preserves a name-only SES integration with the queue enabled", async () => {
+    const provider = new SesProvider({ fromName: "Rowan from Waffles" }, { configuredIntegration: true });
+    const send = vi.spyOn(provider, "sendEmail").mockResolvedValue({ id: "name-only-ses-id" });
+    vi.mocked(getEmailProvider).mockResolvedValueOnce(provider);
+    mockEnqueue.mockResolvedValue({ msgId: 99 });
+    const result = await sendEmail({
+      to: "user@example.com",
+      subject: "Camp email",
+      react: mockReactElement,
+      emailType: "application_received",
+      orgId: "org-1",
+    });
+    expect(result).toEqual({ success: true, id: "name-only-ses-id" });
+    expect(provider.fromName).toBe("Rowan from Waffles");
+    expect(send).toHaveBeenCalledOnce();
+    expect(mockEnqueue).not.toHaveBeenCalled();
   });
 
   it("enqueues and returns queued id when queue enabled and no attachments", async () => {

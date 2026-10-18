@@ -98,6 +98,45 @@ describe("SesProvider", () => {
     });
   });
 
+  it("uses the configured camp identity and credentials, ignoring message From", async () => {
+    const credentials = { accessKeyId: "camp-key", secretAccessKey: "camp-secret", sessionToken: "camp-session" };
+    await new SesProvider({
+      fromAddress: "info@wafflecamp.com",
+      fromName: "Waffles",
+      region: "us-west-2",
+      credentials,
+    }).sendEmail({
+      from: "wrong@example.com",
+      to: "member@example.com",
+      subject: "Hi",
+      html: "<p>Hi</p>",
+    });
+    expect(mockClientConfigs[0]).toMatchObject({ credentials, region: "us-west-2" });
+    expect(getLastCommandInput().FromEmailAddress).toBe("Waffles <info@wafflecamp.com>");
+  });
+
+  it("requires direct dispatch for any explicitly configured SES integration", () => {
+    expect(new SesProvider().requiresDirectSend).toBe(false);
+    expect(new SesProvider({ fromAddress: "info@wafflecamp.com" }).requiresDirectSend).toBe(true);
+    expect(new SesProvider({ region: "us-west-2" }).requiresDirectSend).toBe(true);
+    expect(new SesProvider({ credentials: { accessKeyId: "key", secretAccessKey: "secret" } }).requiresDirectSend).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    { fromAddress: "" },
+    { fromAddress: "bad@example.com\r\nBcc: x@example.com" },
+    { fromAddress: "Name <info@wafflecamp.com>" },
+    { credentials: { accessKeyId: "key" } },
+    { credentials: { accessKeyId: "key", secretAccessKey: "" } },
+  ])("rejects invalid explicit SES configuration without exposing it", (config) => {
+    expect(() => new SesProvider(config as ConstructorParameters<typeof SesProvider>[0])).toThrow(
+      "Invalid SES configuration",
+    );
+    expect(mockClientConfigs).toHaveLength(0);
+  });
+
   it("quotes a sender name with special characters and encodes a non-ASCII one", async () => {
     await new SesProvider({ fromName: "Camp (Oasis), BRC" }).sendEmail({
       from: "ignored@example.com",
