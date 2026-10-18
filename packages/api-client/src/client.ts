@@ -121,6 +121,7 @@ import type {
   MemberDevice,
   MemberDocumentPage,
   MemberDuesStatus,
+  MemberGatePlan,
   MemberGroup,
   MemberGroupRosterRow,
   MemberInboxPage,
@@ -285,9 +286,10 @@ async function getEmbedAuthed<T>(
   return res.json() as Promise<T>;
 }
 
-async function request<T>(url: string, auth: V1Auth, signal?: AbortSignal): Promise<T> {
+async function request<T>(url: string, auth: V1Auth, signal?: AbortSignal, cache?: RequestInit["cache"]): Promise<T> {
   const res = await fetch(url, {
     headers: v1Headers(auth),
+    ...(cache ? { cache } : {}),
     signal,
   });
   if (!res.ok) throw await parseError(res);
@@ -644,7 +646,9 @@ export class PlayaOSClient {
     ): Promise<{ profileId: string; year: number | null }> =>
       sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/onboarding"), this.auth, payload, opts?.signal),
     bootstrap: (opts?: { signal?: AbortSignal }): Promise<MemberBootstrap> =>
-      request(buildUrl(this.baseUrl, "/members/me/bootstrap"), this.auth, opts?.signal),
+      request(buildUrl(this.baseUrl, "/members/me/bootstrap"), this.auth, opts?.signal, "no-store"),
+    gates: (opts?: { signal?: AbortSignal }): Promise<MemberGatePlan> =>
+      request(buildUrl(this.baseUrl, "/members/me/gates"), this.auth, opts?.signal, "no-store"),
     dashboard: (opts?: { signal?: AbortSignal }): Promise<MemberDashboard> =>
       request(buildUrl(this.baseUrl, "/members/me/dashboard"), this.auth, opts?.signal),
 

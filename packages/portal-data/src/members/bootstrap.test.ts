@@ -21,12 +21,15 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 vi.mock("../queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2027) }));
+vi.mock("../waivers/vars", () => ({
+  getWaiverVars: vi.fn().mockResolvedValue({ campName: "Canonical Camp", eventYear: 2027 }),
+}));
 vi.mock("../gates/server", () => ({ fetchGateCheckInput: vi.fn() }));
-const { getMemberBootstrap } = await import("./bootstrap");
+const { getMemberBootstrap, getMemberGatePlan } = await import("./bootstrap");
 const context = { orgId: "org-a", profileId: "self" };
 beforeEach(() => {
   vi.clearAllMocks();
-  profile.mockResolvedValue({ id: "self", role: "member" });
+  profile.mockResolvedValue({ id: "self", role: "member", onboardingPasswordDone: true });
   campYear.mockResolvedValue({ attendanceResponse: "attending", shelterWizardDone: false });
   assignment.mockReturnValue({ limit: vi.fn().mockResolvedValue([]) });
   signatures.mockResolvedValue([]);
@@ -47,15 +50,35 @@ describe("member bootstrap query", () => {
     );
     expect(profile.mock.calls[0][0].columns).not.toHaveProperty("calendarFeedToken");
   });
-  it.each([null, "undecided", "not_attending"])(
-    "skips signing reads before explicit attending response (%s)",
+  it("skips camp-preparation reads after explicit non-attendance", async () => {
+    campYear.mockResolvedValue({ attendanceResponse: "not_attending" });
+    expect((await getMemberBootstrap(context)).unsignedDocuments).toEqual([]);
+    expect(documents).not.toHaveBeenCalled();
+    expect(signatures).not.toHaveBeenCalled();
+  });
+  it.each([null, "undecided"])(
+    "counts outstanding agreements before attendance is confirmed (%s)",
     async (attendanceResponse) => {
       campYear.mockResolvedValue({ attendanceResponse });
-      expect((await getMemberBootstrap(context)).unsignedDocuments).toEqual([]);
-      expect(documents).not.toHaveBeenCalled();
-      expect(signatures).not.toHaveBeenCalled();
+      documents.mockResolvedValue([{ id: "required", content: "Terms" }]);
+      const result = await getMemberBootstrap(context);
+      expect(result.gates.nextGate).toBe("attendance");
+      expect(result.gates.steps.find((step) => step.id === "documents")?.status).toBe("pending");
     },
   );
+  it("moves beyond documents after the final stored signature without a completion write", async () => {
+    profile.mockResolvedValue({ id: "self", role: "member", onboardingPasswordDone: true });
+    documents.mockResolvedValue([
+      { id: "contract", content: "Terms" },
+      { id: "waiver", content: "Waiver" },
+    ]);
+    signatures.mockResolvedValue([{ documentId: "contract" }]);
+    expect((await getMemberBootstrap(context)).gates.nextGate).toBe("documents");
+    signatures.mockResolvedValue([{ documentId: "contract" }, { documentId: "waiver" }]);
+    const complete = await getMemberBootstrap(context);
+    expect(complete.unsignedDocuments).toEqual([]);
+    expect(complete.gates.nextGate).toBe("profile");
+  });
   it("does not return signed required documents", async () => {
     documents.mockResolvedValue([
       { id: "signed", content: null },
@@ -75,5 +98,59 @@ it("offers only published active required documents that the signing service acc
   const { sql, params } = new PgDialect().sqlToQuery(documents.mock.calls[0][0].where);
   expect(sql).toContain('"documents"."published_at" is not null');
   expect(sql).toContain('"documents"."is_active"');
-  expect(params).toEqual(expect.arrayContaining(["org-a", 2027, true, "required"]));
+  const signingParameter = sql.match(/"documents"\."requires_esignature" = \$(\d+)/);
+  expect(signingParameter).not.toBeNull();
+  expect(params[Number(signingParameter?.[1]) - 1]).toBe(true);
+  expect(params).toEqual(expect.arrayContaining(["org-a", 2027, true, "required", "waiver"]));
+});
+
+it("returns gate status without rendering malformed required content", async () => {
+  documents.mockResolvedValue([{ id: "broken", content: { sections: [] } }]);
+  expect((await getMemberGatePlan(context)).nextGate).toBe("documents");
+});
+it.each([null, "undecided"])(
+  "keeps attendance available before malformed document content (%s)",
+  async (attendanceResponse) => {
+    campYear.mockResolvedValue({ attendanceResponse });
+    documents.mockResolvedValue([{ id: "broken", content: { sections: [] } }]);
+    const result = await getMemberBootstrap(context);
+    expect(result.gates.nextGate).toBe("attendance");
+    expect(result.gates.steps.find((step) => step.id === "documents")?.status).toBe("pending");
+    expect(result.unsignedDocuments).toEqual([]);
+  },
+);
+it("keeps account acknowledgement available before malformed document content", async () => {
+  profile.mockResolvedValue({ id: "self", role: "member", onboardingPasswordDone: false });
+  documents.mockResolvedValue([{ id: "broken", content: { sections: [] } }]);
+  const result = await getMemberBootstrap(context);
+  expect(result.gates.nextGate).toBe("account");
+  expect(result.unsignedDocuments).toEqual([]);
+});
+
+it("keeps an external-only legal document available for review", async () => {
+  documents.mockResolvedValue([
+    { id: "external", content: null, filePath: null, externalUrl: "https://terms.example/waiver" },
+  ]);
+  const result = await getMemberBootstrap(context);
+  expect(result.unsignedDocuments[0].externalUrl).toBe("https://terms.example/waiver");
+  const columns = documents.mock.calls[0][0].columns;
+  expect(columns.externalUrl).toBe(true);
+});
+it("interpolates legal text from the authenticated camp and canonical year", async () => {
+  documents.mockResolvedValue([
+    {
+      id: "waiver",
+      content: {
+        title: "{{campName}} {{eventYear}}",
+        sections: [{ id: "terms", heading: "{{campName}} terms", body: "For {{eventYear}}", required: true }],
+      },
+    },
+  ]);
+  const result = await getMemberBootstrap(context);
+  expect(result.unsignedDocuments[0].content).toMatchObject({
+    title: "Canonical Camp 2027",
+    sections: [{ heading: "Canonical Camp terms", body: "For 2027" }],
+  });
+  const { getWaiverVars } = await import("../waivers/vars");
+  expect(getWaiverVars).toHaveBeenCalledWith("org-a", 2027);
 });

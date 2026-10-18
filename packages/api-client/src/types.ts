@@ -1620,7 +1620,23 @@ export interface MemberSelfProfile {
   hasEpipen: boolean | null;
 }
 
+export type MemberGateId = "attendance" | "account" | "documents" | "profile" | "shelter";
+export interface MemberGateStep {
+  id: MemberGateId;
+  status: "complete" | "pending" | "not_applicable";
+  skippable: boolean;
+  requirements: { id: string; complete: boolean }[];
+}
+export interface MemberGatePlan {
+  year: number;
+  steps: MemberGateStep[];
+  nextGate: MemberGateId | null;
+  remainingCount: number;
+  totalCount: number;
+}
+
 export interface MemberBootstrap {
+  gates: MemberGatePlan;
   year: number;
   profile: MemberSelfProfile;
   campYear: {
@@ -1629,12 +1645,14 @@ export interface MemberBootstrap {
     shelterWizardDone: boolean | null;
   } | null;
   confirmedShelterAssignment: { id: string } | null;
+  /** Renderable unsigned documents for the current documents gate; other gates use requirements only. */
   unsignedDocuments: Array<{
     id: string;
     name: string;
     description: string | null;
     content: string | WaiverContent | null;
     filePath: string | null;
+    externalUrl: string | null;
   }>;
 }
 

@@ -33,3 +33,4 @@ jobs:
         with:
           package-name: "@playaos/ui"
           package-dir: packages/ui
+          dependency-packages: "@playaos/api-client"
