@@ -48,6 +48,7 @@ export async function signMemberDocument(input: {
         eq(documents.id, input.documentId),
         eq(documents.orgId, input.orgId),
         isNotNull(documents.publishedAt),
+        eq(documents.isActive, true),
       ),
     });
     if (!document) return { ok: false, code: "not_found", error: "Document not found" };
@@ -157,6 +158,7 @@ export async function getMemberDocumentDownloadUrl(input: {
         eq(documents.id, input.documentId),
         eq(documents.orgId, input.orgId),
         isNotNull(documents.publishedAt),
+        eq(documents.isActive, true),
       ),
     });
     if (!document) return { ok: false, code: "not_found", error: "Document not found" };

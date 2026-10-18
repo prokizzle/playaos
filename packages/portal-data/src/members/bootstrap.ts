@@ -14,7 +14,7 @@ import {
   shiftSignups,
   shifts,
 } from "@playa-os/db/schema";
-import { and, asc, eq, gte, inArray, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, or } from "drizzle-orm";
 
 import { fetchGateCheckInput } from "../gates/server";
 import { getActiveCampYear } from "../queries/active-year";
@@ -63,6 +63,7 @@ async function requiredDocuments({ orgId, profileId }: MemberReadContext, year: 
         eq(documents.orgId, orgId),
         eq(documents.year, year),
         eq(documents.isActive, true),
+        isNotNull(documents.publishedAt),
         eq(documents.documentType, "required"),
       ),
       columns: { id: true, name: true, description: true, content: true, filePath: true },

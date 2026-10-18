@@ -69,3 +69,11 @@ describe("member bootstrap query", () => {
     await expect(getMemberBootstrap(context)).rejects.toThrow("Invalid required document content: broken");
   });
 });
+
+it("offers only published active required documents that the signing service accepts", async () => {
+  await getMemberBootstrap(context);
+  const { sql, params } = new PgDialect().sqlToQuery(documents.mock.calls[0][0].where);
+  expect(sql).toContain('"documents"."published_at" is not null');
+  expect(sql).toContain('"documents"."is_active"');
+  expect(params).toEqual(expect.arrayContaining(["org-a", 2027, true, "required"]));
+});

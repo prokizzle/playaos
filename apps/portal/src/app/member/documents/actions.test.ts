@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock next/cache
@@ -60,6 +61,12 @@ vi.mock("@playa-os/portal-infra/storage/client", () => ({
   getSignedDownloadUrl: (...args: unknown[]) => mockGetSignedDownloadUrl(...args),
 }));
 
+vi.mock("@playa-os/portal-data/documents/admin", () => ({
+  sourceDocumentDownloadUrl: vi.fn(async ({ filePath }: { filePath: string }) => ({
+    url: await mockGetSignedDownloadUrl("documents", filePath),
+  })),
+}));
+
 // Mock Supabase server client
 const mockRpc = vi.fn().mockResolvedValue({ data: null, error: null });
 vi.mock("@playa-os/portal-infra/supabase/server", () => ({
@@ -105,6 +112,8 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
+import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { sourceDocumentDownloadUrl } from "@playa-os/portal-data/documents/admin";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -117,6 +126,10 @@ import { getDocumentDownloadUrl, signDocument } from "./actions";
 describe("signDocument", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSignaturesFindFirst.mockReset().mockResolvedValue(null);
+    mockDocumentsFindFirst.mockReset();
+    mockInsertReturning.mockReset();
+    vi.mocked(buildSignedPdf).mockReset();
     // Default: insert returns a row with an ID
     mockInsertReturning.mockResolvedValue([{ id: "sig-abc", signedAt: "2026-05-20T00:00:00.000Z" }]);
     mockDocumentsFindFirst.mockResolvedValue({
@@ -287,23 +300,27 @@ describe("signDocument", () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
-  it("logs when the document cannot be loaded for PDF generation", async () => {
-    mockSignaturesFindFirst.mockResolvedValueOnce(null);
+  it("refuses an unavailable document before creating signatures or uploading files", async () => {
     mockDocumentsFindFirst.mockResolvedValueOnce(null);
-    mockHeadersGet.mockReturnValue(null);
-
-    const result = await signDocument("doc-1");
-
-    expect(result.success).toBe(true);
+    const result = await signDocument("doc-1", {
+      dataUrl: "data:image/png;base64,abc123",
+      type: "drawn",
+      signerName: "Test User",
+    });
+    expect(result.success).toBe(false);
+    expect(mockSignaturesFindFirst).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockUploadFile).not.toHaveBeenCalled();
     expect(buildSignedPdf).not.toHaveBeenCalled();
-    expect(mockUpdateSet).not.toHaveBeenCalled();
-    expect(logError).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({
-        action: "signDocument/loadDocumentForSignedPdf",
-        extra: expect.objectContaining({ signatureId: "sig-abc" }),
-      }),
-    );
+  });
+
+  it("selects only published active documents in the acting camp before signing", async () => {
+    mockSignaturesFindFirst.mockResolvedValueOnce(null);
+    await signDocument("doc-1");
+    const { sql, params } = new PgDialect().sqlToQuery(mockDocumentsFindFirst.mock.calls[0][0].where);
+    expect(sql).toContain('"documents"."published_at" is not null');
+    expect(sql).toContain('"documents"."is_active"');
+    expect(params).toEqual(expect.arrayContaining(["org-1", "doc-1", true]));
   });
 });
 
@@ -315,13 +332,23 @@ describe("getDocumentDownloadUrl", () => {
     vi.clearAllMocks();
   });
 
+  it("requires camp authentication before obtaining a document download", async () => {
+    vi.mocked(requireOrgContext).mockRejectedValueOnce(new Error("Authentication required"));
+    expect(await getDocumentDownloadUrl("path/to/file.pdf")).toEqual({ error: "Authentication required" });
+    expect(sourceDocumentDownloadUrl).not.toHaveBeenCalled();
+    expect(mockGetSignedDownloadUrl).not.toHaveBeenCalled();
+  });
+
   it("returns signed URL successfully", async () => {
     mockGetSignedDownloadUrl.mockResolvedValueOnce("https://storage.example.com/documents/file.pdf?token=abc");
 
     const result = await getDocumentDownloadUrl("path/to/file.pdf");
 
-    expect(result).toEqual({
-      url: "https://storage.example.com/documents/file.pdf?token=abc",
+    expect(result).toEqual({ url: "https://storage.example.com/documents/file.pdf?token=abc" });
+    expect(sourceDocumentDownloadUrl).toHaveBeenCalledWith({
+      orgId: "org-1",
+      filePath: "path/to/file.pdf",
+      admin: false,
     });
   });
 

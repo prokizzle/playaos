@@ -8,7 +8,7 @@ import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, isNotNull, notInArray } from "drizzle-orm";
 
 export async function reserveBike(bikeTypeId: string) {
   return withErrorHandling(
@@ -42,7 +42,12 @@ export async function reserveBike(bikeTypeId: string) {
 
       // Check if user has signed the bike waiver
       const waiverDoc = await dbAdmin.query.documents.findFirst({
-        where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
+        where: and(
+          eq(documents.documentType, "bike_waiver"),
+          eq(documents.isActive, true),
+          isNotNull(documents.publishedAt),
+          eq(documents.orgId, orgId),
+        ),
         columns: { id: true },
       });
 

@@ -26,6 +26,7 @@ vi.mock("@playa-os/portal-infra/storage/client", () => ({
 const mockFindFirst = vi.fn();
 const mockDeleteWhere = vi.fn();
 const mockInsertValues = vi.fn();
+const mockUpdateSet = vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) }));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -36,7 +37,7 @@ vi.mock("@playa-os/db/client", () => ({
     },
     insert: () => ({ values: mockInsertValues }),
     delete: () => ({ where: mockDeleteWhere }),
-    update: () => ({ set: () => ({ where: vi.fn() }) }),
+    update: () => ({ set: mockUpdateSet }),
   },
 }));
 
@@ -51,7 +52,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-import { deleteDocument, getDocumentDownloadUrl } from "./actions";
+import { createDocument, deleteDocument, getDocumentDownloadUrl, toggleDocumentActive } from "./actions";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -152,5 +153,24 @@ describe("deleteDocument", () => {
 
     expect(mockDeleteFile).not.toHaveBeenCalled();
     expect(result).toMatchObject({ success: false, error: "Document not found" });
+  });
+});
+
+describe("document publication", () => {
+  it("publishes an admin-created active document immediately", async () => {
+    await createDocument({ name: "Camp guide", document_type: "resource", file_path: "org-1/guide.pdf" });
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ isActive: true, publishedAt: expect.any(String) }),
+    );
+  });
+  it("establishes publication when activating a document", async () => {
+    await toggleDocumentActive("doc-1", true);
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ isActive: true, publishedAt: expect.anything() }),
+    );
+  });
+  it("keeps publication history when deactivating a document", async () => {
+    await toggleDocumentActive("doc-1", false);
+    expect(mockUpdateSet).toHaveBeenCalledWith({ isActive: false });
   });
 });

@@ -1,7 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 /**
  * Active signable documents + the rows in `document_signatures` for this
@@ -20,6 +20,7 @@ export async function fetchRequiredAndSignedDocs(
       where: and(
         inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
         eq(documents.isActive, true),
+        isNotNull(documents.publishedAt),
         eq(documents.orgId, orgId),
         eq(documents.year, year),
       ),

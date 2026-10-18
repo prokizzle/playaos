@@ -875,8 +875,9 @@ async function runTable(
       if (matching.length === 0) return migrated;
       return {
         ...migrated,
+        source: "generated",
         html_content: {
-          title: str(document.title),
+          title: str(document.name ?? document.title),
           sections: matching.map((section) => ({
             id: str(section.id),
             heading: str(section.title),

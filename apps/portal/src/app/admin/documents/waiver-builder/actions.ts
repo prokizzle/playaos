@@ -65,6 +65,7 @@ export async function publishWaiver(input: PublishWaiverInput): Promise<Result<P
             documentType: "waiver",
             year,
             isActive: true,
+            publishedAt: new Date().toISOString(),
             content,
             source: "generated",
             version: nextVersion,

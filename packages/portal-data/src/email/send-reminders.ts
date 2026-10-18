@@ -352,6 +352,7 @@ const sendDocuments: TypeSender = async ({ orgId, slug, year, isoWeek, now, dead
       eq(documents.orgId, orgId),
       eq(documents.documentType, "required"),
       eq(documents.isActive, true),
+      isNotNull(documents.publishedAt),
       eq(documents.year, year),
       isNotNull(documents.deadline),
     ),

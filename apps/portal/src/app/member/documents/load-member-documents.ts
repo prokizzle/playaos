@@ -1,7 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents, profiles } from "@playa-os/db/schema";
 import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lt } from "drizzle-orm";
 
 import {
   groupPastDocumentsByYear,
@@ -28,7 +28,12 @@ export async function getMemberDocumentsData(orgId: string, profileId: string): 
 
   // Get all active documents with signatures for the current year
   const activeDocuments = await dbAdmin.query.documents.findMany({
-    where: and(eq(documents.year, year), eq(documents.isActive, true), eq(documents.orgId, orgId)),
+    where: and(
+      eq(documents.year, year),
+      eq(documents.isActive, true),
+      isNotNull(documents.publishedAt),
+      eq(documents.orgId, orgId),
+    ),
     orderBy: [desc(documents.documentType)],
   });
 
@@ -55,6 +60,7 @@ export async function getMemberDocumentsData(orgId: string, profileId: string): 
       and(
         eq(documents.documentType, "resource"),
         eq(documents.isActive, true),
+        isNotNull(documents.publishedAt),
         lt(documents.year, year),
         eq(documents.orgId, orgId),
       ),

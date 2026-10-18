@@ -3297,3 +3297,23 @@ record SES message IDs in the existing delivery-correlation column.
 Name-only explicit SES integrations also bypass shared queue credentials; the
 managed fallback still uses its original queue route. A resolver regression and
 a queue-enabled dispatch regression cover the distinction.
+
+## 2026-10-18 — Published-document onboarding boundary
+
+- Member bootstrap and dashboard pending documents now require published active documents, matching the signing service and member document page. Regression test observed failing before the fix.
+- A separate guarded repair backfilled the two active required agreements from their original clauses and publication timestamps, preserving existing signatures. Local canonical PDF generation passed; real member signing and final frozen reconciliation remain pending.
+
+- Account settings now remains reachable after camp authentication without camp-preparation reads or gates. The password handoff therefore works before document/profile/shelter completion; other member routes remain gated.
+
+- Review hardening applies published/active/camp document visibility to portal lists, signing before uploads/insertion, scoped source downloads, mobile/reminder counts and bike waiver readiness. Draft editing/setup stays administrative.
+- Account settings now uses a dedicated `/account/settings` route outside the persistent member layout. The authenticated compatibility redirect preserves cookies and callback query parameters; the standalone shell retains a camp return link and account menu.
+
+- The independent credential route reuses the settings panes and navigation. Account navigation targets the independent route; Appearance and Preferences mount the gated member hierarchy normally.
+
+- The legacy contract transform now reads the actual source `name` (with legacy `title` fallback) and marks section-built content as generated, preventing empty titles and uploaded-file PDF fallback. Added a source-shaped regression fixture.
+
+- Both staged agreements now have generated provenance, with source fingerprints and target whole-row/map CAS protection. Existing 198 signatures remain intact. Local PDF checks passed through the strict contract renderer (2/3 pages) and portal renderer (2/4 pages); no member signature or uploaded test copy was created.
+
+- Portal document creation/activation and explicit waiver publication now establish the timestamp required by member visibility; API draft semantics remain unchanged. The independent account route retains the missing-profile no-access redirect.
+
+- 2026-10-18 (PLA-1442): Align member API list/detail and bulk waiver readiness with active, published camp documents; reset signing-test once queues between cases.

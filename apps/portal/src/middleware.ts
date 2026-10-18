@@ -253,7 +253,14 @@ export default async function middleware(request: NextRequest) {
 
   if (!isPublicRoute(request.nextUrl.pathname)) {
     const authResult = await authenticateSupabase(request, requestHeaders);
-    if (authResult.authenticated) return authResult.response;
+    if (authResult.authenticated) {
+      if (request.nextUrl.pathname === "/member/settings/account") {
+        const accountUrl = request.nextUrl.clone();
+        accountUrl.pathname = "/account/settings";
+        return redirectWithCookies(accountUrl, authResult.response);
+      }
+      return authResult.response;
+    }
 
     // Never redirect an RSC fetch: the /login route 308s cross-origin to the
     // auth app, which CORS-fails the fetch and leaves the link dead until a hard

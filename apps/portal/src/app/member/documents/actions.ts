@@ -6,14 +6,15 @@ import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
+import { sourceDocumentDownloadUrl } from "@playa-os/portal-data/documents/admin";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import type { SignatureType, WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { ConflictError } from "@playa-os/portal-infra/errors/errors";
+import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
-import { and, eq } from "drizzle-orm";
+import { uploadFile } from "@playa-os/portal-infra/storage/client";
+import { and, eq, isNotNull } from "drizzle-orm";
 
 interface SignatureData {
   dataUrl: string;
@@ -25,6 +26,17 @@ export async function signDocument(documentId: string, signatureData?: Signature
   return withErrorHandling(
     async () => {
       const { orgId, profileId, email } = await requireOrgContext();
+
+      const document = await dbAdmin.query.documents.findFirst({
+        columns: { id: true, orgId: true, source: true, filePath: true, content: true },
+        where: and(
+          eq(documents.id, documentId),
+          eq(documents.orgId, orgId),
+          eq(documents.isActive, true),
+          isNotNull(documents.publishedAt),
+        ),
+      });
+      if (!document) throw new NotFoundError("Document");
 
       // Check not already signed
       const existing = await dbAdmin.query.documentSignatures.findFirst({
@@ -65,45 +77,33 @@ export async function signDocument(documentId: string, signatureData?: Signature
         })
         .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
 
-      const document = await dbAdmin.query.documents.findFirst({
-        columns: { id: true, orgId: true, source: true, filePath: true, content: true },
-        where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
-      });
-
-      if (!document) {
-        logError(new Error("Document not found for signed PDF generation"), {
-          action: "signDocument/loadDocumentForSignedPdf",
+      try {
+        const { pdfPath } = await buildSignedPdf({
+          document: {
+            id: document.id,
+            orgId: document.orgId,
+            source: (document.source ?? "uploaded") as "generated" | "uploaded",
+            filePath: document.filePath ?? null,
+            content: (document.content ?? null) as WaiverContent | null,
+          },
+          signature: {
+            id: signatureRow.id,
+            signerName: signatureData?.signerName ?? email ?? "Member",
+            signedAt: signatureRow.signedAt ?? new Date().toISOString(),
+            ipAddress: ip,
+            signatureType: signatureData?.type ?? "checkbox",
+            signatureImagePath,
+          },
+        });
+        await dbAdmin
+          .update(documentSignatures)
+          .set({ signedPdfPath: pdfPath })
+          .where(and(eq(documentSignatures.id, signatureRow.id), eq(documentSignatures.orgId, orgId)));
+      } catch (pdfError) {
+        logError(pdfError, {
+          action: "signDocument/buildSignedPdf",
           extra: { signatureId: signatureRow.id, documentId, orgId },
         });
-      } else {
-        try {
-          const { pdfPath } = await buildSignedPdf({
-            document: {
-              id: document.id,
-              orgId: document.orgId,
-              source: (document.source ?? "uploaded") as "generated" | "uploaded",
-              filePath: document.filePath ?? null,
-              content: (document.content ?? null) as WaiverContent | null,
-            },
-            signature: {
-              id: signatureRow.id,
-              signerName: signatureData?.signerName ?? email ?? "Member",
-              signedAt: signatureRow.signedAt ?? new Date().toISOString(),
-              ipAddress: ip,
-              signatureType: signatureData?.type ?? "checkbox",
-              signatureImagePath,
-            },
-          });
-          await dbAdmin
-            .update(documentSignatures)
-            .set({ signedPdfPath: pdfPath })
-            .where(and(eq(documentSignatures.id, signatureRow.id), eq(documentSignatures.orgId, orgId)));
-        } catch (pdfError) {
-          logError(pdfError, {
-            action: "signDocument/buildSignedPdf",
-            extra: { signatureId: signatureRow.id, documentId, orgId },
-          });
-        }
       }
 
       invalidate.memberDocuments();
@@ -116,8 +116,8 @@ export async function signDocument(documentId: string, signatureData?: Signature
 
 export async function getDocumentDownloadUrl(filePath: string) {
   try {
-    const url = await getSignedDownloadUrl("documents", filePath);
-    return { url };
+    const { orgId } = await requireOrgContext();
+    return await sourceDocumentDownloadUrl({ orgId, filePath, admin: false });
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Failed to generate download URL" };
   }
