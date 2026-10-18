@@ -48,5 +48,7 @@ export function providerError(error: { message: string; statusCode?: number | nu
 
 export interface EmailProvider {
   readonly name: string;
+  /** Shared queue cannot represent this provider configuration; use the direct/retry path. */
+  readonly requiresDirectSend?: boolean;
   sendEmail(params: SendEmailParams): Promise<SendEmailResult>;
 }

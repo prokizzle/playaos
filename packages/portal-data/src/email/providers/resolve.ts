@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 
 import { formatFromAddress } from "./from-address";
 import { ResendProvider } from "./resend";
-import { SES_FROM_ADDRESS, SesProvider } from "./ses";
+import { type SesCredentials, SesProvider } from "./ses";
 import type { SmtpCredentials } from "./smtp";
 import { SmtpProvider } from "./smtp";
 import type { EmailProvider } from "./types";
@@ -19,15 +19,21 @@ export async function getEmailProvider(orgId: string | null): Promise<EmailProvi
 
   // Look for org-configured transactional provider
   const integration = await resolveOrgIntegration(orgId);
-  if (integration) return instantiateProvider(integration.provider, integration.creds);
+  if (integration && integration.provider !== "ses")
+    return instantiateProvider(integration.provider, integration.creds);
 
   const org = await dbAdmin.query.organizations.findFirst({
     where: eq(organizations.id, orgId),
-    columns: { settings: true },
+    columns: { name: true, settings: true },
   });
 
-  // Fallback: PlayaOS-managed SES sender. This is available to every camp.
-  return new SesProvider({ fromName: getEmailFromName(org?.settings) });
+  // Keep the initial sender name identical to the retry resolver below.
+  const creds = integration?.creds ?? {};
+  const fromName = readEmailFromName(org?.settings) ?? stripLineBreaks(org?.name ?? "PlayaOS");
+  return new SesProvider(
+    { ...creds, ...(creds.fromName === undefined ? { fromName } : {}) },
+    { configuredIntegration: integration?.provider === "ses" },
+  );
 }
 
 export interface OrgEmailSender {
@@ -45,7 +51,7 @@ export interface OrgEmailSender {
  * - **Provider and address:**
  *   - `smtp` whose login is an email address: the camp's own server, as that address. The server
  *     authenticated that mailbox, so it accepts mail from it.
- *   - `ses`: the camp's SES integration, from the managed SES identity, which SES always sends from.
+ *   - `ses`: the camp's configured SES identity/credentials, defaulting to the managed identity.
  *   - Anything else goes through the PlayaOS-managed SES sender under the camp's name: no usable
  *     integration, a Resend integration, or an SMTP login that is not an address (SendGrid's
  *     `apikey`, SES SMTP access keys, Postmark tokens). Those accounts send only from domains or
@@ -68,10 +74,14 @@ export async function getOrgEmailSender(orgId: string): Promise<OrgEmailSender> 
     return { provider: instantiateProvider("smtp", integration.creds), from: formatFromAddress(fromName, login) };
   }
 
-  const sesCreds = integration?.provider === "ses" ? (integration.creds as { region?: string }) : {};
+  const sesCreds = integration?.provider === "ses" ? (integration.creds as SesCredentials) : {};
+  const provider = new SesProvider(
+    { ...sesCreds, ...(sesCreds.fromName === undefined ? { fromName } : {}) },
+    { configuredIntegration: integration?.provider === "ses" },
+  );
   return {
-    provider: new SesProvider({ ...sesCreds, fromName }),
-    from: formatFromAddress(fromName, SES_FROM_ADDRESS, { encodeNonAscii: true }),
+    provider,
+    from: formatFromAddress(provider.fromName, provider.fromAddress, { encodeNonAscii: true }),
   };
 }
 
@@ -138,7 +148,7 @@ function instantiateProvider(provider: string, creds: Record<string, unknown>): 
     case "resend":
       return new ResendProvider(creds.apiKey as string);
     case "ses":
-      return new SesProvider(creds as { region?: string; fromName?: string });
+      return new SesProvider(creds as SesCredentials, { configuredIntegration: true });
     case "smtp":
       return new SmtpProvider(creds as unknown as SmtpCredentials);
     default:
@@ -148,10 +158,6 @@ function instantiateProvider(provider: string, creds: Record<string, unknown>): 
 
 function getFallbackSes(): SesProvider {
   return new SesProvider();
-}
-
-function getEmailFromName(settings: unknown): string {
-  return readEmailFromName(settings) ?? "PlayaOS";
 }
 
 /** The org's configured sender name, or null when unset, blank or containing a line break. */

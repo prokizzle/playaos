@@ -1,16 +1,27 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 import { render } from "react-email";
+import { z } from "zod";
 
 import { formatFromAddress } from "./from-address";
 import type { EmailProvider, SendEmailParams, SendEmailResult } from "./types";
 
-interface SesCredentials {
-  region?: string;
-  fromName?: string;
-}
+const sesCredentialsSchema = z.object({
+  region: z.string().trim().min(1).optional(),
+  fromName: z.string().optional(),
+  fromAddress: z.string().email().optional(),
+  credentials: z
+    .object({
+      accessKeyId: z.string().min(1),
+      secretAccessKey: z.string().min(1),
+      sessionToken: z.string().min(1).optional(),
+    })
+    .optional(),
+});
 
-/** The PlayaOS-managed SES identity. SES sends every message from this address. */
+export type SesCredentials = z.infer<typeof sesCredentialsSchema>;
+
+/** Default managed identity when a camp has not configured its own SES sender. */
 export const SES_FROM_ADDRESS = "info@playaos.app";
 const DEFAULT_FROM_NAME = "PlayaOS";
 
@@ -31,17 +42,27 @@ function normalizeFromName(fromName: string | undefined): string {
 
 export class SesProvider implements EmailProvider {
   readonly name = "ses";
+  readonly requiresDirectSend: boolean;
   private readonly client: SESv2Client;
-  private readonly fromAddress: string;
-  private readonly fromName: string;
+  readonly fromAddress: string;
+  readonly fromName: string;
 
-  constructor(credentials: SesCredentials = {}) {
+  constructor(credentials: SesCredentials = {}, options: { configuredIntegration?: boolean } = {}) {
+    const parsed = sesCredentialsSchema.safeParse(credentials);
+    if (!parsed.success) throw new Error("Invalid SES configuration");
+    const config = parsed.data;
+    this.requiresDirectSend =
+      options.configuredIntegration === true ||
+      config.fromAddress !== undefined ||
+      config.credentials !== undefined ||
+      config.region !== undefined;
+    this.fromAddress = config.fromAddress ?? SES_FROM_ADDRESS;
+    this.fromName = normalizeFromName(config.fromName);
     this.client = new SESv2Client({
-      region: credentials.region ?? process.env.AWS_REGION ?? "us-east-1",
+      ...(config.credentials ? { credentials: config.credentials } : {}),
+      region: config.region ?? process.env.AWS_REGION ?? "us-east-1",
       requestHandler: new NodeHttpHandler({ ...SES_REQUEST_TIMEOUTS_MS }),
     });
-    this.fromAddress = SES_FROM_ADDRESS;
-    this.fromName = normalizeFromName(credentials.fromName);
   }
 
   async sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
@@ -54,9 +75,8 @@ export class SesProvider implements EmailProvider {
 
     const result = await this.client.send(
       new SendEmailCommand({
-        // SES is the platform-managed sender. Camp-specific sender addresses are
-        // supported only by configured email integrations such as SMTP. SES needs a
-        // non-ASCII display name as RFC 2047 encoded words.
+        // Use only the privileged integration's sender, never a per-message override.
+        // AWS must verify the identity and authorize this principal to send as it.
         FromEmailAddress: formatFromAddress(this.fromName, this.fromAddress, { encodeNonAscii: true }),
         Destination: { ToAddresses: [params.to] },
         ...(params.replyTo ? { ReplyToAddresses: [params.replyTo] } : {}),
