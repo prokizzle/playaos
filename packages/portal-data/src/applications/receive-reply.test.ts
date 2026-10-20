@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   mapping: vi.fn(),
@@ -49,6 +49,7 @@ const tx = {
 };
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("RESEND_APPLICATION_REPLIES_API_KEY", undefined);
   vi.stubGlobal("fetch", mocks.fetch);
   process.env.NEXT_PUBLIC_BASE_DOMAIN = "playaos.app";
   process.env.RESEND_INBOUND_DOMAIN = "inbound.example.com";
@@ -184,4 +185,23 @@ describe("inbound application replies", () => {
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.values).toHaveBeenCalledTimes(2);
   });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+it("retrieves replies with a dedicated credential without a global mail override", async () => {
+  vi.stubEnv("RESEND_API_KEY", undefined);
+  vi.stubEnv("RESEND_APPLICATION_REPLIES_API_KEY", "reply-key");
+  expect((await receiveApplicationReply(event, "camp.playaos.app")).status).toBe(200);
+  expect(mocks.fetch).toHaveBeenCalledWith(
+    `https://api.resend.com/emails/receiving/${emailId}`,
+    expect.objectContaining({ headers: { Authorization: "Bearer reply-key" } }),
+  );
+});
+it("does not fall back to another account for an explicitly blank reply credential", async () => {
+  vi.stubEnv("RESEND_APPLICATION_REPLIES_API_KEY", " ");
+  expect((await receiveApplicationReply(event, "camp.playaos.app")).status).toBe(503);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+  expect(mocks.org).not.toHaveBeenCalled();
 });

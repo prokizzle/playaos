@@ -181,7 +181,8 @@ those gates and the acceptance plan are established.
 Do not treat Resend delivery-status webhook acceptance as inbound-reply parity. Before moving
 `email.received`, verify the target `process-queue` worker includes keyed forwarding support
 (`email-idempotency.ts`), with the same Resend account ownership as the portal Receiving API.
-Confirm portal `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `RESEND_INBOUND_DOMAIN` and
+Configure the same `RESEND_APPLICATION_REPLIES_API_KEY` in the portal and worker after verifying its receiving-account access and the queued From address is verified there. This reply-only key does not select Resend for ordinary queued mail; do not introduce a global worker `RESEND_API_KEY` just to enable replies, because that overrides its normal SES selection. Existing global keys remain a compatibility fallback. An explicitly blank dedicated key fails closed.
+Confirm portal `RESEND_WEBHOOK_SECRET`, `RESEND_INBOUND_DOMAIN` and
 `NEXT_PUBLIC_BASE_DOMAIN` configuration without exposing their values. The receiving endpoint
 is the camp portal's `/api/webhooks/resend`; the existing Waffles public URLs stay unchanged.
 

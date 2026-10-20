@@ -7,7 +7,12 @@ export function keyedEmailOptions(
   const key = typeof message.idempotencyKey === "string"
     ? message.idempotencyKey
     : undefined;
-  if (!key) return undefined;
+  if (!key) {
+    if (message.emailType === "interview_reply_forward") {
+      throw new Error("Application reply forwarding requires a stable idempotency key");
+    }
+    return undefined;
+  }
   if (
     !apiKey || typeof message.sendBefore !== "string" ||
     !Number.isFinite(Date.parse(message.sendBefore)) ||
