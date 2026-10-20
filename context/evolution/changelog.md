@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-10-19 — Isolate applicant reply credentials
+
+- Receiving and keyed reply forwarding can share a dedicated credential without rerouting ordinary queued mail away from its existing provider. Explicitly blank reply credentials and reply payloads without stable keys fail closed.
+- [Communications](../intent/feature-communications.md), [the reply decision](../decisions/053-inbound-application-replies.md), and [queue patterns](../knowledge/patterns/background-queue-work.md) document the boundary. Receiving remains disabled pending provider configuration and controlled mail acceptance.
+
 ## 2026-10-18 — Finish shared onboarding review
 
 - Superseded progress reads no longer show retry errors; only the latest response can advance a gate. Both signing dialog layouts expose their visible heading as the accessible name.

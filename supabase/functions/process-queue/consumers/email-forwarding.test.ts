@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-vi.mock("https://esm.sh/aws4fetch@1", () => ({ AwsClient: vi.fn() }));
+const { awsFetch } = vi.hoisted(() => ({ awsFetch: vi.fn() }));
+vi.mock("https://esm.sh/aws4fetch@1", () => ({
+  AwsClient: class {
+    fetch = awsFetch;
+  },
+}));
 import { processEmailMessage } from "./email";
 
 const fetchMock = vi.fn();
@@ -20,6 +25,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockResolvedValue({ ok: true, json: async () => ({ id: "sent-id" }) });
   insert.mockResolvedValue({ error: null });
+  awsFetch.mockResolvedValue({ ok: true, json: async () => ({ MessageId: "ses-id" }) });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe("keyed forwarding worker", () => {
@@ -43,4 +49,59 @@ describe("keyed forwarding worker", () => {
     await expect(processEmailMessage(message, supabase as never)).rejects.toThrow("deadline");
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+function setWorkerKeys(keys: Record<string, string>) {
+  vi.stubGlobal("Deno", { env: { get: (key: string) => keys[key] } });
+}
+it("uses the dedicated reply key without enabling global Resend delivery", async () => {
+  setWorkerKeys({ RESEND_APPLICATION_REPLIES_API_KEY: "reply-key" });
+  await processEmailMessage(message, supabase as never);
+  expect(fetchMock).toHaveBeenCalledWith(
+    "https://api.resend.com/emails",
+    expect.objectContaining({
+      headers: expect.objectContaining({
+        Authorization: "Bearer reply-key",
+        "Idempotency-Key": message.idempotencyKey,
+      }),
+    }),
+  );
+  expect(awsFetch).not.toHaveBeenCalled();
+});
+it("keeps ordinary messages on SES when only the reply credential is configured", async () => {
+  setWorkerKeys({
+    RESEND_APPLICATION_REPLIES_API_KEY: "reply-key",
+    AWS_ACCESS_KEY_ID_SES: "test-access",
+    AWS_SECRET_ACCESS_KEY_SES: "test-secret",
+  });
+  await processEmailMessage(
+    { ...message, emailType: "member_approved", idempotencyKey: undefined, sendBefore: undefined },
+    supabase as never,
+  );
+  expect(awsFetch).toHaveBeenCalledWith(
+    "https://email.us-east-1.amazonaws.com/v2/email/outbound-emails",
+    expect.anything(),
+  );
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+it("prefers the reply credential while preserving the legacy global override for ordinary mail", async () => {
+  setWorkerKeys({ RESEND_APPLICATION_REPLIES_API_KEY: "reply-key", RESEND_API_KEY: "global-key" });
+  await processEmailMessage(message, supabase as never);
+  await processEmailMessage(
+    { ...message, emailType: "member_approved", idempotencyKey: undefined, sendBefore: undefined },
+    supabase as never,
+  );
+  expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer reply-key");
+  expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe("Bearer global-key");
+});
+it.each([undefined, ""])("fails closed for reply forwards without a stable key (%s)", async (idempotencyKey) => {
+  await expect(processEmailMessage({ ...message, idempotencyKey }, supabase as never)).rejects.toThrow("key");
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(awsFetch).not.toHaveBeenCalled();
+});
+it("does not silently use a global account when the explicitly configured reply key is blank", async () => {
+  setWorkerKeys({ RESEND_APPLICATION_REPLIES_API_KEY: " ", RESEND_API_KEY: "global-key" });
+  await expect(processEmailMessage(message, supabase as never)).rejects.toThrow("Resend");
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(awsFetch).not.toHaveBeenCalled();
 });

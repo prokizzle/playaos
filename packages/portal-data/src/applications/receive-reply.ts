@@ -74,7 +74,7 @@ export async function receiveApplicationReply(payload: unknown, hostname: string
   if (!applicationId || applicationIds.size !== 1) {
     return Response.json({ error: "Invalid reply address" }, { status: 400 });
   }
-  const apiKey = process.env.RESEND_API_KEY;
+  const apiKey = (process.env.RESEND_APPLICATION_REPLIES_API_KEY ?? process.env.RESEND_API_KEY)?.trim();
   if (!apiKey) return Response.json({ error: "Receiving API not configured" }, { status: 503 });
 
   try {
