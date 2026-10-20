@@ -41,6 +41,18 @@ await tx.execute(
 );
 ```
 
+## Reply-only provider credentials
+
+For `interview_reply_forward`, select the dedicated reply credential before validating the stable key and retry deadline. Ordinary mail retains its existing provider choice. An absent dedicated key can use the existing global key; an explicitly blank dedicated key fails closed. Never activate a global provider override just to enable one queued workflow.
+
+```ts
+const globalResendKey = Deno.env.get("RESEND_API_KEY");
+const resendApiKey = message.emailType === "interview_reply_forward"
+  ? (Deno.env.get("RESEND_APPLICATION_REPLIES_API_KEY") ?? globalResendKey)?.trim() || undefined
+  : globalResendKey;
+const idempotencyKey = keyedEmailOptions(message, resendApiKey);
+```
+
 ## Files Using This Pattern
 
 - `packages/queue/**` — the queue package
@@ -62,5 +74,6 @@ await tx.execute(
 - [Decision: Scheduled Jobs That Need Node Run on services/api](../../decisions/031-node-scheduled-jobs-via-api.md)
 
 ## Status
+- **Updated**: 2026-10-19 (reply-only provider credentials)
 - **Created**: 2026-07-29
 - **Status**: Active

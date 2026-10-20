@@ -28,7 +28,12 @@ export async function processEmailMessage(message: Record<string, unknown>, supa
 
   let sesMessageId: string | null = null;
   let providerMessageId: string | null = null;
-  const resendApiKey = Deno.env.get("RESEND_API_KEY");
+  const globalResendKey = Deno.env.get("RESEND_API_KEY");
+  // Reply-only credentials never select Resend for ordinary queued mail.
+  // An explicitly blank dedicated key fails closed instead of choosing another account.
+  const resendApiKey = message.emailType === "interview_reply_forward"
+    ? (Deno.env.get("RESEND_APPLICATION_REPLIES_API_KEY") ?? globalResendKey)?.trim() || undefined
+    : globalResendKey;
   const idempotencyKey = keyedEmailOptions(message, resendApiKey);
   try {
     if (resendApiKey) {

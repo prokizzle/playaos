@@ -26,7 +26,7 @@ addresses and application routing addresses before database or provider work.
 
 Forward escaped plain text (HTML-only bodies are displayed as escaped source) to the assigned
 interviewer's camp profile. Use a stable Resend idempotency key and a conservative 23-hour retry
-deadline. These keyed messages require Resend; failures stay on pgmq's bounded retry/DLQ path,
+deadline. The portal and worker prefer `RESEND_APPLICATION_REPLIES_API_KEY` for receiving-body retrieval and application-reply forwarding, with the existing `RESEND_API_KEY` as a compatibility fallback. An explicitly blank dedicated key fails closed. Ordinary queued mail never uses the dedicated reply key, so provisioning reply support cannot change its SES sender/provider. Reply-forward messages require a stable idempotency key even when the payload is malformed. These keyed messages require Resend; failures stay on pgmq's bounded retry/DLQ path,
 not the generic retry registry that would discard their key. After the deadline they fail closed
 for operator reconciliation. This does not claim unlimited exactly-once provider delivery.
 
@@ -58,11 +58,12 @@ provider subscription already sends receiving events. Signature validation still
 outgoing delivery tracking is unchanged.
 
 Verify the deployed `process-queue` entrypoint and keyed-email dependencies before routing
-`email.received` subscriptions to the portal. Verify the portal receiving API credential, inbound
+`email.received` subscriptions to the portal. Verify the same receiving/forwarding account credential in portal and worker, its verified From address, inbound
 domain and base domain. Preserve imported message IDs. Enable the portal gate only after worker, configuration and existing
 subscription/replay ownership verification, within the authorized acceptance/cutover plan. Do not extend a queued forward's original
 `sendBefore` or replay its DLQ entry with a new key without reconciling the provider outcome.
 
 ## Status
+- **Updated**: 2026-10-19 (reply-only provider credentials)
 - **Created**: 2026-10-16
 - **Status**: Accepted
