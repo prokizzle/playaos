@@ -21,7 +21,7 @@ import type { ApplicationAuditAction } from "../contracts/application-audit-acti
 import { syncMembersToContacts } from "../crowded/sync";
 import { sendEmail } from "../email/client";
 import { getEmailBaseDefaults, getEmailSendProps } from "../email/email-content";
-import { applicationReplyAddress } from "../email/reply-routing";
+import { getOrgApplicationReplyAddress } from "../email/reply-routing";
 import { ApplicationStatusEmail, applicationStatusSubject } from "../email/templates/application-status";
 import { InterviewerAssignedEmail } from "../email/templates/interviewer-assigned";
 import { sendPush } from "../notifications/push";
@@ -117,6 +117,7 @@ async function sendStatus(input: {
     },
     { defaultSubject: applicationStatusSubject(input.status, camp.name), orgId: input.orgId },
   );
+  const replyTo = input.manual ? await getOrgApplicationReplyAddress(input.orgId, input.applicationId) : undefined;
   const send = () =>
     sendEmail({
       to: input.email as string,
@@ -136,7 +137,7 @@ async function sendStatus(input: {
       orgId: input.orgId,
       memberId: input.userId,
       emailType: input.status === "invite_sent" ? "interview_invite" : `application_${input.status}`,
-      replyTo: (input.manual && applicationReplyAddress(input.applicationId)) || undefined,
+      replyTo: replyTo || undefined,
     });
   if (input.operationKey) {
     try {

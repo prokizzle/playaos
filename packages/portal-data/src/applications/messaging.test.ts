@@ -18,7 +18,8 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 vi.mock("../email/reply-routing", () => ({
-  applicationReplyAddress: (id: string) => (mocks.domain() ? `reply-${id}@${mocks.domain()}` : null),
+  getOrgApplicationReplyAddress: async (_orgId: string, id: string) =>
+    mocks.domain() ? `reply-${id}@${mocks.domain()}` : null,
 }));
 vi.mock("../contracts/emails", () => ({ getDefaultEmailFrom: () => "camp@example.com" }));
 vi.mock("../email/client", () => ({ sendEmail: mocks.send }));

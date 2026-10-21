@@ -69,6 +69,13 @@ export async function getOrgEmailSender(orgId: string): Promise<OrgEmailSender> 
   const fromName = readEmailFromName(org.settings) ?? stripLineBreaks(org.name);
   const integration = await resolveOrgIntegration(orgId);
 
+  if (integration?.provider === "resend" && integration.creds.fromAddress !== undefined) {
+    const provider = instantiateProvider("resend", integration.creds);
+    const address = integration.creds.fromAddress;
+    if (typeof address !== "string") throw new Error("Invalid Resend sender configuration");
+    const name = typeof integration.creds.fromName === "string" ? integration.creds.fromName : fromName;
+    return { provider, from: formatFromAddress(name, address) };
+  }
   const login = integration?.provider === "smtp" ? integration.creds.user : undefined;
   if (integration && isEmailAddress(login)) {
     return { provider: instantiateProvider("smtp", integration.creds), from: formatFromAddress(fromName, login) };
@@ -146,7 +153,12 @@ export async function resolveCredentials(integration: {
 function instantiateProvider(provider: string, creds: Record<string, unknown>): EmailProvider {
   switch (provider) {
     case "resend":
-      return new ResendProvider(creds.apiKey as string);
+      return new ResendProvider(
+        creds.apiKey as string,
+        creds.fromAddress === undefined
+          ? undefined
+          : { fromAddress: creds.fromAddress as string, fromName: creds.fromName as string | undefined },
+      );
     case "ses":
       return new SesProvider(creds as SesCredentials, { configuredIntegration: true });
     case "smtp":

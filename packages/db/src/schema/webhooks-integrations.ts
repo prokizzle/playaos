@@ -150,7 +150,7 @@ export const webhookLogs = pgTable(
     ),
     check(
       "webhook_logs_provider_check",
-      sql`provider = ANY (ARRAY['givebutter'::text, 'calcom'::text, 'resend'::text, 'documenso'::text, 'stripe'::text])`,
+      sql`provider = ANY (ARRAY['givebutter'::text, 'calcom'::text, 'resend'::text, 'ses'::text, 'documenso'::text, 'stripe'::text])`,
     ),
   ],
 );

@@ -24,13 +24,14 @@ afterEach(() => vi.clearAllMocks());
 
 describe("enqueueEmailRetry", () => {
   it("inserts a pending retry row with the rendered HTML for a transient failure", async () => {
-    await enqueueEmailRetry({ ...base, smtpMessage: "connection timeout" });
+    await enqueueEmailRetry({ ...base, replyTo: "reply-123@inbound.example.com", smtpMessage: "connection timeout" });
     expect(suppressAddress).not.toHaveBeenCalled();
     expect(insert).toHaveBeenCalledTimes(1);
     const values = insertValues.mock.calls[0][0];
     expect(values).toMatchObject({
       orgId: "org-1",
       recipientAddress: "member@example.com",
+      replyTo: "reply-123@inbound.example.com",
       subject: "Hello",
       html: "<html>Hi</html>",
       emailType: "member_approved",

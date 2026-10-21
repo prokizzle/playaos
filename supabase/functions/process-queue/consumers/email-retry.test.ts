@@ -10,6 +10,7 @@ const params = {
   orgId: "org-1",
   to: "member@example.com",
   subject: "Welcome",
+  replyTo: "reply-123@inbound.example.com",
   html: "<p>Hello</p>",
   emailType: "welcome",
   errorMessage: "SES API error 500",
@@ -28,6 +29,7 @@ describe("recordEmailRetry", () => {
       expect.objectContaining({
         org_id: "org-1",
         recipient_address: "member@example.com",
+        reply_to: "reply-123@inbound.example.com",
         subject: "Welcome",
         html: "<p>Hello</p>",
         email_type: "welcome",

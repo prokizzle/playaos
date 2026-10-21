@@ -49,12 +49,14 @@ async function recordRetry(input: {
   emailType: EmailType;
   react: React.ReactElement;
   error: unknown;
+  replyTo?: string;
 }): Promise<boolean> {
   try {
     await enqueueEmailRetry({
       orgId: input.orgId,
       to: input.to,
       subject: input.subject,
+      ...(input.replyTo ? { replyTo: input.replyTo } : {}),
       emailType: input.emailType,
       react: input.react,
       smtpCode: smtpCodeOf(input.error),
@@ -153,7 +155,7 @@ export async function sendEmail({
         return { success: true, id: `queued:${msgId}` };
       } catch (error) {
         // PLA-801: the email didn't get queued — record a retry with the content.
-        const retryRecorded = await recordRetry({ orgId, to, subject, emailType, react, error });
+        const retryRecorded = await recordRetry({ orgId, to, subject, emailType, react, error, replyTo });
 
         // PLA-1097: a transient queue RPC failure with a retry row recorded will self-heal
         // via the retry cron — page only when that safety net didn't actually catch it.
@@ -235,7 +237,7 @@ export async function sendEmail({
     // carry attachments) and plan-limit failures (a free-plan org can't send at all, so
     // retrying is futile). The enqueue error is caught+logged so it can't mask the send error.
     if (!immediate && !attachments?.length && !(error instanceof PlanLimitError)) {
-      await recordRetry({ orgId, to, subject, emailType, react, error });
+      await recordRetry({ orgId, to, subject, emailType, react, error, replyTo });
     }
     return {
       success: false,

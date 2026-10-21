@@ -6,7 +6,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDefaultEmailFrom } from "../contracts/emails";
 import { sendEmail } from "../email/client";
 import { fetchEmailBaseContent } from "../email/email-content";
-import { applicationReplyAddress } from "../email/reply-routing";
+import { getOrgApplicationReplyAddress } from "../email/reply-routing";
 import { ApplicationMessage } from "../email/templates/application-message";
 
 export class ApplicationMessagingError extends Error {
@@ -55,7 +55,7 @@ export async function sendApplicationMessageForOrg(input: {
     where: and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)),
   });
   if (!profile?.email) throw new ApplicationMessagingError("validation", "Applicant email not found");
-  const replyTo = applicationReplyAddress(applicationId);
+  const replyTo = await getOrgApplicationReplyAddress(orgId, applicationId);
   if (!replyTo) throw new ApplicationMessagingError("unavailable", "Application reply domain is not configured");
   const result = await sendEmail({
     orgId,

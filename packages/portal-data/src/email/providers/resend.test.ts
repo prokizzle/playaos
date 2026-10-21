@@ -18,6 +18,33 @@ import { ResendProvider } from "./resend";
 import { EmailRejectedError } from "./types";
 
 describe("ResendProvider", () => {
+  it("does not start an expired queued dispatch", async () => {
+    mockResendSend.mockClear();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      new ResendProvider("re_key").sendEmail({
+        from: "camp@example.com",
+        to: "member@example.com",
+        subject: "Reply",
+        html: "Body",
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow();
+    expect(mockResendSend).not.toHaveBeenCalled();
+  });
+  it("uses an explicitly configured verified sender and bypasses the shared queue", async () => {
+    mockResendSend.mockResolvedValue({ data: { id: "resend-1" }, error: null });
+    const provider = new ResendProvider("re_test_key", { fromAddress: "mail@camp.example", fromName: "Camp" });
+    expect(provider.requiresDirectSend).toBe(true);
+    await provider.sendEmail({
+      from: "Wrong <wrong@example.com>",
+      to: "member@example.com",
+      subject: "Hello",
+      html: "Body",
+    });
+    expect(mockResendSend).toHaveBeenCalledWith(expect.objectContaining({ from: "Camp <mail@camp.example>" }));
+  });
   it("sends email via Resend SDK", async () => {
     mockResendSend.mockResolvedValue({ data: { id: "resend-1" }, error: null });
 

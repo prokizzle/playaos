@@ -236,6 +236,7 @@ export async function processDueRetries(
             to: row.recipientAddress,
             subject: row.subject ?? "",
             html: row.html,
+            ...(row.replyTo ? { replyTo: row.replyTo } : {}),
           }),
           RETRY_SEND_TIMEOUT_MS,
         );

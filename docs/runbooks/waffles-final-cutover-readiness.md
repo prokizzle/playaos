@@ -36,6 +36,11 @@ source comments saying “unarmed” do not prove production state.
 
 ## Immediate Waffles integration scope (owner decision, 2026-10-17)
 
+The configurable SES/Resend receiving and forwarding path is described in
+[Email adapters](email-adapters.md). It is an opt-in replacement for the legacy Resend-specific
+path described below, and requires its own provider configuration, worker schedule and controlled
+delivery acceptance. Do not treat deploying an adapter as activating receiving.
+
 Google was never live on wafflecamp.com. Its verification demo and first launch are
 future work, not cutover parity requirements. Keep Google jobs unarmed pending
 approval and acceptance. SheetDB is deferred until spring; do not configure or

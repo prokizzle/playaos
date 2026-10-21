@@ -12,11 +12,19 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getCampBranding } from "../config/camp";
+import { type ReceivedEmail, ReceivingError } from "../email/receiving/types";
+
+interface ConfiguredReplyContext {
+  orgId: string;
+  inboundDomain: string;
+  forwardingIntegrationId: string;
+  email: ReceivedEmail;
+}
 
 const receivedSchema = z.object({
   type: z.literal("email.received"),
   data: z.object({
-    email_id: z.string().uuid(),
+    email_id: z.string().min(1).max(256),
     from: z.string().min(1).max(1000),
     to: z.array(z.string().email()).min(1).max(50),
     subject: z.string().max(2000),
@@ -42,17 +50,24 @@ const escapeHtml = (value: string) =>
   );
 
 /** Only call after verifying the Resend signature. Never use recipient IDs as tenant authority. */
-export async function receiveApplicationReply(payload: unknown, hostname: string): Promise<Response> {
+export async function receiveApplicationReply(
+  payload: unknown,
+  hostname: string,
+  configured?: ConfiguredReplyContext,
+): Promise<Response> {
   const parsed = receivedSchema.safeParse(payload);
   if (!parsed.success) return Response.json({ error: "Invalid received email" }, { status: 400 });
   const event = parsed.data;
+  if (!configured && !z.string().uuid().safeParse(event.data.email_id).success)
+    return Response.json({ error: "Invalid received email" }, { status: 400 });
   const branding = getCampBranding();
-  const domain = branding.inboundDomain.toLowerCase();
+  const domain = (configured?.inboundDomain ?? branding.inboundDomain).toLowerCase();
+  const provider = configured?.email.provider ?? "resend";
   const baseDomain = process.env.NEXT_PUBLIC_BASE_DOMAIN;
   const suffix = baseDomain ? `.${baseDomain.toLowerCase()}` : "";
   const host = hostname.toLowerCase();
   const slug = suffix && host.endsWith(suffix) ? host.slice(0, -suffix.length) : "";
-  if (!domain || !slug || slug.includes(".")) {
+  if (!domain || (!configured && (!slug || slug.includes(".")))) {
     return Response.json({ error: "Inbound routing not configured" }, { status: 503 });
   }
   // Accept one bare mailbox or display-name mailbox, never multiple/header-injected addresses.
@@ -75,22 +90,33 @@ export async function receiveApplicationReply(payload: unknown, hostname: string
     return Response.json({ error: "Invalid reply address" }, { status: 400 });
   }
   const apiKey = (process.env.RESEND_APPLICATION_REPLIES_API_KEY ?? process.env.RESEND_API_KEY)?.trim();
-  if (!apiKey) return Response.json({ error: "Receiving API not configured" }, { status: 503 });
+  if (!configured && !apiKey) return Response.json({ error: "Receiving API not configured" }, { status: 503 });
 
   try {
-    const org = await dbAdmin.query.organizations.findFirst({
-      where: eq(organizations.slug, slug),
-      columns: { id: true },
-    });
+    const org = configured
+      ? { id: configured.orgId }
+      : await dbAdmin.query.organizations.findFirst({
+          where: eq(organizations.slug, slug),
+          columns: { id: true, settings: true },
+        });
     if (!org) return Response.json({ error: "Application not found" }, { status: 404 });
+    if (
+      !configured &&
+      "settings" in org &&
+      org.settings &&
+      typeof org.settings === "object" &&
+      Object.hasOwn(org.settings, "emailReceiving")
+    ) {
+      return Response.json({ error: "Use the configured receiving endpoint" }, { status: 503 });
+    }
     const orgId = org.id;
     const result = await dbAdmin.transaction(async (tx) => {
-      const eventId = `received:${event.data.email_id}`;
+      const eventId = configured ? `received:${orgId}:${event.data.email_id}` : `received:${event.data.email_id}`;
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${eventId}, 0))`);
       const existing = await tx.query.webhookLogs.findFirst({
         where: and(
           eq(webhookLogs.orgId, orgId),
-          eq(webhookLogs.provider, "resend"),
+          eq(webhookLogs.provider, provider),
           eq(webhookLogs.providerEventId, eventId),
         ),
         columns: { orgId: true, processingStatus: true },
@@ -120,31 +146,40 @@ export async function receiveApplicationReply(payload: unknown, hostname: string
           });
       }
       if (!application) return "missing";
-      const importedMessage = await tx.query.applicationMessages.findFirst({
-        where: and(
-          eq(applicationMessages.orgId, orgId),
-          eq(applicationMessages.applicationId, application.id),
-          eq(applicationMessages.resendId, event.data.email_id),
-        ),
-        columns: { id: true },
-      });
+      const importedMessage =
+        provider === "resend"
+          ? await tx.query.applicationMessages.findFirst({
+              where: and(
+                eq(applicationMessages.orgId, orgId),
+                eq(applicationMessages.applicationId, application.id),
+                eq(applicationMessages.resendId, event.data.email_id),
+              ),
+              columns: { id: true },
+            })
+          : null;
       // Imported conversations can predate target receipts; never replay their forwarding blindly.
       if (importedMessage) return "duplicate";
-      const response = await fetch(`https://api.resend.com/emails/receiving/${event.data.email_id}`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!response.ok) throw new Error("Receiving API unavailable");
-      const content = contentSchema.parse(await response.json());
-      if (content.id !== event.data.email_id) throw new Error("Received email identity mismatch");
-      const body = content.text || content.html || "(No message body)";
+      let body: string;
+      if (configured) body = configured.email.loadBody ? await configured.email.loadBody() : configured.email.body;
+      else {
+        const response = await fetch(`https://api.resend.com/emails/receiving/${event.data.email_id}`, {
+          headers: { Authorization: `Bearer ${apiKey}` },
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) throw new Error("Receiving API unavailable");
+        const content = contentSchema.parse(await response.json());
+        if (content.id !== event.data.email_id) throw new Error("Received email identity mismatch");
+        body = content.text || content.html || "(No message body)";
+      }
       const interviewer = application.assignedInterviewerId
         ? await tx.query.profiles.findFirst({
             where: and(eq(profiles.id, application.assignedInterviewerId), eq(profiles.orgId, orgId)),
-            columns: { email: true },
+            columns: { id: true, email: true },
           })
         : null;
+      const messageId = crypto.randomUUID();
       await tx.insert(applicationMessages).values({
+        id: messageId,
         orgId,
         applicationId: application.id,
         direction: "inbound",
@@ -152,9 +187,9 @@ export async function receiveApplicationReply(payload: unknown, hostname: string
         toEmail: `reply-${applicationId}@${domain}`,
         subject: event.data.subject,
         body,
-        resendId: event.data.email_id,
+        resendId: provider === "resend" ? event.data.email_id : null,
       });
-      if (interviewer?.email) {
+      if (interviewer?.email && !configured) {
         const forward = emailQueuePayloadSchema.parse({
           type: "email",
           orgId,
@@ -171,11 +206,25 @@ export async function receiveApplicationReply(payload: unknown, hostname: string
         await tx.execute(sql`select public.pgmq_send(${pgmqName("email")}, ${JSON.stringify(forward)}::jsonb)`);
       }
       await tx.insert(webhookLogs).values({
-        provider: "resend",
+        provider,
         providerEventId: eventId,
-        eventType: event.type,
+        eventType: configured ? "application.reply.received" : event.type,
         orgId,
-        payload: event,
+        payload: configured
+          ? {
+              replyDelivery: {
+                messageId,
+                interviewerId: interviewer?.id ?? null,
+                integrationId: configured.forwardingIntegrationId,
+                provider: null,
+                senderFingerprint: null,
+                retryMode: null,
+                status: interviewer?.email ? "pending" : "none",
+                attempts: 0,
+                sendBefore: new Date(Date.now() + 23 * 60 * 60 * 1000).toISOString(),
+              },
+            }
+          : event,
         processingStatus: "processed",
         processedAt: new Date().toISOString(),
       });
@@ -183,9 +232,27 @@ export async function receiveApplicationReply(payload: unknown, hostname: string
     });
     if (result === "missing") return Response.json({ error: "Application not found" }, { status: 404 });
     return Response.json({ received: true, duplicate: result === "duplicate" });
-  } catch {
+  } catch (error) {
     // Never log bodies, recipient addresses, API responses or credentials.
     logWarning("Inbound application reply could not be committed", { action: "webhook:resend:reply" });
-    return Response.json({ error: "Reply processing unavailable" }, { status: 503 });
+    return Response.json(
+      { error: "Reply processing unavailable" },
+      { status: error instanceof ReceivingError ? error.status : 503 },
+    );
   }
+}
+
+/** Provider routes authenticate and normalize before entering the shared tenant-scoped workflow. */
+export function receiveConfiguredApplicationReply(
+  email: ReceivedEmail,
+  context: { orgId: string; hostname: string; inboundDomain: string; forwardingIntegrationId: string },
+) {
+  return receiveApplicationReply(
+    {
+      type: "email.received",
+      data: { email_id: email.messageId, from: email.from, to: email.recipients, subject: email.subject },
+    },
+    context.hostname,
+    { ...context, email },
+  );
 }

@@ -7,6 +7,10 @@ preserve applicant conversations. Resend receiving events carry metadata, not th
 
 ## Decision
 
+For explicitly configured camps, [ADR-117](117-configurable-email-adapters.md) supersedes this
+decision's Resend-only receiving and forwarding coupling. The path below remains compatibility
+for unconfigured camps and existing in-flight forwards until a coordinated migration.
+
 Verify the existing Resend webhook signature, validate receiving metadata, and retrieve the body
 from the fixed Resend Receiving API endpoint. Resolve the camp from the portal request host and
 require the configured inbound domain and an application in that camp. Old invitation IDs may

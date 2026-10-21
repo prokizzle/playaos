@@ -139,7 +139,7 @@ afterEach(() => {
 
 describe("processDueRetries", () => {
   it("claims the row, re-sends the stored HTML, and marks it delivered only while it still holds the claim", async () => {
-    chain.limit.mockResolvedValueOnce([row()]);
+    chain.limit.mockResolvedValueOnce([row({ replyTo: "reply-123@inbound.example.com" })]);
     sendEmail.mockResolvedValueOnce({ id: "sent-1" });
 
     const result = await processDueRetries();
@@ -147,7 +147,12 @@ describe("processDueRetries", () => {
     expect(breaker.tryHalfOpen).toHaveBeenCalledWith(undefined);
     expect(result).toEqual({ attempted: 1, moreDue: false });
     expect(sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: "member@example.com", subject: "Reminder", html: "<html>Body</html>" }),
+      expect.objectContaining({
+        to: "member@example.com",
+        subject: "Reminder",
+        html: "<html>Body</html>",
+        replyTo: "reply-123@inbound.example.com",
+      }),
     );
 
     // Call 1 releases abandoned claims; call 2 is the claim; call 3 the final write.
