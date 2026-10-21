@@ -46,7 +46,7 @@ export async function processEmailMessage(message: Record<string, unknown>, supa
     // Record a durable email_retries row for attributable sends with content and ack — the
     // retry registry (6-step backoff), not pgmq's 3-read/DLQ path, owns retries here. Sends
     // that can't be recorded rethrow so pgmq redelivers / dead-letters. See handleSendFailure.
-    if (await handleSendFailure(supabase, { loggable, orgId, to, subject, html, emailType }, sendErr)) {
+    if (await handleSendFailure(supabase, { loggable, orgId, to, subject, html, emailType, replyTo }, sendErr)) {
       return;
     }
     throw sendErr;

@@ -65,6 +65,10 @@ function getLastCommandInput(): SesCommandInput {
 }
 
 describe("SesProvider", () => {
+  it("allows durable send-once callers to disable AWS SDK retries", () => {
+    new SesProvider({ fromAddress: "camp@example.com" }, { configuredIntegration: true, maxAttempts: 1 });
+    expect(mockClientConfigs.at(-1)).toMatchObject({ maxAttempts: 1 });
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mockClientConfigs.length = 0;

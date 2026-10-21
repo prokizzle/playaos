@@ -252,6 +252,7 @@ export const emailRetries = pgTable(
     // Re-sendable content captured at enqueue time (PLA-801) — the retry executor
     // re-sends this stored HTML. Nullable for legacy rows.
     subject: text(),
+    replyTo: text("reply_to"),
     html: text(),
     emailType: text("email_type"),
     orgId: uuid("org_id").notNull(),

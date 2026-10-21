@@ -91,8 +91,9 @@ describe.skipIf(!localDb)("pgAudit fresh-login settings and safe event payloads 
       resolve(dirname(fileURLToPath(import.meta.url)), "../../../../supabase/config.toml"),
       "utf8",
     );
-    const project = config.match(/^project_id\s*=\s*"([^"]+)"/m)?.[1];
-    if (!project) throw new Error("Local Supabase project id required");
+    // An isolated migration rehearsal must inspect its own container's audit records.
+    const project = process.env.SUPABASE_TEST_PROJECT_ID ?? config.match(/^project_id\s*=\s*"([^"]+)"/m)?.[1];
+    if (!project || !/^[a-zA-Z0-9_-]+$/.test(project)) throw new Error("Local Supabase project id required");
     await vi.waitFor(
       () => {
         const result = spawnSync("docker", ["logs", `supabase_db_${project}`, "--since", startedAt], {

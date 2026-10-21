@@ -18,6 +18,7 @@ export interface RecordEmailRetryParams {
   html: string;
   emailType: string;
   errorMessage: string;
+  replyTo?: string;
 }
 
 // First backoff step (mirrors RETRY_BACKOFF_MS[0] in retry-config); the cron applies the
@@ -41,6 +42,7 @@ export async function recordEmailRetry(supabase: RetryInsertClient, params: Reco
     // correlation, so a retry row can't be missed or duplicated by case/whitespace.
     recipient_address: params.to.trim().toLowerCase(),
     subject: params.subject,
+    ...(params.replyTo ? { reply_to: params.replyTo } : {}),
     html: params.html,
     email_type: params.emailType,
     status: "pending",
@@ -63,6 +65,7 @@ export interface HandleSendFailureParams {
   subject: string;
   html: string;
   emailType: string;
+  replyTo?: string;
 }
 
 /**
@@ -87,6 +90,7 @@ export async function handleSendFailure(
     subject: params.subject,
     html: params.html,
     emailType: params.emailType,
+    replyTo: params.replyTo,
     errorMessage,
   });
 }

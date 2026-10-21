@@ -7,6 +7,8 @@ interface SendEmailBase {
   replyTo?: string;
   idempotencyKey?: string;
   attachments?: EmailAttachment[];
+  /** Bounded dispatch callers abort queued work and provider I/O through this signal. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -48,6 +50,8 @@ export function providerError(error: { message: string; statusCode?: number | nu
 
 export interface EmailProvider {
   readonly name: string;
+  /** Provider-enforced key retention. Absence means a durable send-once claim is required. */
+  readonly idempotencyWindowMs?: number;
   /** Shared queue cannot represent this provider configuration; use the direct/retry path. */
   readonly requiresDirectSend?: boolean;
   sendEmail(params: SendEmailParams): Promise<SendEmailResult>;

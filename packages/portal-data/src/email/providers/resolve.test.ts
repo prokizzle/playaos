@@ -59,6 +59,18 @@ import { getEmailProvider, getOrgEmailSender } from "./resolve";
 import { SesProvider } from "./ses";
 
 describe("getOrgEmailSender", () => {
+  it("keeps a camp's explicitly configured Resend sender on Resend during retries", async () => {
+    mockOrgFindFirst.mockResolvedValueOnce({ name: "Camp", settings: {} });
+    mockFindFirst.mockResolvedValueOnce({
+      provider: "resend",
+      credentialsVaultId: null,
+      credentials: { apiKey: "re_camp", fromAddress: "mail@camp.example", fromName: "Camp Mail" },
+    });
+    const sender = await getOrgEmailSender("org-1");
+    expect(sender.provider.name).toBe("resend");
+    expect(sender.provider.requiresDirectSend).toBe(true);
+    expect(sender.from).toBe("Camp Mail <mail@camp.example>");
+  });
   const org = (over: Record<string, unknown> = {}) => ({
     name: "BRC Pickleball Club",
     contactEmail: "hello@brcpickle.org",

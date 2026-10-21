@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@playa-os/portal-data/email/reply-routing", () => ({
+  getOrgApplicationReplyAddress: vi.fn().mockResolvedValue(null),
+}));
+
 /**
  * Tier 1 coverage (PLA-211): applications are the membership lifecycle. This
  * file covers the status transitions (approve/reject/waitlist — delegated to

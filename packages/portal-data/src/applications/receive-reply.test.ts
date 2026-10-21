@@ -11,8 +11,10 @@ const mocks = vi.hoisted(() => ({
   values: vi.fn(),
   fetch: vi.fn(),
   transaction: vi.fn(),
+  sender: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("../email/receiving/sender", () => ({ getConfiguredReplySender: mocks.sender }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logWarning: vi.fn() }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -23,7 +25,8 @@ vi.mock("@playa-os/db/client", () => ({
 
 import { PgDialect } from "drizzle-orm/pg-core";
 
-import { receiveApplicationReply } from "./receive-reply";
+import { ReceivingError } from "../email/receiving/types";
+import { receiveApplicationReply, receiveConfiguredApplicationReply } from "./receive-reply";
 
 const appId = "22222222-2222-4222-8222-222222222222";
 const emailId = "33333333-3333-4333-8333-333333333333";
@@ -60,8 +63,81 @@ beforeEach(() => {
   mocks.receipt.mockResolvedValue(undefined);
   mocks.transaction.mockImplementation((fn) => fn(tx));
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ id: emailId, text: "Hello <script>" }) });
+  mocks.sender.mockResolvedValue({
+    provider: { name: "ses" },
+    from: "Camp <camp@example.com>",
+    fingerprint: "a".repeat(64),
+  });
 });
 describe("inbound application replies", () => {
+  it("preserves permanent adapter content errors after transaction rollback", async () => {
+    const response = await receiveConfiguredApplicationReply(
+      {
+        provider: "ses",
+        messageId: "oversized",
+        from: event.data.from,
+        recipients: event.data.to,
+        subject: "Reply",
+        loadBody: async () => {
+          throw new ReceivingError("Received email is too large", 413);
+        },
+      },
+      {
+        orgId: "org-1",
+        hostname: "camp.playaos.app",
+        inboundDomain: "inbound.example.com",
+        forwardingIntegrationId: appId,
+      },
+    );
+    expect(response.status).toBe(413);
+    expect(mocks.values).not.toHaveBeenCalled();
+  });
+  it.each(["ses", "resend"] as const)(
+    "stores a configured %s reply through the same workflow without a legacy forwarding queue",
+    async (provider) => {
+      mocks.interviewer.mockResolvedValue({ id: appId, email: "interviewer@example.com" });
+      const response = await receiveConfiguredApplicationReply(
+        {
+          provider,
+          messageId: provider === "ses" ? "ses-message-1" : emailId,
+          from: event.data.from,
+          recipients: event.data.to,
+          subject: "Scheduling",
+          body: "Hello",
+        },
+        {
+          orgId: "org-1",
+          hostname: "camp.playaos.app",
+          inboundDomain: "inbound.example.com",
+          forwardingIntegrationId: appId,
+        },
+      );
+      expect(response.status).toBe(200);
+      expect(mocks.fetch).not.toHaveBeenCalled();
+      expect(mocks.sender).not.toHaveBeenCalled();
+      const statements = mocks.execute.mock.calls.map(([q]) => new PgDialect().sqlToQuery(q));
+      expect(statements.some((q) => q.sql.includes("pgmq_send"))).toBe(false);
+      expect(mocks.values).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          provider,
+          eventType: "application.reply.received",
+          payload: {
+            replyDelivery: expect.objectContaining({
+              provider: null,
+              status: "pending",
+              integrationId: appId,
+              messageId: expect.any(String),
+            }),
+          },
+        }),
+      );
+    },
+  );
+  it("rejects legacy receiving once the camp has selected an explicit integration", async () => {
+    mocks.org.mockResolvedValue({ id: "org-1", settings: { emailReceiving: { enabled: true, provider: "ses" } } });
+    expect((await receiveApplicationReply(event, "camp.playaos.app")).status).toBe(503);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
   it("retrieves metadata-only email content, stores the conversation and atomically queues escaped text", async () => {
     expect((await receiveApplicationReply(event, "camp.playaos.app")).status).toBe(200);
     expect(mocks.fetch).toHaveBeenCalledWith(`https://api.resend.com/emails/receiving/${emailId}`, expect.anything());
