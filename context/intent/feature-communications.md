@@ -18,6 +18,9 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 
 ## Acceptance Criteria
 
+- [x] Camps can choose their receiving and sending services independently without changing applicant conversations.
+- [x] Failed or uncertain forwarding remains visible for repair without silently switching the service or account.
+
 - [x] Enabling applicant reply forwarding does not change the service used for ordinary camp mail.
 
 - [x] Camps can select delivery tracking for their own messages without rerouting messages sent by legacy systems.
@@ -68,6 +71,9 @@ See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 - [ ] Wafflecamp sender delivery and inbound applicant replies are accepted operationally.
 
 ## Related
+
+- [Decision: Configurable email adapters](../decisions/057-configurable-email-adapters.md)
+- [Pattern: Configurable email receiving](../knowledge/patterns/configurable-email-receiving.md)
 
 - [Decision: Per-camp SES senders](../decisions/055-per-camp-ses-senders.md)
 

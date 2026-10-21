@@ -1,4 +1,5 @@
 import { processBroadcastPreparation } from "@playa-os/portal-data/email/broadcast-preparation";
+import { processApplicationReplyForwards } from "@playa-os/portal-data/email/receiving/forward";
 import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config";
 import { processDueRetries } from "@playa-os/portal-data/email/retry-executor";
 import { runKitchenBriefing } from "@playa-os/portal-data/email/send-kitchen-briefing";
@@ -48,6 +49,17 @@ export interface ScheduledJob {
 }
 
 export const scheduledJobs = {
+  "application-reply-forwards": {
+    budgetMs: 25_000,
+    maxOverrunMs: 20_000,
+    run: async ({ deadlineAt }) => {
+      const stats = await processApplicationReplyForwards({ deadlineAt });
+      return {
+        status: stats.moreDue || stats.uncertain > 0 || stats.blocked > 0 ? "partial" : "success",
+        stats: { ...stats },
+      };
+    },
+  },
   /**
    * No-op for the arming probe: proves key, routing and ledger work end to end.
    * It must never send anything.

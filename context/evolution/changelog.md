@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-20 — Configurable receiving and sending adapters
+
+- Camps can independently select SES/Resend receiving and forwarding integrations.
+- Provider adapters normalize authenticated replies into one conversation workflow.
+- Durable forwarding pins the sender; uncertain non-idempotent sends require reconciliation.
+- Explicit Resend sender configuration bypasses global queued credentials and persists on retries.
+- Permanent adapter content errors retain their status after receipt rollback instead of becoming transient failures.
+- Reply ingestion survives unavailable forwarding credentials; transient preparation failures back off without discarding conversations. Duplicate receipts do not fetch provider content again.
+- Retry records retain Reply-To; additive schema migration must precede consumer rollout.
+- Receiving configuration and new forwarding schedule remain opt-in; no production activation implied.
+
 ## 2026-10-19 — Isolate applicant reply credentials
 
 - Receiving and keyed reply forwarding can share a dedicated credential without rerouting ordinary queued mail away from its existing provider. Explicitly blank reply credentials and reply payloads without stable keys fail closed.

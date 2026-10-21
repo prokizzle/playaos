@@ -1,21 +1,42 @@
 import { Resend } from "resend";
+import { z } from "zod";
 
 import { enqueueResend } from "../resend-client";
+import { formatFromAddress } from "./from-address";
 import { type EmailProvider, providerError, type SendEmailParams, type SendEmailResult } from "./types";
 
 export class ResendProvider implements EmailProvider {
   readonly name = "resend";
+  readonly idempotencyWindowMs = 24 * 60 * 60 * 1000;
   private client: Resend;
+  readonly requiresDirectSend: boolean;
+  private readonly configuredFrom?: string;
 
-  constructor(apiKey: string) {
+  constructor(apiKey: string, sender?: { fromAddress: string; fromName?: string }) {
+    if (!z.string().trim().min(1).safeParse(apiKey).success) throw new Error("Invalid Resend credentials");
     this.client = new Resend(apiKey);
+    this.requiresDirectSend = sender !== undefined;
+    if (sender) {
+      const parsed = z
+        .object({
+          fromAddress: z.string().email(),
+          fromName: z
+            .string()
+            .regex(/^[^\r\n]*$/)
+            .optional(),
+        })
+        .safeParse(sender);
+      if (!parsed.success) throw new Error("Invalid Resend sender configuration");
+      this.configuredFrom = formatFromAddress(parsed.data.fromName ?? "", parsed.data.fromAddress);
+    }
   }
 
   async sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
-    const { data, error } = await enqueueResend(() =>
-      this.client.emails.send(
+    const { data, error } = await enqueueResend(() => {
+      params.signal?.throwIfAborted();
+      return this.client.emails.send(
         {
-          from: params.from,
+          from: this.configuredFrom ?? params.from,
           to: params.to,
           subject: params.subject,
           ...(params.react ? { react: params.react } : { html: params.html }),
@@ -27,9 +48,16 @@ export class ResendProvider implements EmailProvider {
           ...(params.replyTo && { replyTo: params.replyTo }),
           ...(params.attachments && { attachments: params.attachments }),
         },
-        ...(params.idempotencyKey ? [{ idempotencyKey: params.idempotencyKey }] : []),
-      ),
-    );
+        ...(params.idempotencyKey || params.signal
+          ? [
+              {
+                ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}),
+                ...(params.signal ? { signal: params.signal } : {}),
+              },
+            ]
+          : []),
+      );
+    });
 
     if (error) throw providerError(error);
     return { id: data?.id };
@@ -47,7 +75,7 @@ export class ResendProvider implements EmailProvider {
     const { data, error } = await enqueueResend(() =>
       this.client.emails.send(
         {
-          from: params.from,
+          from: this.configuredFrom ?? params.from,
           to: params.to,
           subject: params.subject,
           template: {

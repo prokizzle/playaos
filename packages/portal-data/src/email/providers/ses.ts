@@ -52,7 +52,10 @@ export class SesProvider implements EmailProvider {
   readonly fromAddress: string;
   readonly fromName: string;
 
-  constructor(credentials: SesCredentials = {}, options: { configuredIntegration?: boolean } = {}) {
+  constructor(
+    credentials: SesCredentials = {},
+    options: { configuredIntegration?: boolean; maxAttempts?: number } = {},
+  ) {
     const parsed = sesCredentialsSchema.safeParse(credentials);
     if (!parsed.success) throw new Error("Invalid SES configuration");
     const config = parsed.data;
@@ -66,6 +69,7 @@ export class SesProvider implements EmailProvider {
     this.fromAddress = config.fromAddress ?? SES_FROM_ADDRESS;
     this.fromName = normalizeFromName(config.fromName);
     this.client = new SESv2Client({
+      ...(options.maxAttempts === undefined ? {} : { maxAttempts: options.maxAttempts }),
       ...(config.credentials ? { credentials: config.credentials } : {}),
       region: config.region ?? process.env.AWS_REGION ?? "us-east-1",
       requestHandler: new NodeHttpHandler({ ...SES_REQUEST_TIMEOUTS_MS }),
@@ -73,6 +77,7 @@ export class SesProvider implements EmailProvider {
   }
 
   async sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
+    params.signal?.throwIfAborted();
     if (params.attachments?.length) {
       throw new Error("SES provider does not support attachments");
     }
@@ -95,6 +100,7 @@ export class SesProvider implements EmailProvider {
           },
         },
       }),
+      ...(params.signal ? [{ abortSignal: params.signal }] : []),
     );
 
     return { id: result.MessageId };

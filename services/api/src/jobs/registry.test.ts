@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const replyForwards = vi.hoisted(() => vi.fn());
+vi.mock("@playa-os/portal-data/email/receiving/forward", () => ({ processApplicationReplyForwards: replyForwards }));
+
 const broadcastPreparation = vi.hoisted(() => vi.fn());
 vi.mock("@playa-os/portal-data/email/broadcast-preparation", () => ({
   processBroadcastPreparation: broadcastPreparation,
@@ -52,6 +55,17 @@ import { RETRY_SEND_TIMEOUT_MS } from "@playa-os/portal-data/email/retry-config"
 import { getScheduledJob, type ScheduledJob, scheduledJobs } from "./registry";
 
 describe("scheduled job registry", () => {
+  it.each([
+    [{ moreDue: false, uncertain: 0, blocked: 0 }, "success"],
+    [{ moreDue: true, uncertain: 0, blocked: 0 }, "partial"],
+    [{ moreDue: false, uncertain: 1, blocked: 0 }, "partial"],
+    [{ moreDue: false, uncertain: 0, blocked: 1 }, "partial"],
+  ] as const)("does not report unresolved reply forwarding as completed (%j)", async (stats, status) => {
+    replyForwards.mockResolvedValue(stats);
+    await expect(
+      scheduledJobs["application-reply-forwards"].run({ deadlineAt: Date.now() + 1000 }),
+    ).resolves.toMatchObject({ status, stats });
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });

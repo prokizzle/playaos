@@ -13,7 +13,7 @@ import {
   canSendInterviewInvite,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
-import { applicationReplyAddress } from "@playa-os/portal-data/email/reply-routing";
+import { getOrgApplicationReplyAddress } from "@playa-os/portal-data/email/reply-routing";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { emitApplicationStatusChanged } from "@playa-os/portal-data/webhooks/emit";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -99,7 +99,7 @@ export async function sendInterviewInvite(applicationId: string) {
       } else if (interviewer?.schedulingType === "manual") {
         isManualScheduling = true;
         bookingUrl = null;
-        emailReplyTo = applicationReplyAddress(applicationId);
+        emailReplyTo = await getOrgApplicationReplyAddress(orgId, applicationId, tx);
       }
 
       await tx

@@ -50,6 +50,9 @@ worker configuration before activation. The name constraint follows the
 
 ## Operational acceptance
 
+For new configurable receiving/forwarding integrations, see [ADR-117](117-configurable-email-adapters.md).
+It replaces the Resend-only coupling below for explicitly configured camps.
+
 No sends, provider endpoint changes or credential migration are implied. Verify SES
 identity, region, sending permission and delivery ownership separately. Before
 activation, verify the Node retry route, no-send ping/ledger and email-retry

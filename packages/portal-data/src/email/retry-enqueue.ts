@@ -15,6 +15,7 @@ export interface EnqueueEmailRetryParams {
   orgId: string;
   to: string;
   subject: string;
+  replyTo?: string;
   emailType: EmailType;
   /** Provide `react` (rendered here) or `html` (already rendered) — the content to re-send. */
   react?: React.ReactElement;
@@ -44,6 +45,7 @@ export async function enqueueEmailRetry(params: EnqueueEmailRetryParams): Promis
     orgId: params.orgId,
     recipientAddress: params.to,
     subject: params.subject,
+    ...(params.replyTo ? { replyTo: params.replyTo } : {}),
     html,
     emailType: params.emailType,
     status: "pending",
