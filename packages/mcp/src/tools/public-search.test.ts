@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockListBmEvents = vi.fn();
 const mockListBmArt = vi.fn();
+const mockListBmCamps = vi.fn();
+const mockListVehicles = vi.fn();
+const mockGetBmRecord = vi.fn();
 const mockGetBmEventByUid = vi.fn();
 const mockGetBmArtByUid = vi.fn();
 const mockListCamps = vi.fn();
@@ -27,6 +30,9 @@ vi.mock("@playa-os/db", () => ({
 }));
 
 vi.mock("./burning-man.js", () => ({
+  listBmCamps: (...args: unknown[]) => mockListBmCamps(...args),
+  listBmMutantVehicles: (...args: unknown[]) => mockListVehicles(...args),
+  getBmRecordByUid: (...args: unknown[]) => mockGetBmRecord(...args),
   currentBmYear: () => 2026,
   listBmEvents: (...args: unknown[]) => mockListBmEvents(...args),
   listBmArt: (...args: unknown[]) => mockListBmArt(...args),
@@ -41,6 +47,8 @@ describe("searchResources", () => {
     vi.clearAllMocks();
     mockListBmEvents.mockResolvedValue(page([]));
     mockListBmArt.mockResolvedValue(page([]));
+    mockListBmCamps.mockReset().mockResolvedValue(page([]));
+    mockListVehicles.mockReset().mockResolvedValue(page([]));
     mockListCamps.mockResolvedValue([]);
     mockListListings.mockResolvedValue([]);
   });
@@ -138,6 +146,8 @@ describe("searchResources", () => {
       }));
     mockListBmEvents.mockResolvedValue(page(many("e")));
     mockListBmArt.mockResolvedValue(page(many("a")));
+    mockListBmCamps.mockResolvedValue(page(many("c")));
+    mockListVehicles.mockResolvedValue(page(many("v")));
     mockListCamps.mockResolvedValue(
       Array.from({ length: 40 }, (_, i) => ({
         id: `o${i}`,
@@ -173,6 +183,8 @@ describe("fetchResource", () => {
     vi.clearAllMocks();
     mockListBmEvents.mockResolvedValue(page([]));
     mockListBmArt.mockResolvedValue(page([]));
+    mockListBmCamps.mockReset().mockResolvedValue(page([]));
+    mockListVehicles.mockReset().mockResolvedValue(page([]));
     mockListCamps.mockResolvedValue([]);
     mockListListings.mockResolvedValue([]);
     mockGetListingById.mockResolvedValue(null);
@@ -279,5 +291,61 @@ describe("fetchResource", () => {
   it("throws when the record is not found", async () => {
     mockGetBmEventByUid.mockResolvedValue(null);
     await expect(fetchResource("event:missing")).rejects.toThrow(/not found/i);
+  });
+});
+
+describe("official camp and vehicle Deep Research", () => {
+  beforeEach(() => {
+    for (const m of [mockListBmEvents, mockListBmArt, mockListBmCamps, mockListVehicles])
+      m.mockReset().mockResolvedValue(page([]));
+    mockListCamps.mockResolvedValue([]);
+    mockListListings.mockResolvedValue([]);
+    mockGetBmRecord.mockReset();
+  });
+  it("includes official camps and vehicles without colliding with PlayaOS camp IDs", async () => {
+    mockListBmCamps.mockResolvedValue(page([{ uid: "official", name: "Official camp", url: null }]));
+    mockListVehicles.mockResolvedValue(page([{ uid: "vehicle", name: "Tortoise", url: "https://example.com" }]));
+    const result = await searchResources("tortoise", 2026);
+    expect(result.results).toEqual(
+      expect.arrayContaining([
+        { id: "bm-camp:2026:official", title: "Official camp", url: "" },
+        { id: "mv:2026:vehicle", title: "Tortoise", url: "https://example.com" },
+      ]),
+    );
+    expect(result.dataStatus).toMatchObject({ bmCamps: { state: "ok" }, mutantVehicles: { state: "ok" } });
+  });
+  it.each(["bm-camp", "mv"])("fetches a %s identity in the requested year with no contact fields", async (type) => {
+    mockGetBmRecord.mockResolvedValue({
+      record: { uid: "uid", year: 2026, name: "Official", description: "Description", tags: ["solar"] },
+      dataStatus: { state: "ok" },
+    });
+    const result = await fetchResource(`${type}:2026:uid`);
+    expect(result).toMatchObject({
+      id: `${type}:2026:uid`,
+      title: "Official",
+      text: expect.stringContaining("Description"),
+      metadata: { year: 2026, dataStatus: { state: "ok" } },
+    });
+    expect(mockGetBmRecord).toHaveBeenCalledWith(type === "mv" ? "mv" : "camp", "uid");
+    mockGetBmRecord.mockResolvedValue({
+      record: { uid: "uid", year: 2025, name: "Wrong year" },
+      dataStatus: { state: "ok" },
+    });
+    await expect(fetchResource(`${type}:2026:uid`)).rejects.toThrow("Resource not found");
+  });
+  it("keeps good sources when the vehicle API fails", async () => {
+    mockListVehicles.mockRejectedValue(new Error("unavailable"));
+    mockListBmCamps.mockResolvedValue(page([{ uid: "official", name: "Official" }]));
+    const result = await searchResources("camp");
+    expect(result.results).toHaveLength(1);
+    expect(result.dataStatus).toMatchObject({ mutantVehicles: { state: "unavailable" }, bmCamps: { state: "ok" } });
+  });
+  it("does not request vehicles or camps in an unsupported historical year", async () => {
+    const result = await searchResources("archive", 2012);
+    expect(mockListBmEvents).toHaveBeenCalledWith(expect.objectContaining({ year: 2012 }));
+    expect(mockListVehicles).not.toHaveBeenCalled();
+    expect(mockListBmCamps).not.toHaveBeenCalled();
+    expect(mockListBmArt).not.toHaveBeenCalled();
+    expect(result.dataStatus).toMatchObject({ mutantVehicles: { state: "unsupported_year" } });
   });
 });

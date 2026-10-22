@@ -1,7 +1,7 @@
 {
   "name": "PlayaOS (public)",
   "slug": "playaos-public",
-  "description": "Browse the Burning Man public gift layer — events, art installations, the canonical packing list, the public camp directory, and the public marketplace — then manage your own PlayaOS data and authorized camp operations. A free PlayaOS account is required: the data is public, the access is not.",
+  "description": "Browse the Burning Man public gift layer — events, art installations, official camps, mutant vehicles, the canonical packing list, the public camp directory, and the public marketplace — then manage your own PlayaOS data and authorized camp operations. A free PlayaOS account is required: the data is public, the access is not.",
   "endpoint": "https://api.playaos.app/mcp",
   "transport": "streamable-http",
   "authentication": {
@@ -28,6 +28,8 @@
   "iconUrl": "https://playaos.app/icon-512.png",
   "privacyPolicyUrl": "https://playaos.app/privacy",
   "tools": [
+    { "name": "playaos_list_mutant_vehicles", "title": "List Burning Man mutant vehicles", "auth": "oauth|pk_user_" },
+    { "name": "playaos_get_bm_resource", "title": "Get an official Burning Man record", "auth": "oauth|pk_user_" },
     { "name": "playaos_list_events", "title": "List Burning Man events", "auth": "oauth|pk_user_" },
     { "name": "playaos_list_art", "title": "List Burning Man art installations", "auth": "oauth|pk_user_" },
     { "name": "playaos_get_packing_template", "title": "Get the Burning Man packing list", "auth": "oauth|pk_user_" },

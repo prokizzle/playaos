@@ -49,7 +49,7 @@ REST API, background queues, the UI kit, and assistant access to official Burnin
 - [Member Groups](feature-member-groups.md) — households and crews joining as a unit
 - [Communications](feature-communications.md) — email, notifications, announcements
 - [Marketplace and Directory](feature-marketplace-and-directory.md) — member-to-member exchange
-- [Playa Reference Data](feature-playa-reference-data.md) — assistant discovery of official camps, art, and events
+- [Playa Reference Data](feature-playa-reference-data.md) — assistant discovery of official camps, art, events, and mutant vehicles
 - [Reporting and Audit](feature-reporting-and-audit.md) — operational visibility and history
 - [Public API and Embeds](feature-public-api-and-embeds.md) — external and on-site integration
 - [AI Agent Access](feature-ai-agent-access.md) — MCP tools over camp data

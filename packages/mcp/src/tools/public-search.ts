@@ -7,7 +7,7 @@
  *   fetch(id)     -> { id, title, text, url, metadata }
  *
  * These wrap the same anonymous public data as the gift-layer tools (Burning
- * Man events + art, the public camp directory, the public marketplace) behind
+ * Man events, art, camps and mutant vehicles, the public camp directory, the public marketplace) behind
  * an opaque `"<type>:<key>"` id scheme. The static packing template is
  * intentionally excluded — it has no per-item identity and is served by its
  * own tool.
@@ -18,7 +18,16 @@
 
 import { getPublicCampBySlug, getPublicListingById, listPublicCamps, listPublicListings } from "@playa-os/db";
 
-import { currentBmYear, getBmArtByUid, getBmEventByUid, listBmArt, listBmEvents } from "./burning-man.js";
+import {
+  currentBmYear,
+  getBmArtByUid,
+  getBmEventByUid,
+  getBmRecordByUid,
+  listBmArt,
+  listBmCamps,
+  listBmEvents,
+  listBmMutantVehicles,
+} from "./burning-man.js";
 
 /** A single Deep Research search hit. */
 export interface SearchResult {
@@ -37,9 +46,9 @@ export interface FetchDocument {
 }
 
 // Deep Research caps: total merged hits, and a per-source slice so no single
-// source starves the others before the merge (50 / 4 ≈ 12–13 each).
+// source starves the others before the merge (six sources, round-robin merge).
 const MAX_RESULTS = 50;
-const PER_SOURCE = 13;
+const PER_SOURCE = 9;
 
 const CAMP_BASE = "https://playaos.app";
 
@@ -51,35 +60,42 @@ function listingUrl(id: string): string {
   return `${CAMP_BASE}/marketplace/${id}`;
 }
 
+function unavailable() {
+  return { items: [], total: 0, availability: { state: "unavailable", source: "https://api.burningman.org" } };
+}
+function unsupported() {
+  return { items: [], total: 0, availability: { state: "unsupported_year", source: "https://api.burningman.org" } };
+}
+
 /** Search cached official data plus the independent camp directory and marketplace. */
 export async function searchResources(
   query: string,
+  year = currentBmYear(),
 ): Promise<{ results: SearchResult[]; dataStatus: Record<string, unknown> }> {
   const q = query.trim().toLowerCase();
 
-  const year = currentBmYear();
-  const [eventPage, artPage, camps, listings] = await Promise.all([
+  const [eventPage, artPage, bmCampPage, vehiclePage, camps, listings] = await Promise.all([
     listBmEvents({ year, query: q || undefined, limit: PER_SOURCE }).catch(() => ({
       items: [],
       total: 0,
       availability: { state: "unavailable", source: "https://api.burningman.org" },
     })),
-    listBmArt({ year, query: q || undefined, limit: PER_SOURCE }).catch(() => ({
-      items: [],
-      total: 0,
-      availability: { state: "unavailable", source: "https://api.burningman.org" },
-    })),
+    year >= 2015 ? listBmArt({ year, query: q || undefined, limit: PER_SOURCE }).catch(unavailable) : unsupported(),
+    year >= 2015 ? listBmCamps({ year, query: q || undefined, limit: PER_SOURCE }).catch(unavailable) : unsupported(),
+    year >= 2026
+      ? listBmMutantVehicles({ year, query: q || undefined, limit: PER_SOURCE }).catch(unavailable)
+      : unsupported(),
     listPublicCamps(q ? { query: q, limit: PER_SOURCE } : { limit: PER_SOURCE }),
     listPublicListings(q ? { query: q, limit: PER_SOURCE } : { limit: PER_SOURCE }),
   ]);
 
-  const eventHits = eventPage.items.map<SearchResult>((e) => ({
+  const eventHits = eventPage.items.slice(0, PER_SOURCE).map<SearchResult>((e) => ({
     id: `event:${year}:${e.uid}`,
     title: e.title,
     url: e.url ?? "",
   }));
 
-  const artHits = artPage.items.map<SearchResult>((a) => ({
+  const artHits = artPage.items.slice(0, PER_SOURCE).map<SearchResult>((a) => ({
     id: `art:${year}:${a.uid}`,
     title: a.name,
     url: a.url ?? "",
@@ -89,14 +105,34 @@ export async function searchResources(
     .slice(0, PER_SOURCE)
     .map<SearchResult>((c) => ({ id: `camp:${c.slug}`, title: c.name, url: campUrl(c.slug) }));
 
-  const listingHits = listings.map<SearchResult>((l) => ({
+  const listingHits = listings.slice(0, PER_SOURCE).map<SearchResult>((l) => ({
     id: `listing:${l.id}`,
     title: l.title,
     url: listingUrl(l.id),
   }));
 
-  const results = [...eventHits, ...artHits, ...campHits, ...listingHits].slice(0, MAX_RESULTS);
-  return { results, dataStatus: { events: eventPage.availability, art: artPage.availability } };
+  const officialCampHits = bmCampPage.items
+    .slice(0, PER_SOURCE)
+    .map<SearchResult>((c) => ({ id: `bm-camp:${year}:${c.uid}`, title: c.name, url: c.url ?? "" }));
+  const vehicleHits = vehiclePage.items
+    .slice(0, PER_SOURCE)
+    .map<SearchResult>((v) => ({ id: `mv:${year}:${v.uid}`, title: v.name, url: v.url ?? "" }));
+  const sources = [eventHits, artHits, officialCampHits, vehicleHits, campHits, listingHits];
+  const results: SearchResult[] = [];
+  for (let i = 0; i < PER_SOURCE && results.length < MAX_RESULTS; i++) {
+    for (const source of sources) {
+      if (source[i] && results.length < MAX_RESULTS) results.push(source[i]);
+    }
+  }
+  return {
+    results,
+    dataStatus: {
+      events: eventPage.availability,
+      art: artPage.availability,
+      bmCamps: bmCampPage.availability,
+      mutantVehicles: vehiclePage.availability,
+    },
+  };
 }
 
 function parseId(id: string): { type: string; key: string } {
@@ -170,6 +206,20 @@ export async function fetchResource(id: string): Promise<FetchDocument> {
           artist: piece.artist,
           hometown: piece.hometown,
         },
+      };
+    }
+
+    case "bm-camp":
+    case "mv": {
+      const [year, uid] = parseYearKey(key);
+      const { record, dataStatus } = await getBmRecordByUid(type === "mv" ? "mv" : "camp", uid);
+      if (!record || record.year !== year || !("name" in record)) throw new Error(`Resource not found: ${id}`);
+      return {
+        id,
+        title: record.name,
+        text: joinLines([record.name, record.description, record.hometown]),
+        url: record.url ?? "",
+        metadata: { ...record, type, dataStatus },
       };
     }
 

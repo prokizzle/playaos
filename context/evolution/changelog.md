@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-22 — Complete Burning Man MCP coverage (playa-3lg)
+
+- Added official mutant-vehicle discovery (2026+), typed UID detail reads for all four resource types, art filters and public metadata.
+- All four lists expose bounded pagination, totals, nextOffset and structured freshness; contact fields remain excluded.
+- Reader accepts documented nullable event fields; details validate identity and share existing cache limits.
+- Deep Research includes official camps and vehicles, preserves year identity and independent-source failures, and fairly interleaves six sources.
+- Statistics preserve event results when optional resources fail; unavailable totals are null with explicit status and partial-result warnings.
+- External API reads now declare open-world annotations. ADR-119 records the expanded contract; no background sync or database changes.
+
+
 ## 2026-10-21 — Member payment overview
 
 - Added an authenticated own-member overview for connected camp websites: active-year dues, payment history and donation configuration.

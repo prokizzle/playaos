@@ -1,5 +1,15 @@
 /** MCP-only official Burning Man reads; no mirror, scheduled work or AI provider. */
-import { currentBmYear, fetchPlayaResource, type PlayaData, type PlayaEvent } from "@playa-os/shared/playa";
+import {
+  currentBmYear,
+  fetchPlayaRecord,
+  fetchPlayaResource,
+  type PlayaArt,
+  type PlayaCamp,
+  type PlayaData,
+  type PlayaEvent,
+  type PlayaResource,
+  type PlayaResources,
+} from "@playa-os/shared/playa";
 
 export { currentBmYear };
 
@@ -7,6 +17,7 @@ interface Options {
   year: number;
   query?: string;
   limit?: number;
+  offset?: number;
 }
 interface EventOptions extends Options {
   eventType?: string;
@@ -43,7 +54,8 @@ const localTime = new Intl.DateTimeFormat("en-CA", {
   hour: "2-digit",
   hourCycle: "h23",
 });
-function occurrenceParts(value: string): { day: string; hour: number } | null {
+function occurrenceParts(value: string | null): { day: string; hour: number } | null {
+  if (!value) return null;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return null;
   const parts = Object.fromEntries(localTime.formatToParts(date).map(({ type, value }) => [type, value]));
@@ -73,7 +85,14 @@ function occurrenceMatches(event: PlayaEvent, options: EventOptions): boolean {
 }
 
 function page<T>(items: T[], options: Options, data: PlayaData<unknown>) {
-  return { items: items.slice(0, options.limit ?? 50), total: items.length, availability: availability(data) };
+  const offset = options.offset ?? 0;
+  const limit = options.limit ?? 50;
+  return {
+    items: items.slice(offset, offset + limit),
+    total: items.length,
+    nextOffset: offset + limit < items.length ? offset + limit : null,
+    availability: availability(data),
+  };
 }
 export async function listBmEvents(options: EventOptions) {
   const [eventResult, campResult, artResult] = await Promise.allSettled([
@@ -88,26 +107,14 @@ export async function listBmEvents(options: EventOptions) {
   const campNames = new Map((camps?.items ?? []).map((c) => [c.uid, c.name]));
   const artNames = new Map((art?.items ?? []).map((a) => [a.uid, a.name]));
   const items = events.items
-    .map((e) => ({
-      uid: e.uid,
-      year: e.year,
-      title: e.title,
-      description: e.description ?? null,
-      eventType: e.event_type ?? null,
-      occurrenceSet: e.occurrence_set,
-      allDay: e.all_day ?? false,
-      otherLocation: e.other_location ?? null,
-      url: e.url ?? null,
-      hostedByCampName: campNames.get(e.hosted_by_camp ?? "") ?? null,
-      locatedAtArtName: artNames.get(e.located_at_art ?? "") ?? null,
-    }))
+    .map((e) => projectEvent(e, campNames, artNames))
     .filter(
       (e, i) =>
         matches(options.query, e.title, e.description, e.hostedByCampName) &&
-        (!options.eventType || e.eventType?.label === options.eventType) &&
+        (!options.eventType || e.eventType?.label === options.eventType || e.eventType?.abbr === options.eventType) &&
         occurrenceMatches(events.items[i], options),
     )
-    .sort((a, b) => a.title.localeCompare(b.title));
+    .sort((a, b) => a.title.localeCompare(b.title) || a.uid.localeCompare(b.uid));
   const result = page(items, options, events);
   result.availability.warnings = [
     campResult.status === "rejected" ? "Camp names unavailable; host-name keyword matches may be incomplete." : null,
@@ -121,23 +128,97 @@ export async function listBmEvents(options: EventOptions) {
   ].sort()[0];
   return result;
 }
-export async function listBmArt(options: Options) {
+interface ArtOptions extends Options {
+  category?: string;
+  program?: string;
+  guidedTours?: boolean;
+  selfGuidedTourMap?: boolean;
+  needsVolunteers?: boolean;
+}
+function projectEvent(e: PlayaEvent, camps = new Map<string, string>(), art = new Map<string, string>()) {
+  return {
+    uid: e.uid,
+    year: e.year,
+    title: e.title,
+    description: e.description ?? null,
+    eventId: e.event_id ?? null,
+    slug: e.slug ?? null,
+    printDescription: e.print_description ?? null,
+    eventType: e.event_type ?? null,
+    occurrenceSet: e.occurrence_set,
+    allDay: e.all_day ?? false,
+    otherLocation: e.other_location ?? null,
+    checkLocation: e.check_location ?? false,
+    url: e.url ?? null,
+    hostedByCamp: e.hosted_by_camp ?? null,
+    locatedAtArt: e.located_at_art ?? null,
+    hostedByCampName: camps.get(e.hosted_by_camp ?? "") ?? null,
+    locatedAtArtName: art.get(e.located_at_art ?? "") ?? null,
+  };
+}
+function projectArt(a: PlayaArt) {
+  return {
+    uid: a.uid,
+    year: a.year,
+    name: a.name,
+    artist: a.artist ?? null,
+    hometown: a.hometown ?? null,
+    description: a.description ?? null,
+    category: a.category ?? null,
+    program: a.program ?? null,
+    guidedTours: a.guided_tours ?? false,
+    selfGuidedTourMap: a.self_guided_tour_map ?? false,
+    needsVolunteers: a.needs_volunteers ?? false,
+    donationLink: a.donation_link ?? null,
+    location: a.location ?? null,
+    locationString: a.location_string ?? null,
+    images: a.images ?? [],
+    url: a.url ?? null,
+  };
+}
+function projectCamp(c: PlayaCamp) {
+  return {
+    uid: c.uid,
+    year: c.year,
+    name: c.name,
+    description: c.description ?? null,
+    hometown: c.hometown ?? null,
+    location: c.location ?? null,
+    landmark: c.landmark ?? null,
+    images: c.images ?? [],
+    locationString: c.location_string ?? null,
+    acceptingCampers: c.accepting_campers ?? false,
+    url: c.url ?? null,
+  };
+}
+function projectVehicle(v: PlayaResources["mv"]) {
+  return {
+    uid: v.uid,
+    year: v.year,
+    name: v.name,
+    artist: v.artist ?? null,
+    description: v.description ?? null,
+    hometown: v.hometown ?? null,
+    url: v.url ?? null,
+    donationLink: v.donation_link ?? null,
+    images: v.images ?? [],
+    tags: v.tags,
+  };
+}
+export async function listBmArt(options: ArtOptions) {
   const data = await fetchPlayaResource("art", options.year);
   const items = data.items
-    .filter((a) => matches(options.query, a.name, a.description, a.artist, a.hometown))
-    .map((a) => ({
-      uid: a.uid,
-      year: a.year,
-      name: a.name,
-      artist: a.artist ?? null,
-      hometown: a.hometown ?? null,
-      description: a.description ?? null,
-      location: a.location ?? null,
-      locationString: a.location_string ?? null,
-      images: a.images ?? [],
-      url: a.url ?? null,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .filter(
+      (a) =>
+        matches(options.query, a.name, a.description, a.artist, a.hometown) &&
+        (options.category === undefined || a.category === options.category) &&
+        (options.program === undefined || a.program === options.program) &&
+        (options.guidedTours === undefined || (a.guided_tours ?? false) === options.guidedTours) &&
+        (options.selfGuidedTourMap === undefined || (a.self_guided_tour_map ?? false) === options.selfGuidedTourMap) &&
+        (options.needsVolunteers === undefined || (a.needs_volunteers ?? false) === options.needsVolunteers),
+    )
+    .map(projectArt)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.uid.localeCompare(b.uid));
   return page(items, options, data);
 }
 export async function listBmCamps(options: Options & { acceptingCampersOnly?: boolean }) {
@@ -148,18 +229,37 @@ export async function listBmCamps(options: Options & { acceptingCampersOnly?: bo
         matches(options.query, c.name, c.description, c.hometown) &&
         (!options.acceptingCampersOnly || c.accepting_campers === true),
     )
-    .map((c) => ({
-      uid: c.uid,
-      year: c.year,
-      name: c.name,
-      description: c.description ?? null,
-      hometown: c.hometown ?? null,
-      locationString: c.location_string ?? null,
-      acceptingCampers: c.accepting_campers ?? false,
-      url: c.url ?? null,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .map(projectCamp)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.uid.localeCompare(b.uid));
   return page(items, options, data);
+}
+export async function listBmMutantVehicles(options: Options & { tag?: string }) {
+  const data = await fetchPlayaResource("mv", options.year);
+  const items = data.items
+    .filter(
+      (v) =>
+        matches(options.query, v.name, v.artist, v.description, v.hometown, ...v.tags) &&
+        (options.tag === undefined || v.tags.some((tag) => tag.toLowerCase() === options.tag?.toLowerCase())),
+    )
+    .map(projectVehicle)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.uid.localeCompare(b.uid));
+  return page(items, options, data);
+}
+async function detail<R extends PlayaResource, T>(resource: R, uid: string, project: (item: PlayaResources[R]) => T) {
+  const { item, ...status } = await fetchPlayaRecord(resource, uid);
+  return { record: item ? project(item) : null, dataStatus: { ...status, state: item ? "ok" : "not_found" } };
+}
+export async function getBmRecordByUid(resource: PlayaResource, uid: string) {
+  switch (resource) {
+    case "event":
+      return detail(resource, uid, projectEvent);
+    case "art":
+      return detail(resource, uid, projectArt);
+    case "camp":
+      return detail(resource, uid, projectCamp);
+    case "mv":
+      return detail(resource, uid, projectVehicle);
+  }
 }
 export function describeAvailability(state: Availability, resource: string, year: number): string {
   return [
@@ -182,10 +282,16 @@ export async function getBmArtByUid(uid: string, year = currentBmYear()) {
   return item ? { ...item, dataStatus: result.availability } : null;
 }
 export async function bmPlayaStats(year: number) {
-  const [events, camps, art] = await Promise.all([
+  const warnings: string[] = [];
+  const unavailable = (name: string) => {
+    warnings.push(`${name} totals unavailable; statistics are partial.`);
+    return { total: null, availability: { state: "unavailable" as const, source: "https://api.burningman.org" } };
+  };
+  const [events, camps, art, vehicles] = await Promise.all([
     listBmEvents({ year, limit: Number.MAX_SAFE_INTEGER }),
-    listBmCamps({ year }),
-    listBmArt({ year }),
+    year >= 2015 ? listBmCamps({ year }).catch(() => unavailable("Camp")) : null,
+    year >= 2015 ? listBmArt({ year }).catch(() => unavailable("Art")) : null,
+    year >= 2026 ? listBmMutantVehicles({ year }).catch(() => unavailable("Mutant vehicle")) : null,
   ]);
   const types = new Map<string, number>();
   const hours = new Map<number, number>();
@@ -207,10 +313,21 @@ export async function bmPlayaStats(year: number) {
   }
   return {
     year,
-    totals: { events: events.total, camps: camps.total, art: art.total },
+    totals: {
+      events: events.total,
+      camps: camps?.total ?? null,
+      art: art?.total ?? null,
+      mutantVehicles: vehicles?.total ?? null,
+    },
+    dataStatus: {
+      events: events.availability,
+      camps: camps?.availability ?? { state: "unsupported_year" },
+      art: art?.availability ?? { state: "unsupported_year" },
+      mutantVehicles: vehicles?.availability ?? { state: "unsupported_year" },
+    },
     eventTypes: [...types].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
     startHours: [...hours].map(([hour, count]) => ({ hour, count })).sort((a, b) => a.hour - b.hour),
     topHostCamps: [...hosts.values()].sort((a, b) => b.events - a.events || a.name.localeCompare(b.name)).slice(0, 10),
-    availability: events.availability,
+    availability: { ...events.availability, warnings: [...(events.availability.warnings ?? []), ...warnings.sort()] },
   };
 }

@@ -58,7 +58,9 @@ whether they need an account.
 | Tool | Purpose |
 |------|---------|
 | `playaos_list_events` | List Burning Man events |
-| `playaos_list_art` | List Burning Man art installations |
+| `playaos_list_art` | Search art by keyword, category, program, tours or volunteer needs |
+| `playaos_list_mutant_vehicles` | Search official mutant vehicles by keyword/tag (2026+) |
+| `playaos_get_bm_resource` | Get an official event, art, camp or vehicle by UID |
 | `playaos_get_packing_template` | Get the canonical Burning Man packing list |
 | `playaos_list_camp_directory` | List public camps |
 | `playaos_search_listings` | Search the public marketplace |
@@ -115,3 +117,5 @@ launch, finalize in [`playaos-public.connector.json`](./playaos-public.connector
 - [x] `iconUrl` — `https://playaos.app/icon-512.png` (live).
 - [x] `privacyPolicyUrl` — `https://playaos.app/privacy` (live).
 - [ ] Confirm the production endpoint (`https://api.playaos.app/mcp`) is reachable and CORS-enabled if a browser client needs it (ADR-043 notes CORS isn't set on the route yet).
+
+Burning Man lists expose `limit` (1–50), `offset`, `total`, `nextOffset` and structured freshness in `dataStatus`. See [official API coverage](../guides/burning-man-ingest.md#complete-api-coverage-adr-119).

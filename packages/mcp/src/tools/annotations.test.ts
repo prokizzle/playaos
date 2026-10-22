@@ -11,7 +11,7 @@ vi.mock("@playa-os/db", () => ({
 }));
 vi.mock("@playa-os/shared/playa", () => ({}));
 
-import { CREATES, READS, SENDS_EXTERNAL, UPDATES } from "./annotations";
+import { CREATES, READS, READS_EXTERNAL, SENDS_EXTERNAL, UPDATES } from "./annotations";
 import { registerCampAdminTools } from "./camp-admin";
 import { registerCampReadTools } from "./camp-read";
 import { registerCampWriteTools } from "./camp-write";
@@ -62,9 +62,9 @@ describe("tool annotations", () => {
   it("registers every tool surface", () => {
     // Guards the guard: if a registrar stopped contributing, the per-tool loops below would
     // pass by checking fewer tools rather than failing.
-    // ADR-118 retires the two embedding-similarity tools.
+    // ADR-118 retires similarity; ADR-119 adds vehicles and typed detail reads.
     // list/get/create tools on the org-key read/write surface.
-    expect(names.length, "expected all tool surfaces to register").toBe(57);
+    expect(names.length, "expected all tool surfaces to register").toBe(59);
   });
 
   it.each(Object.keys(tools))("%s declares annotations", (name) => {
@@ -92,8 +92,8 @@ describe("tool annotations", () => {
     }
   });
 
-  it("uses one of the four shared shapes, never an ad-hoc literal", () => {
-    const shapes = [READS, CREATES, UPDATES, SENDS_EXTERNAL];
+  it("uses one of the shared shapes, never an ad-hoc literal", () => {
+    const shapes = [READS, READS_EXTERNAL, CREATES, UPDATES, SENDS_EXTERNAL];
     for (const [name, tool] of Object.entries(tools)) {
       // Keeps the classification reviewable in annotations.ts instead of drifting across
       // 30 call sites. A genuinely new shape should be added there, with its rationale.

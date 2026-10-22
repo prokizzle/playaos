@@ -54,7 +54,9 @@ model; none render a card (see "Widget host support" above for why):
 | Tool | Purpose |
 |------|---------|
 | `playaos_list_events` | List Burning Man events |
-| `playaos_list_art` | List Burning Man art installations |
+| `playaos_list_art` | Search art by keyword, category, program, tours or volunteer needs |
+| `playaos_list_mutant_vehicles` | Search official mutant vehicles by keyword/tag (2026+) |
+| `playaos_get_bm_resource` | Get an official event, art, camp or vehicle by UID |
 | `playaos_get_packing_template` | Get the canonical packing list |
 | `playaos_list_camp_directory` | List public camps |
 | `playaos_list_bm_camps` | List registered Burning Man camps |
@@ -127,3 +129,5 @@ launch is an OpenAI review step. Finalize in
       screen; ADR-055 / ADR-058). Account tools also accept `pk_user_*` keys.
 - [x] Account-required OAuth challenge and bearer-safe CORS on `/mcp`.
 - [ ] Pass OpenAI's app review (metadata, safety, widget rendering).
+
+Burning Man lists expose `limit` (1–50), `offset`, `total`, `nextOffset` and structured freshness in `dataStatus`. See [official API coverage](../guides/burning-man-ingest.md#complete-api-coverage-adr-119).

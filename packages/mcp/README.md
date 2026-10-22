@@ -95,8 +95,10 @@ reference data and do not require a camp API key.
 | Tool | Description |
 |------|-------------|
 | `playaos_list_events` | List official Burning Man events with optional keyword, type, day, and playa-local hour-window filters |
-| `playaos_playa_stats` | Return aggregate event/camp/art counts, event type labels, start-hour counts, and top host camps |
-| `playaos_list_art` | Search official Burning Man art installations |
+| `playaos_playa_stats` | Return aggregate event/camp/art/vehicle counts, event type labels, start-hour counts, and top host camps |
+| `playaos_list_art` | Search art by keyword, category, program, tours or volunteer needs |
+| `playaos_list_mutant_vehicles` | Search official mutant vehicles by keyword/tag (2026+) |
+| `playaos_get_bm_resource` | Get an event, art, camp or vehicle by official UID |
 | `playaos_list_bm_camps` | Search the official Burning Man theme-camp registry |
 | `playaos_get_packing_template` | Return the curated Burning Man packing list, optionally narrowed by shelter type |
 | `playaos_list_camp_directory` | Browse public PlayaOS camp profiles |
@@ -196,3 +198,5 @@ same PR as the change you want released, or nothing ships.
 ## License
 
 MIT
+
+Official Burning Man lists support `limit` (1–50), `offset`, `total`, `nextOffset` and structured `dataStatus`. See [API coverage and caching](../../docs/guides/burning-man-ingest.md#complete-api-coverage-adr-119) for filters, years, detail/error semantics and Deep Research IDs.

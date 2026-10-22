@@ -34,8 +34,8 @@ describe("hosted MCP security metadata", () => {
       }
     )._registeredTools;
 
-    // ADR-118 retires the two embedding-similarity tools.
-    expect(Object.keys(tools)).toHaveLength(34);
+    // ADR-118 retires similarity; ADR-119 adds vehicles and typed detail reads.
+    expect(Object.keys(tools)).toHaveLength(36);
     for (const tool of Object.values(tools)) {
       expect(tool._meta?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
     }
