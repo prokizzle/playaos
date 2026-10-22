@@ -2,7 +2,7 @@
   "name": "PlayaOS",
   "slug": "playaos-public",
   "platform": "openai-apps-sdk",
-  "description": "Use a free PlayaOS account to browse Burning Man events, art installations, packing lists, the camp directory, and the marketplace, then manage your own PlayaOS data and authorized camp operations with an interactive in-chat packing-item card.",
+  "description": "Use a free PlayaOS account to browse Burning Man events, art installations, official camps, mutant vehicles, packing lists, the camp directory, and the marketplace, then manage your own PlayaOS data and authorized camp operations with an interactive in-chat packing-item card.",
   "mcpEndpoint": "https://api.playaos.app/mcp",
   "transport": "streamable-http",
   "authentication": {
@@ -22,6 +22,8 @@
       "note": "For the CLI and hosts that don't run the OAuth flow."
     },
     "authenticatedTools": [
+      "playaos_list_mutant_vehicles",
+      "playaos_get_bm_resource",
       "playaos_list_events",
       "playaos_list_art",
       "playaos_get_packing_template",
@@ -65,6 +67,8 @@
   "iconUrl": "https://playaos.app/icon-512.png",
   "privacyPolicyUrl": "https://playaos.app/privacy",
   "tools": [
+    { "name": "playaos_list_mutant_vehicles", "title": "List Burning Man mutant vehicles", "auth": "oauth|pk_user_" },
+    { "name": "playaos_get_bm_resource", "title": "Get an official Burning Man record", "auth": "oauth|pk_user_" },
     {
       "name": "playaos_list_events",
       "title": "List Burning Man events",

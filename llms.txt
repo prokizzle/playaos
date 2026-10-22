@@ -33,7 +33,7 @@ included for camps of any size.
 
 No camp membership required: the community packing list
 (https://playaos.app/packing), public marketplace (https://playaos.app/marketplace), and
-the camp directory (https://playaos.app/directory). Official Burning Man events,
+the camp directory (https://playaos.app/directory). Official Burning Man events, mutant vehicles,
 art and camps remain discoverable through the MCP connector, not a web catalog.
 A free account saves packing progress and enables marketplace posts.
 
@@ -178,7 +178,7 @@ The hosted MCP endpoint is https://api.playaos.app/mcp (Streamable HTTP).
 Connect ChatGPT, Claude, VS Code, or an agent using OAuth discovery and PlayaOS
 sign-in. Clients without OAuth may use a personal `pk_user_*` key from
 https://playaos.app/dashboard/developer. Org `pk_live_*` keys do not authenticate
-this hosted endpoint. Gift-layer tools include events, art, personal packing,
+this hosted endpoint. Gift-layer tools include events, art, official camps, mutant vehicles, UID detail reads, personal packing,
 and the marketplace. Camp tools inherit the signed-in account's membership
 and role; connecting does not grant extra permissions. Discover current tools
 from the server and confirm intended writes.
