@@ -9486,6 +9486,72 @@
             "type": "boolean"
           }
         }
+      },
+      "MemberPaymentsOverview": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "duesStatus": {
+            "type": "object",
+            "properties": {
+              "hasPaidBaseDues": {
+                "type": "boolean"
+              },
+              "hasPaidRvDues": {
+                "type": "boolean"
+              },
+              "ownsRvShelter": {
+                "type": "boolean"
+              },
+              "rvAmperage": {
+                "type": "number",
+                "nullable": true
+              },
+              "rvType": {
+                "type": "string",
+                "nullable": true
+              },
+              "totalPaid": {
+                "type": "number"
+              }
+            },
+            "required": ["hasPaidBaseDues", "hasPaidRvDues", "ownsRvShelter", "rvAmperage", "rvType", "totalPaid"]
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "paymentMethod": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "paymentStatus": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "paymentDate": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": ["id", "amount", "paymentMethod", "paymentStatus", "paymentDate"]
+            }
+          },
+          "donationWidgetId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["year", "duesStatus", "payments", "donationWidgetId"]
       }
     },
     "parameters": {}
@@ -49491,6 +49557,87 @@
           },
           "409": {
             "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/me/payment-overview": {
+      "get": {
+        "tags": ["Payments"],
+        "summary": "Read the acting member's active-year dues and payment history",
+        "security": [
+          {
+            "apiKey": [],
+            "memberToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own payment overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPaymentsOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Member session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Camp read scope required",
             "content": {
               "application/json": {
                 "schema": {

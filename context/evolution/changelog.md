@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-21 — Member payment overview
+
+- Added an authenticated own-member overview for connected camp websites: active-year dues, payment history and donation configuration.
+- Identity is derived from the verified member token; all reads are scoped to the camp. Responses are not cached.
+
+
 ## 2026-10-20 — Configurable receiving and sending adapters
 
 - Camps can independently select SES/Resend receiving and forwarding integrations.
