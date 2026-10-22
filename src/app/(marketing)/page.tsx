@@ -28,16 +28,6 @@ const FREE_TOOLS: ReadonlyArray<FreeTool> = [
     body: "Bikes, shade structures, EL wire, rides. Post and browse listings from the community, no money changing hands required.",
   },
   {
-    title: "Events",
-    href: "/events",
-    body: "Every registered event on playa, searchable before your phone loses signal at Gerlach.",
-  },
-  {
-    title: "Art",
-    href: "/art",
-    body: "Art installations across Black Rock City, so you can plan the deep-playa rides that matter to you.",
-  },
-  {
     title: "Camp directory",
     href: "/directory",
     body: "Browse public theme camps, find the ones doing what you love, and see who is recruiting.",

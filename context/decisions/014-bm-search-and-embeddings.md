@@ -43,6 +43,8 @@ registry camp (`claimed_by_org_id`) and content-based recommendations remain pha
 
 ## Related
 
+- [Decision: Superseding on-demand MCP cache](044-burning-man-mcp-cache.md)
+
 - [Project Intent](../intent/project-intent.md)
 - [Feature: Playa Reference Data](../intent/feature-playa-reference-data.md)
 - [Feature: AI Agent Access](../intent/feature-ai-agent-access.md)
@@ -54,5 +56,7 @@ registry camp (`claimed_by_org_id`) and content-based recommendations remain pha
 
 ## Status
 - **Created**: 2026-08-04 (Phase: Intent)
-- **Status**: Accepted
+- **Status**: Superseded
 - **Note**: Documented from existing implementation
+
+Superseded for runtime discovery by [ADR-118](../../docs/decisions/118-burning-man-mcp-on-demand-cache.md). Imported schema/data are retained; background retirement is deployed separately.

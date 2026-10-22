@@ -44,10 +44,6 @@ describe("QUEUE_CONFIG", () => {
     expect(QUEUE_CONFIG.givebutter_replay.maxRetries).toBe(5);
     expect(QUEUE_CONFIG.givebutter_orphan_cleanup.maxRetries).toBe(5);
     expect(QUEUE_CONFIG.givebutter_discount_cleanup.maxRetries).toBe(5);
-    expect(QUEUE_CONFIG.bm_sync.maxRetries).toBe(3);
-    expect(QUEUE_CONFIG.bm_sync.batchSize).toBe(1);
-    expect(QUEUE_CONFIG.bm_sync.visibilityTimeoutSeconds).toBe(300);
-    expect(QUEUE_CONFIG.bm_embed).toEqual({ maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 120 });
     expect(QUEUE_CONFIG.photo_export).toEqual({ maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 300 });
   });
 });

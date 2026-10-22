@@ -36,9 +36,7 @@ The codebase is a pnpm monorepo: 5 apps, 17 shared packages, 3 services, ~128 da
 and 70 accepted architecture decision records.
 
 Established and stable: multi-tenancy, authentication, the portal and platform surfaces, the
-REST API, background queues, the UI kit, and Burning Man reference-data ingest with hybrid
-search. Under active development: member groups, marketplace/gift layer, MCP SDK v2, playa
-recommendations/claiming, and schema domain extraction.
+REST API, background queues, the UI kit, and assistant access to official Burning Man reference data. Under active development: member groups, marketplace/gift layer, MCP SDK v2, schema domain extraction.
 
 ## Current Features
 
@@ -51,7 +49,7 @@ recommendations/claiming, and schema domain extraction.
 - [Member Groups](feature-member-groups.md) — households and crews joining as a unit
 - [Communications](feature-communications.md) — email, notifications, announcements
 - [Marketplace and Directory](feature-marketplace-and-directory.md) — member-to-member exchange
-- [Playa Reference Data](feature-playa-reference-data.md) — camps, art, and events on playa
+- [Playa Reference Data](feature-playa-reference-data.md) — assistant discovery of official camps, art, and events
 - [Reporting and Audit](feature-reporting-and-audit.md) — operational visibility and history
 - [Public API and Embeds](feature-public-api-and-embeds.md) — external and on-site integration
 - [AI Agent Access](feature-ai-agent-access.md) — MCP tools over camp data

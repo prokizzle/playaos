@@ -11,8 +11,6 @@ export const QUEUE_NAMES = [
   "givebutter_replay",
   "givebutter_orphan_cleanup",
   "givebutter_discount_cleanup",
-  "bm_sync",
-  "bm_embed",
   "photo_export",
   "broadcast_preparation",
 ] as const;
@@ -146,22 +144,6 @@ export const givebutterOrphanCleanupPayloadSchema = z.object({
   retryCount: z.number(),
 });
 
-/** One BM resource-year sync job (PLA-990). Producer enqueues camp → art → event. */
-export const bmSyncPayloadSchema = z.object({
-  type: z.literal("bm_sync"),
-  resource: z.enum(["camp", "art", "event"]),
-  year: z.number().int().min(2000).max(2100),
-  retryCount: z.number(),
-});
-
-/** One content-hash-aware BM embedding batch (PLA-1018). */
-export const bmEmbedPayloadSchema = z.object({
-  type: z.literal("bm_embed"),
-  resource: z.enum(["camp", "art", "event"]),
-  year: z.number().int().min(2000).max(2100),
-  retryCount: z.number(),
-});
-
 /** One admin member-photo ZIP export (PLA-1217). Consumer rebuilds the archive. */
 export const photoExportPayloadSchema = z.object({
   type: z.literal("photo_export"),
@@ -191,8 +173,6 @@ export type OutboundWebhookQueuePayload = z.infer<typeof outboundWebhookQueuePay
 export type GivebutterRefundPayload = z.infer<typeof givebutterRefundPayloadSchema>;
 export type GivebutterReplayPayload = z.infer<typeof givebutterReplayPayloadSchema>;
 export type GivebutterOrphanCleanupPayload = z.infer<typeof givebutterOrphanCleanupPayloadSchema>;
-export type BmSyncPayload = z.infer<typeof bmSyncPayloadSchema>;
-export type BmEmbedPayload = z.infer<typeof bmEmbedPayloadSchema>;
 export type PhotoExportPayload = z.infer<typeof photoExportPayloadSchema>;
 
 /** Discriminated union over `type` — validates any known queue payload. */
@@ -207,8 +187,6 @@ export const queuePayloadSchema = z.discriminatedUnion("type", [
   givebutterReplayPayloadSchema,
   givebutterOrphanCleanupPayloadSchema,
   givebutterDiscountCleanupPayloadSchema,
-  bmSyncPayloadSchema,
-  bmEmbedPayloadSchema,
   photoExportPayloadSchema,
   broadcastPreparationPayloadSchema,
 ]);
@@ -231,8 +209,6 @@ export const QUEUE_PAYLOAD_SCHEMAS: Record<QueueName, z.ZodType<QueuePayload>> =
   givebutter_replay: givebutterReplayPayloadSchema,
   givebutter_orphan_cleanup: givebutterOrphanCleanupPayloadSchema,
   givebutter_discount_cleanup: givebutterDiscountCleanupPayloadSchema,
-  bm_sync: bmSyncPayloadSchema,
-  bm_embed: bmEmbedPayloadSchema,
   photo_export: photoExportPayloadSchema,
   broadcast_preparation: broadcastPreparationPayloadSchema,
 };

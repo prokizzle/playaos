@@ -1,35 +1,28 @@
 /**
  * Public-data MCP tools for the gift layer (PLA-848 / M2).
  *
- * These wrap the same public data as the
- * `/api/public/*` REST surface (Burning Man events + art, the canonical
- * packing list, the public camp directory). The hosted `/mcp` transport
- * requires a PlayaOS account, while registration stays isolated from the
- * per-org private tools.
+ * Official Burning Man data is fetched on demand through a bounded cache.
+ * Directory, packing and marketplace tools retain their independent data sources.
+ * The hosted transport requires a PlayaOS account; registration remains isolated
+ * from per-org private tools. See ADR-118.
  */
 
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { ResolvedItem } from "@playa-os/db";
-import {
-  bmPlayaStats,
-  currentBmYear,
-  describeAvailability,
-  describeSimilarAvailability,
-  getPackingTemplate,
-  listBmArt,
-  listBmCamps,
-  listBmEvents,
-  listPublicCamps,
-  listPublicListings,
-  listSimilarBmCamps,
-  listSimilarBmEvents,
-  SHELTER_TYPES,
-} from "@playa-os/db";
+import { getPackingTemplate, listPublicCamps, listPublicListings, SHELTER_TYPES } from "@playa-os/db";
 import { z } from "zod";
 
 import { safeHandler, sanitizeError } from "../tool-helpers.js";
 import { toolError } from "../tool-results.js";
 import { READS } from "./annotations.js";
+import {
+  bmPlayaStats,
+  currentBmYear,
+  describeAvailability,
+  listBmArt,
+  listBmCamps,
+  listBmEvents,
+} from "./burning-man.js";
 import { fetchResource, searchResources } from "./public-search.js";
 import { requiredAccountToolMeta } from "./security.js";
 import { ALL_WIDGETS, registerWidgetResource } from "./widgets.js";
@@ -54,10 +47,10 @@ export function registerPublicTools(server: McpServer): void {
       title: "List Burning Man events",
       annotations: READS,
       description:
-        "List official Burning Man playa events. Optional `query` is a full-text search over event title, description, and the name of the hosting camp. Optional `year` defaults to the current year. Filter server-side instead of asking for everything: `eventType` (exact label — `playaos_playa_stats` lists the valid labels), `day` (YYYY-MM-DD, playa-local), and `startHourFrom`/`startHourTo` (playa-local hour window [from, to); from > to wraps midnight, so 22→2 means late-night). `limit` trims the response (default 50 — ask for 10 when 10 will do). Returns matches plus the total count; when a year has no published events yet, `note` explains why and points at the most recent year that does.",
+        "List official Burning Man playa events. Optional `query` is a keyword search over event title, description, and the name of the hosting camp. Optional `year` defaults to the current year. Filter the cached official data instead of asking for everything: `eventType` (exact label — `playaos_playa_stats` lists the valid labels), `day` (YYYY-MM-DD, playa-local), and `startHourFrom`/`startHourTo` (playa-local hour window [from, to); from > to wraps midnight, so 22→2 means late-night). `limit` trims the response (default 50 — ask for 10 when 10 will do). Returns matches plus the total count; `note` includes data freshness and explains an empty upstream response.",
       inputSchema: {
         query: z.string().optional(),
-        year: z.number().int().optional(),
+        year: z.number().int().min(2009).max(2100).optional(),
         eventType: z.string().optional(),
         day: z
           .string()
@@ -106,10 +99,10 @@ export function registerPublicTools(server: McpServer): void {
       title: "List Burning Man art installations",
       annotations: READS,
       description:
-        "List official Burning Man art installations. Optional `query` is a full-text search over name, artist, and description. Optional `year` defaults to the current year. Returns up to 50 matches plus the total count; when a year has no published art yet, `note` explains why and points at the most recent year that does.",
+        "List official Burning Man art installations. Optional `query` is a keyword search over name, artist, and description. Optional `year` defaults to the current year. Returns up to 50 matches plus the total count; `note` includes data freshness and explains an empty upstream response.",
       inputSchema: {
         query: z.string().optional(),
-        year: z.number().int().optional(),
+        year: z.number().int().min(2015).max(2100).optional(),
       },
       _meta: publicMeta,
     },
@@ -131,10 +124,10 @@ export function registerPublicTools(server: McpServer): void {
       // this is the official BRC registry of every theme camp, most of which have no
       // relationship to PlayaOS. The directory tool lists camps that run on PlayaOS.
       description:
-        "Search the official Burning Man theme-camp registry — every camp registered with Black Rock City for a given year, whether or not it uses PlayaOS. Use this for questions about Burning Man camps in general. For camps that run on PlayaOS, use playaos_list_camp_directory instead. Optional `query` is a full-text search over camp name, description, and hometown; `accepting_campers` narrows to camps still taking new members; `year` defaults to the current year.",
+        "Search the official Burning Man theme-camp registry — every camp registered with Black Rock City for a given year, whether or not it uses PlayaOS. Use this for questions about Burning Man camps in general. For camps that run on PlayaOS, use playaos_list_camp_directory instead. Optional `query` is a keyword search over camp name, description, and hometown; `accepting_campers` narrows to camps still taking new members; `year` defaults to the current year.",
       inputSchema: {
         query: z.string().optional(),
-        year: z.number().int().optional(),
+        year: z.number().int().min(2015).max(2100).optional(),
         accepting_campers: z.boolean().optional(),
       },
       _meta: publicMeta,
@@ -149,78 +142,6 @@ export function registerPublicTools(server: McpServer): void {
           acceptingCampersOnly: input.accepting_campers,
         });
         return { camps: items, total, year, note: describeAvailability(availability, "camp", year) };
-      }),
-  );
-
-  // ─── playaos_similar_camps ────────────────────────────────────────
-  // Compact cards only (D7): {uid, name, score, why} is ~40 tokens versus ~130
-  // for a full row, and these are browse surfaces where the agent will fan out.
-  server.registerTool(
-    "playaos_similar_camps",
-    {
-      title: "Find Burning Man camps similar to a given camp",
-      annotations: READS,
-      description:
-        "Given a Burning Man theme camp's `uid` (from playaos_list_bm_camps), find other camps for that year whose descriptions are semantically closest. Ranked by embedding similarity, not by shared events — camps that sound alike, not camps that co-host. Returns compact cards with a `score` (cosine similarity — higher is closer; typically 0-1 for these descriptions, though the metric permits negatives) and `why` explaining the match. `year` defaults to the current year; `limit` defaults to 10.",
-      inputSchema: {
-        uid: z.string(),
-        year: z.number().int().optional(),
-        limit: z.number().int().min(1).max(25).optional(),
-      },
-      _meta: publicMeta,
-    },
-    async (input) =>
-      safeHandler(async () => {
-        const year = input.year ?? currentBmYear();
-        const { items, availability } = await listSimilarBmCamps({
-          year,
-          seedUid: input.uid,
-          limit: input.limit ?? 10,
-        });
-        return {
-          camps: items.map((c) => ({ uid: c.uid, name: c.name, score: c.score, why: c.why })),
-          total: items.length,
-          year,
-          note: describeSimilarAvailability(availability, "camp", input.uid, year),
-        };
-      }),
-  );
-
-  // ─── playaos_similar_events ───────────────────────────────────────
-  server.registerTool(
-    "playaos_similar_events",
-    {
-      title: "Find Burning Man events similar to a given event",
-      annotations: READS,
-      description:
-        "Given a Burning Man event's `uid` (from playaos_list_events), find other events that year whose descriptions are semantically closest. Ranked by embedding similarity. Returns compact cards with a `score` (cosine similarity — higher is closer; typically 0-1 for these descriptions, though the metric permits negatives) and `why`, which notes when a match also shares the seed's event type or host camp. `year` defaults to the current year; `limit` defaults to 10.",
-      inputSchema: {
-        uid: z.string(),
-        year: z.number().int().optional(),
-        limit: z.number().int().min(1).max(25).optional(),
-      },
-      _meta: publicMeta,
-    },
-    async (input) =>
-      safeHandler(async () => {
-        const year = input.year ?? currentBmYear();
-        const { items, availability } = await listSimilarBmEvents({
-          year,
-          seedUid: input.uid,
-          limit: input.limit ?? 10,
-        });
-        return {
-          events: items.map((e) => ({
-            uid: e.uid,
-            title: e.title,
-            camp: e.hostedByCampName,
-            score: e.score,
-            why: e.why,
-          })),
-          total: items.length,
-          year,
-          note: describeSimilarAvailability(availability, "event", input.uid, year),
-        };
       }),
   );
 
@@ -274,7 +195,7 @@ export function registerPublicTools(server: McpServer): void {
       title: "Search the marketplace",
       annotations: READS,
       description:
-        "Search the public PlayaOS marketplace (Burning Man classifieds). Optional `query` (full-text over title + body) and `category` filters. Returns up to 50 active listings.",
+        "Search the public PlayaOS marketplace (Burning Man classifieds). Optional `query` (keyword over title + body) and `category` filters. Returns up to 50 active listings.",
       inputSchema: {
         query: z.string().optional(),
         category: z.string().optional(),
@@ -299,7 +220,7 @@ export function registerPublicTools(server: McpServer): void {
       description:
         "Aggregate statistics for a Burning Man year: totals (events/camps/art), event count per type (the valid `eventType` filter labels for `playaos_list_events`), occurrence count per playa-local start hour, and the camps hosting the most events. Call this before listing when the question is about the overall shape of the week rather than specific events.",
       inputSchema: {
-        year: z.number().int().optional(),
+        year: z.number().int().min(2015).max(2100).optional(),
       },
       _meta: requiredAccountToolMeta(),
     },
@@ -356,7 +277,7 @@ export function registerPublicTools(server: McpServer): void {
       title: "Fetch a PlayaOS resource",
       annotations: READS,
       description:
-        "Fetch the full record for a single PlayaOS resource by the opaque `id` returned from `search` (e.g. `event:<uid>`, `art:<uid>`, `camp:<slug>`, `listing:<id>`).",
+        "Fetch the full record for a single PlayaOS resource by the opaque `id` returned from `search` (e.g. `event:<year>:<uid>`, `art:<year>:<uid>`, `camp:<slug>`, `listing:<id>`).",
       inputSchema: {
         id: z.string(),
       },

@@ -1,42 +1,34 @@
 # Feature: Playa Reference Data
 
 ## What
+People can ask an AI assistant about official Burning Man camps, art and events, search by words, narrow events by type and playa-local time, and retrieve full records and summary statistics. Results disclose when the source was fetched and when it is stale. An unavailable source is reported explicitly.
 
-Members can browse and search Burning Man's public playa data — camps, art installations, and
-events — from inside their camp portal. Search understands both exact wording and intent-heavy
-phrasing (for example "something calm at sunrise"), and results stay useful even when the current
-year's official data is not yet published.
-
-Camps may eventually claim their official Burning Man registry listing so the public playa entry
-and the PlayaOS organization can be linked without conflating the two.
+The member portal retains camp-curated guides and first-timer resources. Imported event/art browsing and semantic similarity recommendations are retired.
 
 ## Why
-
-Members plan their week on playa by discovering camps, art, and events. Relying on a live call to
-an external API made that experience fragile — a missing key or upstream outage looked like
-"there is nothing happening." Keeping a searchable local mirror means the camp portal stays the
-place members look first, and organizers can point people at playa context without leaving the
-product.
+Conversational discovery is useful without maintaining a second festival-guide app. Camp operations remain the product focus, while assistants can help people explore official public information.
 
 ## Acceptance Criteria
+- [x] Assistants can search official camps, art and events for an explicit year.
+- [x] Event filters use playa-local dates and hours.
+- [x] Data age and stale results are disclosed; source failures do not become empty successful lists.
+- [x] Contact PII is excluded from ordinary tool results.
+- [x] Camp-owned calendars, guides, directory, marketplace and packing remain available.
+- [x] Imported event/art browsing and semantic similarity are no longer advertised.
 
-- [ ] Members can browse and search playa events, art, and camps for a given year
-- [ ] Search returns useful results for both keyword and intent-style queries
-- [ ] When the current year is unpublished, the product explains availability instead of showing an empty failure
-- [ ] Public playa data is shared across all camps (not duplicated per tenant)
-- [ ] Contact PII from the public dataset is not exposed through ordinary member surfaces
-- [ ] Scheduled event times are available as denormalized occurrence rows for mobile sync consumers
+- [x] Directory and marketplace search remain usable when official reference information is unavailable.
 
 ## Related
-
 - [Project Intent](project-intent.md)
-- [Decision: Burning Man Search and Embeddings](../decisions/014-bm-search-and-embeddings.md)
-- [Decision: BM occurrences materialization](../decisions/036-bm-occurrences-materialization.md)
-- [Decision: Multi-Tenancy Model](../decisions/003-multi-tenancy-model.md)
-- [Pattern: Schema Domain Imports](../knowledge/patterns/schema-domain-imports.md)
+- [Decision: On-demand Burning Man MCP cache](../decisions/044-burning-man-mcp-cache.md)
+- [Pattern: Bounded on-demand external data](../knowledge/patterns/on-demand-external-data.md)
+- [Decision: Historical mirror and embeddings](../decisions/014-bm-search-and-embeddings.md)
+- [Decision: Historical occurrences materialization](../decisions/036-bm-occurrences-materialization.md)
 - [Feature: AI Agent Access](feature-ai-agent-access.md)
+
+The public website no longer offers event/art catalogs. Assistants can still show events when camp or art names are unavailable, while clearly warning that name information and name-based matches may be incomplete.
 
 ## Status
 - **Created**: 2026-08-04 (Phase: Intent)
-- **Updated**: 2026-09-16 (bm_occurrences materialization — ADR-094 / PLA-1183)
-- **Status**: Active (already available to members; camp claiming and recommendations still in progress)
+- **Updated**: 2026-10-22 (playa-sa6)
+- **Status**: Active — MCP discovery; background sync retirement requires deployment verification.
