@@ -6,6 +6,7 @@ Use direct official Burning Man API reads with a bounded process-local cache for
 Canonical rationale, limits, alternatives and deployment order: [ADR-118](../../docs/decisions/118-burning-man-mcp-on-demand-cache.md).
 
 ## Related
+- [Decision: Complete Burning Man API coverage](045-burning-man-api-coverage.md)
 - [Feature: Playa Reference Data](../intent/feature-playa-reference-data.md)
 - [Feature: AI Agent Access](../intent/feature-ai-agent-access.md)
 - [Feature: Public API and Embeds](../intent/feature-public-api-and-embeds.md)

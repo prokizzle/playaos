@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as playa from "./playa";
 import { __resetPlayaCaches, fetchPlayaResource } from "./playa";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -122,5 +123,71 @@ describe("on-demand Burning Man cache", () => {
     for (let year = 2020; year <= 2026; year++) await fetchPlayaResource("event", year);
     await fetchPlayaResource("event", 2020);
     expect(fetchMock).toHaveBeenCalledTimes(8);
+  });
+});
+
+describe("official API coverage", () => {
+  it("accepts nullable occurrence fields and event type labels documented by upstream", async () => {
+    fetchMock.mockResolvedValue(
+      ok([
+        { ...event, event_type: { label: null, abbr: null }, occurrence_set: [{ start_time: null, end_time: null }] },
+      ]),
+    );
+    await expect(fetchPlayaResource("event", 2026)).resolves.toMatchObject({
+      items: [{ event_type: { label: null }, occurrence_set: [{ start_time: null, end_time: null }] }],
+    });
+  });
+  it("fetches and caches mutant vehicles, preserving tags and rejecting pre-2026 years", async () => {
+    fetchMock.mockImplementation(async () =>
+      ok([{ uid: "a6BVI000000AbCdE1AB", name: "Tortoise", year: 2026, tags: ["solar"], images: [] }]),
+    );
+    await expect(fetchPlayaResource("mv", 2025)).rejects.toThrow("Invalid Burning Man year");
+    await expect(fetchPlayaResource("mv", 2026)).resolves.toMatchObject({
+      items: [{ name: "Tortoise", tags: ["solar"] }],
+    });
+    await fetchPlayaResource("mv", 2026);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.burningman.org/api/mv?year=2026");
+  });
+  it.each(["camp", "art", "mv", "event"] as const)(
+    "validates and caches %s details independently of year lists",
+    async (resource) => {
+      const uid = resource === "event" ? "long-event-uid-string" : "a2IVI0000008m7V2AQ";
+      fetchMock.mockImplementation(async () => ok({ uid, year: 2026, name: "Public name", title: "Public title" }));
+      const first = await playa.fetchPlayaRecord(resource, uid);
+      expect(first.item).toMatchObject({ uid, year: 2026 });
+      expect(first.stale).toBe(false);
+      await playa.fetchPlayaRecord(resource, uid);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toBe(`https://api.burningman.org/api/${resource}/${uid}`);
+    },
+  );
+  it("distinguishes missing details from upstream errors and rejects wrong identities", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("missing", { status: 404 }));
+    await expect(playa.fetchPlayaRecord("event", "missing")).resolves.toMatchObject({ item: null, stale: false });
+    fetchMock.mockResolvedValueOnce(ok({ ...event, uid: "wrong" }));
+    await expect(playa.fetchPlayaRecord("event", "requested")).rejects.toThrow("invalid");
+    fetchMock.mockResolvedValueOnce(new Response("secret", { status: 503 }));
+    await expect(playa.fetchPlayaRecord("event", "requested")).rejects.toThrow("unavailable (503)");
+  });
+  it("rejects path injection and malformed non-event UIDs before fetching", async () => {
+    for (const uid of ["../camp", "bad?id=1", "a/b", "", "hello\nworld"]) {
+      await expect(playa.fetchPlayaRecord("event", uid)).rejects.toThrow("Invalid Burning Man");
+    }
+    await expect(playa.fetchPlayaRecord("camp", "short")).rejects.toThrow("Invalid Burning Man");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("uses the same bounded stale fallback for individual records", async () => {
+    fetchMock.mockResolvedValueOnce(ok(event));
+    const first = await playa.fetchPlayaRecord("event", event.uid);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    fetchMock.mockImplementation(async () => new Response("failed", { status: 503 }));
+    await expect(playa.fetchPlayaRecord("event", event.uid)).resolves.toMatchObject({
+      item: event,
+      fetchedAt: first.fetchedAt,
+      stale: true,
+    });
+    await vi.advanceTimersByTimeAsync(24 * 3_600_000);
+    await expect(playa.fetchPlayaRecord("event", event.uid)).rejects.toThrow("unavailable");
   });
 });

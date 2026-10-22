@@ -9,7 +9,7 @@ import type { ToolAnnotations } from "@modelcontextprotocol/server";
  * `playaos_list_events` looked exactly as risky as sending email to the whole camp. A
  * reviewer reading the tool list had no way to tell them apart either.
  *
- * Four shapes cover every tool we register. Naming them here rather than repeating literals
+ * Five shapes cover every tool we register. Naming them here rather than repeating literals
  * at 30 call sites keeps the classification reviewable in one place, and makes a
  * miscategorised tool a one-line diff instead of a hunt.
  *
@@ -29,14 +29,16 @@ import type { ToolAnnotations } from "@modelcontextprotocol/server";
 /**
  * Queries PlayaOS data and returns it. Mutates nothing.
  *
- * `openWorldHint: false` because these read our own database — including the Burning Man
- * tables, which are populated by a separate ingest job rather than fetched per call. The tool
- * itself never leaves our system.
+ * `openWorldHint: false` because these read our own database. External API reads
+ * use READS_EXTERNAL instead.
  */
 export const READS: ToolAnnotations = {
   readOnlyHint: true,
   openWorldHint: false,
 };
+
+/** Read-only tools that may call an external API, including official Burning Man data. */
+export const READS_EXTERNAL: ToolAnnotations = { readOnlyHint: true, openWorldHint: true };
 
 /**
  * Creates a new record each time. Calling twice with identical arguments produces two rows,

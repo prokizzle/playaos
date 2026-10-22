@@ -17,6 +17,7 @@
 | **Burn Week** | The main event week. (Burning Man terminology.) |
 | **Strike** | Post-event teardown and cleanup. Not a labor strike — this is Burning Man terminology for dismantling the camp. |
 | **Playa** | The desert surface at Black Rock City. Used in field names like `playaName` and `onPlayaAddress`. Refers to the physical event location. |
+| **Mutant Vehicle** | An officially registered mobile art vehicle (often called an art car) in the Burning Man reference API; resource key `mv`. Distinct from camp-owned shelter or vehicle-pass records. |
 | **Summer Camp** | A separate multi-day event outside the main Burning Man camp, at a different location. Has its own RSVPs, tasks, and payment tracking. |
 
 ## People & Roles

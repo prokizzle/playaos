@@ -16,6 +16,8 @@ the member picks a camp (`orgSlug` from `playaos_my_camps`).
 
 Official Burning Man camp, art and event discovery remains available to assistants, with explicit data age and source failures. Semantic similarity recommendations are retired.
 
+Assistants can explore all four official Burning Man resource types, retrieve individual records, and page through filtered results without losing access to their camp directory or marketplace.
+
 ## Why
 
 People increasingly start tasks in an assistant rather than a web app, and camp questions are
@@ -46,6 +48,7 @@ for a member must not become a way to read the whole camp.
 - [Decision: First-party Developer Documentation](../decisions/041-first-party-developer-documentation.md)
 
 - [Project Intent](project-intent.md)
+- [Decision: Complete Burning Man API coverage](../decisions/045-burning-man-api-coverage.md)
 - [Decision: MCP and Agent Access](../decisions/011-mcp-agent-access.md)
 - [Decision: Packing status includes camp_has](../decisions/016-packing-status-camp-has.md)
 - [Decision: Packing item placements](../decisions/017-packing-item-placements.md)

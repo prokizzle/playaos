@@ -2,13 +2,13 @@
 import { z } from "zod";
 
 const occurrenceSchema = z.object({
-  start_time: z.string(),
-  end_time: z.string(),
+  start_time: z.string().nullable(),
+  end_time: z.string().nullable(),
 });
 
 const eventTypeSchema = z.object({
   id: z.string().nullish(),
-  label: z.string(),
+  label: z.string().nullable(),
   abbr: z.string().nullish(),
 });
 
@@ -92,6 +92,20 @@ export const playaCampSchema = z.object({
   images: z.array(artImageSchema).nullish(),
 });
 
+export const playaMutantVehicleSchema = z.object({
+  uid: z.string(),
+  name: z.string(),
+  year: z.number(),
+  url: z.string().nullish(),
+  donation_link: z.string().nullish(),
+  contact_email: z.string().nullish(),
+  hometown: z.string().nullish(),
+  description: z.string().nullish(),
+  artist: z.string().nullish(),
+  images: z.array(artImageSchema).nullish(),
+  tags: z.array(z.string()).default([]),
+});
+
 export type PlayaEvent = z.infer<typeof playaEventSchema>;
 export type PlayaArt = z.infer<typeof playaArtSchema>;
 export type PlayaCamp = z.infer<typeof playaCampSchema>;
@@ -104,6 +118,7 @@ export interface PlayaResources {
   event: PlayaEvent;
   art: PlayaArt;
   camp: PlayaCamp;
+  mv: z.infer<typeof playaMutantVehicleSchema>;
 }
 export type PlayaResource = keyof PlayaResources;
 export interface PlayaData<T> {
@@ -125,24 +140,33 @@ const MAX_CACHE_BYTES = 32 * 1024 * 1024;
 const MAX_ENTRIES = 6;
 const cache = new Map<string, CacheEntry>();
 const pending = new Map<string, Promise<CacheEntry>>();
-const schemas = { event: playaEventSchema, art: playaArtSchema, camp: playaCampSchema };
+const schemas = { event: playaEventSchema, art: playaArtSchema, camp: playaCampSchema, mv: playaMutantVehicleSchema };
+const minYears: Record<PlayaResource, number> = { event: 2009, art: 2015, camp: 2015, mv: 2026 };
 
 export function currentBmYear(now = new Date()): number {
   return now.getUTCFullYear();
 }
 
-async function download(resource: PlayaResource, year: number): Promise<CacheEntry> {
+async function download(resource: PlayaResource, lookup: number | string): Promise<CacheEntry> {
+  const detail = typeof lookup === "string";
   const key = process.env.BURNING_MAN_API_KEY;
   if (!key) throw new BurningManApiError("Burning Man discovery is not configured");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
   try {
-    const response = await fetch(`https://api.burningman.org/api/${resource}?year=${year}`, {
-      headers: { "X-API-Key": key, Accept: "application/json" },
-      signal: controller.signal,
-      redirect: "error",
-      cache: "no-store",
-    });
+    const response = await fetch(
+      `https://api.burningman.org/api/${resource}${detail ? `/${encodeURIComponent(lookup)}` : `?year=${lookup}`}`,
+      {
+        headers: { "X-API-Key": key, Accept: "application/json" },
+        signal: controller.signal,
+        redirect: "error",
+        cache: "no-store",
+      },
+    );
+    if (detail && response.status === 404) {
+      await response.body?.cancel();
+      return { items: [], fetchedAt: Date.now(), bytes: 0, retryAt: 0 };
+    }
     if (!response.ok) {
       await response.body?.cancel();
       throw new BurningManApiError(`Burning Man API unavailable (${response.status})`);
@@ -171,8 +195,16 @@ async function download(resource: PlayaResource, year: number): Promise<CacheEnt
       buffer.set(chunk, offset);
       offset += chunk.length;
     }
-    const parsed = z.array(schemas[resource]).safeParse(JSON.parse(new TextDecoder().decode(buffer)));
-    if (!parsed.success || parsed.data.some((item) => item.year !== year)) {
+    const payload: unknown = JSON.parse(new TextDecoder().decode(buffer));
+    const parsed = z.array(schemas[resource]).safeParse(detail ? [payload] : payload);
+    if (
+      !parsed.success ||
+      parsed.data.some((item) =>
+        detail
+          ? item.uid !== lookup || !Number.isInteger(item.year) || item.year < minYears[resource] || item.year > 2100
+          : item.year !== lookup,
+      )
+    ) {
       throw new BurningManApiError("Burning Man API returned an invalid resource/year payload");
     }
     return {
@@ -194,10 +226,26 @@ export async function fetchPlayaResource<R extends PlayaResource>(
   resource: R,
   year: number,
 ): Promise<PlayaData<PlayaResources[R]>> {
-  if (!Number.isInteger(year) || year < (resource === "event" ? 2009 : 2015) || year > 2100) {
+  if (!(resource in schemas) || !Number.isInteger(year) || year < minYears[resource] || year > 2100) {
     throw new BurningManApiError("Invalid Burning Man year for this resource");
   }
-  const key = `${resource}:${year}`;
+  return fetchCached(resource, year);
+}
+
+/** Detail endpoints use a UID, not a caller-supplied URL or implicit current year. */
+export async function fetchPlayaRecord<R extends PlayaResource>(resource: R, uid: string) {
+  if (!(resource in schemas) || !/^[A-Za-z0-9_-]{1,200}$/.test(uid) || (resource !== "event" && uid.length !== 18)) {
+    throw new BurningManApiError("Invalid Burning Man resource/UID");
+  }
+  const { items, ...status } = await fetchCached(resource, uid);
+  return { item: items[0] ?? null, ...status };
+}
+
+async function fetchCached<R extends PlayaResource>(
+  resource: R,
+  lookup: number | string,
+): Promise<PlayaData<PlayaResources[R]>> {
+  const key = `${resource}:${typeof lookup === "number" ? "year" : "uid"}:${lookup}`;
   const old = cache.get(key);
   const age = old ? Date.now() - old.fetchedAt : Number.POSITIVE_INFINITY;
   let entry = old;
@@ -207,7 +255,7 @@ export async function fetchPlayaResource<R extends PlayaResource>(
       let flight = pending.get(key);
       if (!flight) {
         if (pending.size >= MAX_ENTRIES) throw new BurningManApiError("Burning Man discovery is busy; retry shortly");
-        flight = download(resource, year)
+        flight = download(resource, lookup)
           .then((next) => {
             cache.delete(key);
             while (
