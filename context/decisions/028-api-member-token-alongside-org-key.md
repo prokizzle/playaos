@@ -25,6 +25,9 @@ See [ADR-086](../../docs/decisions/086-api-member-token-alongside-org-key.md).
 
 ## Outcomes
 
+- **2026-10-21:** `GET /members/me/payment-overview` requires both credentials plus `members:read`, and uses only the verified org/profile to read dues, history and active donation configuration. Caller-supplied identity/year cannot override the member context.
+
+
 - **2026-09-10 (PLA-1195):** the member-facing routes adopted it. Per-member reads and writes
   across members, applications, dues, payments, tickets, vehicle passes, scholarships,
   onboarding progress, check-ins, shelter assignment, bikes, tags, shift signup, referrals and

@@ -350,7 +350,8 @@
         "api-reference/payments/get-admin-payments-member-id",
         "api-reference/payments/get-admin-payments-summary",
         "api-reference/payments/get-admin-payments-export",
-        "api-reference/payments/get-admin-payments-page"
+        "api-reference/payments/get-admin-payments-page",
+        "api-reference/payments/get-members-me-payment-overview"
       ]
     },
     {

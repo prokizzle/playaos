@@ -36,6 +36,7 @@ import { memberBikesRouter } from "./member-bikes";
 import { memberBootstrapRouter } from "./member-bootstrap";
 import { memberDirectoryOptionsRouter } from "./member-directory-options";
 import { memberOnboardingRouter } from "./member-onboarding";
+import { memberPaymentsRouter } from "./member-payments";
 import { memberPushPreferencesRouter } from "./member-push-preferences";
 import { memberSelfProfileRouter } from "./member-self-profile";
 import { membersRouter } from "./members";
@@ -230,3 +231,5 @@ v1Router.route("/", bookkeepingAdminRouter);
 v1Router.route("/", givebutterWidgetsAdminRouter);
 
 v1Router.route("/", givebutterCatalogAdminRouter);
+
+v1Router.route("/", memberPaymentsRouter);
