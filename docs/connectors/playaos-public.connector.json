@@ -35,8 +35,6 @@
     { "name": "playaos_search_listings", "title": "Search the marketplace", "auth": "oauth|pk_user_" },
     { "name": "playaos_playa_stats", "title": "Get Burning Man playa statistics", "auth": "oauth|pk_user_" },
     { "name": "playaos_list_bm_camps", "title": "List registered Burning Man camps", "auth": "oauth|pk_user_" },
-    { "name": "playaos_similar_camps", "title": "Find camps similar to a camp", "auth": "oauth|pk_user_" },
-    { "name": "playaos_similar_events", "title": "Find events similar to an event", "auth": "oauth|pk_user_" },
     { "name": "playaos_my_listings", "title": "List your marketplace listings", "auth": "oauth|pk_user_" },
     { "name": "playaos_my_packing_list", "title": "Your packing list", "auth": "oauth|pk_user_" },
     { "name": "playaos_list_containers", "title": "List your packing containers", "auth": "oauth|pk_user_" },

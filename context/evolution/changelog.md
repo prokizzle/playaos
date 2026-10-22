@@ -3356,3 +3356,17 @@ Review follow-up: gate status no longer depends on parsing a later document. Mal
 Portability/legal review: external-only agreements retain their URLs; preview and PDF resolve canonical camp/year variables without modifying editable templates. Shelter-name generation is injected and optional, asynchronous pickers ignore superseded requests, and signed-copy downloads remain available outside the selected gate. New regressions cover these boundaries.
 
 Recovery follow-up: the shared ready-content outlet preserves sharing/confirmation screens across server layout refreshes. Saved shelter creation/request decisions retry only status reads. Pending-payer read errors are visible and retryable. The existing-payer backend lookup remains non-completing until the join succeeds; its existing transaction regression was verified. Invalid structured content cannot render an empty strict signed-PDF source.
+
+## 2026-10-22 — Burning Man discovery simplified (playa-sa6)
+
+MCP official camp/art/event tools use on-demand direct reads with a bounded cache and explicit freshness/failure semantics. Semantic similarity tools, mirror query/embedding code and BM-only edge consumers are removed. Portal retains curated guides while imported event/art browsing is retired. Old reference REST/member URLs and sync status return explicit 410 responses. A forward migration retires the five exact BM schedules and enqueue functions, retaining source rows, schema, queues and history. Deployment and production quiet verification remain separate release steps. See [ADR-118](../../docs/decisions/118-burning-man-mcp-on-demand-cache.md), [feature](../intent/feature-playa-reference-data.md), and [cache pattern](../knowledge/patterns/on-demand-external-data.md).
+
+PR #2168 review verification: dated midnight-wrapping MCP windows preserve the prior evening-plus-following-morning semantics, including an exclusive upper bound; a regression test was verified failing before the fix.
+
+The marketing event/art catalogs, links and sitemap entries are also removed. MCP event reads tolerate failed optional camp/art name enrichment, with explicit incompleteness warnings; primary event failures remain tool errors.
+
+Validation also surfaced a blocking Next.js security advisory for 16.4.0. All six Next.js app dependencies are patched to 16.4.2 before release.
+
+Deep Research search preserves independent directory/marketplace hits when Burning Man sources fail, with explicit per-source unavailable status. Regression verified failing before the fix.
+
+Cache admission saturation uses the same 24-hour age-checked stale fallback and retry backoff as failed refreshes. Regressions cover six pending downloads, eligible stale data, expired data and cold requests.

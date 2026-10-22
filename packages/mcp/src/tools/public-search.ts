@@ -16,17 +16,9 @@
  * tools over it.
  */
 
-import {
-  currentBmYear,
-  getBmArtByUid,
-  getBmEventByUid,
-  getPublicCampBySlug,
-  getPublicListingById,
-  listBmArt,
-  listBmEvents,
-  listPublicCamps,
-  listPublicListings,
-} from "@playa-os/db";
+import { getPublicCampBySlug, getPublicListingById, listPublicCamps, listPublicListings } from "@playa-os/db";
+
+import { currentBmYear, getBmArtByUid, getBmEventByUid, listBmArt, listBmEvents } from "./burning-man.js";
 
 /** A single Deep Research search hit. */
 export interface SearchResult {
@@ -59,33 +51,36 @@ function listingUrl(id: string): string {
   return `${CAMP_BASE}/marketplace/${id}`;
 }
 
-/**
- * Search all four public sources and merge into `{ results }`. Every source now
- * pushes the query into its own SQL — events and art used to be fetched in full
- * from the Burning Man API and filtered in memory, which meant a Deep Research
- * search paid a ~2k-row upstream fetch per call and matched only on substrings.
- * An empty query returns a reasonable default set (still capped). Results are
- * capped at 50 total.
- */
-export async function searchResources(query: string): Promise<{ results: SearchResult[] }> {
+/** Search cached official data plus the independent camp directory and marketplace. */
+export async function searchResources(
+  query: string,
+): Promise<{ results: SearchResult[]; dataStatus: Record<string, unknown> }> {
   const q = query.trim().toLowerCase();
 
   const year = currentBmYear();
   const [eventPage, artPage, camps, listings] = await Promise.all([
-    listBmEvents({ year, query: q || undefined, limit: PER_SOURCE }),
-    listBmArt({ year, query: q || undefined, limit: PER_SOURCE }),
+    listBmEvents({ year, query: q || undefined, limit: PER_SOURCE }).catch(() => ({
+      items: [],
+      total: 0,
+      availability: { state: "unavailable", source: "https://api.burningman.org" },
+    })),
+    listBmArt({ year, query: q || undefined, limit: PER_SOURCE }).catch(() => ({
+      items: [],
+      total: 0,
+      availability: { state: "unavailable", source: "https://api.burningman.org" },
+    })),
     listPublicCamps(q ? { query: q, limit: PER_SOURCE } : { limit: PER_SOURCE }),
     listPublicListings(q ? { query: q, limit: PER_SOURCE } : { limit: PER_SOURCE }),
   ]);
 
   const eventHits = eventPage.items.map<SearchResult>((e) => ({
-    id: `event:${e.uid}`,
+    id: `event:${year}:${e.uid}`,
     title: e.title,
     url: e.url ?? "",
   }));
 
   const artHits = artPage.items.map<SearchResult>((a) => ({
-    id: `art:${a.uid}`,
+    id: `art:${year}:${a.uid}`,
     title: a.name,
     url: a.url ?? "",
   }));
@@ -101,7 +96,7 @@ export async function searchResources(query: string): Promise<{ results: SearchR
   }));
 
   const results = [...eventHits, ...artHits, ...campHits, ...listingHits].slice(0, MAX_RESULTS);
-  return { results };
+  return { results, dataStatus: { events: eventPage.availability, art: artPage.availability } };
 }
 
 function parseId(id: string): { type: string; key: string } {
@@ -126,12 +121,13 @@ export async function fetchResource(id: string): Promise<FetchDocument> {
 
   switch (type) {
     case "event": {
-      const event = await getBmEventByUid(key);
+      const [year, uid] = parseYearKey(key);
+      const event = await getBmEventByUid(uid, year);
       if (!event) throw new Error(`Resource not found: ${id}`);
       const text = joinLines([
         event.title,
         event.description,
-        // The joined camp name, not the uid the old version pasted in here.
+        // Resolve the public camp name from the same year.
         event.hostedByCampName ? `Hosted by ${event.hostedByCampName}` : null,
         event.locatedAtArtName ? `At ${event.locatedAtArtName}` : event.otherLocation,
       ]);
@@ -141,6 +137,7 @@ export async function fetchResource(id: string): Promise<FetchDocument> {
         text,
         url: event.url ?? "",
         metadata: {
+          dataStatus: event.dataStatus,
           type: "event",
           uid: event.uid,
           year: event.year,
@@ -151,7 +148,8 @@ export async function fetchResource(id: string): Promise<FetchDocument> {
     }
 
     case "art": {
-      const piece = await getBmArtByUid(key);
+      const [year, uid] = parseYearKey(key);
+      const piece = await getBmArtByUid(uid, year);
       if (!piece) throw new Error(`Resource not found: ${id}`);
       const text = joinLines([
         piece.name,
@@ -165,6 +163,7 @@ export async function fetchResource(id: string): Promise<FetchDocument> {
         text,
         url: piece.url ?? "",
         metadata: {
+          dataStatus: piece.dataStatus,
           type: "art",
           uid: piece.uid,
           year: piece.year,
@@ -225,4 +224,14 @@ export async function fetchResource(id: string): Promise<FetchDocument> {
     default:
       throw new Error(`Resource not found: unknown type "${type}"`);
   }
+}
+
+function parseYearKey(key: string): [number, string] {
+  const index = key.indexOf(":");
+  if (index < 0) return [currentBmYear(), key]; // Legacy ids resolve only in the explicit current year.
+  const year = Number(key.slice(0, index));
+  const uid = key.slice(index + 1);
+  if (!Number.isInteger(year) || year < 2009 || year > 2100 || !uid)
+    throw new Error("Resource not found: invalid year/id");
+  return [year, uid];
 }

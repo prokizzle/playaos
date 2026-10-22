@@ -1,5 +1,7 @@
 # 067. Burning Man full-text search uses composite `btree_gin` indexes
 
+> Runtime discovery superseded by [ADR-118](118-burning-man-mcp-on-demand-cache.md) (2026-10-22). Historical schema/data are retained; this document records the original design.
+
 **Status:** Accepted
 
 **Date:** 2026-08-03

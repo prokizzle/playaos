@@ -29,8 +29,6 @@
       "playaos_search_listings",
       "playaos_playa_stats",
       "playaos_list_bm_camps",
-      "playaos_similar_camps",
-      "playaos_similar_events",
       "playaos_my_listings",
       "playaos_my_packing_list",
       "playaos_list_containers",
@@ -106,18 +104,6 @@
     {
       "name": "playaos_list_bm_camps",
       "title": "List registered Burning Man camps",
-      "auth": "oauth|pk_user_",
-      "widget": null
-    },
-    {
-      "name": "playaos_similar_camps",
-      "title": "Find camps similar to a camp",
-      "auth": "oauth|pk_user_",
-      "widget": null
-    },
-    {
-      "name": "playaos_similar_events",
-      "title": "Find events similar to an event",
       "auth": "oauth|pk_user_",
       "widget": null
     },

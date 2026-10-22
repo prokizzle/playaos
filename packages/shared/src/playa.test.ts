@@ -1,125 +1,126 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { __resetPlayaCaches, fetchPlayaArt, fetchPlayaEvents, playaCampSchema } from "./playa";
+import { __resetPlayaCaches, fetchPlayaResource } from "./playa";
 
-const fetchMock = vi.fn();
-
-function okJson(data: unknown): Response {
-  return { ok: true, json: async () => data } as unknown as Response;
-}
-
-const VALID_EVENT = { uid: "e1", title: "Sunrise yoga", year: 2026, event_type: { label: "Class", abbr: "cls" } };
-const VALID_ART = { uid: "a1", name: "The Man", year: 2026, artist: "BM" };
-
+const fetchMock = vi.fn<typeof fetch>();
+const event = { uid: "event-1", year: 2026, title: "Sunrise", occurrence_set: [] };
 beforeEach(() => {
   __resetPlayaCaches();
-  fetchMock.mockReset();
+  vi.stubEnv("BURNING_MAN_API_KEY", "private-key");
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubEnv("BURNING_MAN_API_KEY", "test-key");
+  fetchMock.mockReset();
+  vi.useFakeTimers();
 });
-
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
-
-describe("shared playa BM data", () => {
-  it("fetches events from /event with the X-API-Key header and caches the result", async () => {
-    fetchMock.mockResolvedValue(okJson([VALID_EVENT]));
-
-    const first = await fetchPlayaEvents();
-    expect(first).toHaveLength(1);
-    expect(first[0]).toMatchObject({ uid: "e1", title: "Sunrise yoga", event_type: { label: "Class" } });
-
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("https://api.burningman.org/api/event?year=");
-    expect(init.headers).toMatchObject({ "X-API-Key": "test-key" });
-
-    await fetchPlayaEvents();
-    expect(fetchMock).toHaveBeenCalledTimes(1); // second call served from cache
+const ok = (data: unknown) => new Response(JSON.stringify(data), { headers: { "content-type": "application/json" } });
+describe("on-demand Burning Man cache", () => {
+  it("coalesces cold requests, caches by resource/year and isolates caller mutations", async () => {
+    fetchMock.mockImplementation(async () => ok([event]));
+    const [a, b] = await Promise.all([fetchPlayaResource("event", 2026), fetchPlayaResource("event", 2026)]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.burningman.org/api/event?year=2026",
+      expect.objectContaining({
+        headers: { "X-API-Key": "private-key", Accept: "application/json" },
+        redirect: "error",
+      }),
+    );
+    a.items[0].title = "mutated";
+    expect(b.items[0].title).toBe("Sunrise");
+    expect((await fetchPlayaResource("event", 2026)).items[0].title).toBe("Sunrise");
+    fetchMock.mockImplementation(async () => ok([{ ...event, year: 2025 }]));
+    await fetchPlayaResource("event", 2025);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
-
-  it("fetches art from the /art endpoint", async () => {
-    fetchMock.mockResolvedValue(okJson([VALID_ART]));
-    await fetchPlayaArt();
-    expect((fetchMock.mock.calls[0] as [string])[0]).toContain("https://api.burningman.org/api/art?year=");
+  it("refreshes after one hour and exposes bounded stale fallback with retry backoff", async () => {
+    fetchMock.mockResolvedValueOnce(ok([event]));
+    const first = await fetchPlayaResource("event", 2026);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    fetchMock.mockImplementation(async () => new Response("upstream secret body", { status: 503 }));
+    const stale = await fetchPlayaResource("event", 2026);
+    expect(stale).toMatchObject({ fetchedAt: first.fetchedAt, stale: true });
+    await fetchPlayaResource("event", 2026);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(24 * 3_600_000);
+    await expect(fetchPlayaResource("event", 2026)).rejects.toThrow("unavailable (503)");
   });
-
-  it("returns [] (and skips the fetch) when the API key is missing", async () => {
+  it.each([{}, [{ nope: true }], [{ ...event, year: 2025 }]])(
+    "does not cache invalid payload %j or turn it into an empty success",
+    async (payload) => {
+      fetchMock.mockImplementation(async () => ok(payload));
+      await expect(fetchPlayaResource("event", 2026)).rejects.toThrow("invalid");
+      fetchMock.mockImplementation(async () => ok([]));
+      expect((await fetchPlayaResource("event", 2026)).items).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
+  it("deduplicates official uid/year records before caching and counting", async () => {
+    fetchMock.mockResolvedValue(ok([event, { ...event, title: "Updated title" }]));
+    const data = await fetchPlayaResource("event", 2026);
+    expect(data.items).toHaveLength(1);
+    expect(data.items[0].title).toBe("Updated title");
+  });
+  it("fails explicitly without a key", async () => {
     vi.stubEnv("BURNING_MAN_API_KEY", "");
-    expect(await fetchPlayaEvents()).toEqual([]);
+    await expect(fetchPlayaResource("camp", 2026)).rejects.toThrow("not configured");
     expect(fetchMock).not.toHaveBeenCalled();
   });
-
-  it("returns [] on a non-ok response", async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 401 } as Response);
-    expect(await fetchPlayaArt()).toEqual([]);
+  it("bounds response size and cancels oversized bodies", async () => {
+    fetchMock.mockImplementation(
+      async () => new Response("[]", { headers: { "content-length": String(11 * 1024 * 1024) } }),
+    );
+    await expect(fetchPlayaResource("event", 2026)).rejects.toThrow("exceeds cache limit");
   });
-
-  it("returns [] when fetch rejects (network error) instead of throwing", async () => {
-    fetchMock.mockRejectedValue(new Error("network down"));
-    await expect(fetchPlayaEvents()).resolves.toEqual([]);
+  it("aborts an upstream timeout without caching failure", async () => {
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))),
+    );
+    const outcome = expect(fetchPlayaResource("event", 2026)).rejects.toThrow("request failed");
+    await vi.advanceTimersByTimeAsync(10_000);
+    await outcome;
   });
-
-  it("returns [] when the payload is not an array", async () => {
-    fetchMock.mockResolvedValue(okJson({ error: "boom" }));
-    await expect(fetchPlayaEvents()).resolves.toEqual([]);
+  it.each([
+    { age: 3_600_000, eligible: true },
+    { age: 24 * 3_600_000, eligible: false },
+  ])("handles saturated downloads with cached age $age (eligible=$eligible)", async ({ age, eligible }) => {
+    fetchMock.mockResolvedValueOnce(ok([event]));
+    const first = await fetchPlayaResource("event", 2026);
+    vi.setSystemTime(Date.now() + age);
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))),
+    );
+    const flights = Array.from({ length: 6 }, (_, index) =>
+      fetchPlayaResource("event", 2020 + index).catch((error: unknown) => error),
+    );
+    try {
+      if (eligible) {
+        await expect(fetchPlayaResource("event", 2026)).resolves.toMatchObject({
+          stale: true,
+          fetchedAt: first.fetchedAt,
+        });
+        await expect(fetchPlayaResource("event", 2026)).resolves.toMatchObject({ stale: true });
+      } else {
+        await expect(fetchPlayaResource("event", 2026)).rejects.toThrow("busy");
+      }
+      await expect(fetchPlayaResource("event", 2027)).rejects.toThrow("busy");
+      expect(fetchMock).toHaveBeenCalledTimes(7);
+    } finally {
+      await vi.advanceTimersByTimeAsync(10_000);
+      await Promise.all(flights);
+    }
   });
-
-  it("drops items that fail schema validation, keeping the valid remainder", async () => {
-    fetchMock.mockResolvedValue(okJson([VALID_EVENT, { uid: "bad", year: 2026 /* missing title */ }, { nope: true }]));
-    const events = await fetchPlayaEvents();
-    expect(events).toHaveLength(1);
-    expect(events[0].uid).toBe("e1");
-  });
-
-  it("degrades to [] (and does not cache) when a non-empty payload fully fails validation", async () => {
-    fetchMock.mockResolvedValueOnce(okJson([{ nope: true }, { also: "bad" }]));
-    expect(await fetchPlayaEvents()).toEqual([]);
-
-    fetchMock.mockResolvedValueOnce(okJson([VALID_EVENT]));
-    expect(await fetchPlayaEvents()).toHaveLength(1); // retried — failure wasn't cached
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("does NOT cache failures — a later call retries", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 503 } as Response);
-    expect(await fetchPlayaEvents()).toEqual([]);
-
-    fetchMock.mockResolvedValueOnce(okJson([VALID_EVENT]));
-    expect(await fetchPlayaEvents()).toHaveLength(1);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("de-dupes concurrent cold-cache calls into one fetch", async () => {
-    fetchMock.mockResolvedValue(okJson([VALID_EVENT]));
-    await Promise.all([fetchPlayaEvents(), fetchPlayaEvents(), fetchPlayaEvents()]);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("deeply freezes cached data so callers can't corrupt the shared cache", async () => {
-    fetchMock.mockResolvedValue(okJson([VALID_EVENT]));
-    const a = await fetchPlayaEvents();
-    expect(Object.isFrozen(a)).toBe(true);
-    expect(Object.isFrozen(a[0])).toBe(true);
-    expect(() => {
-      (a[0] as { title: string }).title = "evil";
-    }).toThrow();
-
-    const b = await fetchPlayaEvents(); // served from cache
-    expect(b[0].title).toBe("Sunrise yoga"); // cache uncorrupted
-  });
-
-  it("playaCampSchema accepts CampModel-shaped payloads", () => {
-    expect(
-      playaCampSchema.safeParse({
-        uid: "camp-1",
-        name: "Census Lab",
-        year: 2026,
-        accepting_campers: true,
-        contact_email: "census@burningman.org",
-      }).success,
-    ).toBe(true);
-    expect(playaCampSchema.safeParse({ uid: "x", year: 2026 }).success).toBe(false);
+  it("evicts old entries instead of growing without bound", async () => {
+    fetchMock.mockImplementation(async (url) =>
+      ok([{ ...event, year: Number(new URL(String(url)).searchParams.get("year")) }]),
+    );
+    for (let year = 2020; year <= 2026; year++) await fetchPlayaResource("event", year);
+    await fetchPlayaResource("event", 2020);
+    expect(fetchMock).toHaveBeenCalledTimes(8);
   });
 });

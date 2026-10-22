@@ -3,8 +3,6 @@ import { processGivebutterDiscountCleanupMessage } from "./consumers/givebutter-
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { processAdminNotifMessage } from "./consumers/admin-notif.ts";
-import { processBmEmbedMessage } from "./consumers/bm-embed.ts";
-import { processBmSyncMessage } from "./consumers/bm-sync.ts";
 import { processDocumentSigningMessage } from "./consumers/document-signing.ts";
 import { processEmailMessage } from "./consumers/email.ts";
 import { processGivebutterOrphanCleanupMessage } from "./consumers/givebutter-orphan-cleanup.ts";
@@ -33,8 +31,6 @@ const QUEUE_MAP: Record<string, string> = {
   givebutter_replay: "playaos_givebutter_replay_queue",
   givebutter_orphan_cleanup: "playaos_givebutter_orphan_cleanup_queue",
   givebutter_discount_cleanup: "playaos_givebutter_discount_cleanup_queue",
-  bm_sync: "playaos_bm_sync_queue",
-  bm_embed: "playaos_bm_embed_queue",
   photo_export: "playaos_photo_export_queue",
   broadcast_preparation: "playaos_broadcast_preparation_queue",
 };
@@ -50,8 +46,6 @@ const MAX_RETRIES: Record<string, number> = {
   givebutter_replay: 5,
   givebutter_orphan_cleanup: 5,
   givebutter_discount_cleanup: 5,
-  bm_sync: 3,
-  bm_embed: 3,
   photo_export: 3,
   broadcast_preparation: 5,
 };
@@ -60,14 +54,6 @@ const MAX_RETRIES: Record<string, number> = {
 const BATCH_SIZE: Partial<Record<string, number>> = {
   // One push job per invoke: large role broadcasts can exceed a single lease.
   push: 1,
-  // One resource-year per invoke: fetch + upsert of ~2k events can exceed 30s.
-  // This does NOT order camp before art/event — `_invoke_queue_worker()` is
-  // fire-and-forget and pg_cron can overlap invocations, so art/event may be
-  // read while camp is still running. Ordering is enforced by the event
-  // consumer's own camp+art precondition (DeferredError), not by batch size.
-  bm_sync: 1,
-  // One 64-row gateway request per invoke; continuations drain the remainder.
-  bm_embed: 1,
   // One archive per invoke: building + uploading a ZIP can exceed 30s.
   photo_export: 1,
   broadcast_preparation: 1,
@@ -75,8 +61,6 @@ const BATCH_SIZE: Partial<Record<string, number>> = {
 
 const VT_SECONDS: Partial<Record<string, number>> = {
   push: 120,
-  bm_sync: 300,
-  bm_embed: 120,
   photo_export: 300,
   broadcast_preparation: 120,
 };
@@ -240,12 +224,6 @@ Deno.serve(async (req) => {
             break;
           case "givebutter_orphan_cleanup":
             await processGivebutterOrphanCleanupMessage(msg.message);
-            break;
-          case "bm_sync":
-            await processBmSyncMessage(msg.message);
-            break;
-          case "bm_embed":
-            await processBmEmbedMessage(msg.message);
             break;
           case "broadcast_preparation":
             await processBroadcastPreparationMessage(msg.message);

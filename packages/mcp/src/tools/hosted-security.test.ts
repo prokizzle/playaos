@@ -34,8 +34,8 @@ describe("hosted MCP security metadata", () => {
       }
     )._registeredTools;
 
-    // 36: prior 34 + PLA-1209 camp packing list + camp bins.
-    expect(Object.keys(tools)).toHaveLength(36);
+    // ADR-118 retires the two embedding-similarity tools.
+    expect(Object.keys(tools)).toHaveLength(34);
     for (const tool of Object.values(tools)) {
       expect(tool._meta?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["openid", "profile", "email"] }]);
     }

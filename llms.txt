@@ -32,9 +32,9 @@ included for camps of any size.
 ### 2. Free playa tools (for burners)
 
 No camp membership required: the community packing list
-(https://playaos.app/packing), public marketplace (https://playaos.app/marketplace),
-Burning Man events (https://playaos.app/events), art installations
-(https://playaos.app/art), and the camp directory (https://playaos.app/directory).
+(https://playaos.app/packing), public marketplace (https://playaos.app/marketplace), and
+the camp directory (https://playaos.app/directory). Official Burning Man events,
+art and camps remain discoverable through the MCP connector, not a web catalog.
 A free account saves packing progress and enables marketplace posts.
 
 ### 3. AI assistant access over MCP (beta)

@@ -47,7 +47,7 @@ automate the parts specific to them.
 - [x] Camp tasks + member check-in/out exposed via `/api/v1` (PLA-1103)
 - [x] Logistics dashboard + vehicle-pass tracking exposed via `/api/v1` (PLA-1107)
 - [x] Export, reports, and audit log exposed via `/api/v1`; settings already on `GET /org` (PLA-1109)
-- [x] Public gift-layer routes for my listings, BM camps/stats/similar, my camps, packing sources/status (PLA-1111/1112)
+- [x] Public gift-layer routes for my listings, my camps, packing sources/status (PLA-1111/1112)
 - [x] Member groups on `/api/v1`; tags already existed (PLA-1113)
 - [x] api-client + MCP coverage for contacts, notifications, payments list, accounts, documents, shelters, bikes (PLA-1114–1117)
 - [x] A member-facing app cannot over-fetch: endpoints that return one member's own data require that member's token and fail with 401 without it; non-admin members are pinned to their own records, admins see the camp (PLA-1195)
@@ -102,6 +102,10 @@ automate the parts specific to them.
 - [x] The interviewer calendar feed accepts only its opaque token. The token is stored server-side, scoped to the API key's camp, and valid only while its holder is an active admin. Reading the feed requires `applications:read`.
 - [x] `apps/docs/openapi.json` covers every cutover operation (regenerated with `pnpm export-openapi`; `--check` and `pnpm generate:docs --check` pass), including the invitation-claim release route wrapped as `emails.releaseInvitationDelivery`.
 
+## Burning Man reference discovery
+
+Official Burning Man camp/event/art discovery is now assistant-only. Historical reference-data endpoints return an explicit retirement response; camp-owned events, directory, marketplace and packing interfaces remain supported.
+
 ## Cutover acceptance
 
 - Existing camp workflows retain their authorization, annual state, notifications, editable contracts, and signed records when their backend changes.
@@ -128,6 +132,8 @@ separate from passing adapter tests.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
 
 ## Related
+
+- [Decision: On-demand Burning Man MCP cache](../decisions/044-burning-man-mcp-cache.md)
 
 - [Pattern: Member-visible documents](../knowledge/patterns/member-visible-documents.md)
 

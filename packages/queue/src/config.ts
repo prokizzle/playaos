@@ -22,9 +22,6 @@ export const QUEUE_CONFIG: Record<QueueName, QueueConfig> = {
   givebutter_replay: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
   givebutter_discount_cleanup: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
   givebutter_orphan_cleanup: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
-  // One resource-year per tick: fetch + upsert of ~2k events can exceed 30s.
-  bm_sync: { maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 300 },
-  bm_embed: { maxRetries: 3, batchSize: 1, visibilityTimeoutSeconds: 120 },
   // One archive per invoke: building + uploading a ZIP can exceed the default lease,
   // and a second worker on the same job would only redo the work.
   broadcast_preparation: { maxRetries: 5, batchSize: 1, visibilityTimeoutSeconds: 120 },

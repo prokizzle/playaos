@@ -7,8 +7,6 @@ const NAV_LINKS = [
   { label: "Features", href: "/features" },
   { label: "AI Beta", href: "/ai" },
   { label: "Developers", href: "/developers" },
-  { label: "Events", href: "/events" },
-  { label: "Art", href: "/art" },
   { label: "Directory", href: "/directory" },
   { label: "Packing", href: "/packing" },
   { label: "Pricing", href: "/pricing" },

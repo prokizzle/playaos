@@ -64,8 +64,6 @@ whether they need an account.
 | `playaos_search_listings` | Search the public marketplace |
 | `playaos_playa_stats` | Get Burning Man playa statistics |
 | `playaos_list_bm_camps` | List registered Burning Man camps |
-| `playaos_similar_camps` | Find camps similar to a camp |
-| `playaos_similar_events` | Find events similar to an event |
 | `search` / `fetch` | Generic search and resource fetch |
 
 **Your own data:**
