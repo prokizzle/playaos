@@ -94,19 +94,19 @@ reference data and do not require a camp API key.
 
 | Tool | Description |
 |------|-------------|
-| `playaos_list_events` | List official Burning Man events with optional full-text, type, day, and playa-local hour-window filters |
+| `playaos_list_events` | List official Burning Man events with optional keyword, type, day, and playa-local hour-window filters |
 | `playaos_playa_stats` | Return aggregate event/camp/art counts, event type labels, start-hour counts, and top host camps |
 | `playaos_list_art` | Search official Burning Man art installations |
 | `playaos_list_bm_camps` | Search the official Burning Man theme-camp registry |
-| `playaos_similar_camps` | Find semantically similar Burning Man camps by `uid` |
-| `playaos_similar_events` | Find semantically similar Burning Man events by `uid` |
 | `playaos_get_packing_template` | Return the curated Burning Man packing list, optionally narrowed by shelter type |
 | `playaos_list_camp_directory` | Browse public PlayaOS camp profiles |
 | `playaos_search_listings` | Search public marketplace listings |
 | `search` / `fetch` | ChatGPT Deep Research search/fetch pair over public PlayaOS data |
 
+Official data is fetched on demand with a bounded process-local cache (1h fresh, at most 24h stale on failed refresh). Set server-only `BURNING_MAN_API_KEY` on the hosted API deployment. Notes disclose fetch time and stale status; unavailable sources produce tool errors. Semantic similarity tools are retired.
+
 List/search tools cap responses at 50 rows and surface a `note` when Burning Man data for a year
-has not been published or synced yet. Public list/search tools return plain JSON; they do not carry
+has no published records yet. Public list/search tools return plain JSON; they do not carry
 ChatGPT widget `_meta`. Interactive widgets are registered separately for the personal-account
 packing tools.
 

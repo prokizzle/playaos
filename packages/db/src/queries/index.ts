@@ -7,7 +7,6 @@ export * from "./applications";
 export * from "./audit";
 export * from "./bikes";
 export * from "./bm";
-export * from "./bm-sync-health";
 export * from "./budget";
 export * from "./camp-marketplace";
 export * from "./camp-years";

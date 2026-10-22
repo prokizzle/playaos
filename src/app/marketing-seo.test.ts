@@ -20,8 +20,6 @@ const REQUIRED_MARKETING_PATHS = [
   "/pricing",
   "/packing",
   "/marketplace",
-  "/events",
-  "/art",
   "/directory",
   "/about",
   "/blog",
@@ -44,6 +42,12 @@ describe("marketing sitemap", () => {
       const expected = path === "/" ? "https://playaos.app" : `https://playaos.app${path}`;
       expect(urls).toContain(expected);
     }
+  });
+
+  it("does not advertise the retired event and art browsers", async () => {
+    const urls = (await sitemap()).map((entry) => entry.url);
+    expect(urls).not.toContain("https://playaos.app/events");
+    expect(urls).not.toContain("https://playaos.app/art");
   });
 
   it("never uses the platform console origin — sitemap base must be marketing-only", async () => {

@@ -14,6 +14,8 @@ Packing tools let the assistant read the composed list and set item status, incl
 For a specific camp, assistants can read the camp-composed packing list and packing bins after
 the member picks a camp (`orgSlug` from `playaos_my_camps`).
 
+Official Burning Man camp, art and event discovery remains available to assistants, with explicit data age and source failures. Semantic similarity recommendations are retired.
+
 ## Why
 
 People increasingly start tasks in an assistant rather than a web app, and camp questions are
@@ -37,6 +39,8 @@ for a member must not become a way to read the whole camp.
 - [x] Assistant onboarding distinguishes personal account access from camp integrations and provides consistent hosted-connector instructions and freshly generated personal-key prompts (PLA-1323).
 
 ## Related
+
+- [Decision: On-demand Burning Man MCP cache](../decisions/044-burning-man-mcp-cache.md)
 
 - [Decision: Generated Developer Documentation](../decisions/039-generated-developer-documentation.md)
 - [Decision: First-party Developer Documentation](../decisions/041-first-party-developer-documentation.md)

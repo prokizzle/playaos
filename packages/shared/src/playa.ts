@@ -1,280 +1,249 @@
-/**
- * Burning Man public data (events + art) from the BM public API.
- *
- * Single shared fetch + in-memory cache (1h TTL) using one platform-level
- * BURNING_MAN_API_KEY. Canonical home for BM reads — the anonymous gift-layer
- * endpoints, the member portal, and the tRPC API all consume it (PLA-848).
- *
- * API contract (verified live 2026-06-27; OpenAPI 3.1.0 CampModel added PLA-990):
- *  - Base `https://api.burningman.org/api` (no /v1), endpoints `/event`
- *    (singular), `/art`, and `/camp`, all requiring `?year=`.
- *  - Auth via the `X-API-Key` header (NOT `Authorization: apikey`).
- *  - Responses are validated with Zod (`playaEventSchema` / `playaArtSchema` /
- *    `playaCampSchema`) so shape drift surfaces in logs instead of silently
- *    corrupting callers. The ingest consumer (PLA-990) mirrors these schemas.
- *
- * Resilience contract:
- *  - Never throws — a missing key, non-OK response, network/parse error, or a
- *    fully-unrecognised payload degrades to a best-effort list (stale-if-
- *    available, else []).
- *  - Failures are NOT cached, so a transient error doesn't block retries for an
- *    hour; only successful, schema-valid responses are cached.
- *  - Concurrent cold-cache callers share one in-flight request (no thundering
- *    herd). Cached data is deeply frozen, so callers can never corrupt it.
- */
-
+/** Validated official Burning Man API models and bounded on-demand cache (ADR-118). */
 import { z } from "zod";
 
-const BURNING_MAN_API_BASE = "https://api.burningman.org/api";
-const CACHE_TTL_MS = 60 * 60 * 1000;
+const occurrenceSchema = z.object({
+  start_time: z.string(),
+  end_time: z.string(),
+});
 
-const occurrenceSchema = z
-  .object({
-    start_time: z.string(),
-    end_time: z.string(),
-  })
-  .passthrough();
+const eventTypeSchema = z.object({
+  id: z.string().nullish(),
+  label: z.string(),
+  abbr: z.string().nullish(),
+});
 
-const eventTypeSchema = z
-  .object({
-    id: z.string().nullish(),
-    label: z.string(),
-    abbr: z.string().nullish(),
-  })
-  .passthrough();
+export const playaEventSchema = z.object({
+  uid: z.string(),
+  event_id: z.number().nullish(),
+  title: z.string(),
+  slug: z.string().nullish(),
+  description: z.string().nullish(),
+  event_type: eventTypeSchema.nullish(),
+  year: z.number(),
+  occurrence_set: z
+    .array(occurrenceSchema)
+    .nullish()
+    .transform((items) => items ?? []),
+  hosted_by_camp: z.string().nullish(),
+  located_at_art: z.string().nullish(),
+  other_location: z.string().nullish(),
+  print_description: z.string().nullish(),
+  all_day: z.boolean().nullish(),
+  check_location: z.boolean().nullish(),
+  url: z.string().nullish(),
+  contact: z.string().nullish(),
+});
 
-export const playaEventSchema = z
-  .object({
-    uid: z.string(),
-    event_id: z.number().nullish(),
-    title: z.string(),
-    slug: z.string().nullish(),
-    description: z.string().nullish(),
-    event_type: eventTypeSchema.nullish(),
-    year: z.number(),
-    occurrence_set: z.array(occurrenceSchema).default([]),
-    hosted_by_camp: z.string().nullish(),
-    located_at_art: z.string().nullish(),
-    other_location: z.string().nullish(),
-    print_description: z.string().nullish(),
-    all_day: z.boolean().nullish(),
-    check_location: z.boolean().nullish(),
-    url: z.string().nullish(),
-    contact: z.string().nullish(),
-  })
-  .passthrough();
+const artLocationSchema = z.object({
+  hour: z.number().nullish(),
+  minute: z.number().nullish(),
+  distance: z.number().nullish(),
+  category: z.string().nullish(),
+  gps_latitude: z.number().nullish(),
+  gps_longitude: z.number().nullish(),
+});
 
-const artLocationSchema = z
-  .object({
-    hour: z.number().nullish(),
-    minute: z.number().nullish(),
-    distance: z.number().nullish(),
-    category: z.string().nullish(),
-    gps_latitude: z.number().nullish(),
-    gps_longitude: z.number().nullish(),
-  })
-  .passthrough();
+const artImageSchema = z.object({
+  thumbnail_url: z.string().nullish(),
+  gallery_ref: z.string().nullish(),
+});
 
-const artImageSchema = z
-  .object({
-    thumbnail_url: z.string().nullish(),
-    gallery_ref: z.string().nullish(),
-  })
-  .passthrough();
+export const playaArtSchema = z.object({
+  uid: z.string(),
+  name: z.string(),
+  year: z.number(),
+  artist: z.string().nullish(),
+  hometown: z.string().nullish(),
+  description: z.string().nullish(),
+  category: z.string().nullish(),
+  program: z.string().nullish(),
+  donation_link: z.string().nullish(),
+  location: artLocationSchema.nullish(),
+  location_string: z.string().nullish(),
+  images: z.array(artImageSchema).nullish(),
+  url: z.string().nullish(),
+  contact_email: z.string().nullish(),
+  guided_tours: z.boolean().nullish(),
+  self_guided_tour_map: z.boolean().nullish(),
+  needs_volunteers: z.boolean().nullish(),
+});
 
-export const playaArtSchema = z
-  .object({
-    uid: z.string(),
-    name: z.string(),
-    year: z.number(),
-    artist: z.string().nullish(),
-    hometown: z.string().nullish(),
-    description: z.string().nullish(),
-    category: z.string().nullish(),
-    program: z.string().nullish(),
-    donation_link: z.string().nullish(),
-    location: artLocationSchema.nullish(),
-    location_string: z.string().nullish(),
-    images: z.array(artImageSchema).nullish(),
-    url: z.string().nullish(),
-    contact_email: z.string().nullish(),
-    guided_tours: z.boolean().nullish(),
-    self_guided_tour_map: z.boolean().nullish(),
-    needs_volunteers: z.boolean().nullish(),
-  })
-  .passthrough();
-
-const campLocationSchema = z
-  .object({
-    frontage: z.string().nullish(),
-    intersection: z.string().nullish(),
-    intersection_type: z.string().nullish(),
-    dimensions: z.string().nullish(),
-    exact_location: z.string().nullish(),
-  })
-  .passthrough();
+const campLocationSchema = z.object({
+  frontage: z.string().nullish(),
+  intersection: z.string().nullish(),
+  intersection_type: z.string().nullish(),
+  dimensions: z.string().nullish(),
+  exact_location: z.string().nullish(),
+});
 
 /** CampModel from https://api.burningman.org/openapi.json — used by live reads and PLA-990 ingest. */
-export const playaCampSchema = z
-  .object({
-    uid: z.string(),
-    name: z.string(),
-    year: z.number(),
-    url: z.string().nullish(),
-    contact_email: z.string().nullish(),
-    hometown: z.string().nullish(),
-    description: z.string().nullish(),
-    landmark: z.string().nullish(),
-    accepting_campers: z.boolean().nullish(),
-    location: campLocationSchema.nullish(),
-    location_string: z.string().nullish(),
-    images: z.array(artImageSchema).nullish(),
-  })
-  .passthrough();
+export const playaCampSchema = z.object({
+  uid: z.string(),
+  name: z.string(),
+  year: z.number(),
+  url: z.string().nullish(),
+  contact_email: z.string().nullish(),
+  hometown: z.string().nullish(),
+  description: z.string().nullish(),
+  landmark: z.string().nullish(),
+  accepting_campers: z.boolean().nullish(),
+  location: campLocationSchema.nullish(),
+  location_string: z.string().nullish(),
+  images: z.array(artImageSchema).nullish(),
+});
 
 export type PlayaEvent = z.infer<typeof playaEventSchema>;
 export type PlayaArt = z.infer<typeof playaArtSchema>;
 export type PlayaCamp = z.infer<typeof playaCampSchema>;
 
-type ResourceKey = "events" | "art";
+export class BurningManApiError extends Error {
+  override name = "BurningManApiError";
+}
 
+export interface PlayaResources {
+  event: PlayaEvent;
+  art: PlayaArt;
+  camp: PlayaCamp;
+}
+export type PlayaResource = keyof PlayaResources;
+export interface PlayaData<T> {
+  items: T[];
+  source: "https://api.burningman.org";
+  fetchedAt: string;
+  stale: boolean;
+}
 interface CacheEntry {
-  data: unknown[];
+  items: unknown[];
   fetchedAt: number;
+  bytes: number;
+  retryAt: number;
+}
+const FRESH_MS = 60 * 60 * 1000;
+const MAX_AGE_MS = 24 * FRESH_MS;
+const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+const MAX_CACHE_BYTES = 32 * 1024 * 1024;
+const MAX_ENTRIES = 6;
+const cache = new Map<string, CacheEntry>();
+const pending = new Map<string, Promise<CacheEntry>>();
+const schemas = { event: playaEventSchema, art: playaArtSchema, camp: playaCampSchema };
+
+export function currentBmYear(now = new Date()): number {
+  return now.getUTCFullYear();
 }
 
-const PATHS: Record<ResourceKey, string> = { events: "/event", art: "/art" };
-const SCHEMAS: Record<ResourceKey, z.ZodTypeAny> = { events: playaEventSchema, art: playaArtSchema };
-const caches: Record<ResourceKey, CacheEntry | null> = { events: null, art: null };
-const inflight: Record<ResourceKey, Promise<unknown[]> | null> = { events: null, art: null };
-
-/** Structured one-line log for BM API problems — framework-agnostic (works in Hono + Next). */
-function logBm(level: "warn" | "error", path: string, fields: Record<string, unknown>): void {
-  const line = JSON.stringify({
-    level,
-    event: "burning_man_api",
-    timestamp: new Date().toISOString(),
-    path,
-    ...fields,
-  });
-  if (level === "error") {
-    // biome-ignore lint/suspicious/noConsole: structured external-API log, consumed in Vercel runtime logs.
-    console.error(line);
-  } else {
-    // biome-ignore lint/suspicious/noConsole: structured external-API log, consumed in Vercel runtime logs.
-    console.warn(line);
-  }
-}
-
-/** Recursively freeze cached data so callers can never mutate the shared cache. */
-function deepFreeze<T>(value: T): T {
-  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value)) {
-      deepFreeze(child);
-    }
-  }
-  return value;
-}
-
-/**
- * Fetch + validate one resource. Returns null on ANY failure (missing key,
- * non-OK, network/parse error, or a non-array / fully-invalid payload) so
- * failures are never cached. Items that individually fail schema validation are
- * dropped (and logged); the valid remainder is returned.
- */
-async function fetchResource(key: ResourceKey): Promise<unknown[] | null> {
-  const apiKey = process.env.BURNING_MAN_API_KEY;
-  if (!apiKey) return null;
-
-  const path = PATHS[key];
-  const start = Date.now();
+async function download(resource: PlayaResource, year: number): Promise<CacheEntry> {
+  const key = process.env.BURNING_MAN_API_KEY;
+  if (!key) throw new BurningManApiError("Burning Man discovery is not configured");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
   try {
-    const response = await fetch(`${BURNING_MAN_API_BASE}${path}?year=${new Date().getFullYear()}`, {
-      headers: { "X-API-Key": apiKey, Accept: "application/json" },
+    const response = await fetch(`https://api.burningman.org/api/${resource}?year=${year}`, {
+      headers: { "X-API-Key": key, Accept: "application/json" },
+      signal: controller.signal,
+      redirect: "error",
+      cache: "no-store",
     });
-    const duration_ms = Date.now() - start;
-
     if (!response.ok) {
-      logBm("warn", path, { status: response.status, duration_ms });
-      return null;
+      await response.body?.cancel();
+      throw new BurningManApiError(`Burning Man API unavailable (${response.status})`);
     }
-
-    const json = await response.json();
-    if (!Array.isArray(json)) {
-      logBm("error", path, { kind: "schema_mismatch", reason: "response is not an array", duration_ms });
-      return null;
+    if (Number(response.headers.get("content-length")) > MAX_RESPONSE_BYTES) {
+      await response.body?.cancel();
+      throw new BurningManApiError("Burning Man response exceeds cache limit");
     }
-
-    const schema = SCHEMAS[key];
-    const valid: unknown[] = [];
-    let dropped = 0;
-    for (const item of json) {
-      const parsed = schema.safeParse(item);
-      if (parsed.success) valid.push(parsed.data);
-      else dropped += 1;
+    const reader = response.body?.getReader();
+    if (!reader) throw new BurningManApiError("Burning Man API returned no body");
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw new BurningManApiError("Burning Man response exceeds cache limit");
+      }
+      chunks.push(value);
     }
-
-    // A non-empty payload where nothing validates means the shape drifted
-    // wholesale — treat as a failure (don't cache it) so the next call retries.
-    if (json.length > 0 && valid.length === 0) {
-      logBm("error", path, { kind: "schema_mismatch", reason: "all items failed validation", count: json.length });
-      return null;
+    const buffer = new Uint8Array(bytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      buffer.set(chunk, offset);
+      offset += chunk.length;
     }
-    if (dropped > 0) {
-      logBm("warn", path, { kind: "schema_partial", dropped, total: json.length });
+    const parsed = z.array(schemas[resource]).safeParse(JSON.parse(new TextDecoder().decode(buffer)));
+    if (!parsed.success || parsed.data.some((item) => item.year !== year)) {
+      throw new BurningManApiError("Burning Man API returned an invalid resource/year payload");
     }
-    return valid;
-  } catch (err) {
-    logBm("error", path, {
-      message: err instanceof Error ? err.message : String(err),
-      duration_ms: Date.now() - start,
-    });
-    return null;
-  }
-}
-
-async function refresh(key: ResourceKey): Promise<unknown[]> {
-  try {
-    const data = await fetchResource(key);
-    if (data !== null) {
-      const frozen = deepFreeze(data);
-      caches[key] = { data: frozen, fetchedAt: Date.now() };
-      return frozen;
-    }
-    // Failure: serve the last good data if we have any, else empty. Don't cache.
-    return caches[key]?.data ?? [];
+    return {
+      items: [...new Map(parsed.data.map((item) => [item.uid, item])).values()],
+      fetchedAt: Date.now(),
+      bytes,
+      retryAt: 0,
+    };
+  } catch (error) {
+    // Never expose upstream response bodies, fetch URLs or credentials.
+    if (error instanceof BurningManApiError) throw error;
+    throw new BurningManApiError("Burning Man API request failed");
   } finally {
-    inflight[key] = null;
+    clearTimeout(timer);
   }
 }
 
-async function load<T>(key: ResourceKey): Promise<T[]> {
-  const fresh = caches[key];
-  if (fresh && Date.now() - fresh.fetchedAt < CACHE_TTL_MS) {
-    return fresh.data as T[];
+export async function fetchPlayaResource<R extends PlayaResource>(
+  resource: R,
+  year: number,
+): Promise<PlayaData<PlayaResources[R]>> {
+  if (!Number.isInteger(year) || year < (resource === "event" ? 2009 : 2015) || year > 2100) {
+    throw new BurningManApiError("Invalid Burning Man year for this resource");
   }
-  // Share one in-flight request across concurrent cold-cache callers.
-  let pending = inflight[key];
-  if (!pending) {
-    pending = refresh(key);
-    inflight[key] = pending;
+  const key = `${resource}:${year}`;
+  const old = cache.get(key);
+  const age = old ? Date.now() - old.fetchedAt : Number.POSITIVE_INFINITY;
+  let entry = old;
+  let stale = age >= FRESH_MS;
+  if (!old || (stale && !(age < MAX_AGE_MS && old.retryAt > Date.now()))) {
+    try {
+      let flight = pending.get(key);
+      if (!flight) {
+        if (pending.size >= MAX_ENTRIES) throw new BurningManApiError("Burning Man discovery is busy; retry shortly");
+        flight = download(resource, year)
+          .then((next) => {
+            cache.delete(key);
+            while (
+              cache.size >= MAX_ENTRIES ||
+              [...cache.values()].reduce((sum, item) => sum + item.bytes, 0) + next.bytes > MAX_CACHE_BYTES
+            ) {
+              const oldest = cache.keys().next().value;
+              if (oldest === undefined) break;
+              cache.delete(oldest);
+            }
+            cache.set(key, next);
+            return next;
+          })
+          .finally(() => pending.delete(key));
+        pending.set(key, flight);
+      }
+      entry = await flight;
+      stale = false;
+    } catch (error) {
+      if (!old || Date.now() - old.fetchedAt >= MAX_AGE_MS) throw error;
+      old.retryAt = Date.now() + 30_000;
+      entry = old;
+      stale = true;
+    }
   }
-  return (await pending) as T[];
+  if (!entry) throw new BurningManApiError("Burning Man data unavailable");
+  return {
+    items: structuredClone(entry.items) as PlayaResources[R][],
+    source: "https://api.burningman.org",
+    fetchedAt: new Date(entry.fetchedAt).toISOString(),
+    stale,
+  };
 }
 
-export function fetchPlayaEvents(): Promise<PlayaEvent[]> {
-  return load<PlayaEvent>("events");
-}
-
-export function fetchPlayaArt(): Promise<PlayaArt[]> {
-  return load<PlayaArt>("art");
-}
-
-/** Test seam: clear the in-memory caches + in-flight requests between cases. */
+/** Test isolation; production caches live only for the lifetime of the process. */
 export function __resetPlayaCaches(): void {
-  caches.events = null;
-  caches.art = null;
-  inflight.events = null;
-  inflight.art = null;
+  cache.clear();
+  pending.clear();
 }

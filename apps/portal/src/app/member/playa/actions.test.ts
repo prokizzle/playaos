@@ -9,13 +9,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({ orgId: "org-1" }),
 }));
 
-const { mockFindMany, mockExecute } = vi.hoisted(() => {
-  const mockFindMany = vi.fn().mockResolvedValue([]);
-  // listBmEvents/listBmArt go through dbAdmin.execute. drizzle-orm/postgres-js
-  // returns rows as a plain array, not { rows: [...] }.
-  const mockExecute = vi.fn().mockResolvedValue([]);
-  return { mockFindMany, mockExecute };
-});
+const { mockFindMany } = vi.hoisted(() => ({ mockFindMany: vi.fn().mockResolvedValue([]) }));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -24,7 +18,6 @@ vi.mock("@playa-os/db/client", () => ({
         findMany: (...args: unknown[]) => mockFindMany(...args),
       },
     },
-    execute: (...args: unknown[]) => mockExecute(...args),
   },
 }));
 
@@ -41,24 +34,7 @@ vi.mock("@playa-os/db/schema", async (importOriginal) => ({
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
-import { filterPlayaEventsByType, getPlayaArt, getPlayaEvents, getPlayaResources, searchPlayaEvents } from "./actions";
-
-/** A row as `dbAdmin.execute` returns it for the events query (snake_case, plus the window count). */
-function eventRow(partial: { uid: string; title: string } & Record<string, unknown>) {
-  return {
-    year: 2026,
-    description: null,
-    event_type: null,
-    occurrence_set: [],
-    all_day: false,
-    other_location: null,
-    url: null,
-    hosted_by_camp_name: null,
-    located_at_art_name: null,
-    total: 1,
-    ...partial,
-  };
-}
+import { getPlayaResources } from "./actions";
 
 // ---------------------------------------------------------------------------
 // getPlayaResources
@@ -180,92 +156,5 @@ describe("getPlayaResources", () => {
     const result = await getPlayaResources(false);
 
     expect(result).toEqual([]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// getPlayaEvents / getPlayaArt — now read Postgres, not the Burning Man API
-// ---------------------------------------------------------------------------
-describe("getPlayaEvents / getPlayaArt", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("maps the joined camp and art names onto the event", async () => {
-    mockExecute.mockResolvedValueOnce([
-      eventRow({ uid: "e1", title: "Sunrise Yoga", hosted_by_camp_name: "Camp Zen", located_at_art_name: "The Man" }),
-    ]);
-    const result = await getPlayaEvents();
-    expect(result[0].uid).toBe("e1");
-    // The pre-PLA-992 shape exposed the raw hosted_by_camp uid here.
-    expect(result[0].hostedByCampName).toBe("Camp Zen");
-    expect(result[0].locatedAtArtName).toBe("The Man");
-  });
-
-  it("reads art from Postgres", async () => {
-    mockExecute.mockResolvedValueOnce([
-      {
-        uid: "a1",
-        year: 2026,
-        name: "The Temple",
-        artist: null,
-        hometown: null,
-        description: null,
-        location_string: null,
-        images: null,
-        url: null,
-        total: 1,
-      },
-    ]);
-    const result = await getPlayaArt();
-    expect(result[0].uid).toBe("a1");
-    // A null jsonb images column must not surface as undefined — art-grid indexes it.
-    expect(result[0].images).toEqual([]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// searchPlayaEvents — filtering moved into Postgres full-text search
-// ---------------------------------------------------------------------------
-describe("searchPlayaEvents", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("pushes the search term into SQL rather than filtering in memory", async () => {
-    mockExecute.mockResolvedValueOnce([eventRow({ uid: "e1", title: "Sunrise Yoga" })]);
-    const result = await searchPlayaEvents("sunrise");
-
-    expect(result.map((e) => e.uid)).toEqual(["e1"]);
-    // The term has to reach the query for FTS to happen at all; asserting only on
-    // the returned rows would pass even if the argument were dropped entirely.
-    const params = JSON.stringify(mockExecute.mock.calls[0]?.[0] ?? {});
-    expect(params).toContain("sunrise");
-  });
-
-  it("returns an empty list when nothing matches", async () => {
-    // No rows, then the two availability lookups (latest sync run, fallback year).
-    mockExecute.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-    expect(await searchPlayaEvents("nonexistent")).toEqual([]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// filterPlayaEventsByType — eventType is { label, abbr }
-// ---------------------------------------------------------------------------
-describe("filterPlayaEventsByType", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("filters events by eventType.label", async () => {
-    mockExecute.mockResolvedValueOnce([
-      eventRow({ uid: "e1", title: "Yoga", event_type: { label: "Class/Workshop", abbr: "work" }, total: 3 }),
-      eventRow({ uid: "e2", title: "DJ Set", event_type: { label: "Music", abbr: "musi" }, total: 3 }),
-      eventRow({ uid: "e3", title: "Pottery", event_type: { label: "Class/Workshop", abbr: "work" }, total: 3 }),
-    ]);
-    const result = await filterPlayaEventsByType("Class/Workshop");
-    expect(result.map((e) => e.uid)).toEqual(["e1", "e3"]);
-  });
-
-  it("returns empty array when no events match the type", async () => {
-    mockExecute.mockResolvedValueOnce([
-      eventRow({ uid: "e1", title: "Yoga", event_type: { label: "Class/Workshop", abbr: "work" } }),
-    ]);
-    expect(await filterPlayaEventsByType("Ceremony")).toEqual([]);
   });
 });

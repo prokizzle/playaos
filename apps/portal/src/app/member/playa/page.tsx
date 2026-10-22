@@ -5,11 +5,9 @@ import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
-import { Calendar, ExternalLink, Flame, Palette } from "lucide-react";
+import { ExternalLink, Flame } from "lucide-react";
 
-import { getPlayaArt, getPlayaEvents, getPlayaResources, type PlayaResource } from "./actions";
-import { ArtGrid } from "./art-grid";
-import { EventList } from "./event-list";
+import { getPlayaResources, type PlayaResource } from "./actions";
 
 const CATEGORY_LABELS: Record<string, { title: string; description: string }> = {
   principles: { title: "Principles", description: "The guiding philosophy of Burning Man" },
@@ -102,7 +100,6 @@ export default async function PlayaResourcesPage() {
   });
 
   const isFirstTimer = profile?.burningManBefore === false;
-  const apiKey = process.env.BURNING_MAN_API_KEY;
 
   return (
     <div className="space-y-6">
@@ -116,62 +113,6 @@ export default async function PlayaResourcesPage() {
           <ResourceLinks isFirstTimer={isFirstTimer} />
         </Suspense>
       </Card>
-
-      {apiKey ? (
-        <Card noPadding>
-          <div role="tablist" className="tabs tabs-bordered">
-            <input type="radio" name="playa_tabs" role="tab" className="tab" aria-label="Events" defaultChecked />
-            <div role="tabpanel" className="tab-content p-4">
-              <div className="mb-4 flex items-center gap-2">
-                <Calendar className="h-5 w-5 text-primary" />
-                <h2 className="font-semibold text-lg">What Where When</h2>
-              </div>
-              <Suspense fallback={<div className="skeleton h-64 w-full" />}>
-                <EventListWrapper />
-              </Suspense>
-            </div>
-
-            <input type="radio" name="playa_tabs" role="tab" className="tab" aria-label="Art Installations" />
-            <div role="tabpanel" className="tab-content p-4">
-              <div className="mb-4 flex items-center gap-2">
-                <Palette className="h-5 w-5 text-primary" />
-                <h2 className="font-semibold text-lg">Art Installations</h2>
-              </div>
-              <Suspense fallback={<div className="skeleton h-64 w-full" />}>
-                <ArtListWrapper />
-              </Suspense>
-            </div>
-          </div>
-        </Card>
-      ) : (
-        <div className="alert alert-warning">
-          <div>
-            <h3 className="font-semibold">API Key Required</h3>
-            <p className="text-sm">
-              To access Burning Man events and art data, an admin needs to configure the BURNING_MAN_API_KEY environment
-              variable. Request an API key at{" "}
-              <a
-                href="https://api.burningman.org"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="link link-primary"
-              >
-                api.burningman.org
-              </a>
-            </p>
-          </div>
-        </div>
-      )}
     </div>
   );
-}
-
-async function EventListWrapper() {
-  const events = await getPlayaEvents();
-  return <EventList events={events} />;
-}
-
-async function ArtListWrapper() {
-  const art = await getPlayaArt();
-  return <ArtGrid art={art} />;
 }

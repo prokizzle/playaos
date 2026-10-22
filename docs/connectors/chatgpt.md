@@ -59,8 +59,6 @@ model; none render a card (see "Widget host support" above for why):
 | `playaos_list_camp_directory` | List public camps |
 | `playaos_list_bm_camps` | List registered Burning Man camps |
 | `playaos_search_listings` | Search the public marketplace |
-| `playaos_similar_camps` | Camps similar to a camp uid |
-| `playaos_similar_events` | Events similar to an event uid |
 | `playaos_playa_stats` | Playa aggregates |
 
 **Personal and camp-scoped (require OAuth or a `pk_user_*` key):**

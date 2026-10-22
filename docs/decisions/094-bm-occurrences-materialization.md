@@ -1,5 +1,7 @@
 # ADR-094: Materialize bm_occurrences from bm_events.occurrence_set (PLA-1183)
 
+> Runtime discovery superseded by [ADR-118](118-burning-man-mcp-on-demand-cache.md) (2026-10-22). Historical schema/data are retained; this document records the original design.
+
 **Status**: Accepted
 **Date**: 2026-09-16
 **Context**: Waffles mobile (PowerSync) reads a denormalized `bm_occurrences` table rebuilt by `sync-burn-data`. PlayaOS already mirrors camps/art/events via the `bm_sync` pgmq consumer (PLA-990) and stores `occurrence_set` JSON on `bm_events`. Copying Waffles rows is unnecessary (schema diff plan); regenerating on sync is.

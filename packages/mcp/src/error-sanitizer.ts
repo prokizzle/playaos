@@ -4,6 +4,7 @@ const SAFE_ERROR_NAMES = new Set([
   "MissingApiKeyError",
   "NotImplementedError",
   "ZodError",
+  "BurningManApiError",
 ]);
 
 const SAFE_MESSAGE_PREFIXES = [
