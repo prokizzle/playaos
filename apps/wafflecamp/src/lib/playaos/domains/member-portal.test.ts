@@ -1,4 +1,4 @@
-import type { MemberBootstrap, PlayaOSClient } from "@playaos/api-client";
+import type { MemberBootstrap, MemberDashboard, PlayaOSClient } from "@playaos/api-client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loadMemberContext } from "@/app/(portal)/member/load-member-context";
@@ -56,6 +56,46 @@ const bootstrap: MemberBootstrap = {
 };
 beforeEach(() => vi.clearAllMocks());
 describe("member portal", () => {
+  it("passes the canonical dashboard through once without replacing a failed read with empty data", async () => {
+    const data: MemberDashboard = {
+      year: 2027,
+      profile: bootstrap.profile,
+      gateInput: {
+        hasPaidBaseDues: true,
+        hasPaidRvDues: false,
+        ownsRvShelter: false,
+        hasSignedWaiver: true,
+        arrivalDate: null,
+        departureDate: null,
+        rvLengthFt: null,
+        rvAmperage: null,
+        name: "Camper",
+        phone: null,
+        emergencyContactName: null,
+        emergencyContactPhone: null,
+        dietaryRestrictions: ["vegan"],
+        tshirtSize: "M",
+        transportMode: null,
+        isAdmin: false,
+        hasInterviewerSetup: false,
+        hasProfilePhoto: false,
+      },
+      pendingDocuments: [],
+      hasShelterAssignment: false,
+      upcomingShiftCount: 3,
+      importantDates: [],
+      upcomingMeetings: [],
+      campSettings: {},
+      yearsAttended: [2027],
+    };
+    const read = vi.fn().mockResolvedValue(data);
+    const getClient = () => ({ members: { dashboard: read } }) as unknown as PlayaOSClient;
+    const domain = buildMemberPortalDomain(getClient, "playaos");
+    expect((await domain.getDashboard()).publicDashboard).toBe(data);
+    expect(read).toHaveBeenCalledTimes(1);
+    read.mockRejectedValue(new Error("dashboard unavailable"));
+    await expect(domain.getDashboard()).rejects.toThrow("dashboard unavailable");
+  });
   it("reads self bootstrap, preserves gate flags, and escapes structured document text", async () => {
     const read = vi.fn().mockResolvedValue(bootstrap);
     const getClient = () => ({ members: { bootstrap: read } }) as unknown as PlayaOSClient;

@@ -75,6 +75,7 @@
     "@pipedream/sdk": "^2.3.7",
     "@playaos/api-client": "workspace:*",
     "@playaos/ui": "workspace:*",
+    "@playaos/ui-default": "workspace:*",
     "@playaos/ui-kit": "workspace:*",
     "@portabletext/react": "^6.2.0",
     "@react-email/components": "^1.0.12",

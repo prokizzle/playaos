@@ -27,6 +27,12 @@ export type { EditableProps } from "./canvas/Editable";
 export { Editable } from "./canvas/Editable";
 export type { EditMode, EditModeContextValue, EditModeProviderProps } from "./canvas/EditModeProvider";
 export { EditModeProvider, useEditMode } from "./canvas/EditModeProvider";
+export {
+  DashboardChecklist,
+  type DashboardChecklistItem,
+  type DashboardChecklistProps,
+  type DashboardChecklistSection,
+} from "./DashboardChecklist";
 export type { DataTableProps } from "./data-table/data-table";
 export { DataTable } from "./data-table/data-table";
 export type { DataTableColumnHeaderProps } from "./data-table/data-table-column-header";

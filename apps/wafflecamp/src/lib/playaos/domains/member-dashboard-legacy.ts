@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 
-import type { CampSettings, OnboardingStatus, PendingDocument } from "@/components/dashboard/getting-started-checklist";
 import { getOnboardingSteps } from "@/lib/cms";
 import { logError } from "@/lib/errors/logger";
 import { getGateStatuses } from "@/lib/gates/server";
@@ -8,6 +7,24 @@ import { getMemberDuesStatus } from "@/lib/payments/member-dues-status";
 import { getProfileById, PROFILE_FIELDS } from "@/lib/queries";
 import { getYearsAttended } from "@/lib/queries/camp-years";
 import { createClient } from "@/lib/supabase/server";
+
+interface OnboardingStatus {
+  pay_dues: boolean;
+  pay_rv_dues: boolean;
+  owns_rv_shelter: boolean;
+  has_shelter: boolean;
+}
+
+interface CampSettings {
+  whatsapp_invite_url?: string;
+  instagram_url?: string;
+  camp_list_url?: string;
+}
+
+interface PendingDocument {
+  id: string;
+  name: string;
+}
 
 export async function loadLegacyMemberDashboard() {
   const supabase = await createClient();

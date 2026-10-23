@@ -17,6 +17,9 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- Camp consumers can reuse dashboard presentation with their own wording, links
+  and optional sections while retaining the service-owned preparation decisions.
+
 - Camp consumers can render member document workflows through public data and
   authenticated action contracts, with no guessed application identity or
   privileged data imports.

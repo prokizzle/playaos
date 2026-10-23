@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-23 — Shared member dashboard
+
+- Declare the neutral UI package directly so the existing Tailwind source scan retains shared styles after local widgets are removed.
+
+- Member dashboard widgets now share the public camp presentation while retaining Wafflecamp artwork, avatar rendering, preparation wording and destinations.
+- Supplemental readiness stays in the host adapter; API-owned portal onboarding gates remain unchanged. Dashboard failures propagate instead of showing an empty success state.
+- [ADR-122](../../../../docs/decisions/122-shared-camp-portal-components.md) records the extraction boundary; staged authenticated and appearance acceptance remains separately tracked.
+
 ## 2026-10-22 — Workspace import
 
 - Site source and tests now live alongside PlayaOS shared contracts; branding, member/admin paths and backend ownership are preserved.

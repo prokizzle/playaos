@@ -1,4 +1,4 @@
-import type { MemberBootstrap, PlayaOSClient } from "@playaos/api-client";
+import type { MemberBootstrap, MemberDashboard, PlayaOSClient } from "@playaos/api-client";
 
 import { loadMemberContext, type MemberContext } from "@/app/(portal)/member/load-member-context";
 import { getOnboardingSteps } from "@/lib/cms";
@@ -15,6 +15,8 @@ type LegacyDashboard = Awaited<ReturnType<typeof loadLegacyMemberDashboard>>;
 type Dashboard = Omit<LegacyDashboard, "profile" | "importantDates"> & {
   profile: Omit<LegacyDashboard["profile"], "referral_code"> & { referral_code: string | null };
   importantDates: { id: string; title: string; date: string }[] | null;
+  /** Canonical public response for shared widgets; absent only on the explicit legacy backend. */
+  publicDashboard?: MemberDashboard;
 };
 export interface MemberPortalDomain {
   getOnboarding(): Promise<MemberBootstrap>;
@@ -84,6 +86,7 @@ function playaosMemberPortal(getClient: () => PlayaOSClient): MemberPortalDomain
       const [data, cmsOnboardingSteps] = await Promise.all([getClient().members.dashboard(), getOnboardingSteps()]);
       const profile = data.profile;
       return {
+        publicDashboard: data,
         profile: {
           name: profile.name,
           email: profile.email ?? "",
