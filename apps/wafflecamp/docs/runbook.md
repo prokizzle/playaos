@@ -1,0 +1,162 @@
+# Operations Runbook
+
+Quick reference for diagnosing and resolving common failures. Check Sentry first — most errors are logged there with full context.
+
+## Bookkeeping lifecycle
+
+- Year close/rollover operator guide: `docs/guides/year-close-runbook.md`
+
+## Authentication Failures
+
+### Users can't log in (magic link)
+1. Check Supabase Auth service status: [Supabase Status](https://status.supabase.com/)
+2. Verify `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in Vercel env vars
+3. Check Supabase Auth > Email Templates — magic link template may have been modified
+4. Check Resend domain verification — magic link emails routed through custom SMTP may bounce
+
+### Users can't log in (Google OAuth)
+1. Verify Google OAuth credentials in Supabase Auth > Providers > Google
+2. Check redirect URLs match the deployed domain
+3. On local: OAuth requires `https://local.wafflecamp.com` (use `pnpm dev:local`)
+
+### "Permission denied" errors after role change
+- **Expected behavior**: Role changes take up to 1 hour to propagate (JWT refresh cycle)
+- Fix: User signs out and back in to get a fresh token with updated claims
+- Verify: Check `custom_access_token_hook` is enabled in Supabase Auth > Hooks
+- If hook is disabled, JWT tokens won't contain `user_role` — all role checks fail
+
+### Middleware redirect loops
+1. Check `src/lib/supabase/middleware.ts` for route matching issues
+2. Verify the user's JWT has `user_role` claim (decode at jwt.io)
+3. Common cause: `custom_access_token_hook` disabled or erroring in Supabase
+
+## Payment Webhooks (Givebutter)
+
+### Payments not recording
+1. Check Sentry for `webhook` breadcrumbs tagged "Givebutter webhook received"
+2. Verify `GIVEBUTTER_WEBHOOK_SECRET` matches the secret in Givebutter dashboard
+3. Check Givebutter dashboard > Webhooks > Delivery History for failed deliveries
+4. Verify webhook URL points to `/api/webhooks/givebutter` on the correct domain
+5. Check Supabase `vendor_payments` or `dues_payments` table for recent rows
+
+### Signature verification failures
+- Sentry will log "Invalid Givebutter webhook signature"
+- Rotate the secret: update in both Givebutter dashboard and `GIVEBUTTER_WEBHOOK_SECRET` env var
+- Redeploy after updating
+
+## Document Signing (Documenso)
+
+### Signing status not updating
+1. Check Sentry for Documenso webhook errors
+2. Verify `DOCUMENSO_WEBHOOK_SECRET` matches Documenso dashboard
+3. Check webhook URL points to `/api/webhooks/documenso`
+4. Manually check document status in Documenso dashboard
+5. If webhook missed, the signing status can be manually updated in Supabase `member_documents` table
+
+## Email Delivery (Resend)
+
+### Emails not sending
+1. Check Resend dashboard for delivery status and bounce rates
+2. Verify `RESEND_API_KEY` is valid
+3. Check Sentry for "email send failed" errors
+4. Verify sender domain DNS records (SPF, DKIM, DMARC) in Resend > Domains
+
+### Inbound email (interview replies) not forwarding
+1. Check `/api/webhooks/resend` route for errors in Sentry
+2. Verify Resend webhook is configured for `email.received` events
+3. Check `RESEND_WEBHOOK_SIGNING_SECRET` matches
+
+## Cron Jobs
+
+All cron jobs run on Vercel Cron. Check Vercel dashboard > Cron Jobs for execution history.
+
+### Common cron auth pattern
+Every cron route validates `Authorization: Bearer <CRON_SECRET>`. If `CRON_SECRET` is missing or wrong:
+- Missing: Route returns 500 ("CRON_SECRET not configured")
+- Wrong: Route returns 401 ("Unauthorized")
+
+### Cron: Reminders (`/api/cron/reminders`, daily 9am UTC)
+- Sends onboarding/payment/travel date reminders
+- **If not sending**: Check `CRON_SECRET`, then Resend API key, then Sentry
+
+### Cron: Kitchen Briefing (`/api/cron/kitchen-briefing`, daily 4am UTC)
+- Generates daily kitchen prep summary
+- **If not sending**: Check Google Calendar API credentials (`admin_google_tokens` table)
+
+### Cron: Stale Bookings (`/api/cron/stale-bookings`, daily 3am UTC)
+- Cleans up expired/abandoned bookings
+- **If deleting valid bookings**: Check the staleness threshold in the route handler
+
+### Cron: Application Audit (`/api/cron/application-audit`, daily 4am UTC)
+- Flags stuck applications
+- **If not flagging**: Check the application status thresholds
+
+### Cron: Draft Cleanup (`/api/cron/draft-cleanup`, daily 2am UTC)
+- Removes old draft applications
+- **If deleting drafts too early**: Check the age threshold (should be 30+ days)
+
+### Cron: Webhook Alerts (`/api/cron/webhook-alerts`, every 6 hours)
+- Monitors webhook health and alerts on failures
+- **If alerting falsely**: Check the failure threshold and time window
+
+### Cron: Token Expiry (`/api/cron/token-expiry`, daily 6am UTC)
+- Checks Google OAuth tokens expiring within 7 days
+- **If not alerting**: Check `admin_google_tokens` table has entries with `token_expires_at`
+- **If sending too many alerts**: Tokens need manual refresh in the Google Calendar settings page
+
+## Database (Supabase)
+
+### RLS policy blocking legitimate queries
+1. Test with Supabase Studio SQL editor using `SET ROLE authenticated; SET request.jwt.claims = '...'`
+2. Check the specific policy on the table in question
+3. Verify the user's JWT contains expected claims (`user_role`, `sub`)
+4. Common fix: Add missing policy for the specific operation (SELECT/INSERT/UPDATE/DELETE)
+
+### Migration failures
+- **Local**: `supabase db reset` re-runs all migrations from scratch (drops and recreates DB)
+- **Production**: Migrations run via `supabase db push` — check Supabase dashboard > Database > Migrations
+- **Rollback**: Supabase has no `migrate down`. Write a new forward migration to reverse changes. See [ADR-003](../docs/decisions/003-migration-rollback-strategy.md)
+- **Destructive migration stuck**: If a DROP/ALTER fails, check for dependent views, functions, or policies
+- **Type generation out of date**: Run `supabase gen types typescript --local > src/types/database.ts` (pipe stdout only — stderr contains connection messages that corrupt the file)
+
+### Before applying destructive migrations to production
+1. Back up the affected table/column data
+2. Search for code references: `grep -r "column_name" src/`
+3. Check for dependent views and functions in Supabase Studio
+4. Test locally with `supabase db reset`
+5. Apply to staging first if available
+6. Flag destructive operations in the PR description
+
+### Service client usage
+- `createServiceClient()` bypasses all RLS — use only for cron jobs, webhooks, and admin system operations
+- If data appears/disappears unexpectedly, check if a service client is being used where a user client should be
+
+## Google Calendar Integration
+
+### Calendar sync broken
+1. Check `admin_google_tokens` table for token expiry (`token_expires_at`)
+2. If expired: Admin must re-authenticate via `/admin/settings/scheduling` > Google Calendar
+3. Check Sentry for Google API 401/403 errors
+4. Verify Google Cloud Console: OAuth consent screen approved, Calendar API enabled
+
+## Vercel Deployment
+
+### Build failures
+1. Run `pnpm run build` locally to reproduce
+2. Common causes: TypeScript errors, missing env vars, import cycle
+3. Check Vercel build logs for the specific error
+
+### Environment variables
+- All secrets must be set in Vercel dashboard > Settings > Environment Variables
+- After adding/changing env vars, redeploy for changes to take effect
+- Key env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `RESEND_API_KEY`, `GIVEBUTTER_WEBHOOK_SECRET`, `DOCUMENSO_WEBHOOK_SECRET`, `SENTRY_DSN`
+
+## Quick Diagnostic Checklist
+
+When something breaks and you don't know where to start:
+
+1. **Check Sentry** — most errors are logged with stack traces and breadcrumbs
+2. **Check Vercel logs** — real-time function logs show request/response details
+3. **Check Supabase logs** — Database > Logs shows query errors and RLS denials
+4. **Check external service dashboards** — Resend, Givebutter, Documenso, Google Cloud Console
+5. **Reproduce locally** — `supabase start && pnpm dev` with the same user/scenario

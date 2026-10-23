@@ -1,0 +1,938 @@
+[
+  {
+    "slug": "landing",
+    "name": "Landing Page",
+    "published_at": "2026-02-20T03:06:16.863Z",
+    "content": {
+      "_uid": "2ce73fb6-352a-44f4-84ee-4e58d8fc7d9f",
+      "sections": [
+        {
+          "_uid": "landing-hero-default",
+          "title": "",
+          "perk_1": "",
+          "perk_2": "",
+          "perk_3": "",
+          "subtitle": "",
+          "component": "landing_hero",
+          "description": "",
+          "status_text": "",
+          "status_link_text": "",
+          "apply_button_text": "",
+          "login_button_text": ""
+        }
+      ],
+      "component": "landing_page"
+    }
+  },
+  {
+    "slug": "login",
+    "name": "Login Page",
+    "published_at": "2026-02-20T03:10:10.368Z",
+    "content": {
+      "_uid": "491306cc-b0f5-46c2-9173-c20feffa38e9",
+      "sections": [
+        {
+          "_uid": "login-hero-default",
+          "component": "login_hero",
+          "apple_note": "",
+          "brand_title": "",
+          "brand_heading": "",
+          "sign_in_title": "",
+          "brand_subtitle": "",
+          "sign_in_subtitle": "",
+          "apple_button_text": "",
+          "magic_link_button": "",
+          "magic_link_helper": "",
+          "magic_link_legend": "",
+          "google_button_text": "",
+          "magic_link_sending": ""
+        }
+      ],
+      "component": "login_page"
+    }
+  },
+  {
+    "slug": "verify",
+    "name": "Verify Page",
+    "published_at": "2026-02-20T03:13:14.410Z",
+    "content": {
+      "_uid": "beb349d2-1e1a-4544-a1e3-9c3d02529445",
+      "sections": [
+        {
+          "_uid": "verify-hero-default",
+          "title": "",
+          "subtitle": "",
+          "component": "verify_hero",
+          "code_error": "",
+          "input_label": "",
+          "no_code_text": "",
+          "resend_button": "",
+          "verify_button": "",
+          "back_link_text": "",
+          "resent_message": "",
+          "resending_button": "",
+          "verifying_button": ""
+        }
+      ],
+      "component": "verify_page"
+    }
+  },
+  {
+    "slug": "apply/apply-signup",
+    "name": "Apply Signup",
+    "published_at": "2026-02-20T02:19:05.948Z",
+    "content": {
+      "_uid": "105be869-cf6d-4c22-bf9b-ac5868e93b95",
+      "sections": [
+        {
+          "_uid": "hero-1",
+          "title": "Camper Application",
+          "subtitle": "Join our community for Burning Man 2026",
+          "component": "apply_signup_hero"
+        },
+        {
+          "_uid": "perks-1",
+          "perks": [
+            {
+              "_uid": "perk-1",
+              "text": "Unlimited waffles + daily dinner service",
+              "component": "apply_signup_perk_item"
+            },
+            {
+              "_uid": "perk-2",
+              "text": "Power, water, showers & shade structures",
+              "component": "apply_signup_perk_item"
+            },
+            {
+              "_uid": "perk-3",
+              "text": "Dance floor with house music",
+              "component": "apply_signup_perk_item"
+            },
+            {
+              "_uid": "perk-4",
+              "text": "~100 person participatory community",
+              "component": "apply_signup_perk_item"
+            }
+          ],
+          "footer": "Takes about 5 minutes to complete",
+          "component": "apply_signup_perks"
+        },
+        {
+          "_uid": "camp-info-1",
+          "component": "apply_signup_camp_info",
+          "dues_title": "Camp Dues",
+          "events_title": "Key Events",
+          "header_title": "What You're Signing Up For",
+          "shifts_title": "What We Ask of You",
+          "overview_title": "Who We Are",
+          "amenities_title": "What We Provide",
+          "header_subtitle": "Learn about camp life, expectations, and dues",
+          "amenities_footer": "...and more! Full power grid, storage, refrigerated kitchen, etc."
+        },
+        {
+          "_uid": "email-form-1",
+          "title": "Let's Get Started",
+          "subtitle": "Enter your email to begin or continue your application",
+          "component": "apply_signup_email_form",
+          "button_text": "Continue with Email",
+          "footer_text": "We'll send you a secure link to access your application. No password needed.",
+          "opt_in_text": "Send me updates about Waffles & House events and community news",
+          "success_title": "Check Your Email"
+        }
+      ],
+      "component": "apply_signup"
+    }
+  },
+  {
+    "slug": "apply/apply-status",
+    "name": "Apply Status",
+    "published_at": "2026-02-20T03:15:45.799Z",
+    "content": {
+      "_uid": "074ddf5e-5f14-4638-9a6c-7d9d0785c714",
+      "sections": [
+        {
+          "_uid": "status-content-default",
+          "component": "apply_status_content"
+        }
+      ],
+      "component": "apply_status_page"
+    }
+  },
+  {
+    "slug": "apply/apply-step-0",
+    "name": "Apply - Step 0",
+    "published_at": "2026-02-13T03:22:59.996Z",
+    "content": {
+      "_uid": "ec2f0bb7-a923-426a-86cc-4ee422c04ffe",
+      "sections": [
+        {
+          "_uid": "c1a98ecc-fedd-4ac7-92d7-84ddfe0a722c",
+          "title": "",
+          "subtitle": "",
+          "component": "apply_step0_hero"
+        },
+        {
+          "_uid": "b1bff478-6a0b-4e51-a419-6f461412c561",
+          "body": "",
+          "title": "",
+          "component": "apply_step0_what_we_do"
+        },
+        {
+          "_uid": "d4624484-7344-4201-a5c0-d14bac888764",
+          "title": "",
+          "summary": "",
+          "component": "apply_step0_commitments",
+          "requirements": []
+        },
+        {
+          "_uid": "cd7b7c63-1af0-4100-b1dd-01cd698d2f4d",
+          "body": "They're sliding scale",
+          "title": "",
+          "component": "apply_step0_dues",
+          "scholarship_note": ""
+        },
+        {
+          "_uid": "7e53d22c-6ff0-4a2c-86a1-d3adbf4d340a",
+          "body": "",
+          "title": "",
+          "component": "apply_step0_warning"
+        },
+        {
+          "_uid": "c9d9f8a7-9c1f-4e00-acf4-a23ac7cec1cc",
+          "label": "",
+          "component": "apply_step0_acknowledgment",
+          "description": "",
+          "ready_message": ""
+        }
+      ],
+      "component": "apply_step-0"
+    }
+  },
+  {
+    "slug": "apply/apply-step-1",
+    "name": "Apply - Step 1 Contact",
+    "published_at": "2026-02-20T02:30:17.142Z",
+    "content": {
+      "_uid": "9f6b70d1-92f6-4543-8a71-534437d98c7b",
+      "sections": [
+        {
+          "_uid": "contact-1",
+          "title": "Let's start with your info",
+          "subtitle": "We just need a few basics to get started",
+          "component": "apply_step1_contact",
+          "email_label": "Email",
+          "phone_label": "Phone",
+          "email_helper": "This is the email you used to sign in",
+          "header_emoji": "📋",
+          "socials_label": "Social Media",
+          "birthday_label": "Birthday",
+          "hometown_label": "Where are you from?",
+          "birthday_helper": "So we can give you a birthday shout-out!",
+          "last_name_label": "Last Name",
+          "first_name_label": "First Name",
+          "phone_placeholder": "(555) 123-4567",
+          "socials_placeholder": "Instagram, Twitter/X, TikTok, etc.",
+          "hometown_placeholder": "e.g., Los Angeles, CA"
+        }
+      ],
+      "component": "apply_step-1"
+    }
+  },
+  {
+    "slug": "apply/apply-step-2",
+    "name": "Apply Step 2",
+    "published_at": "2026-02-20T02:40:34.018Z",
+    "content": {
+      "_uid": "80fab7b3-f474-460f-bceb-909902f20447",
+      "sections": [
+        {
+          "_uid": "step2-connection-default",
+          "component": "apply_step2_connection"
+        }
+      ],
+      "component": "apply_step-2"
+    }
+  },
+  {
+    "slug": "apply/apply-step-3",
+    "name": "Apply Step 3",
+    "published_at": "2026-02-20T02:46:19.512Z",
+    "content": {
+      "_uid": "d1160166-81bb-46ae-9dec-fa24571605e3",
+      "sections": [
+        {
+          "_uid": "step3-logistics-default",
+          "component": "apply_step3_logistics"
+        }
+      ],
+      "component": "apply_step-3"
+    }
+  },
+  {
+    "slug": "apply/apply-step-4",
+    "name": "Apply Step 4",
+    "published_at": "2026-02-20T02:54:15.426Z",
+    "content": {
+      "_uid": "d1cbbd5d-5231-4fe9-9ec7-56ef9f6eabb3",
+      "sections": [
+        {
+          "_uid": "step4-participation-default",
+          "component": "apply_step4_participation"
+        }
+      ],
+      "component": "apply_step-4"
+    }
+  },
+  {
+    "slug": "apply/apply-step-5",
+    "name": "Apply Step 5",
+    "published_at": "2026-02-20T02:58:11.213Z",
+    "content": {
+      "_uid": "665ceb7e-2353-45f3-b21b-97f55b3b2148",
+      "sections": [
+        {
+          "_uid": "step5-about-default",
+          "component": "apply_step5_about"
+        }
+      ],
+      "component": "apply_step-5"
+    }
+  },
+  {
+    "slug": "members/pay-dues-page",
+    "name": "Pay Dues Page",
+    "published_at": "2026-02-22T20:33:21.481Z",
+    "content": {
+      "_uid": "785a3609-74c2-4ee6-94b6-e90794052fa1",
+      "sections": [
+        {
+          "_uid": "2741bbfb-73e3-4dd0-aa4a-30210093d4aa",
+          "title": "Pay Your Dues",
+          "subtitle": "Secure your spot in camp! Pay MEOW!",
+          "component": "pay_dues_hero"
+        },
+        {
+          "_uid": "dce094fe-7bd3-4ff0-89c5-c7ae87d16055",
+          "intro": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 5,
+                  "textAlign": "left"
+                },
+                "content": [
+                  {
+                    "text": "We want Burning Man to be more accessible! So...",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                }
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 5,
+                  "textAlign": "left"
+                },
+                "content": [
+                  {
+                    "text": "We ask that everyone honestly pays what they ",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      },
+                      {
+                        "type": "underline"
+                      }
+                    ]
+                  },
+                  {
+                    "text": "CAN",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      },
+                      {
+                        "type": "italic"
+                      },
+                      {
+                        "type": "underline"
+                      }
+                    ]
+                  },
+                  {
+                    "text": " , vs just what they ",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      },
+                      {
+                        "type": "underline"
+                      }
+                    ]
+                  },
+                  {
+                    "text": "want   ",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      },
+                      {
+                        "type": "italic"
+                      },
+                      {
+                        "type": "underline"
+                      }
+                    ]
+                  },
+                  {
+                    "text": "to",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      },
+                      {
+                        "type": "underline"
+                      }
+                    ]
+                  },
+                  {
+                    "text": "!!",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": "left"
+                }
+              },
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                },
+                "content": [
+                  {
+                    "text": "This radically-honest payment system helps ensure that everything evens out to cover the costs of all our amenities (listed below), and provides scholarships to campers who would otherwise not be able to attend the burn. No one is paid by camp, we are a volunteer-run non profit!",
+                    "type": "text"
+                  }
+                ]
+              }
+            ]
+          },
+          "items": [
+            {
+              "_uid": "50de34ad-b2d6-47d9-ab7d-8f33de7faf18",
+              "icon": "battery_charging",
+              "title": "Full Power Grid ",
+              "component": "pay_dues_dues_cover_item"
+            },
+            {
+              "_uid": "226fa9f4-0b00-4561-bfe2-524dc7efac75",
+              "icon": "shower_head",
+              "title": "Private Showers",
+              "component": "pay_dues_dues_cover_item"
+            },
+            {
+              "_uid": "0a630f1a-be53-4106-8bb2-022f344a7ddb",
+              "icon": "door_open",
+              "title": "Private Porta Potties",
+              "component": "pay_dues_dues_cover_item"
+            },
+            {
+              "_uid": "d67dfc2f-7a93-4dd0-8597-3ae317cde28b",
+              "icon": "utensils",
+              "title": "Camp Meals",
+              "component": "pay_dues_dues_cover_item"
+            },
+            {
+              "_uid": "f5e2b5da-9ec7-42db-812a-cc4ea0a5b60d",
+              "icon": "music",
+              "title": "Sound System",
+              "component": "pay_dues_dues_cover_item"
+            },
+            {
+              "_uid": "dd91eb77-75d5-4aa0-9b4f-67e13f234af1",
+              "icon": "gift",
+              "title": "W&H Swag",
+              "component": "pay_dues_dues_cover_item"
+            },
+            {
+              "_uid": "7f3f3e99-3c86-4e54-a32b-3de8f91cc6ab",
+              "icon": "waffle",
+              "title": "Waffle Supplies",
+              "component": "pay_dues_dues_cover_item"
+            },
+            {
+              "_uid": "0e5d5946-435f-4754-ad13-2d86810db932",
+              "icon": "umbrella",
+              "title": "Shade Structures",
+              "component": "pay_dues_dues_cover_item"
+            },
+            {
+              "_uid": "3bed92f9-8e80-4d33-919c-48a7a93232b5",
+              "icon": "refrigerator",
+              "title": "Our Walk in Fridge",
+              "component": "pay_dues_dues_cover_item"
+            },
+            {
+              "_uid": "2ec696bd-4aae-49a4-a0f1-94b4cf8f0eb0",
+              "icon": "package",
+              "title": "Storage & Transport",
+              "component": "pay_dues_dues_cover_item"
+            },
+            {
+              "_uid": "49bfb2d4-c24d-456b-b3e3-8c9988e75504",
+              "icon": "gift",
+              "title": "Scholarship Fund",
+              "component": "pay_dues_dues_cover_item"
+            }
+          ],
+          "title": "Why are our dues offered in tiers? What do they cover?",
+          "component": "pay_dues_dues_cover"
+        },
+        {
+          "_uid": "149c7022-883b-4aa3-a5c7-5d1b5ac964fc",
+          "body": "",
+          "title": "",
+          "component": "pay_dues_scholarship_banner"
+        },
+        {
+          "_uid": "fcca28b4-1648-49ca-ba28-5ab6f0cea9a4",
+          "component": "pay_dues_choose_tier",
+          "tier_base_body": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                },
+                "content": [
+                  {
+                    "text": "When you travel, do you fly Coach? Do you stay at places like the Days Inn , Travel Lodge, or Super 8?",
+                    "type": "text"
+                  }
+                ]
+              }
+            ]
+          },
+          "min_tier_reason": "",
+          "tier_base_title": "The Classic Golden Waffle",
+          "tier_patron_body": "Do you fly First Class or Private ? Do you stay at places like the Four Seasons, Ritz, Waldorf, or Mandarin?",
+          "choose_tier_intro": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                },
+                "content": [
+                  {
+                    "text": "Please honestly reflect on how you adventure in the default world. ",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "textStyle",
+                        "attrs": {
+                          "color": "#030303"
+                        }
+                      },
+                      {
+                        "type": "bold"
+                      },
+                      {
+                        "type": "underline"
+                      }
+                    ]
+                  },
+                  {
+                    "text": "What kind of travel and /or accommodations do you usually utilize?",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "textStyle",
+                        "attrs": {
+                          "color": "#030303"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                },
+                "content": [
+                  {
+                    "text": "Do you fall somewhere between tiers?",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "textStyle",
+                        "attrs": {
+                          "color": "#030303"
+                        }
+                      },
+                      {
+                        "type": "bold"
+                      },
+                      {
+                        "type": "underline"
+                      }
+                    ]
+                  },
+                  {
+                    "text": " We accept  donations to help you bump up closer to what you can actually afford to offer! ",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "textStyle",
+                        "attrs": {
+                          "color": "#030303"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                }
+              },
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                },
+                "content": [
+                  {
+                    "text": "DONATION INFO:",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "textStyle",
+                        "attrs": {
+                          "color": "#030303"
+                        }
+                      },
+                      {
+                        "type": "bold"
+                      },
+                      {
+                        "type": "underline"
+                      }
+                    ]
+                  },
+                  {
+                    "text": " Waffles & House is a 501(c)(3) organization, so any amount paid above the base dues ($995) is considered tax-deductible donations. Please email treasurer@example.org to request documentation.",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "textStyle",
+                        "attrs": {
+                          "color": "#030303"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "choose_tier_title": "Step 1: What tier is right for you?",
+          "tier_patron_title": "The ALL- STAR Special ",
+          "tier_base_subtitle": "(W&H's Base Dues) ",
+          "tier_standard_body": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                },
+                "content": [
+                  {
+                    "text": "Do you occasionally fly Premium Economy? Are you having a RV/ Trailer delivered on playa? Do you stay at places like the Courtyard, Hampton, or Fairfield Inn?",
+                    "type": "text"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier_standard_title": "The Whipped Cream Dream",
+          "tier_supporter_body": "Do you fly Business Class? Are you flying into the airport on Playa? Having your RV delivered to Playa? Do you stay at places like the W, Hilton, Hyatt, or Marriott?",
+          "tier_patron_subtitle": "(W&H's Base Dues + an ALL-STAR sized donation towards our Scholarship Fund)",
+          "tier_supporter_title": "The Smothered and Covered ",
+          "tier_standard_subtitle": "(W&H's Base Dues + a sweet donation towards our Scholarship Fund)",
+          "tier_supporter_subtitle": "(W&H Base Dues +  a donation dripping in generosity towards our Scholarship Fund)"
+        },
+        {
+          "_uid": "45ffd126-c8c2-4555-9c45-13e221b715d9",
+          "body": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                },
+                "content": [
+                  {
+                    "text": "Can't cover camp's Base Dues of $995- email us at : ",
+                    "type": "text"
+                  },
+                  {
+                    "text": "treasurer@example.org",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "underline"
+                      }
+                    ]
+                  },
+                  {
+                    "text": " Maybe we can help! Scholarships are limited and given on a first come, first served, basis!",
+                    "type": "text"
+                  }
+                ]
+              }
+            ]
+          },
+          "title": "Needing a Scholarship to Help Pay Your Dues?",
+          "component": "pay_dues_financial_assistance"
+        },
+        {
+          "_uid": "0a9f3554-5b5a-43fd-a005-fa332ae2f6f5",
+          "body": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                },
+                "content": [
+                  {
+                    "text": "Simply increase the number of \"tickets\" or dues you're wanting to pay in the \"Complete Payment\" box below. Then, when making your payment, please fill out the info of whoever's dues you're also paying for, in addition to your own! Your payment of their dues will be reflected in their W&H camper portal!",
+                    "type": "text"
+                  }
+                ]
+              }
+            ]
+          },
+          "title": "Paying dues for multiple people?",
+          "component": "pay_dues_partner"
+        },
+        {
+          "_uid": "b45d3747-413f-4bf7-b16c-d58c504979f5",
+          "steps": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "textAlign": null
+                },
+                "content": [
+                  {
+                    "text": "To AVOID FEES:",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  },
+                  {
+                    "text": " ",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "ordered_list",
+                "attrs": {
+                  "order": 1
+                },
+                "content": [
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "attrs": {
+                          "textAlign": null
+                        },
+                        "content": [
+                          {
+                            "text": "After filling out all of your info, when it shows your total owed, you'll notice that below your total owed, it will show the \"Processing Fee\" being added to your total. ",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "attrs": {
+                          "textAlign": null
+                        },
+                        "content": [
+                          {
+                            "text": "Click EDIT ",
+                            "type": "text",
+                            "marks": [
+                              {
+                                "type": "underline"
+                              }
+                            ]
+                          },
+                          {
+                            "text": "(written in gold text next to the fee) and ",
+                            "type": "text"
+                          },
+                          {
+                            "text": "UNCHECK the \"I want to cover fees\" ",
+                            "type": "text",
+                            "marks": [
+                              {
+                                "type": "underline"
+                              }
+                            ]
+                          },
+                          {
+                            "text": "to zero out these fees. ",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "attrs": {
+                          "textAlign": null
+                        },
+                        "content": [
+                          {
+                            "text": "In the next box down you'll see a heart and an \"Optional Tip\" of 15%. Click on the 15% and ",
+                            "type": "text"
+                          },
+                          {
+                            "text": "toggle down to \"OTHER\" and type in 0",
+                            "type": "text",
+                            "marks": [
+                              {
+                                "type": "underline"
+                              }
+                            ]
+                          },
+                          {
+                            "text": ". This will zero out those fees. ",
+                            "type": "text"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "paragraph",
+                        "attrs": {
+                          "textAlign": null
+                        },
+                        "content": [
+                          {
+                            "text": "Now you should ONLY be paying what you owe for dues!",
+                            "type": "text",
+                            "marks": [
+                              {
+                                "type": "bold"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "title": "READ BEFORE YOU PAY!!!!   Read how to pay WITHOUT added fees!!",
+          "component": "pay_dues_checkout_help",
+          "scholarship_reminder": "Do you need a scholarship to help pay dues?"
+        },
+        {
+          "_uid": "683cc1a6-259f-4da0-92de-80359c723441",
+          "component": "pay_dues_complete_payment",
+          "nonprofit_note": "",
+          "complete_payment_title": ""
+        },
+        {
+          "_uid": "28afe323-ec25-4047-9f99-78ea6fa34eee",
+          "prefix": "",
+          "suffix": "",
+          "component": "pay_dues_paid_message"
+        },
+        {
+          "_uid": "ce7b0641-db15-47a9-8dee-39fb9c036634",
+          "title": "",
+          "component": "pay_dues_rv"
+        }
+      ],
+      "component": "pay-dues-page"
+    }
+  },
+  {
+    "slug": "emails/base",
+    "name": "Email Base",
+    "published_at": "2026-02-23T01:28:37.590Z",
+    "content": {
+      "_uid": "a6f9c1d3-f3a0-4bfc-a801-68b328d9945c",
+      "component": "email_base",
+      "logo_text": "🧇 Waffles & House",
+      "footer_url": "https://wafflecamp.com",
+      "logo_image": {
+        "id": 147949464191511,
+        "alt": "",
+        "name": "",
+        "focus": "",
+        "title": "",
+        "source": "",
+        "filename": "https://a.storyblok.com/f/290481813731719/1500x432/11b514a0af/wafflecamp-logo.png",
+        "copyright": "",
+        "fieldtype": "asset",
+        "meta_data": {},
+        "is_external_url": false
+      },
+      "footer_text": "Waffles & House Theme Camp • Burning Man",
+      "noreply_text": "This email was sent from a no-reply address. Please do not reply directly to this message. If you have questions, reach out to info@wafflecamp.com.",
+      "contact_email": "info@wafflecamp.com",
+      "footer_url_text": "wafflecamp.com"
+    }
+  }
+]

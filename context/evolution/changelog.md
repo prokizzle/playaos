@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-22 — Camp website workspace consolidation (playa-17o)
+
+- Imported pinned Wafflecamp and BRC source snapshots with provenance manifests, scoped guides and independent app configurations.
+- Shared public API/UI packages resolve from the workspace; tenant authorization boundaries and branded routes remain unchanged. Table development peers and a generic marketing-data wrapper are aligned with current dependencies.
+- Camp-only PRs select their own checks; shared and unknown paths conservatively verify all consumers.
+- BRC browser error reporting uses the current Next.js instrumentation entrypoint; unsupported standalone Docker advertising is removed from Wafflecamp.
+- ADR-120 records preservation, validation and reversible deployment migration. Production project changes require verified previews; import alone does not complete deployment migration.
+
 ## 2026-10-22 — Complete Burning Man MCP coverage (playa-3lg)
 
 - Added official mutant-vehicle discovery (2026+), typed UID detail reads for all four resource types, art filters and public metadata.

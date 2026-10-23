@@ -1,0 +1,222 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+/* Waffles appearance pack (PLA-1190): owns the waffles-light/waffles-dark
+   DaisyUI themes and the --playaos-* tokens the @playaos/ui-kit components read. */
+@import "@playaos/ui-kit/appearance/waffles.css";
+@plugin "@tailwindcss/typography";
+
+@plugin "daisyui" {
+  themes:
+    light --default,
+    dark,
+    cupcake,
+    bumblebee,
+    emerald,
+    corporate,
+    synthwave,
+    retro,
+    cyberpunk,
+    valentine,
+    halloween,
+    garden,
+    forest,
+    aqua,
+    lofi,
+    pastel,
+    fantasy,
+    wireframe,
+    black,
+    luxury,
+    dracula,
+    cmyk,
+    autumn,
+    business,
+    acid,
+    lemonade,
+    night,
+    coffee,
+    winter,
+    dim,
+    nord,
+    sunset;
+}
+
+/* @playaos/ui-kit components. No precompiled stylesheet is imported — scan the
+   installed packages so Tailwind emits only the kit classes this app uses. */
+@source "../../node_modules/@playaos/ui-kit/dist";
+@source "../../node_modules/@playaos/ui-default/dist";
+@source "../../node_modules/@playaos/ui/dist";
+
+/* DaisyUI marketing theme - yellow/black Squarespace branding */
+@plugin "daisyui/theme" {
+  name: "waffles-marketing";
+  default: false;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(1 0 0);
+  --color-base-200: oklch(0.97 0 0);
+  --color-base-300: oklch(0.93 0 0);
+  --color-base-content: oklch(0 0 0);
+  --color-primary: oklch(0.96 0.2 103);
+  --color-primary-content: oklch(0 0 0);
+  --color-secondary: oklch(0 0 0);
+  --color-secondary-content: oklch(1 0 0);
+  --color-accent: oklch(0.96 0.2 103);
+  --color-accent-content: oklch(0 0 0);
+  --color-neutral: oklch(0.15 0 0);
+  --color-neutral-content: oklch(1 0 0);
+  --color-info: oklch(0.623 0.214 259.815);
+  --color-info-content: oklch(0.97 0.014 254.604);
+  --color-success: oklch(0.65 0.25 140);
+  --color-success-content: oklch(0.98 0.01 140);
+  --color-warning: oklch(0.8 0.25 80);
+  --color-warning-content: oklch(0.2 0.05 80);
+  --color-error: oklch(0.577 0.245 27.325);
+  --color-error-content: oklch(0.98 0.01 30);
+  --radius-selector: 0;
+  --radius-field: 0;
+  --radius-box: 0;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+[data-theme="waffles-marketing"] {
+  --font-sans: var(--font-poppins);
+}
+
+/* Marketing site animations */
+@layer utilities {
+  @keyframes marketing-fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes marketing-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes marketing-scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .marketing-fade-up {
+    animation: marketing-fade-up 0.6s ease-out both;
+  }
+
+  .marketing-fade-in {
+    animation: marketing-fade-in 0.5s ease-out both;
+  }
+
+  .marketing-scale-in {
+    animation: marketing-scale-in 0.5s ease-out both;
+  }
+
+  .marketing-delay-1 {
+    animation-delay: 0.1s;
+  }
+  .marketing-delay-2 {
+    animation-delay: 0.2s;
+  }
+  .marketing-delay-3 {
+    animation-delay: 0.3s;
+  }
+  .marketing-delay-4 {
+    animation-delay: 0.4s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketing-fade-up,
+  .marketing-fade-in,
+  .marketing-scale-in {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+:root {
+  /* fonts */
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-geist-mono);
+}
+
+@layer base {
+  body {
+    @apply bg-base-100 text-base-content;
+    font-family: var(--font-sans), system-ui, sans-serif;
+  }
+}
+
+@layer utilities {
+  html[data-font="inter"] body {
+    --font-sans: var(--font-inter);
+  }
+  html[data-font="roboto"] body {
+    --font-sans: var(--font-roboto);
+  }
+  html[data-font="poppins"] body {
+    --font-sans: var(--font-poppins);
+  }
+  html[data-font="geist"] body {
+    --font-sans: var(--font-geist);
+  }
+  html[data-font="geistMono"] body {
+    --font-sans: var(--font-geist-mono);
+  }
+  html[data-font="jakarta"] body {
+    --font-sans: var(--font-jakarta);
+  }
+  html[data-font="nunito"] body {
+    --font-sans: var(--font-nunito);
+  }
+  html[data-font="gabriela"] body {
+    --font-sans: var(--font-gabriela);
+  }
+  html[data-font="outfit"] body {
+    --font-sans: var(--font-outfit);
+  }
+  html[data-font="manrope"] body {
+    --font-sans: var(--font-manrope);
+  }
+  html[data-font="dmSans"] body {
+    --font-sans: var(--font-dm-sans);
+  }
+  html[data-font="greatVibes"] body {
+    --font-sans: var(--font-great-vibes);
+  }
+}
+
+html {
+  overscroll-behavior: none;
+}
+
+.disable-transitions * {
+  transition: none !important;
+}
+
+/* react-doc-viewer: MS Office renderer iframe needs explicit height */
+#msdoc-renderer {
+  height: 80vh;
+}

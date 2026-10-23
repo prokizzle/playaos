@@ -1,0 +1,89 @@
+import type { PlayaOSClient } from "@playaos/api-client";
+import { describe, expect, it, vi } from "vitest";
+
+import { buildPhotoExportOperations } from "./photo-exports";
+
+describe("photo export facade", () => {
+  it("keeps attending filter, maps search, and lets API select active year and actor", async () => {
+    const create = vi.fn().mockResolvedValue({ id: "job", status: "pending", createdAt: "now" });
+    const domain = buildPhotoExportOperations(
+      () => ({ photoExports: { create } }) as unknown as PlayaOSClient,
+      "playaos",
+    );
+    expect(
+      await domain.createExport({ role: "all", status: "active", attending: "true", q: "Ada" }, "legacy-id"),
+    ).toEqual({ jobId: "job", status: "pending", createdAt: "now" });
+    expect(create).toHaveBeenCalledWith({ role: "all", status: "active", attending: "true", search: "Ada" });
+  });
+  it("maps progress fields without inventing processing timestamps", async () => {
+    const get = vi.fn().mockResolvedValue({
+      id: "job",
+      status: "processing",
+      totalMembers: 10,
+      photosIncluded: 4,
+      photosMissing: 2,
+      photosFailed: 1,
+      fileName: null,
+      errorMessage: null,
+      createdAt: "created",
+      startedAt: "started",
+      completedAt: null,
+    });
+    const domain = buildPhotoExportOperations(() => ({ photoExports: { get } }) as unknown as PlayaOSClient, "playaos");
+    expect(await domain.getExport("job", "actor")).toEqual({
+      id: "job",
+      status: "processing",
+      totalMembers: 10,
+      photosExported: 4,
+      missingPhotos: 2,
+      failedPhotos: 1,
+      fileName: null,
+      errorMessage: null,
+      createdAt: "created",
+      startedAt: "started",
+      completedAt: null,
+    });
+  });
+});
+
+it("loads the gallery with all pages and the acting admin's export history", async () => {
+  const member = {
+    id: "m",
+    name: "Ada",
+    email: "ada@example.com",
+    role: "member",
+    status: "active",
+    attendanceResponse: "attending",
+    profilePhotoPath: "https://cdn.example/photo.jpg",
+  };
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce({ data: Array.from({ length: 100 }, () => member), total: 101 })
+    .mockResolvedValueOnce({ data: [{ ...member, id: "last" }], total: 101 });
+  const jobs = vi.fn().mockResolvedValue([
+    {
+      id: "job",
+      status: "processing",
+      totalMembers: 101,
+      photosIncluded: 10,
+      photosMissing: 1,
+      photosFailed: 0,
+      fileName: null,
+      errorMessage: null,
+      createdAt: "now",
+      startedAt: "now",
+      completedAt: null,
+    },
+  ]);
+  const domain = buildPhotoExportOperations(
+    () => ({ members: { list }, photoExports: { list: jobs } }) as unknown as PlayaOSClient,
+    "playaos",
+  );
+  const result = await domain.getGallery({ role: "all", status: "active", attending: "true", q: "Ada" }, "actor");
+  expect(result.members).toHaveLength(101);
+  expect(result.members[100]).toMatchObject({ id: "last", displayPhotoUrl: member.profilePhotoPath });
+  expect(result.jobs[0]).toMatchObject({ photosExported: 10, missingPhotos: 1 });
+  expect(list).toHaveBeenLastCalledWith(
+    expect.objectContaining({ roles: "member,admin,super_admin", statuses: "active", attending: "true", offset: 100 }),
+  );
+});

@@ -1,0 +1,72 @@
+import type { ReactFormExtendedApi } from "@tanstack/react-form";
+
+import type { AttendanceResponse } from "@/lib/queries/camp-years";
+import type { Database } from "@/types/database";
+
+import type { ProfileFormData } from "./profile-form.schema";
+
+type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"];
+
+export interface CampYearFields {
+  arrival_date?: string | null;
+  arrival_time?: string | null;
+  departure_date?: string | null;
+  departure_time?: string | null;
+  attendance_response?: AttendanceResponse | null;
+  is_build_week?: boolean | null;
+  build_arrival_date?: string | null;
+  is_strike?: boolean | null;
+  transport_mode?: string | null;
+  burner_bus_arrival_date?: string | null;
+  burner_bus_arrival_time?: string | null;
+  burner_air_arrival_date?: string | null;
+  burner_air_arrival_time?: string | null;
+  burner_air_departure_date?: string | null;
+  burner_air_departure_time?: string | null;
+  private_plane_arrival_date?: string | null;
+  private_plane_arrival_time?: string | null;
+  private_plane_departure_date?: string | null;
+  private_plane_departure_time?: string | null;
+  departure_transport_mode?: string | null;
+  burner_bus_departure_date?: string | null;
+  burner_bus_departure_time?: string | null;
+  container_service?: string | null;
+  container_item_count?: number | null;
+  container_shipping_notes?: string | null;
+  wants_bike_rental?: boolean | null;
+  bike_type_preference?: string | null;
+  cook_or_clean_preference?: string | null;
+  years_attended?: number[] | null;
+  ticket_status?: string | null;
+  ticket_confirmation_number?: string | null;
+  ticket_notes?: string | null;
+  has_will_call_ticket?: boolean | null;
+}
+
+/** Profile merged with camp year data (arrival_date, transport_mode, etc. come from member_camp_years). */
+export type Profile = Partial<ProfileRow> &
+  Pick<
+    ProfileRow,
+    "id" | "name" | "role" | "email" | "profile_photo_path" | "home_city" | "is_747_alumni" | "year_joined"
+  > &
+  CampYearFields & {
+    is_attending_this_year: boolean;
+  };
+
+/** The form instance returned by useForm<ProfileFormData> with no validators. */
+// biome-ignore lint/suspicious/noExplicitAny: FormApi has many generic params; we only need TFormData
+type _FormRest = any;
+export type ProfileFormInstance = ReactFormExtendedApi<
+  ProfileFormData,
+  _FormRest,
+  _FormRest,
+  _FormRest,
+  _FormRest,
+  _FormRest,
+  _FormRest,
+  _FormRest,
+  _FormRest,
+  _FormRest,
+  _FormRest,
+  _FormRest
+>;

@@ -1,0 +1,229 @@
+import { AlertTriangle, CheckCircle2, ClipboardList, Filter, Users } from "lucide-react";
+import type { Metadata } from "next";
+
+import { PageHeader } from "@/components/page-header";
+import { fetchAllMemberReadiness, type MemberReadiness } from "@/lib/gates/bulk";
+
+export const metadata: Metadata = {
+  title: "Member Readiness | Reports",
+  description: "Track outstanding tasks and readiness for all camp members",
+};
+
+function ReadinessBadge({ percent }: { percent: number }) {
+  if (percent === 100) {
+    return <span className="badge badge-success badge-sm gap-1">100%</span>;
+  }
+  if (percent >= 75) {
+    return <span className="badge badge-warning badge-sm gap-1">{percent}%</span>;
+  }
+  return <span className="badge badge-error badge-sm gap-1">{percent}%</span>;
+}
+
+function GateStatusDot({ status }: { status: "locked" | "unlocked" }) {
+  return status === "unlocked" ? (
+    <span className="inline-block h-2.5 w-2.5 rounded-full bg-success" title="Unlocked" />
+  ) : (
+    <span className="inline-block h-2.5 w-2.5 rounded-full bg-error" title="Locked" />
+  );
+}
+
+function SummaryCards({ members }: { members: MemberReadiness[] }) {
+  const total = members.length;
+  const fullyReady = members.filter((m) => m.readinessPercent === 100).length;
+  const needsAttention = members.filter((m) => m.readinessPercent < 100).length;
+  const critical = members.filter((m) => m.readinessPercent < 50).length;
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="card bg-base-100 shadow">
+        <div className="card-body py-4">
+          <div className="flex items-center gap-3">
+            <Users className="h-5 w-5 text-base-content/60" />
+            <div>
+              <p className="font-bold text-2xl">{total}</p>
+              <p className="text-base-content/60 text-xs">Total Members</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="card bg-base-100 shadow">
+        <div className="card-body py-4">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="h-5 w-5 text-success" />
+            <div>
+              <p className="font-bold text-2xl">{fullyReady}</p>
+              <p className="text-base-content/60 text-xs">Fully Ready (100%)</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="card bg-base-100 shadow">
+        <div className="card-body py-4">
+          <div className="flex items-center gap-3">
+            <ClipboardList className="h-5 w-5 text-warning" />
+            <div>
+              <p className="font-bold text-2xl">{needsAttention}</p>
+              <p className="text-base-content/60 text-xs">Need Attention</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="card bg-base-100 shadow">
+        <div className="card-body py-4">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="h-5 w-5 text-error" />
+            <div>
+              <p className="font-bold text-2xl">{critical}</p>
+              <p className="text-base-content/60 text-xs">Critical (&lt;50%)</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReadinessTable({
+  members,
+  showOutstandingOnly,
+}: {
+  members: MemberReadiness[];
+  showOutstandingOnly: boolean;
+}) {
+  const filtered = showOutstandingOnly ? members.filter((m) => m.readinessPercent < 100) : members;
+
+  // Sort: lowest readiness first, then alphabetical
+  const sorted = [...filtered].sort((a, b) => {
+    if (a.readinessPercent !== b.readinessPercent) return a.readinessPercent - b.readinessPercent;
+    return (a.name ?? "").localeCompare(b.name ?? "");
+  });
+
+  if (sorted.length === 0) {
+    return (
+      <div className="card bg-base-100 shadow">
+        <div className="card-body items-center py-12 text-center">
+          <CheckCircle2 className="h-12 w-12 text-success" />
+          <p className="font-medium text-lg">All members are fully ready!</p>
+          <p className="text-base-content/60 text-sm">No outstanding tasks to display.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card bg-base-100 shadow">
+      <div className="overflow-x-auto">
+        <table className="table-sm table">
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th className="text-center">Readiness</th>
+              <th className="text-center">Active</th>
+              <th className="text-center">Profile</th>
+              <th className="text-center">Dates</th>
+              <th className="text-center">Shelter</th>
+              <th className="text-center">WhatsApp</th>
+              <th className="text-center">Meownual</th>
+              <th>Outstanding Items</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((member) => (
+              <tr key={member.id} className={member.readinessPercent < 50 ? "bg-error/5" : ""}>
+                <td>
+                  <div>
+                    <p className="font-medium">{member.name}</p>
+                    <p className="text-base-content/50 text-xs">{member.email}</p>
+                  </div>
+                </td>
+                <td className="text-center">
+                  <ReadinessBadge percent={member.readinessPercent} />
+                </td>
+                <td className="text-center">
+                  <GateStatusDot status={member.gateResults.active.status} />
+                </td>
+                <td className="text-center">
+                  <GateStatusDot status={member.gateResults.profile.status} />
+                </td>
+                <td className="text-center">
+                  <GateStatusDot status={member.gateResults.shift.status} />
+                </td>
+                <td className="text-center">
+                  <GateStatusDot status={member.gateResults.shelter.status} />
+                </td>
+                <td className="text-center">
+                  {member.onboarding.whatsappJoined ? (
+                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-success" />
+                  ) : (
+                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-base-300" />
+                  )}
+                </td>
+                <td className="text-center">
+                  {member.onboarding.meownualAcknowledged ? (
+                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-success" />
+                  ) : (
+                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-base-300" />
+                  )}
+                </td>
+                <td>
+                  {member.outstandingItems.length > 0 ? (
+                    <div className="flex flex-wrap gap-1">
+                      {member.outstandingItems.map((item) => (
+                        <span key={item} className="badge badge-outline badge-sm">
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-success text-xs">All complete</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export default async function ReadinessReportPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
+  const members = await fetchAllMemberReadiness();
+  const params = await searchParams;
+  const showOutstandingOnly = params.filter === "outstanding";
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Member Readiness" subtitle="Track outstanding tasks across all camp members" />
+
+      <SummaryCards members={members} />
+
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Filter className="h-4 w-4 text-base-content/60" />
+          <div className="flex gap-1">
+            <a
+              href="/admin/reports/readiness"
+              className={`btn btn-xs ${!showOutstandingOnly ? "btn-primary" : "btn-ghost"}`}
+            >
+              All Members
+            </a>
+            <a
+              href="/admin/reports/readiness?filter=outstanding"
+              className={`btn btn-xs ${showOutstandingOnly ? "btn-primary" : "btn-ghost"}`}
+            >
+              Needs Attention
+            </a>
+          </div>
+        </div>
+        <p className="text-base-content/50 text-sm">
+          {showOutstandingOnly
+            ? `${members.filter((m) => m.readinessPercent < 100).length} members need attention`
+            : `${members.length} members total`}
+        </p>
+      </div>
+
+      <ReadinessTable members={members} showOutstandingOnly={showOutstandingOnly} />
+    </div>
+  );
+}

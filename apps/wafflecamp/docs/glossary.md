@@ -1,0 +1,169 @@
+# Project Glossary
+
+> Single source of truth for domain terminology. Use these terms consistently in code,
+> UI copy, documentation, and conversation. When in doubt, check here first.
+>
+> *Inspired by The Pragmatic Programmer's project glossary.*
+
+---
+
+## The Camp
+
+| Term | Definition |
+|------|-----------|
+| **Waffles & House** | The camp's official name. "WaffleCamp" is the app/domain name, not the camp name. |
+| **Camp Year** | An annual instance of the camp. States: `planning` → `active` → `finalized`. |
+| **Pre-Event** | Planning phase before the camp physically begins. |
+| **Build Week** | The week before the main event when infrastructure is constructed on-site. |
+| **Burn Week** | The main event week. (Burning Man terminology.) |
+| **Strike** | Post-event teardown and cleanup. Not a labor strike — this is Burning Man terminology for dismantling the camp. |
+| **Playa** | The desert surface at Black Rock City. Used in field names like `playaName` and `onPlayaAddress`. Refers to the physical event location. |
+| **Waffolympics** | Camp-internal games/competition event with teams, events, and medals. |
+| **Summer Camp** | A separate multi-day event outside the main Burning Man camp, at a different location. Has its own RSVPs, tasks, and payment tracking. |
+
+## People & Roles
+
+| Term | Definition |
+|------|-----------|
+| **Applicant** | A person who has submitted an application but has not yet been approved. Not yet a member. |
+| **Member** | An approved camp participant. The canonical term for anyone in the camp — never "user" or "participant" in UI copy. |
+| **Admin** | A camp administrator who manages members, payments, schedules, and operations. |
+| **Super Admin** | Highest privilege level, typically camp leadership. Can do everything an admin can, plus manage other admins. |
+| **Interviewer** | An admin assigned to conduct a vibe check with an applicant. |
+| **Profile** | The database record for a person (members table). Contains name, contact info, dietary needs, etc. Distinct from "account" (auth). |
+
+## Application Workflow
+
+| Term | Definition |
+|------|-----------|
+| **Application** | A formal submission by a prospective member. Contains background, experience, shelter preferences. |
+| **Vibe Check** | The informal name for an applicant interview. Evaluates cultural fit. The database uses "interview" but camp culture says "vibe check." Prefer "vibe check" in UI copy, "interview" in code/schema. |
+| **Waitlist** | Applicants approved but awaiting space. Not rejected — they'll be admitted if room opens. |
+| **Application Status** | Lifecycle: `draft` → `pending` → `invite_sent` → `interview_scheduled` → `interviewed` → `approved` / `rejected` / `waitlisted` |
+
+## Membership & Dues
+
+| Term | Definition |
+|------|-----------|
+| **Dues** | What a member owes. The obligation. Types: `base_dues`, `rv_30amp`, `rv_50amp`, `donation`, etc. |
+| **Fee Tier** | A pricing level for a given camp year (e.g., Standard, Supporter, Patron). Defines how much dues cost. |
+| **Fee Assignment** | The specific tier assigned to a member for a year. Links a person to a price. |
+| **Pricing Window** | A time-bound price within a tier (early bird, regular, late). Same tier can cost different amounts depending on when you pay. |
+| **Scholarship** | Financial aid that reduces or eliminates dues. States: `assigned` → `used` / `expired`. |
+| **Discount Code** | A promotional code for fee reduction. Distinct from scholarships (codes are self-serve, scholarships are assigned). |
+| **Payment Status** | States: `pending` → `paid` / `overdue` / `cancelled` |
+| **Givebutter** | Third-party payment platform used for collecting dues and donations. Integrated via embeddable widgets. |
+
+## Shelter & Accommodation
+
+| Term | Definition |
+|------|-----------|
+| **Shelter** | Any physical dwelling at camp. The generic term — covers RVs, tents, vehicles, and structures. Never "housing" or "accommodation" in code. |
+| **Shelter Type** | Categories: `rv`, `shiftpod`, `tent`, `hexayurt`, `car`, `truck`, `van`, `trailer`, `other` |
+| **RV Amperage** | Electrical service level for RVs: 30-amp or 50-amp. Affects dues (different RV fee tiers). |
+| **Shelter Assignment** | Links a member to a shelter. Tracks owner vs. guest. Status: `pending` → `confirmed` / `invited` → `declined`. |
+| **Shelter Owner** | The person who created the shelter listing. Can invite others (shelter mates) to share it. |
+
+## Shifts & Labor
+
+| Term | Definition |
+|------|-----------|
+| **Shift** | A scheduled work period. Has a type, date, time, and capacity. |
+| **Shift Type** | Category of work (kitchen, setup, breakdown, etc.). Defined per camp year. |
+| **Shift Assignment** | An admin assigning a member to a specific shift. Distinct from signup. |
+| **Shift Signup** | A member volunteering for an available shift. Self-service. |
+
+## Ticketing
+
+| Term | Definition |
+|------|-----------|
+| **Ticket** | A Burning Man event entry ticket. The camp doesn't sell these — members acquire them independently. |
+| **Ticket Status** | Where a member stands: `have_ticket`, `need_ticket`, `step_enrolled`, `low_income_approved` |
+| **STEP** | **S**ecure **T**icket **E**xchange **P**rogram. Burning Man's official waitlist/transfer system for sold-out tickets. |
+
+## Documents & Waivers
+
+| Term | Definition |
+|------|-----------|
+| **Document** | A required form (waiver, agreement, liability release) that members must sign. |
+| **Document Signature** | A digital signature record. Proves a member has signed a specific document. |
+| **Document Reminder** | Automated nudge sequence: `initial` → `7day` → `3day` → `1day` → `overdue` |
+
+## Logistics & Transport
+
+| Term | Definition |
+|------|-----------|
+| **Caravan** | An organized group travel arrangement. Multiple vehicles traveling together to/from the event. |
+| **Rideshare** | Ride coordination between members. Has two sides: offers (drivers) and requests (passengers). |
+| **Transport Mode** | How a member gets to the event: `personal_vehicle`, `rv`, `burner_bus`, `rideshare`, `burner_air`, `private_plane`, `other` |
+
+## Communication
+
+| Term | Definition |
+|------|-----------|
+| **Broadcast** | A bulk email sent to a segment of members. Distinct from transactional emails (which are triggered by actions). |
+| **Transactional Email** | An email triggered by a specific action (shift assignment, payment confirmation, document reminder). Has per-recipient data or attachments. |
+| **Email Template** | A React Email component that defines an email's layout and copy. Templates use in-repo default content with legacy hardcoded values. See `src/lib/email/templates/*` and `src/lib/storyblok/email-content.ts`. |
+| **Email Base** | Shared header/footer content for emails, currently defined as hardcoded defaults. See `src/lib/storyblok/email-content.ts`. |
+
+## Inventory & Equipment
+
+| Term | Definition |
+|------|-----------|
+| **Inventory Item** | A physical camp asset (tools, kitchen gear, power equipment, decor). Tracked across years. |
+| **Inventory Location** | Where an item is stored: `container_b1`/`b2`/`b3`, `chilly`, `storage_unit`, `personal`, `onsite`, `offsite` |
+| **Bike Rental** | Camp bikes available for member checkout. Tracked via check-in/check-out log with waiver requirement. |
+
+## Operations & Finance
+
+| Term | Definition |
+|------|-----------|
+| **Task** | An operational work item (not a shift). Has phase, priority, status, and team assignment. |
+| **Task Team** | The department responsible: `infrastructure`, `kitchen`, `power`, `water`, `entertainment`, `logistics`, `placement`, `general`, `lounge` |
+| **Budget Item** | An individual expense line item, categorized by department. |
+| **Vendor** | An external service provider (power, water, sanitation, rentals, food). |
+| **Admin Team** | An internal committee/department. Members have roles: `lead` or `member`. |
+
+## Check-in & Tracking
+
+| Term | Definition |
+|------|-----------|
+| **Check-in** | Recording a member's arrival or departure on-site. |
+| **Check-in Type** | Purpose of check-in: `placement`, `donation`, `lnt`, `general` |
+| **LNT** | **L**eave **N**o **T**race. Environmental principle central to Burning Man — the site must be restored to its original condition. |
+
+## Technical Terms
+
+| Term | Definition |
+|------|-----------|
+| **Sanity** | Headless CMS used for marketing pages. Content is edited in Sanity Studio at `/admin/studio` and read through `src/lib/sanity/*`. |
+| **Sanity Studio** | Embedded content editing interface for marketing pages. Local/admin path is `/admin/studio`; hosted Studio builds use `SANITY_STUDIO_BASE_PATH=/`. |
+| **GROQ** | Sanity's query language, used by `src/lib/sanity/queries.ts` to fetch marketing documents. |
+| **Legacy Storyblok Defaults** | Historical `src/lib/storyblok/*` namespace that now returns hardcoded portal/auth/email defaults. It is not backed by the external Storyblok CMS. |
+| **Resend** | Transactional email service. All API calls go through the rate-limited `enqueueResend()` queue. |
+| **Givebutter Widget** | Embedded payment form from Givebutter, used for dues collection. |
+
+---
+
+## Preferred Usage
+
+When multiple words could describe the same thing, use the canonical term:
+
+| Use this | Not this | Context |
+|----------|----------|---------|
+| member | user, participant, camper | Referring to approved camp participants |
+| applicant | candidate, prospect | Someone in the application process |
+| shelter | housing, accommodation, structure | Any dwelling at camp |
+| vibe check | interview (in UI copy) | The applicant evaluation meeting |
+| interview | vibe check (in code/schema) | Database columns and variable names |
+| dues | fees (when referring to what's owed) | The member's financial obligation |
+| fee tier | pricing tier, membership level | The pricing structure |
+| shift | task (for scheduled labor) | Time-bound work assignments |
+| task | to-do, work item | Operational work items (not time-bound like shifts) |
+| broadcast | blast, bulk email, campaign | Mass email sends |
+| strike | teardown, breakdown (in event context) | Post-event dismantling |
+| check-in | checkin, check in | Hyphenated in UI, `checkin` in code |
+
+---
+
+*Last updated: 2026-02-22. Update this file when new domain concepts are introduced or terminology decisions are made.*

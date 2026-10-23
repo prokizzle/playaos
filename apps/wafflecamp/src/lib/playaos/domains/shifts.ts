@@ -1,0 +1,282 @@
+import type {
+  AdminShift,
+  AdminShiftType,
+  MemberTagAssignment,
+  PlayaOSClient,
+  ShiftAdminOperation,
+  ShiftAdminOperationResult,
+  ShiftAdminWorkflow,
+  ShiftAdminWorkflowResult,
+} from "@playaos/api-client";
+
+import { createClient } from "@/lib/supabase/server";
+
+import { type PlayaosBackend, resolveBackend } from "../flag";
+import type { ImportantDate, ImportantDatesDomain } from "./important-dates";
+import { buildShiftPlannerReads } from "./shifts-planner";
+
+export interface AdminShiftRow {
+  id: string;
+  shift_date: string;
+  start_time: string;
+  end_time: string;
+  max_slots: number;
+  notes?: string;
+  is_published?: boolean;
+  shift_type_name: string;
+  signups: Array<{
+    id: string;
+    user_id?: string;
+    member_name: string;
+    status: string;
+    role?: string;
+    force_assigned?: boolean;
+    dietary_restrictions?: string[] | null;
+  }>;
+}
+
+export interface AdminShiftTypeRow {
+  id: string;
+  name: string;
+  description: string | null;
+  duration_hours: number;
+}
+
+export interface AdminShiftsPageData {
+  eventStartDate: string | null;
+  eventEndDate: string | null;
+  shiftTypes: AdminShiftTypeRow[];
+  shifts: AdminShiftRow[];
+  memberTagsMap: Record<string, { name: string; color: string }[]>;
+}
+
+export interface ShiftsDomain {
+  mobile: PlayaOSClient["shifts"]["mobile"];
+  memberAction: PlayaOSClient["shifts"]["memberAction"];
+  getMemberView: typeof import("./shifts-legacy-member").getLegacyMemberShiftView;
+  getAvailableMembersForShift: typeof import("./shifts-legacy-planner").getAvailableMembersForShift;
+  getAvailableSheltersForShift: typeof import("./shifts-legacy-planner").getAvailableSheltersForShift;
+  getUnassignedMembers: typeof import("./shifts-legacy-planner").getUnassignedMembers;
+  getShelterMatesForShift: typeof import("./shifts-legacy-planner").getShelterMatesForShift;
+  fetchRosterWithQuotas: typeof import("./shifts-legacy-planner").fetchRosterWithQuotas;
+
+  adminWorkflow(input: ShiftAdminWorkflow): Promise<ShiftAdminWorkflowResult>;
+  adminOperation(input: ShiftAdminOperation): Promise<ShiftAdminOperationResult>;
+  getAdminPageData(year: number): Promise<AdminShiftsPageData>;
+}
+
+const PAGE_LIMIT = 100;
+const MAX_PAGES = 20;
+
+function fromApiType(row: AdminShiftType): AdminShiftTypeRow {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    duration_hours: row.durationHours === null ? 2 : Number(row.durationHours),
+  };
+}
+
+function fromApiShift(row: AdminShift): AdminShiftRow {
+  return {
+    id: row.id,
+    shift_date: row.shiftDate,
+    start_time: row.startTime ?? "09:00",
+    end_time: row.endTime ?? "11:00",
+    max_slots: row.maxSlots ?? 2,
+    notes: row.notes ?? undefined,
+    is_published: row.isPublished ?? false,
+    shift_type_name: row.shiftType?.name ?? "Unknown",
+    signups: row.shiftSignups.map((signup) => ({
+      id: signup.id,
+      user_id: signup.userId,
+      member_name: signup.member?.name ?? "Unknown",
+      status: signup.status ?? "signed_up",
+      role: signup.role ?? "volunteer",
+      force_assigned: signup.forceAssigned ?? false,
+      dietary_restrictions: signup.member?.dietaryRestrictions ?? null,
+    })),
+  };
+}
+
+function tagsMap(assignments: MemberTagAssignment[]): AdminShiftsPageData["memberTagsMap"] {
+  const result: AdminShiftsPageData["memberTagsMap"] = {};
+  for (const assignment of assignments) {
+    const tag = assignment.tag;
+    if (!tag) continue;
+    const memberTags = result[assignment.memberId] ?? [];
+    memberTags.push({ name: tag.name, color: tag.color ?? "neutral" });
+    result[assignment.memberId] = memberTags;
+  }
+  return result;
+}
+
+function eventRange(dates: ImportantDate[]) {
+  const events = dates
+    .filter((date) => date.category === "event")
+    .sort((left, right) => left.date.localeCompare(right.date));
+  return { eventStartDate: events[0]?.date ?? null, eventEndDate: events.at(-1)?.date ?? null };
+}
+
+function playaosShifts(getClient: () => PlayaOSClient, importantDates: ImportantDatesDomain): ShiftsDomain {
+  return {
+    ...buildShiftPlannerReads(getClient),
+    mobile: (params, opts) => getClient().shifts.mobile(params, opts),
+    memberAction: (input, opts) => getClient().shifts.memberAction(input, opts),
+    async getMemberView() {
+      const data = await getClient().shifts.memberView();
+      return {
+        ...data,
+        shifts: data.shifts.map((row) => ({
+          signup_id: row.signupId,
+          shift_id: row.shiftId,
+          shift_type_name: row.shiftTypeName,
+          shift_date: row.shiftDate,
+          start_time: row.startTime ?? "",
+          end_time: row.endTime ?? "",
+          status: row.status ?? "signed_up",
+          coworkers: row.coworkers,
+        })),
+      };
+    },
+    adminOperation: (input) => getClient().shifts.adminOperation(input),
+    adminWorkflow: (input) => getClient().shifts.adminWorkflow(input),
+    async getAdminPageData(year) {
+      const client = getClient();
+      const rowsPromise = (async () => {
+        const rows: AdminShift[] = [];
+        let cursor: string | undefined;
+        for (let page = 0; page < MAX_PAGES; page++) {
+          const result = await client.shifts.adminList({ year, limit: PAGE_LIMIT, cursor });
+          rows.push(...result.data);
+          if (!result.nextCursor) break;
+          cursor = result.nextCursor;
+        }
+        return rows;
+      })();
+      const [types, dates, assignments, rows] = await Promise.all([
+        client.shifts.adminTypes(),
+        importantDates.list({ year }),
+        client.tags.assignments(),
+        rowsPromise,
+      ]);
+      return {
+        ...eventRange(dates),
+        shiftTypes: types.map(fromApiType),
+        shifts: rows.map(fromApiShift),
+        memberTagsMap: tagsMap(assignments),
+      };
+    },
+  };
+}
+
+interface LegacyShiftSignup {
+  id: string;
+  user_id: string;
+  status: string | null;
+  role: string | null;
+  force_assigned: boolean | null;
+  profile: { name: string | null; dietary_restrictions: string[] | null } | null;
+}
+
+function legacyShifts(importantDates: ImportantDatesDomain): ShiftsDomain {
+  return {
+    async mobile() {
+      throw new Error("Legacy mobile shifts use the authenticated mobile route");
+    },
+    async memberAction() {
+      throw new Error("Legacy mobile shifts use the authenticated mobile route");
+    },
+    async getMemberView() {
+      return (await import("./shifts-legacy-member")).getLegacyMemberShiftView();
+    },
+    async getAvailableMembersForShift(shiftDate: string) {
+      const legacy = await import("./shifts-legacy-planner");
+      return legacy.getAvailableMembersForShift(shiftDate);
+    },
+    async getAvailableSheltersForShift(shiftDate: string) {
+      const legacy = await import("./shifts-legacy-planner");
+      return legacy.getAvailableSheltersForShift(shiftDate);
+    },
+    async getUnassignedMembers() {
+      const legacy = await import("./shifts-legacy-planner");
+      return legacy.getUnassignedMembers();
+    },
+    async getShelterMatesForShift(shiftId: string) {
+      const legacy = await import("./shifts-legacy-planner");
+      return legacy.getShelterMatesForShift(shiftId);
+    },
+    async fetchRosterWithQuotas() {
+      const legacy = await import("./shifts-legacy-planner");
+      return legacy.fetchRosterWithQuotas();
+    },
+    async adminWorkflow(input) {
+      const { runLegacyShiftWorkflow } = await import("./shifts-legacy-operation");
+      return runLegacyShiftWorkflow(input);
+    },
+    async adminOperation(input) {
+      const { runLegacyShiftOperation } = await import("./shifts-legacy-operation");
+      return runLegacyShiftOperation(input);
+    },
+    async getAdminPageData(year) {
+      const supabase = await createClient();
+      const [dates, typesResult, shiftsResult, assignmentsResult] = await Promise.all([
+        importantDates.list({ year }),
+        supabase.from("shift_types").select("id, name, description, duration_hours").order("name"),
+        supabase
+          .from("shifts")
+          .select(`id, shift_date, start_time, end_time, max_slots, notes, is_published,
+            shift_type:shift_types(name), shift_signups(id, user_id, status, role, force_assigned,
+              profile:profiles!shift_signups_user_id_fkey(name, dietary_restrictions))`)
+          .eq("year", year)
+          .order("shift_date", { ascending: true }),
+        supabase.from("member_tag_assignments").select("user_id, tag:member_tags(name, color)"),
+      ]);
+
+      const typeRows = typesResult.data ?? [];
+      const shiftRows = shiftsResult.data ?? [];
+      const assignmentRows = assignmentsResult.data ?? [];
+      const memberTagsMap: AdminShiftsPageData["memberTagsMap"] = {};
+      for (const assignment of assignmentRows) {
+        const tag = assignment.tag as { name: string; color: string | null } | null;
+        if (!tag) continue;
+        const memberTags = memberTagsMap[assignment.user_id] ?? [];
+        memberTags.push({ name: tag.name, color: tag.color ?? "neutral" });
+        memberTagsMap[assignment.user_id] = memberTags;
+      }
+
+      return {
+        ...eventRange(dates),
+        shiftTypes: typeRows.map((type) => ({ ...type, duration_hours: type.duration_hours ?? 2 })),
+        shifts: shiftRows.map((shift) => ({
+          id: shift.id,
+          shift_date: shift.shift_date,
+          start_time: shift.start_time ?? "09:00",
+          end_time: shift.end_time ?? "11:00",
+          max_slots: shift.max_slots ?? 2,
+          notes: shift.notes ?? undefined,
+          is_published: shift.is_published ?? false,
+          shift_type_name: (shift.shift_type as { name: string } | null)?.name ?? "Unknown",
+          signups: ((shift.shift_signups ?? []) as unknown as LegacyShiftSignup[]).map((signup) => ({
+            id: signup.id,
+            user_id: signup.user_id,
+            member_name: signup.profile?.name ?? "Unknown",
+            status: signup.status ?? "signed_up",
+            role: signup.role ?? "volunteer",
+            force_assigned: signup.force_assigned ?? false,
+            dietary_restrictions: signup.profile?.dietary_restrictions ?? null,
+          })),
+        })),
+        memberTagsMap,
+      };
+    },
+  };
+}
+
+export function buildShiftsDomain(
+  getClient: () => PlayaOSClient,
+  importantDates: ImportantDatesDomain,
+  backend: PlayaosBackend = resolveBackend("shifts"),
+): ShiftsDomain {
+  return backend === "playaos" ? playaosShifts(getClient, importantDates) : legacyShifts(importantDates);
+}

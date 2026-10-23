@@ -1,0 +1,230 @@
+"use client";
+
+import { useRef, useState } from "react";
+
+import type { NotificationLogEntry } from "@/app/(portal)/admin/notifications/actions";
+import type { PushAudience } from "@/app/(portal)/admin/notifications/constants";
+import { PUSH_AUDIENCES } from "@/app/(portal)/admin/notifications/constants";
+import type { Result } from "@/lib/errors/result";
+
+export interface NotificationComposerActions {
+  sendPushNotification: (input: {
+    audience: PushAudience;
+    title: string;
+    body: string;
+  }) => Promise<Result<{ sent: number; queued?: boolean }>>;
+}
+
+interface NotificationComposerProps {
+  actions: NotificationComposerActions;
+  history: NotificationLogEntry[];
+}
+
+export function NotificationComposer({ actions, history }: NotificationComposerProps) {
+  const [audience, setAudience] = useState<PushAudience>(PUSH_AUDIENCES[0].value);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const confirmRef = useRef<HTMLDialogElement>(null);
+
+  function handleSendClick() {
+    setResult(null);
+    if (!title.trim()) {
+      setResult({ type: "error", message: "Title is required" });
+      return;
+    }
+    if (!body.trim()) {
+      setResult({ type: "error", message: "Body is required" });
+      return;
+    }
+    confirmRef.current?.showModal();
+  }
+
+  async function handleConfirmSend() {
+    confirmRef.current?.close();
+    setSending(true);
+    setResult(null);
+
+    const res = await actions.sendPushNotification({
+      audience,
+      title: title.trim(),
+      body: body.trim(),
+    });
+
+    setSending(false);
+
+    if (res.success) {
+      setResult({
+        type: "success",
+        message: `Notification ${res.data.queued ? "queued for" : "sent to"} ${res.data.sent} recipient${res.data.sent !== 1 ? "s" : ""}`,
+      });
+      setTitle("");
+      setBody("");
+    } else {
+      setResult({ type: "error", message: res.error });
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Composer */}
+      <div className="card bg-base-100 shadow">
+        <div className="card-body">
+          <h2 className="card-title">Compose Push Notification</h2>
+
+          <div className="space-y-4">
+            <fieldset className="fieldset">
+              <label htmlFor="segment" className="fieldset-legend">
+                Audience Segment
+              </label>
+              <select
+                id="segment"
+                className="select select-bordered w-full"
+                value={audience}
+                onChange={(e) => setAudience(e.target.value as PushAudience)}
+              >
+                {PUSH_AUDIENCES.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-base-content/60 text-xs">
+                {PUSH_AUDIENCES.find((a) => a.value === audience)?.description}
+              </p>
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label htmlFor="title" className="fieldset-legend">
+                Title
+              </label>
+              <input
+                id="title"
+                className="input input-bordered w-full"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={100}
+                placeholder="Notification title"
+              />
+              <p className="text-right text-base-content/40 text-xs">{title.length}/100</p>
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label htmlFor="body" className="fieldset-legend">
+                Message
+              </label>
+              <textarea
+                id="body"
+                className="textarea textarea-bordered min-h-[120px] w-full"
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                maxLength={500}
+                placeholder="Notification message"
+              />
+              <p className="text-right text-base-content/40 text-xs">{body.length}/500</p>
+            </fieldset>
+
+            {result && (
+              <div
+                className={`rounded p-3 ${
+                  result.type === "success" ? "bg-success/10 text-success" : "bg-error/10 text-error"
+                }`}
+              >
+                {result.message}
+              </div>
+            )}
+
+            <button type="button" className="btn btn-primary" disabled={sending} onClick={handleSendClick}>
+              {sending ? (
+                <>
+                  <span className="loading loading-spinner loading-sm" />
+                  Sending...
+                </>
+              ) : (
+                "Send Notification"
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Confirmation modal */}
+      <dialog ref={confirmRef} className="modal">
+        <div className="modal-box">
+          <h3 className="font-bold text-lg">Confirm Send</h3>
+          <p className="py-4">
+            Send this push notification to <strong>{PUSH_AUDIENCES.find((a) => a.value === audience)?.label}</strong>?
+          </p>
+          <div className="rounded bg-base-200 p-3">
+            <p className="font-semibold">{title}</p>
+            <p className="text-sm">{body}</p>
+          </div>
+          <div className="modal-action">
+            <form method="dialog">
+              <button type="submit" className="btn">
+                Cancel
+              </button>
+            </form>
+            <button type="button" className="btn btn-primary" onClick={handleConfirmSend}>
+              Confirm &amp; Send
+            </button>
+          </div>
+        </div>
+        <form method="dialog" className="modal-backdrop">
+          <button type="submit">close</button>
+        </form>
+      </dialog>
+
+      {/* History */}
+      {history.length > 0 && (
+        <div className="card bg-base-100 shadow">
+          <div className="card-body">
+            <h2 className="card-title">Recent Notifications</h2>
+            <div className="overflow-x-auto">
+              <table className="table-sm table">
+                <thead>
+                  <tr>
+                    <th>Title</th>
+                    <th>Segment</th>
+                    <th>Status</th>
+                    <th>Sent</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.map((entry) => (
+                    <tr key={entry.id}>
+                      <td>
+                        <div className="font-medium">{entry.title}</div>
+                        <div className="max-w-xs truncate text-base-content/60 text-xs">{entry.body}</div>
+                      </td>
+                      <td className="text-sm">{(entry.data as { audience?: string })?.audience ?? entry.category}</td>
+                      <td>
+                        <span
+                          className={`badge badge-sm ${
+                            entry.status === "sent"
+                              ? "badge-success"
+                              : entry.status === "failed"
+                                ? "badge-error"
+                                : "badge-warning"
+                          }`}
+                        >
+                          {entry.status}
+                        </span>
+                      </td>
+                      <td className="text-sm">
+                        {entry.sent_at
+                          ? new Date(entry.sent_at).toLocaleDateString()
+                          : new Date(entry.created_at).toLocaleDateString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

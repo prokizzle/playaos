@@ -1,0 +1,66 @@
+import { render } from "@react-email/components";
+
+import { logError } from "@/lib/errors/logger";
+
+import { EMAIL_PREVIEW_TEMPLATES } from "./preview-config";
+import { EMAIL_PREVIEW_METADATA } from "./preview-metadata";
+import { enqueueResend, getResend } from "./resend-client";
+
+export interface SyncResult {
+  /** Resend template ID (UUID) */
+  id: string;
+  /** Display name in Resend (e.g., "[Waffles] Application Received") */
+  name: string;
+  /** The preview metadata ID (e.g., "application_received") */
+  previewId: string;
+  action: "created" | "updated";
+}
+
+/**
+ * Render each email template to HTML and upsert to Resend's Templates API.
+ * Templates are matched by name (prefixed with "[Waffles]") — new ones are
+ * created, existing ones are updated in place.
+ */
+export async function syncTemplatesToResend(): Promise<SyncResult[]> {
+  const resend = getResend();
+
+  // Fetch all existing Resend templates in one call (we have <100)
+  const { data: existing, error: listError } = await enqueueResend(() => resend.templates.list({ limit: 100 }));
+  if (listError) {
+    throw new Error(`Failed to list Resend templates: ${listError.message}`);
+  }
+
+  const existingByName = new Map((existing?.data ?? []).map((t) => [t.name, t.id]));
+
+  const results: SyncResult[] = [];
+
+  for (const template of EMAIL_PREVIEW_TEMPLATES) {
+    const meta = EMAIL_PREVIEW_METADATA.find((m) => m.id === template.id);
+    if (!meta) continue;
+
+    const name = `[Waffles] ${meta.name}`;
+    const html = await render(template.getElement());
+    const existingId = existingByName.get(name);
+
+    if (existingId) {
+      const { error: updateError } = await enqueueResend(() => resend.templates.update(existingId, { html, name }));
+      if (updateError) {
+        logError(updateError.message, { action: "syncTemplates.update", extra: { templateId: existingId, name } });
+        continue;
+      }
+      results.push({ id: existingId, name, previewId: template.id, action: "updated" });
+    } else {
+      const { data, error: createError } = await enqueueResend(() => resend.templates.create({ name, html }));
+      if (createError || !data?.id) {
+        logError(createError?.message ?? "No template ID returned", {
+          action: "syncTemplates.create",
+          extra: { name },
+        });
+        continue;
+      }
+      results.push({ id: data.id, name, previewId: template.id, action: "created" });
+    }
+  }
+
+  return results;
+}

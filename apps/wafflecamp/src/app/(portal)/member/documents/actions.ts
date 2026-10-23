@@ -1,0 +1,74 @@
+"use server";
+
+import { headers } from "next/headers";
+
+import { EVENTS, track } from "@/lib/analytics";
+import { invalidate } from "@/lib/cache";
+import { ValidationError } from "@/lib/errors/errors";
+import { withErrorHandling } from "@/lib/errors/handler";
+import type { Result } from "@/lib/errors/result";
+import { requirePlayaosMember } from "@/lib/playaos/request";
+
+export async function signDocument(
+  documentId: string,
+  signatureDataUrl: string,
+  legalName: string,
+): Promise<Result<{ signatureId: string }>> {
+  return withErrorHandling(
+    async () => {
+      const { domains, member } = await requirePlayaosMember();
+
+      // Get audit trail data
+      const headersList = await headers();
+      const rawIp = headersList.get("x-forwarded-for") || headersList.get("x-real-ip") || "unknown";
+      const ip = rawIp.split(",")[0]?.trim() || "unknown";
+      const userAgent = headersList.get("user-agent") || "unknown";
+
+      const signatureId = await domains.documents.sign(documentId, signatureDataUrl, legalName, member.id, {
+        ipAddress: ip,
+        userAgent,
+      });
+
+      invalidate.memberDocuments();
+      track(member.id, EVENTS.DOCUMENT_SIGNED, { documentId });
+
+      return { signatureId };
+    },
+    { action: "signDocument" },
+  );
+}
+
+async function resolveDocumentSignedUrl(filePath: string, options?: { download?: boolean }): Promise<{ url: string }> {
+  const { domains } = await requirePlayaosMember();
+  return domains.documents.sourceDownloadUrl(filePath, options);
+}
+
+export async function getDocumentDownloadUrl(filePath: string): Promise<Result<{ url: string }>> {
+  return withErrorHandling(() => resolveDocumentSignedUrl(filePath), { action: "getDocumentDownloadUrl" });
+}
+
+/**
+ * Signed URL that forces a browser download (Content-Disposition: attachment)
+ * rather than inline preview. Used by the document Download buttons so reference
+ * documents can be saved directly — on mobile this is the only way to open them,
+ * since the inline viewer is desktop-only.
+ */
+export async function getDocumentAttachmentUrl(filePath: string): Promise<Result<{ url: string }>> {
+  return withErrorHandling(() => resolveDocumentSignedUrl(filePath, { download: true }), {
+    action: "getDocumentAttachmentUrl",
+  });
+}
+
+export async function getSignedCopyUrl(signatureId: string): Promise<Result<{ url: string }>> {
+  return withErrorHandling(
+    async () => {
+      if (!signatureId || !/^[0-9a-f-]{36}$/i.test(signatureId)) {
+        throw new ValidationError("Invalid signature ID");
+      }
+
+      const { domains, member } = await requirePlayaosMember();
+      return domains.documents.signedCopyUrl(signatureId, member.id);
+    },
+    { action: "getSignedCopyUrl" },
+  );
+}

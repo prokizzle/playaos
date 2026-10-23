@@ -1,0 +1,154 @@
+"use client";
+
+import { useRef, useState } from "react";
+
+export interface RecordPaymentDialogActions {
+  record: (formData: FormData) => Promise<{ error?: string; success?: boolean }>;
+}
+
+interface Member {
+  id: string;
+  name: string;
+  email: string;
+  balance: number;
+}
+
+interface RecordPaymentDialogProps {
+  members: Member[];
+  actions: RecordPaymentDialogActions;
+}
+
+export function RecordPaymentDialog({ members, actions }: RecordPaymentDialogProps) {
+  const [loading, setLoading] = useState(false);
+  const [selectedMember, setSelectedMember] = useState<string>("");
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const member = members.find((m) => m.id === selectedMember);
+
+  async function handleSubmit(formData: FormData) {
+    setLoading(true);
+    await actions.record(formData);
+    setLoading(false);
+    dialogRef.current?.close();
+    setSelectedMember("");
+  }
+
+  function openDialog() {
+    dialogRef.current?.showModal();
+  }
+
+  return (
+    <>
+      <button type="button" className="btn btn-primary" onClick={openDialog}>
+        Record Manual Payment
+      </button>
+
+      <dialog ref={dialogRef} className="modal">
+        <div className="modal-box">
+          <h3 className="font-bold text-lg">Record Manual Payment</h3>
+
+          <form action={handleSubmit} className="mt-4 space-y-4">
+            <fieldset className="fieldset">
+              <label htmlFor="member_id" className="fieldset-legend">
+                Member
+              </label>
+              <select
+                id="member_id"
+                name="user_id"
+                className="select select-bordered w-full"
+                value={selectedMember}
+                onChange={(e) => setSelectedMember(e.target.value)}
+                required
+              >
+                <option value="">Select member</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.email})
+                    {m.balance > 0
+                      ? ` - $${m.balance.toFixed(2)} due`
+                      : m.balance < 0
+                        ? ` - $${Math.abs(m.balance).toFixed(2)} credit`
+                        : " - Paid"}
+                  </option>
+                ))}
+              </select>
+            </fieldset>
+
+            {member && (
+              <p className="text-base-content/60 text-sm">
+                {member.balance > 0
+                  ? `Balance due: $${member.balance.toFixed(2)}`
+                  : member.balance < 0
+                    ? `Credit: $${Math.abs(member.balance).toFixed(2)}`
+                    : "Paid in full"}
+              </p>
+            )}
+
+            <fieldset className="fieldset">
+              <label htmlFor="paid_for_user_id" className="fieldset-legend">
+                Pay on behalf of (optional)
+              </label>
+              <select
+                id="paid_for_user_id"
+                name="paid_for_user_id"
+                className="select select-bordered w-full"
+                defaultValue=""
+              >
+                <option value="">Same as above (self-payment)</option>
+                {members
+                  .filter((m) => m.id !== selectedMember)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.email})
+                    </option>
+                  ))}
+              </select>
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label htmlFor="amount" className="fieldset-legend">
+                Amount
+              </label>
+              <input
+                id="amount"
+                name="amount"
+                type="number"
+                className="input input-bordered w-full"
+                step="0.01"
+                min="0"
+                required
+                defaultValue={member && member.balance > 0 ? member.balance : undefined}
+              />
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label htmlFor="method" className="fieldset-legend">
+                Payment Method
+              </label>
+              <select id="method" name="method" className="select select-bordered w-full" defaultValue="cash">
+                <option value="cash">Cash</option>
+                <option value="check">Check</option>
+                <option value="venmo">Venmo</option>
+                <option value="other">Other</option>
+              </select>
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label htmlFor="notes" className="fieldset-legend">
+                Notes (optional)
+              </label>
+              <input id="notes" name="notes" className="input input-bordered w-full" />
+            </fieldset>
+
+            <button type="submit" className="btn btn-primary w-full" disabled={loading}>
+              {loading ? "Recording..." : "Record Payment"}
+            </button>
+          </form>
+        </div>
+        <form method="dialog" className="modal-backdrop">
+          <button type="submit">close</button>
+        </form>
+      </dialog>
+    </>
+  );
+}

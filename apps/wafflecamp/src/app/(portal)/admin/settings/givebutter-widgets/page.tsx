@@ -1,0 +1,197 @@
+import { redirect } from "next/navigation";
+
+import { PageHeader } from "@/components/page-header";
+import { hasAdminRole } from "@/lib/auth/roles";
+import {
+  DEFAULT_WIDGET_ID,
+  DONATION_TIER_KEYS,
+  DUES_TIER_KEYS,
+  RV_ADDON_TIER_KEYS,
+  type WidgetCategory,
+} from "@/lib/contracts";
+import { requirePlayaosFinance } from "@/lib/playaos/finance-request";
+
+import { deleteWidget, toggleWidget, upsertWidget } from "./actions";
+
+const CATEGORY_CONFIG: {
+  category: WidgetCategory;
+  title: string;
+  description: string;
+  tierKeys: readonly string[];
+  tierLabels: Record<string, string>;
+}[] = [
+  {
+    category: "dues",
+    title: "Dues Widgets",
+    description:
+      'Assign a different Givebutter widget per dues tier. Members see the widget matching their selected tier. The "default" widget is used as a fallback when no tier-specific widget is configured.',
+    tierKeys: DUES_TIER_KEYS,
+    tierLabels: {
+      base: "Base ($995)",
+      standard: "Standard ($1,747)",
+      supporter: "Supporter ($2,747)",
+      patron: "Patron ($3,747)",
+      default: "Default (fallback)",
+    },
+  },
+  {
+    category: "rv_addon",
+    title: "RV Add-on Widgets",
+    description:
+      'Assign a Givebutter widget per RV amperage. The "all" widget is used as a fallback when no amperage-specific widget is configured.',
+    tierKeys: RV_ADDON_TIER_KEYS,
+    tierLabels: {
+      "30": "30 AMP",
+      "50": "50 AMP",
+      all: "All (fallback)",
+    },
+  },
+  {
+    category: "donation",
+    title: "Extra Donation Widget",
+    description: "A standalone Givebutter widget for extra donations outside of dues.",
+    tierKeys: DONATION_TIER_KEYS,
+    tierLabels: {
+      default: "Default",
+    },
+  },
+];
+
+export default async function AdminGivebutterWidgetsPage() {
+  if (!(await hasAdminRole("finance"))) redirect("/admin");
+  const { widgets: rows } = await (await requirePlayaosFinance()).campSettings.widgets();
+  const widgets = rows.map((row) => ({
+    ...row,
+    tier_key: row.tierKey,
+    widget_id: row.widgetId,
+    is_active: row.isActive,
+  }));
+
+  const widgetsByCategory = (category: string) => (widgets ?? []).filter((w) => w.category === category);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Givebutter Widgets" />
+      <p className="text-base-content/60">
+        Configure which Givebutter payment widget is shown for each dues tier, RV add-on, and donation. Only the widget
+        ID is needed (the short alphanumeric code from Givebutter). Hardcoded fallback:{" "}
+        <code className="rounded bg-base-200 px-1 font-mono text-sm">{DEFAULT_WIDGET_ID}</code>
+      </p>
+
+      {CATEGORY_CONFIG.map((config) => {
+        const categoryWidgets = widgetsByCategory(config.category);
+        const configuredKeys = new Set(categoryWidgets.map((w) => w.tier_key));
+
+        return (
+          <div key={config.category} className="card bg-base-100 shadow">
+            <div className="card-body space-y-4">
+              <h2 className="card-title">{config.title}</h2>
+              <p className="text-base-content/60 text-sm">{config.description}</p>
+
+              {/* Existing widgets table */}
+              {categoryWidgets.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Tier</th>
+                        <th>Widget ID</th>
+                        <th>Label</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {categoryWidgets.map((w) => (
+                        <tr key={w.id}>
+                          <td className="font-medium">{config.tierLabels[w.tier_key] ?? w.tier_key}</td>
+                          <td className="font-mono">{w.widget_id}</td>
+                          <td>{w.label || "-"}</td>
+                          <td>
+                            <span className={`badge ${w.is_active ? "badge-success" : "badge-ghost"}`}>
+                              {w.is_active ? "Active" : "Inactive"}
+                            </span>
+                          </td>
+                          <td className="flex gap-2">
+                            <form action={toggleWidget.bind(null, w.id, !w.is_active)}>
+                              <button type="submit" className="btn btn-outline btn-sm">
+                                {w.is_active ? "Deactivate" : "Activate"}
+                              </button>
+                            </form>
+                            <form action={deleteWidget.bind(null, w.id)}>
+                              <button type="submit" className="btn btn-outline btn-error btn-sm">
+                                Delete
+                              </button>
+                            </form>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Add/update widget form */}
+              <div className="border-t pt-4">
+                <h3 className="mb-3 font-medium text-sm">
+                  {categoryWidgets.length > 0 ? "Add or Update Widget" : "Add Widget"}
+                </h3>
+                <form action={upsertWidget} className="grid gap-4 md:grid-cols-4">
+                  <input type="hidden" name="category" value={config.category} />
+                  <fieldset className="fieldset">
+                    <label className="fieldset-legend" htmlFor={`tier_key_${config.category}`}>
+                      Tier
+                    </label>
+                    <select
+                      id={`tier_key_${config.category}`}
+                      name="tier_key"
+                      className="select select-bordered w-full bg-base-200"
+                      required
+                    >
+                      {config.tierKeys.map((key) => (
+                        <option key={key} value={key}>
+                          {config.tierLabels[key] ?? key}
+                          {configuredKeys.has(key) ? " (update)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </fieldset>
+                  <fieldset className="fieldset">
+                    <label className="fieldset-legend" htmlFor={`widget_id_${config.category}`}>
+                      Widget ID
+                    </label>
+                    <input
+                      id={`widget_id_${config.category}`}
+                      name="widget_id"
+                      placeholder="pd5yyj"
+                      required
+                      pattern="[a-zA-Z0-9]+"
+                      title="Alphanumeric characters only"
+                      className="input input-bordered w-full bg-base-200 font-mono"
+                    />
+                  </fieldset>
+                  <fieldset className="fieldset">
+                    <label className="fieldset-legend" htmlFor={`label_${config.category}`}>
+                      Label (optional)
+                    </label>
+                    <input
+                      id={`label_${config.category}`}
+                      name="label"
+                      placeholder="e.g. Base tier widget"
+                      className="input input-bordered w-full bg-base-200"
+                    />
+                  </fieldset>
+                  <div className="flex items-end">
+                    <button type="submit" className="btn btn-primary">
+                      Save
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

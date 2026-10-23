@@ -1,0 +1,10 @@
+{
+  "global": {
+    "statements": 96.81,
+    "branches": 93.2,
+    "functions": 97.73,
+    "lines": 97.19
+  },
+  "updatedAt": "2026-05-12",
+  "source": "Align floor after rebase with origin (remote added uncovered statements/branches/lines)"
+}

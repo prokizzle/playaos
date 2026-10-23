@@ -1,0 +1,97 @@
+# Local development with SSL
+#
+# Prerequisites:
+#   1. Run `supabase start` first (creates the supabase network)
+#   2. Run `pnpm dev:setup` once to generate SSL certificates
+#
+# Usage:
+#   docker compose -f .local-dev/docker-compose.yml watch
+#
+# URLs:
+#   https://local.wafflecamp.com        - Next.js app
+#   https://api.local.wafflecamp.com    - Supabase API
+#   https://studio.local.wafflecamp.com - Supabase Studio
+#   https://mail.local.wafflecamp.com   - Email testing
+
+services:
+  nextjs:
+    build:
+      context: ..
+      dockerfile: .local-dev/Dockerfile.dev
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_APP_URL=https://local.wafflecamp.com
+      - NEXT_PUBLIC_SUPABASE_URL=https://api.local.wafflecamp.com
+      # Server-side uses internal Docker network (bypasses Caddy)
+      - SUPABASE_URL=http://supabase_kong_waffles-admin:8000
+      # Accept self-signed Caddy certs for server-side auth requests
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    develop:
+      watch:
+        # Sync source files for Next.js HMR
+        - action: sync
+          path: ../src
+          target: /app/src
+          ignore:
+            - node_modules/
+        - action: sync
+          path: ../public
+          target: /app/public
+        # Rebuild image when deps change
+        - action: rebuild
+          path: ../package.json
+        - action: rebuild
+          path: ../pnpm-lock.yaml
+        # Rebuild image when Dockerfile changes
+        - action: rebuild
+          path: ../.local-dev/Dockerfile.dev
+        # Sync config files and restart
+        - action: sync+restart
+          path: ../next.config.ts
+          target: /app/next.config.ts
+        - action: sync+restart
+          path: ../tsconfig.json
+          target: /app/tsconfig.json
+        - action: sync+restart
+          path: ../tailwind.config.ts
+          target: /app/tailwind.config.ts
+    networks:
+      - supabase_network_waffles-admin
+      - local-dev
+    # Route local domains to host machine (where Caddy binds to 443)
+    extra_hosts:
+      - "local.wafflecamp.com:host-gateway"
+      - "api.local.wafflecamp.com:host-gateway"
+      - "studio.local.wafflecamp.com:host-gateway"
+      - "mail.local.wafflecamp.com:host-gateway"
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./Caddyfile.docker:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - nextjs
+    networks:
+      - supabase_network_waffles-admin
+      - local-dev
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+networks:
+  # Connect to Supabase's network (created by `supabase start`)
+  supabase_network_waffles-admin:
+    external: true
+  local-dev:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:

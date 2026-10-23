@@ -1,6 +1,7 @@
 # ADR-085: waffles-admin consumes the public API, not the internal packages
 
 **Status**: Accepted — supersedes [ADR-084](084-waffles-is-a-first-party-tenant.md)
+**Partial supersession**: [ADR-120](120-camp-sites-in-the-workspace.md) moves the site into this workspace and uses workspace dependencies. Its authenticated API boundary remains unchanged.
 **Date**: 2026-09-10
 **Context**: PLA-1179. ADR-084 recorded waffles-admin joining as a first-party tenant importing `@playa-os/portal-data` and `@playa-os/db` directly, and explicitly rejected a `/api/v1` rewrite. That was taken from PLA-1179's own description ("Locked default: first-party adapter … Rejected: pk_live_* rewrite") and is **wrong**. The actual plan is the opposite: waffles-admin gets no direct Supabase connection, and everything goes through the API.
 

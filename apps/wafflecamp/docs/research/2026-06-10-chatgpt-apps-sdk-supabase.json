@@ -1,0 +1,266 @@
+{
+  "run_id": "trun_00000000000000000000000000000001",
+  "interaction_id": "trun_00000000000000000000000000000001",
+  "result_url": "https://platform.parallel.ai/play/deep-research/trun_00000000000000000000000000000001",
+  "status": "completed",
+  "output": {
+    "basis": [
+      {
+        "field": "answer",
+        "reasoning": "",
+        "citations": [
+          {
+            "url": "https://fantasy.co/latest/the-apps-inside-chatgpt-playbook-how-brands-are-preparing-for-openai-app-sdk",
+            "excerpts": [
+              "In December 2025, OpenAI renamed \"connectors\" to apps, unifying interactive apps and connected apps under one umbrella. By early 2026, OpenAI implemented the MCP Apps UI standard for portability, and approved apps began converting to Codex plugins for distribution within Codex."
+            ],
+            "title": "The Apps In ChatGPT Playbook - Brand Strategy (2026 Update)"
+          },
+          {
+            "url": "https://developers.openai.com/apps-sdk",
+            "excerpts": [
+              "Learn how to use Apps SDK by OpenAI. Our framework to build apps for ChatGPT ... Search the ChatGPT docs. Search docs. Suggested. tools components state auth."
+            ],
+            "title": "Apps SDK - OpenAI Developers"
+          },
+          {
+            "url": "https://openai.com/index/introducing-apps-in-chatgpt/",
+            "excerpts": [
+              "Update on November 13, 2025: Apps are now available in preview to ChatGPT Business, Enterprise and Edu customers."
+            ],
+            "title": "Introducing apps in ChatGPT and the new Apps SDK - OpenAI"
+          },
+          {
+            "url": "https://thenewstack.io/openais-apps-sdk-a-developers-guide-to-getting-started/",
+            "excerpts": [
+              "This developer's guide to the ChatGPT Apps SDK covers the basic concepts, the role of Model Context Protocol, and how to set up your server."
+            ],
+            "title": "OpenAI's Apps SDK: A Developer's Guide to Getting Started"
+          },
+          {
+            "url": "https://community.openai.com/t/getting-started-with-chatgpt-apps-sdk-tips-and-best-practices/1367183",
+            "excerpts": [
+              "Hi everyone, I'm exploring the ChatGPT Apps SDK and would love some guidance on best practices for building and deploying apps efficiently."
+            ],
+            "title": "Getting Started with ChatGPT Apps SDK: Tips and Best Practices"
+          },
+          {
+            "url": "https://github.com/supabase-community/chatgpt-your-files",
+            "excerpts": [
+              "Interactive Chat Interface: Interact with your documentation, leveraging the capabilities of OpenAI's GPT models and retrieval augmented generation (RAG)."
+            ],
+            "title": "supabase-community/chatgpt-your-files: Production-ready ..."
+          },
+          {
+            "url": "https://www.reddit.com/r/nextjs/comments/1i7gvnc/has_anyone_built_a_rag_system_in_next_js_with/",
+            "excerpts": [
+              "I'm trying to dive into AI Field and trying to build a RAG System which is trained on many docs and text files,I can't see enough resources of the same in TS."
+            ],
+            "title": "Has Anyone Built a RAG system in Next JS with Supabase ... - Reddit"
+          },
+          {
+            "url": "https://github.com/supabase-community/chatgpt-your-files/issues",
+            "excerpts": [
+              "Production-ready MVP for securely chatting with your documents using pgvector - Issues \u00b7 supabase-community/chatgpt-your-files."
+            ],
+            "title": "Issues \u00b7 supabase-community/chatgpt-your-files"
+          },
+          {
+            "url": "https://supabase.com/docs/guides/ai/examples/nextjs-vector-search",
+            "excerpts": [
+              "In this tutorial we'll go more in-depth, build a custom ChatGPT-like search experience from the ground-up using Next.js."
+            ],
+            "title": "Vector search with Next.js and OpenAI"
+          },
+          {
+            "url": "https://www.freecodecamp.org/news/how-to-build-an-ai-powered-rag-search-application-with-nextjs-supabase-and-openai/",
+            "excerpts": [
+              "Set up a Next.js application with TypeScript. Configure Supabase for database and file storage. Integrate OpenAI embeddings and chat completions."
+            ],
+            "title": "How to Build an AI-Powered RAG Search Application with Next.js ..."
+          },
+          {
+            "url": "https://developers.openai.com/apps-sdk/build/auth",
+            "excerpts": [
+              "ChatGPT only surfaces its OAuth linking UI when your MCP server signals that OAuth is available or necessary. Triggering the tool-level OAuth flow requires both"
+            ],
+            "title": "Authentication \u2013 Apps SDK"
+          },
+          {
+            "url": "https://community.openai.com/t/chatgpt-app-user-authentication-mixed-mode/1370765",
+            "excerpts": [
+              "Hello everyone, I'm currently testing the mixed authentication mode of ChatGPT App, where some tools don't require OAuth, but others do."
+            ],
+            "title": "ChatGPT App User Authentication: Mixed Mode"
+          },
+          {
+            "url": "https://curity.io/resources/learn/chatgpt-widget-haapi/",
+            "excerpts": [
+              "First, the user configures the MCP server's URL in ChatGPT. Since the MCP server uses MCP authorization, ChatGPT triggers user authentication in the system"
+            ],
+            "title": "Secure an OpenAI ChatGPT App"
+          },
+          {
+            "url": "https://community.openai.com/t/implementing-google-oauth-2-0-flow-in-chatgpt-plugin/286996",
+            "excerpts": [
+              "In a standard Google OAuth 2.0 flow, after the user authorizes the application, they are redirected back to a callback URL with an authorization"
+            ],
+            "title": "Implementing Google OAuth 2.0 Flow in ChatGPT Plugin"
+          },
+          {
+            "url": "http://platform.openai.com/signup?client_id=226204512.1769299202&session_id=1769299202",
+            "excerpts": [
+              "Explore resources, tutorials, API docs, and dynamic examples to get the most out of OpenAI's developer platform."
+            ],
+            "title": "Create an account - OpenAI"
+          },
+          {
+            "url": "https://developers.openai.com/apps-sdk/concepts/ui-guidelines",
+            "excerpts": [
+              "Avoid custom gradients or patterns that break ChatGPT's minimal look. Use brand accent colors on primary buttons inside app display modes. Example color usage."
+            ],
+            "title": "UI guidelines \u2013 Apps SDK"
+          },
+          {
+            "url": "https://medium.com/@gravity7/towards-gpt-design-patterns-4df8f892cf38",
+            "excerpts": [
+              "It would seem that design is limited to interfaces that use AI to enhance some other application, such as image-making, writing, summarizing,"
+            ],
+            "title": "Towards GPT Design Patterns"
+          },
+          {
+            "url": "https://www.reddit.com/r/web_design/comments/18srw4z/chatgpt_design_sucks_on_big_screen_why_does_the/",
+            "excerpts": [
+              "ChatGPT is around 600px wide which works well on a normal monitor, the recommendation is about 70 characters per line."
+            ],
+            "title": "ChatGPT design sucks on big screen. Why does the text use such a ..."
+          },
+          {
+            "url": "https://designcode.io/gpt4-apps/",
+            "excerpts": [
+              "This course is designed to teach you how to use ChatGPT to build multiple iOS and web apps from scratch by following prompts and applying code in a code editor."
+            ],
+            "title": "Design and Code with ChatGPT and Midjourney"
+          },
+          {
+            "url": "http://assistant-ui.com/docs",
+            "excerpts": [
+              "Build production-grade AI chat experiences in React with assistant-ui \u2014 components, runtimes, and primitives for ChatGPT-style UIs, copilots, and agents.\nassistant-ui helps you create beautiful, enterprise-grade AI chat interfaces in minutes.\nassistant-ui helps you create beautiful, enterprise-grade AI chat interfaces in minutes. Whether you're building a ChatGPT clone, a customer support chatbot"
+            ],
+            "title": "Documentation"
+          },
+          {
+            "url": "https://developers.openai.com/api/docs/mcp",
+            "excerpts": [
+              "In this guide, we'll cover how to build a remote MCP server that reads data from a private data source (a vector store) and makes it available in ChatGPT as a"
+            ],
+            "title": "Building MCP servers for ChatGPT Apps and API integrations"
+          },
+          {
+            "url": "https://cloud.google.com/discover/what-is-model-context-protocol",
+            "excerpts": [
+              "The MCP creates a standardized, two-way connection for AI applications, allowing LLMs to easily connect with various data sources and tools. MCP builds on existing concepts like tool use and function calling but standardizes them. This reduces the need for custom connections for each new AI model and external system."
+            ],
+            "title": "What is Model Context Protocol (MCP)? A guide | Google Cloud"
+          },
+          {
+            "url": "https://www.anthropic.com/news/model-context-protocol",
+            "excerpts": [
+              "The Model Context Protocol is an open standard that enables developers to build secure, two-way connections between their data sources and AI-powered tools."
+            ],
+            "title": "Introducing the Model Context Protocol - Anthropic"
+          },
+          {
+            "url": "http://appcues.com/integrations/apps/chatgpt",
+            "excerpts": [
+              "The Appcues + ChatGPT integration uses the Appcues Model Context Protocol (MCP) server to securely connect your Appcues account with ChatGPT."
+            ],
+            "title": "Integrate ChatGPT with Appcues"
+          },
+          {
+            "url": "http://docs.factory.ai/cli/configuration/mcp",
+            "excerpts": [
+              "Model Context Protocol (MCP) servers extend droid's capabilities by providing additional tools and context."
+            ],
+            "title": "Model Context Protocol (MCP) - Factory Documentation"
+          },
+          {
+            "url": "https://community.openai.com/t/is-it-better-to-use-a-chatgpt-app-rather-than-web-based-version-of-chatgpt/944002",
+            "excerpts": [
+              "Sep 17, 2024 \u2014 Web chatgpt is the most complete version. and you can only create GPT's with the web-version. The mobile app is more focused on the voice mode."
+            ],
+            "title": "Is it better to use a ChatGPT App rather than web based ..."
+          },
+          {
+            "url": "https://community.openai.com/t/seeking-guidance-on-managing-long-conversations-and-token-limits-while-implementing-chatgpt-in-a-mobile-app-for-a-design-application/268388",
+            "excerpts": [
+              "Jun 17, 2023 \u2014 Seeking guidance on managing long conversations and token limits while implementing ChatGPT in a mobile app for a design application."
+            ],
+            "title": "Seeking guidance on managing long conversations and ..."
+          },
+          {
+            "url": "https://www.reddit.com/r/MacOS/comments/1lo0fr6/chatgpt_app_or_browser/",
+            "excerpts": [
+              "The desktop version of ChatGPT is rather disappointing. The browser version seems to be faster updated with the newest features and just generally work better."
+            ],
+            "title": "ChatGPT App or browser? : r/MacOS"
+          },
+          {
+            "url": "https://www.zco.com/blog/chatgpt-for-app-development/",
+            "excerpts": [
+              "Learn the fundamental ways ChatGPT improves the app development process, from generating creative ideas to writing and integrating code."
+            ],
+            "title": "App Development with AI: Use Cases for ChatGPT"
+          },
+          {
+            "url": "https://www.datastudios.org/post/chatgpt-mobile-vs-web-features-differences-and-performance-in-2025",
+            "excerpts": [
+              "Aug 12, 2025 \u2014 Camera and screen sharing tools are exclusive to the mobile app. When using the ChatGPT mobile app, users can engage the device's camera to"
+            ],
+            "title": "ChatGPT mobile vs web: features, differences ... - Data Studios"
+          },
+          {
+            "url": "https://supabase.com/docs/guides/database/postgres/row-level-security",
+            "excerpts": [
+              "Supabase allows convenient and secure data access from the browser, as long as you enable RLS. RLS can be combined with Supabase Auth for end-to-end user"
+            ],
+            "title": "Row Level Security | Supabase Docs"
+          },
+          {
+            "url": "https://supabase.com/blog/building-chatgpt-apps-with-supabase",
+            "excerpts": [
+              "In this guide, you will learn how to build a ChatGPT app that connects to your Supabase database."
+            ],
+            "title": "Building ChatGPT Apps with Supabase Edge Functions and mcp-use"
+          },
+          {
+            "url": "https://supabase.com/features/row-level-security",
+            "excerpts": [
+              "Supabase's Row Level Security (RLS) feature allows you to implement granular authorization rules directly in your Postgres database, securing your data at the"
+            ],
+            "title": "Authorization via Row Level Security | Supabase Features"
+          },
+          {
+            "url": "http://vorsystems.com/privacy-policy",
+            "excerpts": [
+              "Built on Supabase, which provides enterprise-grade PostgreSQL database infrastructure with comprehensive security controls including row-level security (RLS)"
+            ],
+            "title": "Privacy Policy | Vor Systems Website"
+          },
+          {
+            "url": "https://supabase.com/docs/guides/auth/oauth-server",
+            "excerpts": [
+              "Supabase Auth can act as an OAuth 2.1 and OpenID Connect (OIDC) identity provider. This allows other applications and services to use your Supabase project as"
+            ],
+            "title": "OAuth 2.1 Server | Supabase Docs"
+          }
+        ],
+        "confidence": ""
+      }
+    ],
+    "type": "text",
+    "beta_fields": null,
+    "mcp_tool_calls": null,
+    "content_file": "chatgpt-app-waffles-house.md"
+  }
+}

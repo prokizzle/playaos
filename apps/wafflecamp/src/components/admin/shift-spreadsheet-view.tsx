@@ -1,0 +1,177 @@
+"use client";
+
+import { useState } from "react";
+
+import { Users, X } from "lucide-react";
+
+import type { RosterShelter, ShelterForShift, ShiftRole } from "@/app/(portal)/admin/shifts/actions";
+import { useRealtimeShifts } from "@/hooks/use-realtime-shifts";
+
+import { BatchAssignModal } from "./batch-assign-modal";
+import { ShiftRosterTab, type ShiftRosterTabActions } from "./shift-roster-tab";
+import { ShiftTableView } from "./shift-table-view";
+
+interface Shift {
+  id: string;
+  shift_date: string;
+  start_time: string;
+  end_time: string;
+  max_slots: number;
+  shift_type_name: string;
+  signups: {
+    id: string;
+    user_id?: string;
+    member_name: string;
+    status: string;
+    role?: string;
+    force_assigned?: boolean;
+    dietary_restrictions?: string[] | null;
+  }[];
+  notes?: string;
+  is_published?: boolean;
+}
+
+export interface ShiftSpreadsheetActions {
+  onRemoveSignup?: (signupId: string) => Promise<{ error?: string; success?: boolean }>;
+  onAssignMember?: (
+    shiftId: string,
+    userId: string,
+    options?: { forceAssign?: boolean },
+  ) => Promise<{ error?: string; success?: boolean; conflictType?: string }>;
+  onDeleteShift?: (shiftId: string) => Promise<{ error?: string; success?: boolean }>;
+  onUpdateShift?: (
+    shiftId: string,
+    updates: { max_slots?: number; notes?: string; start_time?: string; end_time?: string },
+  ) => Promise<{ error?: string; success?: boolean }>;
+  onUpdateRole?: (signupId: string, role: ShiftRole) => Promise<{ error?: string; success?: boolean }>;
+  fetchAvailableMembers?: (shiftDate: string) => Promise<{
+    members?: Array<{
+      id: string;
+      name: string;
+      email?: string;
+      arrival_date: string | null;
+      departure_date: string | null;
+      dietary_restrictions?: string[] | null;
+    }>;
+    error?: string;
+  }>;
+  fetchAvailableShelters?: (shiftDate: string) => Promise<{ shelters?: ShelterForShift[]; error?: string }>;
+  onAssignShelter?: (
+    shiftId: string,
+    shelterId: string,
+    options?: { forceAssign?: boolean },
+  ) => Promise<{
+    error?: string;
+    success?: boolean;
+    conflictType?: string;
+    assignedCount?: number;
+    skippedCount?: number;
+  }>;
+  fetchRoster: () => Promise<{ roster?: RosterShelter[]; error?: string }>;
+}
+
+interface ShiftSpreadsheetViewProps {
+  shifts: Shift[];
+  eventStartDate?: string;
+  eventEndDate?: string;
+  actions: ShiftSpreadsheetActions;
+  memberTags?: Record<string, { name: string; color: string }[]>;
+  currentUserId?: string;
+}
+
+export function ShiftSpreadsheetView({ shifts, actions, memberTags, currentUserId }: ShiftSpreadsheetViewProps) {
+  const {
+    onRemoveSignup,
+    onAssignMember,
+    onDeleteShift,
+    onUpdateShift,
+    onUpdateRole,
+    fetchAvailableMembers,
+    fetchRoster,
+  } = actions;
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const [batchMemberIds, setBatchMemberIds] = useState<string[]>([]);
+
+  const {
+    shifts: realtimeShifts,
+    removeSignup,
+    removeShift,
+  } = useRealtimeShifts({
+    initialShifts: shifts,
+  });
+
+  function handleAssignSelected(memberIds: string[]) {
+    setBatchMemberIds(memberIds);
+  }
+
+  function handleBatchClose() {
+    setBatchMemberIds([]);
+  }
+
+  function handleBatchComplete() {
+    setBatchMemberIds([]);
+    setRosterOpen(false); // Close roster after batch assignment
+  }
+
+  return (
+    <div className="flex h-[calc(100vh-200px)] gap-6">
+      {/* Main Table View */}
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="text-base-content/60 text-sm">{/* Left side header content if needed */}</div>
+          <button
+            type="button"
+            className={`btn btn-sm gap-2 ${rosterOpen ? "btn-active" : "btn-outline"}`}
+            onClick={() => setRosterOpen(!rosterOpen)}
+          >
+            <Users className="h-4 w-4" />
+            {rosterOpen ? "Hide Roster" : "Show Roster"}
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto pr-2">
+          <ShiftTableView
+            shifts={realtimeShifts}
+            onRemoveSignup={onRemoveSignup}
+            onDeleteShift={onDeleteShift}
+            onUpdateShift={onUpdateShift}
+            onOptimisticRemoveSignup={removeSignup}
+            onOptimisticRemoveShift={removeShift}
+            onAssignMember={onAssignMember}
+            onUpdateRole={
+              onUpdateRole as (signupId: string, role: string) => Promise<{ error?: string; success?: boolean }>
+            }
+            fetchAvailableMembers={fetchAvailableMembers}
+            memberTags={memberTags}
+          />
+        </div>
+      </div>
+
+      {/* Roster Sidebar (Drawer/Panel) */}
+      {rosterOpen && (
+        <div className="w-80 flex-shrink-0 overflow-y-auto border-base-300 border-l pl-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="font-semibold">Member Roster</h3>
+            <button type="button" className="btn btn-ghost btn-xs btn-square" onClick={() => setRosterOpen(false)}>
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <ShiftRosterTab
+            actions={{ fetchRoster, onAssignSelected: handleAssignSelected } satisfies ShiftRosterTabActions}
+          />
+        </div>
+      )}
+
+      {/* Batch assign modal */}
+      {onAssignMember && currentUserId && (
+        <BatchAssignModal
+          memberIds={batchMemberIds}
+          shifts={realtimeShifts}
+          onAssign={onAssignMember}
+          onClose={handleBatchClose}
+          onComplete={handleBatchComplete}
+        />
+      )}
+    </div>
+  );
+}

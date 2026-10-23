@@ -1,0 +1,613 @@
+{
+  "repository": "https://github.com/feeling-mindful/brcpickleballclub-com.git",
+  "commit": "039b64e31c467c7ebef2b45d4102d7576976d485",
+  "importedOn": "2026-10-22",
+  "files": [
+    {
+      "path": ".env.example",
+      "sha256": "4a88ebb3244236e901aba9ce9ba6b298d26be1571fe9b9f367e1d3f67387014c"
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "6a49e0d9d3d5ced1ca75443335a3d2dc81c8197e7c6be5e2a533633d1d6febaf"
+    },
+    {
+      "path": "README.md",
+      "sha256": "60b55ff7df79af72590f9524208e46642bc32bdc175cdad41349681c0e2f958f"
+    },
+    {
+      "path": "app/_components/FormErrorBoundary.tsx",
+      "sha256": "360ee8548693790c560fa69331e40cfdebb43b0ce98e110168ab53cbcc60d918"
+    },
+    {
+      "path": "app/_components/InterestForm.tsx",
+      "sha256": "42b579ff5fc45a36b06d9e65cd49c61d197dab2c34a9015748ae56a722f74ea5"
+    },
+    {
+      "path": "app/_components/LegalPage.tsx",
+      "sha256": "29f696ec25dc73816e73ce7ddf5769d2e75cde99b256934dd3663abfbc4ffbfe"
+    },
+    {
+      "path": "app/_components/PostHogProvider.tsx",
+      "sha256": "bbe0d9732186333671edb9af88b1a2ea0fbfafe4a345986e38db7a0c6f8aa5bb"
+    },
+    {
+      "path": "app/_components/ui.tsx",
+      "sha256": "37681353a47cf524eace4523cb605c117cd60583119bc2b8b677d35fd15c9ca3"
+    },
+    {
+      "path": "app/actions.ts",
+      "sha256": "ef0878aa42978a7d109ac2f619655ed08bc906b426ff81d582f7b79bba16c96a"
+    },
+    {
+      "path": "app/admin-403/page.tsx",
+      "sha256": "e0c8d4b348a9de1f93de465821a2d94236ecf914d5ee39d2e83f0528ebf146bc"
+    },
+    {
+      "path": "app/admin/_components/AdminNav.tsx",
+      "sha256": "718ac9945478d9fbbfd1908554f329a3837e31fc1865dbf61472c7e0e1393e63"
+    },
+    {
+      "path": "app/admin/_components/SignOutButton.tsx",
+      "sha256": "ccd80f04bc3797bf62d87b97e1aa0ed1c4f26afcce073918c8c92c809385da03"
+    },
+    {
+      "path": "app/admin/_components/table-styles.ts",
+      "sha256": "0344bebf5135a3cd57848d1aed99ef19ce70be7ae5a625ec86575336e2bc676e"
+    },
+    {
+      "path": "app/admin/announcements/_components/AnnounceForm.tsx",
+      "sha256": "1d7714d2ab3694e2a13a22716c91c20a35225e8d8255d26c1c32d2e97ab7e106"
+    },
+    {
+      "path": "app/admin/announcements/actions.ts",
+      "sha256": "5658a63c31e3d632dbf27fd813ce1fd7fb027d6c84ba30d2fd740a3c41ec13c0"
+    },
+    {
+      "path": "app/admin/announcements/form-state.ts",
+      "sha256": "f98191fadbf82c184d59759d0e35683024b2d6037ba161f986c5257c67750ad2"
+    },
+    {
+      "path": "app/admin/announcements/page.tsx",
+      "sha256": "8d8773562bd33128658d8dc90d4d5263d097f56801e4c5f6c3462d2241126f39"
+    },
+    {
+      "path": "app/admin/applications/[id]/page.tsx",
+      "sha256": "f15cfb1dcc05cbdae76c2014e40ec91d830b7d817f9edf2213f11c763dc25071"
+    },
+    {
+      "path": "app/admin/applications/_components/ActionBar.tsx",
+      "sha256": "09ce52d78949eab1271720417d2ba77819c41eaecf2944a78bb3d941f03a9a8c"
+    },
+    {
+      "path": "app/admin/applications/_components/AnnotationNotes.tsx",
+      "sha256": "9978475f3713d69ebea18acaa151d6bcaee2c85c7df2554ca9f33afdfe6933af"
+    },
+    {
+      "path": "app/admin/applications/_components/AnnotationScore.tsx",
+      "sha256": "36c90c963a4eef3ddba7389581e37f47c028fc5bd1de7aec5fb674774be025c5"
+    },
+    {
+      "path": "app/admin/applications/_components/AnnotationTags.tsx",
+      "sha256": "acb161bfe7c379b7834ffa3dec3e07921fb1820dd26e2e99d6dd7a1a1a791188"
+    },
+    {
+      "path": "app/admin/applications/_components/AuditTimeline.tsx",
+      "sha256": "b9b1b0c28988f12642e856b1900d4ac063c5268f0d2453d9496c25d0290fddbb"
+    },
+    {
+      "path": "app/admin/applications/_components/StatusBadge.tsx",
+      "sha256": "3b6e2c13899c26d4d6870352fbb64909b7d6dccf87854d593ff63cc358894cea"
+    },
+    {
+      "path": "app/admin/applications/actions.ts",
+      "sha256": "0d728b9598fc4437d6e2bce580e139383e57d7b5c24f16c8bb4f0ffaf93ab133"
+    },
+    {
+      "path": "app/admin/applications/annotation-actions.ts",
+      "sha256": "65ddd8f23ace156bfcef14f28c01ed69e8ceb0254caa153086e1fa2b5494b871"
+    },
+    {
+      "path": "app/admin/applications/application-table.tsx",
+      "sha256": "c7573886cc36c9d5c640c54378169709d435a0c7590c23df49d851c32d567c15"
+    },
+    {
+      "path": "app/admin/applications/loading.tsx",
+      "sha256": "eeecd9b6e399e6b4f027a27d51befa53ce4eacdcb20ed5eef889a385a7017435"
+    },
+    {
+      "path": "app/admin/applications/page.tsx",
+      "sha256": "eee4651d9e8968ddabf54c3b8cf9a4cfec931b3acf3e59a5b4f6514d76ce4115"
+    },
+    {
+      "path": "app/admin/audit/_components/audit-table.tsx",
+      "sha256": "79de614971e80db97bd97f3c11582f2fdbf7ce9062d99dfa78d083985c3d4a98"
+    },
+    {
+      "path": "app/admin/audit/loading.tsx",
+      "sha256": "b0f510e4047c65fb96af01fdd7a4a19e3e2844906618fc9b20a1e78e4e85cf3c"
+    },
+    {
+      "path": "app/admin/audit/page.tsx",
+      "sha256": "83ba5805b1c2364a6a0727e132689e5f29256f7814c1327da3b7ed6eb9a6ee01"
+    },
+    {
+      "path": "app/admin/dues/_components/CreateDuesForm.tsx",
+      "sha256": "3fde7b5b39effe5df8605c8640aeb4e2e7d974d121d70d40cdcde5dc50dc2ce3"
+    },
+    {
+      "path": "app/admin/dues/actions.ts",
+      "sha256": "3f53a68d46ab571144bcffade55534cbbe252519742b1583c0ab99fbb8b50d05"
+    },
+    {
+      "path": "app/admin/dues/page.tsx",
+      "sha256": "360cd2f0f2bff255232f76b276781ac1dc2e9284f44060b50a065f949b68e2e4"
+    },
+    {
+      "path": "app/admin/givebutter/_components/DiscountCodeForm.tsx",
+      "sha256": "7f67729881571eba2f04ea1674fa369d2e783e36f51afc54b47ecc996cde71b8"
+    },
+    {
+      "path": "app/admin/givebutter/_components/TicketForm.tsx",
+      "sha256": "c396c29859ffe221129a069574044aced2edfc160f8370bde06cb6fee006ae71"
+    },
+    {
+      "path": "app/admin/givebutter/actions.ts",
+      "sha256": "f49ffa91bf0e7cfdb8e95c4aa8d190a23237cc4a4ee185f74f0e092c211a0238"
+    },
+    {
+      "path": "app/admin/givebutter/form-state.ts",
+      "sha256": "47f7b0e826dbabbac4d7b5b777796ff3f3a8c813a7e52865ac291822e53ecf8c"
+    },
+    {
+      "path": "app/admin/givebutter/page.tsx",
+      "sha256": "a9ea25b37dc3bae260aedc92bc35df8adecb615e50ce83e3b615c9997ad4fb5e"
+    },
+    {
+      "path": "app/admin/layout.tsx",
+      "sha256": "2e058cd67d5d099e2d54cbecc81c6e7b4126863a75ee84cfdc3f54f0741b680c"
+    },
+    {
+      "path": "app/admin/members/[id]/page.tsx",
+      "sha256": "101c9a27ea3f4b44a1bae2f282de4e000e6e12288eab8da260b10dfb556cdfb5"
+    },
+    {
+      "path": "app/admin/members/member-table.tsx",
+      "sha256": "2ec7e131fc64bd169a5509fb380319e150bd1ce6943bbf0680fd16579eaadd0b"
+    },
+    {
+      "path": "app/admin/members/page.tsx",
+      "sha256": "1f4de231c3a8a5d3ac1777076830a4a37bb8a218fa0a6da0e70bf1e1d3f24dca"
+    },
+    {
+      "path": "app/admin/page.tsx",
+      "sha256": "ce0210c2808a956051e0cec7035a32d2b119755eef66fd2b0bacac3358f1afd4"
+    },
+    {
+      "path": "app/admin/scheduling/_components/AvailabilityForm.tsx",
+      "sha256": "5c9a0248af2dff5f09f2c5e8b145caa5af34e8bd10105e7291e4358a0f68630e"
+    },
+    {
+      "path": "app/admin/scheduling/_components/BookingTokenForm.tsx",
+      "sha256": "a83ac0cc44f7806fbdc6c9ea76e1d59556a9d87d9a6405b771664785aa45d566"
+    },
+    {
+      "path": "app/admin/scheduling/_components/CalendarSection.tsx",
+      "sha256": "7bdf33b0890352fbd83f1a88909d9951bb799c422eeab37ea295d604ad84f5d9"
+    },
+    {
+      "path": "app/admin/scheduling/actions.ts",
+      "sha256": "0829fdf88652936f5ed892ac2c34f89efba30d4ba511cb00a5f8859618a278b8"
+    },
+    {
+      "path": "app/admin/scheduling/page.tsx",
+      "sha256": "545e8845e352bad02f72902d7739b67aac8b48a046bcff3f11fb09eb90b81166"
+    },
+    {
+      "path": "app/admin/settings/_components/OrgSettingsForm.tsx",
+      "sha256": "1bcd7429a0c7285b9432dcb7763528e4c0bfd761ccfd14646b4c6028018a94c3"
+    },
+    {
+      "path": "app/admin/settings/actions.ts",
+      "sha256": "f0066af96ada2aabf3525a7f7f493db3443daa6794a0b40f078ce6542fe65aa9"
+    },
+    {
+      "path": "app/admin/settings/page.tsx",
+      "sha256": "71000e6c57313a9895c71754e429d4065fcb3e9681f078019cb09a675065df58"
+    },
+    {
+      "path": "app/admin/shifts/_components/shift-table.tsx",
+      "sha256": "858a0526e49ef48ff7a407b23eff61833c705f42682bc064913e16fb3380b572"
+    },
+    {
+      "path": "app/admin/shifts/page.tsx",
+      "sha256": "2b0983ca6a989b0019f09eda42c6f1a478539978e6bdca19d6a6afda43223974"
+    },
+    {
+      "path": "app/api/auth/refresh/route.ts",
+      "sha256": "633d5c94c47167fd0de7e264894c8d1f33134dc156d31221f8e685416cf74eed"
+    },
+    {
+      "path": "app/api/auth/session/route.ts",
+      "sha256": "7daface3bf5415afb1b81b638ca6093839b395e7b00f360c2bef6984af7c403f"
+    },
+    {
+      "path": "app/api/inbound-email/route.ts",
+      "sha256": "4c88d1ddff0a920e2cec900f681a092ba3d20daa42a2ee56dc577a2269fbf339"
+    },
+    {
+      "path": "app/auth/callback/layout.tsx",
+      "sha256": "bed806fb16a126b60bc9dbf3c53b5409e9d9e8636daac64da3b2e56c407539fd"
+    },
+    {
+      "path": "app/auth/callback/page.tsx",
+      "sha256": "429cf06f08308cfea5738cee36ce3b38058f3de455e812aa64345d1aec82b58e"
+    },
+    {
+      "path": "app/disclaimer/page.tsx",
+      "sha256": "a3607c52c0b9ce6941bc0f64a1945caa9fc39b0e853f01fd40523a075b6f5b6a"
+    },
+    {
+      "path": "app/error.tsx",
+      "sha256": "807732e0095c18e37d0f37ef48621016d028231d569b713a6830f38a60de6432"
+    },
+    {
+      "path": "app/form-state.ts",
+      "sha256": "0c04ae829585a8ca4724675f452626f4582df544307533f615e5a7a4f49c9fea"
+    },
+    {
+      "path": "app/globals.css",
+      "sha256": "76d4ccc1e32e13259b2aba94417be1b46a62bc735c1f31add5c01b061b084bce"
+    },
+    {
+      "path": "app/icon.svg",
+      "sha256": "a740732bd14612f6c4a5fd2be380f4a2e3326ae47ddbc36be20833a36b31e6b8"
+    },
+    {
+      "path": "app/investment/page.tsx",
+      "sha256": "19cf9a097d857ae28e598846219181c3dc43208a5bbb9d79e3bae1c80d63f8d1"
+    },
+    {
+      "path": "app/layout.tsx",
+      "sha256": "f8b3fd6df1ff4a1ee0b3e66703afb48066567578c808e54862eb494743270f2e"
+    },
+    {
+      "path": "app/logo.png",
+      "sha256": "520add6833bde1eb250a7d23c4588d3cd8579e233345454eb7f72e36f3211f17"
+    },
+    {
+      "path": "app/member/_components/MemberNav.tsx",
+      "sha256": "2f3397d6e45d4c8b1306f8fc2ed063d755e47e830db5246e74c79c325668a736"
+    },
+    {
+      "path": "app/member/_components/PayDuesButton.tsx",
+      "sha256": "4059d74b97fc430a97d81783d0a4cf96583792ea981194147368ba22113baa44"
+    },
+    {
+      "path": "app/member/_components/UserMenuDropdown.tsx",
+      "sha256": "fc7ea48226b1e12bc9cd1056a6e654e25281f54fc1b25e9053c7a8dedfa08f1c"
+    },
+    {
+      "path": "app/member/actions.ts",
+      "sha256": "4da44a384318f26f8fded583e1f867e391d4576a5ee501609ff6960c823a7ed8"
+    },
+    {
+      "path": "app/member/directory/[id]/page.tsx",
+      "sha256": "88e7c02838f7402d06817dd2b9ed48cce97d839c5aeffad87885e6a316ac2579"
+    },
+    {
+      "path": "app/member/directory/page.tsx",
+      "sha256": "9eba35e0233fbc39948d3bdffdcdb63954bacd6b430b8a655e2dabb8e1d5e668"
+    },
+    {
+      "path": "app/member/documents/page.tsx",
+      "sha256": "b224266c4a6ee49dcd37a653b03be203f6dfc4d63ba955e2d26fe88eeecff8f6"
+    },
+    {
+      "path": "app/member/form-state.ts",
+      "sha256": "87250661aba17fc314fa577ecad008770d07071fb565af11a52bec7d557263d4"
+    },
+    {
+      "path": "app/member/layout.tsx",
+      "sha256": "7ba9f9af5ac03a4dabad8f2c2a41c0f6ab4883f8909351b7c388f5dbbdae59f4"
+    },
+    {
+      "path": "app/member/packing/page.tsx",
+      "sha256": "dca505c0397fe866ab978987c050c4e1a26d1c3f7f0d8285eb7f58641b04c5b9"
+    },
+    {
+      "path": "app/member/page.tsx",
+      "sha256": "fbd38a4dd2ea0f269a953d02fa3f68c44d976bd08e4a8905a392bd71f596cafd"
+    },
+    {
+      "path": "app/member/profile/_components/ProfileEditForm.tsx",
+      "sha256": "ca8dc2a42b069c7666b653d15a84d6f016d7739e4fe4a7a750476640c1a9ec5b"
+    },
+    {
+      "path": "app/member/profile/page.tsx",
+      "sha256": "74088903c061444e984c40ba6508c6f3ad4ca371fe5ae6601421b0d34600155d"
+    },
+    {
+      "path": "app/member/shifts/_components/ShiftSignupButton.tsx",
+      "sha256": "ea2c7efa35853820f033062a0720aec9781346b90948073dbe7be5b106eb17b6"
+    },
+    {
+      "path": "app/member/shifts/page.tsx",
+      "sha256": "fae4fe4a489a8e91de3b4df9cf9be2a58c2376873b2c6bf025c1970f7198fec7"
+    },
+    {
+      "path": "app/member/waivers/_components/SignWaiverForm.tsx",
+      "sha256": "36f1498eb51fb071ed9bd459a7271b981afe7943e75f4adfebd0073acb203f83"
+    },
+    {
+      "path": "app/member/waivers/actions.ts",
+      "sha256": "3577aae390fb745e92732fe0257dd00025b215fd718c1433f6632138ab4aa9c9"
+    },
+    {
+      "path": "app/member/waivers/page.tsx",
+      "sha256": "040554720b3d6c38eb74250b811e80406169e523fb86227157ad7acac15ddc0b"
+    },
+    {
+      "path": "app/opengraph-image.tsx",
+      "sha256": "4fffc907da98a1d1ec07c406778e9d28c10d43e7c098ea7d0e377ecd5558e7c7"
+    },
+    {
+      "path": "app/page.tsx",
+      "sha256": "1e675d762431dba83b43b2ece31332bf9ecb37c581b74c76f9abe482853ebbb8"
+    },
+    {
+      "path": "app/privacy/page.tsx",
+      "sha256": "42f096db28fa059e9ef626366219a511f297b3dac7dbf752193473006bdd9605"
+    },
+    {
+      "path": "app/robots.ts",
+      "sha256": "a5d4ac9d4eb5a906e7be0c51ed7a35c1878c855952801735ae883be2e976bcec"
+    },
+    {
+      "path": "app/schedule/[token]/_components/BookSlotForm.tsx",
+      "sha256": "5e8cdd3e613340fe9b02752c31a5b5f95aa3a71d0b8497d0c038709793d1017a"
+    },
+    {
+      "path": "app/schedule/[token]/actions.ts",
+      "sha256": "4630462dbdf9b08d6d64cacce5a5d046d5786ef2f7a9f3b16735ef4c905fff3f"
+    },
+    {
+      "path": "app/schedule/[token]/form-state.ts",
+      "sha256": "876f920cdd5cd68d98f88e4da07ba562a365ccdf140821cb1ccbdecf35d8cd50"
+    },
+    {
+      "path": "app/schedule/[token]/layout.tsx",
+      "sha256": "fd72b4a28ed0245aceb25a7b62464f8afc8b4aaaac76eb700a8f21647930cdec"
+    },
+    {
+      "path": "app/schedule/[token]/page.tsx",
+      "sha256": "8017d1bb30e6e0f6bd649fd683caaf645d193677d1172a673917149adb8f35bf"
+    },
+    {
+      "path": "app/sign-in/layout.tsx",
+      "sha256": "b2748e067267fb7b6a5cd28a247e4c069ed1213e8eca585adfcdba33cdfeb49d"
+    },
+    {
+      "path": "app/sign-in/page.tsx",
+      "sha256": "2cb28fbc0adc3acdbd51bd7b1eacda736a2560924bac35f5dc26ebf4d06e9287"
+    },
+    {
+      "path": "app/sitemap.ts",
+      "sha256": "2843da3ddb73b9f5c91238e93cb5f7a5de5c510443311e7eb3fb825b771d29e8"
+    },
+    {
+      "path": "app/terms/page.tsx",
+      "sha256": "c39e882b6c809ae45b3821ad9b9e403c3d48b437652018de6defd96f36b20f73"
+    },
+    {
+      "path": "docs/adr/0001-visual-palette-override.md",
+      "sha256": "84380fec2affe23d7e506a510af7c57a1e77a7a7e15341d3d02eb3e489b10074"
+    },
+    {
+      "path": "docs/adr/0002-interest-form-persistence-stub.md",
+      "sha256": "04638b1ffb265ef63313a2cfe5ba43eeef8f045f77cc86e4bf9f125d79dc40aa"
+    },
+    {
+      "path": "docs/adr/0003-typography-archivo-black-geist.md",
+      "sha256": "d4de5a06c002c0bccbbfa9434f7ef61f43382f85009d542263de7f32efffafb1"
+    },
+    {
+      "path": "docs/adr/0004-no-dark-mode-v1.md",
+      "sha256": "41d1171301260d30c92de013106e3b9da3775f8fb99bac13593ea07e68178f7f"
+    },
+    {
+      "path": "docs/adr/0005-resend-email-sentry-integration.md",
+      "sha256": "b76b2b6c16727ee18476d37cab661653d8ec68a3cc84bb1aafd4fff64d3c0ff8"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "sha256": "57aa9f43d7e6d5bfbfb978b0e43b0785ffad144d87f10eb21853bff65625d031"
+    },
+    {
+      "path": "docs/plans/2026-06-03-applicant-detail-annotations-design.md",
+      "sha256": "bacc76d862a38ca8a811e9ed36944cf1369fe575c7a22da51bd94e89276fb961"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-06-03-playaos-client-mode-env.md",
+      "sha256": "d4a64ba9f377e14b48e7a38fcd08086a91759690aca6e1bcf670b6dd1a3bd643"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-05-29-admin-portal-mvp-design.md",
+      "sha256": "8b239d793a225ec7f9429600680b6cf669dda633c0ae7f9d85b53603b30db0fe"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-06-03-playaos-client-mode-env-design.md",
+      "sha256": "5de4d68b85d7818cd8adddb455a7670310cbd64c0d6cf3ac9e1558469b31db92"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-06-03-playaos-ui-kit-adoption.md",
+      "sha256": "38d654bc9fe5b82b1602bf77aec38ac9a4381efa35d3324d71691dd19cc3c069"
+    },
+    {
+      "path": "eslint.config.mjs",
+      "sha256": "870f1adccecf3051cbcd9fd307cef51d7633cf510979c181a81f4b1797273493"
+    },
+    {
+      "path": "instrumentation.ts",
+      "sha256": "158fe4c748f1599b56a1681e417ceddcda7ce40b988f95fca298c5ab548ca38c"
+    },
+    {
+      "path": "lib/email.ts",
+      "sha256": "560f6ceeed4eb44bf6a9ab92908423d16483146f011451b5c710be0c8da6a394"
+    },
+    {
+      "path": "lib/legal/disclaimer.ts",
+      "sha256": "69df7c774c0d5fc3b29b9c33cf81af72450347ff40c64067b7f01d3dd515b94b"
+    },
+    {
+      "path": "lib/legal/privacy.ts",
+      "sha256": "ddd9779da9476e9894658f446c44faeb1b654c8d18c279ec0afe2e72db39773a"
+    },
+    {
+      "path": "lib/legal/terms.ts",
+      "sha256": "b93de604360ec806aff7d1b4a3584c4e28e148b2606d01a0e1c0f5acbe5e16ba"
+    },
+    {
+      "path": "lib/playaos/annotation-tags.ts",
+      "sha256": "e7f950384240c8526f9c463f420638ecbc74bc639bcc7f933d0c8531e9888a9e"
+    },
+    {
+      "path": "lib/playaos/annotation.ts",
+      "sha256": "95aacd6d6697d0e6c1c3527bec4237a24a1b10a433dbbc1d0f5548518d1f42f4"
+    },
+    {
+      "path": "lib/playaos/application-payload.ts",
+      "sha256": "4e2dd22c9a10496a8c372f1a02770bf4e8c93985de4a6c3fc5a628c31bc1fd72"
+    },
+    {
+      "path": "lib/playaos/application.ts",
+      "sha256": "f755e892e0c12bb5869622c82b7e0fec80277c8b87c5ce902dad773c9372ac2a"
+    },
+    {
+      "path": "lib/playaos/applications.ts",
+      "sha256": "843aa7b00b965579fd107edc061897b941c02eb4e6aa9a38cfa74bfeab7bc44f"
+    },
+    {
+      "path": "lib/playaos/client.ts",
+      "sha256": "c75fc26c1ed188daf24e464d7a6b381fe319d0de3d021e8fb35d920602ea08c9"
+    },
+    {
+      "path": "lib/playaos/event-labels.ts",
+      "sha256": "ebc8e375c0324133e1a84e2713217e721232de4adb5097898f9ed6a3cf0c7f62"
+    },
+    {
+      "path": "lib/playaos/member.ts",
+      "sha256": "5a39bf8a3061bbc4b50286ff8d6795911f9b28a8c0d908e7f38892b68b60d369"
+    },
+    {
+      "path": "lib/playaos/members.ts",
+      "sha256": "67b81cf64b2a15b003da0af71678bc336a2cff71e9a0e4859b29294aa74a4dcb"
+    },
+    {
+      "path": "lib/playaos/oauth-client.server.ts",
+      "sha256": "1e9059a5e05cafd2fe1570709431912513c1c3f2002d25c1b04cd6a4465488ee"
+    },
+    {
+      "path": "lib/playaos/oauth-client.ts",
+      "sha256": "a74f6e9ec0ef2d678111d167443dd83735f54d7b181986efa575f30133721c57"
+    },
+    {
+      "path": "lib/playaos/pagination.ts",
+      "sha256": "299ce422ad7440f1adbed76b7d774b19cff30c5682e07675f219d937d55259ee"
+    },
+    {
+      "path": "lib/playaos/redirect-safe.ts",
+      "sha256": "f6f5882284adfab57b33b50efe2c1b49e452c2c8306bc5a6da2974ce9c4998e5"
+    },
+    {
+      "path": "lib/playaos/scheduling.ts",
+      "sha256": "9d5785838c21bda3a74d8b359f3edc1024ae262a401b7f7bcf4791076790f7f9"
+    },
+    {
+      "path": "lib/playaos/session.ts",
+      "sha256": "5e79eeb35d570318b5a83170207d3e7300a366591ae4b05b9d5b2c06feab3a13"
+    },
+    {
+      "path": "lib/playaos/verify.ts",
+      "sha256": "66b82db8fa49a2fc2840a34b4fef74b6e0830d9de443197ad0995946ba551af0"
+    },
+    {
+      "path": "lib/playaos/waiver.ts",
+      "sha256": "f88ed58932bc630a2f01cc64596bf0200d3de81b5321efe7b7a8d24c84360635"
+    },
+    {
+      "path": "lib/posthog.ts",
+      "sha256": "fc3c1a30929d6a03c383cb6f802260a3572db0ab02de5864e0e865c2e65ae133"
+    },
+    {
+      "path": "lib/sheetdb.ts",
+      "sha256": "daedc8ad0b3d977b0025afdbe35fd6e6c5f8723e6c1d3468fa5483a3e30f5c02"
+    },
+    {
+      "path": "lib/sheetdb/read.ts",
+      "sha256": "42e919de8fe623347cb206d400b0bc4deed4ad336f7a54c5ea4424574396e0c3"
+    },
+    {
+      "path": "middleware.ts",
+      "sha256": "0ae6dda96e57c26fc3308565bc891d26db6aa4d3145c741b9a607ecb2054ecf4"
+    },
+    {
+      "path": "next.config.ts",
+      "sha256": "01f51f5c13a07c94d08ff387ed2abcac0aa81345ba82dc4809f6cc4747b911fa"
+    },
+    {
+      "path": "package.json",
+      "sha256": "061d38f3c7b75723d675240d5ed1a76d9d4b85b78f42f1953e48253baefdd695"
+    },
+    {
+      "path": "postcss.config.mjs",
+      "sha256": "dfac7ac2d86d326a0e5adb024e7943c181393ed17a5fcb8f0315b24c7da6ddde"
+    },
+    {
+      "path": "public/94b93fea1cb74241b5f460b6ff75831a.txt",
+      "sha256": "e64fd8ab72ff321b725c102c92c0482db7e9548794589965f679ea7f4c6d3c74"
+    },
+    {
+      "path": "public/logo.webp",
+      "sha256": "a00d81af7b93300936e43bbd85d3b9999ec6d67e799789d0d65db922dac9c19d"
+    },
+    {
+      "path": "scripts/ping-indexnow.mjs",
+      "sha256": "813a8ca29a66221a2d36286de89473f2966a71fbfe48d79e2d7ff61a0c0f50f5"
+    },
+    {
+      "path": "sentry.client.config.ts",
+      "sha256": "cf96949136163c0baa50c70f8368fb2b82559ecb56a58fc430a81df637d0562e"
+    },
+    {
+      "path": "sentry.edge.config.ts",
+      "sha256": "97518852f5829c248aa7dc529a7e7b12c33622b2a71a61d5e46c093143c7941f"
+    },
+    {
+      "path": "sentry.server.config.ts",
+      "sha256": "79fbc6107d4503d2627f56bc24eee06fec1bb22edd7de0ae2cab9c67319b2e47"
+    },
+    {
+      "path": "tsconfig.json",
+      "sha256": "be18523b23b78b6e1a876ddd107d330f0168bddf09d751b57e0b5edce69c66f3"
+    }
+  ],
+  "excludedSourcePaths": [
+    ".agents/product-marketing-context.md",
+    ".claude/agents/tsc-guard.md",
+    ".claude/settings.json",
+    ".claude/skills/check-blocks/SKILL.md",
+    ".claude/skills/verify-merge/SKILL.md",
+    ".github/copilot-instructions.md",
+    ".github/dependabot.yml",
+    ".github/workflows/ci.yml",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml"
+  ],
+  "adaptations": "App package/config/guidance changes are described in ADR-120 and the migration guide. Original repositories remain the history and rollback reference.",
+  "renamedFiles": {
+    "sentry.client.config.ts": "instrumentation-client.ts"
+  }
+}

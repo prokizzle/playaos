@@ -1,0 +1,68 @@
+# Local development reverse proxy with SSL
+# Provides HTTPS for local.wafflecamp.com and subdomains
+
+# Shared TLS configuration
+(local_tls) {
+  tls .local-dev/certs/local.wafflecamp.com.pem .local-dev/certs/local.wafflecamp.com-key.pem
+}
+
+# Main app - Next.js
+local.wafflecamp.com {
+  import local_tls
+
+  reverse_proxy localhost:3000 {
+    header_up Host {host}
+    header_up X-Real-IP {remote_host}
+    header_up X-Forwarded-For {remote_host}
+    header_up X-Forwarded-Proto https
+  }
+
+  encode gzip zstd
+
+  log {
+    output stdout
+    format console
+  }
+}
+
+# Supabase API + Auth
+api.local.wafflecamp.com, auth.local.wafflecamp.com {
+  import local_tls
+
+  reverse_proxy localhost:54321 {
+    header_up Host {host}
+    header_up X-Forwarded-Host {host}
+    header_up X-Forwarded-Proto https
+  }
+
+  log {
+    output stdout
+    format console
+  }
+}
+
+# Supabase Studio (admin dashboard)
+studio.local.wafflecamp.com {
+  import local_tls
+
+  reverse_proxy localhost:54323 {
+    header_up Host localhost:54323
+  }
+
+  log {
+    output stdout
+    format console
+  }
+}
+
+# Supabase Inbucket (email testing)
+mail.local.wafflecamp.com {
+  import local_tls
+
+  reverse_proxy localhost:54324
+
+  log {
+    output stdout
+    format console
+  }
+}

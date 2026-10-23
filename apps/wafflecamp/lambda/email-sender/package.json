@@ -1,0 +1,17 @@
+{
+  "name": "wafflecamp-email-sender",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild index.ts --bundle --platform=node --target=node20 --outfile=dist/index.js --format=cjs",
+    "deploy": "npm run build && rm -f function.zip && cd dist && zip ../function.zip index.js && cd .. && aws --profile ses-sender lambda update-function-code --function-name wafflecamp-email-sender --zip-file fileb://function.zip --region us-east-1"
+  },
+  "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.700.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.145",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.0"
+  }
+}

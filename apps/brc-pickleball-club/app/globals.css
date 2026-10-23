@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@source "../node_modules/@playaos/ui/dist";
+@source "../node_modules/@playaos/ui-default/dist";
+
+/*
+ * DaisyUI is scoped to the admin/member portals only. The custom `brc` theme
+ * is registered with `default: false`, so it applies ONLY under a
+ * `[data-theme="brc"]` ancestor (the portal layouts opt in). Marketing pages
+ * (`/`, `/investment`, etc.) never set that attribute, so DaisyUI's base/theme
+ * variables don't bleed into them — their styling stays driven by the
+ * `@theme inline` tokens below.
+ */
+@plugin "daisyui" {
+  themes: brc;
+}
+@plugin "daisyui/theme" {
+  name: "brc";
+  default: false;
+  color-scheme: light;
+  --color-base-100: #fbf6e8; /* cream */
+  --color-base-200: #f0ead6; /* linen */
+  --color-base-300: #e8dcc0; /* linen-deep */
+  --color-base-content: #1a2e1a; /* court-dark */
+  --color-primary: #2e5e3e; /* court */
+  --color-primary-content: #fbf6e8;
+  --color-secondary: #e85d2c; /* sunset */
+  --color-secondary-content: #fbf6e8;
+  --color-accent: #5c5240; /* dust */
+  --color-accent-content: #fbf6e8;
+  --color-neutral: #2e5e3e;
+  --color-neutral-content: #fbf6e8;
+  --radius-field: 0.375rem;
+  --radius-box: 0.5rem;
+  --border: 1px;
+}
+
+@theme inline {
+  --color-linen: #f0ead6;
+  --color-linen-deep: #e8dcc0;
+  --color-cream: #fbf6e8;
+  --color-court: #2e5e3e;
+  --color-court-dark: #1a2e1a;
+  --color-sunset: #e85d2c;
+  --color-sunset-hover: #c94a1f;
+  --color-dust: #5c5240;
+
+  --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-archivo-black);
+}
+
+body {
+  background: var(--color-linen);
+  color: var(--color-court-dark);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

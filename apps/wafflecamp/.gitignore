@@ -1,0 +1,156 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# testing
+/coverage
+/playwright-report/
+/test-results/
+e2e/.auth/
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# Sanity CLI `sanity build` / `sanity deploy` output at repo root
+/dist
+
+# Sanity CLI local state
+.sanity/
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+firebase-debug.log*
+
+# local env files
+.env
+.env.backfill
+.env*.local
+.env.local
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# Supabase
+supabase/.branches
+supabase/.temp
+deno.lock
+
+# Sentry Config File
+.env.sentry-build-plugin
+*.xlsx#
+.~lock.*
+
+# Local dev SSL certificates
+.local-dev/certs/
+supabase/.env
+
+# pnpm store (should never be committed)
+.pnpm-store/
+
+# MCP server config (contains API keys)
+.mcp.json
+
+# Agent/IDE skill caches and tool directories
+.agent/
+.agents/
+.augment/
+.codex/
+.claude/data/
+.claude/skills/
+.claude/worktrees/
+skills-lock.json
+.cursor/
+!.cursor/rules/
+.adal/
+.cline/
+.codebuddy/
+.commandcode/
+.continue/
+.cortex/
+.crush/
+.factory/
+.goose/
+.iflow/
+.junie/
+.kilocode/
+.kiro/
+.kode/
+.mcpjam/
+.mux/
+.neovate/
+.openhands/
+.pi/
+.pochi/
+.qoder/
+.qwen/
+.roo/
+.trae/
+.vibe/
+.windsurf/
+.zencoder/
+skills/
+
+# Misc local files
+logs/
+logs_result.json
+scripts/output/
+member-import.csv
+cursor-mcp-reconnect-stdio.json
+cursor-playwright-mcp-reconnect.json
+supabase-testing-strategies.json
+
+# Firecrawl cache
+.firecrawl/
+
+# Documenso env
+.env.documenso
+
+# Parity tooling — the backlog and its watermark are now TRACKED, so the PLA
+# parity state is shared rather than living in one person's working copy.
+# See CLAUDE.md § Parity — PlayaOS (PLA).
+
+# Test result artifacts
+e2e-results.json
+
+WaffleCamp_-_CLI_Quickstart-oauth-credentials.txt
+
+
+#Ignore vscode AI rules
+.github/instructions/codacy.instructions.md
+.worktrees/
+.env.vercel
+.premium/
+
+# Lambda build artifacts
+lambda/*/dist/
+lambda/*/node_modules/
+lambda/*/*.zip
+.superpowers/
+
+# CursorCommands local credentials
+.cursor/credentials/github.json
+
+# Qodo Cover artifacts
+cover_agent_unit_test_runs.db
+test_results.html
+
+# Ad-hoc camp delta dumps (local-only)
+docs/plans/camps-*.csv

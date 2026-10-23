@@ -1,0 +1,67 @@
+# Docker development reverse proxy with SSL
+# Used by docker-compose.yml
+
+# Shared TLS configuration
+(local_tls) {
+  tls /certs/local.wafflecamp.com.pem /certs/local.wafflecamp.com-key.pem
+}
+
+# Main app - Next.js (container)
+local.wafflecamp.com {
+  import local_tls
+
+  reverse_proxy nextjs:3000 {
+    header_up Host {host}
+    header_up X-Real-IP {remote_host}
+    header_up X-Forwarded-For {remote_host}
+    header_up X-Forwarded-Proto https
+  }
+
+  encode gzip zstd
+
+  log {
+    output stdout
+    format console
+  }
+}
+
+# Supabase API (via supabase network)
+api.local.wafflecamp.com {
+  import local_tls
+
+  reverse_proxy supabase_kong_waffles-admin:8000 {
+    header_up Host localhost:54321
+    header_up X-Forwarded-Proto https
+  }
+
+  log {
+    output stdout
+    format console
+  }
+}
+
+# Supabase Studio
+studio.local.wafflecamp.com {
+  import local_tls
+
+  reverse_proxy supabase_studio_waffles-admin:3000 {
+    header_up Host localhost:54323
+  }
+
+  log {
+    output stdout
+    format console
+  }
+}
+
+# Supabase Inbucket (email testing)
+mail.local.wafflecamp.com {
+  import local_tls
+
+  reverse_proxy supabase_inbucket_waffles-admin:8025
+
+  log {
+    output stdout
+    format console
+  }
+}

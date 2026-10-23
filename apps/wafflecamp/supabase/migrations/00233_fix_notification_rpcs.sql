@@ -1,0 +1,5 @@
+-- No-op migration.
+-- The get_user_notifications and unread_notification_count RPC definitions
+-- (including SET search_path = '' and role-based broadcast support) were
+-- consolidated into 00232_notification_reads.sql in this migration series.
+-- This file is intentionally left empty to preserve migration ordering.
