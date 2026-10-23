@@ -16,6 +16,11 @@ Members should not have to manage a separate account per camp, and camp leaders 
 delegate administration without handing over everything.
 
 ## Acceptance Criteria
+- Expiring sign-ins renew without unnecessary reauthentication while usable
+  renewal credentials remain available.
+- Temporary camp-service failures leave saved sign-ins intact and offer a retry;
+  protected information remains unavailable until current membership can be verified.
+- BRC members return signed in to their club site, with permissions checked against their current camp membership; integration release verification is tracked separately.
 
 - [x] Signed-in camp members can manage their sign-in settings before completing camp preparation, even when preparation data is unavailable.
 
@@ -48,6 +53,7 @@ uncached, history-verified compatibility check; deletion cannot start without th
 After installation, a missing table or unverifiable history fails closed.
 
 ## Related
+- [Decision: BRC identity](../decisions/047-brc-api-identity.md)
 
 - [Anti-pattern: Pathname exceptions in persistent layouts](../knowledge/anti-patterns/pathname-gates-in-persistent-layout.md)
 
