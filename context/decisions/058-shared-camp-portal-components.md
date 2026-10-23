@@ -14,4 +14,4 @@ the [audit](../../docs/plans/shared-camp-portal-parity.md) records scope and evi
 
 ## Status
 - **Created**: 2026-10-23 (Phase: Intent)
-- **Status**: Accepted boundary; implementation tracked by `playa-3nz`.
+- **Status**: Accepted boundary; document hub and dashboard extraction tracked by `playa-3nz`.

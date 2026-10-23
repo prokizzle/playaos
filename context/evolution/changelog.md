@@ -3438,3 +3438,21 @@ renew proactively and an initial identity 401 gets one bounded renewal attempt.
 Role refusals and rejected replacements remain denied; valid unrefreshable tokens
 retain their remaining lifetime. Regression coverage includes forwarded rotated
 cookies, denied-admin navigation and transient failures after the retry.
+
+## 2026-10-23 — Shared member dashboard (playa-3nz.3)
+
+Wafflecamp adopts shared dashboard composition for member profile, shifts, next
+dates, meetings, preparation items and supplemental readiness. Public display
+contracts and host-supplied statuses keep camp copy, links and optional modules
+configurable. Camp artwork, avatars and photo/diet/referral content remain host
+slots. Existing host readiness calculations stay separate from the authoritative
+onboarding plan; no gate rule engine moves into the UI packages. Unavailable
+reads remain failures instead of completed/empty dashboards. See
+[ADR-122](../../docs/decisions/122-shared-camp-portal-components.md) and the
+[three-tier pattern](../knowledge/patterns/ui-kit-three-tier.md). Automated
+validation is recorded in Beads; authenticated appearance and rollout acceptance
+remain `playa-3nz.8` and `playa-j7g.6`.
+
+The dashboard browser check exposed an absent app-local neutral UI package in
+Wafflecamp’s Tailwind source scan. Its dependency is now explicit so production
+CSS retains progress colors after the legacy widget source is removed.
