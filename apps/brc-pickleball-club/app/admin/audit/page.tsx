@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AuditPage() {
   const ctx = await getSession();
-  const token = ctx?.session?.idToken;
+  const token = ctx?.session?.accessToken;
 
   // Middleware gates /admin/* routes, so a missing token here is a race
   // condition (expired session, JWKS refresh lag, cookie cleared mid-request).

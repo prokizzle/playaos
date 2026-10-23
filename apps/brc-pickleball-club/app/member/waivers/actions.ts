@@ -33,7 +33,7 @@ export async function signWaiver(
     return { status: "error", reason: "Draw your signature before submitting." };
   }
 
-  const applicationId = await resolveApplicationId(ctx.claims.sub);
+  const applicationId = await resolveApplicationId(ctx.claims.profileId);
   if (!applicationId) {
     return {
       status: "error",
@@ -44,7 +44,7 @@ export async function signWaiver(
   try {
     await playaos.waivers.sign(
       { waiverId, applicationId, signerName, signatureImageData },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
   } catch (err) {
     Sentry.captureException(err, {

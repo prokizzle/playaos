@@ -47,7 +47,7 @@ export async function updateProfile(
 
   try {
     await playaos.members.selfUpdate(payload, {
-      accessToken: ctx.session.idToken,
+      accessToken: ctx.session.accessToken,
     });
   } catch (err) {
     Sentry.captureException(err, {
@@ -90,7 +90,7 @@ export async function signupForShift(
   try {
     const res = await playaos.members.shifts.signup(
       { shiftId },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
     revalidatePath("/member/shifts");
     return { ok: true, signupId: res.signupId, waitlisted: res.waitlisted };
@@ -114,7 +114,7 @@ export async function cancelShiftSignup(
 
   try {
     await playaos.members.shifts.cancel(signupId, {
-      accessToken: ctx.session.idToken,
+      accessToken: ctx.session.accessToken,
     });
     revalidatePath("/member/shifts");
     return { ok: true };
@@ -138,7 +138,7 @@ export async function getDuesPaymentUrl(): Promise<PayDuesResult> {
   if (!ctx) return { ok: false, reason: "Unauthorized" };
 
   try {
-    const page = await playaos.payments.page(ctx.claims.sub);
+    const page = await playaos.payments.page(ctx.claims.profileId);
     return {
       ok: true,
       provider: page.provider,

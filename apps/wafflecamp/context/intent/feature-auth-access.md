@@ -9,6 +9,9 @@ Under `PLAYAOS_BACKEND=playaos` the browser signs in through PlayaOS OAuth inste
 A single managed identity layer for every surface (web, Expo mobile via Bearer token, Camp List OAuth consumer) avoids per-surface auth drift and pushes authorization into the database (RLS), where it is hardest to bypass.
 
 ## Acceptance Criteria
+- Members retain access to required agreements, current and historical resources,
+  and signed copies through a shared, camp-branded document hub. Failed status
+  reads preserve saved signatures and offer read-only retries.
 - Revoking Apple consent or deleting the Apple account disables the linked legacy account and ends its saved sign-ins.
 - Temporary revocation failures remain retryable; other members remain unaffected.
 

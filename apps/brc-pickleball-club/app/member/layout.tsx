@@ -19,13 +19,13 @@ export default async function MemberLayout({
   const ctx = await getMemberSession();
   if (!ctx) redirect("/sign-in?return_to=/member");
 
-  const member = await playaos.members.get(ctx.claims.sub).catch(() => null);
+  const member = await playaos.members.get(ctx.claims.profileId).catch(() => null);
   const displayName =
     member?.name ||
     [member?.firstName, member?.lastName].filter(Boolean).join(" ").trim() ||
     ctx.claims.email ||
     ctx.claims.name ||
-    ctx.claims.sub;
+    ctx.claims.profileId;
 
   // Scope the DaisyUI `brc` theme to this subtree only via `data-theme`.
   // Marketing pages never set this attribute, so the theme can't bleed out.

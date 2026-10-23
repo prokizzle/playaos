@@ -7,7 +7,7 @@ import { CheckCircle, Download } from "lucide-react";
 import type { Result } from "../contracts";
 import { useOnboardingNavigation } from "../flow-context";
 import { getCurrentDateInputValue, sanitizeContractHtml } from "./contract-html";
-import { DocumentPreviewBody } from "./document-preview-body";
+import { DocumentPreviewBody, type DocumentPreviewBodyProps } from "./document-preview-body";
 import { isExternalUrl } from "./external-url";
 import { SignatureFormFields } from "./signature-form-fields";
 import type { DocumentContent } from "./types";
@@ -21,6 +21,9 @@ export interface SignDialogActions {
 }
 
 export interface SignDialogProps {
+  /** Used when the original trigger was replaced after a successful write. */
+  readonly focusFallback?: () => HTMLElement | null;
+  readonly renderFilePreview?: DocumentPreviewBodyProps["renderFilePreview"];
   readonly document: {
     readonly id: string;
     readonly name: string;
@@ -43,6 +46,8 @@ function isWideLayout(kind: DocumentContent["kind"]): boolean {
 export function SignDialog({
   document,
   open,
+  focusFallback,
+  renderFilePreview,
   onOpenChange,
   actions,
   readOnly = false,
@@ -55,12 +60,15 @@ export function SignDialog({
   const [legalName, setLegalName] = useState(defaultLegalName ?? "");
   const [signedState, setSignedState] = useState<{ signatureId: string; signedAt: string } | null>(null);
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
+  const [signedCopyUrl, setSignedCopyUrl] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [signingDate, setSigningDate] = useState(() => getCurrentDateInputValue());
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
+  const focusFallbackRef = useRef(focusFallback);
+  focusFallbackRef.current = focusFallback;
 
   const { content } = document;
   const wide = isWideLayout(content.kind);
@@ -93,6 +101,9 @@ export function SignDialog({
     const triggerElement = triggerElementRef.current;
     if (triggerElement?.isConnected) {
       triggerElement.focus();
+    } else {
+      const fallback = focusFallbackRef.current?.();
+      if (fallback?.isConnected) fallback.focus();
     }
   }, []);
 
@@ -100,9 +111,9 @@ export function SignDialog({
     if (open) {
       setLegalName(defaultLegalName ?? "");
       setSigningDate(getCurrentDateInputValue());
-      triggerElementRef.current =
-        globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
       if (!dialogRef.current?.open) {
+        triggerElementRef.current =
+          globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
         dialogRef.current?.showModal();
       }
     } else {
@@ -113,7 +124,10 @@ export function SignDialog({
     }
   }, [open, defaultLegalName, restoreTriggerFocus]);
 
+  useEffect(() => () => restoreTriggerFocus(), [restoreTriggerFocus]);
+
   function resetState() {
+    setSignedCopyUrl(null);
     setLegalName("");
     setSignatureDataUrl(null);
     setAgreed(false);
@@ -164,12 +178,13 @@ export function SignDialog({
 
   async function handleDownloadSignedCopy() {
     if (!signedState || !getSignedCopyUrl) return;
+    setSignedCopyUrl(null);
     try {
       const result = await getSignedCopyUrl(signedState.signatureId);
-      if (result.success) {
-        window.open(result.data.url, "_blank", "noopener,noreferrer");
+      if (result.success && isExternalUrl(result.data.url)) {
+        setSignedCopyUrl(result.data.url);
       } else {
-        logError(new Error(result.error), {
+        logError(new Error(result.success ? "Signed copy URL is unavailable." : result.error), {
           action: "SignDialog.downloadSignedCopy",
           extra: { signatureId: signedState.signatureId },
         });
@@ -198,6 +213,11 @@ export function SignDialog({
           <Download className="h-4 w-4" />
           Download Signed PDF
         </button>
+      )}
+      {signedCopyUrl && (
+        <a href={signedCopyUrl} target="_blank" rel="noopener noreferrer" className="link">
+          Open signed copy
+        </a>
       )}
       <button type="button" className="btn btn-primary" onClick={() => handleClose(true)}>
         Done
@@ -273,6 +293,7 @@ export function SignDialog({
           <div className="max-h-[min(50vh,28rem)] min-h-[12rem] overflow-auto rounded-lg border border-base-300 bg-base-200/40">
             {open && (
               <DocumentPreviewBody
+                renderFilePreview={renderFilePreview}
                 open={open}
                 key={previewKey}
                 filePath={content.filePath}
@@ -289,6 +310,7 @@ export function SignDialog({
           <div className="max-h-[min(50vh,28rem)] min-h-[12rem] overflow-auto rounded-lg border border-base-300 bg-base-200/40">
             {open && (
               <DocumentPreviewBody
+                renderFilePreview={renderFilePreview}
                 open={open}
                 fileName={document.name}
                 externalUrl={content.externalUrl}

@@ -22,7 +22,7 @@ export async function updateOrg(
   try {
     await playaos.admin.org.update(
       { name, tagline, description, logoUrl },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
     revalidatePath("/admin/settings");
     return { ok: true };

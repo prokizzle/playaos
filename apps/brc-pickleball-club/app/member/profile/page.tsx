@@ -11,7 +11,7 @@ export default async function ProfilePage() {
   const ctx = await getMemberSession();
   if (!ctx) redirect("/sign-in?return_to=/member/profile");
 
-  const member = await getMyMember(ctx.claims.sub);
+  const member = await getMyMember(ctx.claims.profileId);
   const displayName =
     member.name ?? [member.firstName, member.lastName].filter(Boolean).join(" ").trim();
 

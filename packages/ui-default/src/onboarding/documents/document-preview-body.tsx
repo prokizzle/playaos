@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import type { Result } from "../contracts";
 import { isExternalUrl, toEmbedUrl } from "./external-url";
 
 export interface DocumentPreviewBodyProps {
+  renderFilePreview?: (props: { url: string; fileName: string }) => ReactNode;
   filePath?: string | null;
   fileName: string;
   externalUrl?: string | null;
@@ -16,6 +17,7 @@ export interface DocumentPreviewBodyProps {
 export function DocumentPreviewBody({
   filePath,
   fileName,
+  renderFilePreview,
   externalUrl,
   getDownloadUrl,
   open = true,
@@ -69,7 +71,21 @@ export function DocumentPreviewBody({
       <a href={target} target="_blank" rel="noopener noreferrer" className="link">
         Open {fileName}
       </a>
-      <iframe title={fileName} src={toEmbedUrl(target)} className="h-[50vh] w-full border-0" />
+      {filePath && /\.(mp4|webm|ogg|mov|m4v)(?:$|[?#])/i.test(filePath) ? (
+        <video controls src={target} aria-label={fileName} className="max-h-[50vh] w-full">
+          <track kind="captions" />
+        </video>
+      ) : filePath && renderFilePreview ? (
+        renderFilePreview({ url: target, fileName })
+      ) : (
+        <iframe
+          title={fileName}
+          src={toEmbedUrl(target)}
+          className="h-[50vh] w-full border-0"
+          sandbox="allow-scripts allow-same-origin allow-presentation"
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      )}
     </div>
   );
 }

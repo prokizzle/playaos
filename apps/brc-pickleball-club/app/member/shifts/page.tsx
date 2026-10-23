@@ -30,7 +30,7 @@ export default async function ShiftsPage() {
         <div className="mt-6 grid gap-4">
           {shifts.map((shift) => {
             const mySignup = shift.shiftSignups.find(
-              (s) => s.userId === ctx.claims.sub,
+              (s) => s.userId === ctx.claims.profileId,
             );
             const filled = shift.shiftSignups.length;
             const capacity = shift.maxSlots ?? 0;

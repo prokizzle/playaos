@@ -17,6 +17,11 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- Camp consumers can render member document workflows through public data and
+  authenticated action contracts, with no guessed application identity or
+  privileged data imports.
+- Branded club portals resolve the signed-in person within their own camp before granting member or administrator access; a login account identifier is never treated as a camp membership identifier.
+
 - [x] Members cannot sign or download camp drafts, and unpublished agreements do not appear in preparation requirements or reminders.
 
 
@@ -132,6 +137,9 @@ separate from passing adapter tests.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
 
 ## Related
+
+- [Decision: Shared portal components](../decisions/058-shared-camp-portal-components.md)
+- [Decision: BRC identity](../decisions/047-brc-api-identity.md)
 
 - [Decision: On-demand Burning Man MCP cache](../decisions/044-burning-man-mcp-cache.md)
 

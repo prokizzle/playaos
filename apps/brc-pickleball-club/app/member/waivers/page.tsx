@@ -35,8 +35,8 @@ export default async function WaiversPage() {
   }
 
   const [member, status] = await Promise.all([
-    getMyMember(ctx.claims.sub).catch(() => null),
-    getMyWaiverStatus(orgId, ctx.session.idToken),
+    getMyMember(ctx.claims.profileId).catch(() => null),
+    getMyWaiverStatus(orgId, ctx.session.accessToken),
   ]);
 
   const mustSign = needsSigning(waiver, status);
@@ -48,7 +48,7 @@ export default async function WaiversPage() {
     "";
 
   // Resolve the member's applicationId server-side (required by WaiverSigner).
-  const applicationId = await resolveApplicationId(ctx.claims.sub);
+  const applicationId = await resolveApplicationId(ctx.claims.profileId);
 
   return (
     <section className="mx-auto max-w-2xl px-2 py-8">

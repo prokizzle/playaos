@@ -24,7 +24,7 @@ export async function createDuesRecord(
   try {
     await playaos.admin.dues.create(
       { userId, amount, paymentMethod },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
     revalidatePath("/admin/dues");
     return { ok: true };
@@ -50,7 +50,7 @@ export async function updateDuesRecord(
     await playaos.admin.dues.update(
       id,
       { amount, paymentStatus },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
     revalidatePath("/admin/dues");
     return { ok: true };

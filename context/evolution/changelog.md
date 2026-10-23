@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-23 — BRC current-auth integration foundation
+
+- Replaced BRC’s retired custom-IdP sign-in/exchange with server PKCE through PlayaOS’s current OAuth facade, purpose-separated encrypted/chunked cookies, current-token refresh propagation and same-origin local logout.
+- BRC role/profile identity comes from the member-bound API rather than JWT subject or unverified claims; guards expose a per-request member client. Member/admin workflow wiring and production configuration verification remain Beads `playa-j7g.3`–`.6`, not claimed live.
+- Added an isolated BRC test runner and CI step, regression tests for identity, callback state, cookies, refresh, role gates and logout, and [ADR-121](../../docs/decisions/121-brc-current-oauth-and-member-identity.md). Read-only production prerequisites and route inventory are recorded in the app plan.
+
 ## 2026-10-22 — Camp website workspace consolidation (playa-17o)
 
 - Imported pinned Wafflecamp and BRC source snapshots with provenance manifests, scoped guides and independent app configurations.
@@ -3388,3 +3394,47 @@ Validation also surfaced a blocking Next.js security advisory for 16.4.0. All si
 Deep Research search preserves independent directory/marketplace hits when Burning Man sources fail, with explicit per-source unavailable status. Regression verified failing before the fix.
 
 Cache admission saturation uses the same 24-hour age-checked stale fallback and retry backoff as failed refreshes. Regressions cover six pending downloads, eligible stale data, expired data and cold requests.
+
+## 2026-10-23 — Shared camp portal source audit (playa-3nz.1)
+
+Recorded reachable member/admin workflows, public component and API contracts,
+consumer owners and verification gaps in the [parity audit](../../docs/plans/shared-camp-portal-parity.md).
+Production Wafflecamp dues/application-detail redirects exclude dormant local
+screens; existing onboarding/signing remains canonical. [ADR-122](../../docs/decisions/122-shared-camp-portal-components.md)
+and its [index](../decisions/058-shared-camp-portal-components.md) record extraction
+boundaries. Feature intent is unchanged: this audit specifies implementation
+boundaries and does not change user-facing behavior. Product implementation,
+provider activation and staged rollout acceptance remain pending.
+
+## 2026-10-23 — Shared member document hub (playa-3nz.2)
+
+Wafflecamp's member documents route now consumes the public shared hub with
+current/historical resources, signing and signed-copy receipts. Its host adapter
+retains authenticated transport, error reporting, gate/layout refresh and the
+existing Office/PDF renderer. Shared onboarding signing is reused; a saved
+signature cannot optimistically complete API requirements. Read retries preserve
+receipts and avoid repeating writes. See [ADR-122](../../docs/decisions/122-shared-camp-portal-components.md)
+and the [three-tier pattern](../knowledge/patterns/ui-kit-three-tier.md).
+Validation evidence is recorded in Beads; staged visual/authenticated rollout
+remains a separate acceptance task.
+
+## 2026-10-23 — PR #2171 review hardening
+
+BRC bounds self-identity requests and distinguishes temporary unavailability from
+invalid credentials. Protected requests fail closed with retryable 503 responses;
+rotated/exchanged encrypted sessions survive a subsequent identity outage, and the
+callback offers a portal retry without replaying its consumed code. The existing
+server error boundary refetches the current route through Next.js retry rather
+than navigating away. Shared signing
+returns focus to stable document cards when successful writes replace their
+triggers. Preview referrers now retain the origin required by YouTube embeds.
+See [ADR-121](../../docs/decisions/121-brc-current-oauth-and-member-identity.md),
+[ADR-122](../../docs/decisions/122-shared-camp-portal-components.md),
+[authentication intent](../intent/feature-authentication.md) and
+[onboarding intent](../intent/feature-member-onboarding.md).
+
+Follow-up PR review covers issuer/client expiry skew: refreshable BRC sessions
+renew proactively and an initial identity 401 gets one bounded renewal attempt.
+Role refusals and rejected replacements remain denied; valid unrefreshable tokens
+retain their remaining lifetime. Regression coverage includes forwarded rotated
+cookies, denied-admin navigation and transient failures after the retry.

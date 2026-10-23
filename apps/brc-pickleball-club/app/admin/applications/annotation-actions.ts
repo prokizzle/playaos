@@ -31,7 +31,7 @@ export async function addAnnotationNote(
     await playaos.admin.applications.addNote(
       id,
       { body },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
   } catch (err) {
     Sentry.captureException(err, {
@@ -70,7 +70,7 @@ export async function setAnnotationTags(
     await playaos.admin.applications.setTags(
       id,
       { tags },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
   } catch (err) {
     Sentry.captureException(err, {
@@ -108,7 +108,7 @@ export async function setAnnotationScore(
     await playaos.admin.applications.setScore(
       id,
       { value },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
   } catch (err) {
     Sentry.captureException(err, {

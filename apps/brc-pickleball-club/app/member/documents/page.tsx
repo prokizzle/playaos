@@ -29,7 +29,7 @@ export default async function DocumentsPage() {
 
   const waiver = await getActiveWaiver(orgId).catch(() => null);
   if (waiver) {
-    const status = await getMyWaiverStatus(orgId, ctx.session.idToken);
+    const status = await getMyWaiverStatus(orgId, ctx.session.accessToken);
     waiverStatus = {
       title: waiver.content.title || waiver.name,
       version: waiver.version,

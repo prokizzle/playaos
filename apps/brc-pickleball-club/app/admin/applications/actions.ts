@@ -25,14 +25,14 @@ async function transition(formData: FormData, to: Transition, opts?: { rejection
   // email template includes the scheduling URL. Fail hard if token
   // creation fails — the invite email is useless without the booking link.
   if (to === "invite_sent" && opts?.notify) {
-    await createBookingToken(id, ctx.session.idToken);
+    await createBookingToken(id, ctx.session.accessToken);
   }
 
   try {
     await playaos.admin.applications.transition(
       id,
       { to, rejectionReason: opts?.rejectionReason, notify: opts?.notify },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
   } catch (err) {
     Sentry.captureException(err, {

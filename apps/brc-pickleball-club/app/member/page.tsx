@@ -15,14 +15,14 @@ export default async function MemberHomePage() {
   const ctx = await getMemberSession();
   if (!ctx) redirect("/sign-in?return_to=/member");
 
-  const userId = ctx.claims.sub;
+  const userId = ctx.claims.profileId;
   const [member, dues] = await Promise.all([getMyMember(userId), getMyDues(userId)]);
 
   // Waiver outstanding state for the index card — best-effort, never blocks.
   const waiver = await getActiveWaiver(ctx.claims.orgId);
   const waiverOutstanding =
     waiver
-      ? needsSigning(waiver, await getMyWaiverStatus(ctx.claims.orgId, ctx.session.idToken))
+      ? needsSigning(waiver, await getMyWaiverStatus(ctx.claims.orgId, ctx.session.accessToken))
       : null;
 
   const owed = outstandingBalance(dues);

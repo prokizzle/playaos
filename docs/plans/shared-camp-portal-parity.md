@@ -1,0 +1,139 @@
+# Shared camp portal parity audit
+
+Beads: `playa-3nz.1`, swarm `playa-4jf`. Source baseline: `02196ff7b` on
+`feat/brc-api-integration`, audited 2026-10-23. This is a source reachability audit;
+it does not certify production behavior or activate any provider.
+
+## Scope and evidence
+
+Below, W means `apps/wafflecamp`, B means `apps/brc-pickleball-club`, and shared
+means `packages/{ui,ui-default,ui-kit}`. W member routes are under
+`src/app/(portal)/member`; B member routes are under `app/member`.
+Production W uses `PLAYAOS_BACKEND=playaos`. A historical component counts only
+when its route reaches it under that backend. B's current OAuth foundation is
+retained; member workflow repair remains `playa-j7g.3`, admin repair `.4`.
+
+| Capability / permission | Live route and imported source | Existing shared equivalent / real gap | Contract and camp configuration | Adoption owner |
+|---|---|---|---|---|
+| Documents / own member | W `documents/page.tsx` → `src/components/documents/document-list.tsx` → viewer/sign dialogs; B `documents/page.tsx` is status plus resource placeholder, `waivers/_components/SignWaiverForm.tsx` uses `WaiverSigner` | Reuse `DocumentSigningGate`, `SignedDocumentCopies`, previews and signing behavior; missing complete required/resource/history hub | `MemberDocumentPage`; `documents.memberPage/sign/sourceDownloadUrl/signatureDownloadUrl`; retain external/video/HTML, attachments and historical signed copies. Host supplies resource links, labels and destinations. Application-waiver signing remains a distinct supported contract. | `playa-3nz.2`, then `playa-j7g.3` |
+| Dashboard / own member | W `dashboard/page.tsx` → `ProfileCard`, getting-started/readiness checklists, meetings and photo/status widgets via `memberPortal.getDashboard`; B `page.tsx` has inline profile/dues/waiver cards | Reuse stat/card/alert primitives and existing gate controller; missing composed widgets | `members.dashboard(): MemberDashboard`; API supplies canonical year, progress and settings. Configure sections, artwork, referral origin, links and copy; do not recreate gate order. | `.3`, then `playa-j7g.3` |
+| Full profile / own member | W `profile/page.tsx` → `PhotoUpload`, `ProfileForm` and identity/travel/history/diet/social/preferences/bike/shipping sections; B `profile/page.tsx` → `ProfileEditForm` | `DirectoryProfileCard` and onboarding profile gate already shared; missing full editor/photo/settings sections | `members.selfProfile(): MemberProfileDetails`, `updateSelfProfile(MemberSelfProfilePatch)` plus existing photo helpers. Typed host adapters isolate legacy form shapes. Configure section visibility; B need not collect W shipping/travel/bike fields. | `.4`, then `playa-j7g.3` |
+| Shifts / own member | W `shifts/page.tsx` → `domains.shifts.getMemberView`, travel-date gate, assigned upcoming/past and coworkers; B `shifts/page.tsx` → `ShiftSignupButton`, opportunities/capacity | Missing assigned/opportunity views; reuse cards/forms/status controls | `shifts.memberView(): MemberShiftView`, `memberAction(signup/cancel)`; API owns capacity, eligibility, assignments and cancellation. B currently uses a global client and clock year: repair in `.3`. Configure labels and enabled views, not duplicated scheduling rules. | `.5`, then `playa-j7g.3` |
+| Dues / own member | W `pay-dues/page.tsx:78` and `pay-rv-fees/page.tsx:18` redirect to hosted portal before local wizard on production backend; B member home → `PayDuesButton` | Missing portable balance/payment launcher; dormant W wizard is excluded as an extraction source | `dues.list(): Paginated<DuesStatus>` is insufficient proof of a complete page. Verify dashboard/payments adapters before extending API. Configure currency, provider capability, checkout URL, labels and link-out destination; server remains payment-status authority. | `.6`, then `playa-j7g.3` |
+| Admin members / administrator | W admin member list/detail workflows; B `app/admin/members/{page.tsx,member-table.tsx,[id]/page.tsx}` | Reuse table, editable-row, directory/status primitives; missing reusable member-management containers | Public member list/detail/update contracts with admin-bound host actions. Keep filters/columns, links, enabled operations and camp wording configurable; preserve field privacy and API authorization. | `.7`, then `playa-j7g.4` |
+| Admin applications / administrator | W live list imports `ApplicationTable` and actions; production `admin/applications/[id]/page.tsx:101` redirects before old detail. B `app/admin/applications/{page.tsx,[id]/page.tsx}` owns current detail | `AnnotationPanel.tsx` exists in headless source but is not exported from public index; publish/repair that contract rather than duplicate. `AuditTimeline` accepts email/webhook logs, not B application events. `ApplicationKanban` has no non-test importer. | Typed application transitions/annotations/history and supported scheduling methods. Narrow event adapter or additive timeline extension, never a forced incompatible cast. Configure columns, status labels, destinations and available actions. | `.7`, then `playa-j7g.4` |
+
+## Existing public boundary and compatibility
+
+Admin shells are already shared: W `src/app/(portal)/admin/layout.tsx` and B
+`app/admin/layout.tsx` consume `AdminShellLayout`. W roster query state in
+`admin/members/use-members-query.ts` is already camelCase; HTTP endpoints, query
+keys and polling stay in the host. The reusable roster receives controlled
+filters/pagination, rows/total, pending/error state and callbacks. Camp import
+pipelines and B SheetDB reconciliation controls remain app-owned.
+
+W admin dashboard selects `playaos-dashboard` before legacy widgets. Admin
+document management is live but separate from the member hub; Drive controls
+stay optional. Redirected headcounts, calendar, contacts/sync, bookkeeping
+archives, integration settings and unsure-date bodies are excluded. W
+`requirePlayaosAdmin()` verifies request-bound `admin`/`super_admin` membership;
+shared components must retain that host/API boundary. Verify full tab keyboard
+and focus behavior before publicly adopting the existing annotation panel.
+
+- `packages/ui/src/MemberOnboardingController.tsx` owns refresh/write coordination
+  using `MemberGatePlan`. Keep it authoritative.
+- `packages/ui-default/src/onboarding/index.ts` and the public
+  `@playaos/ui-default/onboarding` entry expose forms, document gates, shelter
+  wizard and receipts. `tsdown.config.ts` preserves the client directive.
+- `packages/ui-kit/src/index.ts` exports gates, receipts, directory cards,
+  interview scheduler, audit timeline and branded `MemberOnboarding`. Extend
+  supported exports additively; existing consumers and props must keep working.
+- `packages/api-client/src/{client,types}.ts` supply dashboard, self-profile,
+  member-document and member-shift contracts. Sharing source does not permit
+  importing internal domain/DB packages into a camp or shared UI package.
+
+Components take public camelCase API response types and injected async actions
+and loaders. Do not expose W-specific `Result`, session or legacy snake_case
+types. A narrowly owned host adapter translates existing action envelopes into
+resolved typed values or rejected, displayable failures. Keep server-only
+credentials and fresh member-bound clients in the host. Never accept a caller's
+asserted auth subject as a camp profile ID.
+
+Place reusable behavior/accessibility in `ui`, neutral presentation in
+`ui-default`, and theme defaults in `ui-kit`; do not create three independent
+workflow implementations. Appearance, slots and explicit links extend existing
+patterns. Client-only forms need supported client entries rather than pulling
+browser dependencies into server-safe utility imports.
+
+## Observable acceptance contract
+
+Every extracted workflow must support loading, empty, unavailable/retry, saving,
+success and rejected-write states with accessible status text. Disabled or
+ineligible actions remain explained. Dialogs need named headings, keyboard
+operation and restored focus; forms need associated labels and error feedback.
+Layouts must preserve usable mobile controls and readable tables/cards.
+
+Await writes, then invalidate host caches and refetch canonical data. A successful
+write followed by a read failure retries the read without repeating the write.
+Ignore stale/superseded async results. Signing or payment launch alone cannot
+optimistically unlock a gate or mark a payment settled. Preserve signed downloads
+and any saved sharing/confirmation state during refresh.
+
+API permissions, gate order, required documents, active year, shift eligibility
+and capacity, and payment status remain authoritative. Hide/show controls for
+usability; server actions and API independently enforce access.
+
+## Optional capabilities and explicit dispositions
+
+W has API-backed shelter management, packing/pack organizer, bikes/interest,
+meetings, shopping, payments and summer-camp routes. These are real W workflows,
+not automatically B requirements. Shelter onboarding is already shared; ongoing
+shelter management is a separate capability. B packing is static camp content,
+not persisted progress. W rideshare explicitly hides under the PlayaOS backend.
+Referral presentation can be a dashboard slot; full referral management is not
+part of the current B repair. Keep these modules disabled unless explicitly
+selected; retain camp-provided packing content and provider-unconfigured states.
+
+The existing epic covers the agreed extraction gaps. Do not create speculative
+implementation tickets for optional modules. Audit any selected optional
+workflow's reachable imports, API contract and consumer demand before scheduling
+it. Never port redirected W application detail panels, the unimported kanban or
+the bypassed dues wizard as live production parity.
+
+## Verification and extraction sequence
+
+1. Documents and dashboard first; switch W to each shared implementation before B
+   adoption. Profile, shifts, dues and admin follow the audited boundaries.
+   Prefer one cohesive extraction/consumer change; separate only for real risk or
+   release boundaries. B auth is not redone.
+2. Preserve W document-list/viewer/sign-dialog/action tests, profile
+   form/helper/action/section tests and dashboard/profile-card tests. Shared
+   controller/onboarding/sign-dialog tests already cover authoritative refresh,
+   stale reads, branding slots, preview readiness and receipt retention.
+3. B currently has auth/session/middleware coverage, with no identified member
+   dashboard/document/profile/shift/dues component tests. Add consumer tests for
+   actual permissions and failures, not snapshots mirroring implementation.
+   W application-table/action tests cover triage, notes, capacity and referrers;
+   roster query/action/import/export tests exist, but a roster-container test was
+   not found. B admin workflow component coverage was not found.
+4. Add public-export/build compatibility checks; test resource/history/signing
+   failures, configured profile sections, assigned vs signup shifts, payment
+   launch variants, denied admin actions and disabled modules. Build affected
+   packages and both camp consumers, preserving app-local aliases.
+5. Authenticated staged member/admin and mobile/keyboard/appearance acceptance
+   remains `playa-3nz.8` and `playa-j7g.6`, including external dependencies
+   `playa-j7g.3/.4`. Local source inspection cannot satisfy rollout acceptance.
+
+No product code changed and no runtime tests were run for this audit. Validate
+document links and diff hygiene before closing the audit task.
+
+## Related
+
+- [Extraction boundary decision](../decisions/122-shared-camp-portal-components.md)
+- [Camp websites](../../context/intent/feature-camp-websites.md)
+- [Public API and embeds](../../context/intent/feature-public-api-and-embeds.md)
+- [BRC integration audit](../../apps/brc-pickleball-club/docs/plans/playaos-api-integration.md)
+
+## Status
+- **Created**: 2026-10-23 (Phase: Intent)
+- **Status**: Audited source baseline; implementation and staged parity pending.

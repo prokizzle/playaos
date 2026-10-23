@@ -2,11 +2,11 @@ import { redirect } from "next/navigation";
 
 import { ExternalLink } from "lucide-react";
 
-import { DocumentList, type DocumentListActions } from "@/components/documents/document-list";
 import { getPlayaos } from "@/lib/playaos";
 import { getMemberToken } from "@/lib/playaos/token";
 
-import { getDocumentAttachmentUrl, getDocumentDownloadUrl, getSignedCopyUrl, signDocument } from "./actions";
+import { DocumentHub } from "./document-hub";
+import { toMemberDocumentPage } from "./document-page";
 
 export default async function MemberDocumentsPage() {
   const token = await getMemberToken();
@@ -14,26 +14,12 @@ export default async function MemberDocumentsPage() {
   const domains = getPlayaos(token);
   const member = await domains.session.getCurrentMember();
   if (!member) redirect("/login");
-  const { defaultLegalName, requiredDocuments, resourceDocuments, pastYearGroups } =
-    await domains.documents.getMemberPage(new Date().getFullYear(), member.id);
-
-  const documentActions: DocumentListActions = {
-    getDownloadUrl: getDocumentDownloadUrl,
-    getDownloadAttachmentUrl: getDocumentAttachmentUrl,
-    sign: signDocument,
-    getSignedCopyUrl,
-  };
+  const page = toMemberDocumentPage(await domains.documents.getMemberPage(new Date().getFullYear(), member.id));
 
   return (
     <div className="container space-y-6 px-4 py-6 sm:px-6">
       <h1 className="font-bold text-2xl">Documents</h1>
-      <DocumentList
-        requiredDocuments={requiredDocuments}
-        resourceDocuments={resourceDocuments}
-        pastYearGroups={pastYearGroups}
-        actions={documentActions}
-        defaultLegalName={defaultLegalName}
-      />
+      <DocumentHub page={page} />
 
       {/* External Resources */}
       <div className="card bg-base-100 shadow">

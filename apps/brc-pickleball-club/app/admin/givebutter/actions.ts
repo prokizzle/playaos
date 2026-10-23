@@ -26,7 +26,7 @@ export async function createDiscountCode(
     await playaos.admin.givebutter.campaigns.discountCodes.create(
       campaignId,
       { code, type, value: amount },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
     revalidatePath("/admin/givebutter");
     return { ok: true };
@@ -53,7 +53,7 @@ export async function createTicket(
     await playaos.admin.givebutter.campaigns.tickets.create(
       campaignId,
       { name, price, totalQuantity },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
     revalidatePath("/admin/givebutter");
     return { ok: true };

@@ -22,6 +22,15 @@ After editing kit source, rebuild so consumers see new types:
 
 ### Appearance packs
 
+The member document hub is exported from `@playaos/ui-default/onboarding` and
+`@playaos/ui-kit`. Supply `MemberDocumentPage`, authenticated actions and a fresh
+`loadPage` callback. `onRefresh` lets the host refresh its gate/layout after the
+canonical document read succeeds. The optional `renderFilePreview` slot retains
+a host's Office/PDF renderer without adding that dependency to the shared kit.
+The hub reuses signing and receipt components from onboarding; a saved receipt
+prevents duplicate submission during failed status reads but never sets canonical
+completion itself.
+
 Branding beyond PlayaOS's own palette ships as a **token pack**, not a component fork. A pack is a
 CSS file under `packages/ui-kit/src/appearance/` that declares a DaisyUI `@plugin "daisyui/theme"`
 block and overrides the `--playaos-*` variables under a scoped selector, so the kit's branded
@@ -48,6 +57,8 @@ import { Card, PageHeader, Field, Input } from "@playaos/ui-kit";
 - `apps/portal/src/**` — consumers
 
 ## Related
+
+- [Decision: Shared portal components](../../decisions/058-shared-camp-portal-components.md)
 
 - [Decision: Tech Stack](../../decisions/001-tech-stack.md)
 - ADRs: [005](../../../docs/decisions/005-ui-kit-three-tier-architecture.md), [006](../../../docs/decisions/006-ui-kit-dogfooding-strategy.md), [084](../../../docs/decisions/084-waffles-is-a-first-party-tenant.md), [085](../../../docs/decisions/085-waffles-consumes-the-public-api.md)

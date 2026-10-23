@@ -16,17 +16,17 @@ export const dynamic = "force-dynamic";
 export default async function SchedulingPage() {
   const ctx = await getSession();
   if (!ctx) return null;
-  const interviewerId = ctx.claims.sub;
+  const interviewerId = ctx.claims.profileId;
 
   // Fetch current availability (best-effort).
-  const avail = await getAvailability(interviewerId, ctx.session.idToken)
+  const avail = await getAvailability(interviewerId, ctx.session.accessToken)
     .catch(() => ({ windows: [] }));
 
   // Calendar sync (best-effort)
-  const calStatus = await getCalendarStatus(interviewerId, ctx.session.idToken)
+  const calStatus = await getCalendarStatus(interviewerId, ctx.session.accessToken)
     .catch(() => ({ connected: false as const, provider: "" as const, calendarId: null as null, calendarName: null as null }));
   const calList = !calStatus.connected
-    ? await listCalendars(interviewerId, ctx.session.idToken)
+    ? await listCalendars(interviewerId, ctx.session.accessToken)
         .then((r) => (Array.isArray(r.calendars) ? r.calendars as { id: string; summary: string }[] : []))
         .catch(() => [])
     : [];

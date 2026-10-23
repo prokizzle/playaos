@@ -23,7 +23,7 @@ type DiscountCode = {
 
 export default async function GivebutterPage() {
   const ctx = await getSession();
-  const token = ctx?.session.idToken ?? "";
+  const token = ctx?.session.accessToken ?? "";
 
   const campaigns = (await playaos.admin.givebutter.campaigns
     .list({ accessToken: token })

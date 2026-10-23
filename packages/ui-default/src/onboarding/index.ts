@@ -6,6 +6,11 @@ export { DocumentSigningGate } from "./document-signing-gate.js";
 export type { OnboardingAppearance, OnboardingErrorContext } from "./flow-context.js";
 export { GateNavigationContext as OnboardingGateContext } from "./flow-context.js";
 export {
+  MemberDocumentHub,
+  type MemberDocumentHubActions,
+  type MemberDocumentHubProps,
+} from "./member-document-hub.js";
+export {
   MemberOnboarding,
   type MemberOnboardingActions,
   type MemberOnboardingProps,

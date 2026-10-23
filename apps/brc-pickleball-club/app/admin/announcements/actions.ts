@@ -32,7 +32,7 @@ export async function sendAnnouncement(
   try {
     const res = await playaos.admin.announcements.send(
       { subject, body, filters, dryRun },
-      { accessToken: ctx.session.idToken },
+      { accessToken: ctx.session.accessToken },
     );
     return {
       status: "success",

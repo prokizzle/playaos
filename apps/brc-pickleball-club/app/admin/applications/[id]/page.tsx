@@ -21,7 +21,7 @@ export default async function ApplicationDetailPage({
   const ctx = await getSession();
   // Fetch application + annotations + history in parallel (annotations +
   // history are best-effort).
-  const token = ctx?.session?.idToken;
+  const token = ctx?.session?.accessToken;
   const [app, annotations, events] = await Promise.all([
     getApplication(id),
     token ? getAnnotations(id, token) : (null as ApplicationAnnotations | null),
@@ -33,9 +33,9 @@ export default async function ApplicationDetailPage({
 
   // Compute annotation-derived display data
   const ann = annotations ?? { notes: [], tags: [], scores: [] };
-  const myScore = ann.scores.find((s) => s.adminId === ctx?.claims.sub)?.value ?? null;
+  const myScore = ann.scores.find((s) => s.adminId === ctx?.claims.profileId)?.value ?? null;
   const otherScores = ann.scores
-    .filter((s) => s.adminId !== ctx?.claims.sub)
+    .filter((s) => s.adminId !== ctx?.claims.profileId)
     .map((s) => ({ adminId: s.adminId, name: s.adminName ?? "—", value: s.value }));
   const annotationsUnavailable = annotations === null;
 

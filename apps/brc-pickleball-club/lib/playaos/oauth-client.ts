@@ -9,8 +9,8 @@
 
 export type ClientMode = "public" | "confidential";
 
-// Default to confidential — the mode that issues refresh tokens for persistent
-// admin sessions. Any unrecognized value also falls back to confidential.
+// Keep existing confidential-client selection. Current tokens come from the
+// auth-host OAuth facade; credentials must match the registered client.
 export function getClientMode(): ClientMode {
   return process.env.NEXT_PUBLIC_PLAYAOS_CLIENT_MODE === "public"
     ? "public"

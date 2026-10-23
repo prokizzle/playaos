@@ -42,7 +42,7 @@ export async function saveAvailability(
   if (windows.length === 0) return { ok: false, reason: "Add at least one window." };
 
   try {
-    await setAvailability(ctx.claims.sub, windows, ctx.session.idToken);
+    await setAvailability(ctx.claims.profileId, windows, ctx.session.accessToken);
     revalidatePath("/admin/scheduling");
     return { ok: true };
   } catch (err) {
@@ -64,7 +64,7 @@ export async function generateBookingToken(
   if (!applicationId) return { ok: false as const, reason: "Application ID is required." };
 
   try {
-    const t = await createBookingToken(applicationId, ctx.session.idToken);
+    const t = await createBookingToken(applicationId, ctx.session.accessToken);
     revalidatePath("/admin/scheduling");
     return { ok: true as const, token: t.token, url: t.url };
   } catch (err) {
@@ -90,7 +90,7 @@ export async function connectCalendar(
   if (!calendarId) return { ok: false, reason: "Select a calendar." };
 
   try {
-    const res = await selectCalendar(ctx.claims.sub, calendarId, ctx.session.idToken);
+    const res = await selectCalendar(ctx.claims.profileId, calendarId, ctx.session.accessToken);
     revalidatePath("/admin/scheduling");
     return { ok: true, selected: res.calendarId };
   } catch {
@@ -106,7 +106,7 @@ export async function removeCalendar(
   if (!ctx) return { ok: false, reason: "Unauthorized" };
 
   try {
-    await disconnectCalendar(ctx.claims.sub, ctx.session.idToken);
+    await disconnectCalendar(ctx.claims.profileId, ctx.session.accessToken);
     revalidatePath("/admin/scheduling");
     return { ok: true };
   } catch {

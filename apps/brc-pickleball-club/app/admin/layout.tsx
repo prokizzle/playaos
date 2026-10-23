@@ -19,13 +19,13 @@ export default async function AdminLayout({
   const ctx = await getSession();
   if (!ctx) redirect("/sign-in?return_to=/admin");
 
-  const member = await playaos.members.get(ctx.claims.sub).catch(() => null);
+  const member = await playaos.members.get(ctx.claims.profileId).catch(() => null);
   const displayName =
     member?.name ||
     [member?.firstName, member?.lastName].filter(Boolean).join(" ").trim() ||
     ctx.claims.email ||
     ctx.claims.name ||
-    ctx.claims.sub;
+    ctx.claims.profileId;
 
   return (
     <div data-theme="brc">

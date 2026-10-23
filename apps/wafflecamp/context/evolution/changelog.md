@@ -341,3 +341,14 @@ The PlayaOS member layout consumes the canonical next gate and remaining count t
 - [Decision 020](../decisions/020-legacy-apple-revocation.md); [Auth & Access](../intent/feature-auth-access.md).
 
 - Review follow-up: permit account deactivation despite a current-year application; preserve all other status-pair rules and add seven PostgreSQL regression checks (red against the original trigger).
+
+## 2026-10-23 — Shared member documents (playa-3nz.2)
+
+The member document route uses `MemberDocumentHub` from the public kit. The host
+keeps authenticated document actions, legacy-record translation and its existing
+file renderer. Shared signing, current/historical resources and signed-copy
+receipts replace the local document-list implementation. Canonical read retries
+retain saved receipts and gate refresh without repeating a signature write.
+The existing backend switch, camp resource link and signed records are preserved.
+See root ADR-122 and the API-owned onboarding decision; staged appearance and
+member acceptance remain release gates.

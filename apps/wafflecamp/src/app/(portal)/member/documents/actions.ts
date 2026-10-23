@@ -2,12 +2,23 @@
 
 import { headers } from "next/headers";
 
+import type { MemberDocumentPage } from "@playaos/api-client";
+
 import { EVENTS, track } from "@/lib/analytics";
 import { invalidate } from "@/lib/cache";
 import { ValidationError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import type { Result } from "@/lib/errors/result";
 import { requirePlayaosMember } from "@/lib/playaos/request";
+
+import { toMemberDocumentPage } from "./document-page";
+
+export async function loadMemberDocumentPage(): Promise<MemberDocumentPage> {
+  const { domains, member } = await requirePlayaosMember();
+  // The API selects its active camp year; this argument is only used by the frozen legacy backend.
+  const page = await domains.documents.getMemberPage(new Date().getFullYear(), member.id);
+  return toMemberDocumentPage(page);
+}
 
 export async function signDocument(
   documentId: string,
