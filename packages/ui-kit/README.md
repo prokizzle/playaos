@@ -103,3 +103,18 @@ inside the shared container or a provider whose refresh reads canonical progress
 Supply `actions.getSignedCopyUrl` to retain signed-copy downloads outside the active gate. `SignedDocumentCopies` is also exported for host-level placement. Hosts that navigate away on `onReady` should retain their normal signed-documents surface. `actions.shelter.generateShelterName` is optional; the name-generation button is hidden without it. The shared package does not assume a host API route.
 
 For server-rendered hosts, keep `MemberOnboarding` mounted and supply the portal shell through `readyContent` only when the server plan is complete. This outlet replaces the entire gate container once a canonical refresh confirms readiness; it preserves in-progress sharing/confirmation UI across server prop updates. `completed` remains the smaller completion message inside the gate container.
+
+### Member documents
+
+`MemberDocumentHub` renders the member-safe `MemberDocumentPage` returned by
+`documents.memberPage()`. Supply `page`, an authenticated `loadPage`, and `actions`
+(`sign`, `getDownloadUrl`, `getDownloadAttachmentUrl`, `getSignedCopyUrl`). The hub
+reuses onboarding signing and previews, with current resources, past-year groups
+and signed-copy receipts. It requires no application ID.
+
+`onRefresh` runs after a successful canonical reload so the host can refresh its
+layout/gates. Failed reloads retain saved receipts and retry only the read;
+completion always comes from the API. `onError` connects host error reporting.
+Use `className` and existing appearance tokens for branding, or the optional
+`renderFilePreview({ url, fileName })` slot to retain a host's file renderer.
+The neutral export is also available from `@playaos/ui-default/onboarding`.

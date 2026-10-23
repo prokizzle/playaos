@@ -7,6 +7,8 @@ Members see the next outstanding preparation step and how many steps remain. Com
 Members should not repeat completed work or get stuck after signing. Camp teams should preserve their character without maintaining their own preparation rules and forms.
 
 ## Acceptance Criteria
+- Closing a successful agreement dialog returns keyboard focus to that agreement,
+  including when the signing control was replaced or a status reload failed.
 - Existing signatures and saved details count toward completion without being submitted again.
 - The final successful signature advances to the next outstanding step.
 - Failed saves or unavailable status remain visible and do not grant access incorrectly.

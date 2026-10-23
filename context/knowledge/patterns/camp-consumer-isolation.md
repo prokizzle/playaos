@@ -13,6 +13,20 @@ Shared UI packages declare the table implementation used for local compilation a
 
 Repository-wide sweeps for privileged helpers must respect this ownership boundary: a frozen camp adapter named `sendPush` is not PlayaOS’s multi-tenant helper. Keep the canonical org-scoping guard on core sources and enforce the camp internal-import guard separately.
 
+## Identity at the API boundary
+
+Bound BRC's identity lookup with an abort signal. A transient lookup or token
+refresh failure is retryable unavailability, not proof of invalid credentials.
+Protected HTTP boundaries return uncached 503 responses with `Retry-After`;
+server guards propagate a typed unavailable error. Preserve rotated/exchanged
+encrypted credentials when a subsequent identity read fails, without granting
+access until verification succeeds. Explicit credential/membership refusals
+still take the denied/sign-in path. Refresh tokens within a 60-second margin
+when renewal credentials exist; a first identity 401 may renew and reverify once.
+Do not retry 403/404 or repeatedly renew a rejected replacement token.
+
+BRC resolves the acting profile through `resolveMemberClaims(accessToken)` in `lib/playaos/verify.ts`, which calls `playaos.withMember(accessToken).members.get("me")` and checks the returned camp and role. Session guards expose a fresh `ctx.client` for each request. Use `ctx.claims.profileId` for camp records; never a decoded auth subject, and never mutate a cached client to bind a token. The app test runner aliases the public API client to its workspace source so tests cannot silently use stale built output.
+
 ## Example
 From `apps/brc-pickleball-club/package.json`:
 
@@ -38,6 +52,8 @@ pnpm --filter @playa-os/wafflecamp run test
 - [Boundary guards](../../../scripts/ci/camp-boundaries.test.mjs) — prevent internal package imports.
 
 ## Related
+- [Decision: Shared portal components](../../decisions/058-shared-camp-portal-components.md)
+- [Decision: BRC identity](../../decisions/047-brc-api-identity.md)
 - [Decision: Camp sites share the workspace](../../decisions/046-camp-sites-workspace.md)
 - [Feature: Branded camp websites](../../intent/feature-camp-websites.md)
 

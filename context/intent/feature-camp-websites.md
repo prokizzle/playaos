@@ -9,6 +9,11 @@ Wafflecamp is maintained as an established camp experience. BRC provides the fou
 Camp websites need their own character and continuity. Coordinating shared service changes and branded experiences together reduces repeated reviews and prevents consumers from drifting behind supported capabilities.
 
 ## Acceptance Criteria
+- Members can review required agreements, camp resources and past-year resources
+  through the same brandable document experience. Saved signatures retain a
+  downloadable receipt during status-read failures without prematurely marking
+  preparation complete.
+- BRC members sign in and return to their club portal; ordinary members cannot enter administrator areas. Renewed sign-in remains available across protected interactions.
 - Existing public pages, member paths and branding are preserved during consolidation.
 - Each camp retains its own domain, configuration and independently deployable experience.
 - Assistants can find scoped camp context alongside shared capability context.
@@ -16,6 +21,8 @@ Camp websites need their own character and continuity. Coordinating shared servi
 - A shared repository does not widen members' access to camp data.
 
 ## Related
+- [Decision: Shared portal components](../decisions/058-shared-camp-portal-components.md)
+- [Decision: BRC identity](../decisions/047-brc-api-identity.md)
 - [Pattern: Camp consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)
 - [Anti-pattern: Unbounded local validation](../knowledge/anti-patterns/unbounded-local-validation.md)
 - [Project Intent](project-intent.md)
@@ -24,4 +31,4 @@ Camp websites need their own character and continuity. Coordinating shared servi
 
 ## Status
 - **Created**: 2026-10-22 (Phase: Build)
-- **Status**: Active — workspace apps; deployment rollout and verification tracked in `playa-17o`
+- **Status**: Active — workspace rollout complete; BRC integration tracked in `playa-j7g`

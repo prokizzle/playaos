@@ -65,3 +65,38 @@ it("blocks signing until a failed file lookup is retried successfully and resets
   await screen.findByText("Other unavailable");
   expect(sign).not.toHaveBeenCalled();
 });
+it("rejects unsafe signed-copy URLs and prepares a safe link without opening a popup", async () => {
+  const openWindow = vi.spyOn(window, "open").mockImplementation(() => null);
+  const getSignedCopyUrl = vi
+    .fn()
+    .mockResolvedValueOnce({ success: true, data: { url: "javascript:alert(1)" } })
+    .mockResolvedValueOnce({ success: true, data: { url: "https://example.com/signed.pdf" } });
+  render(
+    <SignDialog
+      document={{
+        id: "contract",
+        name: "Agreement",
+        description: null,
+        content: { kind: "html", htmlContent: "<p>Terms</p>" },
+      }}
+      open
+      onOpenChange={vi.fn()}
+      defaultLegalName="Member"
+      actions={{ sign: vi.fn().mockResolvedValue({ success: true, data: { signatureId: "signature" } }) }}
+      getSignedCopyUrl={getSignedCopyUrl}
+    />,
+  );
+  fireEvent.click(screen.getByText("Fill signature"));
+  fireEvent.click(screen.getByRole("button", { name: "Sign contract" }));
+  const download = await screen.findByRole("button", { name: "Download Signed PDF" });
+  fireEvent.click(download);
+  await screen.findByText("Failed to load signed document");
+  expect(screen.queryByRole("link", { name: "Open signed copy" })).toBeNull();
+  fireEvent.click(download);
+  expect(await screen.findByRole("link", { name: "Open signed copy" })).toHaveAttribute(
+    "href",
+    "https://example.com/signed.pdf",
+  );
+  expect(openWindow).not.toHaveBeenCalled();
+  openWindow.mockRestore();
+});

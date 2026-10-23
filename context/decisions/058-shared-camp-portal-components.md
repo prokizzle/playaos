@@ -1,0 +1,17 @@
+# Decision: Shared camp portal components
+
+## Decision
+Extract live camp workflows using public API-shaped data and injected host
+actions, preserving existing UI layers and API-owned decisions. The technical
+choice lives in [ADR-122](../../docs/decisions/122-shared-camp-portal-components.md);
+the [audit](../../docs/plans/shared-camp-portal-parity.md) records scope and evidence.
+
+## Related
+- [Camp websites](../intent/feature-camp-websites.md)
+- [Public API and embeds](../intent/feature-public-api-and-embeds.md)
+- [Consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)
+- [Three-tier UI](../knowledge/patterns/ui-kit-three-tier.md)
+
+## Status
+- **Created**: 2026-10-23 (Phase: Intent)
+- **Status**: Accepted boundary; implementation tracked by `playa-3nz`.
