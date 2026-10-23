@@ -31,6 +31,10 @@ export {
   AdminShellLayout,
   Canvas,
   closeMobileDrawer,
+  DashboardChecklist,
+  type DashboardChecklistItem,
+  type DashboardChecklistProps,
+  type DashboardChecklistSection,
   DataTableColumnHeader,
   DataTablePagination,
   DataTableViewOptions,
@@ -114,6 +118,14 @@ export { InterviewScheduler } from "./interview-scheduler.js";
 // Utilities. Exporting `cn` here gives app-level shims a shared source for
 // class-name merging while package-internal helpers can stay local.
 export { cn } from "./lib/cn.js";
+export {
+  MemberDashboard,
+  type MemberDashboardCopy,
+  type MemberDashboardProps,
+  type MemberDashboardView,
+  MemberProfileSummary,
+  type MemberProfileSummaryProps,
+} from "./member-dashboard.js";
 export { MemberOnboarding, type MemberOnboardingActions, type MemberOnboardingProps } from "./member-onboarding.js";
 export {
   buttonPress,

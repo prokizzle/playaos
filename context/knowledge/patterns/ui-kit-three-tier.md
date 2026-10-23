@@ -20,6 +20,25 @@ Contracts worth knowing: `Field`'s `htmlFor` is required at the type level; `Pag
 After editing kit source, rebuild so consumers see new types:
 `pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build`.
 
+### Member dashboard composition
+
+The shared dashboard takes public display data and explicit readiness items,
+percentages and next-action content. The host supplies labels, destinations and
+optional modules; shared presentation never derives eligibility from raw profile
+or payment fields. Wafflecamp preserves its supplemental readiness mapping in
+its adapter, separately from the API-owned portal-entry gate plan. Keep avatars,
+artwork and camp-only prompts in slots. Format date-only camp dates separately
+from timezone-aware meeting instants. A failed dashboard read must propagate or
+render unavailable rather than synthesize a successful empty dashboard.
+
+See the [shared presentation](../../../packages/ui-default/src/member-dashboard.tsx)
+and [Wafflecamp adapter](../../../apps/wafflecamp/src/app/(portal)/member/dashboard/dashboard-widgets.ts).
+
+Consumers must directly declare public UI packages referenced by their Tailwind
+`@source` paths. pnpm does not flatten transitive dependencies into the app’s
+`node_modules`; an absent scan path can silently lose styles after legacy markup
+is removed. Check the production CSS in a browser, not only component tests.
+
 ### Appearance packs
 
 The member document hub is exported from `@playaos/ui-default/onboarding` and

@@ -134,6 +134,20 @@ document links and diff hygiene before closing the audit task.
 - [Public API and embeds](../../context/intent/feature-public-api-and-embeds.md)
 - [BRC integration audit](../../apps/brc-pickleball-club/docs/plans/playaos-api-integration.md)
 
+## Extraction outcomes
+
+- `playa-3nz.2`: Wafflecamp's live member document route adopts the shared hub,
+  signing and receipt stack (PR #2171).
+- `playa-3nz.3`: Wafflecamp's dashboard adopts shared dashboard/checklist and
+  profile presentation. The host retains its existing supplemental readiness
+  mapping, authenticated API transport, artwork, avatar and Pacific meeting
+  formatter; the shared layer never evaluates raw gate inputs. Superseded local
+  widgets are removed. The API-owned onboarding layout remains authoritative.
+- Profile/settings, shifts, dues and administration extraction remain the next
+  planned work. BRC workflow integration and authenticated appearance/rollout
+  acceptance remain separately gated by `playa-j7g.3/.4/.6` and `playa-3nz.8`.
+
 ## Status
 - **Created**: 2026-10-23 (Phase: Intent)
-- **Status**: Audited source baseline; implementation and staged parity pending.
+- **Status**: Audited source baseline; document/dashboard extraction implemented.
+  Further extraction and staged parity remain pending.

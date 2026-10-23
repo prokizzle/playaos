@@ -1,6 +1,6 @@
 # ADR-122: Extract live camp workflows behind public component contracts
 
-**Status**: Accepted for the audit and extraction boundary; implementation pending.
+**Status**: Accepted; document hub and member dashboard extraction implemented.
 **Date**: 2026-10-23
 
 ## Context
@@ -61,7 +61,23 @@ successful signing replaces the original trigger. Embedded previews use
 [YouTube player](https://developers.google.com/youtube/terms/required-minimum-functionality)
 without sending cross-origin path/query details.
 
+The member dashboard extraction follows the same boundary. Shared widgets take
+public dashboard data plus explicit presentation requirements, progress and
+actions. Wafflecamp retains its established supplemental readiness evaluator in
+the host adapter; it is not copied into the kit or substituted for the API-owned
+onboarding gate plan. Camp artwork, avatars, photo prompts, dietary information
+and referrals remain composition slots. Date-only camp dates and meeting
+instants retain their separate host formatting contracts. Production visual and
+authenticated acceptance remains separately gated.
+
+Wafflecamp declares the neutral presentation package directly because its
+Tailwind source scan names that installed package. A transitive dependency of the
+kit does not create the app-local path under pnpm; without the direct dependency,
+removing legacy widgets also removes utility candidates such as progress colors.
+
 ## Related
+
+- [Wafflecamp member experience](../../apps/wafflecamp/context/intent/project-intent.md)
 
 - [Wafflecamp onboarding adoption](../../apps/wafflecamp/context/decisions/019-api-owned-member-onboarding.md)
 

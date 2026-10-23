@@ -50,6 +50,12 @@ export type { CardProps } from "./card.js";
 export { Card } from "./card.js";
 export type { CheckboxProps, CheckboxSize, CheckboxVariant } from "./checkbox.js";
 export { Checkbox } from "./checkbox.js";
+export {
+  DashboardChecklist,
+  type DashboardChecklistItem,
+  type DashboardChecklistProps,
+  type DashboardChecklistSection,
+} from "./dashboard-checklist.js";
 export type { DataTableProps } from "./data-table/data-table.js";
 export { DataTable } from "./data-table/data-table.js";
 export type { DataTableColumnHeaderProps } from "./data-table/data-table-column-header.js";
@@ -73,6 +79,14 @@ export type {
   InterviewSchedulerScheduleInput,
 } from "./interview-scheduler.js";
 export { InterviewScheduler } from "./interview-scheduler.js";
+export {
+  MemberDashboard,
+  type MemberDashboardCopy,
+  type MemberDashboardProps,
+  type MemberDashboardView,
+  MemberProfileSummary,
+  type MemberProfileSummaryProps,
+} from "./member-dashboard.js";
 export type { PageHeaderProps } from "./page-header.js";
 export { PageHeader } from "./page-header.js";
 export type { PlanBadgeProps } from "./plan-badge.js";

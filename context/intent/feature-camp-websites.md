@@ -9,6 +9,9 @@ Wafflecamp is maintained as an established camp experience. BRC provides the fou
 Camp websites need their own character and continuity. Coordinating shared service changes and branded experiences together reduces repeated reviews and prevents consumers from drifting behind supported capabilities.
 
 ## Acceptance Criteria
+- Camp dashboards retain their profile summary, preparation progress and upcoming
+  commitments while allowing camp-specific wording, destinations and optional
+  sections. Unavailable information is never presented as completed preparation.
 - Members can review required agreements, camp resources and past-year resources
   through the same brandable document experience. Saved signatures retain a
   downloadable receipt during status-read failures without prematurely marking
