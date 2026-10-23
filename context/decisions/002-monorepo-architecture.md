@@ -54,3 +54,7 @@ Workspace packages must be built before consumer typechecks resolve their types
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Status**: Accepted
 - **Note**: Documented from existing implementation.
+
+## Camp website extension
+
+[Decision: Camp sites share the workspace](046-camp-sites-workspace.md) adds independently deployed branded consumers while retaining the authenticated API boundary.

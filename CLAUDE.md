@@ -15,7 +15,7 @@ pnpm workspace with three package groups:
 
 | Directory | Packages | Purpose |
 |-----------|----------|---------|
-| `apps/` | `auth`, `docs`, `platform`, `portal`, `status` | Deployable Next.js apps — `apps/portal` is the live camp portal |
+| `apps/` | `auth`, `docs`, `platform`, `portal`, `status`, `wafflecamp`, `brc-pickleball-club` | Deployable Next.js apps — `apps/portal` is the live camp portal |
 | `packages/` | `api-client`, `auth`, `casl`, `db`, `embed-sdk`, `mcp`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `react`, `sdk`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
 | `services/` | `ai`, `api` | Backend services |
 
@@ -33,6 +33,10 @@ So the question to ask is "is this package published?", not "is this UI or data?
 Note `@playaos/api-client` is the **no-hyphen** form — it is a common mis-import.
 
 Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typecheck:all`.
+
+Camp website work lives in `apps/wafflecamp` and `apps/brc-pickleball-club`; load their scoped `AGENTS.md`. They consume `@playaos/*` public contracts, never internal DB/domain packages. Run their tests from their own package context; root Vitest deliberately excludes them. ADR-120 documents migration and independent deployment ownership.
+
+On the dev laptop, run heavy installs/builds/tests through `~/.local/bin/playa-validate`, one at a time. Use Vitest `--maxWorkers=2`; never overlap heavy validation jobs across worktrees. The wrapper enforces aggregate memory/CPU limits so the desktop stays responsive.
 
 **`pnpm typecheck:all`** runs `pnpm -r typecheck`, which is also what CI's Type Check job runs (plus `pnpm exec tsc --noEmit` for root `src/`, which is not a workspace package). It covers every package — `apps/docs` is the only exemption, and it is Mintlify MDX with no tsconfig.
 
@@ -76,6 +80,8 @@ Full agent instructions: **[.cursor/rules/socraticode.mdc](./.cursor/rules/socra
 |---|---|
 | `packages/ui*`, `packages/sdk` | `pnpm --filter @playa-os/portal run build` (and `@playa-os/platform` if reused there) |
 | `apps/portal/**` | `pnpm --filter @playa-os/portal run build` |
+| `apps/wafflecamp/**` | `pnpm --filter @playa-os/wafflecamp run build` |
+| `apps/brc-pickleball-club/**` | `pnpm --filter @playa-os/brc-pickleball-club run build` |
 | `apps/platform/**` | `pnpm --filter @playa-os/platform run build` |
 | `src/app/(marketing)/**`, root marketing libs | `pnpm run build` |
 | `services/api/**` | `pnpm --filter @playa-os/api run build` |
@@ -89,6 +95,8 @@ Full agent instructions: **[.cursor/rules/socraticode.mdc](./.cursor/rules/socra
 | `apps/platform/` | `playa-os-platform` |
 | `apps/auth/` | `playa-os-auth` |
 | `services/api/` | `playa-os-api` |
+| `apps/wafflecamp/` | `waffles-admin` |
+| `apps/brc-pickleball-club/` | `brcpickleballclub-com` |
 
 **App-URL env (gotcha):** `getAppUrl()` / `getMarketingAppUrl()` silently fall back to `VERCEL_URL` (the internal `*.vercel.app`) when `NEXT_PUBLIC_APP_URL` is unset — leaking internal URLs into links/redirects. **There are two independent copies of this fallback** — `src/lib/app-url.ts` and `packages/portal-data/src/config/app-url.ts` — so fixing one does not fix the other. Each prod project needs `NEXT_PUBLIC_BASE_DOMAIN=playaos.app`; the marketing project (`playa-os`) also needs `NEXT_PUBLIC_APP_URL=https://app.playaos.app` + `NEXT_PUBLIC_SITE_URL=https://playaos.app`. `NEXT_PUBLIC_*` are inlined at **build time** → redeploy after changing them.
 

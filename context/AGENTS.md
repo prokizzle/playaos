@@ -77,7 +77,7 @@ Copy from `context/agents/context-mesh-hooks.md` if missing.
 root/
 ├── CLAUDE.md              canonical agent instructions (AGENTS.md → symlink to this)
 ├── llms.txt               product guide
-├── apps/                  portal, platform, auth, docs, status
+├── apps/                  portal, platform, auth, docs, status, wafflecamp, brc-pickleball-club
 ├── packages/              db, portal-{auth,data,infra,ui}, casl, queue, shared, ui kit, SDKs
 ├── services/              api, workers, ai
 ├── docs/decisions/        70 ADRs — the decision log

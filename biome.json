@@ -33,6 +33,8 @@
     "ignoreUnknown": true,
     "includes": [
       "**",
+      "!!apps/wafflecamp",
+      "!!apps/brc-pickleball-club",
       "!.github",
       "!.husky",
       "!.claude",
