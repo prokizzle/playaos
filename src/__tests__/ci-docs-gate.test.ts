@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 
@@ -29,21 +30,44 @@ async function detect(pages: unknown[], failAfterPages = false) {
     github: { rest: { pulls: { listFiles } }, paginate: { iterator } },
     context: { repo: { owner: "owner", repo: "repo" }, issue: { number: 42 } },
     core: { setOutput, warning },
+    require: createRequire(resolve(process.cwd(), "package.json")),
   });
   expect(iterator).toHaveBeenCalledWith(listFiles, { owner: "owner", repo: "repo", pull_number: 42, per_page: 100 });
-  expect(setOutput).toHaveBeenCalledTimes(1);
-  return { docsOnly: setOutput.mock.calls[0][1], warning };
+  expect(setOutput).toHaveBeenCalledTimes(4);
+  const outputs = Object.fromEntries(setOutput.mock.calls);
+  return {
+    docsOnly: outputs.docs_only,
+    scope: { core: outputs.core, wafflecamp: outputs.wafflecamp, brc: outputs.brc },
+    warning,
+  };
 }
 
 const file = (filename: string) => ({ filename });
 
 describe("docs-only CI gate", () => {
   it("uses a bundled API action and forces main pushes through full CI", () => {
+    expect(gate).toContain("contents: read");
     expect(gate).toMatch(/uses: actions\/github-script@[a-f0-9]{40}/);
     expect(gate).not.toContain("gh api");
     expect(gate).not.toContain("jq");
     expect(gate).toContain("github.event_name == 'pull_request' && steps.docs_only.outputs.docs_only == 'true'");
     expect(gate).toContain("continue-on-error: true");
+  });
+
+  it("selects camp-only checks from the actual workflow across API pages", async () => {
+    const result = await detect([[file("apps/wafflecamp/src/page.tsx")], [file("context/evolution/changelog.md")]]);
+    expect(result.docsOnly).toBe(false);
+    expect(result.scope).toEqual({ core: false, wafflecamp: true, brc: false });
+  });
+
+  it("includes renamed shared contracts and falls back to every consumer on detection failure", async () => {
+    const renamed = await detect([
+      [{ filename: "apps/wafflecamp/src/page.tsx", previous_filename: "packages/ui/src/page.tsx" }],
+    ]);
+    expect(renamed.scope).toEqual({ core: true, wafflecamp: true, brc: true });
+    const failed = await detect([[file("apps/wafflecamp/src/page.tsx")]], true);
+    expect(failed.docsOnly).toBe(false);
+    expect(failed.scope).toEqual({ core: true, wafflecamp: true, brc: true });
   });
 
   it("accepts docs and Markdown across API pages", async () => {

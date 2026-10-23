@@ -43,7 +43,11 @@ function sendPushCallSites(): { file: string; line: number; options: string }[] 
     .filter(Boolean)
     // Tests may legitimately call sendPush without orgId while asserting the fallback, and
     // push.ts is the definition rather than a call site.
-    .filter((f) => !/\.test\.tsx?$/.test(f) && !f.endsWith("notifications/push.ts"));
+    .filter((f) => !/\.test\.tsx?$/.test(f) && !f.endsWith("notifications/push.ts"))
+    // Camp apps own independent notification adapters, including Wafflecamp's frozen legacy
+    // sendPush. They cannot import this privileged helper: camp-boundaries.test.mjs enforces
+    // the public-contract boundary. Do not confuse the same function name with this contract.
+    .filter((f) => !f.startsWith("apps/wafflecamp/") && !f.startsWith("apps/brc-pickleball-club/"));
 
   const sites: { file: string; line: number; options: string }[] = [];
   for (const file of tracked) {

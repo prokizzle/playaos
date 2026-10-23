@@ -32,13 +32,14 @@ their own application questions, onboarding questionnaires, dues tiers, and feat
 Actively developed and in production. Multi-tenant, with per-camp subdomains, an authentication
 app, a platform console, a REST API with a published SDK, and an MCP server.
 
-The codebase is a pnpm monorepo: 5 apps, 17 shared packages, 3 services, ~128 database tables,
-and 70 accepted architecture decision records.
+The codebase is a pnpm monorepo with independently deployed apps, shared libraries and backend services. Wafflecamp and BRC camp websites now live alongside the platform for coordinated maintenance and portal development.
 
 Established and stable: multi-tenancy, authentication, the portal and platform surfaces, the
 REST API, background queues, the UI kit, and assistant access to official Burning Man reference data. Under active development: member groups, marketplace/gift layer, MCP SDK v2, schema domain extraction.
 
 ## Current Features
+
+- [Branded camp websites](feature-camp-websites.md) — distinct Wafflecamp and BRC experiences maintained together
 
 - [Multi-Tenancy and Org Context](feature-multi-tenancy.md) — one deployment, many camps
 - [Authentication and Access Control](feature-authentication.md) — accounts, sessions, roles

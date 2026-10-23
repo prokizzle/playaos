@@ -17,18 +17,25 @@ jobs:
   # Explicit CI gate (ADR-056). No Graphite — stack dedup is gone with that tooling.
   # On pull_request, detect docs-only changes (every file under docs/ or ending in
   # .md). Downstream required jobs always run so GitHub branch protection sees a
-  # success, but they short-circuit when docs_only=true. Push to main never skips.
+  # success, but they short-circuit when docs_only=true. Camp-only PRs select
+  # their own checks; shared/unknown paths and push to main run everything.
   # Fail-safe: any detection error leaves docs_only unset → treated as false →
   # full suite runs.
   ci_gate:
     name: CI gate
     permissions:
+      contents: read
       pull-requests: read
     runs-on: self-hosted
     timeout-minutes: 2
     outputs:
+      core: ${{ steps.docs_only.outputs.core != 'false' }}
+      wafflecamp: ${{ steps.docs_only.outputs.wafflecamp != 'false' }}
+      brc: ${{ steps.docs_only.outputs.brc != 'false' }}
       docs_only: ${{ github.event_name == 'pull_request' && steps.docs_only.outputs.docs_only == 'true' && 'true' || 'false' }}
     steps:
+      - name: Checkout selector
+        uses: actions/checkout@v7
       - name: Detect docs-only change
         id: docs_only
         if: github.event_name == 'pull_request'
@@ -36,6 +43,8 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
+            const { selectScope } = require("./scripts/ci/camp-scope.mjs");
+            const changedPaths = [];
             let count = 0;
             let docsOnly = true;
             try {
@@ -50,23 +59,25 @@ jobs:
                 // The API truncates at 3,000 files; unseen paths require full CI.
                 if (count >= 3000) {
                   docsOnly = false;
+                  changedPaths.push(null);
                   break;
                 }
                 for (const file of data) {
                   // A rename into docs must not hide the original code path.
                   const paths = [file?.filename];
                   if (file?.previous_filename !== undefined) paths.push(file.previous_filename);
+                  changedPaths.push(...paths);
                   if (paths.some((path) => typeof path !== "string" || !path || !/^docs\/|\.md$/.test(path))) {
                     docsOnly = false;
-                    break;
                   }
                 }
-                if (!docsOnly) break;
               }
             } catch (error) {
               core.warning(`Docs-only detection failed; running full CI: ${error}`);
               docsOnly = false;
+              changedPaths.push(null);
             }
+            for (const [name, selected] of Object.entries(selectScope(changedPaths))) core.setOutput(name, selected);
             core.setOutput("docs_only", docsOnly && count > 0);
 
   lint:
@@ -76,6 +87,9 @@ jobs:
     timeout-minutes: 10
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
+      CORE: ${{ needs.ci_gate.outputs.core }}
+      WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
+      BRC: ${{ needs.ci_gate.outputs.brc }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -103,7 +117,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run Biome
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: npx biome check
 
       # J4 mitigation (PLA-490 threat model): the `_unsafe_skip_audience_check`
@@ -114,7 +128,7 @@ jobs:
       # frequently-triggered workflow (linear-release fires on every push to main, ~100/month)
       # burns them quietly — nothing fails, the bill just grows.
       - name: Guard runs-on is self-hosted
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: |
           set -euo pipefail
           # POSIX character classes, not `\s`: `\s` is a GNU/PCRE extension rather than POSIX
@@ -151,7 +165,7 @@ jobs:
           echo "Runners OK: publish-*.yml GitHub-hosted (OIDC), everything else self-hosted."
 
       - name: Guard _unsafe_skip_audience_check usage
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: |
           set -euo pipefail
           MATCHES=$(git grep -nE '_unsafe_skip_audience_check' -- \
@@ -177,7 +191,7 @@ jobs:
       # Test files are excluded: cache tests intentionally import @/lib/cache to
       # verify the shim chain.
       - name: Guard root-app @/ imports in extracted packages
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: |
           set -euo pipefail
           # Match `from "@/...`, `from '@/...`, `import "@/...`, `import '@/...`,
@@ -210,6 +224,18 @@ jobs:
           fi
           echo "OK — extracted packages contain no root-app @/ imports."
 
+      - name: Verify CI scope selection
+        if: env.DOCS_ONLY != 'true'
+        run: node --test scripts/ci/*.test.mjs
+
+      - name: Lint wafflecamp
+        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run lint
+
+      - name: Lint brc-pickleball-club
+        if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run lint
+
   typecheck:
     name: Type Check
     needs: ci_gate
@@ -217,6 +243,9 @@ jobs:
     timeout-minutes: 10
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
+      CORE: ${{ needs.ci_gate.outputs.core }}
+      WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
+      BRC: ${{ needs.ci_gate.outputs.brc }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -248,10 +277,11 @@ jobs:
       # consumers but can't resolve `@playaos/api-client` etc. See
       # `transpilePackages` in next.config.mjs for the runtime side.
       - name: Build workspace packages
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm build:packages
 
-      # `-r` over every workspace package, NOT a hand-maintained filter list.
+      # `-r` covers every core workspace package. Camp apps run in selected
+      # dedicated steps below, with their own aliases and lint/test configuration.
       # The old list named 11 packages while 12 more declared a `typecheck`
       # script that never ran (PLA-1022) — including portal-ui and portal-data,
       # which hold the component tree and the domain logic. A stack of PRs each
@@ -268,14 +298,30 @@ jobs:
       #     takes no names, so it cannot be misspelled. See CLAUDE.md
       #     "Namespace gotcha".
       - name: Type check workspace packages
-        if: env.DOCS_ONLY != 'true'
-        run: pnpm -r typecheck
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
+        run: pnpm --filter '!@playa-os/wafflecamp' --filter '!@playa-os/brc-pickleball-club' -r typecheck
 
       # Root src/ is playa-os (playaos.app apex) — marketing + camp-admin. It is
       # not a workspace package, so `-r` does not reach it.
       - name: Type check root app
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm exec tsc --noEmit
+
+      - name: Build wafflecamp dependencies
+        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true' && env.CORE != 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run build:dependencies
+
+      - name: Typecheck wafflecamp
+        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run typecheck
+
+      - name: Build brc-pickleball-club dependencies
+        if: env.DOCS_ONLY != 'true' && env.BRC == 'true' && env.CORE != 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run build:dependencies
+
+      - name: Typecheck brc-pickleball-club
+        if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run typecheck
 
   test:
     name: Unit Tests
@@ -284,6 +330,9 @@ jobs:
     timeout-minutes: 20
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
+      CORE: ${{ needs.ci_gate.outputs.core }}
+      WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
+      BRC: ${{ needs.ci_gate.outputs.brc }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -311,30 +360,38 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build workspace packages
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm build:packages
 
       - name: Verify OpenAPI documentation matches the API
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm export-openapi --check
 
       - name: Verify generated API navigation and scopes
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm generate:docs --check
 
       - name: Validate developer documentation
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm --filter @playa-os/docs build
 
       # PLA-210: same suite as before, plus v8 coverage with the 80% floor from
       # vitest.config.ts. Thresholds fail the job when gated packages regress.
       - name: Run unit tests with coverage
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm test:coverage -- --pool=forks
 
       - name: Enforce application action coverage
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm test:application-actions -- --pool=forks
+
+      - name: Build wafflecamp dependencies
+        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true' && env.CORE != 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run build:dependencies
+
+      - name: Test wafflecamp
+        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run test
 
   build:
     name: Build
@@ -343,6 +400,9 @@ jobs:
     timeout-minutes: 20
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
+      CORE: ${{ needs.ci_gate.outputs.core }}
+      WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
+      BRC: ${{ needs.ci_gate.outputs.brc }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -374,27 +434,27 @@ jobs:
       # resolution). The apex build uses build:ci below to avoid rerunning the
       # root prebuild lifecycle after this shared package build.
       - name: Build workspace packages
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm build:packages
 
       - name: Build Platform (Next.js)
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm --filter @playa-os/platform run build
         env:
           NEXT_PUBLIC_APP_URL: https://app.playaos.app
 
       - name: Build Portal (Next.js)
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm --filter @playa-os/portal run build
         env:
           NEXT_PUBLIC_APP_URL: https://playaos.app
 
       - name: Build Auth-app (Next.js)
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm --filter @playa-os/auth-app run build
 
       - name: Build playa-os (Next.js — playaos.app apex)
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm run build:ci
         # The runner container is capped at 12Gi and an OOMKill there leaves the
         # step hanging (the dead runner never reports back). Next's build workers
@@ -412,7 +472,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=2048
 
       - name: Build API Service
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         # services/api is a Next.js App Router shell hosting the Hono app
         # via app/[[...route]]/route.ts. `next build` is what Vercel runs in
         # prod — matching it locally/CI catches RSC boundary errors, bad
@@ -421,5 +481,21 @@ jobs:
         run: pnpm --filter @playa-os/api run build
 
       - name: Build AI Service
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm --filter @playa-os/ai exec tsc
+
+      - name: Build wafflecamp dependencies
+        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true' && env.CORE != 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run build:dependencies
+
+      - name: Build wafflecamp
+        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run build
+
+      - name: Build brc-pickleball-club dependencies
+        if: env.DOCS_ONLY != 'true' && env.BRC == 'true' && env.CORE != 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run build:dependencies
+
+      - name: Build brc-pickleball-club
+        if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run build
