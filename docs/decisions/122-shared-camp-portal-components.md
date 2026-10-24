@@ -204,3 +204,41 @@ user’s click, before requesting metadata, so strict browser activation policie
 do not force the current portal tab away. It navigates that tab only after URL
 validation. Pending tabs close on failures, identity changes or unmount; closing
 the tab is cancellation. Custom widget adapters reserve no automatic window. See [WebKit’s activation model](https://webkit.org/blog/13862/the-user-activation-api/) for the browser constraint.
+
+## Bounded admin workflow extraction (playa-3nz.7)
+
+The client-only public `/admin` entries expose `AdminMemberRoster`,
+`AdminApplicationQueue`, `AdminApplicationActions`, and the repaired existing
+`ActionForm`, `StatusTransition`, and `AnnotationPanel`. Hosts retain table
+columns, URL/query state, pagination, camp labels and injected mutations. The
+roster accepts an existing table rather than introducing another table engine.
+The server-compatible `AdminActivityFeed` accepts explicit host-projected
+activity; existing `AuditTimeline` email/webhook inputs remain compatible.
+
+Admin application list/detail responses include API-owned
+`workflowCapabilities`; the SDK field is optional for older servers and missing
+capabilities do not authorize client actions. Projection uses canonical contract
+checks and actual application-write scope after active-admin authorization. It
+is advisory: mutations still enforce current state, principles, assignment,
+plan/capacity and concurrency. Unassigned interviewers can be allocated by the
+server; the UI does not invent an assignment requirement.
+
+The shared record-action controller locks concurrent writes and acknowledged
+writes awaiting canonical reconciliation. A failed canonical reload offers a
+read-only retry, never another mutation. Owner changes invalidate obsolete
+completions. Queue cell component identities stay stable while typed context
+provides current callbacks, preserving other rows' locks and drafts during reload.
+Failed rejection dialogs retain a usable Cancel control, and closed dialogs use a
+stable focus fallback when their action trigger is disabled. Wafflecamp adopts the roster and application queue; shared activity
+presentation also serves the portal application feed and W application history.
+Scheduling, provider activation and unrelated admin workflows remain host-owned.
+BRC admin adoption (`playa-j7g.4`) and cross-consumer acceptance (`playa-3nz.8`)
+remain separate; this does not establish full admin parity.
+
+W member detail resolves the configured active camp year and maps only real API
+404 responses to not-found. Missing context and history failures remain
+unavailable. Live member edit history is a second consumer of shared activity
+presentation. See the [canonical reconciliation pattern](../../context/knowledge/patterns/camp-consumer-isolation.md#canonical-reconciliation-after-admin-writes)
+for mutex lifetime, acknowledged/ambiguous outcomes and superseded-read rules.
+The independent scheduling defect is tracked as `playa-chhay`; it is outside
+this extraction and is not represented as repaired here.

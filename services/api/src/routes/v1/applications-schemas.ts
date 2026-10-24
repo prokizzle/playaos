@@ -47,6 +47,20 @@ export const ApplicationSchema = z
  * phone + birthday, referrer, socials, interviewer notes and red flags.
  */
 export const ApplicationAdminSchema = ApplicationSchema.extend({
+  workflowCapabilities: z
+    .object({
+      transitions: z.array(
+        z.object({
+          to: z.enum(["approved", "rejected", "waitlisted", "interviewed"]),
+          enabled: z.boolean(),
+          reason: z.string().optional(),
+        }),
+      ),
+      invite: z.object({ enabled: z.boolean(), reason: z.string().optional() }),
+      interviewNote: z.object({ enabled: z.boolean(), reason: z.string().optional() }),
+      annotations: z.object({ notes: z.boolean(), tags: z.boolean(), scores: z.boolean() }),
+    })
+    .openapi("ApplicationWorkflowCapabilities"),
   phone: z.string().nullable(),
   birthday: z.string().nullable(),
   referrer: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),

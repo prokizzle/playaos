@@ -1,9 +1,18 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: { payments: "src/payments.ts", index: "src/index.ts", profile: "src/profile.ts", shifts: "src/shifts.ts" },
+  entry: {
+    admin: "src/admin.ts",
+    payments: "src/payments.ts",
+    index: "src/index.ts",
+    profile: "src/profile.ts",
+    shifts: "src/shifts.ts",
+  },
   banner: ({ fileName }) =>
-    fileName.startsWith("payments.") || fileName.startsWith("profile.") || fileName.startsWith("shifts.")
+    fileName.startsWith("admin.") ||
+    fileName.startsWith("payments.") ||
+    fileName.startsWith("profile.") ||
+    fileName.startsWith("shifts.")
       ? { js: '"use client";' }
       : undefined,
   format: ["esm", "cjs"],

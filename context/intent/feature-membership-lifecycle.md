@@ -103,3 +103,21 @@ details is the only approach that scales.
 - **Updated**: 2026-10-07 (Waffles cutover: invitation delivery-claim release, active-year default for member operations, profile-delete FK guard)
 - **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
 - **Status**: Active (already implemented)
+
+## Shared admin presentation (playa-3nz.7)
+
+Member rosters and application queues reuse public shared presentation with
+host-owned queries, columns, filters and injected actions. API-projected
+workflow capabilities govern visible/enabled operations; missing capabilities
+do not grant permission. They are advisory snapshots, with canonical mutations
+retaining all authorization and business checks. Acknowledged writes await
+canonical reconciliation; retrying a failed read does not repeat the write.
+See [the shared portal decision](../decisions/058-shared-camp-portal-components.md)
+and [source inventory](../../docs/plans/shared-camp-portal-parity.md).
+
+Member detail uses the configured active camp year; only a real API 404 becomes
+not-found. Other read failures remain unavailable, including edit history. Live
+W edit history consumes the shared activity feed. The
+[reconciliation pattern](../knowledge/patterns/camp-consumer-isolation.md#canonical-reconciliation-after-admin-writes)
+defines lock lifetime and accepted canonical-read requirements. Independent
+scheduler defect `playa-chhay` remains separately tracked.

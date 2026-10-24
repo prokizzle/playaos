@@ -1,3 +1,5 @@
+import { getApplicationWorkflowCapabilities } from "@playa-os/portal-data/applications/workflow-capabilities";
+
 export interface ApplicationPresenterSource {
   id: string;
   userId: string;
@@ -100,10 +102,15 @@ export function presentApplication(app: ApplicationPresenterSource) {
  * interviewer notes and red flags — that `presentApplication` (shared by the
  * member-scoped GET) must not expose.
  */
-export function presentApplicationAdmin(app: ApplicationPresenterSource) {
+export function presentApplicationAdmin(app: ApplicationPresenterSource, canWrite = false) {
   const referrer = app.profile_referredByUserId;
   return {
     ...presentApplication(app),
+    workflowCapabilities: getApplicationWorkflowCapabilities({
+      status: app.status,
+      agreesToPrinciples: app.agreesToPrinciples,
+      canWrite,
+    }),
     phone: app.profile_userId?.phone ?? null,
     birthday: app.profile_userId?.birthday ?? null,
     referrer: referrer ? { id: referrer.id, name: referrer.name } : null,

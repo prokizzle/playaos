@@ -3496,3 +3496,26 @@ Wafflecamp preview validation repeatedly reached compilation and then exhausted
 Vercel memory during TypeScript. Its build command now appends a 2 GiB Node heap
 cap, matching successful local builds while preserving caller flags and normal
 typechecking. Provider settings and paid build resources remain unchanged.
+
+## 2026-10-24 — Bounded shared admin workflows (playa-3nz.7)
+
+- Published client-only admin roster/queue/actions and repaired existing action,
+  transition and annotation primitives; retained host tables, filters and queries.
+- Added API-owned advisory application capabilities and canonical read
+  reconciliation locks, including read-only retry after acknowledged writes.
+- Adopted shared W roster/queue and application activity presentation; retained
+  scheduling/providers and unrelated admin workflows in their hosts. BRC admin
+  adoption and cross-consumer acceptance remain pending. See
+  [ADR-122](../../docs/decisions/122-shared-camp-portal-components.md) and
+  [source inventory](../../docs/plans/shared-camp-portal-parity.md).
+
+- Admin extraction precision: live W member edit history also uses the shared
+  feed; configured-year detail reads distinguish real 404 from unavailability.
+  The consumer pattern records canonical-reconciliation mutex semantics.
+  Independent scheduler defect `playa-chhay` remains outside this extraction.
+
+Review hardening for the same admin slice preserves row action state across real
+table rerenders, keeps failed-rejection Cancel accessible, restores closed-dialog
+focus through a stable fallback, and lets optimistic pending state end with its
+React action scope. Regression coverage includes independently pending rows and
+pointer recovery without Escape.

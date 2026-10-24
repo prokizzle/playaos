@@ -173,3 +173,36 @@ unconfigured for the hosted payment endpoint at this checkpoint; the extraction
 does not select Givebutter, Crowded or a campaign. The provider response is
 resolved at launch, with configured-off responses shown as unavailable. Only
 organization metadata was read; no payment rows or settings were changed.
+
+## Admin extraction implementation boundary (playa-3nz.7)
+
+W's live member roster now composes `AdminMemberRoster` around its existing
+table, filters and pagination. Its application list composes
+`AdminApplicationQueue`/`AdminApplicationActions` with API-projected
+`workflowCapabilities`. Production list/detail loaders preserve that public
+projection; absent capabilities disable mutation presentation rather than
+reconstructing permissions from status. Legacy-only adapters remain explicitly
+host-owned. W detail history and the portal application feed use the generic
+`AdminActivityFeed`; the historical redirected W detail body is not evidence of
+additional live functionality.
+
+The shared `/admin` client entry publishes the existing repaired action form,
+status transition and annotation primitives plus these containers. The record
+action controller prevents duplicate writes during mutation/reconciliation and
+retries only canonical reads after acknowledged-write reload failures. Activity
+uses explicit host projections, not casts into email/webhook `AuditTimeline`
+shapes. API capabilities are advisory; canonical writes retain authorization and
+business-rule enforcement.
+
+This source inventory does not certify production acceptance. BRC admin wiring
+(`playa-j7g.4`) and cross-consumer acceptance (`playa-3nz.8`) remain pending.
+Scheduling, provider activation, SheetDB extras and unrelated admin workflows
+remain host-owned.
+
+W member detail resolves the configured active camp year and maps only real API
+404 responses to not-found. Missing context and history failures remain
+unavailable. Live member edit history is a second consumer of shared activity
+presentation. See the [canonical reconciliation pattern](../../context/knowledge/patterns/camp-consumer-isolation.md#canonical-reconciliation-after-admin-writes)
+for mutex lifetime, acknowledged/ambiguous outcomes and superseded-read rules.
+The independent scheduling defect is tracked as `playa-chhay`; it is outside
+this extraction and is not represented as repaired here.
