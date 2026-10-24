@@ -1,6 +1,6 @@
 // lib/playaos/member.ts
 // Server-only helpers for the member self-serve portal (/member).
-// Identity comes from the session claim `sub` (the PlayaOS userId); the caller
+// Identity comes from the API-resolved camp profile; the caller
 // passes it in after gating with getMemberSession(). Reads go through the
 // server-only client (pk_live key never reaches the browser).
 
@@ -8,7 +8,7 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { playaos } from "./client";
 import { listAll } from "./pagination";
-import type { DuesStatus, Member } from "@playaos/api-client";
+import type { DuesStatus, Member, PlayaOSClient } from "@playaos/api-client";
 
 // The logged-in member's own record. Throws if PlayaOS is unreachable — the
 // /member index treats that as a hard error (there's nothing to show without
@@ -24,28 +24,44 @@ export async function getMyMember(userId: string): Promise<Member> {
   }
 }
 
-// The member's current-year dues rows. Best-effort: a dues outage returns []
-// so the portal still renders the profile (dues card shows "unavailable").
-export async function getMyDues(
-  userId: string,
-  year = new Date().getFullYear(),
-): Promise<DuesStatus[]> {
+class DuesYearUnavailableError extends Error {}
+
+interface DuesReader {
+  claims: { profileId: string; orgId: string };
+  client: { org: Pick<PlayaOSClient["org"], "get">; dues: Pick<PlayaOSClient["dues"], "list"> };
+}
+
+/** Read the verified actor's configured-year dues. Unavailable data is never an empty success. */
+export async function getMyDues(ctx: DuesReader): Promise<DuesStatus[]> {
   try {
-    return await listAll((cursor) => playaos.dues.list({ userId, year, cursor }));
-  } catch (err) {
-    Sentry.captureException(err, {
-      tags: { kind: "playaos", op: "member-self-dues" },
-    });
-    return [];
+    const org = await ctx.client.org.get();
+    if (org.id !== ctx.claims.orgId) throw new Error("Dues camp configuration does not match your session.");
+    const year = org.configuredActiveCampYear;
+    if (typeof year !== "number" || !Number.isInteger(year) || year < 1)
+      throw new DuesYearUnavailableError("The camp dues year is unavailable.");
+    const rows = await listAll((cursor) => ctx.client.dues.list({ userId: ctx.claims.profileId, year, cursor }));
+    if (rows.some((row) => row.userId !== ctx.claims.profileId || row.year !== year))
+      throw new Error("Dues records do not match your camp profile and year.");
+    return rows;
+  } catch (error) {
+    if (!(error instanceof DuesYearUnavailableError))
+      Sentry.captureException(error, { tags: { kind: "playaos", op: "member-self-dues" } });
+    throw error;
   }
 }
 
-// Outstanding balance across the member's dues rows. > 0 ⇒ show "Pay dues".
-export function outstandingBalance(dues: DuesStatus[]): number {
-  return dues.reduce((sum, d) => {
-    const bal = Number(d.balance ?? d.amountOwed ?? 0);
-    return sum + (Number.isFinite(bal) && bal > 0 ? bal : 0);
-  }, 0);
+/** An unknown balance cannot prove that no money is owed. API amounts are decimal strings. */
+export function outstandingBalance(dues: DuesStatus[]): number | null {
+  let total = 0;
+  for (const row of dues) {
+    const raw = row.balance;
+    if (typeof raw !== "string" || !/^-?\d+(?:\.\d+)?$/.test(raw.trim())) return null;
+    const amount = Number(raw);
+    if (!Number.isFinite(amount)) return null;
+    total += Math.max(0, amount);
+    if (!Number.isFinite(total)) return null;
+  }
+  return total;
 }
 
 export type { DuesStatus, Member };

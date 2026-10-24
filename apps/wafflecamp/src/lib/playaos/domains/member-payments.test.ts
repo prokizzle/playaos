@@ -23,6 +23,7 @@ it("reads own payment overview with both credentials and preserves unknown dates
   const result = await buildMemberPaymentsDomain("member-jwt").getOverview();
   expect(fetch).toHaveBeenCalledWith("https://canonical.test/api/v1/members/me/payment-overview", {
     cache: "no-store",
+    signal: undefined,
     headers: { Authorization: "Bearer pk_server", "X-PlayaOS-Member-Token": "member-jwt" },
   });
   expect(result.duesStatus.total_paid).toBe(250);
@@ -40,4 +41,14 @@ it("rejects incomplete successful responses instead of inventing payment state",
 it("requires a member token before sending a request", async () => {
   await expect(buildMemberPaymentsDomain("").getOverview()).rejects.toThrow("member token");
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("exposes the canonical overview year and preserves unknown payment status", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({ ...overview, year: 2031, payments: [{ ...overview.payments[0], paymentStatus: null }] }),
+  );
+  const result = await buildMemberPaymentsDomain("member-jwt").getOverviewData();
+  expect(result.year).toBe(2031);
+  expect(result.payments[0].paymentStatus).toBeNull();
+  expect(result.payments[0].paymentDate).toBeNull();
 });

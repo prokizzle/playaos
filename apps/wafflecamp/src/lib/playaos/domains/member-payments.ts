@@ -1,4 +1,4 @@
-import { ApiClientError } from "@playaos/api-client";
+import { ApiClientError, createClient, type MemberPaymentsOverview } from "@playaos/api-client";
 import { z } from "zod";
 
 import { getPlayaosApiKey, getPlayaosApiUrl } from "../env";
@@ -20,21 +20,20 @@ const overviewSchema = z.object({
   donationWidgetId: text,
 });
 
-/** Member-bound bridge until payment-overview is available in the published SDK. */
+/** Member-bound SDK reads; preserve the legacy projection for existing host consumers. */
 export function buildMemberPaymentsDomain(memberToken: string) {
   return {
-    async getOverview() {
+    async getOverviewData(): Promise<MemberPaymentsOverview> {
       if (!memberToken) throw new Error("Member payments requires a member token");
-      const response = await fetch(`${getPlayaosApiUrl().replace(/\/$/, "")}/api/v1/members/me/payment-overview`, {
-        cache: "no-store",
-        headers: { Authorization: `Bearer ${getPlayaosApiKey()}`, "X-PlayaOS-Member-Token": memberToken },
-      });
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok)
-        throw new ApiClientError(response.status, "PAYMENT_READ_FAILED", "Payment information is unavailable");
+      const body = await createClient({ baseUrl: getPlayaosApiUrl(), apiKey: getPlayaosApiKey() })
+        .withMember(memberToken)
+        .members.paymentOverview();
       const parsed = overviewSchema.safeParse(body);
       if (!parsed.success) throw new ApiClientError(502, "INVALID_RESPONSE", "Invalid payment overview response");
-      const { duesStatus: status, payments, donationWidgetId } = parsed.data;
+      return parsed.data;
+    },
+    async getOverview() {
+      const { duesStatus: status, payments, donationWidgetId } = await this.getOverviewData();
       return {
         duesStatus: {
           has_paid_base_dues: status.hasPaidBaseDues,

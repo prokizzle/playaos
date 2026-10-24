@@ -16,7 +16,12 @@ export default async function MemberHomePage() {
   if (!ctx) redirect("/sign-in?return_to=/member");
 
   const userId = ctx.claims.profileId;
-  const [member, dues] = await Promise.all([getMyMember(userId), getMyDues(userId)]);
+  const [member, duesRead] = await Promise.all([
+    getMyMember(userId),
+    getMyDues(ctx)
+      .then((rows) => ({ rows, unavailable: false }))
+      .catch(() => ({ rows: [], unavailable: true })),
+  ]);
 
   // Waiver outstanding state for the index card — best-effort, never blocks.
   const waiver = await getActiveWaiver(ctx.claims.orgId);
@@ -25,7 +30,8 @@ export default async function MemberHomePage() {
       ? needsSigning(waiver, await getMyWaiverStatus(ctx.claims.orgId, ctx.session.accessToken))
       : null;
 
-  const owed = outstandingBalance(dues);
+  const dues = duesRead.rows;
+  const owed = duesRead.unavailable ? null : outstandingBalance(dues);
   const duesStatus = dues[0]?.paymentStatus ?? null;
   const displayName =
     member.name ?? [member.firstName, member.lastName].filter(Boolean).join(" ").trim();
@@ -74,7 +80,11 @@ export default async function MemberHomePage() {
         <div className="card border border-base-300 bg-base-100">
           <div className="card-body">
             <h2 className="card-title text-base">Dues</h2>
-            {dues.length === 0 ? (
+            {owed === null ? (
+              <p role="status" className="text-base-content/60 text-sm">
+                Dues are temporarily unavailable. Please reload this page or contact your camp organizers.
+              </p>
+            ) : dues.length === 0 ? (
               <p className="text-base-content/60 text-sm">No dues on record.</p>
             ) : owed > 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -84,15 +94,15 @@ export default async function MemberHomePage() {
                   </span>
                   Balance due: <span className="font-semibold">${owed}</span>
                 </p>
-                <PayDuesButton amount={owed} />
+                <PayDuesButton amount={owed} ownerKey={`${ctx.claims.orgId}:${ctx.claims.profileId}`} />
               </div>
-            ) : (
+            ) : duesStatus === "paid" ? (
               <p className="text-sm">
-                <span className="badge badge-success badge-sm mr-2 align-middle">
-                  {duesStatus ?? "paid"}
-                </span>
+                <span className="badge badge-success badge-sm mr-2 align-middle">paid</span>
                 You&apos;re all paid up. Thank you!
               </p>
+            ) : (
+              <p className="text-base-content/60 text-sm">No balance currently due.</p>
             )}
           </div>
         </div>

@@ -1,9 +1,11 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: { index: "src/index.ts", profile: "src/profile.ts", shifts: "src/shifts.ts" },
+  entry: { payments: "src/payments.ts", index: "src/index.ts", profile: "src/profile.ts", shifts: "src/shifts.ts" },
   banner: ({ fileName }) =>
-    fileName.startsWith("profile.") || fileName.startsWith("shifts.") ? { js: '"use client";' } : undefined,
+    fileName.startsWith("payments.") || fileName.startsWith("profile.") || fileName.startsWith("shifts.")
+      ? { js: '"use client";' }
+      : undefined,
   format: ["esm", "cjs"],
   // Every package here is `type: module`, so leaving extensions unfixed yields
   // .js for ESM and .cjs for CJS — the names package.json `exports` and the

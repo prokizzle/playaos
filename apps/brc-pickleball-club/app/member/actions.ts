@@ -1,6 +1,7 @@
 // app/member/actions.ts
 "use server";
 
+import { ApiClientError } from "@playaos/api-client";
 import { revalidatePath } from "next/cache";
 import * as Sentry from "@sentry/nextjs";
 import { getMemberSession } from "@/lib/playaos/session";
@@ -134,21 +135,19 @@ import type { PayDuesResult } from "./form-state";
 // the returned URL. Returns a tagged result instead of throwing so the button
 // can show an inline error without tripping the whole route's error boundary.
 export async function getDuesPaymentUrl(): Promise<PayDuesResult> {
-  const ctx = await getMemberSession();
-  if (!ctx) return { ok: false, reason: "Unauthorized" };
-
   try {
-    const page = await playaos.payments.page(ctx.claims.profileId);
-    return {
-      ok: true,
-      provider: page.provider,
-      url: page.url,
-      modalSupported: page.modalSupported,
-    };
-  } catch (err) {
-    Sentry.captureException(err, {
-      tags: { kind: "playaos", op: "member-payment-page" },
-    });
+    const ctx = await getMemberSession();
+    if (!ctx) return { ok: false, reason: "Your session expired. Please sign in again." };
+    const page = await ctx.client.payments.page(ctx.claims.profileId);
+    return { ok: true, provider: page.provider, url: page.url, modalSupported: page.modalSupported };
+  } catch (error) {
+    if (error instanceof ApiClientError && error.status === 422 && error.code === "NO_PROVIDER") {
+      return {
+        ok: false,
+        reason: "Online dues payments are not configured for this camp. Please contact your camp organizers.",
+      };
+    }
+    Sentry.captureException(error, { tags: { kind: "playaos", op: "member-payment-page" } });
     return { ok: false, reason: "Could not start payment. Please try again." };
   }
 }

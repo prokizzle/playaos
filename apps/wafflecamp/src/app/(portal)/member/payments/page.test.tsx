@@ -1,5 +1,8 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 
+import { ApiClientError } from "@playaos/api-client";
+import { MemberDuesSummary } from "@playaos/ui-kit";
+import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockCreateClient, mockGetMemberDuesStatus, overview } = vi.hoisted(() => ({
@@ -18,15 +21,13 @@ vi.mock("@/lib/payments/member-dues-status", () => ({
   DEFAULT_MEMBER_DUES_STATUS: {},
   getMemberDuesStatus: (...args: unknown[]) => mockGetMemberDuesStatus(...args),
 }));
-vi.mock("@/components/payments/payment-history", () => ({ PaymentHistory: () => null }));
 vi.mock("@/components/payments/donation-button", () => ({ DonationButton: () => null }));
 
 vi.mock("@/lib/playaos/request", () => ({
-  requirePlayaosMember: vi.fn(async () => ({ domains: { memberPayments: { getOverview: overview } } })),
+  requirePlayaosMember: vi.fn(async () => ({ domains: { memberPayments: { getOverviewData: overview } } })),
 }));
 
 import { DonationButton } from "@/components/payments/donation-button";
-import { PaymentHistory } from "@/components/payments/payment-history";
 
 import MemberPaymentsPage from "./page";
 
@@ -60,7 +61,10 @@ describe("MemberPaymentsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCreateClient.mockResolvedValue(legacyClient());
-    mockGetMemberDuesStatus.mockResolvedValue({ data: { has_paid_base_dues: true }, error: null });
+    mockGetMemberDuesStatus.mockResolvedValue({
+      data: { has_paid_base_dues: true, has_paid_rv_dues: false, owns_rv_shelter: false, total_paid: 125 },
+      error: null,
+    });
   });
 
   afterEach(() => {
@@ -72,24 +76,32 @@ describe("MemberPaymentsPage", () => {
     const page = await MemberPaymentsPage();
 
     expect(mockGetMemberDuesStatus).toHaveBeenCalledWith(expect.anything(), "user-1");
-    expect(findElement(page, DonationButton)?.props).toMatchObject({ widgetId: "donate-1", backend: "legacy" });
+    expect(
+      findElement(findElement(page, MemberDuesSummary)?.props.footer as ReactNode, DonationButton)?.props,
+    ).toMatchObject({ widgetId: "donate-1", backend: "legacy" });
   });
 
   it("playaos: renders own payment data locally without a portal redirect or legacy reads", async () => {
     backendFlag.backend = "playaos";
     overview.mockResolvedValue({
-      duesStatus: { has_paid_base_dues: true, total_paid: 125 },
-      payments: [
-        { id: "payment", amount: 125, payment_method: "card", payment_status: "succeeded", payment_date: "2026-08-01" },
-      ],
+      year: 2027,
+      duesStatus: { hasPaidBaseDues: true, hasPaidRvDues: false, ownsRvShelter: true, rvAmperage: 30, totalPaid: 125 },
+      payments: [{ id: "payment", amount: 125, paymentMethod: "card", paymentStatus: null, paymentDate: null }],
       donationWidgetId: "donate-api",
     });
     const page = await MemberPaymentsPage();
     expect(overview).toHaveBeenCalledOnce();
-    expect(findElement(page, PaymentHistory)?.props.payments).toEqual([
-      { id: "payment", amount: 125, payment_method: "card", payment_status: "succeeded", payment_date: "2026-08-01" },
+    expect((findElement(page, MemberDuesSummary)?.props.data as { history: unknown }).history).toEqual([
+      { id: "payment", amount: 125, paymentMethod: "card", paymentStatus: null, paymentDate: null },
     ]);
-    expect(findElement(page, DonationButton)).toBeNull();
+    expect(findElement(page, MemberDuesSummary)?.props.footer).toBeUndefined();
+    expect(findElement(page, MemberDuesSummary)?.props.data).toMatchObject({ year: 2027 });
+    render(page);
+    expect(screen.getByRole("link", { name: "Pay RV Fee" })).toHaveAttribute("href", "/member/pay-rv-fees");
+    expect(screen.queryByRole("link", { name: "Pay camp investment" })).not.toBeInTheDocument();
+    expect(screen.queryByText("completed")).not.toBeInTheDocument();
+    expect(screen.getByText("Status unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Unknown date")).toBeInTheDocument();
     expect(mockCreateClient).not.toHaveBeenCalled();
     expect(mockGetMemberDuesStatus).not.toHaveBeenCalled();
   });
@@ -97,6 +109,21 @@ describe("MemberPaymentsPage", () => {
     backendFlag.backend = "playaos";
     overview.mockRejectedValue(new Error("Payment read unavailable"));
     await expect(MemberPaymentsPage()).rejects.toThrow("Payment read unavailable");
+    expect(mockCreateClient).not.toHaveBeenCalled();
+  });
+
+  it("renders typed payment unavailability without unpaid actions or invented zero history", async () => {
+    backendFlag.backend = "playaos";
+    overview.mockRejectedValue(
+      new ApiClientError(503, "PAYMENT_UNAVAILABLE", "Camp payment configuration is unavailable"),
+    );
+    render(await MemberPaymentsPage());
+    expect(screen.getByRole("heading", { name: "Payments" })).toBeInTheDocument();
+    expect(screen.getByText("Payment information is unavailable. Please try again later.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Pay/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$0/)).not.toBeInTheDocument();
+    expect(screen.queryByText("No payments recorded yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unpaid")).not.toBeInTheDocument();
     expect(mockCreateClient).not.toHaveBeenCalled();
   });
 });

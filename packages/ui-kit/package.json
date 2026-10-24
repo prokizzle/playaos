@@ -23,6 +23,11 @@
       "types": "./dist/shifts.d.ts",
       "import": "./dist/shifts.js",
       "require": "./dist/shifts.cjs"
+    },
+    "./payments": {
+      "types": "./dist/payments.d.ts",
+      "import": "./dist/payments.js",
+      "require": "./dist/payments.cjs"
     }
   },
   "files": ["dist", "style.css", "src/appearance/waffles.css", "README.md"],

@@ -74,6 +74,7 @@ export {
 } from "./MemberOnboardingController";
 export type { MemberShellLayoutProps } from "./MemberShellLayout";
 export { MemberShellLayout } from "./MemberShellLayout";
+export type { MemberDuesPaymentStatus, MemberDuesSummaryData, MemberDuesSummaryProps } from "./member-dues-summary";
 export type { PageHeaderProps } from "./PageHeader";
 export { PageHeader } from "./PageHeader";
 export type { PlanBadgeProps } from "./PlanBadge";
@@ -106,6 +107,13 @@ export {
   useAvatarEditor,
   validateMemberPhoto,
 } from "./use-avatar-editor";
+export {
+  type MemberPaymentActions,
+  type MemberPaymentOptions,
+  openMemberPaymentCheckout,
+  useMemberPayment,
+  validateMemberPaymentCheckout,
+} from "./use-member-payment";
 export {
   type MemberShiftSignupActions,
   type MemberShiftSignupOptions,

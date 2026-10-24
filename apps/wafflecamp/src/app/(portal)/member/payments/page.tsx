@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 
+import { ApiClientError } from "@playaos/api-client";
+import { MemberDuesSummary } from "@playaos/ui-kit";
+
 import { DonationButton } from "@/components/payments/donation-button";
-import { PaymentHistory } from "@/components/payments/payment-history";
 import { logError } from "@/lib/errors/logger";
 import {
   DEFAULT_MEMBER_DUES_STATUS,
@@ -21,70 +23,48 @@ import { createClient } from "@/lib/supabase/server";
  * @returns The JSX for the Payments page
  */
 export default async function MemberPaymentsPage() {
-  const { duesStatus, payments, donationWidgetId } = await loadPaymentsPage();
-
+  const overview = await loadPaymentsPage();
+  if (!overview) {
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Payments</h1>
+        <MemberDuesSummary data={null} />
+      </div>
+    );
+  }
+  const { year, duesStatus, payments, donationWidgetId } = overview;
+  const items = [
+    {
+      id: "base",
+      label: "Base camp investment",
+      status: duesStatus.hasPaidBaseDues ? ("paid" as const) : ("unpaid" as const),
+      href: duesStatus.hasPaidBaseDues ? undefined : "/member/pay-dues",
+      actionLabel: "Pay camp investment",
+    },
+    ...(duesStatus.ownsRvShelter
+      ? [
+          {
+            id: "rv",
+            label: `RV Add-on (${duesStatus.rvAmperage ?? "?"}A)`,
+            status: duesStatus.hasPaidRvDues ? ("paid" as const) : ("unpaid" as const),
+            href: duesStatus.hasPaidRvDues ? undefined : "/member/pay-rv-fees",
+            actionLabel: "Pay RV Fee",
+            actionVariant: "secondary" as const,
+          },
+        ]
+      : []),
+  ];
   return (
     <div className="container space-y-6 py-6">
       <h1 className="font-bold text-2xl">Payments</h1>
-
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* Dues Status */}
-        <div className="card bg-base-100 shadow">
-          <div className="card-body">
-            <h2 className="card-title">Camp investment</h2>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span>Base camp investment</span>
-                <span className={`badge ${duesStatus.has_paid_base_dues ? "badge-success" : "badge-error"}`}>
-                  {duesStatus.has_paid_base_dues ? "Paid" : "Unpaid"}
-                </span>
-              </div>
-              {duesStatus.owns_rv_shelter && (
-                <div className="flex items-center justify-between">
-                  <span>RV Add-on ({duesStatus.rv_amperage ?? "?"}A)</span>
-                  <span className={`badge ${duesStatus.has_paid_rv_dues ? "badge-success" : "badge-error"}`}>
-                    {duesStatus.has_paid_rv_dues ? "Paid" : "Unpaid"}
-                  </span>
-                </div>
-              )}
-              <div className="divider my-1" />
-              <div className="flex items-center justify-between">
-                <span className="font-semibold">Total Paid</span>
-                <span className="font-bold text-lg">${(duesStatus.total_paid ?? 0).toLocaleString()}</span>
-              </div>
-            </div>
-            {(!duesStatus.has_paid_base_dues || (duesStatus.owns_rv_shelter && !duesStatus.has_paid_rv_dues)) && (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {!duesStatus.has_paid_base_dues && (
-                  <a href="/member/pay-dues" className="btn btn-primary">
-                    Pay camp investment
-                  </a>
-                )}
-                {duesStatus.owns_rv_shelter && !duesStatus.has_paid_rv_dues && (
-                  <a href="/member/pay-rv-fees" className="btn btn-secondary">
-                    Pay RV Fee
-                  </a>
-                )}
-              </div>
-            )}
-            {globalBackend() === "legacy" && duesStatus.has_paid_base_dues && donationWidgetId !== null && (
-              <div className="mt-4">
-                <DonationButton widgetId={donationWidgetId} backend={globalBackend()} />
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Payment History */}
-        <PaymentHistory
-          payments={(payments || []).map((p) => ({
-            ...p,
-            payment_method: p.payment_method ?? "unknown",
-            payment_status: p.payment_status ?? "completed",
-            payment_date: p.payment_date,
-          }))}
-        />
-      </div>
+      <MemberDuesSummary
+        data={{ year, items, totalPaid: duesStatus.totalPaid, history: payments }}
+        footer={
+          globalBackend() === "legacy" && duesStatus.hasPaidBaseDues && donationWidgetId !== null ? (
+            <DonationButton widgetId={donationWidgetId} backend="legacy" />
+          ) : undefined
+        }
+      />
     </div>
   );
 }
@@ -92,7 +72,12 @@ export default async function MemberPaymentsPage() {
 async function loadPaymentsPage() {
   if (globalBackend() === "playaos") {
     const { domains } = await requirePlayaosMember();
-    return domains.memberPayments.getOverview();
+    try {
+      return await domains.memberPayments.getOverviewData();
+    } catch (error) {
+      if (error instanceof ApiClientError && error.status === 503 && error.code === "PAYMENT_UNAVAILABLE") return null;
+      throw error;
+    }
   }
   const supabase = await createClient();
 
@@ -133,5 +118,22 @@ async function loadPaymentsPage() {
 
   const donationWidgetId = donationWidgetRow?.widget_id ?? null;
 
-  return { duesStatus, payments, donationWidgetId };
+  return {
+    year,
+    duesStatus: {
+      hasPaidBaseDues: duesStatus.has_paid_base_dues,
+      hasPaidRvDues: duesStatus.has_paid_rv_dues,
+      ownsRvShelter: duesStatus.owns_rv_shelter,
+      rvAmperage: duesStatus.rv_amperage,
+      totalPaid: duesStatus.total_paid,
+    },
+    payments: (payments ?? []).map((payment) => ({
+      id: payment.id,
+      amount: payment.amount,
+      paymentMethod: payment.payment_method,
+      paymentStatus: payment.payment_status,
+      paymentDate: payment.payment_date,
+    })),
+    donationWidgetId,
+  };
 }
