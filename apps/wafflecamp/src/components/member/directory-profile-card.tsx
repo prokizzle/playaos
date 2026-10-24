@@ -23,6 +23,7 @@ export interface DirectoryProfileCardProps {
   role: string | null;
   is747Alumni: boolean | null;
   isAttendingThisYear: boolean | null;
+  attendanceYear?: number;
   yearJoined: number | null;
   yearsAttended: number[] | null;
   arrivalDate: string | null;
@@ -43,6 +44,7 @@ export function DirectoryProfileCard({
   role,
   is747Alumni,
   isAttendingThisYear,
+  attendanceYear,
   yearJoined,
   yearsAttended,
   arrivalDate,
@@ -51,7 +53,7 @@ export function DirectoryProfileCard({
   showSocialsInDirectory,
   isPreview: _isPreview = false,
 }: DirectoryProfileCardProps) {
-  const currentYear = new Date().getFullYear();
+  const currentYear = attendanceYear ?? new Date().getFullYear();
   const isAdmin = role === "admin";
 
   // Name is now pre-formatted by the caller (display name with preference applied)

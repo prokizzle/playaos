@@ -30,9 +30,8 @@ export async function updateProfile(data: ProfileFormData): Promise<Result<void>
         throw new ActionError(validated.error.issues[0]?.message ?? "Invalid profile data", "VALIDATION");
       }
 
-      const currentYear = new Date().getFullYear();
-
       const { domains, member } = await requirePlayaosMember();
+      const currentYear = await domains.members.getSelfProfileYear();
       await domains.members.updateSelfProfile(member.id, validated.data, currentYear);
 
       invalidate.memberProfile();
@@ -48,7 +47,9 @@ export async function getProfile(): Promise<Profile | null> {
   if (!token) return null;
   const domains = getPlayaos(token);
   const member = await domains.session.getCurrentMember();
-  return member ? domains.members.getSelfProfile(member.id, new Date().getFullYear()) : null;
+  if (!member) return null;
+  const year = await domains.members.getSelfProfileYear();
+  return domains.members.getSelfProfile(member.id, year);
 }
 
 // Alias for backward compatibility

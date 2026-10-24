@@ -1,7 +1,8 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: ["src/index.ts"],
+  entry: { index: "src/index.ts", profile: "src/profile.ts" },
+  banner: ({ fileName }) => (fileName.startsWith("profile.") ? { js: '"use client";' } : undefined),
   format: ["esm", "cjs"],
   // Every package here is `type: module`, so leaving extensions unfixed yields
   // .js for ESM and .cjs for CJS — the names package.json `exports` and the

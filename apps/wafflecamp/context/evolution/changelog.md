@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-23 — Shared member profile and preferences
+
+- The member profile uses canonical self-profile data and the backend’s camp year, with configured shared fields and directory preview. The live admin form is preserved.
+- Profile and consent changes distinguish saved writes from failed reloads; serializable action results preserve useful production errors.
+- Shared photo interactions retain the host cropper and separate original/cropped uploads. Notification controls remain role-gated; dormant phone verification is not activated.
+- [ADR-122](../../../../docs/decisions/122-shared-camp-portal-components.md) records the boundary; staged acceptance remains separately tracked.
+
 ## 2026-10-23 — Shared member dashboard
 
 - Declare the neutral UI package directly so the existing Tailwind source scan retains shared styles after local widgets are removed.

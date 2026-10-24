@@ -24,6 +24,7 @@ export interface MobileSelfProfilePatch extends MemberSelfProfilePatch {
 }
 
 export interface SelfProfileOperations {
+  getSelfProfileDetails(year?: number): Promise<MemberProfileDetails>;
   /** Annual target from the same backend/client as the profile operations. */
   getSelfProfileYear(): Promise<number>;
   patchSelfProfile(userId: string, input: MobileSelfProfilePatch): Promise<void>;
@@ -174,6 +175,9 @@ export function buildSelfProfileOperations(
 ): SelfProfileOperations {
   if (backend === "legacy")
     return {
+      async getSelfProfileDetails() {
+        throw new Error("Canonical profile details require the PlayaOS backend");
+      },
       getSelfProfile: () => getSelfProfileLegacy(),
       getSelfProfileYear: async () => new Date().getFullYear(),
       patchSelfProfile: patchSelfProfileLegacy,
@@ -182,6 +186,7 @@ export function buildSelfProfileOperations(
       getReferrer: getReferrerLegacy,
     };
   return {
+    getSelfProfileDetails: (year) => getClient().members.selfProfile(year === undefined ? undefined : { year }),
     async getSelfProfileYear() {
       return (await getClient().org.get()).activeCampYear;
     },

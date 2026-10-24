@@ -7,6 +7,8 @@ Web application (Next.js App Router) that runs operations for the **Waffles & Ho
 Running a large camp is operationally heavy. This app centralizes the member lifecycle, payments (Givebutter dues), member communications (Resend / AWS SES), and physical/logistics planning — replacing spreadsheets and manual coordination — while giving members self-serve access on web and mobile.
 
 ## Acceptance Criteria
+- Members can clear or update their own profile and communication preferences
+  without losing drafts on errors or resubmitting saved changes during retries.
 - The member dashboard retains camp appearance and preparation actions while
   sharing its profile, readiness and upcoming-commitment presentation with other camps.
 - Applicants can apply and be vetted; members can pay dues, RSVP, and manage shelter/shifts/travel.

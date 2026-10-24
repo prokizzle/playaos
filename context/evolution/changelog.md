@@ -3456,3 +3456,17 @@ remain `playa-3nz.8` and `playa-j7g.6`.
 The dashboard browser check exposed an absent app-local neutral UI package in
 Wafflecamp’s Tailwind source scan. Its dependency is now explicit so production
 CSS retains progress colors after the legacy widget source is removed.
+
+## 2026-10-23 — Shared profile, photo and communication forms (playa-3nz.4)
+
+The member profile and preference routes adopt shared public controls with
+canonical save/read coordination, explicit clears, configured fields and
+permission-sensitive notification controls. Interactive exports retain a dedicated
+client boundary. Wafflecamp keeps its cropper and authenticated transport;
+onboarding and admin photo consumers use thin adapters to the same shared photo
+interaction. The existing full admin form remains live until its own extraction.
+Member annual reads and writes now use the backend’s active camp year. Dormant
+phone verification remains disabled. See [ADR-122](../../docs/decisions/122-shared-camp-portal-components.md)
+and the [three-tier pattern](../knowledge/patterns/ui-kit-three-tier.md).
+Validation evidence is tracked in Beads; staged authenticated acceptance remains
+separate from source adoption.

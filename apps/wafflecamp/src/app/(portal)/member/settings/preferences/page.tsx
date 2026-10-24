@@ -1,11 +1,9 @@
 import { redirect } from "next/navigation";
 
-import { AdminNotificationPreferences } from "@/components/member/admin-notification-preferences";
-import { CommunicationPreferences } from "@/components/member/communication-preferences";
 import { getPlayaos } from "@/lib/playaos";
 import { getMemberToken } from "@/lib/playaos/token";
 
-import { updateAdminNotificationPreferences, updateCommunicationPreferences } from "../../profile/actions";
+import { PreferencesPanel } from "./preferences-panel";
 
 export default async function PreferencesPage() {
   const token = await getMemberToken();
@@ -20,17 +18,7 @@ export default async function PreferencesPage() {
       <h1 className="mb-8 font-bold text-3xl">Preferences</h1>
 
       <div className="space-y-6">
-        <CommunicationPreferences
-          emailMarketingOptIn={preferences.emailMarketingOptIn}
-          onToggle={updateCommunicationPreferences}
-        />
-
-        {preferences.adminNotifications && (
-          <AdminNotificationPreferences
-            prefs={preferences.adminNotifications}
-            onUpdate={updateAdminNotificationPreferences}
-          />
-        )}
+        <PreferencesPanel preferences={preferences} subjectKey={member.id} />
       </div>
     </div>
   );

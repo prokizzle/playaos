@@ -7,6 +7,7 @@ choice lives in [ADR-122](../../docs/decisions/122-shared-camp-portal-components
 the [audit](../../docs/plans/shared-camp-portal-parity.md) records scope and evidence.
 
 ## Related
+- [Communications](../intent/feature-communications.md)
 - [Camp websites](../intent/feature-camp-websites.md)
 - [Public API and embeds](../intent/feature-public-api-and-embeds.md)
 - [Consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)

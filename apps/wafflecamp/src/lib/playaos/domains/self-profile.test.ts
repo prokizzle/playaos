@@ -20,6 +20,16 @@ const client = () =>
   ({ org: { get: getOrg }, members: { updateSelfProfile, selfProfile } }) as unknown as PlayaOSClient;
 beforeEach(() => vi.resetAllMocks());
 describe("self profile REST facade", () => {
+  it("returns canonical details without a lossy legacy translation or fallback", async () => {
+    const details = { profile: { id: "self", bio: null }, campYear: null, yearsAttended: [] };
+    selfProfile.mockResolvedValue(details);
+    const domain = buildSelfProfileOperations(client, "playaos");
+    expect(await domain.getSelfProfileDetails(2030)).toBe(details);
+    expect(selfProfile).toHaveBeenCalledWith({ year: 2030 });
+    selfProfile.mockRejectedValue(new Error("Details unavailable"));
+    await expect(domain.getSelfProfileDetails()).rejects.toThrow("Details unavailable");
+    expect(legacy.getSelfProfileLegacy).not.toHaveBeenCalled();
+  });
   it("maps the existing form and preserves explicit false, arrays, and travel fields", async () => {
     const domain = buildSelfProfileOperations(client, "playaos");
     const data = profileSchema.parse({

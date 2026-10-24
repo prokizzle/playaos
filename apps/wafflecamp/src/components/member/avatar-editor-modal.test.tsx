@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, useEffect } from "react";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,8 @@ function isMutableRef(ref: unknown): ref is { current: unknown } {
 }
 
 vi.mock("react-avatar-editor", () => ({
-  default: forwardRef((_props, ref) => {
+  default: forwardRef((_props: { onImageReady?: (event: Event) => void }, ref) => {
+    useEffect(() => _props.onImageReady?.(new Event("load")), [_props.onImageReady]);
     if (isMutableRef(ref)) {
       ref.current = {
         getImageScaledToCanvas: () => mockCanvas,

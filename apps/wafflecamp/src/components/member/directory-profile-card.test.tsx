@@ -95,6 +95,26 @@ describe("DirectoryProfileCard — conditional sections", () => {
     expect(screen.getByText(`Attending ${year}`)).toBeInTheDocument();
   });
 
+  it("uses the supplied attendance year when the server clock is in a different camp year", () => {
+    const clockYear = vi.spyOn(Date.prototype, "getFullYear").mockReturnValue(2026);
+    try {
+      render(
+        <DirectoryProfileCard
+          {...baseProps}
+          isAttendingThisYear={true}
+          attendanceYear={2027}
+          yearsAttended={[2026, 2027]}
+        />,
+      );
+      expect(screen.getByText("Attending 2027")).toBeInTheDocument();
+      expect(screen.queryByText("Attending 2026")).not.toBeInTheDocument();
+      expect(screen.getByText("2027")).toHaveClass("badge-primary");
+      expect(screen.getByText("2026")).toHaveClass("badge-outline");
+    } finally {
+      clockYear.mockRestore();
+    }
+  });
+
   it.each([
     ["renders 'Member since {year}' when yearJoined set", { yearJoined: 2020 }, "Member since 2020", true],
     ["hides member-since when yearJoined null", { yearJoined: null }, "Member since", false],

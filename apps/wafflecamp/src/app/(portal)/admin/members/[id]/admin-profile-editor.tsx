@@ -312,6 +312,7 @@ export function AdminProfileEditor({
           <h2 className="card-title">Profile Photo</h2>
           <div className="flex justify-center">
             <PhotoUpload
+              subjectKey={member.id}
               currentPhotoUrl={member.profile_photo_path}
               gravatarUrl={gravatarUrl}
               name={member.name}
