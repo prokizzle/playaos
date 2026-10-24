@@ -12,7 +12,7 @@ import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
-import { requireApiScope } from "../../middleware/api-key-auth";
+import { getApiKey, requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { presentApplicationAdmin } from "./application-presenter";
@@ -273,7 +273,13 @@ applicationsAdminRouter.openapi(listAdminRoute, async (c) => {
     offset,
   });
   const page = paginate(apps, limit, offset);
-  return c.json({ data: page.data.map(presentApplicationAdmin), nextCursor: page.nextCursor }, 200);
+  return c.json(
+    {
+      data: page.data.map((app) => presentApplicationAdmin(app, getApiKey(c).scopes.includes("applications:write"))),
+      nextCursor: page.nextCursor,
+    },
+    200,
+  );
 });
 
 // Registered before the `{id}` detail route so `capacity` is not read as an id.
@@ -331,7 +337,7 @@ applicationsAdminRouter.openapi(getDetailRoute, async (c) => {
   requireAdminMember(c);
   const app = await getApplicationById(c.req.valid("param").id, orgId);
   if (!app) throw new NotFoundError("Application");
-  return c.json(presentApplicationAdmin(app), 200);
+  return c.json(presentApplicationAdmin(app, getApiKey(c).scopes.includes("applications:write")), 200);
 });
 
 applicationsAdminRouter.openapi(annotationsRoute, async (c) => {

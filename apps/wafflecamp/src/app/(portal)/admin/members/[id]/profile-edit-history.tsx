@@ -1,4 +1,4 @@
-import { History } from "lucide-react";
+import { AdminActivityFeed } from "@playaos/ui-kit";
 
 interface EditLogEntry {
   id: string;
@@ -8,7 +8,7 @@ interface EditLogEntry {
 }
 
 interface ProfileEditHistoryProps {
-  logs: EditLogEntry[];
+  logs: EditLogEntry[] | null;
 }
 
 function formatValue(val: unknown): string {
@@ -24,47 +24,36 @@ function formatFieldName(key: string): string {
 }
 
 export function ProfileEditHistory({ logs }: ProfileEditHistoryProps) {
-  if (logs.length === 0) {
-    return null;
-  }
-
+  if (logs?.length === 0) return null;
   return (
-    <div className="card bg-base-100 shadow">
-      <div className="card-body">
-        <h2 className="card-title gap-2">
-          <History className="h-5 w-5" />
-          Edit History
-        </h2>
-        <div className="space-y-4">
-          {logs.map((log) => (
-            <div key={log.id} className="border-base-300 border-l-2 pl-4">
-              <div className="flex items-baseline justify-between">
-                <span className="font-medium text-sm">{log.editorName}</span>
-                <span className="text-base-content/50 text-xs">
-                  {log.createdAt
-                    ? new Date(log.createdAt).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })
-                    : "Date unavailable"}
-                </span>
-              </div>
-              <ul className="mt-1 space-y-0.5">
-                {Object.entries(log.changes).map(([field, { from, to }]) => (
-                  <li key={field} className="text-base-content/70 text-xs">
-                    <span className="font-medium">{formatFieldName(field)}</span>:{" "}
-                    <span className="line-through">{formatValue(from)}</span> <span>&rarr;</span>{" "}
-                    <span>{formatValue(to)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+    <AdminActivityFeed
+      title="Edit History"
+      error={logs === null ? "Edit history is unavailable. Please reload this page." : undefined}
+      entries={(logs ?? []).map((log) => ({
+        id: log.id,
+        label: log.editorName,
+        timestamp: log.createdAt,
+        details: (
+          <ul className="mt-1 space-y-0.5">
+            {Object.entries(log.changes).map(([field, { from, to }]) => (
+              <li key={field} className="text-base-content/70 text-xs">
+                <span className="font-medium">{formatFieldName(field)}</span>:{" "}
+                <span className="line-through">{formatValue(from)}</span> <span>&rarr;</span>{" "}
+                <span>{formatValue(to)}</span>
+              </li>
+            ))}
+          </ul>
+        ),
+      }))}
+      formatDate={(timestamp) =>
+        new Date(timestamp).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      }
+    />
   );
 }

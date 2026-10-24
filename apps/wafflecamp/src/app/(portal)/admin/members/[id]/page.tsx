@@ -42,7 +42,9 @@ import { ProfileEditHistory } from "./profile-edit-history";
 
 export default async function AdminMemberDetailPage(props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
-  const profile = await getProfileById(id);
+  const apiDomains = resolveBackend("members") === "playaos" ? await requirePlayaosAdmin() : null;
+  const currentYear = apiDomains ? await apiDomains.members.getSelfProfileYear() : new Date().getFullYear();
+  const profile = await getProfileById(id, currentYear);
 
   if (!profile) {
     notFound();
@@ -54,13 +56,11 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
 
   const currentMember = await getCurrentMember();
   const currentUserIsSuperAdmin = isSuperAdmin(currentMember?.adminRoles ?? [], currentMember?.isDeveloper === true);
-  const apiDomains = resolveBackend("members") === "playaos" ? await requirePlayaosAdmin() : null;
-  const currentYear = new Date().getFullYear();
   const [referrer, editLogs, phases, campYear, assignmentResult, sheltersResult] = await (async () => {
     if (apiDomains) {
       const [referrer, editLogs, phases, shelters] = await Promise.all([
         profileWithExtras.referred_by_user_id ? getReferrerById(profileWithExtras.referred_by_user_id) : null,
-        getProfileEditHistory(id),
+        getProfileEditHistory(id).catch(() => null),
         apiDomains.importantDates.getEventPhases(currentYear),
         apiDomains.shelters.listAdmin(currentYear),
       ]);
@@ -88,7 +88,7 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
     const supabase = createServiceClient();
     return Promise.all([
       profileWithExtras.referred_by_user_id ? getReferrerById(profileWithExtras.referred_by_user_id) : null,
-      getProfileEditHistory(id),
+      getProfileEditHistory(id).catch(() => null),
       getEventPhaseDates(supabase),
       getCampYear(supabase, id, currentYear),
       supabase

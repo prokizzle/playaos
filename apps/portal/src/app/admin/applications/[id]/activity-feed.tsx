@@ -4,6 +4,7 @@ import {
   APPLICATION_AUDIT_ACTION_LABELS,
   type ApplicationAuditAction,
 } from "@playa-os/portal-data/contracts/application-audit-actions";
+import { type AdminActivityEntry, AdminActivityFeed } from "@playaos/ui-default";
 import { formatDistanceToNow } from "date-fns";
 import {
   CalendarClock,
@@ -62,106 +63,60 @@ function resolveInterviewerLabel(id: unknown, name: unknown): string {
 }
 
 export function ActivityFeed({ items }: ActivityFeedProps) {
-  if (items.length === 0) {
-    return (
-      <div className="card bg-base-100 shadow">
-        <div className="border-base-300 border-b p-6">
-          <h2 className="font-semibold text-base-content text-lg">Activity</h2>
-        </div>
-        <div className="p-6">
-          <p className="text-center text-base-content/60">No activity yet.</p>
-        </div>
-      </div>
-    );
-  }
-
+  const entries: AdminActivityEntry[] = items.map((item) => ({
+    id: item.id,
+    timestamp: item.timestamp,
+    label:
+      item.type === "message"
+        ? item.direction === "inbound"
+          ? "Reply received"
+          : "Message sent"
+        : actionLabels[item.action || ""] || item.action || "Unknown activity",
+    actor:
+      item.type === "message" && item.direction === "inbound" ? `From: ${item.from_email}` : `By: ${item.actor_name}`,
+    subject: item.type === "message" ? item.subject : undefined,
+    body: item.type === "message" ? item.body : undefined,
+    icon:
+      item.type === "message" ? (
+        item.direction === "inbound" ? (
+          <MailOpen className="h-4 w-4" />
+        ) : (
+          <Send className="h-4 w-4" />
+        )
+      ) : (
+        actionIconsByKey[item.action || ""] || <CheckCircle className="h-4 w-4" />
+      ),
+    details: item.type === "audit" ? <AuditDetails item={item} /> : undefined,
+  }));
   return (
-    <div className="card bg-base-100 shadow">
-      <div className="border-base-300 border-b p-6">
-        <h2 className="font-semibold text-base-content text-lg">Activity</h2>
-      </div>
-      <div className="p-6">
-        <div className="space-y-4">
-          {items.map((item) => (
-            <ActivityItemRow key={item.id} item={item} />
-          ))}
-        </div>
-      </div>
-    </div>
+    <AdminActivityFeed
+      entries={entries}
+      formatDate={(timestamp) => formatDistanceToNow(new Date(timestamp), { addSuffix: true })}
+    />
   );
 }
-
-function ActivityItemRow({ item }: { item: ActivityItem }) {
-  if (item.type === "message") {
-    return (
-      <div className="flex gap-3">
-        <div className="mt-1 flex-shrink-0">
-          <div className={`rounded-full p-2 ${item.direction === "inbound" ? "bg-info/20" : "bg-base-200"}`}>
-            {item.direction === "inbound" ? (
-              <MailOpen className="h-4 w-4 text-info" />
-            ) : (
-              <Send className="h-4 w-4 text-base-content/60" />
-            )}
-          </div>
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="font-medium text-base-content">
-              {item.direction === "inbound" ? "Reply received" : "Message sent"}
-            </span>
-            <span className="text-base-content/60 text-sm">
-              {formatDistanceToNow(new Date(item.timestamp), { addSuffix: true })}
-            </span>
-          </div>
-          <p className="text-base-content/60 text-sm">
-            {item.direction === "inbound" ? `From: ${item.from_email}` : `By: ${item.actor_name}`}
-          </p>
-          <div className="mt-2 rounded-md bg-base-200 p-3">
-            <p className="font-medium text-base-content text-sm">{item.subject}</p>
-            <p className="mt-1 line-clamp-3 text-base-content/60 text-sm">{item.body}</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Audit log item
-  const icon = actionIconsByKey[item.action || ""] || <CheckCircle className="h-4 w-4" />;
-  const label = actionLabels[item.action || ""] || item.action;
-
+function AuditDetails({ item }: { item: ActivityItem }) {
   return (
-    <div className="flex gap-3">
-      <div className="mt-1 flex-shrink-0">
-        <div className="rounded-full bg-base-200 p-2">{icon}</div>
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="font-medium text-base-content">{label}</span>
-          <span className="text-base-content/60 text-sm">
-            {formatDistanceToNow(new Date(item.timestamp), { addSuffix: true })}
-          </span>
+    <>
+      {item.details && Object.keys(item.details).length > 0 && (
+        <div className="mt-1 text-base-content/60 text-sm">
+          {item.action === "status_changed" && (
+            <span>
+              {String(item.details.old_status)} → {String(item.details.new_status)}
+            </span>
+          )}
+          {item.action === "rejected" && item.details.reason ? (
+            <span>Reason: {String(item.details.reason)}</span>
+          ) : null}
+          {item.action === "interviewer_assigned" && (
+            <span>
+              {item.details.previous_interviewer_id
+                ? `${resolveInterviewerLabel(item.details.previous_interviewer_id, item.details.previous_interviewer_name)} → ${resolveInterviewerLabel(item.details.interviewer_id, item.details.interviewer_name)}`
+                : resolveInterviewerLabel(item.details.interviewer_id, item.details.interviewer_name)}
+            </span>
+          )}
         </div>
-        <p className="text-base-content/60 text-sm">By: {item.actor_name}</p>
-        {item.details && Object.keys(item.details).length > 0 && (
-          <div className="mt-1 text-base-content/60 text-sm">
-            {item.action === "status_changed" && (
-              <span>
-                {String(item.details.old_status)} → {String(item.details.new_status)}
-              </span>
-            )}
-            {item.action === "rejected" && item.details.reason ? (
-              <span>Reason: {String(item.details.reason)}</span>
-            ) : null}
-            {item.action === "interviewer_assigned" && (
-              <span>
-                {item.details.previous_interviewer_id
-                  ? `${resolveInterviewerLabel(item.details.previous_interviewer_id, item.details.previous_interviewer_name)} → ${resolveInterviewerLabel(item.details.interviewer_id, item.details.interviewer_name)}`
-                  : resolveInterviewerLabel(item.details.interviewer_id, item.details.interviewer_name)}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </>
   );
 }

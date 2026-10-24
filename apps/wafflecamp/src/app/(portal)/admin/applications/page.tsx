@@ -110,6 +110,7 @@ export default async function ApplicationsPage(props: { searchParams: Promise<Se
             {group.applications.length > 0 ? (
               <div className="overflow-hidden rounded-lg border border-base-300 bg-base-100 shadow-sm">
                 <ApplicationTable
+                  filters={{ status: group.value, search: search || undefined, virginBurner, hasReferral }}
                   applications={group.applications as Parameters<typeof ApplicationTable>[0]["applications"]}
                   actions={{ sendInterviewInvite, approveApplication, rejectApplication, addInterviewNote }}
                 />

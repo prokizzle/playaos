@@ -23,3 +23,13 @@ sign-in. Keep a little camp character while making the numbers easy to understan
 ## Status
 - **Created**: 2026-10-11 (Phase: Build)
 - **Status**: Active
+
+## Shared admin presentation boundary (playa-3nz.7)
+
+The live member roster reuses `AdminMemberRoster` with the existing host table,
+filters, pagination and row actions. Application queue/actions and activity
+presentation are shared; authorization, data loading, cache invalidation and
+camp-specific operations remain in the host/API. This bounded extraction does
+not replace the admin dashboard or claim full admin parity. BRC adoption and
+cross-consumer acceptance remain separate tasks.
+See [ADR-122](../../../../docs/decisions/122-shared-camp-portal-components.md).

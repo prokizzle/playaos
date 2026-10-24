@@ -1,3 +1,4 @@
+import { ApiClientError } from "@playaos/api-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -52,6 +53,7 @@ beforeEach(() => {
       adminOperation: mocks.operation,
       adminImportOperation: mocks.imports,
       adminDetail: mocks.detail,
+      getSelfProfileYear: vi.fn().mockResolvedValue(2031),
       adminHistory: mocks.history,
     },
   });
@@ -129,8 +131,56 @@ describe("admin member API cutover", () => {
     mocks.detail.mockResolvedValue({ id: "target" });
     mocks.history.mockResolvedValue({ data: [{ id: "log" }] });
     expect(await getProfileById("target")).toEqual({ id: "target" });
+    expect(mocks.detail).toHaveBeenCalledWith("target", 2031);
     expect(await getProfileEditHistory("target")).toEqual([{ id: "log", editorName: "Unknown" }]);
     expect(mocks.service).not.toHaveBeenCalled();
+  });
+  it("distinguishes unavailable member/history reads from absent records or empty history", async () => {
+    mocks.detail.mockRejectedValue(new ApiClientError(503, "UNAVAILABLE", "Member read failed"));
+    await expect(getProfileById("target")).rejects.toThrow("Member read failed");
+    mocks.detail.mockRejectedValue(new ApiClientError(404, "NOT_FOUND", "Member not found"));
+    expect(await getProfileById("target")).toBeNull();
+    mocks.history.mockRejectedValue(new Error("History read failed"));
+    await expect(getProfileEditHistory("target")).rejects.toThrow("History read failed");
+    mocks.history.mockResolvedValue({ data: [] });
+    expect(await getProfileEditHistory("target")).toEqual([]);
+  });
+
+  it("targets the backend camp year for detail attendance, profile travel and bike writes", async () => {
+    expect((await updateAttendanceResponse("target", "attending")).success).toBe(true);
+    expect(mocks.operation).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: "attendance",
+        profileId: "target",
+        year: 2031,
+        attendanceResponse: "attending",
+      }),
+    );
+    expect(
+      (
+        await updateProfileFull("target", {
+          first_name: "Future",
+          last_name: "Camper",
+          arrival_date: "2031-08-25",
+          container_item_count: 0,
+        })
+      ).success,
+    ).toBe(true);
+    expect(mocks.operation).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: "profile",
+        profileId: "target",
+        year: 2031,
+        campYear: expect.objectContaining({ arrivalDate: "2031-08-25" }),
+      }),
+    );
+    expect(await adminSetBikeInterest("target", { wants_bike_rental: false })).toMatchObject({
+      success: true,
+      data: { year: 2031 },
+    });
+    expect(mocks.operation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ action: "bike_interest", profileId: "target", year: 2031, wantsBikeRental: false }),
+    );
   });
   it("requires admin authorization before any mutation", async () => {
     mocks.admin.mockRejectedValue(new Error("Admin access required"));

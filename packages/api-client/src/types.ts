@@ -117,7 +117,16 @@ export interface ApplicationCapacity {
   atCapacity: boolean;
 }
 
+export interface ApplicationWorkflowCapabilities {
+  transitions: { to: "approved" | "rejected" | "waitlisted" | "interviewed"; enabled: boolean; reason?: string }[];
+  invite: { enabled: boolean; reason?: string };
+  interviewNote: { enabled: boolean; reason?: string };
+  annotations: { notes: boolean; tags: boolean; scores: boolean };
+}
+
 export interface ApplicationAdmin extends Application {
+  /** Advisory server policy; writes remain authoritative. Absent on older servers. */
+  workflowCapabilities?: ApplicationWorkflowCapabilities;
   /** Applicant phone from the joined profile (PLA-1322). */
   phone: string | null;
   /** Applicant birthday (YYYY-MM-DD) from the joined profile (PLA-1332). */

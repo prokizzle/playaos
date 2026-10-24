@@ -204,11 +204,11 @@ describe("applications domain — legacy backend", () => {
     expect(rows[0].id).toBe("app-1");
   });
 
-  it("returns an empty list on a query error", async () => {
+  it("keeps legacy query errors as failures rather than successful empty reloads", async () => {
     stubServiceClient({ data: null, error: { message: "boom" } });
     const domain = buildApplicationsDomain(() => ({}) as PlayaOSClient, "legacy");
 
-    await expect(domain.listAdmin()).resolves.toEqual([]);
+    await expect(domain.listAdmin()).rejects.toThrow("Applications could not be loaded.");
   });
 
   it("returns zeros when the camp capacity is unset", async () => {
@@ -356,5 +356,55 @@ describe("application communication and workflow options — PlayaOS", () => {
     ]);
     await expect(domain.searchReferrers("Me", "applicant")).resolves.toEqual([{ id: "member", displayName: "Member" }]);
     expect(workflowOptions).toHaveBeenLastCalledWith({ q: "Me", excludeUserId: "applicant" });
+  });
+});
+
+describe("admin queue capability boundary", () => {
+  it("passes API capability metadata through without deriving permissions in the host", async () => {
+    const workflowCapabilities: NonNullable<ApiApplicationAdmin["workflowCapabilities"]> = {
+      transitions: [{ to: "approved", enabled: false, reason: "Capacity reached" }],
+      invite: { enabled: false, reason: "Interview unavailable" },
+      interviewNote: { enabled: true },
+      annotations: { notes: true, tags: true, scores: true },
+    };
+    const domain = buildApplicationsDomain(
+      fakeListClient(
+        vi.fn().mockResolvedValue({ data: [{ ...API_APPLICATION, workflowCapabilities }], nextCursor: null }),
+      ),
+      "playaos",
+    );
+    expect((await domain.listAdmin())[0].workflowCapabilities).toEqual(workflowCapabilities);
+  });
+  it("keeps an older API without capabilities read-only even when its status previously enabled actions", async () => {
+    const domain = buildApplicationsDomain(
+      fakeListClient(
+        vi.fn().mockResolvedValue({ data: [{ ...API_APPLICATION, status: "invite_sent" }], nextCursor: null }),
+      ),
+      "playaos",
+    );
+    expect((await domain.listAdmin())[0].workflowCapabilities).toBeUndefined();
+  });
+  it("adapts historical action affordances only on the explicitly selected legacy backend", async () => {
+    const chain = chainable({
+      data: [
+        {
+          id: "legacy",
+          status: "invite_sent",
+          assigned_interviewer_id: "interviewer",
+          profile: { name: "Ada", email: "ada@example.test" },
+        },
+      ],
+      error: null,
+    });
+    mockedCreateServiceClient.mockReturnValue({ from: vi.fn(() => chain) } as never);
+    const domain = buildApplicationsDomain(() => ({}) as PlayaOSClient, "legacy");
+    expect((await domain.listAdmin())[0].workflowCapabilities).toMatchObject({
+      transitions: [
+        { to: "approved", enabled: true },
+        { to: "rejected", enabled: true },
+      ],
+      invite: { enabled: true },
+      interviewNote: { enabled: true },
+    });
   });
 });

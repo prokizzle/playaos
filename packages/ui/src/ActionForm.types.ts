@@ -16,6 +16,7 @@ export interface ActionFormField {
 export interface ActionFormState {
   ok: boolean;
   error?: string;
+  fieldErrors?: Record<string, string>;
 }
 
 export type ActionFormResult = { ok: true } | { ok: false; error: string; fieldErrors?: Record<string, string> };

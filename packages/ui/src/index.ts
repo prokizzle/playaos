@@ -2,12 +2,13 @@
 
 export type { ActionButtonParams, ActionButtonProps, ActionButtonState } from "./ActionButton";
 export { ActionButton } from "./ActionButton";
-export type { ActionFormField, ActionFormProps, ActionFormState } from "./ActionForm";
+export type { ActionFormField, ActionFormProps, ActionFormResult, ActionFormState } from "./ActionForm";
 export { ActionForm } from "./ActionForm";
 export type { AdminShellLayoutProps, NavItem } from "./AdminShellLayout";
 export { AdminShellLayout } from "./AdminShellLayout";
 export type { AlertTileProps, AlertTileTone } from "./AlertTile";
 export { AlertTile } from "./AlertTile";
+export { AnnotationPanel, type AnnotationPanelProps } from "./AnnotationPanel";
 export type { BadgeProps, BadgeSize, BadgeTone } from "./Badge";
 export { Badge } from "./Badge";
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./Button";
@@ -99,6 +100,7 @@ export type { StepIndicatorProps } from "./StepIndicator";
 export { StepIndicator } from "./StepIndicator";
 export type { TextareaProps, TextareaSize } from "./Textarea";
 export { Textarea } from "./Textarea";
+export { type AdminRecordActionResult, useAdminRecordAction } from "./use-admin-record-action";
 export {
   type AvatarCropperProps,
   type AvatarCropperRenderer,

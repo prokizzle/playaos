@@ -1,5 +1,6 @@
 "use server";
 
+import { ApiClientError } from "@playaos/api-client";
 import { z } from "zod";
 
 import { buildCampYearPayload, buildProfileUpdatePayload } from "@/app/(portal)/member/profile/profile-form.helpers";
@@ -338,7 +339,7 @@ export async function updateAttendanceResponse(profileId: string, attendanceResp
           action: "attendance",
           profileId,
           attendanceResponse,
-          year: new Date().getFullYear(),
+          year: await domains.members.getSelfProfileYear(),
         });
         invalidate.adminProfiles();
         identifyFromDb(profileId);
@@ -610,7 +611,7 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
     async () => {
       if (resolveBackend("members") === "playaos") {
         const { domains, member } = await adminApiContext();
-        const patch = toApiProfilePatch(data, new Date().getFullYear());
+        const patch = toApiProfilePatch(data, await domains.members.getSelfProfileYear());
         if (patch.campYear) delete patch.campYear.attendanceResponse;
         await domains.members.adminOperation({ action: "profile", profileId, ...patch });
         invalidate.adminProfiles();
@@ -714,7 +715,7 @@ export async function adminSetBikeInterest(
         const domains = await requirePlayaosAdmin();
         const parsed = bikeInterestSchema.safeParse(input);
         if (!parsed.success) throw new ActionError(parsed.error.errors[0]?.message ?? "Invalid input", "VALIDATION");
-        const year = new Date().getFullYear();
+        const year = await domains.members.getSelfProfileYear();
         await domains.members.adminOperation({
           action: "bike_interest",
           profileId,
@@ -924,7 +925,7 @@ export async function getProfileEditHistory(profileId: string) {
       }));
     } catch (error) {
       logError(error, { action: "getProfileEditHistory" });
-      return [];
+      throw error;
     }
   }
   const caller = await adminCallerOrError();
@@ -939,7 +940,10 @@ export async function getProfileEditHistory(profileId: string) {
     .limit(20);
 
   if (error || !data) {
-    if (error) logError(error, { action: "getProfileEditHistory" });
+    if (error) {
+      logError(error, { action: "getProfileEditHistory" });
+      throw error;
+    }
     return [];
   }
 
@@ -959,13 +963,16 @@ export async function getProfileEditHistory(profileId: string) {
   }));
 }
 
-export async function getProfileById(profileId: string) {
+export async function getProfileById(profileId: string, year?: number) {
   if (resolveBackend("members") === "playaos") {
     try {
-      return await (await requirePlayaosAdmin()).members.adminDetail(profileId, new Date().getFullYear());
+      const domains = await requirePlayaosAdmin();
+      const activeYear = year ?? (await domains.members.getSelfProfileYear());
+      return await domains.members.adminDetail(profileId, activeYear);
     } catch (error) {
+      if (error instanceof ApiClientError && error.status === 404) return null;
       logError(error, { action: "getProfileById" });
-      return null;
+      throw error;
     }
   }
   const caller = await adminCallerOrError();

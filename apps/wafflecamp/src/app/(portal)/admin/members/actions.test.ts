@@ -985,7 +985,7 @@ describe("getProfileEditHistory", () => {
     expect(result).toEqual([]);
   });
 
-  it("returns empty array on database error", async () => {
+  it("propagates history database failures instead of treating them as empty", async () => {
     mockGetUser.mockResolvedValue({
       data: { user: { id: "admin-1" } },
     });
@@ -1003,9 +1003,7 @@ describe("getProfileEditHistory", () => {
       })),
     });
 
-    const result = await getProfileEditHistory("profile-1");
-
-    expect(result).toEqual([]);
+    await expect(getProfileEditHistory("profile-1")).rejects.toMatchObject({ message: "DB error" });
   });
 });
 

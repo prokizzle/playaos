@@ -21,6 +21,7 @@ import { type PlayaosBackend, resolveBackend } from "../flag";
  * but are not rendered.
  */
 export interface AdminApplicationRow {
+  workflowCapabilities?: ApiApplicationAdmin["workflowCapabilities"];
   id: string;
   status: string | null;
   why_join: string | null;
@@ -162,6 +163,7 @@ function fromApiAdmin(row: ApiApplicationAdmin): AdminApplicationRow {
     created_at: row.createdAt,
     profile: { id: row.userId, name, email: row.email ?? "", phone: row.phone ?? null },
     referred_by: row.referrer ? { id: row.referrer.id, name: row.referrer.name } : null,
+    ...(row.workflowCapabilities ? { workflowCapabilities: row.workflowCapabilities } : {}),
   };
 }
 
@@ -390,10 +392,26 @@ function legacyApplications(): ApplicationsDomain {
       const { data, error } = await query;
       if (error) {
         logError(error, { action: "applications.listAdmin" });
-        return [];
+        throw new Error("Applications could not be loaded.");
       }
 
-      const rows = (data ?? []) as unknown as AdminApplicationRow[];
+      const rows = ((data ?? []) as unknown as AdminApplicationRow[]).map((row) => ({
+        ...row,
+        // This policy belongs only to the frozen legacy backend. Modern API rows
+        // must retain absent capabilities as read-only until their server is upgraded.
+        workflowCapabilities: {
+          transitions: ["approved", "rejected"].map((to) => ({
+            to: to as "approved" | "rejected",
+            enabled: ["invite_sent", "interview_scheduled", "interviewed"].includes(row.status ?? ""),
+          })),
+          invite: {
+            enabled: ["pending", "invite_sent"].includes(row.status ?? "") && !!row.assigned_interviewer_id,
+            reason: !row.assigned_interviewer_id ? "Assign an interviewer first" : undefined,
+          },
+          interviewNote: { enabled: true },
+          annotations: { notes: false, tags: false, scores: false },
+        },
+      }));
 
       // Client-side search on the joined profile (name/email), as before.
       if (filters.search) {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ActionForm } from "./ActionForm";
@@ -65,4 +65,84 @@ describe("ActionForm", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(await screen.findByRole("alert")).toHaveTextContent("DB error");
   });
+});
+
+it("preserves server field errors and clears them after a successful retry", async () => {
+  const action = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: false, error: "Check your input", fieldErrors: { subject: "Subject is too short" } })
+    .mockResolvedValue({ ok: true });
+  render(<ActionForm action={action} fields={basicFields} />);
+  fireEvent.click(screen.getByRole("button"));
+  expect(await screen.findByText("Subject is too short")).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent("Check your input");
+  fireEvent.click(screen.getByRole("button"));
+  await waitFor(() => expect(screen.queryByText("Subject is too short")).toBeNull());
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each(["structured", "thrown"])(
+  "retains all controlled drafts on a %s failure and resets only after success",
+  async (failure) => {
+    const action = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        if (failure === "thrown") throw new Error("Unavailable");
+        return { ok: false, error: "Unavailable" };
+      })
+      .mockResolvedValue({ ok: true });
+    render(
+      <ActionForm
+        action={action}
+        fields={[
+          { name: "text", type: "text", label: "Text" },
+          { name: "body", type: "textarea", label: "Body" },
+          {
+            name: "choice",
+            type: "select",
+            label: "Choice",
+            options: [
+              { value: "first", label: "First" },
+              { value: "second", label: "Second" },
+            ],
+          },
+          { name: "agree", type: "checkbox", label: "Agree" },
+        ]}
+      />,
+    );
+    expect(screen.getByLabelText("Choice")).toHaveValue("first");
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "Draft text" } });
+    fireEvent.change(screen.getByLabelText("Body"), { target: { value: "Draft body" } });
+    fireEvent.change(screen.getByLabelText("Choice"), { target: { value: "second" } });
+    fireEvent.click(screen.getByLabelText("Agree"));
+    fireEvent.click(screen.getByRole("button"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByLabelText("Text")).toHaveValue("Draft text");
+    expect(screen.getByLabelText("Body")).toHaveValue("Draft body");
+    expect(screen.getByLabelText("Choice")).toHaveValue("second");
+    expect(screen.getByLabelText("Agree")).toBeChecked();
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() => expect(screen.getByLabelText("Text")).toHaveValue(""));
+    expect(screen.getByLabelText("Body")).toHaveValue("");
+    expect(screen.getByLabelText("Choice")).toHaveValue("first");
+    expect(screen.getByLabelText("Agree")).not.toBeChecked();
+  },
+);
+
+it("disables schema fields and child controls while the action is pending", async () => {
+  let resolve: (value: { ok: true }) => void = () => undefined;
+  const action = () =>
+    new Promise<{ ok: true }>((done) => {
+      resolve = done;
+    });
+  render(
+    <ActionForm action={action} fields={basicFields}>
+      <input aria-label="Child control" />
+    </ActionForm>,
+  );
+  fireEvent.click(screen.getByRole("button"));
+  expect(screen.getByLabelText("Subject")).toBeDisabled();
+  expect(screen.getByLabelText("Child control")).toBeDisabled();
+  await act(async () => resolve({ ok: true }));
+  expect(screen.getByLabelText("Subject")).toBeEnabled();
 });

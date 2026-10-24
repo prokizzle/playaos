@@ -19,3 +19,15 @@ Camp membership is curated. A structured, resumable application plus an admin re
 - **2026-10-08 maintenance**: Implemented the WAFFLES-ADMIN-9Z protected-status write fix; deployment pending.
 - **Created**: 2026-06-26 (Phase: Intent)
 - **Status**: Draft
+
+## Shared admin queue and history (playa-3nz.7)
+
+The live application list adopts the shared queue/actions while retaining host
+URL filters, grouping, copy and destinations. Production loaders preserve API
+`workflowCapabilities`; absent capabilities disable writes rather than deriving
+permissions from status. Canonical server mutations remain authoritative, and
+acknowledged writes require canonical reconciliation before another write.
+Application history uses shared activity presentation with host-projected labels
+and details. Redirected historical detail/interview bodies are not counted as
+new live workflows. Scheduling and delivery providers remain host-owned.
+See [ADR-122](../../../../docs/decisions/122-shared-camp-portal-components.md).

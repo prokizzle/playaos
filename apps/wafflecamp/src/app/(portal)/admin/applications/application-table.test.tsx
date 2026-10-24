@@ -1,416 +1,229 @@
-import type React from "react";
+import type { ReactNode } from "react";
 
+import { type AdminRecordActionResult, useAdminRecordAction } from "@playaos/ui";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { createPortal } from "react-dom";
+import { beforeEach, expect, it, vi } from "vitest";
 
-vi.mock("next/link", () => ({
-  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode; [key: string]: unknown }) => (
-    <a href={href} {...rest}>
-      {children}
-    </a>
+import type { AdminApplicationRow } from "@/lib/playaos/domains/applications";
+
+const { load, refresh, actionProps } = vi.hoisted(() => ({ load: vi.fn(), refresh: vi.fn(), actionProps: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("./application-queue-actions", () => ({ loadApplicationQueue: load }));
+vi.mock("@playaos/ui-kit/admin", () => ({
+  AdminApplicationQueue: ({
+    applications,
+    renderActions,
+  }: {
+    applications: { id: string; firstName: string }[];
+    renderActions: (app: unknown) => ReactNode;
+  }) => (
+    <div>
+      {applications.map((app) => (
+        <div key={app.id}>
+          {app.firstName}
+          {renderActions(app)}
+        </div>
+      ))}
+    </div>
   ),
+  AdminApplicationActions: (props: RowActions) => {
+    actionProps(props);
+    const state = useAdminRecordAction({ ownerKey: props.application.id, reload: props.actions.reload });
+    return (
+      <div data-admin-application-id={props.application.id}>
+        <button type="button">Row actions</button>
+        <button
+          type="button"
+          disabled={state.busy || state.needsReload}
+          onClick={() => void state.execute(() => props.actions.invite(props.application.id))}
+        >
+          Invite {props.application.id}
+        </button>
+        <button
+          type="button"
+          disabled={state.busy || state.needsReload}
+          onClick={() => void state.execute(() => props.actions.transition(props.application.id, "approved"))}
+        >
+          Approve {props.application.id}
+        </button>
+        {state.needsReload && (
+          <button type="button" disabled={state.busy} onClick={() => void state.retryRead()}>
+            Retry {props.application.id}
+          </button>
+        )}
+        {state.error && <p role="alert">{state.error}</p>}
+        {createPortal(
+          <div data-admin-application-id={props.application.id}>
+            <dialog open aria-label={`Rejection dialog ${props.application.id}`}>
+              <textarea aria-label={`Rejection reason ${props.application.id}`} />
+            </dialog>
+          </div>,
+          document.body,
+        )}
+      </div>
+    );
+  },
 }));
 
 import { ApplicationTable } from "./application-table";
 
-function makeActions(overrides?: Partial<ConstructorParameters<typeof Object>[0]>) {
-  return {
-    sendInterviewInvite: vi.fn().mockResolvedValue({ success: true, data: undefined }),
-    approveApplication: vi.fn().mockResolvedValue({ success: true, data: undefined }),
-    rejectApplication: vi.fn().mockResolvedValue({ success: true, data: undefined }),
-    addInterviewNote: vi.fn().mockResolvedValue({ success: true, data: undefined }),
-    ...overrides,
-  };
-}
-
-const pendingApp = {
-  id: "app-1",
+const app: AdminApplicationRow = {
+  id: "app",
   status: "pending",
-  why_join: "love waffles",
+  why_join: null,
   burning_man_before: false,
-  assigned_interviewer_id: "interviewer-1",
+  assigned_interviewer_id: "interviewer",
   interviewer_notes: [],
-  created_at: "2024-01-01T00:00:00Z",
-  profile: {
-    id: "profile-1",
-    name: "Alice Smith",
-    email: "alice@example.com",
-    phone: null,
-    arrival_date: null,
-    departure_date: null,
-  },
-  referred_by: { id: "ref-1", name: "Bob Jones" },
-};
-
-const interviewedApp = {
-  id: "app-2",
-  status: "invite_sent",
-  why_join: "community",
-  burning_man_before: true,
-  assigned_interviewer_id: null,
-  interviewer_notes: [],
-  created_at: "2024-02-01T00:00:00Z",
-  profile: {
-    id: "profile-2",
-    name: "Carol White",
-    email: "carol@example.com",
-    phone: null,
-    arrival_date: null,
-    departure_date: null,
-  },
+  created_at: "2026-01-01T00:00:00Z",
+  profile: { id: "self", name: "Ada Lovelace", email: "ada@example.test", phone: null },
   referred_by: null,
 };
+const actions = {
+  sendInterviewInvite: vi.fn(),
+  approveApplication: vi.fn(),
+  rejectApplication: vi.fn(),
+  addInterviewNote: vi.fn(),
+};
+interface RowActions {
+  application: { id: string; workflowCapabilities?: unknown };
+  actions: {
+    invite: (id: string) => Promise<AdminRecordActionResult>;
+    transition: (id: string, to: string, reason?: string) => Promise<AdminRecordActionResult>;
+    reload: () => Promise<void>;
+  };
+}
+function props() {
+  return actionProps.mock.calls.at(-1)?.[0] as RowActions;
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  load.mockReset().mockResolvedValue({ success: true, data: [app] });
+});
+it("keeps missing API capabilities read-only instead of deriving policy from status", () => {
+  render(<ApplicationTable applications={[app]} actions={actions} />);
+  expect(props().application.workflowCapabilities).toBeUndefined();
+  expect(screen.getByText("Ada Lovelace")).toBeTruthy();
+});
+it("translates host action results without leaking app Result into public action props", async () => {
+  actions.sendInterviewInvite.mockResolvedValue({ success: false, error: "Capacity changed", code: "CONFLICT" });
+  actions.rejectApplication.mockResolvedValue({ success: true, data: undefined });
+  render(<ApplicationTable applications={[app]} actions={actions} />);
+  expect(await props().actions.invite("app")).toEqual({ ok: false, error: "Capacity changed" });
+  expect(await props().actions.transition("app", "rejected", "Not this year")).toEqual({ ok: true });
+  expect(actions.rejectApplication).toHaveBeenCalledWith("app", "Not this year");
+});
+it("performs a real canonical filtered read before refreshing the route", async () => {
+  const filters = { status: "pending", search: "ada", virginBurner: true, hasReferral: false };
+  render(<ApplicationTable applications={[app]} actions={actions} filters={filters} />);
+  await act(() => props().actions.reload());
+  expect(load).toHaveBeenCalledWith(filters);
+  expect(load.mock.invocationCallOrder[0]).toBeLessThan(refresh.mock.invocationCallOrder[0]);
+});
+it("leaves canonical reload failures visible to the shared retry-only controller", async () => {
+  load.mockResolvedValue({ success: false, error: "Reload unavailable", code: "UNKNOWN" });
+  render(<ApplicationTable applications={[app]} actions={actions} />);
+  await expect(props().actions.reload()).rejects.toThrow("Reload unavailable");
+  expect(refresh).not.toHaveBeenCalled();
+});
+it("restores stable queue focus when the updated row leaves the filtered group", async () => {
+  load.mockResolvedValue({ success: true, data: [] });
+  render(<ApplicationTable applications={[app]} actions={actions} filters={{ status: "pending" }} />);
+  const trigger = screen.getByRole("button", { name: "Row actions" });
+  trigger.focus();
+  await act(() => props().actions.reload());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Row actions" })).toBeNull());
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Applications");
+});
 
-describe("ApplicationTable", () => {
-  it("renders application names and emails", () => {
-    render(<ApplicationTable applications={[pendingApp]} actions={makeActions()} />);
-    expect(screen.getByText("Alice Smith")).toBeTruthy();
-    expect(screen.getByText("alice@example.com")).toBeTruthy();
+it("keeps a row retry-only when another row supersedes its canonical reload", async () => {
+  const second = {
+    ...app,
+    id: "second",
+    profile: { id: "other", name: "Grace Hopper", email: "grace@example.test", phone: null },
+  };
+  let finishFirst: ((value: { success: true; data: AdminApplicationRow[] }) => void) | undefined;
+  let finishSecond: ((value: { success: false; error: string; code: string }) => void) | undefined;
+  load
+    .mockReset()
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishFirst = resolve;
+        }),
+    )
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSecond = resolve;
+        }),
+    );
+  actions.sendInterviewInvite.mockResolvedValue({ success: true, data: undefined });
+  render(<ApplicationTable applications={[app, second]} actions={actions} />);
+  fireEvent.click(screen.getByRole("button", { name: "Invite app" }));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole("button", { name: "Invite second" }));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    finishFirst?.({ success: true, data: [app, second] });
   });
-
-  it("shows 'First-time Burner' badge when burning_man_before is false", () => {
-    render(<ApplicationTable applications={[pendingApp]} actions={makeActions()} />);
-    expect(screen.getByText("First-time Burner")).toBeTruthy();
+  await waitFor(() => expect(screen.getByText(/list changed during refresh/)).toBeTruthy());
+  const approve = screen.getByRole("button", { name: "Approve app" }) as HTMLButtonElement;
+  expect(approve.disabled).toBe(true);
+  fireEvent.click(approve);
+  fireEvent.click(screen.getByRole("button", { name: "Invite app" }));
+  expect(actions.approveApplication).not.toHaveBeenCalled();
+  expect(actions.sendInterviewInvite).toHaveBeenCalledTimes(2);
+  expect((screen.getByRole("button", { name: "Retry app" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(refresh).not.toHaveBeenCalled();
+  await act(async () => {
+    finishSecond?.({ success: false, error: "Offline", code: "UNKNOWN" });
   });
+  expect(approve.disabled).toBe(true);
+  expect(actions.sendInterviewInvite).toHaveBeenCalledTimes(2);
+});
 
-  it("does not show 'First-time Burner' when burning_man_before is true", () => {
-    render(<ApplicationTable applications={[interviewedApp]} actions={makeActions()} />);
-    expect(screen.queryByText("First-time Burner")).toBeNull();
+it("restores queue focus when a focused portaled rejection dialog leaves with its row", async () => {
+  load.mockResolvedValue({ success: true, data: [] });
+  render(<ApplicationTable applications={[app]} actions={actions} filters={{ status: "pending" }} />);
+  const reason = screen.getByRole("textbox", { name: "Rejection reason app" });
+  const dialog = reason.closest("dialog");
+  expect(dialog?.parentElement?.parentElement).toBe(document.body);
+  reason.focus();
+  expect(document.activeElement).toBe(reason);
+  await act(() => props().actions.reload());
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Rejection reason app" })).toBeNull());
+  expect(document.activeElement).toBe(screen.getByRole("region", { name: "Applications" }));
+});
+
+it("preserves a pending record across filter changes and retries only with the current filters", async () => {
+  let acknowledge: ((value: { success: true; data: undefined }) => void) | undefined;
+  actions.sendInterviewInvite.mockReset().mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        acknowledge = resolve;
+      }),
+  );
+  const initial = { status: "pending", search: "ada" };
+  const current = { status: "pending", search: "lovelace", hasReferral: false };
+  const { rerender } = render(<ApplicationTable applications={[app]} actions={actions} filters={initial} />);
+  fireEvent.click(screen.getByRole("button", { name: "Invite app" }));
+  await waitFor(() => expect(actions.sendInterviewInvite).toHaveBeenCalledTimes(1));
+  rerender(<ApplicationTable applications={[app]} actions={actions} filters={current} />);
+  const invite = screen.getByRole("button", { name: "Invite app" }) as HTMLButtonElement;
+  expect(invite.disabled).toBe(true);
+  fireEvent.click(invite);
+  expect(actions.sendInterviewInvite).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    acknowledge?.({ success: true, data: undefined });
   });
-
-  it("shows referral name when referred_by is set", () => {
-    render(<ApplicationTable applications={[pendingApp]} actions={makeActions()} />);
-    expect(screen.getByText("Bob Jones")).toBeTruthy();
-  });
-
-  it("shows 'No referral' when referred_by is null", () => {
-    render(<ApplicationTable applications={[interviewedApp]} actions={makeActions()} />);
-    expect(screen.getByText("No referral")).toBeTruthy();
-  });
-
-  it("shows Approve and Reject buttons for invite_sent status", () => {
-    render(<ApplicationTable applications={[interviewedApp]} actions={makeActions()} />);
-    expect(screen.getByRole("button", { name: /approve/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /reject/i })).toBeTruthy();
-  });
-
-  it("calls approveApplication on Approve click", async () => {
-    const actions = makeActions();
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
-    await waitFor(() => {
-      expect(actions.approveApplication).toHaveBeenCalledWith("app-2");
-    });
-  });
-
-  it("shows error feedback when approveApplication fails", async () => {
-    const actions = makeActions({
-      approveApplication: vi.fn().mockResolvedValue({ success: false, error: "Approve failed", code: "UNKNOWN" }),
-    });
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
-    await waitFor(() => {
-      expect(screen.getByText("Approve failed")).toBeTruthy();
-    });
-  });
-
-  it("calls sendInterviewInvite when Send Interview Invite is clicked", async () => {
-    const actions = makeActions();
-    render(<ApplicationTable applications={[pendingApp]} actions={actions} />);
-    fireEvent.click(screen.getByRole("button", { name: /send interview invite/i }));
-    await waitFor(() => {
-      expect(actions.sendInterviewInvite).toHaveBeenCalledWith("app-1");
-    });
-  });
-
-  it("shows success feedback after sending invite", async () => {
-    const actions = makeActions();
-    render(<ApplicationTable applications={[pendingApp]} actions={actions} />);
-    fireEvent.click(screen.getByRole("button", { name: /send interview invite/i }));
-    await waitFor(() => {
-      expect(screen.getByText("Invite sent!")).toBeTruthy();
-    });
-  });
-
-  it("shows error feedback when sendInterviewInvite fails", async () => {
-    const actions = makeActions({
-      sendInterviewInvite: vi.fn().mockResolvedValue({ success: false, error: "Invite failed", code: "UNKNOWN" }),
-    });
-    render(<ApplicationTable applications={[pendingApp]} actions={actions} />);
-    fireEvent.click(screen.getByRole("button", { name: /send interview invite/i }));
-    await waitFor(() => {
-      expect(screen.getByText("Invite failed")).toBeTruthy();
-    });
-  });
-
-  it("renders empty table when no applications provided", () => {
-    render(<ApplicationTable applications={[]} actions={makeActions()} />);
-    expect(screen.getByRole("table")).toBeTruthy();
-  });
-
-  it("calls rejectApplication with reason when Reject Application button is clicked", async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn();
-    HTMLDialogElement.prototype.close = vi.fn();
-
-    const actions = makeActions();
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-
-    // Set selectedApp by clicking Reject
-    fireEvent.click(screen.getByRole("button", { name: /^reject$/i }));
-    // Fill in rejection reason textarea
-    const textarea = screen.getByPlaceholderText(/reason for rejection/i);
-    fireEvent.change(textarea, { target: { value: "Not a good fit" } });
-    // The "Reject Application" button is disabled until rejectReason is set;
-    // after fireEvent.change it should be enabled — query with hidden:true to bypass disabled filter
-    const rejectAppButton = screen
-      .getAllByRole("button", { name: /reject application/i, hidden: true })
-      .find((el) => el.tagName === "BUTTON");
-    if (!rejectAppButton) throw new Error("Reject Application button not found");
-    fireEvent.click(rejectAppButton);
-
-    await waitFor(() => {
-      expect(actions.rejectApplication).toHaveBeenCalledWith("app-2", "Not a good fit");
-    });
-  });
-
-  it("shows error when rejectApplication fails", async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn();
-    HTMLDialogElement.prototype.close = vi.fn();
-
-    const actions = makeActions({
-      rejectApplication: vi.fn().mockResolvedValue({ success: false, error: "Reject failed", code: "UNKNOWN" }),
-    });
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-
-    fireEvent.click(screen.getByRole("button", { name: /^reject$/i }));
-    fireEvent.change(screen.getByPlaceholderText(/reason for rejection/i), { target: { value: "Not a fit" } });
-    const rejectBtn = screen
-      .getAllByRole("button", { name: /reject application/i, hidden: true })
-      .find((el) => el.tagName === "BUTTON");
-    if (!rejectBtn) throw new Error("Reject Application button not found");
-    fireEvent.click(rejectBtn);
-
-    await waitFor(() => {
-      expect(screen.getByText("Reject failed")).toBeTruthy();
-    });
-  });
-
-  it("calls addInterviewNote when Add Note dialog button is clicked with text", async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn();
-    HTMLDialogElement.prototype.close = vi.fn();
-
-    const actions = makeActions();
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-
-    // Click the "Add Note" button in the actions menu to setSelectedApp
-    fireEvent.click(screen.getAllByText("Add Note")[0]);
-    // Fill in note textarea
-    const noteTextarea = screen.getByPlaceholderText(/add your notes/i);
-    fireEvent.change(noteTextarea, { target: { value: "Great candidate" } });
-    // Click the "Add Note" button in the dialog
-    fireEvent.click(screen.getAllByText("Add Note")[1] ?? screen.getAllByText("Add Note")[0]);
-
-    await waitFor(() => {
-      expect(actions.addInterviewNote).toHaveBeenCalledWith("app-2", "Great candidate");
-    });
-  });
-
-  it("shows error feedback when addInterviewNote fails", async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn();
-    HTMLDialogElement.prototype.close = vi.fn();
-
-    const actions = makeActions({
-      addInterviewNote: vi.fn().mockResolvedValue({ success: false, error: "Note failed", code: "UNKNOWN" }),
-    });
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-
-    fireEvent.click(screen.getAllByText("Add Note")[0]);
-    fireEvent.change(screen.getByPlaceholderText(/add your notes/i), { target: { value: "Test note" } });
-    const addNoteButtons = screen.getAllByText("Add Note");
-    fireEvent.click(addNoteButtons[addNoteButtons.length - 1]);
-
-    await waitFor(() => {
-      expect(screen.getByText("Note failed")).toBeTruthy();
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // Branch coverage: pending app with no assigned interviewer (B0 arm0, B18/B19/B20 arm0)
-  // ---------------------------------------------------------------------------
-
-  it("renders 'Assign interviewer first' and early-returns when interviewer is not assigned (B0 arm0, B18-B20 arm0)", async () => {
-    const pendingNoInterviewer = { ...pendingApp, assigned_interviewer_id: null };
-    const actions = makeActions();
-    render(<ApplicationTable applications={[pendingNoInterviewer]} actions={actions} />);
-
-    // Should show the disabled text variant
-    expect(screen.getByText("Assign interviewer first")).toBeTruthy();
-
-    // Click the disabled button — handleSendInvite early-returns (B0 arm0), action not called
-    fireEvent.click(screen.getByText("Assign interviewer first"));
-    await waitFor(() => {
-      expect(actions.sendInterviewInvite).not.toHaveBeenCalled();
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // Branch coverage: unknown status (B16 arm1 — statusColors ?? "")
-  // ---------------------------------------------------------------------------
-
-  it("renders status badge with empty class for unknown status (B16 arm1: statusColors ?? '')", () => {
-    const unknownStatusApp = { ...interviewedApp, status: "unknown_status" };
-    render(<ApplicationTable applications={[unknownStatusApp]} actions={makeActions()} />);
-    expect(screen.getByText("unknown status")).toBeTruthy();
-  });
-
-  // ---------------------------------------------------------------------------
-  // Branch coverage: null error messages use fallback strings (B2/B5/B9/B13 arm1)
-  // ---------------------------------------------------------------------------
-
-  it("shows 'Something went wrong' fallback when sendInterviewInvite error is null (B2 arm1)", async () => {
-    const actions = makeActions({
-      sendInterviewInvite: vi.fn().mockResolvedValue({ success: false, error: null, code: "UNKNOWN" }),
-    });
-    render(<ApplicationTable applications={[pendingApp]} actions={actions} />);
-    fireEvent.click(screen.getByRole("button", { name: /send interview invite/i }));
-    await waitFor(() => {
-      expect(screen.getByText("Something went wrong")).toBeTruthy();
-    });
-  });
-
-  it("shows 'Failed to approve application' fallback when approveApplication error is null (B5 arm1)", async () => {
-    const actions = makeActions({
-      approveApplication: vi.fn().mockResolvedValue({ success: false, error: null, code: "UNKNOWN" }),
-    });
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
-    await waitFor(() => {
-      expect(screen.getByText("Failed to approve application")).toBeTruthy();
-    });
-  });
-
-  it("shows 'Failed to reject application' fallback when rejectApplication error is null (B9 arm1)", async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn();
-    HTMLDialogElement.prototype.close = vi.fn();
-    const actions = makeActions({
-      rejectApplication: vi.fn().mockResolvedValue({ success: false, error: null, code: "UNKNOWN" }),
-    });
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-    fireEvent.click(screen.getByRole("button", { name: /^reject$/i }));
-    fireEvent.change(screen.getByPlaceholderText(/reason for rejection/i), { target: { value: "Not a fit" } });
-    const rejectBtn = screen
-      .getAllByRole("button", { name: /reject application/i, hidden: true })
-      .find((el) => el.tagName === "BUTTON");
-    if (!rejectBtn) throw new Error("Reject Application button not found");
-    fireEvent.click(rejectBtn);
-    await waitFor(() => {
-      expect(screen.getByText("Failed to reject application")).toBeTruthy();
-    });
-  });
-
-  it("shows 'Failed to save note' fallback when addInterviewNote error is null (B13 arm1)", async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn();
-    HTMLDialogElement.prototype.close = vi.fn();
-    const actions = makeActions({
-      addInterviewNote: vi.fn().mockResolvedValue({ success: false, error: null, code: "UNKNOWN" }),
-    });
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-    fireEvent.click(screen.getAllByText("Add Note")[0]);
-    fireEvent.change(screen.getByPlaceholderText(/add your notes/i), { target: { value: "Test" } });
-    const addNoteButtons = screen.getAllByText("Add Note");
-    fireEvent.click(addNoteButtons[addNoteButtons.length - 1]);
-    await waitFor(() => {
-      expect(screen.getByText("Failed to save note")).toBeTruthy();
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // Branch coverage: guard returns when selectedApp is null (B6 arm0, B10 arm0)
-  // ---------------------------------------------------------------------------
-
-  it("early-returns from handleReject when selectedApp is null (B6 arm0: !selectedApp)", async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn();
-    HTMLDialogElement.prototype.close = vi.fn();
-    const actions = makeActions();
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-    // Click reject dialog button directly WITHOUT setting selectedApp first
-    const rejectAppBtns = screen
-      .getAllByRole("button", { name: /reject application/i, hidden: true })
-      .filter((el) => el.tagName === "BUTTON");
-    // Fill the reason textarea so only the !selectedApp guard fires
-    fireEvent.change(screen.getByPlaceholderText(/reason for rejection/i), { target: { value: "test" } });
-    fireEvent.click(rejectAppBtns[0]);
-    // rejectApplication should NOT be called since selectedApp is null
-    await waitFor(() => {
-      expect(actions.rejectApplication).not.toHaveBeenCalled();
-    });
-  });
-
-  it("preserves feedback when app-1 timer fires but feedback belongs to app-2 (B3 arm1 L65: f.id !== app.id → f)", async () => {
-    vi.useFakeTimers();
-    try {
-      const actions = makeActions({
-        approveApplication: vi.fn().mockResolvedValue({ success: false, error: "Approve error", code: "UNKNOWN" }),
-      });
-      // Render both: pendingApp shows "Send Interview Invite", interviewedApp shows "Approve"
-      render(<ApplicationTable applications={[pendingApp, interviewedApp]} actions={actions} />);
-
-      // Send invite for app-1 → sets feedback {id:"app-1"} and schedules a 3-second timer
-      fireEvent.click(screen.getByRole("button", { name: /send interview invite/i }));
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      // Fail-approve app-2 → replaces feedback with {id:"app-2", error:"Approve error"}
-      fireEvent.click(screen.getByRole("button", { name: /approve/i }));
-      await act(async () => {
-        await Promise.resolve();
-      });
-      expect(screen.getByText("Approve error")).toBeTruthy();
-
-      // Advance 3s → app-1's timer fires: f.id="app-2" !== "app-1" → returns f unchanged (arm1)
-      await act(async () => {
-        vi.advanceTimersByTime(3000);
-      });
-      // Feedback still shows the approve error — it was NOT cleared
-      expect(screen.getByText("Approve error")).toBeTruthy();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("auto-clears success feedback after 3 seconds (B3 arm0 L65: f.id === app.id → null)", async () => {
-    vi.useFakeTimers();
-    try {
-      const actions = makeActions();
-      render(<ApplicationTable applications={[pendingApp]} actions={actions} />);
-      fireEvent.click(screen.getByRole("button", { name: /send interview invite/i }));
-      // Flush the resolved promise from sendInterviewInvite
-      await act(async () => {
-        await Promise.resolve();
-      });
-      expect(screen.getByText("Invite sent!")).toBeTruthy();
-      // Advance 3 seconds to fire the auto-clear timeout (B3 arm0: matching id → null)
-      await act(async () => {
-        vi.advanceTimersByTime(3000);
-      });
-      expect(screen.queryByText("Invite sent!")).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("early-returns from handleAddNote when selectedApp is null (B10 arm0: !selectedApp)", async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn();
-    HTMLDialogElement.prototype.close = vi.fn();
-    const actions = makeActions();
-    render(<ApplicationTable applications={[interviewedApp]} actions={actions} />);
-    // Fill note textarea, then click "Add Note" dialog button without opening via menu (selectedApp stays null)
-    fireEvent.change(screen.getByPlaceholderText(/add your notes/i), { target: { value: "test" } });
-    const addNoteDialogBtns = screen.getAllByText("Add Note").filter((el) => el.tagName === "BUTTON");
-    fireEvent.click(addNoteDialogBtns[addNoteDialogBtns.length - 1]);
-    await waitFor(() => {
-      expect(actions.addInterviewNote).not.toHaveBeenCalled();
-    });
-  });
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Application filters changed"));
+  expect(load).not.toHaveBeenCalled();
+  expect(invite.disabled).toBe(true);
+  expect(refresh).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Retry app" }));
+  await waitFor(() => expect(load).toHaveBeenCalledWith(current));
+  await waitFor(() => expect(invite.disabled).toBe(false));
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(actions.sendInterviewInvite).toHaveBeenCalledTimes(1);
 });

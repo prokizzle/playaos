@@ -275,7 +275,14 @@ describe("getApplications", () => {
 
     const result = await getApplications("all");
 
-    expect(result).toEqual([mockApplicationData]);
+    expect(result).toEqual([expect.objectContaining(mockApplicationData)]);
+    expect(result[0].workflowCapabilities).toMatchObject({
+      invite: { enabled: false },
+      transitions: [
+        { to: "approved", enabled: false },
+        { to: "rejected", enabled: false },
+      ],
+    });
   });
 
   it("filters by status when not 'all'", async () => {
@@ -290,15 +297,13 @@ describe("getApplications", () => {
     expect(result[0].status).toBe("pending");
   });
 
-  it("returns empty array on error", async () => {
+  it("rejects failed reads so canonical refresh cannot treat an outage as an empty queue", async () => {
     mockOrderResult.mockResolvedValue({
       data: null,
       error: { message: "Database error" },
     });
 
-    const result = await getApplications();
-
-    expect(result).toEqual([]);
+    await expect(getApplications()).rejects.toThrow("Applications could not be loaded.");
   });
 
   it("filters by search when provided", async () => {
@@ -1588,7 +1593,7 @@ describe("getApplications - filter branches", () => {
 
     const result = await getApplications({ virginBurner: true });
 
-    expect(result).toEqual([mockApplicationData]);
+    expect(result).toEqual([expect.objectContaining(mockApplicationData)]);
     // virginBurner=true should call eq("burning_man_before", false)
     expect(chain.eq).toHaveBeenCalledWith("burning_man_before", false);
   });
@@ -1619,7 +1624,7 @@ describe("getApplications - filter branches", () => {
 
     const result = await getApplications({ hasReferral: true });
 
-    expect(result).toEqual([mockApplicationData]);
+    expect(result).toEqual([expect.objectContaining(mockApplicationData)]);
     expect(chain.not).toHaveBeenCalledWith("referred_by_user_id", "is", null);
   });
 
@@ -1649,7 +1654,7 @@ describe("getApplications - filter branches", () => {
 
     const result = await getApplications({ hasReferral: false });
 
-    expect(result).toEqual([mockApplicationData]);
+    expect(result).toEqual([expect.objectContaining(mockApplicationData)]);
     expect(chain.is).toHaveBeenCalledWith("referred_by_user_id", null);
   });
 });

@@ -23,3 +23,19 @@ the [audit](../../docs/plans/shared-camp-portal-parity.md) records scope and evi
 ## Status
 - **Created**: 2026-10-23 (Phase: Intent)
 - **Status**: Accepted boundary; document, dashboard, profile and shift extraction tracked by `playa-3nz`.
+
+## Admin extraction boundary
+
+Shared `/admin` client exports compose controlled roster/queue presentation and
+existing action/annotation primitives. Shared activity accepts explicit host
+projections. API-owned advisory capabilities never replace canonical mutation
+checks; acknowledged writes lock further writes until reconciliation succeeds.
+W roster/queue and application activity adoption are bounded source changes;
+BRC admin adoption and cross-consumer acceptance remain pending.
+
+- [Membership lifecycle](../intent/feature-membership-lifecycle.md)
+- [W application vetting](../../apps/wafflecamp/context/intent/feature-applications-vetting.md)
+- [W admin dashboard](../../apps/wafflecamp/context/intent/feature-admin-dashboard.md)
+
+- [Canonical reconciliation pattern](../knowledge/patterns/camp-consumer-isolation.md#canonical-reconciliation-after-admin-writes)
+  records the load-bearing write/read mutex and superseded-read rules.

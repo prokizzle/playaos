@@ -130,3 +130,31 @@ describe("presentApplication", () => {
     ).toMatchObject({ draftStep: null, decision: null });
   });
 });
+
+describe("admin workflow capability projection", () => {
+  const app = {
+    id: "app-1",
+    userId: "user-1",
+    orgId: "org-1",
+    status: "pending",
+    year: 2027,
+    createdAt: null,
+    updatedAt: null,
+    agreesToPrinciples: true,
+  };
+  it("defaults to read-only and never exposes capabilities in the member-safe shape", () => {
+    expect(presentApplication(app)).not.toHaveProperty("workflowCapabilities");
+    expect(presentApplicationAdmin(app).workflowCapabilities.annotations.notes).toBe(false);
+  });
+  it("projects verified write access without changing member data", () => {
+    expect(
+      presentApplicationAdmin(app, true).workflowCapabilities.transitions.find((item) => item.to === "approved")
+        ?.enabled,
+    ).toBe(true);
+    expect(
+      presentApplicationAdmin({ ...app, agreesToPrinciples: false }, true).workflowCapabilities.transitions.find(
+        (item) => item.to === "approved",
+      )?.enabled,
+    ).toBe(false);
+  });
+});

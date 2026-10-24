@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import Link from "next/link";
 
+import { AdminMemberRoster } from "@playaos/ui-kit/admin";
 import type { LegacyColumnDef } from "@tanstack/react-table/legacy";
 import type { SortingState } from "@tanstack/table-core";
 
@@ -159,7 +160,7 @@ export function MembersTable({ roles, statuses, currentUserIsSuperAdmin, actions
   const sortBy = sorting.length > 0 ? (SORT_COLUMN_MAP[sorting[0].id] ?? "created_at") : "created_at";
   const sortOrder = sorting.length > 0 ? (sorting[0].desc ? "desc" : "asc") : "desc";
 
-  const { data, isLoading, isPlaceholderData } = useMembersQuery({
+  const { data, isLoading, isPlaceholderData, error, refetch } = useMembersQuery({
     page: pagination.pageIndex,
     pageSize: pagination.pageSize,
     role,
@@ -183,145 +184,76 @@ export function MembersTable({ roles, statuses, currentUserIsSuperAdmin, actions
     sorting,
   });
 
+  const filtered = role !== "all" || status !== "all" || attending !== "true" || Boolean(search);
   return (
-    <div className="space-y-4">
-      {/* Inline Filters */}
-      <div className="card bg-base-100 p-4 shadow sm:p-6">
-        <div className="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:gap-4">
-          <fieldset className="fieldset">
-            <label className="fieldset-legend sr-only" htmlFor="search">
-              Search
-            </label>
-            <input
-              id="search"
-              type="text"
-              placeholder="Search name or email..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="input input-bordered w-full bg-base-200 sm:w-48"
-            />
-          </fieldset>
-          <div className="grid grid-cols-2 gap-3 sm:contents">
-            <fieldset className="fieldset">
-              <label className="fieldset-legend sr-only" htmlFor="filter-attending">
-                Attending
-              </label>
-              <select
-                id="filter-attending"
-                value={attending}
-                onChange={(e) => setAttending(e.target.value as "true" | "all")}
-                className="select select-bordered w-full bg-base-200 sm:w-44"
-              >
-                <option value="true">Attending {new Date().getFullYear()}</option>
-                <option value="all">All Members</option>
-              </select>
-            </fieldset>
-            <fieldset className="fieldset">
-              <label className="fieldset-legend sr-only" htmlFor="filter-role">
-                Role
-              </label>
-              <select
-                id="filter-role"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="select select-bordered w-full bg-base-200 sm:w-36"
-              >
-                <option value="all">All Roles</option>
-                {roles.map((r) => (
-                  <option key={r} value={r}>
-                    {r.charAt(0).toUpperCase() + r.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </fieldset>
-            <fieldset className="fieldset">
-              <label className="fieldset-legend sr-only" htmlFor="filter-status">
-                Status
-              </label>
-              <select
-                id="filter-status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="select select-bordered w-full bg-base-200 sm:w-36"
-              >
-                <option value="all">All Statuses</option>
-                {statuses.map((s) => (
-                  <option key={s} value={s}>
-                    {s.charAt(0).toUpperCase() + s.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </fieldset>
-          </div>
-          {(role !== "all" || status !== "all" || attending !== "true" || search) && (
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => {
-                setRole("all");
-                setStatus("all");
-                setAttending("true");
-                setSearch("");
-              }}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Mobile card list */}
-      <div className={`transition-opacity sm:hidden ${isPlaceholderData ? "opacity-60" : ""}`}>
-        {isLoading ? (
-          <CardListSkeleton />
-        ) : (data?.members ?? []).length === 0 ? (
-          <div className="card bg-base-100 shadow">
-            <div className="card-body p-8 text-center">
-              {role !== "all" || status !== "all" || attending !== "true" || search
-                ? "No members match your filters."
-                : "No members yet."}
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {(data?.members ?? []).map((member) => (
-              <MemberCard
-                key={member.id}
-                member={member}
-                roles={roles}
-                statuses={statuses}
-                currentUserIsSuperAdmin={currentUserIsSuperAdmin}
-                actions={actions}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Desktop table — overflow-visible lets per-row dropdown menus escape the card */}
-      <div
-        className={`card hidden overflow-visible bg-base-100 shadow transition-opacity sm:block ${isPlaceholderData ? "opacity-60" : ""}`}
-      >
-        {isLoading ? (
-          <TableSkeleton rows={8} cols={5} />
-        ) : (
-          <DataTable
-            table={table}
-            columns={columns}
-            overflowVisible
-            emptyCell={
-              <EmptyState
-                title={
-                  role !== "all" || status !== "all" || attending !== "true" || search
-                    ? "No members match your filters."
-                    : "No members yet."
-                }
-              />
-            }
-          />
-        )}
-      </div>
-      {!isLoading && <DataTablePagination table={table} />}
-    </div>
+    <AdminMemberRoster
+      search={{ value: search, onChange: setSearch }}
+      filters={[
+        {
+          id: "attending",
+          label: "Attending",
+          value: attending,
+          options: [
+            { value: "true", label: "Attending current camp year" },
+            { value: "all", label: "All Members" },
+          ],
+          onChange: (value) => setAttending(value === "true" ? "true" : "all"),
+        },
+        {
+          id: "role",
+          label: "Role",
+          value: role,
+          options: [
+            { value: "all", label: "All Roles" },
+            ...roles.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) })),
+          ],
+          onChange: setRole,
+        },
+        {
+          id: "status",
+          label: "Status",
+          value: status,
+          options: [
+            { value: "all", label: "All Statuses" },
+            ...statuses.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) })),
+          ],
+          onChange: setStatus,
+        },
+      ]}
+      onClear={() => {
+        setRole("all");
+        setStatus("all");
+        setAttending("true");
+        setSearch("");
+      }}
+      rows={data?.members ?? []}
+      loading={isLoading}
+      refreshing={isPlaceholderData}
+      error={error ? "Member information is unavailable. Please try again." : null}
+      onRetry={() => {
+        void refetch();
+      }}
+      filtered={filtered}
+      renderMobileRow={(member) => (
+        <MemberCard
+          member={member}
+          roles={roles}
+          statuses={statuses}
+          currentUserIsSuperAdmin={currentUserIsSuperAdmin}
+          actions={actions}
+        />
+      )}
+      loadingMobile={<CardListSkeleton />}
+      loadingDesktop={<TableSkeleton rows={8} cols={5} />}
+      desktopTable={
+        <DataTable
+          table={table}
+          columns={columns}
+          overflowVisible
+          emptyCell={<EmptyState title={filtered ? "No members match your filters." : "No members yet."} />}
+        />
+      }
+      pagination={<DataTablePagination table={table} />}
+    />
   );
 }
