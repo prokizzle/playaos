@@ -39,6 +39,20 @@ Consumers must directly declare public UI packages referenced by their Tailwind
 `node_modules`; an absent scan path can silently lose styles after legacy markup
 is removed. Check the production CSS in a browser, not only component tests.
 
+### Interactive profile workflows
+
+`@playaos/ui-default/profile` and `@playaos/ui-kit/profile` preserve their client
+boundary through the build. Profile data and patches use public camelCase
+contracts; the host supplies actor-bound save/load actions, active year, referrer
+search, directory preview and cropper rendering. Host client adapters unwrap
+serializable server-action results into rejected promises; uncaught server
+exceptions are sanitized by production Next.js and cannot carry field feedback.
+A successful save followed by a failed read retries only the read. Keep write
+mutexes separate from stale-read tracking so a new canonical snapshot can unlock
+the form without waiting for an obsolete read. Common dietary choices and
+selection behavior are shared with onboarding; gate requiredness stays with the
+API. Original photo bytes and cropped avatar bytes remain separate in transport.
+
 ### Appearance packs
 
 The member document hub is exported from `@playaos/ui-default/onboarding` and

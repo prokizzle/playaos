@@ -17,6 +17,10 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- Camp consumers can reuse member profile, avatar and communication controls
+  without receiving server credentials or assuming another member’s identity.
+  Annual edits follow the camp year; original photos remain distinct from avatars.
+
 - Camp consumers can reuse dashboard presentation with their own wording, links
   and optional sections while retaining the service-owned preparation decisions.
 

@@ -13,7 +13,12 @@
       "require": "./dist/index.cjs"
     },
     "./style.css": "./style.css",
-    "./appearance/waffles.css": "./src/appearance/waffles.css"
+    "./appearance/waffles.css": "./src/appearance/waffles.css",
+    "./profile": {
+      "types": "./dist/profile.d.ts",
+      "import": "./dist/profile.js",
+      "require": "./dist/profile.cjs"
+    }
   },
   "files": ["dist", "style.css", "src/appearance/waffles.css", "README.md"],
   "scripts": {

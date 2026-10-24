@@ -2,32 +2,15 @@
 
 import { type FormEvent, useState } from "react";
 
+import {
+  PROFILE_DIETARY_OPTIONS as dietaryOptions,
+  toggleProfileDietary,
+  PROFILE_TRANSPORT_OPTIONS as transportModeOptions,
+  PROFILE_SHIRT_SIZES as tshirtSizes,
+} from "@playaos/ui";
+
 import type { RequiredProfileFields } from "./contracts";
 import { useOnboardingNavigation as useRouter } from "./flow-context";
-
-const dietaryOptions = [
-  { id: "none", label: "No dietary restrictions or allergies" },
-  { id: "vegan", label: "Vegan" },
-  { id: "vegetarian", label: "Vegetarian" },
-  { id: "gluten_free", label: "Gluten-free" },
-  { id: "dairy_free", label: "Dairy-free / Milk" },
-  { id: "nut_allergy", label: "Nut allergy" },
-  { id: "shellfish", label: "Shellfish allergy" },
-  { id: "egg_allergy", label: "Egg allergy" },
-  { id: "wheat_allergy", label: "Wheat allergy" },
-];
-
-const tshirtSizes = ["XS", "S", "M", "L", "XL", "2XL", "3XL"];
-
-const transportModeOptions = [
-  { value: "personal_vehicle", label: "Driving (personal vehicle)" },
-  { value: "rv", label: "Driving (RV)" },
-  { value: "rideshare", label: "Carpool / Rideshare" },
-  { value: "burner_bus", label: "Burner Bus" },
-  { value: "burner_air", label: "Burner Air (charter flight)" },
-  { value: "private_plane", label: "Private Plane" },
-  { value: "other", label: "Other" },
-];
 
 export interface ProfileGateActions {
   updateRequiredFields: (data: RequiredProfileFields) => Promise<{ success: boolean; error?: string }>;
@@ -66,11 +49,7 @@ export function ProfileGate({ profile, actions, missingFields }: ProfileGateProp
   const completedFields = totalFields - missingFields.length;
 
   function handleDietaryToggle(id: string) {
-    setDietary((prev) => {
-      if (id === "none") return ["none"];
-      const without = prev.filter((d) => d !== "none");
-      return without.includes(id) ? without.filter((d) => d !== id) : [...without, id];
-    });
+    setDietary((prev) => toggleProfileDietary(prev, id));
   }
 
   async function handleSubmit(e: FormEvent) {

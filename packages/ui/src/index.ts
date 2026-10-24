@@ -80,6 +80,12 @@ export type { PlanBadgeProps } from "./PlanBadge";
 export { formatPlan, getPlanTone, normalizePlan, PlanBadge } from "./PlanBadge";
 export type { PlanLimitAlertProps } from "./plan-limit-alert";
 export { PlanLimitAlert } from "./plan-limit-alert";
+export {
+  PROFILE_DIETARY_OPTIONS,
+  PROFILE_SHIRT_SIZES,
+  PROFILE_TRANSPORT_OPTIONS,
+  toggleProfileDietary,
+} from "./profile-options";
 export type { SelectProps, SelectSize } from "./Select";
 export { Select } from "./Select";
 export type { SidebarNavItem, SidebarNavProps, SidebarNavSection } from "./SidebarNav";
@@ -92,5 +98,13 @@ export type { StepIndicatorProps } from "./StepIndicator";
 export { StepIndicator } from "./StepIndicator";
 export type { TextareaProps, TextareaSize } from "./Textarea";
 export { Textarea } from "./Textarea";
+export {
+  type AvatarCropperProps,
+  type AvatarCropperRenderer,
+  type AvatarEditorOptions,
+  type AvatarUploadActions,
+  useAvatarEditor,
+  validateMemberPhoto,
+} from "./use-avatar-editor";
 export type { WaiverSignerProps } from "./WaiverSigner";
 export { WaiverSigner } from "./WaiverSigner";

@@ -17,6 +17,11 @@
       "types": "./dist/onboarding.d.ts",
       "import": "./dist/onboarding.js",
       "require": "./dist/onboarding.cjs"
+    },
+    "./profile": {
+      "types": "./dist/profile.d.ts",
+      "import": "./dist/profile.js",
+      "require": "./dist/profile.cjs"
     }
   },
   "files": ["dist", "tailwind.preset.js", "README.md"],
