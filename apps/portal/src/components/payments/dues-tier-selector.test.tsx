@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { DuesTierInfo } from "@/lib/content";
 
-import { DuesTierSelector } from "./dues-tier-selector";
+import { DuesTierSelector, DuesTierSelectorWithState } from "./dues-tier-selector";
 
 const TIERS: DuesTierInfo[] = [
   { id: "base", name: "Base", amount: 100, guideline: "g1", description: "d1" },
@@ -11,6 +11,15 @@ const TIERS: DuesTierInfo[] = [
 ];
 
 describe("DuesTierSelector", () => {
+  it("retains host-managed selection while adopting the shared pressed-state control", () => {
+    const change = vi.fn();
+    render(<DuesTierSelectorWithState tiers={TIERS} initialTier="base" onTierChange={change} />);
+    expect(screen.getByRole("button", { name: /Base/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: /Supporter/ }));
+    expect(change).toHaveBeenCalledWith("supporter");
+    expect(screen.getByRole("button", { name: /Supporter/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Base/ })).toHaveAttribute("aria-pressed", "false");
+  });
   it("renders the tiers passed in props", () => {
     render(<DuesTierSelector selectedTier={null} onSelect={vi.fn()} tiers={TIERS} />);
 
@@ -61,7 +70,7 @@ describe("DuesTierSelector", () => {
 
     // F7: blocked button is described-by the reasons list, which carries role="note".
     const reasonsId = supporterButton.getAttribute("aria-describedby");
-    expect(reasonsId).toBe("tier-supporter-reasons");
+    expect(reasonsId).toBeTruthy();
     const reasonsList = document.getElementById(reasonsId ?? "");
     expect(reasonsList).not.toBeNull();
     expect(reasonsList?.getAttribute("role")).toBe("note");

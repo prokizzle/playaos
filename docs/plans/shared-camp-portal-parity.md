@@ -160,3 +160,16 @@ document links and diff hygiene before closing the audit task.
 - **Created**: 2026-10-23 (Phase: Intent)
 - **Status**: Audited source baseline; document/dashboard/profile/shift extraction implemented.
   Further extraction and staged parity remain pending.
+
+- `playa-3nz.6`: live Wafflecamp payment summary/history adopts the shared
+  readonly view; production dues/RV linkouts remain unchanged. Shared provider
+  launch and tier selection live in a dedicated client entry. BRC uses verified
+  member/configured-year reads and keeps unavailable balances distinct from
+  paid/zero; provider settings are resolved by the API without activation.
+
+Read-only configuration audit, 2026-10-24: canonical organization
+`brc-pickleball-club` has `financial_provider = null`. BRC is therefore
+unconfigured for the hosted payment endpoint at this checkpoint; the extraction
+does not select Givebutter, Crowded or a campaign. The provider response is
+resolved at launch, with configured-off responses shown as unavailable. Only
+organization metadata was read; no payment rows or settings were changed.

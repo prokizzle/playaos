@@ -116,6 +116,8 @@ serializes with signup and promotes a queue entry only when a real slot was
 released and capacity permits. Staged authenticated acceptance remains separate.
 
 ## Related
+- [BRC member dues](../../apps/brc-pickleball-club/context/intent/feature-member-dues.md)
+- [Dues and payments](../../context/intent/feature-dues-and-payments.md)
 
 - [Shifts and labor](../../context/intent/feature-shifts-and-labor.md)
 - [BRC member shifts](../../apps/brc-pickleball-club/context/intent/feature-member-shifts.md)
@@ -178,3 +180,27 @@ Queue reconciliation takes the calling admission policy for null capacity:
 canonical self-service defaults to six, mobile to two, and private portal
 admissions/cancellation to unlimited. The default never silently replaces a
 private admission policy.
+
+The dues extraction publishes the existing actor-only payment overview through
+the SDK. Shared summary/history accepts explicit host projections and never
+converts absent balances or statuses into zero/paid. Wafflecamp adopts the
+read-only summary while its hosted dues/RV redirects and legacy-only donation
+behavior remain intact. BRC uses verified member-bound reads and provider
+launches. Payment provider configuration is resolved by the API; neither extraction
+nor validation enables a financial integration. The client-only payments entry
+contains provider launch/status interaction and a tier selector accepting
+server-provided availability/reasons. A provider callback can request a canonical
+refresh; only an authoritative confirmed result claims payment success.
+
+A missing member-dues status row can include profiles outside the view’s
+approved/active population. Absence does not establish an unpaid obligation,
+zero paid, RV ownership, or eligibility for checkout. The overview therefore
+reports unavailable canonical context; Wafflecamp renders its unavailable card.
+The missing-row-with-history regression preserves this distinction instead of
+restoring invented financial defaults.
+
+Default asynchronous checkout reserves a detached standalone tab during the
+user’s click, before requesting metadata, so strict browser activation policies
+do not force the current portal tab away. It navigates that tab only after URL
+validation. Pending tabs close on failures, identity changes or unmount; closing
+the tab is cancellation. Custom widget adapters reserve no automatic window. See [WebKit’s activation model](https://webkit.org/blog/13862/the-user-activation-api/) for the browser constraint.

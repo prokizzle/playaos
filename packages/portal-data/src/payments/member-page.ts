@@ -4,11 +4,21 @@ import { memberDuesStatus } from "@playa-os/db/schema/views";
 import { givebutterWidgets } from "@playa-os/db/schema/webhooks-integrations";
 import { and, desc, eq, sql } from "drizzle-orm";
 
-import { getActiveCampYear } from "../queries/active-year";
+import { getActiveYear } from "../queries/active-year";
+
+/** Missing canonical payment context must never be presented as a paid/zero snapshot. */
+export class MemberPaymentsUnavailableError extends Error {
+  constructor(message = "Member payment information is unavailable") {
+    super(message);
+    this.name = "MemberPaymentsUnavailableError";
+  }
+}
 
 /** Self-service read model; callers supply the verified org/profile, never browser input. */
 export async function getMemberPaymentsPage({ orgId, profileId }: { orgId: string; profileId: string }) {
-  const year = await getActiveCampYear(orgId);
+  const active = await getActiveYear(orgId);
+  if (!active) throw new MemberPaymentsUnavailableError("No active camp year is configured for payments");
+  const year = active.year;
   const [statuses, history, widgets] = await Promise.all([
     dbAdmin
       .select({
@@ -51,15 +61,16 @@ export async function getMemberPaymentsPage({ orgId, profileId }: { orgId: strin
       .limit(1),
   ]);
   const status = statuses[0];
+  if (!status) throw new MemberPaymentsUnavailableError("Member dues status is unavailable for the active camp year");
   return {
     year,
     duesStatus: {
-      hasPaidBaseDues: status?.hasPaidBaseDues ?? false,
-      hasPaidRvDues: status?.hasPaidRvDues ?? false,
-      ownsRvShelter: status?.ownsRvShelter ?? false,
-      rvAmperage: status?.rvAmperage ?? null,
-      rvType: status?.rvType ?? null,
-      totalPaid: Number(status?.totalPaid ?? 0),
+      hasPaidBaseDues: status.hasPaidBaseDues ?? false,
+      hasPaidRvDues: status.hasPaidRvDues ?? false,
+      ownsRvShelter: status.ownsRvShelter ?? false,
+      rvAmperage: status.rvAmperage ?? null,
+      rvType: status.rvType ?? null,
+      totalPaid: Number(status.totalPaid ?? 0),
     },
     payments: history.map(({ createdAt, ...row }) => ({
       ...row,

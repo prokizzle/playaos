@@ -1,18 +1,20 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const { select, filters, results, orders } = vi.hoisted(() => ({
+const { select, filters, results, orders, activeYear } = vi.hoisted(() => ({
   select: vi.fn(),
+  activeYear: vi.fn(),
   filters: [] as unknown[],
   results: [] as unknown[][],
   orders: [] as unknown[],
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select } }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2027) }));
+vi.mock("../queries/active-year", () => ({ getActiveYear: activeYear }));
 
-import { getMemberPaymentsPage } from "./member-page";
+import { getMemberPaymentsPage, MemberPaymentsUnavailableError } from "./member-page";
 
 beforeEach(() => {
+  activeYear.mockReset().mockResolvedValue({ year: 2027 });
   filters.length = 0;
   orders.length = 0;
   results.length = 0;
@@ -52,10 +54,55 @@ it("scopes every read to the org, member data to the verified profile, and confi
   expect(result.payments[0]).toMatchObject({ amount: 250.5, paymentDate: "2027-01-01" });
   expect(result.donationWidgetId).toBe("w");
 });
-it("distinguishes missing rows from a failed ledger read", async () => {
-  expect((await getMemberPaymentsPage({ orgId: "org-1", profileId: "profile-1" })).payments).toEqual([]);
-  select.mockImplementationOnce(() => {
-    throw new Error("ledger unavailable");
+it("rejects missing configured years before any ledger read instead of using the calendar year", async () => {
+  activeYear.mockResolvedValue(null);
+  await expect(getMemberPaymentsPage({ orgId: "org-1", profileId: "profile-1" })).rejects.toBeInstanceOf(
+    MemberPaymentsUnavailableError,
+  );
+  expect(activeYear).toHaveBeenCalledWith("org-1");
+  expect(select).not.toHaveBeenCalled();
+});
+it("rejects a missing active-year status row rather than fabricating zero payment state", async () => {
+  results.push([], [{ id: "payment", amount: "250", paymentDate: null, createdAt: null }], []);
+  await expect(getMemberPaymentsPage({ orgId: "org-1", profileId: "profile-1" })).rejects.toBeInstanceOf(
+    MemberPaymentsUnavailableError,
+  );
+});
+it("preserves a real zero-payment status row and empty payment history", async () => {
+  results.push(
+    [
+      {
+        hasPaidBaseDues: false,
+        hasPaidRvDues: false,
+        ownsRvShelter: false,
+        rvAmperage: null,
+        rvType: null,
+        totalPaid: "0",
+      },
+    ],
+    [],
+    [],
+  );
+  expect(await getMemberPaymentsPage({ orgId: "org-1", profileId: "profile-1" })).toEqual({
+    year: 2027,
+    duesStatus: {
+      hasPaidBaseDues: false,
+      hasPaidRvDues: false,
+      ownsRvShelter: false,
+      rvAmperage: null,
+      rvType: null,
+      totalPaid: 0,
+    },
+    payments: [],
+    donationWidgetId: null,
   });
-  await expect(getMemberPaymentsPage({ orgId: "org-1", profileId: "profile-1" })).rejects.toThrow("ledger unavailable");
+});
+it("propagates database errors without recasting them as missing payment context", async () => {
+  const failure = new Error("ledger unavailable");
+  select.mockImplementationOnce(() => {
+    throw failure;
+  });
+  await expect(getMemberPaymentsPage({ orgId: "org-1", profileId: "profile-1" })).rejects.toBe(failure);
+  activeYear.mockRejectedValueOnce(failure);
+  await expect(getMemberPaymentsPage({ orgId: "org-1", profileId: "profile-1" })).rejects.toBe(failure);
 });

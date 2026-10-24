@@ -1664,6 +1664,27 @@ export interface MemberBootstrap {
   }>;
 }
 
+/** Acting member's active-year dues flags and attributed payment history. */
+export interface MemberPaymentsOverview {
+  year: number;
+  duesStatus: {
+    hasPaidBaseDues: boolean;
+    hasPaidRvDues: boolean;
+    ownsRvShelter: boolean;
+    rvAmperage: number | null;
+    rvType: string | null;
+    totalPaid: number;
+  };
+  payments: Array<{
+    id: string;
+    amount: number;
+    paymentMethod: string | null;
+    paymentStatus: string | null;
+    paymentDate: string | null;
+  }>;
+  donationWidgetId: string | null;
+}
+
 export interface MemberDashboard {
   year: number;
   profile: MemberSelfProfile;

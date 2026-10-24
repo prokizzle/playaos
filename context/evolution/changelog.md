@@ -3483,3 +3483,16 @@ member APIs enforce published schedules, and cancellation promotes only after
 an occupied slot is released under the shared shift lock. SDK lifecycle fields
 are additive. Validation evidence lives in Beads; authenticated staged parity
 acceptance remains separately tracked.
+
+## 2026-10-24 — Shared dues presentation and payment launch boundaries
+
+Extracted live member payment summary/history and portal tier selection; payment
+launches remain distinct from canonical confirmation. BRC financial reads fail
+unavailable instead of inventing zero balances. Provider activation and staged
+authenticated acceptance remain outside extraction. See [dues intent](../intent/feature-dues-and-payments.md)
+and [ADR-122](../../docs/decisions/122-shared-camp-portal-components.md).
+
+Wafflecamp preview validation repeatedly reached compilation and then exhausted
+Vercel memory during TypeScript. Its build command now appends a 2 GiB Node heap
+cap, matching successful local builds while preserving caller flags and normal
+typechecking. Provider settings and paid build resources remain unchanged.

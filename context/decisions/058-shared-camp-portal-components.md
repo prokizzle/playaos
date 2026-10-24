@@ -7,6 +7,9 @@ choice lives in [ADR-122](../../docs/decisions/122-shared-camp-portal-components
 the [audit](../../docs/plans/shared-camp-portal-parity.md) records scope and evidence.
 
 ## Related
+- [BRC member dues](../../apps/brc-pickleball-club/context/intent/feature-member-dues.md)
+- [Unavailable payments are not zero](../knowledge/anti-patterns/payment-unavailability-as-zero.md)
+- [Dues and payments](../intent/feature-dues-and-payments.md)
 - [Shifts and labor](../intent/feature-shifts-and-labor.md)
 - [BRC member shifts](../../apps/brc-pickleball-club/context/intent/feature-member-shifts.md)
 - [Self-signup transport](../knowledge/anti-patterns/self-signup-via-admin-assignment.md)

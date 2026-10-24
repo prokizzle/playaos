@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getMemberPaymentsPage } from "@playa-os/portal-data/payments/member-page";
+import { getMemberPaymentsPage, MemberPaymentsUnavailableError } from "@playa-os/portal-data/payments/member-page";
 
+import { ApiError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -36,6 +37,10 @@ const route = createRoute({
     401: { description: "Member session required", content: { "application/json": { schema: error } } },
     403: { description: "Camp read scope required", content: { "application/json": { schema: error } } },
     429: rateLimit429(error),
+    503: {
+      description: "Active-year member payment information is unavailable",
+      content: { "application/json": { schema: error } },
+    },
   },
 });
 export const memberPaymentsRouter = new OpenAPIHono();
@@ -44,5 +49,10 @@ memberPaymentsRouter.openapi(route, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { profileId } = requireMember(c);
   c.header("Cache-Control", "private, no-store");
-  return c.json(pageSchema.parse(await getMemberPaymentsPage({ orgId, profileId })), 200);
+  try {
+    return c.json(pageSchema.parse(await getMemberPaymentsPage({ orgId, profileId })), 200);
+  } catch (cause) {
+    if (cause instanceof MemberPaymentsUnavailableError) throw new ApiError(cause.message, "PAYMENT_UNAVAILABLE", 503);
+    throw cause;
+  }
 });
