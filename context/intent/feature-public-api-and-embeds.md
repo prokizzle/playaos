@@ -17,6 +17,8 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- Camp consumers can share schedule and signup controls without changing member identity or silently switching between self-service and administrator operations. Published schedules, occupied capacity and waitlist placement remain service-owned.
+
 - Camp consumers can reuse member profile, avatar and communication controls
   without receiving server credentials or assuming another member’s identity.
   Annual edits follow the camp year; original photos remain distinct from avatars.

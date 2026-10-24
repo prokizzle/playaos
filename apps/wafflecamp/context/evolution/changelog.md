@@ -367,3 +367,16 @@ retain saved receipts and gate refresh without repeating a signature write.
 The existing backend switch, camp resource link and signed records are preserved.
 See root ADR-122 and the API-owned onboarding decision; staged appearance and
 member acceptance remain release gates.
+
+
+## 2026-10-24 — Shared member shifts (playa-3nz.5)
+
+Wafflecamp adopts the public assigned-schedule presentation while retaining its
+travel lock and read-only web behavior. BRC uses shared opportunity/signup
+controls with verified camp identity and active year, preserving the embed
+self-service waitlist protocol. Signup receipts survive failed confirmation
+reads and only the read is retried. Canceled/queued rows do not fill capacity;
+member APIs enforce published schedules, and cancellation promotes only after
+an occupied slot is released under the shared shift lock. SDK lifecycle fields
+are additive. Validation evidence lives in Beads; authenticated staged parity
+acceptance remains separately tracked.

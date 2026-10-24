@@ -87,6 +87,13 @@ export {
   MemberProfileSummary,
   type MemberProfileSummaryProps,
 } from "./member-dashboard.js";
+export {
+  MemberShiftOpportunityCard,
+  type MemberShiftOpportunityCardProps,
+  MemberShiftSchedule,
+  type MemberShiftScheduleCopy,
+  type MemberShiftScheduleProps,
+} from "./member-shift-schedule.js";
 export type { PageHeaderProps } from "./page-header.js";
 export { PageHeader } from "./page-header.js";
 export type { PlanBadgeProps } from "./plan-badge.js";

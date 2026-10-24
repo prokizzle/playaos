@@ -7,6 +7,10 @@ choice lives in [ADR-122](../../docs/decisions/122-shared-camp-portal-components
 the [audit](../../docs/plans/shared-camp-portal-parity.md) records scope and evidence.
 
 ## Related
+- [Shifts and labor](../intent/feature-shifts-and-labor.md)
+- [BRC member shifts](../../apps/brc-pickleball-club/context/intent/feature-member-shifts.md)
+- [Self-signup transport](../knowledge/anti-patterns/self-signup-via-admin-assignment.md)
+- [Occupied capacity](../knowledge/anti-patterns/queued-signups-as-filled-slots.md)
 - [Communications](../intent/feature-communications.md)
 - [Camp websites](../intent/feature-camp-websites.md)
 - [Public API and embeds](../intent/feature-public-api-and-embeds.md)
@@ -15,4 +19,4 @@ the [audit](../../docs/plans/shared-camp-portal-parity.md) records scope and evi
 
 ## Status
 - **Created**: 2026-10-23 (Phase: Intent)
-- **Status**: Accepted boundary; document hub and dashboard extraction tracked by `playa-3nz`.
+- **Status**: Accepted boundary; document, dashboard, profile and shift extraction tracked by `playa-3nz`.

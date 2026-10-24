@@ -1,6 +1,6 @@
 # ADR-122: Extract live camp workflows behind public component contracts
 
-**Status**: Accepted; document hub and member dashboard extraction implemented.
+**Status**: Accepted; document, dashboard, profile and member-shift extractions implemented.
 **Date**: 2026-10-23
 
 ## Context
@@ -90,7 +90,35 @@ and explains the smaller-file requirement; public API photo limits remain
 The old Wafflecamp form stays reachable for admin editing until its separate
 extraction. Dormant phone verification is not activated by sharing these forms.
 
+
+The member-shift extraction preserves Wafflecamp's live assigned-only web view.
+Its raw public schedule retains published own assignments and coworkers, while
+hosts supply the camp-local current date separately from the active camp year.
+Today remains in the current/upcoming group. The reusable opportunity card is
+presentation-only; canceled and queued signup timestamps are carried additively
+in the SDK's existing public signup projection.
+
+BRC adopts the shared cards and isolated `shifts` client entry after Wafflecamp.
+It reads with the request-bound member client, verified camp profile and active
+camp year. Its existing embed self-signup/cancel endpoints remain explicit:
+binding the similarly named SDK signup helper would route administrators into
+an assignment workflow. Mobile member actions retain their separate no-waitlist
+capacity-rejection policy. Both protocols remain server-authorized.
+
+The client control consumes the embed endpoint's atomic `{ signupId, waitlisted }`
+receipt. Mobile success-only actions are not wired into these web controls.
+Signup acknowledgements lock repeat writes until canonical reconciliation;
+failed reads retry only the read. Owner changes invalidate old responses, and
+same-owner snapshots do not hide write failures or discard pending receipts.
+API guards enforce published/year-scoped mobile schedules and count occupying
+rows only. Canceled rows may rejoin without reviving queued rows; cancellation
+serializes with signup and promotes a queue entry only when a real slot was
+released and capacity permits. Staged authenticated acceptance remains separate.
+
 ## Related
+
+- [Shifts and labor](../../context/intent/feature-shifts-and-labor.md)
+- [BRC member shifts](../../apps/brc-pickleball-club/context/intent/feature-member-shifts.md)
 
 - [Communications](../../context/intent/feature-communications.md)
 
@@ -110,3 +138,43 @@ extraction. Dormant phone verification is not activated by sharing these forms.
   [120](120-camp-sites-in-the-workspace.md),
   [121](121-brc-current-oauth-and-member-identity.md)
 - Beads: `playa-3nz`
+
+The org API exposes `configuredActiveCampYear` separately from its legacy
+calendar-fallback `activeCampYear`. BRC shift reads require the explicit configured
+value; null or an older API response without it disables the catalog and refresh
+instead of selecting a calendar year.
+
+The shift API supplies `selfSignupCapacity` from the same server policy used
+by self-service signup and cancellation. BRC uses it for full/waitlist display;
+an older response with null stored capacity remains unavailable rather than
+guessing a default. A rejected or ambiguous write also locks repeat requests
+until a fresh canonical read reconciles state, without claiming a saved receipt.
+Unrelated same-member snapshots cannot unlock that retry.
+
+Mobile signup also rejects a shift with any non-canceled queue entry under the
+existing shift lock, so slots released by mobile cancellation cannot let a new
+mobile request skip that queue. Mobile still creates no waitlist entries.
+
+The embed path also joins an existing non-canceled queue when a queued backlog
+remains despite spare capacity. Both new and revived canceled signups use
+the same locked queue decision and atomic receipt. Displayed free slots never
+guarantee immediate admission; canonical response status remains authoritative.
+
+Future mobile cancellations now reuse the canonical locked cancellation and
+promotion implementation. Past mobile cancellations remain permitted but never
+promote participants into a started shift. The public open-only filter and
+roster resolve the same self-service capacity before pagination/counting;
+private/admin queries retain their existing null-capacity policy unless the
+caller supplies a default.
+
+The API also owns `selfServiceOpen`, computed from Pacific shift date/start time;
+BRC requires it explicitly before showing signup or cancellation controls. A shared
+database queue coordinator fills vacancies oldest first after admin removals,
+capacity changes and self-service admissions. All participating writers lock shift
+parents before signup rows, with deterministic ordering for bulk deletion. Expected
+admission denials commit any completed queue reconciliation before returning an error.
+
+Queue reconciliation takes the calling admission policy for null capacity:
+canonical self-service defaults to six, mobile to two, and private portal
+admissions/cancellation to unlimited. The default never silently replaces a
+private admission policy.

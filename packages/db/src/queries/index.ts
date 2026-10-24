@@ -44,6 +44,8 @@ export * from "./referrals";
 export * from "./scholarships";
 export * from "./shelter-preference";
 export * from "./shelters";
+export * from "./shift-policy";
+export * from "./shift-queue";
 export * from "./shifts";
 export * from "./tasks";
 export * from "./tickets";

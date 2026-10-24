@@ -3,8 +3,63 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ImportantDatesDomain } from "./important-dates";
 import { buildShiftsDomain } from "./shifts";
+import { getLegacyMemberShiftView } from "./shifts-legacy-member";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("./shifts-legacy-member", () => ({ getLegacyMemberShiftView: vi.fn() }));
+
+it("passes the canonical schedule unchanged and propagates failed reads without legacy fallback", async () => {
+  const data = {
+    arrivalDate: null,
+    departureDate: null,
+    shifts: [
+      {
+        signupId: "mine",
+        shiftId: "shift",
+        shiftTypeName: "Kitchen",
+        shiftDate: "2027-08-25",
+        startTime: null,
+        endTime: null,
+        status: null,
+        coworkers: ["Friend"],
+      },
+    ],
+  };
+  const memberView = vi.fn().mockResolvedValue(data);
+  const client = { shifts: { memberView } } as unknown as PlayaOSClient;
+  const domain = buildShiftsDomain(() => client, {} as ImportantDatesDomain, "playaos");
+  expect(await domain.getMemberSchedule()).toBe(data);
+  expect(memberView).toHaveBeenCalledOnce();
+  memberView.mockRejectedValue(new Error("Schedule unavailable"));
+  await expect(domain.getMemberSchedule()).rejects.toThrow("Schedule unavailable");
+  expect(getLegacyMemberShiftView).not.toHaveBeenCalled();
+});
+
+it("adapts the explicitly selected legacy schedule without calling the API", async () => {
+  vi.mocked(getLegacyMemberShiftView).mockResolvedValue({
+    arrivalDate: "2027-08-20",
+    departureDate: "2027-09-02",
+    shifts: [
+      {
+        signup_id: "mine",
+        shift_id: "shift",
+        shift_type_name: "Kitchen",
+        shift_date: "2027-08-25",
+        start_time: "09:00",
+        end_time: "13:00",
+        status: "assigned",
+        coworkers: ["Friend"],
+      },
+    ],
+  });
+  const client = vi.fn();
+  const domain = buildShiftsDomain(client, {} as ImportantDatesDomain, "legacy");
+  expect(await domain.getMemberSchedule()).toMatchObject({
+    arrivalDate: "2027-08-20",
+    shifts: [{ signupId: "mine", shiftId: "shift", status: "assigned", coworkers: ["Friend"] }],
+  });
+  expect(client).not.toHaveBeenCalled();
+});
 
 const row: AdminShift = {
   id: "shift-1",

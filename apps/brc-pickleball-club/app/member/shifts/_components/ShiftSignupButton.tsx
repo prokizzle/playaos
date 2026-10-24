@@ -1,59 +1,24 @@
 "use client";
-
-import { useState } from "react";
-import { ActionButton } from "@playaos/ui";
-import { signupForShift, cancelShiftSignup } from "../../actions";
-
-// Thin wrappers — the kit's ActionButton uses throw-on-error signaling,
-// but the existing actions return { ok, reason } without throwing.
-async function signupThrow(formData: FormData): Promise<void> {
-  const result = await signupForShift({ ok: false, reason: "" }, formData);
+import { useRouter } from "next/navigation";
+import { MemberShiftSignup } from "@playaos/ui-kit/shifts";
+import type { BrcShiftSignupState, ShiftReply } from "@/lib/playaos/member-shifts";
+import { cancelMemberShiftSignup, loadShiftSignupState, signupForMemberShift } from "../actions";
+function unwrap<T>(result: ShiftReply<T>): T {
   if (!result.ok) throw new Error(result.reason);
+  return result.value;
 }
-
-async function cancelThrow(formData: FormData): Promise<void> {
-  const result = await cancelShiftSignup({ ok: false, reason: "" }, formData);
-  if (!result.ok) throw new Error(result.reason);
-}
-
-export function ShiftSignupButton({
-  shiftId,
-  mySignup,
-}: {
-  shiftId: string;
-  mySignup: { id: string; status: string | null } | null;
-}) {
-  const [error, setError] = useState<string | null>(null);
-
-  if (mySignup) {
-    return (
-      <div>
-        <ActionButton
-          action={cancelThrow}
-          params={{ signupId: mySignup.id }}
-          variant="outline"
-          size="sm"
-          onError={(reason) => setError(reason)}
-        >
-          {({ pending }) => pending ? "Canceling…" : "Cancel signup"}
-        </ActionButton>
-        {error && <span className="ml-2 text-xs text-error">{error}</span>}
-      </div>
-    );
-  }
-
+export function ShiftSignupButton({ state, subjectKey }: { state: BrcShiftSignupState; subjectKey: string }) {
+  const router = useRouter();
   return (
-    <div>
-      <ActionButton
-        action={signupThrow}
-        params={{ shiftId }}
-        variant="primary"
-        size="sm"
-        onError={(reason) => setError(reason)}
-      >
-        {({ pending }) => pending ? "Signing up…" : "Sign up"}
-      </ActionButton>
-      {error && <span className="ml-2 text-xs text-error">{error}</span>}
-    </div>
+    <MemberShiftSignup
+      state={state}
+      subjectKey={subjectKey}
+      actions={{
+        signup: async (id) => unwrap(await signupForMemberShift(id)),
+        cancel: async (id) => unwrap(await cancelMemberShiftSignup(id)),
+      }}
+      loadState={async () => unwrap(await loadShiftSignupState(state.shiftId))}
+      onRefresh={() => router.refresh()}
+    />
   );
 }

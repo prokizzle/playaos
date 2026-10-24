@@ -1,6 +1,7 @@
 import type {
   AdminShift,
   AdminShiftType,
+  MemberShiftView,
   MemberTagAssignment,
   PlayaOSClient,
   ShiftAdminOperation,
@@ -51,6 +52,7 @@ export interface AdminShiftsPageData {
 }
 
 export interface ShiftsDomain {
+  getMemberSchedule(): Promise<MemberShiftView>;
   mobile: PlayaOSClient["shifts"]["mobile"];
   memberAction: PlayaOSClient["shifts"]["memberAction"];
   getMemberView: typeof import("./shifts-legacy-member").getLegacyMemberShiftView;
@@ -121,6 +123,7 @@ function eventRange(dates: ImportantDate[]) {
 function playaosShifts(getClient: () => PlayaOSClient, importantDates: ImportantDatesDomain): ShiftsDomain {
   return {
     ...buildShiftPlannerReads(getClient),
+    getMemberSchedule: () => getClient().shifts.memberView(),
     mobile: (params, opts) => getClient().shifts.mobile(params, opts),
     memberAction: (input, opts) => getClient().shifts.memberAction(input, opts),
     async getMemberView() {
@@ -181,6 +184,24 @@ interface LegacyShiftSignup {
 
 function legacyShifts(importantDates: ImportantDatesDomain): ShiftsDomain {
   return {
+    async getMemberSchedule() {
+      const { getLegacyMemberShiftView } = await import("./shifts-legacy-member");
+      const data = await getLegacyMemberShiftView();
+      return {
+        arrivalDate: data.arrivalDate,
+        departureDate: data.departureDate,
+        shifts: data.shifts.map((shift) => ({
+          signupId: shift.signup_id,
+          shiftId: shift.shift_id,
+          shiftTypeName: shift.shift_type_name,
+          shiftDate: shift.shift_date,
+          startTime: shift.start_time,
+          endTime: shift.end_time,
+          status: shift.status,
+          coworkers: shift.coworkers,
+        })),
+      };
+    },
     async mobile() {
       throw new Error("Legacy mobile shifts use the authenticated mobile route");
     },

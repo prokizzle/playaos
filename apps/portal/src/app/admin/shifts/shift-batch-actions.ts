@@ -1,5 +1,6 @@
 "use server";
 
+import { lockShiftRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
@@ -78,25 +79,27 @@ export async function clearShiftsForDate(date: string) {
       const { orgId } = await requireAdminContext();
       const year = Number(date.slice(0, 4));
 
-      const dateShifts = await dbAdmin
-        .select({ id: shifts.id })
-        .from(shifts)
-        .where(and(eq(shifts.shiftDate, date), eq(shifts.year, year), eq(shifts.orgId, orgId)));
-
-      if (dateShifts.length === 0) {
-        return { deletedCount: 0 };
-      }
-
-      const shiftIds = dateShifts.map((s) => s.id);
-
-      // Delete signups first to prevent orphaned data, then shifts
-      await dbAdmin
-        .delete(shiftSignups)
-        .where(and(inArray(shiftSignups.shiftId, shiftIds), eq(shiftSignups.orgId, orgId)));
-      await dbAdmin.delete(shifts).where(and(inArray(shifts.id, shiftIds), eq(shifts.orgId, orgId)));
-
-      invalidate.adminShifts();
-      return { deletedCount: shiftIds.length };
+      const deletedCount = await dbAdmin.transaction(async (tx) => {
+        const candidates = await tx
+          .select({ id: shifts.id })
+          .from(shifts)
+          .where(and(eq(shifts.shiftDate, date), eq(shifts.year, year), eq(shifts.orgId, orgId)));
+        if (!candidates.length) return 0;
+        const locked = await lockShiftRows(
+          tx,
+          orgId,
+          candidates.map((row) => row.id),
+        );
+        const shiftIds = locked.filter((row) => row.shift_date === date && row.year === year).map((row) => row.id);
+        if (!shiftIds.length) return 0;
+        await tx
+          .delete(shiftSignups)
+          .where(and(inArray(shiftSignups.shiftId, shiftIds), eq(shiftSignups.orgId, orgId)));
+        await tx.delete(shifts).where(and(inArray(shifts.id, shiftIds), eq(shifts.orgId, orgId)));
+        return shiftIds.length;
+      });
+      if (deletedCount) invalidate.adminShifts();
+      return { deletedCount };
     },
     { action: "clearShiftsForDate" },
   );

@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -43,6 +44,8 @@ const {
   };
 });
 
+const queueMocks = vi.hoisted(() => ({ lock: vi.fn(), promote: vi.fn(), signup: vi.fn(), deleteWhere: vi.fn() }));
+vi.mock("./shift-queue", () => ({ lockShiftRows: queueMocks.lock, promoteShiftWaitlist: queueMocks.promote }));
 vi.mock("../client", () => ({
   dbAdmin: {
     select: mockSelect,
@@ -57,6 +60,9 @@ vi.mock("../client", () => ({
     delete: () => ({ where: () => ({ returning: () => mockDeleteReturning() }) }),
     transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
       const tx = {
+        query: { shifts: { findFirst: mockShiftsFindFirst }, shiftSignups: { findFirst: queueMocks.signup } },
+        update: () => ({ set: mockUpdateSet }),
+        delete: () => ({ where: queueMocks.deleteWhere }),
         select: () => ({
           from: () => ({
             where: () => ({
@@ -90,6 +96,7 @@ import {
   getShiftById,
   listAdminShifts,
   listShifts,
+  removeShiftSignupAsAdmin,
   setShiftPublished,
   updateShift,
 } from "./shifts";
@@ -121,6 +128,35 @@ describe("listShifts", () => {
         orderBy: expect.anything(),
       }),
     );
+  });
+
+  it("applies a caller's null-capacity policy and active-only count inside the paginated SQL filter", async () => {
+    await listShifts("org-1", { openOnly: true, nullCapacityDefault: 6, limit: 3, offset: 20 });
+    const call = mockShiftsFindMany.mock.calls[0][0];
+    const query = new PgDialect().sqlToQuery(call.where);
+    expect(query.params).toEqual(["org-1", 6, "org-1"]);
+    expect(query.sql).toContain('COALESCE("shifts"."max_slots",');
+    expect(query.sql).toContain('"shift_signups"."shift_id" = "shifts"."id"');
+    expect(query.sql).toContain('"shift_signups"."org_id"');
+    expect(query.sql).toContain('"shift_signups"."canceled_at" IS NULL');
+    expect(query.sql).toContain('"shift_signups"."waitlisted_at" IS NULL');
+    expect(call).toMatchObject({ limit: 3, offset: 20 });
+    expect(mockShiftsFindMany).toHaveBeenCalledTimes(1);
+  });
+  it("retains legacy null-as-unlimited filtering without an explicit caller policy", async () => {
+    await listShifts("org-1", { openOnly: true });
+    const query = new PgDialect().sqlToQuery(mockShiftsFindMany.mock.calls[0][0].where);
+    expect(query.sql).toContain('"shifts"."max_slots" IS NULL OR');
+    expect(query.sql).not.toContain("COALESCE");
+    expect(query.params).toEqual(["org-1", "org-1"]);
+  });
+  it("does not replace an explicitly supplied zero fallback or apply capacity filtering when disabled", async () => {
+    await listShifts("org-1", { openOnly: true, nullCapacityDefault: 0 });
+    expect(new PgDialect().sqlToQuery(mockShiftsFindMany.mock.calls[0][0].where).params).toEqual(["org-1", 0, "org-1"]);
+    await listShifts("org-1", { openOnly: false, nullCapacityDefault: 6 });
+    const query = new PgDialect().sqlToQuery(mockShiftsFindMany.mock.calls[1][0].where);
+    expect(query.params).toEqual(["org-1"]);
+    expect(query.sql).not.toContain("COALESCE");
   });
 
   it("works with no filters", async () => {
@@ -229,6 +265,15 @@ describe("getShiftById", () => {
   it("returns shift row", async () => {
     mockShiftsFindFirst.mockResolvedValue({ id: "s1", orgId: "org-1" });
     await expect(getShiftById("s1", "org-1")).resolves.toEqual({ id: "s1", orgId: "org-1" });
+    expect(mockShiftsFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        with: expect.objectContaining({
+          shiftSignups: expect.objectContaining({
+            columns: expect.objectContaining({ canceledAt: true, waitlistedAt: true }),
+          }),
+        }),
+      }),
+    );
   });
 });
 
@@ -275,6 +320,8 @@ describe("createShift", () => {
 
 describe("updateShift", () => {
   beforeEach(() => {
+    queueMocks.lock.mockReset().mockResolvedValue([{ id: "shift-1" }]);
+    queueMocks.promote.mockReset().mockResolvedValue([]);
     mockUpdateReturning.mockReset();
     mockUpdateSet.mockReset();
     mockShiftsFindFirst.mockReset();
@@ -291,11 +338,56 @@ describe("updateShift", () => {
       expect.objectContaining({ maxSlots: 10, updatedAt: expect.any(String) }),
     );
     expect(result).toEqual({ id: "shift-1", orgId: "org-1", maxSlots: 10 });
+    expect(queueMocks.lock.mock.invocationCallOrder[0]).toBeLessThan(mockUpdateSet.mock.invocationCallOrder[0]);
+    expect(queueMocks.promote).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1");
+    expect(queueMocks.promote.mock.invocationCallOrder[0]).toBeLessThan(
+      mockShiftsFindFirst.mock.invocationCallOrder[0],
+    );
   });
 
   it("returns undefined when no row matches (wrong org)", async () => {
+    queueMocks.lock.mockResolvedValue([]);
     mockUpdateReturning.mockResolvedValue([]);
     await expect(updateShift("shift-1", "other-org", { maxSlots: 10 })).resolves.toBeUndefined();
+  });
+});
+
+describe("removeShiftSignupAsAdmin", () => {
+  beforeEach(() => {
+    queueMocks.signup.mockReset().mockResolvedValue({ id: "signup", shiftId: "shift-1" });
+    queueMocks.lock.mockReset().mockResolvedValue([{ id: "shift-1" }]);
+    queueMocks.promote.mockReset().mockResolvedValue(["queued"]);
+    queueMocks.deleteWhere.mockReset().mockReturnValue({ returning: mockDeleteReturning });
+    mockDeleteReturning.mockReset().mockResolvedValue([{ id: "signup" }]);
+  });
+  it("locks the owned parent before deleting a guarded child and backfilling the queue", async () => {
+    expect(await removeShiftSignupAsAdmin("signup", "org-1")).toBe(true);
+    expect(queueMocks.lock).toHaveBeenCalledWith(expect.anything(), "org-1", ["shift-1"]);
+    expect(queueMocks.lock.mock.invocationCallOrder[0]).toBeLessThan(
+      queueMocks.deleteWhere.mock.invocationCallOrder[0],
+    );
+    const query = new PgDialect().sqlToQuery(queueMocks.deleteWhere.mock.calls[0][0]);
+    expect(query.params).toEqual(["signup", "org-1", "shift-1"]);
+    expect(queueMocks.promote).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1");
+    expect(mockDeleteReturning.mock.invocationCallOrder[0]).toBeLessThan(
+      queueMocks.promote.mock.invocationCallOrder[0],
+    );
+  });
+  it("returns false for a missing/foreign signup before locking or deleting", async () => {
+    queueMocks.signup.mockResolvedValue(undefined);
+    expect(await removeShiftSignupAsAdmin("foreign", "org-1")).toBe(false);
+    expect(queueMocks.lock).not.toHaveBeenCalled();
+    expect(queueMocks.deleteWhere).not.toHaveBeenCalled();
+  });
+  it("does not promote after the signup vanished during the parent-lock wait", async () => {
+    mockDeleteReturning.mockResolvedValue([]);
+    expect(await removeShiftSignupAsAdmin("signup", "org-1")).toBe(false);
+    expect(queueMocks.promote).not.toHaveBeenCalled();
+  });
+  it("does not delete when the scoped parent disappeared", async () => {
+    queueMocks.lock.mockResolvedValue([]);
+    expect(await removeShiftSignupAsAdmin("signup", "org-1")).toBe(false);
+    expect(queueMocks.deleteWhere).not.toHaveBeenCalled();
   });
 });
 

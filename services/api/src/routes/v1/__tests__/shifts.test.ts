@@ -37,7 +37,8 @@ vi.mock("@playa-os/db", async () => {
 });
 
 // Non-admin self-signup uses embed-parity signUpForShift (waitlist when full).
-vi.mock("@playa-os/portal-data/shifts/signup", () => ({
+vi.mock("@playa-os/portal-data/shifts/signup", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/shifts/signup")>()),
   signUpForShift: (...args: unknown[]) => signUpForShiftMock(...args),
   cancelShiftSignup: vi.fn(),
 }));
@@ -400,14 +401,58 @@ describe("GET /shifts/:id/roster", () => {
     expect(getShiftByIdMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID);
   });
 
-  it("reports null slotsRemaining for an unlimited (null capacity) shift", async () => {
+  it("reports the effective six-slot self-service capacity for a stored null", async () => {
     getShiftByIdMock.mockResolvedValue(shiftRow({ maxSlots: null, shiftSignups: [] }));
     const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/roster`, { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.capacity).toBeNull();
-    expect(body.slotsRemaining).toBeNull();
+    expect(body.capacity).toBe(6);
+    expect(body.slotsRemaining).toBe(6);
   });
+
+  it.each([null, 4, 0])(
+    "counts only occupying members against the public roster capacity (stored: %s)",
+    async (maxSlots) => {
+      getShiftByIdMock.mockResolvedValue(
+        shiftRow({
+          maxSlots,
+          shiftSignups: [
+            {
+              id: "active",
+              userId: "u1",
+              status: "signed_up",
+              role: "volunteer",
+              canceledAt: null,
+              waitlistedAt: null,
+            },
+            {
+              id: "queued",
+              userId: "u2",
+              status: "signed_up",
+              role: "volunteer",
+              canceledAt: null,
+              waitlistedAt: "2026-08-01",
+            },
+            {
+              id: "canceled",
+              userId: "u3",
+              status: "signed_up",
+              role: "volunteer",
+              canceledAt: "2026-08-01",
+              waitlistedAt: null,
+            },
+          ],
+        }),
+      );
+      const response = await shiftsRouter.request(`/shifts/${SHIFT_ID}/roster`, { headers: AUTH_HEADER });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        capacity: maxSlots ?? 6,
+        filled: 1,
+        slotsRemaining: Math.max(0, (maxSlots ?? 6) - 1),
+      });
+    },
+  );
 
   it("returns 404 for a shift in another org", async () => {
     getShiftByIdMock.mockResolvedValue(undefined);
@@ -452,7 +497,10 @@ describe("GET /shifts (list)", () => {
   it("converts openOnly=true to a boolean; ?openOnly=false does not filter", async () => {
     listShiftsMock.mockResolvedValue([]);
     await shiftsRouter.request("/shifts?openOnly=true", { headers: AUTH_HEADER });
-    expect(listShiftsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ openOnly: true }));
+    expect(listShiftsMock).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ openOnly: true, nullCapacityDefault: 6 }),
+    );
     listShiftsMock.mockClear();
     await shiftsRouter.request("/shifts?openOnly=false", { headers: AUTH_HEADER });
     expect(listShiftsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ openOnly: false }));
@@ -582,4 +630,98 @@ describe("omitted memberId on POST /shifts/:id/assign (PLA-1195)", () => {
     expect(res.status).toBe(400);
     expect(assignMemberToShiftMock).not.toHaveBeenCalled();
   });
+});
+
+describe("public shift self-service capacity metadata", () => {
+  it.each([null, 4, 0])(
+    "projects the canonical self-service capacity for list/update responses (stored: %s)",
+    async (maxSlots) => {
+      const row = shiftRow({ maxSlots });
+      listShiftsMock.mockResolvedValue([row]);
+      updateShiftMock.mockResolvedValue(row);
+      const listed = await shiftsRouter.request("/shifts", { headers: AUTH_HEADER });
+      const detail = await shiftsRouter.request(`/shifts/${SHIFT_ID}`, {
+        method: "PATCH",
+        headers: AUTH_HEADER,
+        body: JSON.stringify({ maxSlots: null }),
+      });
+      expect(listed.status).toBe(200);
+      expect(detail.status).toBe(200);
+      expect((await listed.json()).data[0]).toMatchObject({ maxSlots, selfSignupCapacity: maxSlots ?? 6 });
+      expect(await detail.json()).toMatchObject({ maxSlots, selfSignupCapacity: maxSlots ?? 6 });
+    },
+  );
+  it("preserves each signup's lifecycle evidence without adding duplicated occupancy counts", async () => {
+    const signups = [
+      { id: "active", userId: "one", status: "signed_up", role: null, canceledAt: null, waitlistedAt: null },
+      {
+        id: "canceled",
+        userId: "two",
+        status: "signed_up",
+        role: null,
+        canceledAt: "2026-08-01T00:00:00Z",
+        waitlistedAt: null,
+      },
+      {
+        id: "queued",
+        userId: "three",
+        status: "signed_up",
+        role: null,
+        canceledAt: null,
+        waitlistedAt: "2026-08-01T00:00:00Z",
+      },
+    ];
+    listShiftsMock.mockResolvedValue([shiftRow({ shiftSignups: signups })]);
+    updateShiftMock.mockResolvedValue(shiftRow({ shiftSignups: signups }));
+    getShiftByIdMock.mockResolvedValue(shiftRow({ shiftSignups: signups }));
+    const listed = (await (await shiftsRouter.request("/shifts", { headers: AUTH_HEADER })).json()).data[0];
+    const detail = await (
+      await shiftsRouter.request(`/shifts/${SHIFT_ID}`, {
+        method: "PATCH",
+        headers: AUTH_HEADER,
+        body: JSON.stringify({ maxSlots: null }),
+      })
+    ).json();
+    expect(listed.shiftSignups).toEqual(signups);
+    expect(detail.shiftSignups).toEqual(signups);
+    const rosterResponse = await shiftsRouter.request(`/shifts/${SHIFT_ID}/roster`, { headers: AUTH_HEADER });
+    expect(rosterResponse.status).toBe(200);
+    expect((await rosterResponse.json()).signups).toEqual(signups);
+    expect(listed).not.toHaveProperty("filled");
+    expect(detail).not.toHaveProperty("filled");
+  });
+});
+
+describe("server-owned self-service time windows", () => {
+  it.each([
+    ["2027-08-28", null, false],
+    ["2027-08-29", null, true],
+    ["2027-08-29", "09:00:00", false],
+    ["2027-08-29", "09:01:00", true],
+    ["2027-08-30", "00:00:00", true],
+  ])(
+    "exposes Pacific window for %s %s in list and mutation projection",
+    async (shiftDate, startTime, selfServiceOpen) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2027-08-29T16:00:00Z"));
+      try {
+        const row = shiftRow({ shiftDate, startTime, isPublished: false });
+        updateShiftMock.mockResolvedValue(row);
+        listShiftsMock.mockResolvedValue([row]);
+        getShiftByIdMock.mockResolvedValue(row);
+        const listed = await shiftsRouter.request("/shifts", { headers: AUTH_HEADER });
+        const detail = await shiftsRouter.request(`/shifts/${SHIFT_ID}`, {
+          method: "PATCH",
+          headers: AUTH_HEADER,
+          body: JSON.stringify({ isPublished: false }),
+        });
+        expect(listed.status).toBe(200);
+        expect(detail.status).toBe(200);
+        expect((await listed.json()).data[0]).toMatchObject({ selfServiceOpen, isPublished: false });
+        expect(await detail.json()).toMatchObject({ selfServiceOpen, isPublished: false });
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });

@@ -1,7 +1,9 @@
 import { and, eq, gte, inArray, lte, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
+import type { Tx } from "../plan-limits";
 import { profiles, shiftSignups, shifts, shiftTypes } from "../schema/schema";
+import { lockShiftRows, promoteShiftWaitlist } from "./shift-queue";
 
 type ShiftFilters = {
   /** Filter by shift date range (inclusive). ISO date strings (YYYY-MM-DD). */
@@ -13,8 +15,10 @@ type ShiftFilters = {
   shiftTypeId?: string;
   /** Only return shifts that have been published to members. */
   publishedOnly?: boolean;
-  /** Only return shifts with available slots (unlimited, or non-cancelled signups < maxSlots). */
+  /** Only return shifts with available slots under the caller's null-capacity policy. */
   openOnly?: boolean;
+  /** Optional effective capacity for a stored null maxSlots; omitted preserves legacy unlimited capacity. */
+  nullCapacityDefault?: number;
   /** Max rows to return (pagination, default 50, max 100). */
   limit?: number;
   /** Rows to skip (pagination). */
@@ -48,20 +52,14 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
   if (filters.year !== undefined) conditions.push(eq(shifts.year, filters.year));
   if (filters.shiftTypeId !== undefined) conditions.push(eq(shifts.shiftTypeId, filters.shiftTypeId));
   if (filters.publishedOnly) conditions.push(eq(shifts.isPublished, true));
-  // Open = unlimited capacity, or fewer OCCUPYING signups than maxSlots. Counted in SQL
-  // (not post-query) so limit/offset pagination applies to the open set.
-  //
-  // Mirrors signUpMemberForShift's capacity check (packages/portal-data/src/shifts/
-  // signup-guards.ts), so a shift can never be listed as open and then reject signup as
-  // full — or the reverse, which is what happened before: this previously counted EVERY
-  // row, on the stated premise that "shift_signups has no 'cancelled' status". That was
-  // wrong. Cancellation and waitlisting are timestamp COLUMNS (canceled_at, waitlisted_at),
-  // not status values, and neither occupies a slot — so a shift with any cancellation was
-  // reported full while it still had room, including through the public /api/v1 openOnly
-  // filter (PLA-983).
+  // Count only occupying rows in SQL so pagination applies to the open set.
+  // Private/admin callers retain null-as-unlimited unless they supply a policy default.
   if (filters.openOnly) {
+    const occupied = sql`(SELECT count(*) FROM ${shiftSignups} WHERE ${shiftSignups.shiftId} = ${shifts.id} AND ${shiftSignups.orgId} = ${orgId} AND ${shiftSignups.canceledAt} IS NULL AND ${shiftSignups.waitlistedAt} IS NULL)`;
     conditions.push(
-      sql`(${shifts.maxSlots} IS NULL OR ${shifts.maxSlots} > (SELECT count(*) FROM ${shiftSignups} WHERE ${shiftSignups.shiftId} = ${shifts.id} AND ${shiftSignups.orgId} = ${orgId} AND ${shiftSignups.canceledAt} IS NULL AND ${shiftSignups.waitlistedAt} IS NULL))`,
+      filters.nullCapacityDefault === undefined
+        ? sql`(${shifts.maxSlots} IS NULL OR ${shifts.maxSlots} > ${occupied})`
+        : sql`COALESCE(${shifts.maxSlots}, ${filters.nullCapacityDefault}) > ${occupied}`,
     );
   }
 
@@ -176,13 +174,21 @@ export async function listAdminShiftTypes(orgId: string) {
 /**
  * Get a single shift by ID, including signups.
  */
-export async function getShiftById(id: string, orgId: string) {
-  return dbAdmin.query.shifts.findFirst({
+export async function getShiftById(id: string, orgId: string, tx?: Tx) {
+  return (tx ?? dbAdmin).query.shifts.findFirst({
     where: and(eq(shifts.id, id), eq(shifts.orgId, orgId)),
     with: {
       shiftType: { columns: { id: true, name: true, description: true } },
       shiftSignups: {
-        columns: { id: true, userId: true, status: true, role: true, forceAssigned: true },
+        columns: {
+          id: true,
+          userId: true,
+          status: true,
+          role: true,
+          forceAssigned: true,
+          canceledAt: true,
+          waitlistedAt: true,
+        },
       },
     },
   });
@@ -232,7 +238,7 @@ export async function createShift(orgId: string, input: CreateShiftInput) {
  * Update a shift's mutable columns, scoped to org. Returns the refreshed
  * shift, or undefined if no shift with that id exists in the org.
  */
-export async function updateShift(id: string, orgId: string, input: UpdateShiftInput) {
+export async function updateShift(id: string, orgId: string, input: UpdateShiftInput, transaction?: Tx) {
   const values: Partial<typeof shifts.$inferInsert> = { updatedAt: new Date().toISOString() };
   if (input.shiftTypeId !== undefined) values.shiftTypeId = input.shiftTypeId;
   if (input.shiftDate !== undefined) values.shiftDate = input.shiftDate;
@@ -243,14 +249,43 @@ export async function updateShift(id: string, orgId: string, input: UpdateShiftI
   if (input.notes !== undefined) values.notes = input.notes;
   if (input.isPublished !== undefined) values.isPublished = input.isPublished;
 
-  const [row] = await dbAdmin
-    .update(shifts)
-    .set(values)
-    .where(and(eq(shifts.id, id), eq(shifts.orgId, orgId)))
-    .returning({ id: shifts.id });
+  const apply = async (tx: Tx) => {
+    const locked = await lockShiftRows(tx, orgId, [id]);
+    if (!locked.length) return undefined;
+    const [row] = await tx
+      .update(shifts)
+      .set(values)
+      .where(and(eq(shifts.id, id), eq(shifts.orgId, orgId)))
+      .returning({ id: shifts.id });
+    if (!row) return undefined;
+    await promoteShiftWaitlist(tx, orgId, row.id);
+    return row.id;
+  };
+  if (transaction) {
+    const changed = await apply(transaction);
+    return changed ? getShiftById(changed, orgId, transaction) : undefined;
+  }
+  const changed = await dbAdmin.transaction(apply);
+  return changed ? getShiftById(changed, orgId) : undefined;
+}
 
-  if (!row) return undefined;
-  return getShiftById(row.id, orgId);
+/** Remove an org-owned signup after locking its parent, then reconcile any queued vacancies. */
+export async function removeShiftSignupAsAdmin(id: string, orgId: string, transaction?: Tx): Promise<boolean> {
+  const apply = async (tx: Tx) => {
+    const signup = await tx.query.shiftSignups.findFirst({
+      where: and(eq(shiftSignups.id, id), eq(shiftSignups.orgId, orgId)),
+      columns: { id: true, shiftId: true },
+    });
+    if (!signup || !(await lockShiftRows(tx, orgId, [signup.shiftId])).length) return false;
+    const deleted = await tx
+      .delete(shiftSignups)
+      .where(and(eq(shiftSignups.id, id), eq(shiftSignups.orgId, orgId), eq(shiftSignups.shiftId, signup.shiftId)))
+      .returning({ id: shiftSignups.id });
+    if (!deleted.length) return false;
+    await promoteShiftWaitlist(tx, orgId, signup.shiftId);
+    return true;
+  };
+  return transaction ? apply(transaction) : dbAdmin.transaction(apply);
 }
 
 /**

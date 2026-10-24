@@ -1,3 +1,4 @@
+import { lockShiftRows, removeShiftSignupAsAdmin, updateShift } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -115,6 +116,8 @@ export async function runShiftAdminOperation(
       return { ...(rows.length === 1 ? { id: rows[0].id } : {}), createdCount: rows.length };
     }
     if (operation.action === "update_shift") {
+      if (!(await lockShiftRows(tx, orgId, [operation.id])).length)
+        throw new ShiftAdminOperationError("not_found", "Shift not found");
       const shift = await tx.query.shifts.findFirst({
         where: and(eq(shifts.id, operation.id), eq(shifts.orgId, orgId)),
       });
@@ -124,10 +127,8 @@ export async function runShiftAdminOperation(
       if (start && end && end <= start)
         throw new ShiftAdminOperationError("validation", "End time must be after start time");
       const { action: _action, id: _id, ...fields } = operation;
-      await tx
-        .update(shifts)
-        .set(fields)
-        .where(and(eq(shifts.id, operation.id), eq(shifts.orgId, orgId)));
+      if (!(await updateShift(operation.id, orgId, fields, tx)))
+        throw new ShiftAdminOperationError("not_found", "Shift not found");
       return { id: operation.id };
     }
     if (operation.action === "delete_shift" || operation.action === "clear_day") {
@@ -144,7 +145,18 @@ export async function runShiftAdminOperation(
         if (operation.action === "delete_shift") throw new ShiftAdminOperationError("not_found", "Shift not found");
         return { deletedCount: 0 };
       }
-      const ids = rows.map((row) => row.id);
+      const locked = await lockShiftRows(
+        tx,
+        orgId,
+        rows.map((row) => row.id),
+      );
+      const ids = locked
+        .filter((row) => operation.action === "delete_shift" || row.shift_date === operation.date)
+        .map((row) => row.id);
+      if (!ids.length) {
+        if (operation.action === "delete_shift") throw new ShiftAdminOperationError("not_found", "Shift not found");
+        return { deletedCount: 0 };
+      }
       await tx.delete(shiftSignups).where(and(eq(shiftSignups.orgId, orgId), inArray(shiftSignups.shiftId, ids)));
       await tx.delete(shifts).where(and(eq(shifts.orgId, orgId), inArray(shifts.id, ids)));
       return { deletedCount: ids.length };
@@ -186,18 +198,24 @@ export async function runShiftAdminOperation(
       );
       return { copiedCount: missing.length, skippedCount: rows.length - missing.length };
     }
+    if (operation.action === "remove_signup") {
+      if (!(await removeShiftSignupAsAdmin(operation.id, orgId, tx)))
+        throw new ShiftAdminOperationError("not_found", "Shift signup not found");
+      return { id: operation.id };
+    }
     const signup = await tx.query.shiftSignups.findFirst({
       where: and(eq(shiftSignups.id, operation.id), eq(shiftSignups.orgId, orgId)),
     });
-    if (!signup) throw new ShiftAdminOperationError("not_found", "Shift signup not found");
-    if (operation.action === "remove_signup") {
-      await tx.delete(shiftSignups).where(and(eq(shiftSignups.id, operation.id), eq(shiftSignups.orgId, orgId)));
-    } else {
-      await tx
-        .update(shiftSignups)
-        .set({ role: operation.role })
-        .where(and(eq(shiftSignups.id, operation.id), eq(shiftSignups.orgId, orgId)));
-    }
+    if (!signup || !(await lockShiftRows(tx, orgId, [signup.shiftId])).length)
+      throw new ShiftAdminOperationError("not_found", "Shift signup not found");
+    const changed = await tx
+      .update(shiftSignups)
+      .set({ role: operation.role })
+      .where(
+        and(eq(shiftSignups.id, operation.id), eq(shiftSignups.orgId, orgId), eq(shiftSignups.shiftId, signup.shiftId)),
+      )
+      .returning({ id: shiftSignups.id });
+    if (!changed.length) throw new ShiftAdminOperationError("not_found", "Shift signup not found");
     return { id: operation.id };
   });
 }

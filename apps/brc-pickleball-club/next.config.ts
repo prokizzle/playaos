@@ -12,7 +12,7 @@ const posthogAssetsHost = posthogHost.replace(
 );
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@playaos/api-client", "@playaos/react", "@playaos/ui", "@playaos/ui-default"],
+  transpilePackages: ["@playaos/api-client", "@playaos/react", "@playaos/ui", "@playaos/ui-default", "@playaos/ui-kit"],
   // @playaos/ui@0.1.0 (and its @playaos/ui-default sibling) ship a barrel index
   // that statically re-exports every component (InterviewScheduler,
   // DirectoryProfileCard, Canvas, …). Importing just the DataTable or
@@ -23,7 +23,7 @@ const nextConfig: NextConfig = {
   // modules we use, so unused siblings are never resolved or bundled.
   experimental: {
     ...(process.env.CI ? { cpus: 2 } : {}),
-    optimizePackageImports: ["@playaos/ui", "@playaos/ui-default"],
+    optimizePackageImports: ["@playaos/ui", "@playaos/ui-default", "@playaos/ui-kit"],
   },
   async rewrites() {
     return [
