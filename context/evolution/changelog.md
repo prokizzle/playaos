@@ -3470,3 +3470,16 @@ phone verification remains disabled. See [ADR-122](../../docs/decisions/122-shar
 and the [three-tier pattern](../knowledge/patterns/ui-kit-three-tier.md).
 Validation evidence is tracked in Beads; staged authenticated acceptance remains
 separate from source adoption.
+
+
+## 2026-10-24 — Shared member shifts (playa-3nz.5)
+
+Wafflecamp adopts the public assigned-schedule presentation while retaining its
+travel lock and read-only web behavior. BRC uses shared opportunity/signup
+controls with verified camp identity and active year, preserving the embed
+self-service waitlist protocol. Signup receipts survive failed confirmation
+reads and only the read is retried. Canceled/queued rows do not fill capacity;
+member APIs enforce published schedules, and cancellation promotes only after
+an occupied slot is released under the shared shift lock. SDK lifecycle fields
+are additive. Validation evidence lives in Beads; authenticated staged parity
+acceptance remains separately tracked.

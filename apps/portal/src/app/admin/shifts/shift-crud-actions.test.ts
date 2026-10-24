@@ -277,8 +277,8 @@ describe("deleteShift", () => {
     const result = await deleteShift("shift-123");
 
     expect(result.success).toBe(true);
-    // Should call delete twice (signups then shift)
-    expect(mocks.mockDeleteFn).toHaveBeenCalledTimes(2);
+    expect(mocks.deleteShiftRecord).toHaveBeenCalledWith("shift-123", "org-1");
+    expect(mocks.mockDeleteFn).not.toHaveBeenCalled();
     expect(mocks.invalidateAdminShifts).toHaveBeenCalled();
   });
 });
@@ -294,7 +294,11 @@ describe("updateShift", () => {
     const result = await updateShift("shift-123", { max_slots: 10 });
 
     expect(result.success).toBe(true);
-    expect(mocks.mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ maxSlots: 10 }));
+    expect(mocks.updateShiftRecord).toHaveBeenCalledWith(
+      "shift-123",
+      "org-1",
+      expect.objectContaining({ maxSlots: 10 }),
+    );
     expect(mocks.invalidateAdminShifts).toHaveBeenCalled();
   });
 
@@ -307,7 +311,9 @@ describe("updateShift", () => {
     });
 
     expect(result.success).toBe(true);
-    expect(mocks.mockUpdateSet).toHaveBeenCalledWith(
+    expect(mocks.updateShiftRecord).toHaveBeenCalledWith(
+      expect.any(String),
+      "org-1",
       expect.objectContaining({
         maxSlots: 15,
         notes: "Updated notes",
@@ -321,14 +327,14 @@ describe("updateShift", () => {
     const result = await updateShift("shift-123", { max_slots: 0 });
 
     expect(result.success).toBe(false);
-    expect(mocks.mockUpdateSet).not.toHaveBeenCalled();
+    expect(mocks.updateShiftRecord).not.toHaveBeenCalled();
   });
 
   it("rejects update times where end time is not after start time", async () => {
     const result = await updateShift("shift-123", { start_time: "17:00", end_time: "08:00" });
 
     expect(result.success).toBe(false);
-    expect(mocks.mockUpdateSet).not.toHaveBeenCalled();
+    expect(mocks.updateShiftRecord).not.toHaveBeenCalled();
   });
 });
 
@@ -343,21 +349,21 @@ describe("updateShift – individual field branches", () => {
     const result = await updateShift("shift-1", { notes: "new note" });
 
     expect(result.success).toBe(true);
-    expect(mocks.mockUpdateSet).toHaveBeenCalledWith({ notes: "new note" });
+    expect(mocks.updateShiftRecord).toHaveBeenCalledWith("shift-1", "org-1", { notes: "new note" });
   });
 
   it("updates only start_time", async () => {
     const result = await updateShift("shift-1", { start_time: "08:00" });
 
     expect(result.success).toBe(true);
-    expect(mocks.mockUpdateSet).toHaveBeenCalledWith({ startTime: "08:00" });
+    expect(mocks.updateShiftRecord).toHaveBeenCalledWith("shift-1", "org-1", { startTime: "08:00" });
   });
 
   it("updates only end_time", async () => {
     const result = await updateShift("shift-1", { end_time: "17:00" });
 
     expect(result.success).toBe(true);
-    expect(mocks.mockUpdateSet).toHaveBeenCalledWith({ endTime: "17:00" });
+    expect(mocks.updateShiftRecord).toHaveBeenCalledWith("shift-1", "org-1", { endTime: "17:00" });
   });
 
   it("rejects empty update when no fields provided", async () => {

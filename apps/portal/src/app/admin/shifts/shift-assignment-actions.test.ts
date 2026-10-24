@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Harness first so vi.mock factories register before mocked module imports.
@@ -20,6 +21,7 @@ describe("removeShiftSignup", () => {
     const result = await removeShiftSignup("signup-123");
 
     expect(result.success).toBe(true);
+    expect(mocks.removeSignup).toHaveBeenCalledWith("signup-123", "org-1");
     expect(mocks.invalidateAdminShifts).toHaveBeenCalled();
   });
 });
@@ -90,6 +92,21 @@ describe("assignUserToShift", () => {
     );
     expect(mocks.invalidateAdminShifts).toHaveBeenCalled();
     expect(mocks.track).toHaveBeenCalled();
+    expect(mocks.lockShifts).toHaveBeenCalledWith(expect.anything(), "org-1", ["shift-1"]);
+    expect(mocks.lockShifts.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.mockInsertValues.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("refuses a foreign or missing target profile even for a forced assignment", async () => {
+    mocks.mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    mocks.targetProfile.mockResolvedValue(undefined);
+    const result = await assignUserToShift("shift-1", "foreign-profile", { forceAssign: true });
+    expect(result.success).toBe(false);
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
+    expect(mocks.invalidateAdminShifts).not.toHaveBeenCalled();
+    const lookup = new PgDialect().sqlToQuery(mocks.targetProfile.mock.calls[0][0].where);
+    expect(lookup.params).toEqual(["foreign-profile", "org-1"]);
   });
 
   it("validates availability when not force-assigning", async () => {

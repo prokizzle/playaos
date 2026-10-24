@@ -46,6 +46,11 @@ export {
   EditModeProvider,
   fieldMessageId,
   MemberShellLayout,
+  MemberShiftOpportunityCard,
+  type MemberShiftOpportunityCardProps,
+  MemberShiftSchedule,
+  type MemberShiftScheduleCopy,
+  type MemberShiftScheduleProps,
   SidebarNav,
   useEditMode,
 } from "@playaos/ui-default";
@@ -86,6 +91,7 @@ export {
   type ProfileEventDateRange,
   type ProfileReferrer,
 } from "@playaos/ui-default/profile";
+export { MemberShiftSignup, type MemberShiftSignupCopy, type MemberShiftSignupProps } from "@playaos/ui-default/shifts";
 
 export type { AuditTimelineProps, EmailLogEntry, WebhookLogEntry } from "./admin/audit-timeline.js";
 export { AuditTimeline } from "./admin/audit-timeline.js";

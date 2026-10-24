@@ -5,9 +5,11 @@ import {
   deleteShift,
   getProfileById,
   getShiftById,
+  hasShiftStarted,
   listAdminShifts,
   listAdminShiftTypes,
   listShifts,
+  resolveSelfSignupCapacity,
   setShiftPublished,
   updateShift,
 } from "@playa-os/db";
@@ -43,6 +45,8 @@ const ShiftSignupSchema = z
     userId: z.string(),
     status: z.string().nullable(),
     role: z.string().nullable(),
+    canceledAt: z.string().nullable().optional(),
+    waitlistedAt: z.string().nullable().optional(),
   })
   .openapi("ShiftSignup");
 
@@ -62,7 +66,18 @@ const ShiftSchema = z
     year: z.number().int(),
     startTime: z.string().nullable(),
     endTime: z.string().nullable(),
-    maxSlots: z.number().nullable(),
+    maxSlots: z.number().nullable().openapi({
+      description:
+        "Stored capacity; null uses the self-service default, not unlimited capacity. Administrator assignment has a separate policy.",
+    }),
+    selfServiceOpen: z.boolean().openapi({
+      description:
+        "Whether the server-owned self-service time window is open. Publication, eligibility and capacity are separate checks.",
+    }),
+    selfSignupCapacity: z.number().int().openapi({
+      description:
+        "Effective capacity for the existing self-service signup and cancellation policy; not a universal mobile or administrator assignment limit.",
+    }),
     isPublished: z.boolean().nullable(),
     shiftType: ShiftTypeSchema.nullable(),
     shiftSignups: z.array(ShiftSignupSchema),
@@ -124,7 +139,11 @@ const CreateShiftSchema = z
     year: z.number().int().openapi({ description: "Year the shift belongs to" }),
     startTime: z.string().nullish().openapi({ description: "Start time (HH:MM[:SS])" }),
     endTime: z.string().nullish().openapi({ description: "End time (HH:MM[:SS])" }),
-    maxSlots: z.number().int().nullish().openapi({ description: "Capacity; null for unlimited" }),
+    maxSlots: z
+      .number()
+      .int()
+      .nullish()
+      .openapi({ description: "Stored capacity; null uses the self-service signup policy default" }),
     notes: z.string().nullish().openapi({ description: "Free-text notes" }),
     isPublished: z.boolean().optional().openapi({ description: "Whether members can see/sign up" }),
   })
@@ -155,7 +174,9 @@ const AssignShiftSchema = z
 const RosterSchema = z
   .object({
     shiftId: z.string(),
-    capacity: z.number().int().nullable(),
+    capacity: z.number().int().nullable().openapi({
+      description: "Effective self-service signup capacity; administrator assignment has a separate policy.",
+    }),
     filled: z.number().int(),
     slotsRemaining: z.number().int().nullable(),
     signups: z.array(ShiftSignupSchema),
@@ -187,10 +208,10 @@ const listRoute = createRoute({
       // Explicit "true"/"false" rather than z.coerce.boolean(), which treats any non-empty
       // string (including "false") as true — so ?publishedOnly=false would wrongly filter.
       publishedOnly: z.enum(["true", "false"]).optional().openapi({ description: "Only return published shifts" }),
-      openOnly: z
-        .enum(["true", "false"])
-        .optional()
-        .openapi({ description: "Only return shifts with available slots" }),
+      openOnly: z.enum(["true", "false"]).optional().openapi({
+        description:
+          "Only return shifts with available self-service slots; null stored capacity uses the self-service default",
+      }),
       ...paginationQuery,
     }),
   },
@@ -393,7 +414,8 @@ const rosterRouteDef = createRoute({
   path: "/shifts/{id}/roster",
   tags: ["Shifts"],
   summary: "Get a shift roster",
-  description: "Admin-only. Lists signed-up members and coverage stats. Requires the shifts:write scope.",
+  description:
+    "Lists signed-up members and coverage stats using effective self-service capacity, including the null-capacity default. Administrator assignment has a separate policy. Requires the shifts:write scope.",
   security: [{ apiKey: [] }],
   request: { params: shiftIdParam },
   responses: {
@@ -417,6 +439,7 @@ shiftsRouter.openapi(listRoute, async (c) => {
     toDate,
     publishedOnly: publishedOnly === "true",
     openOnly: openOnly === "true",
+    nullCapacityDefault: resolveSelfSignupCapacity(null),
     limit: limit + 1,
     offset,
   });
@@ -431,6 +454,8 @@ shiftsRouter.openapi(listRoute, async (c) => {
         startTime: row.startTime,
         endTime: row.endTime,
         maxSlots: row.maxSlots,
+        selfSignupCapacity: resolveSelfSignupCapacity(row.maxSlots),
+        selfServiceOpen: !hasShiftStarted(row),
         isPublished: row.isPublished,
         shiftType: row.shiftType,
         shiftSignups: row.shiftSignups,
@@ -468,9 +493,18 @@ function serializeShift(row: NonNullable<Awaited<ReturnType<typeof getShiftById>
     startTime: row.startTime,
     endTime: row.endTime,
     maxSlots: row.maxSlots,
+    selfSignupCapacity: resolveSelfSignupCapacity(row.maxSlots),
+    selfServiceOpen: !hasShiftStarted(row),
     isPublished: row.isPublished,
     shiftType: row.shiftType,
-    shiftSignups: row.shiftSignups.map((s) => ({ id: s.id, userId: s.userId, status: s.status, role: s.role })),
+    shiftSignups: row.shiftSignups.map((s) => ({
+      id: s.id,
+      userId: s.userId,
+      status: s.status,
+      role: s.role,
+      canceledAt: s.canceledAt,
+      waitlistedAt: s.waitlistedAt,
+    })),
   };
 }
 
@@ -580,14 +614,22 @@ shiftsRouter.openapi(rosterRouteDef, async (c) => {
   const { id } = c.req.valid("param");
   const shift = await getShiftById(id, orgId);
   if (!shift) throw new NotFoundError("Shift", id);
-  const signups = shift.shiftSignups.map((s) => ({ id: s.id, userId: s.userId, status: s.status, role: s.role }));
-  const filled = signups.length;
+  const signups = shift.shiftSignups.map((s) => ({
+    id: s.id,
+    userId: s.userId,
+    status: s.status,
+    role: s.role,
+    canceledAt: s.canceledAt,
+    waitlistedAt: s.waitlistedAt,
+  }));
+  const filled = shift.shiftSignups.filter((signup) => signup.canceledAt == null && signup.waitlistedAt == null).length;
+  const capacity = resolveSelfSignupCapacity(shift.maxSlots);
   return c.json(
     {
       shiftId: shift.id,
-      capacity: shift.maxSlots,
+      capacity,
       filled,
-      slotsRemaining: shift.maxSlots == null ? null : Math.max(0, shift.maxSlots - filled),
+      slotsRemaining: Math.max(0, capacity - filled),
       signups,
     },
     200,

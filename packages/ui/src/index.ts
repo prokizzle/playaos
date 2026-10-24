@@ -106,5 +106,12 @@ export {
   useAvatarEditor,
   validateMemberPhoto,
 } from "./use-avatar-editor";
+export {
+  type MemberShiftSignupActions,
+  type MemberShiftSignupOptions,
+  type MemberShiftSignupReceipt,
+  type MemberShiftSignupState,
+  useMemberShiftSignup,
+} from "./use-member-shift-signup";
 export type { WaiverSignerProps } from "./WaiverSigner";
 export { WaiverSigner } from "./WaiverSigner";

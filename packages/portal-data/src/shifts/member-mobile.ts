@@ -1,9 +1,11 @@
+import { lockShiftRows, promoteShiftWaitlist } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
-import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import { getActiveYear } from "../queries/active-year";
 import { ShiftAdminOperationError } from "./admin-operations";
+import { cancelShiftSignup } from "./signup";
 
 export async function getMobileShifts(
   orgId: string,
@@ -17,15 +19,19 @@ export async function getMobileShifts(
     where: and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)),
   });
   if (!profile) throw new ShiftAdminOperationError("not_found", "Profile not found");
-  const travel = active
-    ? await dbAdmin.query.memberCampYears.findFirst({
-        where: and(
-          eq(memberCampYears.orgId, orgId),
-          eq(memberCampYears.userId, profileId),
-          eq(memberCampYears.year, active.year),
-        ),
-      })
-    : undefined;
+  if (!active) {
+    return {
+      shifts: [],
+      profile: { arrivalDate: null, departureDate: null, status: profile.status },
+    };
+  }
+  const travel = await dbAdmin.query.memberCampYears.findFirst({
+    where: and(
+      eq(memberCampYears.orgId, orgId),
+      eq(memberCampYears.userId, profileId),
+      eq(memberCampYears.year, active.year),
+    ),
+  });
   const rows = await dbAdmin
     .select({
       id: shifts.id,
@@ -37,7 +43,14 @@ export async function getMobileShifts(
     })
     .from(shifts)
     .innerJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
-    .where(and(eq(shifts.orgId, orgId), gte(shifts.shiftDate, date), ...(active ? [eq(shifts.year, active.year)] : [])))
+    .where(
+      and(
+        eq(shifts.orgId, orgId),
+        eq(shifts.isPublished, true),
+        gte(shifts.shiftDate, date),
+        eq(shifts.year, active.year),
+      ),
+    )
     .orderBy(asc(shifts.shiftDate), asc(shifts.startTime));
   const signups = rows.length
     ? await dbAdmin
@@ -89,21 +102,23 @@ export async function runMemberShiftAction(
   profileId: string,
   operation: { action: "signup"; shiftId: string } | { action: "cancel"; signupId: string },
 ) {
-  await dbAdmin.transaction(async (tx) => {
-    if (operation.action === "cancel") {
-      const row = await tx.query.shiftSignups.findFirst({
-        where: and(
-          eq(shiftSignups.orgId, orgId),
-          eq(shiftSignups.id, operation.signupId),
-          eq(shiftSignups.userId, profileId),
-        ),
-      });
-      if (!row) throw new ShiftAdminOperationError("not_found", "Signup not found");
-      await tx
-        .delete(shiftSignups)
-        .where(and(eq(shiftSignups.orgId, orgId), eq(shiftSignups.id, row.id), eq(shiftSignups.userId, profileId)));
-      return;
+  if (operation.action === "cancel") {
+    const result = await cancelShiftSignup({
+      db: dbAdmin,
+      orgId,
+      userId: profileId,
+      signupId: operation.signupId,
+      allowPastCancellation: true,
+      nullCapacity: 2,
+    });
+    if (!result.ok) {
+      if (result.code === "signup_not_found" || result.code === "not_your_signup")
+        throw new ShiftAdminOperationError("not_found", "Signup not found");
+      throw new Error(result.error);
     }
+    return { success: true as const };
+  }
+  const denial = await dbAdmin.transaction(async (tx) => {
     const profile = await tx.query.profiles.findFirst({
       where: and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)),
     });
@@ -111,20 +126,40 @@ export async function runMemberShiftAction(
     if (profile.status !== "active")
       throw new ShiftAdminOperationError("validation", "Only active members can sign up for shifts");
     // Serialize capacity checks with all other API self-signups on the same shift.
-    const [row] = await tx.execute<{ id: string; shift_date: string; max_slots: number | null }>(
-      sql`select ${shifts.id}, ${shifts.shiftDate}, ${shifts.maxSlots} from ${shifts} where ${shifts.orgId}=${orgId} and ${shifts.id}=${operation.shiftId} for update`,
-    );
-    if (!row) throw new ShiftAdminOperationError("not_found", "Shift not found");
+    const [row] = await lockShiftRows(tx, orgId, [operation.shiftId]);
+    if (!row?.is_published) throw new ShiftAdminOperationError("not_found", "Shift not found");
+    await promoteShiftWaitlist(tx, orgId, row.id, { nullCapacity: 2 });
+    const queued = await tx.query.shiftSignups.findFirst({
+      columns: { userId: true },
+      where: and(
+        eq(shiftSignups.orgId, orgId),
+        eq(shiftSignups.shiftId, row.id),
+        isNull(shiftSignups.canceledAt),
+        isNotNull(shiftSignups.waitlistedAt),
+      ),
+    });
+    if (queued)
+      return new ShiftAdminOperationError(
+        "conflict",
+        queued.userId === profileId ? "Already signed up for this shift" : "This shift has a waitlist",
+      );
     const signups = await tx
       .select()
       .from(shiftSignups)
-      .where(and(eq(shiftSignups.orgId, orgId), eq(shiftSignups.shiftId, row.id)));
-    if (signups.length >= (row.max_slots ?? 2)) throw new ShiftAdminOperationError("conflict", "Shift is full");
+      .where(
+        and(
+          eq(shiftSignups.orgId, orgId),
+          eq(shiftSignups.shiftId, row.id),
+          isNull(shiftSignups.canceledAt),
+          isNull(shiftSignups.waitlistedAt),
+        ),
+      );
+    if (signups.length >= (row.max_slots ?? 2)) return new ShiftAdminOperationError("conflict", "Shift is full");
     const travel = await tx.query.memberCampYears.findFirst({
       where: and(
         eq(memberCampYears.orgId, orgId),
         eq(memberCampYears.userId, profileId),
-        eq(memberCampYears.year, Number(row.shift_date.slice(0, 4))),
+        eq(memberCampYears.year, row.year),
       ),
     });
     if (
@@ -132,15 +167,31 @@ export async function runMemberShiftAction(
       travel.departureDate &&
       (row.shift_date < travel.arrivalDate || row.shift_date > travel.departureDate)
     )
-      throw new ShiftAdminOperationError("validation", "Shift is outside your attendance dates");
+      return new ShiftAdminOperationError("validation", "Shift is outside your attendance dates");
     if (signups.some((signup) => signup.userId === profileId))
-      throw new ShiftAdminOperationError("conflict", "Already signed up for this shift");
+      return new ShiftAdminOperationError("conflict", "Already signed up for this shift");
     const inserted = await tx
       .insert(shiftSignups)
       .values({ orgId, shiftId: row.id, userId: profileId, signedUpByUserId: profileId, status: "signed_up" })
-      .onConflictDoNothing({ target: [shiftSignups.shiftId, shiftSignups.userId] })
+      .onConflictDoUpdate({
+        target: [shiftSignups.shiftId, shiftSignups.userId],
+        set: {
+          canceledAt: null,
+          waitlistedAt: null,
+          status: "signed_up",
+          signedUpByUserId: profileId,
+          forceAssigned: false,
+        },
+        setWhere: and(
+          eq(shiftSignups.orgId, orgId),
+          eq(shiftSignups.shiftId, row.id),
+          eq(shiftSignups.userId, profileId),
+          isNotNull(shiftSignups.canceledAt),
+        ),
+      })
       .returning({ id: shiftSignups.id });
-    if (!inserted.length) throw new ShiftAdminOperationError("conflict", "Already signed up for this shift");
+    if (!inserted.length) return new ShiftAdminOperationError("conflict", "Already signed up for this shift");
   });
+  if (denial) throw denial;
   return { success: true as const };
 }

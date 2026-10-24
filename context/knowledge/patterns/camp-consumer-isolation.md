@@ -27,6 +27,18 @@ Do not retry 403/404 or repeatedly renew a rejected replacement token.
 
 BRC resolves the acting profile through `resolveMemberClaims(accessToken)` in `lib/playaos/verify.ts`, which calls `playaos.withMember(accessToken).members.get("me")` and checks the returned camp and role. Session guards expose a fresh `ctx.client` for each request. Use `ctx.claims.profileId` for camp records; never a decoded auth subject, and never mutate a cached client to bind a token. The app test runner aliases the public API client to its workspace source so tests cannot silently use stale built output.
 
+## Member shift transport
+
+Use the request-bound client for BRC schedule reads and its verified profile ID
+for own signup projections. Preserve the selected self-action protocol in host
+server actions: the embed path supports waitlisting, while mobile member actions
+reject full shifts. A blanket conversion of `members.shifts.signup` to a bound
+client can select the administrator assignment route instead. Shared controls
+receive action callbacks and canonical state, never a credential or raw auth subject.
+
+See [self-signup transport](../anti-patterns/self-signup-via-admin-assignment.md)
+and [shift intent](../../intent/feature-shifts-and-labor.md).
+
 ## Example
 From `apps/brc-pickleball-club/package.json`:
 
@@ -52,6 +64,7 @@ pnpm --filter @playa-os/wafflecamp run test
 - [Boundary guards](../../../scripts/ci/camp-boundaries.test.mjs) — prevent internal package imports.
 
 ## Related
+- [BRC member shifts](../../../apps/brc-pickleball-club/context/intent/feature-member-shifts.md)
 - [Decision: Shared portal components](../../decisions/058-shared-camp-portal-components.md)
 - [Decision: BRC identity](../../decisions/047-brc-api-identity.md)
 - [Decision: Camp sites share the workspace](../../decisions/046-camp-sites-workspace.md)

@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
 const getOrgConfigMock = vi.fn();
-const getActiveCampYearMock = vi.fn();
+const getActiveYearMock = vi.fn();
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: (...args: unknown[]) => getActiveCampYearMock(...args),
+  getActiveYear: (...args: unknown[]) => getActiveYearMock(...args),
 }));
 
 vi.mock("@playa-os/db", async () => {
@@ -28,7 +28,7 @@ const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  getActiveCampYearMock.mockResolvedValue(2027);
+  getActiveYearMock.mockResolvedValue({ year: 2027 });
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -56,12 +56,37 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
       settings: { timezone: string };
       features: { packing: boolean };
       activeCampYear: number;
+      configuredActiveCampYear: number | null;
     };
     expect(body.settings.timezone).toBe("America/Los_Angeles");
     expect(body.features.packing).toBe(true);
     expect(body.activeCampYear).toBe(2027);
-    expect(getActiveCampYearMock).toHaveBeenCalledWith(ORG);
+    expect(body.configuredActiveCampYear).toBe(2027);
+    expect(getActiveYearMock).toHaveBeenCalledTimes(1);
+    expect(getActiveYearMock).toHaveBeenCalledWith(ORG);
     expect(getOrgConfigMock).toHaveBeenCalledWith(ORG);
+  });
+
+  it("reports no configured active camp year while preserving the legacy calendar fallback", async () => {
+    getOrgConfigMock.mockResolvedValueOnce({
+      id: ORG,
+      name: "Camp Example",
+      slug: "example",
+      preset: null,
+      customDomain: null,
+      settings: null,
+      features: null,
+      plan: "free",
+      logoUrl: null,
+    });
+    getActiveYearMock.mockResolvedValueOnce(null);
+    const res = await orgRouter.request("/org", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      activeCampYear: new Date().getFullYear(),
+      configuredActiveCampYear: null,
+    });
+    expect(getActiveYearMock).toHaveBeenCalledExactlyOnceWith(ORG);
   });
 
   it("returns 403 when the key lacks org:read", async () => {
