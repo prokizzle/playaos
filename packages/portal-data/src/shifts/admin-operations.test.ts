@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -12,6 +13,14 @@ const mocks = vi.hoisted(() => ({
   where: vi.fn(),
   returning: vi.fn(),
   execute: vi.fn(),
+  lock: vi.fn(),
+  updateShift: vi.fn(),
+  removeSignup: vi.fn(),
+}));
+vi.mock("@playa-os/db", () => ({
+  lockShiftRows: mocks.lock,
+  updateShift: mocks.updateShift,
+  removeShiftSignupAsAdmin: mocks.removeSignup,
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -34,6 +43,11 @@ const { runShiftAdminOperation } = await import("./admin-operations");
 const { shifts, shiftSignups } = await import("@playa-os/db/schema");
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.lock.mockImplementation(async (_tx, _org, ids: string[]) =>
+    ids.map((id) => ({ id, shift_date: "2030-08-25" })),
+  );
+  mocks.updateShift.mockResolvedValue({ id: "shift" });
+  mocks.removeSignup.mockResolvedValue(true);
   mocks.type.mockResolvedValue({ id: "type" });
   mocks.shift.mockResolvedValue({ id: "shift", startTime: "09:00", endTime: "11:00" });
   mocks.insert.mockReturnValue({ values: mocks.values });
@@ -181,4 +195,46 @@ it.each([
   expect(inserted).toHaveLength(copiedCount);
   expect(new Set(inserted.map((row) => row.startTime)).size).toBe(copiedCount);
   expect(inserted.every((row) => row.isPublished)).toBe(true);
+});
+
+it("locks the current parent before validating and delegating an admin capacity update", async () => {
+  await expect(runShiftAdminOperation("org", { action: "update_shift", id: "shift", maxSlots: 6 })).resolves.toEqual({
+    id: "shift",
+  });
+  expect(mocks.lock).toHaveBeenCalledWith(expect.anything(), "org", ["shift"]);
+  expect(mocks.lock.mock.invocationCallOrder[0]).toBeLessThan(mocks.shift.mock.invocationCallOrder[0]);
+  expect(mocks.updateShift).toHaveBeenCalledWith("shift", "org", { maxSlots: 6 }, expect.anything());
+});
+it("deletes only actual day parents locked before any child deletion", async () => {
+  mocks.where.mockResolvedValueOnce([{ id: "shift-b" }, { id: "shift-a" }, { id: "gone" }]);
+  mocks.lock.mockResolvedValue([
+    { id: "shift-a", shift_date: "2030-08-25" },
+    { id: "shift-b", shift_date: "2030-08-26" },
+  ]);
+  expect(await runShiftAdminOperation("org", { action: "clear_day", date: "2030-08-25" })).toEqual({ deletedCount: 1 });
+  expect(mocks.lock).toHaveBeenCalledWith(expect.anything(), "org", ["shift-b", "shift-a", "gone"]);
+  expect(mocks.lock.mock.invocationCallOrder[0]).toBeLessThan(mocks.remove.mock.invocationCallOrder[0]);
+  const children = new PgDialect().sqlToQuery(mocks.where.mock.calls[1][0]);
+  expect(children.params).toEqual(["org", "shift-a"]);
+});
+it("delegates admin signup removal to the parent-lock and queue reconciliation helper", async () => {
+  expect(await runShiftAdminOperation("org", { action: "remove_signup", id: "signup" })).toEqual({ id: "signup" });
+  expect(mocks.removeSignup).toHaveBeenCalledWith("signup", "org", expect.anything());
+  expect(mocks.remove).not.toHaveBeenCalled();
+});
+it("reports a concurrently vanished admin removal as not found", async () => {
+  mocks.removeSignup.mockResolvedValue(false);
+  await expect(runShiftAdminOperation("org", { action: "remove_signup", id: "gone" })).rejects.toMatchObject({
+    code: "not_found",
+  });
+});
+it("locks a role-only update's parent and guards the child against movement or concurrent deletion", async () => {
+  mocks.signup.mockResolvedValue({ id: "signup", shiftId: "parent" });
+  mocks.where.mockReturnValue({ returning: mocks.returning });
+  expect(await runShiftAdminOperation("org", { action: "signup_role", id: "signup", role: "lead" })).toEqual({
+    id: "signup",
+  });
+  expect(mocks.lock).toHaveBeenCalledWith(expect.anything(), "org", ["parent"]);
+  expect(mocks.lock.mock.invocationCallOrder[0]).toBeLessThan(mocks.set.mock.invocationCallOrder[0]);
+  expect(new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0]).params).toEqual(["signup", "org", "parent"]);
 });

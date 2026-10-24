@@ -530,6 +530,8 @@ export interface ShiftSignup {
   userId: string;
   status: string | null;
   role: string | null;
+  canceledAt?: string | null;
+  waitlistedAt?: string | null;
 }
 
 export interface ShiftType {
@@ -539,6 +541,10 @@ export interface ShiftType {
 }
 
 export interface Shift {
+  /** Server-owned self-service time window only; publication and capacity are separate. */
+  selfServiceOpen?: boolean;
+  /** Effective capacity for self-service signup; independent of mobile/admin policies. */
+  selfSignupCapacity?: number;
   id: string;
   orgId: string;
   shiftDate: string;
@@ -599,6 +605,8 @@ export interface AdminShelter {
 
 export interface OrgConfig {
   activeCampYear: number;
+  /** Actual configured active camp year; absent on older API deployments. Never a calendar fallback. */
+  configuredActiveCampYear?: number | null;
   id: string;
   name: string;
   slug: string;

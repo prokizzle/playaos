@@ -53,6 +53,27 @@ the form without waiting for an obsolete read. Common dietary choices and
 selection behavior are shared with onboarding; gate requiredness stays with the
 API. Original photo bytes and cropped avatar bytes remain separate in transport.
 
+### Member shift schedules and actions
+
+`MemberShiftSchedule` and `MemberShiftOpportunityCard` remain server-safe display
+exports. Supply public schedule data and an explicit camp-local `today` date;
+never derive the operating year from that clock. Opportunity occupancy is a
+host projection, excluding canceled/queued records; unknown capacity stays
+unknown rather than becoming an unlimited-slot claim.
+
+`@playaos/ui-kit/shifts` preserves the interactive client boundary. Its headless
+controller takes the host's canonical own-signup state and explicit capability
+flags. `canSignup` gates both signup and waitlisting; `canWaitlist` describes the
+selected API protocol, not an independent eligibility grant. Capture member and
+shift identity across writes, retain acknowledged receipts through failed or
+superseded reads, and retry reads without replaying successful mutations. Host
+server actions serialize errors; client adapters reject with the safe result
+message and request a route refresh after canonical readback.
+
+See [shift intent](../../intent/feature-shifts-and-labor.md), the
+[transport anti-pattern](../anti-patterns/self-signup-via-admin-assignment.md)
+and [occupied-capacity anti-pattern](../anti-patterns/queued-signups-as-filled-slots.md).
+
 ### Appearance packs
 
 The member document hub is exported from `@playaos/ui-default/onboarding` and

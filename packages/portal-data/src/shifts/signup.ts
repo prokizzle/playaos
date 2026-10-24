@@ -1,12 +1,13 @@
+import { hasShiftStarted, lockShiftRows, promoteShiftWaitlist, resolveSelfSignupCapacity } from "@playa-os/db";
 import type { DbSchema } from "@playa-os/db/client";
 import { shiftSignups, shifts } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { fromZonedTime } from "date-fns-tz";
-import { and, asc, eq, isNull, not, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 type Db = PostgresJsDatabase<DbSchema>;
-const SHIFT_TIMEZONE = "America/Los_Angeles";
+
+export { resolveSelfSignupCapacity };
 
 type SignupErrorCode = "shift_not_found" | "not_published" | "already_started" | "already_signed_up" | "internal";
 
@@ -44,36 +45,18 @@ export async function signUpForShift(input: {
     if (!shift) return { ok: false, code: "shift_not_found", error: "Shift not found" };
     if (!shift.isPublished) return { ok: false, code: "not_published", error: "Shift is not published" };
 
-    const now = new Date();
-    const today = now.toLocaleDateString("sv-SE", { timeZone: SHIFT_TIMEZONE });
-    if (shift.shiftDate < today) return { ok: false, code: "already_started", error: "Shift has already started" };
-    if (shift.startTime) {
-      const shiftStart = fromZonedTime(`${shift.shiftDate}T${shift.startTime}`, SHIFT_TIMEZONE);
-      if (now >= shiftStart) return { ok: false, code: "already_started", error: "Shift has already started" };
-    }
+    if (hasShiftStarted(shift)) return { ok: false, code: "already_started", error: "Shift has already started" };
 
     const signupId = crypto.randomUUID();
 
     // Lock the shift row while checking capacity and inserting so concurrent signups serialize.
-    const transactionResult = await db.transaction<SignupResult | null>(async (tx) => {
-      const [lockedShift] = await tx.execute<{
-        max_slots: number | null;
-        is_published: boolean;
-        shift_date: string;
-        start_time: string | null;
-      }>(
-        sql`select ${shifts.maxSlots}, ${shifts.isPublished}, ${shifts.shiftDate}, ${shifts.startTime} from ${shifts} where ${shifts.id} = ${shiftId} and ${shifts.orgId} = ${orgId} for update`,
-      );
+    return await db.transaction<SignupResult>(async (tx) => {
+      const [lockedShift] = await lockShiftRows(tx, orgId, [shiftId]);
       if (!lockedShift) return { ok: false, code: "shift_not_found", error: "Shift not found" };
       if (!lockedShift.is_published) return { ok: false, code: "not_published", error: "Shift is not published" };
-      const lockedNow = new Date();
-      const lockedToday = lockedNow.toLocaleDateString("sv-SE", { timeZone: SHIFT_TIMEZONE });
-      if (lockedShift.shift_date < lockedToday)
+      if (hasShiftStarted({ shiftDate: lockedShift.shift_date, startTime: lockedShift.start_time }))
         return { ok: false, code: "already_started", error: "Shift has already started" };
-      if (lockedShift.start_time) {
-        const shiftStart = fromZonedTime(`${lockedShift.shift_date}T${lockedShift.start_time}`, SHIFT_TIMEZONE);
-        if (lockedNow >= shiftStart) return { ok: false, code: "already_started", error: "Shift has already started" };
-      }
+      await promoteShiftWaitlist(tx, orgId, shiftId);
 
       const activeCount = await tx
         .select({ count: sql<number>`count(*)::int` })
@@ -86,10 +69,24 @@ export async function signUpForShift(input: {
             isNull(shiftSignups.canceledAt),
           ),
         );
-      const atCapacity = activeCount[0].count >= (lockedShift.max_slots ?? 6);
+      const atCapacity = activeCount[0].count >= resolveSelfSignupCapacity(lockedShift.max_slots);
 
-      // Gate 2: insert with ON CONFLICT to enforce UNIQUE(shiftId, userId)
-      await tx
+      // A separate cancellation protocol may leave capacity free without promoting
+      // its existing queue. New self-signups must not jump ahead of those members.
+      const queued = await tx.query.shiftSignups.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(shiftSignups.orgId, orgId),
+          eq(shiftSignups.shiftId, shiftId),
+          isNull(shiftSignups.canceledAt),
+          isNotNull(shiftSignups.waitlistedAt),
+        ),
+      });
+      const mustWaitlist = atCapacity || !!queued;
+      // Retained canceled rows keep their identity, but active/queued duplicates
+      // cannot be changed through self-signup.
+      const waitlistedAt = mustWaitlist ? new Date().toISOString() : null;
+      const [inserted] = await tx
         .insert(shiftSignups)
         .values({
           id: signupId,
@@ -97,22 +94,29 @@ export async function signUpForShift(input: {
           userId,
           orgId,
           role: role ?? "volunteer",
-          ...(atCapacity ? { waitlistedAt: new Date().toISOString() } : {}),
+          ...(waitlistedAt ? { waitlistedAt } : {}),
         })
-        .onConflictDoNothing({ target: [shiftSignups.shiftId, shiftSignups.userId] });
-
-      return null;
+        .onConflictDoUpdate({
+          target: [shiftSignups.shiftId, shiftSignups.userId],
+          set: {
+            canceledAt: null,
+            waitlistedAt,
+            status: "signed_up",
+            signedUpByUserId: userId,
+            role: role ?? "volunteer",
+            forceAssigned: false,
+          },
+          setWhere: and(
+            eq(shiftSignups.orgId, orgId),
+            eq(shiftSignups.shiftId, shiftId),
+            eq(shiftSignups.userId, userId),
+            isNotNull(shiftSignups.canceledAt),
+          ),
+        })
+        .returning({ id: shiftSignups.id, waitlistedAt: shiftSignups.waitlistedAt });
+      if (!inserted) return { ok: false, code: "already_signed_up", error: "Already signed up for this shift" };
+      return { ok: true, value: { signupId: inserted.id, waitlisted: inserted.waitlistedAt !== null } };
     });
-    if (transactionResult) return transactionResult;
-
-    // Verify insert actually happened (onConflictDoNothing returns zero rows on conflict)
-    const inserted = await db.query.shiftSignups.findFirst({
-      where: and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)),
-      columns: { id: true, waitlistedAt: true },
-    });
-    if (!inserted) return { ok: false, code: "already_signed_up", error: "Already signed up for this shift" };
-
-    return { ok: true, value: { signupId: inserted.id, waitlisted: inserted.waitlistedAt !== null } };
   } catch (err) {
     logError(err, { action: "shifts/signup", extra: { orgId, shiftId, userId } });
     return { ok: false, code: "internal", error: "Failed to sign up for shift" };
@@ -121,14 +125,19 @@ export async function signUpForShift(input: {
 
 /**
  * Cancel a shift signup. Gate 4b: can't cancel after the shift starts.
- * Gate 3 (waitlist auto-promotion): if there's a waitlisted signup for this
- * shift, the earliest waitlisted user is promoted (waitlisted_at cleared).
+ * Gate 3 (waitlist auto-promotion): removing an occupying signup promotes the
+ * oldest queued member only when locked capacity has room. Queued/historical
+ * cancellations never free a slot.
  */
 export async function cancelShiftSignup(input: {
   db: Db;
   orgId: string;
   signupId: string;
   userId: string;
+  /** Internal caller policy only; mobile has historically allowed past-shift cancellation. */
+  allowPastCancellation?: boolean;
+  /** Internal caller policy for null capacity; null is unlimited, omitted is canonical six. */
+  nullCapacity?: number | null;
 }): Promise<CancelResult> {
   const { db, orgId, signupId, userId } = input;
 
@@ -142,38 +151,43 @@ export async function cancelShiftSignup(input: {
     if (signup.userId !== userId)
       return { ok: false, code: "not_your_signup", error: "Cannot cancel another member's signup" };
 
-    // Gate 4b: can't cancel after shift starts
-    const shift = await db.query.shifts.findFirst({
-      where: and(eq(shifts.id, signup.shiftId), eq(shifts.orgId, orgId)),
-      columns: { startTime: true, shiftDate: true },
-    });
-    if (shift?.startTime) {
-      const shiftStart = new Date(`${shift.shiftDate}T${shift.startTime}`);
-      if (new Date() >= shiftStart)
+    return await db.transaction<CancelResult>(async (tx) => {
+      // Coordinate cancellation/promotion with capacity checks in every signup path.
+      const [shift] = await lockShiftRows(tx, orgId, [signup.shiftId]);
+      if (!shift) return { ok: false, code: "signup_not_found", error: "Signup not found" };
+      // A concurrent cancellation may have removed this row while waiting for the shift lock.
+      const current = await tx.query.shiftSignups.findFirst({
+        where: and(
+          eq(shiftSignups.id, signupId),
+          eq(shiftSignups.orgId, orgId),
+          eq(shiftSignups.shiftId, signup.shiftId),
+          eq(shiftSignups.userId, userId),
+        ),
+        columns: { id: true, canceledAt: true, waitlistedAt: true },
+      });
+      if (!current) return { ok: false, code: "signup_not_found", error: "Signup not found" };
+      const started = hasShiftStarted({ shiftDate: shift.shift_date, startTime: shift.start_time });
+      if (started && !input.allowPastCancellation)
         return { ok: false, code: "shift_already_started", error: "Cannot cancel after shift has started" };
-    }
-
-    // Delete the signup
-    await db.delete(shiftSignups).where(and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)));
-
-    // Gate 3: promote the earliest waitlisted signup (must be waitlisted, not canceled)
-    const waitlisted = await db.query.shiftSignups.findFirst({
-      where: and(
-        eq(shiftSignups.shiftId, signup.shiftId),
-        eq(shiftSignups.orgId, orgId),
-        isNull(shiftSignups.canceledAt),
-        not(isNull(shiftSignups.waitlistedAt)),
-      ),
-      orderBy: asc(shiftSignups.waitlistedAt),
-      columns: { id: true },
+      const removed = await tx
+        .delete(shiftSignups)
+        .where(
+          and(
+            eq(shiftSignups.id, signupId),
+            eq(shiftSignups.orgId, orgId),
+            eq(shiftSignups.userId, userId),
+            eq(shiftSignups.shiftId, signup.shiftId),
+          ),
+        )
+        .returning({ id: shiftSignups.id });
+      if (!removed.length) return { ok: false, code: "signup_not_found", error: "Signup not found" };
+      // Past shifts must not acquire new participants; historical/queued rows free no slot.
+      if (started || current.canceledAt !== null || current.waitlistedAt !== null)
+        return { ok: true, value: { canceled: true, promotedSignupId: null } };
+      const promoted = await promoteShiftWaitlist(tx, orgId, signup.shiftId, { nullCapacity: input.nullCapacity });
+      const promotedSignupId = promoted[0] ?? null;
+      return { ok: true, value: { canceled: true, promotedSignupId } };
     });
-    let promotedSignupId: string | null = null;
-    if (waitlisted) {
-      await db.update(shiftSignups).set({ waitlistedAt: null }).where(eq(shiftSignups.id, waitlisted.id));
-      promotedSignupId = waitlisted.id;
-    }
-
-    return { ok: true, value: { canceled: true, promotedSignupId } };
   } catch (err) {
     logError(err, { action: "shifts/cancel", extra: { orgId, signupId, userId } });
     return { ok: false, code: "internal", error: "Failed to cancel shift signup" };

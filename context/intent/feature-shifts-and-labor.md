@@ -21,6 +21,14 @@ legible and reduces the resentment that builds when the same few people carry th
 
 ## Acceptance Criteria
 
+- Members see published own assignments, coworkers and history in camp-local date groups, including today's commitments.
+- Camp portals can share schedule and signup presentation while retaining their own wording and supported signup rules.
+- Canceled and queued signups do not consume occupied capacity. Canceling a queued signup cannot promote another member into an already-full shift.
+- Admin removals and capacity increases backfill the existing queue oldest first; bulk deletion and signup mutations lock shift parents before signup rows.
+- Self-service controls require the API-owned Pacific date/start-time window.
+- Signup, waitlist and cancellation confirmations come from saved data; a failed confirmation read retries without repeating the mutation.
+- Camp schedules follow the configured year and verified camp membership; unavailable configuration never opens an unscoped schedule.
+
 - [x] Repeating a day copy skips shifts already present, reports copied and skipped counts, and preserves immediate member visibility without carrying over signups (PLA-1378).
 
 - [ ] Administrators can define shifts and the coverage each requires
@@ -35,6 +43,14 @@ legible and reduces the resentment that builds when the same few people carry th
 
 ## Related
 
+- [Pattern: Shared UI kit](../knowledge/patterns/ui-kit-three-tier.md)
+- [Pattern: Camp consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)
+
+- [Decision: Shared camp portal components](../decisions/058-shared-camp-portal-components.md)
+- [Feature: BRC member shifts](../../apps/brc-pickleball-club/context/intent/feature-member-shifts.md)
+- [Anti-pattern: Conflating self-signup and administrative assignment](../knowledge/anti-patterns/self-signup-via-admin-assignment.md)
+- [Anti-pattern: Counting queued signups as capacity](../knowledge/anti-patterns/queued-signups-as-filled-slots.md)
+
 - [Pattern: Domain logic in portal-data](../knowledge/patterns/domain-logic-in-portal-data.md)
 
 - [Project Intent](project-intent.md)
@@ -47,6 +63,7 @@ legible and reduces the resentment that builds when the same few people carry th
 
 ## Status
 - **Status**: Active
+- **Updated**: 2026-10-24 (shared member schedules, self-service controls and occupancy guards)
 - **Updated**: 2026-10-13 (safe repeat copies with immediate portal publication)
 - **Updated**: 2026-09-29 (configurable task-status plumbing retired; built-in three-state model enforced — PLA-1283); 2026-09-15 (admin tasks use getActiveYear — PLA-1150)
 

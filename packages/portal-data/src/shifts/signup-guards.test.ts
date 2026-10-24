@@ -9,6 +9,7 @@ const {
   mockInsertValues,
   mockExecute,
   mockGetActiveYear,
+  mockPromote,
 } = vi.hoisted(() => ({
   mockProfilesFindFirst: vi.fn(),
   mockCampYearsFindFirst: vi.fn(),
@@ -18,6 +19,13 @@ const {
   mockInsertValues: vi.fn(),
   mockExecute: vi.fn(),
   mockGetActiveYear: vi.fn(),
+  mockPromote: vi.fn(),
+}));
+
+vi.mock("@playa-os/db", async () => ({
+  ...(await import("../../../db/src/queries/shift-policy")),
+  lockShiftRows: (await import("../../../db/src/queries/shift-queue")).lockShiftRows,
+  promoteShiftWaitlist: mockPromote,
 }));
 
 vi.mock("@playa-os/db/schema", () => ({
@@ -99,6 +107,7 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.setSystemTime(new Date("2026-07-01T12:00:00Z"));
   vi.clearAllMocks();
+  mockPromote.mockResolvedValue([]);
   mockGetActiveYear.mockResolvedValue({ year: 2025, orgId: "org-1", status: "active" });
   mockProfilesFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
   mockCampYearsFindFirst.mockResolvedValue({ arrivalDate: null, departureDate: null });
@@ -265,4 +274,36 @@ describe("signUpMemberForShift — on-behalf (PLA-972 seam)", () => {
     expect(JSON.stringify(mockProfilesFindFirst.mock.calls)).not.toContain("leader-1");
     expect(JSON.stringify(mockCampYearsFindFirst.mock.calls)).not.toContain("leader-1");
   });
+});
+
+it("reconciles stranded queue capacity before a private direct admission", async () => {
+  mockPromote.mockImplementation(async () => {
+    mockSelectWhere.mockResolvedValue([{ cnt: 5 }]);
+    return ["older-queued"];
+  });
+  await expect(signUpMemberForShift(SELF)).rejects.toThrow("full");
+  expect(mockPromote).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", { nullCapacity: null });
+  expect(mockInsertValues).not.toHaveBeenCalled();
+});
+it("does not let a private unlimited-capacity admission skip an outstanding queue", async () => {
+  mockExecute.mockResolvedValue([
+    { id: "shift-1", max_slots: null, is_published: true, shift_date: "2026-08-30", start_time: null, year: 2025 },
+  ]);
+  mockSignupFindFirst
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce({ id: "queued" });
+  await expect(signUpMemberForShift(SELF)).rejects.toThrow("waitlist");
+  expect(mockInsertValues).not.toHaveBeenCalled();
+});
+
+it("drains a null-unlimited queue before admitting a private member beyond six occupants", async () => {
+  mockExecute.mockResolvedValue([
+    { id: "shift-1", max_slots: null, is_published: true, shift_date: "2026-08-30", start_time: null, year: 2025 },
+  ]);
+  mockSelectWhere.mockResolvedValue([{ cnt: 12 }]);
+  mockPromote.mockResolvedValue(["older-queued"]);
+  await expect(signUpMemberForShift(SELF)).resolves.toEqual({ id: "signup-1" });
+  expect(mockPromote).toHaveBeenCalledWith(expect.anything(), "org-1", "shift-1", { nullCapacity: null });
+  expect(mockInsertValues).toHaveBeenCalled();
 });

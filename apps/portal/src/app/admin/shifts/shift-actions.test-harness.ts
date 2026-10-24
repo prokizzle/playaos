@@ -21,6 +21,11 @@ export const mocks = {
   /** Captured from the cache mock — prefer this over importing `invalidate`. */
   invalidateAdminShifts: vi.fn(),
   track: vi.fn(),
+  updateShiftRecord: vi.fn().mockResolvedValue({ id: "shift-123" }),
+  deleteShiftRecord: vi.fn().mockResolvedValue(true),
+  removeSignup: vi.fn().mockResolvedValue(true),
+  lockShifts: vi.fn(),
+  targetProfile: vi.fn(),
   sendPush: vi.fn().mockResolvedValue(undefined),
 };
 
@@ -64,30 +69,38 @@ vi.mock("@playa-os/db/client", () => {
   insertChain.then = (resolve: (v: unknown[]) => unknown, reject?: (e: unknown) => unknown) =>
     Promise.resolve([]).then(resolve, reject);
 
-  return {
-    dbAdmin: {
-      select: vi.fn(() => makeSelectChain()),
-      insert: vi.fn(() => insertChain),
-      delete: (...args: unknown[]) => {
-        mocks.mockDeleteFn(...args);
-        return { where: mocks.mockDeleteWhere };
+  const database = {
+    select: vi.fn(() => makeSelectChain()),
+    insert: vi.fn(() => insertChain),
+    delete: (...args: unknown[]) => {
+      mocks.mockDeleteFn(...args);
+      return { where: mocks.mockDeleteWhere };
+    },
+    update: () => ({
+      set: (...setArgs: unknown[]) => {
+        mocks.mockUpdateSet(...setArgs);
+        return { where: mocks.mockUpdateWhere };
       },
-      update: () => ({
-        set: (...setArgs: unknown[]) => {
-          mocks.mockUpdateSet(...setArgs);
-          return { where: mocks.mockUpdateWhere };
-        },
-      }),
-      query: {
-        shifts: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
-        shiftTypes: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
-        shiftSignups: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
-        memberCampYears: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
-        shelterAssignments: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
-      },
+    }),
+    query: {
+      profiles: { findFirst: (...args: unknown[]) => mocks.targetProfile(...args) },
+      shifts: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
+      shiftTypes: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
+      shiftSignups: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
+      memberCampYears: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
+      shelterAssignments: { findFirst: (...args: unknown[]) => mocks.mockFindFirst(...args) },
     },
   };
+  return { dbAdmin: { ...database, transaction: async (callback: (tx: unknown) => unknown) => callback(database) } };
 });
+
+vi.mock("@playa-os/db", async (original) => ({
+  ...(await original<typeof import("@playa-os/db")>()),
+  updateShift: (...args: unknown[]) => mocks.updateShiftRecord(...args),
+  deleteShift: (...args: unknown[]) => mocks.deleteShiftRecord(...args),
+  removeShiftSignupAsAdmin: (...args: unknown[]) => mocks.removeSignup(...args),
+  lockShiftRows: (...args: unknown[]) => mocks.lockShifts(...args),
+}));
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: (...args: unknown[]) => mocks.mockGetActiveYear(...args),
@@ -133,4 +146,11 @@ export function resetMockDefaults(): void {
   mocks.invalidateAdminShifts.mockReset();
   mocks.track.mockReset();
   mocks.sendPush.mockReset().mockResolvedValue(undefined);
+  mocks.updateShiftRecord.mockReset().mockResolvedValue({ id: "shift-123" });
+  mocks.deleteShiftRecord.mockReset().mockResolvedValue(true);
+  mocks.removeSignup.mockReset().mockResolvedValue(true);
+  mocks.targetProfile.mockReset().mockResolvedValue({ id: "user-1" });
+  mocks.lockShifts
+    .mockReset()
+    .mockImplementation((_tx: unknown, _orgId: unknown, ids: string[]) => ids.map((id) => ({ id })));
 }

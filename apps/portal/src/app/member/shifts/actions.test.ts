@@ -12,6 +12,7 @@ const {
   mockDeleteWhere,
   mockGetActiveYear,
   mockSignUpMemberForShift,
+  mockCancelShared,
 } = vi.hoisted(() => ({
   mockProfilesFindFirst: vi.fn(),
   mockCampYearsFindFirst: vi.fn(),
@@ -24,6 +25,7 @@ const {
   mockDeleteWhere: vi.fn().mockResolvedValue([]),
   mockGetActiveYear: vi.fn().mockResolvedValue({ year: 2025, orgId: "org-1", status: "active" }),
   mockSignUpMemberForShift: vi.fn(),
+  mockCancelShared: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -66,6 +68,10 @@ vi.mock("@playa-os/db/client", () => {
     },
   };
 });
+
+vi.mock("@playa-os/portal-data/shifts/signup", () => ({
+  cancelShiftSignup: (...args: unknown[]) => mockCancelShared(...args),
+}));
 
 vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
   signUpMemberForShift: (...args: unknown[]) => mockSignUpMemberForShift(...args),
@@ -116,6 +122,7 @@ function setDefaults() {
   ]);
   mockInsertValues.mockResolvedValue([]);
   mockDeleteWhere.mockResolvedValue([]);
+  mockCancelShared.mockReset().mockResolvedValue({ ok: true, value: { canceled: true, promotedSignupId: "queued" } });
 }
 
 describe("signUpForShift", () => {
@@ -173,14 +180,20 @@ describe("cancelShiftSignup", () => {
     const result = await cancelShiftSignup("signup-1");
 
     expect(result.success).toBe(true);
-    expect(mockDeleteFn).toHaveBeenCalled();
-    // Delete is org-scoped (not just by id) — the .where() guard must run.
-    expect(mockDeleteWhere).toHaveBeenCalledTimes(1);
+    expect(mockCancelShared).toHaveBeenCalledWith({
+      db: expect.anything(),
+      orgId: "org-1",
+      userId: "member-1",
+      signupId: "signup-1",
+      allowPastCancellation: true,
+      nullCapacity: null,
+    });
+    expect(mockDeleteFn).not.toHaveBeenCalled();
     expect(invalidate.memberShifts).toHaveBeenCalled();
   });
 
   it("refuses to cancel another member's signup", async () => {
-    mockSignupFindFirst.mockResolvedValue({ id: "signup-1", userId: "other-member" });
+    mockCancelShared.mockResolvedValue({ ok: false, code: "not_your_signup", error: "Cannot cancel another member" });
 
     const result = await cancelShiftSignup("signup-1");
 
@@ -189,7 +202,7 @@ describe("cancelShiftSignup", () => {
   });
 
   it("returns not found when the signup doesn't exist", async () => {
-    mockSignupFindFirst.mockResolvedValue(undefined);
+    mockCancelShared.mockResolvedValue({ ok: false, code: "signup_not_found", error: "Signup not found" });
 
     const result = await cancelShiftSignup("signup-x");
 

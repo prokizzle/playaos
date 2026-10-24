@@ -18,6 +18,11 @@
       "types": "./dist/profile.d.ts",
       "import": "./dist/profile.js",
       "require": "./dist/profile.cjs"
+    },
+    "./shifts": {
+      "types": "./dist/shifts.d.ts",
+      "import": "./dist/shifts.js",
+      "require": "./dist/shifts.cjs"
     }
   },
   "files": ["dist", "style.css", "src/appearance/waffles.css", "README.md"],

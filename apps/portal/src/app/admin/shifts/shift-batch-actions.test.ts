@@ -13,12 +13,27 @@ describe("clearShiftsForDate", () => {
 
   it("clears all shifts for a date", async () => {
     // First select returns shifts for the date
-    mocks.mockSelectWhere.mockResolvedValueOnce([{ id: "shift-1" }, { id: "shift-2" }]);
+    mocks.mockSelectWhere.mockResolvedValueOnce([{ id: "shift-2" }, { id: "shift-1" }]);
+    mocks.lockShifts.mockResolvedValueOnce([
+      { id: "shift-1", shift_date: "2025-08-28", year: 2025 },
+      { id: "shift-2", shift_date: "2025-08-28", year: 2025 },
+    ]);
 
     const result = await clearShiftsForDate("2025-08-28");
 
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.deletedCount).toBe(2);
+    expect(mocks.lockShifts).toHaveBeenCalledWith(expect.anything(), "org-1", ["shift-2", "shift-1"]);
+    expect(mocks.lockShifts.mock.invocationCallOrder[0]).toBeLessThan(mocks.mockDeleteFn.mock.invocationCallOrder[0]);
+  });
+
+  it("does not delete a shift that moved to another date before the parent lock", async () => {
+    mocks.mockSelectWhere.mockResolvedValueOnce([{ id: "shift-1" }]);
+    mocks.lockShifts.mockResolvedValueOnce([{ id: "shift-1", shift_date: "2025-08-29", year: 2025 }]);
+    const result = await clearShiftsForDate("2025-08-28");
+    expect(result).toMatchObject({ success: true, data: { deletedCount: 0 } });
+    expect(mocks.mockDeleteFn).not.toHaveBeenCalled();
+    expect(mocks.invalidateAdminShifts).not.toHaveBeenCalled();
   });
 
   it("returns zero count when no shifts on date", async () => {
@@ -235,8 +250,11 @@ describe("clearShiftsForDate – additional branches", () => {
   it("counts only successful deletions", async () => {
     // Return 3 shifts for the date
     mocks.mockSelectWhere.mockResolvedValueOnce([{ id: "shift-1" }, { id: "shift-2" }, { id: "shift-3" }]);
-    // deleteShift calls delete twice each (signups + shift)
-    // All succeed by default (mocks.mockDeleteWhere resolves)
+    mocks.lockShifts.mockResolvedValueOnce([
+      { id: "shift-1", shift_date: "2025-08-28", year: 2025 },
+      { id: "shift-2", shift_date: "2025-08-28", year: 2025 },
+      { id: "shift-3", shift_date: "2025-08-28", year: 2025 },
+    ]);
 
     const result = await clearShiftsForDate("2025-08-28");
 

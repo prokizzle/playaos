@@ -327,7 +327,9 @@ jobs:
     name: Unit Tests
     needs: ci_gate
     runs-on: self-hosted
-    timeout-minutes: 20
+    # Workspace setup plus core and both camp suites can reach 20 minutes before
+    # runner cleanup completes. Keep a bounded margin so passing tests report success.
+    timeout-minutes: 30
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
       CORE: ${{ needs.ci_gate.outputs.core }}

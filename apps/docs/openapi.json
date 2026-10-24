@@ -1517,7 +1517,16 @@
           },
           "maxSlots": {
             "type": "number",
-            "nullable": true
+            "nullable": true,
+            "description": "Stored capacity; null uses the self-service default, not unlimited capacity. Administrator assignment has a separate policy."
+          },
+          "selfServiceOpen": {
+            "type": "boolean",
+            "description": "Whether the server-owned self-service time window is open. Publication, eligibility and capacity are separate checks."
+          },
+          "selfSignupCapacity": {
+            "type": "integer",
+            "description": "Effective capacity for the existing self-service signup and cancellation policy; not a universal mobile or administrator assignment limit."
           },
           "isPublished": {
             "type": "boolean",
@@ -1541,6 +1550,8 @@
           "startTime",
           "endTime",
           "maxSlots",
+          "selfServiceOpen",
+          "selfSignupCapacity",
           "isPublished",
           "shiftType",
           "shiftSignups"
@@ -1577,6 +1588,14 @@
             "nullable": true
           },
           "role": {
+            "type": "string",
+            "nullable": true
+          },
+          "canceledAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "waitlistedAt": {
             "type": "string",
             "nullable": true
           }
@@ -1788,7 +1807,7 @@
           "maxSlots": {
             "type": "integer",
             "nullable": true,
-            "description": "Capacity; null for unlimited"
+            "description": "Stored capacity; null uses the self-service signup policy default"
           },
           "notes": {
             "type": "string",
@@ -1871,7 +1890,8 @@
           },
           "capacity": {
             "type": "integer",
-            "nullable": true
+            "nullable": true,
+            "description": "Effective self-service signup capacity; administrator assignment has a separate policy."
           },
           "filled": {
             "type": "integer"
@@ -2407,6 +2427,10 @@
           },
           "activeCampYear": {
             "type": "integer"
+          },
+          "configuredActiveCampYear": {
+            "type": "integer",
+            "nullable": true
           }
         },
         "required": [
@@ -2419,7 +2443,8 @@
           "features",
           "plan",
           "logoUrl",
-          "activeCampYear"
+          "activeCampYear",
+          "configuredActiveCampYear"
         ]
       },
       "OrgError": {
@@ -15853,10 +15878,10 @@
             "schema": {
               "type": "string",
               "enum": ["true", "false"],
-              "description": "Only return shifts with available slots"
+              "description": "Only return shifts with available self-service slots; null stored capacity uses the self-service default"
             },
             "required": false,
-            "description": "Only return shifts with available slots",
+            "description": "Only return shifts with available self-service slots; null stored capacity uses the self-service default",
             "name": "openOnly",
             "in": "query"
           },
@@ -16675,7 +16700,7 @@
       "get": {
         "tags": ["Shifts"],
         "summary": "Get a shift roster",
-        "description": "Admin-only. Lists signed-up members and coverage stats. Requires the shifts:write scope.",
+        "description": "Lists signed-up members and coverage stats using effective self-service capacity, including the null-capacity default. Administrator assignment has a separate policy. Requires the shifts:write scope.",
         "security": [
           {
             "apiKey": []

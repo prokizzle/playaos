@@ -1,5 +1,6 @@
 "use server";
 
+import { lockShiftRows, removeShiftSignupAsAdmin } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { memberCampYears, profiles, shelterAssignments, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
@@ -93,13 +94,21 @@ export async function assignUserToShift(shiftId: string, userId: string, options
       }
 
       try {
-        await dbAdmin.insert(shiftSignups).values({
-          shiftId,
-          userId,
-          signedUpByUserId: profileId,
-          status: "confirmed",
-          forceAssigned: options?.forceAssign ?? false,
-          orgId,
+        await dbAdmin.transaction(async (tx) => {
+          if (!(await lockShiftRows(tx, orgId, [shiftId])).length) throw new NotFoundError("Shift");
+          const target = await tx.query.profiles.findFirst({
+            where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+            columns: { id: true },
+          });
+          if (!target) throw new NotFoundError("Member");
+          await tx.insert(shiftSignups).values({
+            shiftId,
+            userId,
+            signedUpByUserId: profileId,
+            status: "confirmed",
+            forceAssigned: options?.forceAssign ?? false,
+            orgId,
+          });
         });
       } catch (err: unknown) {
         if (typeof err === "object" && err !== null && "code" in err && err.code === "23505") {
@@ -136,7 +145,7 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
           profileStatus: profiles.status,
         })
         .from(shelterAssignments)
-        .innerJoin(profiles, eq(profiles.id, shelterAssignments.userId))
+        .innerJoin(profiles, and(eq(profiles.id, shelterAssignments.userId), eq(profiles.orgId, orgId)))
         .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
 
       const activeOccupants = assignments.filter((a) => a.profileStatus === "active");
@@ -186,20 +195,23 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
       let skippedCount = activeOccupants.length;
 
       if (newOccupants.length > 0) {
-        const inserted = await dbAdmin
-          .insert(shiftSignups)
-          .values(
-            newOccupants.map((a) => ({
-              shiftId,
-              userId: a.userId,
-              signedUpByUserId: profileId,
-              status: "confirmed" as const,
-              forceAssigned: options?.forceAssign ?? false,
-              orgId,
-            })),
-          )
-          .onConflictDoNothing({ target: [shiftSignups.shiftId, shiftSignups.userId] })
-          .returning({ userId: shiftSignups.userId });
+        const inserted = await dbAdmin.transaction(async (tx) => {
+          if (!(await lockShiftRows(tx, orgId, [shiftId])).length) throw new NotFoundError("Shift");
+          return tx
+            .insert(shiftSignups)
+            .values(
+              newOccupants.map((a) => ({
+                shiftId,
+                userId: a.userId,
+                signedUpByUserId: profileId,
+                status: "confirmed" as const,
+                forceAssigned: options?.forceAssign ?? false,
+                orgId,
+              })),
+            )
+            .onConflictDoNothing({ target: [shiftSignups.shiftId, shiftSignups.userId] })
+            .returning({ userId: shiftSignups.userId });
+        });
 
         assignedCount = inserted.length;
         skippedCount = activeOccupants.length - assignedCount;
@@ -223,7 +235,7 @@ export async function removeShiftSignup(signupId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await dbAdmin.delete(shiftSignups).where(and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)));
+      await removeShiftSignupAsAdmin(signupId, orgId);
 
       invalidate.adminShifts();
     },

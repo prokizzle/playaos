@@ -9,6 +9,7 @@ Wafflecamp is maintained as an established camp experience. BRC provides the fou
 Camp websites need their own character and continuity. Coordinating shared service changes and branded experiences together reduces repeated reviews and prevents consumers from drifting behind supported capabilities.
 
 ## Acceptance Criteria
+- Wafflecamp retains its assigned-shift and coworker view; club portals can offer their supported signup and waitlist interactions through the same branded presentation. Saved changes are reconciled without repeat submissions, and unavailable reads remain visible failures.
 - Members can edit their own profile, replace their directory photo and change
   communication preferences through brandable forms. Explicit clearing is
   preserved, failed saves retain drafts, and successful writes are confirmed

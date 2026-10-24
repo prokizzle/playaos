@@ -1,7 +1,8 @@
 "use server";
 
+import { deleteShift as deleteShiftRecord, updateShift as updateShiftRecord } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
+import { shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -124,16 +125,8 @@ export async function deleteShift(shiftId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      // Verify shift exists in this org before deleting
-      const shift = await dbAdmin.query.shifts.findFirst({
-        where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
-        columns: { id: true },
-      });
-      if (!shift) throw new NotFoundError("Shift");
-
-      // Delete signups first to prevent orphaned data, then the shift
-      await dbAdmin.delete(shiftSignups).where(and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.orgId, orgId)));
-      await dbAdmin.delete(shifts).where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)));
+      // Deleting the parent first uses the signup FK cascade and the shared lock order.
+      if (!(await deleteShiftRecord(shiftId, orgId))) throw new NotFoundError("Shift");
 
       invalidate.adminShifts();
     },
@@ -167,10 +160,7 @@ export async function updateShift(
         throw new ValidationError("No fields to update");
       }
 
-      await dbAdmin
-        .update(shifts)
-        .set(updateValues)
-        .where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)));
+      await updateShiftRecord(shiftId, orgId, updateValues);
 
       invalidate.adminShifts();
     },
