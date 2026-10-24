@@ -15,7 +15,11 @@ vi.mock("@playa-os/auth", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/auth")>("@playa-os/auth")),
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
-vi.mock("@playa-os/portal-data/payments/member-page", () => ({ getMemberPaymentsPage: readPage }));
+vi.mock("@playa-os/portal-data/payments/member-page", async (original) => ({
+  ...(await original<typeof import("@playa-os/portal-data/payments/member-page")>()),
+  getMemberPaymentsPage: readPage,
+}));
+const { MemberPaymentsUnavailableError } = await import("@playa-os/portal-data/payments/member-page");
 const { memberPaymentsRouter } = await import("../member-payments");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { asMember, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
@@ -62,5 +66,43 @@ describe("member payment overview", () => {
     const response = await memberPaymentsRouter.request("/members/me/payment-overview", { headers });
     expect(response.status).toBe(403);
     expect(readPage).not.toHaveBeenCalled();
+  });
+  it.each([
+    "No active camp year is configured for payments",
+    "Member dues status is unavailable for the active camp year",
+  ])("returns explicit payment unavailability for %s", async (message) => {
+    readPage.mockRejectedValue(new MemberPaymentsUnavailableError(message));
+    const response = await memberPaymentsRouter.request("/members/me/payment-overview", { headers });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: "PAYMENT_UNAVAILABLE", error: message });
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+  it("preserves database failures as server errors rather than returning zero data or a typed context error", async () => {
+    readPage.mockRejectedValue(new Error("database unavailable"));
+    const response = await memberPaymentsRouter.request("/members/me/payment-overview", { headers });
+    expect(response.status).toBe(500);
+    expect(await response.json()).not.toMatchObject({ code: "PAYMENT_UNAVAILABLE" });
+  });
+  it("returns a legitimate canonical zero snapshot successfully", async () => {
+    readPage.mockResolvedValue({
+      year: 2027,
+      duesStatus: {
+        hasPaidBaseDues: false,
+        hasPaidRvDues: false,
+        ownsRvShelter: false,
+        rvAmperage: null,
+        rvType: null,
+        totalPaid: 0,
+      },
+      payments: [],
+      donationWidgetId: null,
+    });
+    const response = await memberPaymentsRouter.request("/members/me/payment-overview", { headers });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      year: 2027,
+      duesStatus: { totalPaid: 0, hasPaidBaseDues: false },
+      payments: [],
+    });
   });
 });

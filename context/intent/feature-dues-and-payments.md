@@ -44,9 +44,12 @@ support quiet, dignified variation in what different members owe.
 - [ ] Those Givebutter jobs run on a schedule. The registry entries exist, but no pg_cron migration schedules them yet.
 - [x] A dues line keeps its member attribution: `dues_payments.user_id` is ON DELETE RESTRICT, so removing a profile cannot silently null who the row belongs to; the duplicate-profile merge moves the attribution to the surviving profile first (PLA-1153)
 
-Members can review their own dues and payment history from a connected camp website without leaving its member portal.
+Members can review their own dues and payment history from a connected camp website without leaving its member portal. Unavailable balances, missing camp-year configuration and unknown payment statuses remain distinct from zero owed or paid. Opening or closing checkout does not confirm payment. Tier availability and assistance remain camp-controlled; shared presentation does not activate payment collection.
 
 ## Related
+- [BRC member dues](../../apps/brc-pickleball-club/context/intent/feature-member-dues.md)
+- [Unavailable payments are not zero](../knowledge/anti-patterns/payment-unavailability-as-zero.md)
+- [Shared camp portal workflows](../decisions/058-shared-camp-portal-components.md)
 - [Decision: Self-only mobile member dashboard](../decisions/049-mobile-member-dashboard.md)
 
 - [Project Intent](project-intent.md)

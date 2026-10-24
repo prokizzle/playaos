@@ -6,6 +6,7 @@ export type ErrorCode =
   | "VALIDATION"
   | "CONFLICT"
   | "PLAN_LIMIT"
+  | "PAYMENT_UNAVAILABLE"
   | "RATE_LIMIT"
   | "DATABASE"
   | "UNKNOWN";

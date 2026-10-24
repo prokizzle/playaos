@@ -1,10 +1,19 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: { index: "src/index.ts", onboarding: "src/onboarding.ts", profile: "src/profile.ts", shifts: "src/shifts.ts" },
+  entry: {
+    payments: "src/payments.ts",
+    index: "src/index.ts",
+    onboarding: "src/onboarding.ts",
+    profile: "src/profile.ts",
+    shifts: "src/shifts.ts",
+  },
   // Preserve client boundaries for interactive workflows without changing the server-safe main entry.
   banner: ({ fileName }) =>
-    fileName.startsWith("onboarding.") || fileName.startsWith("profile.") || fileName.startsWith("shifts.")
+    fileName.startsWith("onboarding.") ||
+    fileName.startsWith("payments.") ||
+    fileName.startsWith("profile.") ||
+    fileName.startsWith("shifts.")
       ? { js: '"use client";' }
       : undefined,
   format: ["esm", "cjs"],

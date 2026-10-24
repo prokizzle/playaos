@@ -3,6 +3,8 @@
 // EditableRow is a behavior molecule with no theme overrides — re-exported as-is.
 // Block-canvas primitives (Canvas / Editable / EditModeProvider / block-registry) are pure
 // behavior — no DaisyUI to apply. Pass through from @playaos/ui untouched.
+
+export type { MemberDuesPaymentStatus, MemberDuesSummaryData, MemberDuesSummaryProps } from "@playaos/ui";
 export {
   AdminShellLayout,
   type AdminShellLayoutProps,
@@ -87,6 +89,7 @@ export {
   MemberProfileSummary,
   type MemberProfileSummaryProps,
 } from "./member-dashboard.js";
+export { MemberDuesSummary } from "./member-dues-summary.js";
 export {
   MemberShiftOpportunityCard,
   type MemberShiftOpportunityCardProps,

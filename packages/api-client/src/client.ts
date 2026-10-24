@@ -126,6 +126,7 @@ import type {
   MemberGroupRosterRow,
   MemberInboxPage,
   MemberOnboardingUpdate,
+  MemberPaymentsOverview,
   MemberPreferences,
   MemberProfileDetails,
   MemberPushPreferences,
@@ -651,6 +652,9 @@ export class PlayaOSClient {
       request(buildUrl(this.baseUrl, "/members/me/gates"), this.auth, opts?.signal, "no-store"),
     dashboard: (opts?: { signal?: AbortSignal }): Promise<MemberDashboard> =>
       request(buildUrl(this.baseUrl, "/members/me/dashboard"), this.auth, opts?.signal),
+    /** Always the acting member, including admins; requires a member token and members:read scope. */
+    paymentOverview: (opts?: { signal?: AbortSignal }): Promise<MemberPaymentsOverview> =>
+      request(buildUrl(this.baseUrl, "/members/me/payment-overview"), this.auth, opts?.signal, "no-store"),
 
     /** Presigned profile-photo upload (PLA-1263). PUT the bytes, then setPhoto. */
     createPhotoUploadUrl: (

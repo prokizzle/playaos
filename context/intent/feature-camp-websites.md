@@ -28,6 +28,10 @@ Camp websites need their own character and continuity. Coordinating shared servi
 - Camp-specific changes can be checked independently; shared changes verify their consumers.
 - A shared repository does not widen members' access to camp data.
 
+Member dues presentation preserves each camp’s configured collection route and
+keeps unavailable balances distinct from paid or zero. Payment activation and
+authenticated staged rollout remain separately controlled. See [dues intent](feature-dues-and-payments.md).
+
 ## Related
 - [Decision: Shared portal components](../decisions/058-shared-camp-portal-components.md)
 - [Decision: BRC identity](../decisions/047-brc-api-identity.md)

@@ -144,6 +144,7 @@ export type {
   MemberInboxNotification,
   MemberInboxPage,
   MemberOnboardingUpdate,
+  MemberPaymentsOverview,
   MemberPreferences,
   MemberProfileDetails,
   MemberPushPreferences,
