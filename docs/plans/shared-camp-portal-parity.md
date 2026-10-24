@@ -143,7 +143,11 @@ document links and diff hygiene before closing the audit task.
   mapping, authenticated API transport, artwork, avatar and Pacific meeting
   formatter; the shared layer never evaluates raw gate inputs. Superseded local
   widgets are removed. The API-owned onboarding layout remains authoritative.
-- Profile/settings, shifts, dues and administration extraction remain the next
+- `playa-3nz.4`: shared profile/photo/preferences controls adopt public self
+  contracts in the Wafflecamp member routes. The old full form remains live for
+  admin editing; dormant phone verification stays disabled. Cropper/transport
+  remain host-owned, including Wafflecamp’s existing upload body limit.
+- Shifts, dues and administration extraction remain the next
   planned work. BRC workflow integration and authenticated appearance/rollout
   acceptance remain separately gated by `playa-j7g.3/.4/.6` and `playa-3nz.8`.
 

@@ -1,9 +1,10 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: { index: "src/index.ts", onboarding: "src/onboarding.ts" },
-  // Keep interactive onboarding separate from server-safe utilities in the main entry.
-  banner: ({ fileName }) => (fileName.startsWith("onboarding.") ? { js: '"use client";' } : undefined),
+  entry: { index: "src/index.ts", onboarding: "src/onboarding.ts", profile: "src/profile.ts" },
+  // Preserve client boundaries for interactive workflows without changing the server-safe main entry.
+  banner: ({ fileName }) =>
+    fileName.startsWith("onboarding.") || fileName.startsWith("profile.") ? { js: '"use client";' } : undefined,
   format: ["esm", "cjs"],
   // Every package here is `type: module`, so leaving extensions unfixed yields
   // .js for ESM and .cjs for CJS — the names package.json `exports` and the

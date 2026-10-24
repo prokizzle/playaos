@@ -75,7 +75,24 @@ Tailwind source scan names that installed package. A transitive dependency of th
 kit does not create the app-local path under pnpm; without the direct dependency,
 removing legacy widgets also removes utility candidates such as progress colors.
 
+The ongoing member profile editor uses public camelCase self-profile details and
+patches, with host-owned active-year resolution, referrer search and directory
+preview. Hidden sections do not write fields. A successful write followed by a
+failed canonical reload exposes a read-only retry. Profile gate requiredness
+remains API-owned; common options and dietary selection are shared. Interactive
+profile, preference and photo workflows have a dedicated client entry, following
+the existing onboarding boundary. The host retains the cropper dependency and
+original-file transport through injected actions; shared UI owns interaction.
+Wafflecamp’s existing server-action upload bridge has a 4 MiB body limit. Its
+client adapter caps combined crop/original bytes at 3.5 MiB before the request
+and explains the smaller-file requirement; public API photo limits remain
+15 MiB original / 5 MiB avatar for hosts with other upload transports.
+The old Wafflecamp form stays reachable for admin editing until its separate
+extraction. Dormant phone verification is not activated by sharing these forms.
+
 ## Related
+
+- [Communications](../../context/intent/feature-communications.md)
 
 - [Wafflecamp member experience](../../apps/wafflecamp/context/intent/project-intent.md)
 

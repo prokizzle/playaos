@@ -18,6 +18,11 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 
 ## Acceptance Criteria
 
+- Members can change optional community communication preferences and see saved
+  values confirmed. Failed status reloads do not repeat consent writes.
+- Administrative notification controls reflect the member’s current permission;
+  hiding them never replaces authorization of the saved change.
+
 - [x] Camps can choose their receiving and sending services independently without changing applicant conversations.
 - [x] Failed or uncertain forwarding remains visible for repair without silently switching the service or account.
 
@@ -71,6 +76,8 @@ See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 - [ ] Wafflecamp sender delivery and inbound applicant replies are accepted operationally.
 
 ## Related
+
+- [Decision: Shared camp portal components](../decisions/058-shared-camp-portal-components.md)
 
 - [Decision: Configurable email adapters](../decisions/057-configurable-email-adapters.md)
 - [Pattern: Configurable email receiving](../knowledge/patterns/configurable-email-receiving.md)

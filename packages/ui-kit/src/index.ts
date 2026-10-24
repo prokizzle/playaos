@@ -69,6 +69,23 @@ export {
   type SignedDocumentCopiesProps,
   type SignedDocumentCopy,
 } from "@playaos/ui-default/onboarding";
+// Interactive profile workflows retain the neutral package's client boundary.
+export {
+  MemberAvatarEditor,
+  type MemberAvatarEditorProps,
+  MemberPhotoUpload,
+  type MemberPhotoUploadProps,
+  MemberPreferences,
+  type MemberPreferencesCopy,
+  type MemberPreferencesPatch,
+  type MemberPreferencesProps,
+  MemberProfileEditor,
+  type MemberProfileEditorProps,
+  type ProfileEditorOptions,
+  type ProfileEditorSection,
+  type ProfileEventDateRange,
+  type ProfileReferrer,
+} from "@playaos/ui-default/profile";
 
 export type { AuditTimelineProps, EmailLogEntry, WebhookLogEntry } from "./admin/audit-timeline.js";
 export { AuditTimeline } from "./admin/audit-timeline.js";
