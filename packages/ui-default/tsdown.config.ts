@@ -2,6 +2,7 @@ import { defineConfig } from "tsdown";
 
 export default defineConfig({
   entry: {
+    admin: "src/admin.ts",
     payments: "src/payments.ts",
     index: "src/index.ts",
     onboarding: "src/onboarding.ts",
@@ -11,6 +12,7 @@ export default defineConfig({
   // Preserve client boundaries for interactive workflows without changing the server-safe main entry.
   banner: ({ fileName }) =>
     fileName.startsWith("onboarding.") ||
+    fileName.startsWith("admin.") ||
     fileName.startsWith("payments.") ||
     fileName.startsWith("profile.") ||
     fileName.startsWith("shifts.")

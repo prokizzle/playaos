@@ -372,6 +372,9 @@
           {
             "type": "object",
             "properties": {
+              "workflowCapabilities": {
+                "$ref": "#/components/schemas/ApplicationWorkflowCapabilities"
+              },
               "phone": {
                 "type": "string",
                 "nullable": true
@@ -430,6 +433,7 @@
               }
             },
             "required": [
+              "workflowCapabilities",
               "phone",
               "birthday",
               "referrer",
@@ -443,6 +447,70 @@
             ]
           }
         ]
+      },
+      "ApplicationWorkflowCapabilities": {
+        "type": "object",
+        "properties": {
+          "transitions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "to": {
+                  "type": "string",
+                  "enum": ["approved", "rejected", "waitlisted", "interviewed"]
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": ["to", "enabled"]
+            }
+          },
+          "invite": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["enabled"]
+          },
+          "interviewNote": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["enabled"]
+          },
+          "annotations": {
+            "type": "object",
+            "properties": {
+              "notes": {
+                "type": "boolean"
+              },
+              "tags": {
+                "type": "boolean"
+              },
+              "scores": {
+                "type": "boolean"
+              }
+            },
+            "required": ["notes", "tags", "scores"]
+          }
+        },
+        "required": ["transitions", "invite", "interviewNote", "annotations"]
       },
       "ApplicationCapacity": {
         "type": "object",

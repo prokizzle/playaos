@@ -39,6 +39,48 @@ receive action callbacks and canonical state, never a credential or raw auth sub
 See [self-signup transport](../anti-patterns/self-signup-via-admin-assignment.md)
 and [shift intent](../../intent/feature-shifts-and-labor.md).
 
+## Canonical reconciliation after admin writes
+
+Use a synchronous mutex spanning both the mutation and its canonical read, so
+rapid sibling actions cannot start duplicate writes before React renders pending
+state. Acknowledged writes remain locked until the current canonical read
+succeeds. A failed reload offers a read-only retry; it must not replay the write.
+An ambiguous transport failure may have committed server-side, so reconcile
+before allowing another mutation rather than claiming it was rejected. A known
+business rejection can report its reason without claiming a successful write.
+
+Only an accepted read for the current owner and generation counts as successful
+reconciliation. A discarded, superseded or obsolete-owner read cannot release
+the lock or announce success. Owner changes invalidate obsolete completions;
+callbacks must report whether their canonical snapshot was actually accepted.
+API-projected capabilities remain advisory and canonical mutations recheck all
+permissions and business rules. Portaled dialogs preserve the record identifier
+on an ancestor so removal after a filtered reload can restore focus to the stable
+list region; restoring focus to an unmounted row cannot succeed. If a dialog closes
+while its action trigger is disabled or hidden, verify focus landed and otherwise
+focus the visible read-only retry when reconciliation is required, or the stable
+menu trigger otherwise. Rendering feedback inside a hidden dialog can steal a
+shared ref from the visible retry, so mount each feedback control once. Keep Cancel outside write-disabled fields so a failed
+write cannot trap a pointer or touch user behind an inert retry control.
+
+Table cell functions passed to `flexRender` are component identities. Keep them
+stable across queue renders; use typed context for current callbacks and labels.
+Recreating a cell function remounts the action controller and discards pending or
+retry-only locks and drafts even when the row ID is unchanged. Verify this with
+the real table and independently pending rows, rather than mocking the table.
+Keep the controller keyed by record ID while that record stays visible across
+filter changes; reject reads captured under obsolete filters and let read-only
+retry use the current filters without discarding the pending-write mutex.
+
+W member detail uses the configured active camp year. Only an actual API 404 is
+not-found; unavailable context and failed history reads render unavailable states,
+never invented empty history. The shared activity feed serves both application
+activity and live W member edit history through explicit host projections.
+
+See [membership intent](../../intent/feature-membership-lifecycle.md),
+[ADR-122](../../../docs/decisions/122-shared-camp-portal-components.md), and the
+[source inventory](../../../docs/plans/shared-camp-portal-parity.md).
+
 ## Example
 From `apps/brc-pickleball-club/package.json`:
 

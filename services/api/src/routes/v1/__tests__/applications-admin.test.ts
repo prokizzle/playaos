@@ -342,3 +342,57 @@ describe("application workflow", () => {
     expect(workflowOptionsMock).not.toHaveBeenCalled();
   });
 });
+
+describe("admin application capability scope projection", () => {
+  it.each([
+    { endpoint: "list", writable: false },
+    { endpoint: "detail", writable: false },
+    { endpoint: "list", writable: true },
+    { endpoint: "detail", writable: true },
+  ])("projects $endpoint capabilities for write access=$writable", async ({ endpoint, writable }) => {
+    validateApiKeyMock.mockResolvedValue({
+      orgId: ORG_ID,
+      keyId: "22222222-2222-4222-8222-222222222222",
+      scopes: writable ? ["applications:read", "applications:write"] : ["applications:read"],
+      plan: "free",
+    });
+    const application = {
+      id: APP_ID,
+      userId: "user-1",
+      orgId: ORG_ID,
+      status: "pending",
+      year: 2027,
+      createdAt: null,
+      updatedAt: null,
+      agreesToPrinciples: true,
+    };
+    listApplicationsMock.mockResolvedValue([application]);
+    getApplicationByIdMock.mockResolvedValue(application);
+    const response = await applicationsAdminRouter.request(
+      endpoint === "list" ? "/admin/applications" : `/admin/applications/${APP_ID}`,
+      { headers: ADMIN_HEADER },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const row = endpoint === "list" ? body.data[0] : body;
+    expect(row.workflowCapabilities).toMatchObject({
+      invite: { enabled: writable },
+      interviewNote: { enabled: writable },
+      annotations: { notes: writable, tags: writable, scores: writable },
+    });
+    expect(row.workflowCapabilities.transitions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ to: "approved", enabled: writable }),
+        expect.objectContaining({ to: "waitlisted", enabled: writable }),
+        expect.objectContaining({ to: "interviewed", enabled: false }),
+      ]),
+    );
+    if (!writable) {
+      expect(
+        row.workflowCapabilities.transitions.every(
+          (item: { enabled: boolean; reason?: string }) => !item.enabled && Boolean(item.reason),
+        ),
+      ).toBe(true);
+    }
+  });
+});

@@ -28,6 +28,11 @@
       "types": "./dist/payments.d.ts",
       "import": "./dist/payments.js",
       "require": "./dist/payments.cjs"
+    },
+    "./admin": {
+      "types": "./dist/admin.d.ts",
+      "import": "./dist/admin.js",
+      "require": "./dist/admin.cjs"
     }
   },
   "files": ["dist", "style.css", "src/appearance/waffles.css", "README.md"],

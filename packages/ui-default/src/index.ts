@@ -42,6 +42,7 @@ export {
   useEditMode,
 } from "@playaos/ui";
 
+export { type AdminActivityEntry, AdminActivityFeed, type AdminActivityFeedProps } from "./admin-activity-feed.js";
 export type { AlertTileProps } from "./alert-tile.js";
 export { AlertTile } from "./alert-tile.js";
 export type { BadgeProps, BadgeSize, BadgeTone } from "./badge.js";

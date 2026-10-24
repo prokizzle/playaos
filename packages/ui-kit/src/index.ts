@@ -28,6 +28,9 @@ export type {
   SidebarNavSection,
 } from "@playaos/ui-default";
 export {
+  type AdminActivityEntry,
+  AdminActivityFeed,
+  type AdminActivityFeedProps,
   AdminShellLayout,
   Canvas,
   closeMobileDrawer,

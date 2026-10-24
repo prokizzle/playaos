@@ -70,6 +70,7 @@ export type {
   ApplicationStatus,
   ApplicationTransitionPayload,
   ApplicationTransitionResponse,
+  ApplicationWorkflowCapabilities,
   ApplicationWorkflowInput,
   ApplicationWorkflowOptions,
   BikeRentalCatalogItem,
