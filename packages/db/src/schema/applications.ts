@@ -8,6 +8,7 @@ import {
   jsonb,
   pgPolicy,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -151,6 +152,26 @@ export const applications = pgTable(
     ),
   ],
 );
+
+/** Opaque public-create receipts; server-only, never a browser application projection. */
+export const publicApplicationSubmissionReceipts = pgTable(
+  "public_application_submission_receipts",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    submissionKey: uuid("submission_key").notNull(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    acceptedYear: integer("accepted_year").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.orgId, table.submissionKey] }),
+    unique("public_application_submission_receipts_application_id_key").on(table.applicationId),
+  ],
+).enableRLS();
 
 export const applicationAuditLogs = pgTable(
   "application_audit_logs",

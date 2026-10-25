@@ -17,6 +17,8 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- External applications can recover an exact accepted submission using a camp-scoped receipt; changed answers conflict, and fresh submissions use the configured camp year.
+
 - Administrators can select actual active interview booking links and read back saved camp branding through camp-scoped contracts; missing configuration remains distinguishable from a read failure.
 
 - Camp consumers can share schedule and signup controls without changing member identity or silently switching between self-service and administrator operations. Published schedules, occupied capacity and waitlist placement remain service-owned.
@@ -148,6 +150,9 @@ separate from passing adapter tests.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
 
 ## Related
+
+- [Decision: Public application receipts](../decisions/059-public-application-receipts.md)
+- [BRC public applications](../../apps/brc-pickleball-club/context/intent/feature-public-applications.md)
 - [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
 
 - [Decision: Shared portal components](../decisions/058-shared-camp-portal-components.md)

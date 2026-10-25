@@ -879,6 +879,8 @@ export interface MemberGroupRosterRow {
 // `@playaos/api-client/schemas` subpath (zod is an optional peer dependency).
 // The two are locked together by a compile-time guard in applications-schema.test.ts.
 export interface ApplicationCreatePayload {
+  /** Stable opaque UUID for exact-payload receipt recovery; never reuse for changed answers. */
+  submission_id?: string;
   acknowledged_expectations?: true;
   first_name: string;
   last_name: string;
@@ -908,6 +910,10 @@ export interface ApplicationCreatePayload {
 export interface ApplicationCreateResponse {
   applicationId: string;
   status: string;
+  /** Original accepted camp year. */
+  year?: number;
+  /** Present for opted-in submissions; only false authorizes fresh delivery side effects. */
+  replayed?: boolean;
 }
 
 // --- Admin write APIs (PLA-489) -------------------------------------------

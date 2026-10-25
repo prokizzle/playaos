@@ -2471,6 +2471,12 @@
       ]
     },
     {
+      "table": "public_application_submission_receipts",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "push_logs",
       "rls_enabled": true,
       "realtime_published": false,

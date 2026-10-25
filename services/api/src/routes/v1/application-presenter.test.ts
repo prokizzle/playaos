@@ -3,6 +3,28 @@ import { describe, expect, it } from "vitest";
 import { presentApplication, presentApplicationAdmin } from "./application-presenter";
 
 describe("presentApplication", () => {
+  it("never exposes opaque public receipt keys or payload hashes in member or admin projections", () => {
+    const persisted = {
+      id: "app-1",
+      userId: "user-1",
+      orgId: "org-1",
+      year: 2030,
+      status: "pending",
+      createdAt: null,
+      updatedAt: null,
+      publicSubmissionKey: "e64fc29c-b2f2-4a71-a290-ef0761ebc409",
+      publicSubmissionHash: "opaque-server-hash",
+      customFields: { brc: { version: 1, name: "Cher" } },
+    };
+    for (const projection of [presentApplication(persisted), presentApplicationAdmin(persisted)]) {
+      expect(projection.customFields).toEqual(persisted.customFields);
+      expect(projection).not.toHaveProperty("publicSubmissionKey");
+      expect(projection).not.toHaveProperty("publicSubmissionHash");
+      expect(JSON.stringify(projection)).not.toContain(persisted.publicSubmissionKey);
+      expect(JSON.stringify(projection)).not.toContain(persisted.publicSubmissionHash);
+    }
+  });
+
   it("derives profile email and name parts when profile data is joined", () => {
     expect(
       presentApplication({
