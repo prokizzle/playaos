@@ -37,6 +37,7 @@ questions that would otherwise become interpersonal disputes.
 - [ ] Application-audit findings reach each camp's admins (digest), and webhook / scheduled-job failures reach a watched ops channel (Sentry)
 
 ## Related
+- [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
 
 - [Anti-pattern: Extension presence is not coverage](../knowledge/anti-patterns/installed-extension-is-not-audit-coverage.md)
 

@@ -21,6 +21,8 @@ export interface AdminApplicationActionsProps {
     addInterviewNote: (id: string, note: string) => Promise<AdminRecordActionResult>;
     reload: () => Promise<void>;
   };
+  /** Share one record coordinator with adjacent annotation controls. */
+  controller?: ReturnType<typeof useAdminRecordAction>;
   detailsHref?: string;
   visibleTransitions?: readonly Target[];
 }
@@ -32,9 +34,11 @@ function ApplicationActions({
   application,
   actions,
   detailsHref,
+  controller,
   visibleTransitions = ["approved", "rejected"],
 }: AdminApplicationActionsProps) {
-  const state = useAdminRecordAction({ ownerKey: application.id, reload: actions.reload });
+  const internalState = useAdminRecordAction({ ownerKey: application.id, reload: actions.reload });
+  const state = controller ?? internalState;
   const caps = application.workflowCapabilities;
   const locked = state.busy || state.needsReload;
   const retryTrigger = useRef<HTMLButtonElement>(null);

@@ -3536,3 +3536,24 @@ Admin adoption and staged deployment/rollback acceptance remain pending. See
 [ADR-121](../../docs/decisions/121-brc-current-oauth-and-member-identity.md),
 [ADR-122](../../docs/decisions/122-shared-camp-portal-components.md), and
 [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).
+
+
+## 2026-10-24 — BRC administrator API adoption (playa-j7g.4)
+
+BRC administration adopts verified actor-bound reads/writes, configured-year
+roster, application triage, dues, shifts, activity, settings and scheduling. Shared
+queue/roster/actions/annotations reuse one application controller across panels.
+Unavailable reads remain failures; partial or unknown email delivery shows a
+receipt without a blind retry. Active booking links and canonical branding gain
+additive public read fields. Public submission and token booking remain intact;
+no real messages, charges, calendars or provider configuration are changed by
+validation. See [BRC administration intent](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
+and [ADR-121](../../docs/decisions/121-brc-current-oauth-and-member-identity.md).
+Staged acceptance and legacy reconciliation remain separately gated.
+
+Browser hardening retains local application/dues receipts and read retries during
+sustained canonical outages, avoiding automatic server-page refresh that unmounts
+the controller. Manual entries use the canonical year ledger and eligible payer
+read model, rather than fabricating a dues row after a pending-payment insert.
+See [canonical retry](../knowledge/anti-patterns/canonical-retry-via-server-page-refresh.md)
+and [manual payment compatibility](../knowledge/anti-patterns/manual-payment-via-pending-record.md).

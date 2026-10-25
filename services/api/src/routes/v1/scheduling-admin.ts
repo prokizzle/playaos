@@ -38,6 +38,7 @@ const result = z
   .openapi("SchedulingAdminResult");
 const snapshot = z
   .object({
+    bookingLinks: z.array(z.object({ id: z.string(), title: z.string() })),
     googleConnected: z.boolean(),
     interviewer: z
       .object({ id: z.string(), schedulingType: z.string().nullable(), externalSchedulingUrl: z.string().nullable() })
