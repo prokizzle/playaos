@@ -26,6 +26,8 @@ export interface MemberOnboardingActions {
 }
 export interface MemberOnboardingProps {
   initialSnapshot: MemberBootstrap;
+  /** Preserve an enclosing application main landmark when embedding the workflow. */
+  embedded?: boolean;
   loadSnapshot: () => Promise<MemberBootstrap>;
   actions: MemberOnboardingActions;
   appearance?: OnboardingAppearance;
@@ -61,6 +63,7 @@ function htmlContent(content: MemberBootstrap["unsignedDocuments"][number]["cont
 /** The API selects the gate. The kit owns forms, refresh/retry, and the outer experience. */
 export function MemberOnboarding({
   initialSnapshot,
+  embedded = false,
   loadSnapshot,
   actions,
   appearance = {},
@@ -182,6 +185,7 @@ export function MemberOnboarding({
     default:
       content = <p role="alert">This preparation step is not supported. Please update this camp interface.</p>;
   }
+  const Content = embedded ? "section" : "main";
   return (
     <GateNavigationContext.Provider
       value={{
@@ -195,7 +199,7 @@ export function MemberOnboarding({
     >
       <div className={cn("min-h-screen bg-base-200", appearance.classNames?.root)}>
         {header && <header className={appearance.classNames?.header}>{header}</header>}
-        <main
+        <Content
           className={cn("mx-auto flex max-w-2xl flex-col gap-6 p-6", appearance.classNames?.content)}
           aria-busy={flow.isPending}
         >
@@ -222,7 +226,7 @@ export function MemberOnboarding({
             </div>
           )}
           <fieldset disabled={flow.isPending}>{content}</fieldset>
-        </main>
+        </Content>
       </div>
     </GateNavigationContext.Provider>
   );

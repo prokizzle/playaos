@@ -2176,3 +2176,21 @@ describe("ShelterWizard", () => {
     });
   });
 });
+
+it("enforces the canonical maximum RV length through native input validity", async () => {
+  const actions = makeActions();
+  render(<ShelterWizard actions={actions} firstName="Test" />);
+  fireEvent.click(screen.getByRole("button", { name: /i'm bringing an rv or trailer/i }));
+  fireEvent.click(await screen.findByRole("button", { name: /i'm paying/i }));
+  const length = await screen.findByRole<HTMLInputElement>("spinbutton", { name: /rv length/i });
+  expect(length.min).toBe("10");
+  expect(length.max).toBe("50");
+  fireEvent.change(length, { target: { value: "51" } });
+  expect(length.validity.rangeOverflow).toBe(true);
+  expect(length.checkValidity()).toBe(false);
+  fireEvent.change(length, { target: { value: "50" } });
+  expect(length.checkValidity()).toBe(true);
+  fireEvent.change(length, { target: { value: "10" } });
+  expect(length.checkValidity()).toBe(true);
+  expect(actions.createRvShelterAndMarkWizardDone).not.toHaveBeenCalled();
+});

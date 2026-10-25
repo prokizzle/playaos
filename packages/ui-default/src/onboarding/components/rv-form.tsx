@@ -301,6 +301,7 @@ export function RvForm({ actions, onBack, firstName }: RvFormProps): JSX.Element
               type="number"
               className="input input-bordered w-full"
               min={10}
+              max={50}
               value={rvLengthFt}
               onChange={(e) => setRvLengthFt(Math.max(10, parseInt(e.target.value, 10) || 10))}
               disabled={isSubmitting}

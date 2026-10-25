@@ -18,6 +18,8 @@ Members should not repeat completed work or get stuck after signing. Camp teams 
 - Members see the same camp and year terms in their preview and signed copy.
 - Saved shelters and sharing information survive progress retries without duplicate creation.
 - Camp branding can change without changing which steps are required.
+- Embedded preparation keeps one main-content landmark in the host page.
+- RV lengths are validated against the API-supported 10–50 foot range before submission.
 
 ## Related
 - [Project Intent](project-intent.md)

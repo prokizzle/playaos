@@ -7,6 +7,7 @@ choice lives in [ADR-122](../../docs/decisions/122-shared-camp-portal-components
 the [audit](../../docs/plans/shared-camp-portal-parity.md) records scope and evidence.
 
 ## Related
+- [BRC member portal adoption](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md) — verified self-service and safe directory boundaries; staged acceptance remains separate.
 - [BRC member dues](../../apps/brc-pickleball-club/context/intent/feature-member-dues.md)
 - [Unavailable payments are not zero](../knowledge/anti-patterns/payment-unavailability-as-zero.md)
 - [Dues and payments](../intent/feature-dues-and-payments.md)
@@ -19,10 +20,6 @@ the [audit](../../docs/plans/shared-camp-portal-parity.md) records scope and evi
 - [Public API and embeds](../intent/feature-public-api-and-embeds.md)
 - [Consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)
 - [Three-tier UI](../knowledge/patterns/ui-kit-three-tier.md)
-
-## Status
-- **Created**: 2026-10-23 (Phase: Intent)
-- **Status**: Accepted boundary; document, dashboard, profile and shift extraction tracked by `playa-3nz`.
 
 ## Admin extraction boundary
 
@@ -39,3 +36,7 @@ BRC admin adoption and cross-consumer acceptance remain pending.
 
 - [Canonical reconciliation pattern](../knowledge/patterns/camp-consumer-isolation.md#canonical-reconciliation-after-admin-writes)
   records the load-bearing write/read mutex and superseded-read rules.
+
+## Status
+- **Created**: 2026-10-23 (Phase: Intent)
+- **Status**: Accepted boundary; document, dashboard, profile and shift extraction tracked by `playa-3nz`.
