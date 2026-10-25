@@ -42,6 +42,8 @@ export interface MemberShellLayoutProps {
    */
   sidebarFooter?: ReactNode;
   children: ReactNode;
+  /** Use div when an enclosing application layout already owns the main landmark. */
+  contentAs?: "main" | "div";
 }
 
 /**
@@ -68,6 +70,7 @@ export function MemberShellLayout({
   nav,
   sidebarFooter,
   children,
+  contentAs: Content = "main",
 }: MemberShellLayoutProps) {
   // useId so two MemberShellLayouts on the same page (e.g. nested or
   // server-rendered then client-rehydrated) don't collide on a hardcoded
@@ -96,7 +99,7 @@ export function MemberShellLayout({
         </div>
 
         {/* Page content */}
-        <main className="flex-1 p-4 md:p-8">{children}</main>
+        <Content className="flex-1 p-4 md:p-8">{children}</Content>
       </div>
 
       {/* Sidebar drawer */}

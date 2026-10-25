@@ -206,3 +206,32 @@ presentation. See the [canonical reconciliation pattern](../../context/knowledge
 for mutex lifetime, acknowledged/ambiguous outcomes and superseded-read rules.
 The independent scheduling defect is tracked as `playa-chhay`; it is outside
 this extraction and is not represented as repaired here.
+
+
+## BRC member adoption candidate (playa-j7g.3)
+
+The BRC member home/dues, profile/photo/preferences, documents/waivers and safe
+directory now consume the public shared surfaces through verified member-bound
+adapters. Existing shift signup/cancel/waitlist transport and views are preserved.
+Current configured-year data is required for annual workflows; directory browsing
+is season-independent. Year-joined editing remains a host metadata control over
+the supported self-update contract, with canonical read-only retry.
+
+Only the API gate plan determines preparation status and next step. BRC's
+`/member/onboarding` uses the shared onboarding journey for all five selected
+gates: attendance, account, documents, profile and shelter. Its request-bound
+actions validate the acting profile and configured camp year, and supported
+shelter completion operations are atomic. Saved progress is reread before
+advancement; failed reads retry without repeating acknowledged writes. The supported document page
+exposes current-year signatures and past-year resource groups; prior-year signed
+agreement groups are not fabricated. Existing signed records are never deleted.
+
+This source adoption does not certify authenticated staging, configure providers,
+provision OAuth/session secrets, retire SheetDB, or deploy production. BRC admin
+adoption remains playa-j7g.4; parity acceptance and release remain playa-3nz.8 and
+playa-j7g.6. See [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).
+
+Original photo bytes are retained, but existing-photo editing currently recrops
+the displayed avatar through the public shared control. A member-self original
+retrieval contract and original-source recropping are separately tracked in
+`playa-3714n`; the administrator-only download route is not used as a bypass.

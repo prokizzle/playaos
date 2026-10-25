@@ -242,3 +242,25 @@ presentation. See the [canonical reconciliation pattern](../../context/knowledge
 for mutex lifetime, acknowledged/ambiguous outcomes and superseded-read rules.
 The independent scheduling defect is tracked as `playa-chhay`; it is outside
 this extraction and is not represented as repaired here.
+
+## BRC member adoption (playa-j7g.3)
+
+BRC now consumes the extracted dashboard, dues summary, profile/photo/preferences,
+document hub/signature receipts and directory cards with request-bound adapters.
+It preserves the existing shared shift flow. `/member/onboarding` adopts the shared
+onboarding controller and makes all five API-selected gates actionable: attendance,
+account, documents, profile and shelter. Request-bound actions validate the acting
+profile and configured year; supported shelter operations complete their writes
+atomically. Canonical rereads govern advancement, with no local readiness decision
+tree or optimistic completion.
+
+Published legacy waiver documents are projected as required agreements for hub
+presentation while preserving canonical IDs, signature state and strict API sign
+checks. Documents and waivers URLs remain; the application-ID lookup and legacy
+embed signing path are removed. Past-year resource groups come from the public
+member page contract; prior-year signed-agreement groups are not fabricated.
+
+Dues use the club's actual collection rows plus canonical payment history;
+unavailable reads do not become zero or empty history. No provider is activated.
+See [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).
+BRC administration, cross-consumer acceptance and deployment remain separate.

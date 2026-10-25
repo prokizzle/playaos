@@ -112,6 +112,24 @@ pnpm --filter @playa-os/wafflecamp run test
 - [Decision: Camp sites share the workspace](../../decisions/046-camp-sites-workspace.md)
 - [Feature: Branded camp websites](../../intent/feature-camp-websites.md)
 
+## BRC self-service adapters
+
+Use the guard's ctx.client for person-bound calls. readMemberCampYear verifies
+org identity and accepts only configuredActiveCampYear; directory-safe reads do
+not require an annual year. Self profile reads use members.selfProfile, writes
+use updateSelfProfile with a server-resolved year. The existing year-joined
+metadata control uses the supported bound members.selfUpdate v1 dispatch.
+
+Photo bytes go from the browser to a scoped presigned upload URL, then a guarded
+setPhoto action; raw storage paths are not editable profile fields. Published
+legacy waiver records keep their IDs and signatures when mapped to the shared
+hub's required-agreement presentation. Only strict member-bound sign/download
+contracts are used; no application ID is guessed from an admin list.
+
+Dues combine current member collection rows with real payment history, and any
+missing read stays unavailable. See [BRC member intent](../../../apps/brc-pickleball-club/context/intent/feature-member-portal.md)
+and [ADR-121](../../../docs/decisions/121-brc-current-oauth-and-member-identity.md).
+
 ## Status
 - **Created**: 2026-10-22
 - **Status**: Active

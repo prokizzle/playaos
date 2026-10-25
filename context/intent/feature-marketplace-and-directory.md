@@ -46,6 +46,14 @@ have never met, and putting names to faces before arrival makes the camp cohere 
 - [Pattern: RLS Dual Client](../knowledge/patterns/rls-dual-client.md)
 - [Anti-pattern: Retry guard tested against an error shape production never raises](../knowledge/anti-patterns/synthetic-error-fixture-hides-broken-retry.md)
 
+## Club directory privacy
+
+BRC campmate browsing shows only directory-safe identity and consented social
+information. A missing entry differs from a denied or unavailable read; browsing
+never requires another member's private profile or financial records. See
+[BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md)
+and [BRC identity decision](../decisions/047-brc-api-identity.md).
+
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-09-25 (PLAYA-OS-15 — pool-rejection resilience on public browse)
