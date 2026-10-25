@@ -21,6 +21,8 @@ export async function getOrgConfig(orgId: string) {
       features: true,
       plan: true,
       logoUrl: true,
+      tagline: true,
+      description: true,
     },
   });
 }

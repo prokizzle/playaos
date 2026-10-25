@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/playaos/session";
 import { PageHeader } from "@playaos/ui";
 
 import { listMembers } from "@/lib/playaos/members";
@@ -8,8 +10,10 @@ import { MemberTable } from "./member-table";
 export const dynamic = "force-dynamic";
 
 export default async function MembersPage() {
+  const ctx = await getSession();
+  if (!ctx) redirect("/sign-in?return_to=/admin");
   const [members, sheetdbByEmail] = await Promise.all([
-    listMembers({ year: new Date().getFullYear() }),
+    listMembers(ctx),
     // SheetDB read is best-effort — never block the roster if it's down.
     sheetdbRowsByEmail().catch(() => new Map<string, SheetdbRow>()),
   ]);
@@ -21,11 +25,7 @@ export default async function MembersPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Members"
-        className="mb-6"
-        titleClassName="font-bold text-2xl text-court"
-      />
+      <PageHeader title="Members" className="mb-6" titleClassName="font-bold text-2xl text-court" />
       <Suspense fallback={<p className="text-court/50">Loading...</p>}>
         <MemberTable members={members} campByEmail={campByEmail} />
       </Suspense>

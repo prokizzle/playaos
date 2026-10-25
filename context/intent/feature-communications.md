@@ -76,6 +76,7 @@ See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 - [ ] Wafflecamp sender delivery and inbound applicant replies are accepted operationally.
 
 ## Related
+- [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
 
 - [Decision: Shared camp portal components](../decisions/058-shared-camp-portal-components.md)
 

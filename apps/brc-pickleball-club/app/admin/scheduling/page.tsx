@@ -1,85 +1,86 @@
-// app/admin/scheduling/page.tsx
 import { PageHeader } from "@playaos/ui";
-
+import { redirect } from "next/navigation";
 import { getSession } from "@/lib/playaos/session";
-import {
-  getAvailability,
-  getCalendarStatus,
-  listCalendars,
-} from "@/lib/playaos/scheduling";
+import { getCalendarStatus, listCalendars, readSchedulingSettings } from "@/lib/playaos/scheduling";
 import { AvailabilityForm } from "./_components/AvailabilityForm";
 import { BookingTokenForm } from "./_components/BookingTokenForm";
 import { CalendarSection } from "./_components/CalendarSection";
 
 export const dynamic = "force-dynamic";
-
 export default async function SchedulingPage() {
   const ctx = await getSession();
-  if (!ctx) return null;
-  const interviewerId = ctx.claims.profileId;
-
-  // Fetch current availability (best-effort).
-  const avail = await getAvailability(interviewerId, ctx.session.accessToken)
-    .catch(() => ({ windows: [] }));
-
-  // Calendar sync (best-effort)
-  const calStatus = await getCalendarStatus(interviewerId, ctx.session.accessToken)
-    .catch(() => ({ connected: false as const, provider: "" as const, calendarId: null as null, calendarName: null as null }));
-  const calList = !calStatus.connected
-    ? await listCalendars(interviewerId, ctx.session.accessToken)
-        .then((r) => (Array.isArray(r.calendars) ? r.calendars as { id: string; summary: string }[] : []))
-        .catch(() => [])
-    : [];
+  if (!ctx || !["admin", "super_admin"].includes(ctx.claims.role)) redirect("/member");
+  const settings = await readSchedulingSettings(ctx).catch(() => null);
+  if (!settings)
+    return (
+      <div>
+        <PageHeader title="Scheduling" />
+        <p role="alert">Scheduling is unavailable. Please reload to try again.</p>
+      </div>
+    );
+  const status = settings.interviewer ? await getCalendarStatus(ctx).catch(() => null) : null;
+  const calendars =
+    status?.connected && status.provider !== "google"
+      ? await listCalendars(ctx)
+          .then((list) => list.calendars)
+          .catch(() => null)
+      : null;
 
   return (
     <div>
-      <PageHeader
-        title="Scheduling"
-        className="mb-6"
-        titleClassName="font-bold text-2xl text-court"
-      />
-
+      <PageHeader title="Scheduling" className="mb-6" titleClassName="font-bold text-2xl text-court" />
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Availability */}
-        <div className="card border border-court/15 bg-white">
+        <section className="card border border-court/15 bg-white">
           <div className="card-body">
             <h2 className="card-title text-base">Your availability</h2>
             <p className="text-xs text-court/50">
-              Set your weekly interview windows. Applicants book into open slots.
+              This editor saves weekly windows in America/Los_Angeles at whole-minute precision. Other timezones and
+              nonzero seconds are read-only.
             </p>
-            <AvailabilityForm count={avail.windows.length} />
+            {settings.interviewer ? (
+              <AvailabilityForm windows={settings.availability} />
+            ) : (
+              <p>Your interviewer setup is not configured. Contact camp leadership.</p>
+            )}
           </div>
-        </div>
-
-        {/* Booking token generator */}
-        <div className="card border border-court/15 bg-white">
+        </section>
+        <section className="card border border-court/15 bg-white">
           <div className="card-body">
             <h2 className="card-title text-base">Generate booking link</h2>
-            <p className="text-xs text-court/50">
-              Creates an interview booking link for an application. Paste this link into
-              the invite email (or use Notify to send it automatically).
-            </p>
-            <BookingTokenForm />
+            {settings.bookingLinks === undefined ? (
+              <p role="alert">Booking link configuration is unavailable.</p>
+            ) : settings.bookingLinks.length === 0 ? (
+              <p>No active booking links are configured.</p>
+            ) : (
+              <BookingTokenForm links={settings.bookingLinks} />
+            )}
           </div>
-        </div>
-
-        {/* Google Calendar sync */}
-        <div className="card border border-court/15 bg-white">
+        </section>
+        <section className="card border border-court/15 bg-white">
           <div className="card-body">
             <h2 className="card-title text-base">Google Calendar</h2>
-            <p className="text-xs text-court/50">
-              Sync interview bookings to your calendar so booked slots appear automatically.
-            </p>
-            <CalendarSection
-              connected={
-                calStatus.connected
-                  ? { calendarId: calStatus.calendarId ?? undefined, name: calStatus.calendarName ?? undefined }
-                  : null
-              }
-              calendars={calList}
-            />
+            {!settings.interviewer ? (
+              <p>Your interviewer setup is not configured. Calendar sync is unavailable.</p>
+            ) : !status ? (
+              <p role="alert">Calendar status is unavailable. Please reload to try again.</p>
+            ) : status.provider === "google" ? (
+              <CalendarSection
+                connected={{ calendarId: status.calendarId ?? undefined, name: status.calendarName ?? undefined }}
+                oauthConnected={status.connected}
+                calendars={[]}
+              />
+            ) : !status.connected ? (
+              <p>Google Calendar authorization is not connected. Calendar sync is not enabled.</p>
+            ) : calendars === null ? (
+              <p role="alert">Calendar selection is unavailable. Please reload to try again.</p>
+            ) : (
+              <>
+                <p>Google Calendar sync is not enabled. Choose a calendar to enable sync.</p>
+                <CalendarSection connected={null} oauthConnected calendars={calendars} />
+              </>
+            )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

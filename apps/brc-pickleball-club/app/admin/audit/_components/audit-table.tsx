@@ -6,32 +6,20 @@ type VisibilityState = Record<string, boolean>;
 import Link from "next/link";
 import {
   type LegacyColumnDef as ColumnDef,
-
-
   getCoreRowModel,
   getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   useLegacyTable as useReactTable,
 } from "@tanstack/react-table/legacy";
-import {
-  DataTable,
-  DataTableColumnHeader,
-  DataTablePagination,
-  DataTableViewOptions,
-} from "@playaos/ui";
-import type { ApplicationEvent } from "@/lib/playaos/application";
+import { DataTable, DataTableColumnHeader, DataTablePagination, DataTableViewOptions } from "@playaos/ui";
+import type { AdminApplicationAuditEvent } from "@/lib/playaos/admin-operations";
 import { EVENT_LABEL, statusLabel } from "@/lib/playaos/event-labels";
-import {
-  columnHeaderClass,
-  tableClass,
-  viewOptionsClass,
-  paginationClass,
-} from "@/app/admin/_components/table-styles";
+import { columnHeaderClass, tableClass, viewOptionsClass, paginationClass } from "@/app/admin/_components/table-styles";
 
 // --- enriched event type ---
 
-export type EnrichedAuditEvent = ApplicationEvent & {
+export type EnrichedAuditEvent = AdminApplicationAuditEvent & {
   applicantName: string;
   /** Pre-computed sort key to avoid Date.parse in the sort comparator. */
   timestampMs: number;
@@ -39,18 +27,22 @@ export type EnrichedAuditEvent = ApplicationEvent & {
 
 // --- helpers ---
 
-function eventDetails(e: ApplicationEvent): string {
+function eventDetails(e: EnrichedAuditEvent): string {
   switch (e.type) {
-    case "status_change":
-      return `${statusLabel(e.fromStatus)} → ${statusLabel(e.toStatus)}`;
+    case "status_change": {
+      const target = e.toStatus ?? (typeof e.metadata?.status === "string" ? e.metadata.status : undefined);
+      return target
+        ? e.fromStatus
+          ? `${statusLabel(e.fromStatus)} → ${statusLabel(target)}`
+          : `Changed to ${statusLabel(target)}`
+        : "Status changed";
+    }
     case "note_added": {
       const body = typeof e.metadata?.body === "string" ? e.metadata.body : "";
       return body.slice(0, 120) || "Added a note";
     }
     case "tags_updated":
-      return Array.isArray(e.metadata?.tags)
-        ? (e.metadata.tags as string[]).join(", ")
-        : "Updated tags";
+      return Array.isArray(e.metadata?.tags) ? (e.metadata.tags as string[]).join(", ") : "Updated tags";
     case "score_set":
       return `Score: ${e.metadata?.value ?? "—"}`;
     default:
@@ -66,9 +58,7 @@ const columns: ColumnDef<EnrichedAuditEvent>[] = [
     accessorFn: (e) => e.timestampMs,
     sortFn: "basic",
     enableHiding: false,
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Timestamp" className={columnHeaderClass} />
-    ),
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Timestamp" className={columnHeaderClass} />,
     cell: ({ row }) => (
       <span className="whitespace-nowrap text-court/70 text-xs">
         {new Date(row.getValue<number>("Timestamp")).toLocaleString()}
@@ -78,9 +68,7 @@ const columns: ColumnDef<EnrichedAuditEvent>[] = [
   {
     id: "Application",
     accessorFn: (e) => e.applicantName,
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Application" className={columnHeaderClass} />
-    ),
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Application" className={columnHeaderClass} />,
     cell: ({ row }) => (
       <Link
         href={`/admin/applications/${row.original.applicationId}`}
@@ -93,34 +81,22 @@ const columns: ColumnDef<EnrichedAuditEvent>[] = [
   {
     id: "Actor",
     accessorFn: (e) => e.actorName ?? "",
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Actor" className={columnHeaderClass} />
-    ),
-    cell: ({ row }) => (
-      <span className="text-court/70">{row.original.actorName || "—"}</span>
-    ),
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Actor" className={columnHeaderClass} />,
+    cell: ({ row }) => <span className="text-court/70">{row.original.actorName || "—"}</span>,
   },
   {
     id: "Event",
     accessorFn: (e) => EVENT_LABEL[e.type] ?? e.type,
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Event" className={columnHeaderClass} />
-    ),
-    cell: ({ row }) => (
-      <span className="text-court/70">{row.getValue<string>("Event")}</span>
-    ),
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Event" className={columnHeaderClass} />,
+    cell: ({ row }) => <span className="text-court/70">{row.getValue<string>("Event")}</span>,
   },
   {
     id: "Details",
     accessorFn: (e) => eventDetails(e),
     enableSorting: false,
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Details" className={columnHeaderClass} />
-    ),
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Details" className={columnHeaderClass} />,
     cell: ({ row }) => (
-      <span className="max-w-xs truncate text-court/60 text-xs">
-        {row.getValue<string>("Details")}
-      </span>
+      <span className="max-w-xs truncate text-court/60 text-xs">{row.getValue<string>("Details")}</span>
     ),
   },
 ];
@@ -143,12 +119,9 @@ export function AuditTable({ events }: { events: EnrichedAuditEvent[] }) {
       const q = String(value).trim().toLowerCase();
       if (!q) return true;
       const e = row.original;
-      return [
-        e.applicantName,
-        e.actorName,
-        EVENT_LABEL[e.type],
-        eventDetails(e),
-      ].some((s) => (s ?? "").toLowerCase().includes(q));
+      return [e.applicantName, e.actorName, EVENT_LABEL[e.type], eventDetails(e)].some((s) =>
+        (s ?? "").toLowerCase().includes(q),
+      );
     },
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),

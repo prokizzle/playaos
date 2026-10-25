@@ -87,3 +87,24 @@ it("allows valid opaque subscription without member JWT and disables caching", a
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   expect(await response.json()).toEqual([]);
 });
+
+it("reads active booking links with the verified camp and profile", async () => {
+  m.read.mockResolvedValue({
+    googleConnected: false,
+    interviewer: null,
+    availability: [],
+    overrides: [],
+    bookings: [],
+    bookingLinks: [{ id: TOKEN, title: "Interview" }],
+  });
+  const response = await schedulingAdminRouter.request("/admin/scheduling/settings", { headers });
+  expect(response.status).toBe(200);
+  expect((await response.json()).bookingLinks).toEqual([{ id: TOKEN, title: "Interview" }]);
+  expect(m.read).toHaveBeenCalledWith("org-a", SELF_PROFILE_ID);
+});
+it.each([asMember, asInactiveAdmin])("rejects member/inactive access to booking configuration", async (actor) => {
+  actor();
+  const response = await schedulingAdminRouter.request("/admin/scheduling/settings", { headers });
+  expect(response.status).toBe(403);
+  expect(m.read).not.toHaveBeenCalled();
+});

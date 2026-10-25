@@ -50,6 +50,14 @@ profile/document preparation steps stay actionable without inventing destination
 for other server-selected steps. See [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md)
 and [identity decision](../decisions/047-brc-api-identity.md).
 
+## BRC administration
+
+Club organizers retain their administrative routes and branded tools while
+reviewing applications, members, dues, shifts and communications as verified camp
+administrators. Failed reads remain unavailable, successful changes are
+confirmed without replay, and unconfigured integrations remain inactive. See
+[BRC administration intent](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md).
+
 ## Status
 - **Created**: 2026-10-22 (Phase: Build)
 - **Status**: Active — workspace rollout complete; BRC integration tracked in `playa-j7g`

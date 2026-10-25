@@ -41,6 +41,9 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
 
 import { getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 
+// Compile the route during collection with hoisted mocks, outside the first request's test timeout.
+import { GET } from "./route";
+
 function makeRequest(params: Record<string, string> = {}) {
   const url = new URL("http://localhost/api/member/directory");
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
@@ -125,7 +128,6 @@ describe("GET /api/member/directory", () => {
       campYears: [{ userId: "u1", year: currentYear, attendanceResponse: "attending" }],
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
     const body = await res.json();
 
@@ -152,7 +154,6 @@ describe("GET /api/member/directory", () => {
       campYears: [{ userId: "u1", year: currentYear, attendanceResponse: "attending" }],
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest({ filter: "attending" }));
     const body = await res.json();
 
@@ -178,7 +179,6 @@ describe("GET /api/member/directory", () => {
       campYears: [{ userId: "u2", year: currentYear, attendanceResponse: "not_attending" }],
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
     const body = await res.json();
 
@@ -191,7 +191,6 @@ describe("GET /api/member/directory", () => {
       error: "Unauthorized",
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
 
     expect(res.status).toBe(401);
@@ -214,7 +213,6 @@ describe("GET /api/member/directory", () => {
       count: [{ count: 1 }],
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
     const body = await res.json();
 
@@ -239,7 +237,6 @@ describe("GET /api/member/directory", () => {
       adminTeams: [{ userId: "u4", name: "Kitchen Lead" }],
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
     const body = await res.json();
 
@@ -264,7 +261,6 @@ describe("GET /api/member/directory", () => {
       count: [{ count: 1 }],
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
     const body = await res.json();
 
@@ -288,7 +284,6 @@ describe("GET /api/member/directory", () => {
       count: [{ count: 1 }],
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest({ q: "Eve" }));
     const body = await res.json();
 
@@ -303,7 +298,6 @@ describe("GET /api/member/directory", () => {
     // member list is naturally empty (no client-side short-circuit needed).
     mockSelectSequence({ profiles: [], count: [{ count: 0 }] });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest({ filter: "attending" }));
     const body = await res.json();
 
@@ -323,7 +317,6 @@ describe("GET /api/member/directory", () => {
       return buildSelectChain([]);
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
     const body = await res.json();
 
@@ -338,7 +331,6 @@ describe("GET /api/member/directory", () => {
       throw new Error("DB connection failed");
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
 
     expect(res.status).toBe(500);
@@ -352,7 +344,6 @@ describe("GET /api/member/directory", () => {
       error: null,
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
 
     expect(res.status).toBe(401);
@@ -369,7 +360,6 @@ describe("GET /api/member/directory", () => {
       count: [{ count: 1 }],
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
     const body = await res.json();
 
@@ -394,7 +384,6 @@ describe("GET /api/member/directory", () => {
       count: [{ count: 1 }],
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
     const body = await res.json();
 
@@ -425,7 +414,6 @@ describe("GET /api/member/directory", () => {
       ],
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest());
     const body = await res.json();
 

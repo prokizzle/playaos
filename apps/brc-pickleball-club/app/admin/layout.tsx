@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { AdminShellLayout } from "@playaos/ui-default";
 import { getSession } from "@/lib/playaos/session";
-import { playaos } from "@/lib/playaos/client";
+import { getMyMember } from "@/lib/playaos/member";
 import { SignOutButton } from "./_components/SignOutButton";
 import { AdminNav } from "./_components/AdminNav";
 
@@ -11,15 +11,11 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function AdminLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const ctx = await getSession();
   if (!ctx) redirect("/sign-in?return_to=/admin");
 
-  const member = await playaos.members.get(ctx.claims.profileId).catch(() => null);
+  const member = await getMyMember(ctx);
   const displayName =
     member?.name ||
     [member?.firstName, member?.lastName].filter(Boolean).join(" ").trim() ||
@@ -30,14 +26,15 @@ export default async function AdminLayout({
   return (
     <div data-theme="brc">
       <AdminShellLayout
-      orgName="BRC Pickleball Club"
-      profileName={displayName}
-      navSlot={<AdminNav />}
-      sidebarFooter={<SignOutButton />}
-      memberViewHref="/member"
-    >
-      {children}
-    </AdminShellLayout>
+        contentAs="div"
+        orgName="BRC Pickleball Club"
+        profileName={displayName}
+        navSlot={<AdminNav />}
+        sidebarFooter={<SignOutButton />}
+        memberViewHref="/member"
+      >
+        {children}
+      </AdminShellLayout>
     </div>
   );
 }

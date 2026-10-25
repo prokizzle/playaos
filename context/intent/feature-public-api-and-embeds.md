@@ -17,6 +17,8 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- Administrators can select actual active interview booking links and read back saved camp branding through camp-scoped contracts; missing configuration remains distinguishable from a read failure.
+
 - Camp consumers can share schedule and signup controls without changing member identity or silently switching between self-service and administrator operations. Published schedules, occupied capacity and waitlist placement remain service-owned.
 
 - Camp consumers can reuse member profile, avatar and communication controls
@@ -146,6 +148,7 @@ separate from passing adapter tests.
 - An explicit annual attendance choice takes precedence when supplied with a history update.
 
 ## Related
+- [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
 
 - [Decision: Shared portal components](../decisions/058-shared-camp-portal-components.md)
 - [Decision: BRC identity](../decisions/047-brc-api-identity.md)

@@ -194,8 +194,9 @@ uses explicit host projections, not casts into email/webhook `AuditTimeline`
 shapes. API capabilities are advisory; canonical writes retain authorization and
 business-rule enforcement.
 
-This source inventory does not certify production acceptance. BRC admin wiring
-(`playa-j7g.4`) and cross-consumer acceptance (`playa-3nz.8`) remain pending.
+This source inventory does not certify production acceptance. The BRC admin
+implementation (`playa-j7g.4`) is recorded below; cross-consumer acceptance
+(`playa-3nz.8`) remains pending.
 Scheduling, provider activation, SheetDB extras and unrelated admin workflows
 remain host-owned.
 
@@ -228,10 +229,25 @@ agreement groups are not fabricated. Existing signed records are never deleted.
 
 This source adoption does not certify authenticated staging, configure providers,
 provision OAuth/session secrets, retire SheetDB, or deploy production. BRC admin
-adoption remains playa-j7g.4; parity acceptance and release remain playa-3nz.8 and
+adoption is recorded below; parity acceptance and release remain playa-3nz.8 and
 playa-j7g.6. See [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).
 
 Original photo bytes are retained, but existing-photo editing currently recrops
 the displayed avatar through the public shared control. A member-self original
 retrieval contract and original-source recropping are separately tracked in
 `playa-3714n`; the administrator-only download route is not used as a bypass.
+
+## BRC administrator adoption candidate (playa-j7g.4)
+
+BRC now consumes shared controlled roster/queue, application actions, annotations
+and activity presentation with current member-bound administrator adapters. One
+injected record controller spans application triage and assessment panels; read
+retries never replay writes. Administrator shell embedding preserves one host
+main landmark without changing default consumer behavior.
+
+Existing dashboard, dues, shift, settings, announcement, scheduling and provider
+addresses remain. Missing or failed reads remain unavailable rather than empty
+data or invented configuration. API additions expose actual configured booking
+links and canonical saved branding; no internal domain imports are used in BRC.
+Calendar/provider activation, legacy data reconciliation and authenticated staged
+acceptance remain separate. See [admin intent](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md).

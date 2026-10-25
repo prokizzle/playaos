@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminMemberRoster } from "@playaos/ui-kit/admin";
 import { useState } from "react";
 import type { SortingState } from "@tanstack/react-table";
 type VisibilityState = Record<string, boolean>;
@@ -7,28 +8,19 @@ import Link from "next/link";
 
 import {
   type LegacyColumnDef as ColumnDef,
-
-
   getCoreRowModel,
   getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   useLegacyTable as useReactTable,
 } from "@tanstack/react-table/legacy";
-import {
-  DataTable,
-  DataTableColumnHeader,
-  DataTablePagination,
-  DataTableViewOptions,
-} from "@playaos/ui";
+import { DataTable, DataTableColumnHeader, DataTablePagination, DataTableViewOptions } from "@playaos/ui";
 
 import type { EnrichedMember } from "@/lib/playaos/members";
 import type { SheetdbRow } from "@/lib/sheetdb/read";
 
 function fullName(m: EnrichedMember): string {
-  return (
-    m.name ?? [m.firstName, m.lastName].filter(Boolean).join(" ").trim()
-  );
+  return m.name ?? [m.firstName, m.lastName].filter(Boolean).join(" ").trim();
 }
 
 // Human-readable dues summary: status plus outstanding balance when owed.
@@ -45,9 +37,7 @@ function DuesCell({ member }: { member: EnrichedMember }) {
   const d = member.dues;
   if (!d) return <span className="text-court/40">—</span>;
   const owes = (d.balance ?? d.amountOwed) && Number(d.balance ?? d.amountOwed) > 0;
-  return (
-    <span className={owes ? "text-sunset" : "text-court/70"}>{duesLabel(member)}</span>
-  );
+  return <span className={owes ? "text-sunset" : "text-court/70"}>{duesLabel(member)}</span>;
 }
 
 function CampCell({ row }: { row: SheetdbRow | undefined }) {
@@ -79,17 +69,14 @@ export function MemberTable({
   members: EnrichedMember[];
   campByEmail: Record<string, SheetdbRow>;
 }) {
-  const camp = (m: EnrichedMember) =>
-    m.email ? campByEmail[m.email.toLowerCase()] : undefined;
+  const camp = (m: EnrichedMember) => (m.email ? campByEmail[m.email.toLowerCase()] : undefined);
 
   const columns: ColumnDef<EnrichedMember>[] = [
     {
       id: "Name",
       accessorFn: (m) => fullName(m),
       enableHiding: false,
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Name" className={columnHeaderClass} />
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Name" className={columnHeaderClass} />,
       cell: ({ row }) => (
         <Link href={`/admin/members/${row.original.id}`} className="font-medium text-court hover:underline">
           {fullName(row.original) || "—"}
@@ -99,37 +86,25 @@ export function MemberTable({
     {
       id: "Email",
       accessorFn: (m) => m.email ?? "",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Email" className={columnHeaderClass} />
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Email" className={columnHeaderClass} />,
       cell: ({ row }) => <span className="text-court/70">{row.original.email ?? "—"}</span>,
     },
     {
       id: "Role",
       accessorFn: (m) => m.role ?? "",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Role" className={columnHeaderClass} />
-      ),
-      cell: ({ row }) => (
-        <span className="text-court/70 capitalize">{row.original.role ?? "—"}</span>
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Role" className={columnHeaderClass} />,
+      cell: ({ row }) => <span className="text-court/70 capitalize">{row.original.role ?? "—"}</span>,
     },
     {
       id: "Status",
       accessorFn: (m) => m.status ?? "",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Status" className={columnHeaderClass} />
-      ),
-      cell: ({ row }) => (
-        <span className="text-court/70 capitalize">{row.original.status ?? "—"}</span>
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Status" className={columnHeaderClass} />,
+      cell: ({ row }) => <span className="text-court/70 capitalize">{row.original.status ?? "—"}</span>,
     },
     {
       id: "Dues",
       accessorFn: (m) => duesLabel(m),
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Dues" className={columnHeaderClass} />
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Dues" className={columnHeaderClass} />,
       cell: ({ row }) => <DuesCell member={row.original} />,
     },
     {
@@ -139,9 +114,7 @@ export function MemberTable({
         return row ? `${row.playa_name} ${row.pickleball_level}` : "";
       },
       enableSorting: false,
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Camp" className={columnHeaderClass} />
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Camp" className={columnHeaderClass} />,
       cell: ({ row }) => <CampCell row={camp(row.original)} />,
     },
   ];
@@ -161,9 +134,7 @@ export function MemberTable({
       const q = String(value).trim().toLowerCase();
       if (!q) return true;
       const m = row.original;
-      return [fullName(m), m.email, m.role].some(
-        (s) => typeof s === "string" && s.toLowerCase().includes(q),
-      );
+      return [fullName(m), m.email, m.role].some((s) => typeof s === "string" && s.toLowerCase().includes(q));
     },
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -174,26 +145,25 @@ export function MemberTable({
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <input
-          type="text"
-          placeholder="Filter by name, email, or role..."
-          aria-label="Filter members by name, email, or role"
-          className="w-full max-w-sm rounded-md border border-court/20 bg-white px-3 py-2 text-sm"
-          value={globalFilter}
-          onChange={(e) => setGlobalFilter(e.target.value)}
-        />
-        <DataTableViewOptions table={table} className={viewOptionsClass} />
-      </div>
-
-      <DataTable
-        table={table}
-        columns={columns}
-        className={tableClass}
-        emptyCell={<span className="block py-5 text-center text-court/40">No members yet.</span>}
+      <AdminMemberRoster
+        search={{ value: globalFilter, onChange: setGlobalFilter, placeholder: "Filter by name, email, or role..." }}
+        filters={[]}
+        rows={table.getFilteredRowModel().rows.map((row) => row.original)}
+        filtered={Boolean(globalFilter)}
+        onClear={() => setGlobalFilter("")}
+        desktopTable={
+          <>
+            <DataTableViewOptions table={table} className={viewOptionsClass} />
+            <DataTable
+              table={table}
+              columns={columns}
+              className={tableClass}
+              emptyCell={<span className="block py-5 text-center text-court/40">No members yet.</span>}
+            />
+          </>
+        }
+        pagination={<DataTablePagination table={table} pageSizeOptions={[10, 20, 50]} className={paginationClass} />}
       />
-
-      <DataTablePagination table={table} pageSizeOptions={[10, 20, 50]} className={paginationClass} />
     </div>
   );
 }

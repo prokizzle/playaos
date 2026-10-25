@@ -1,15 +1,11 @@
 // app/admin/scheduling/actions.ts
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { invalidate } from "@/lib/cache";
+import { z } from "zod";
 import * as Sentry from "@sentry/nextjs";
 import { getSession } from "@/lib/playaos/session";
-import {
-  setAvailability,
-  createBookingToken,
-  selectCalendar,
-  disconnectCalendar,
-} from "@/lib/playaos/scheduling";
+import { setAvailability, createBookingToken, selectCalendar, disconnectCalendar } from "@/lib/playaos/scheduling";
 
 // --- Form state types (no "use server" restriction — this file has "use server") ---
 
@@ -21,9 +17,7 @@ function availabilityPayload(formData: FormData) {
       const start = String(formData.get(`start-${index}`) ?? "").trim();
       const end = String(formData.get(`end-${index}`) ?? "").trim();
       const day = Number(value);
-      if (Number.isFinite(day) && start && end) {
-        windows.push({ dayOfWeek: day, startTime: start, endTime: end });
-      }
+      windows.push({ dayOfWeek: day, startTime: start, endTime: end });
     }
   }
   return windows;
@@ -31,19 +25,28 @@ function availabilityPayload(formData: FormData) {
 
 type Result = { ok: true; reason?: string } | { ok: false; reason: string };
 
-export async function saveAvailability(
-  _prev: Result,
-  formData: FormData,
-): Promise<Result> {
+export async function saveAvailability(_prev: Result, formData: FormData): Promise<Result> {
   const ctx = await getSession();
-  if (!ctx) return { ok: false, reason: "Unauthorized" };
+  if (!ctx || !["admin", "super_admin"].includes(ctx.claims.role)) return { ok: false, reason: "Unauthorized" };
 
-  const windows = availabilityPayload(formData);
-  if (windows.length === 0) return { ok: false, reason: "Add at least one window." };
+  const parsed = z
+    .array(
+      z
+        .object({
+          dayOfWeek: z.number().int().min(0).max(6),
+          startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/),
+          endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/),
+        })
+        .refine((window) => window.endTime > window.startTime),
+    )
+    .max(50)
+    .safeParse(availabilityPayload(formData));
+  if (!parsed.success) return { ok: false, reason: "Enter valid days and ordered time windows." };
+  const windows = parsed.data;
 
   try {
-    await setAvailability(ctx.claims.profileId, windows, ctx.session.accessToken);
-    revalidatePath("/admin/scheduling");
+    await setAvailability(ctx, windows);
+    invalidate.adminScheduling();
     return { ok: true };
   } catch (err) {
     Sentry.captureException(err, {
@@ -54,18 +57,22 @@ export async function saveAvailability(
 }
 
 export async function generateBookingToken(
-  _prev: { ok: true; token?: string; url?: string; reason?: string } | { ok: false; reason: string; token?: string; url?: string },
+  _prev:
+    | { ok: true; token?: string; url?: string; reason?: string }
+    | { ok: false; reason: string; token?: string; url?: string },
   formData: FormData,
 ) {
   const ctx = await getSession();
-  if (!ctx) return { ok: false, reason: "Unauthorized" };
+  if (!ctx || !["admin", "super_admin"].includes(ctx.claims.role)) return { ok: false, reason: "Unauthorized" };
 
   const applicationId = String(formData.get("applicationId") ?? "").trim();
-  if (!applicationId) return { ok: false as const, reason: "Application ID is required." };
+  const bookingLinkId = String(formData.get("bookingLinkId") ?? "");
+  if (!z.string().uuid().safeParse(applicationId).success || !z.string().uuid().safeParse(bookingLinkId).success)
+    return { ok: false as const, reason: "Select a configured booking link and application." };
 
   try {
-    const t = await createBookingToken(applicationId, ctx.session.accessToken);
-    revalidatePath("/admin/scheduling");
+    const t = await createBookingToken(ctx, applicationId, bookingLinkId);
+    invalidate.adminScheduling();
     return { ok: true as const, token: t.token, url: t.url };
   } catch (err) {
     Sentry.captureException(err, {
@@ -77,37 +84,33 @@ export async function generateBookingToken(
 
 // --- Google Calendar sync (0.11.0) ---
 
-type CalResult = { ok: true; calendars?: unknown[]; selected?: string; reason?: string } | { ok: false; reason: string };
+type CalResult =
+  | { ok: true; calendars?: unknown[]; selected?: string; reason?: string }
+  | { ok: false; reason: string };
 
-export async function connectCalendar(
-  _prev: CalResult,
-  formData: FormData,
-): Promise<CalResult> {
+export async function connectCalendar(_prev: CalResult, formData: FormData): Promise<CalResult> {
   const ctx = await getSession();
-  if (!ctx) return { ok: false, reason: "Unauthorized" };
+  if (!ctx || !["admin", "super_admin"].includes(ctx.claims.role)) return { ok: false, reason: "Unauthorized" };
 
   const calendarId = String(formData.get("calendarId") ?? "").trim();
   if (!calendarId) return { ok: false, reason: "Select a calendar." };
 
   try {
-    const res = await selectCalendar(ctx.claims.profileId, calendarId, ctx.session.accessToken);
-    revalidatePath("/admin/scheduling");
+    const res = await selectCalendar(ctx, calendarId);
+    invalidate.adminScheduling();
     return { ok: true, selected: res.calendarId };
   } catch {
     return { ok: false, reason: "Could not connect calendar." };
   }
 }
 
-export async function removeCalendar(
-  _prev: CalResult,
-  _formData: FormData,
-): Promise<CalResult> {
+export async function removeCalendar(_prev: CalResult, _formData: FormData): Promise<CalResult> {
   const ctx = await getSession();
-  if (!ctx) return { ok: false, reason: "Unauthorized" };
+  if (!ctx || !["admin", "super_admin"].includes(ctx.claims.role)) return { ok: false, reason: "Unauthorized" };
 
   try {
-    await disconnectCalendar(ctx.claims.profileId, ctx.session.accessToken);
-    revalidatePath("/admin/scheduling");
+    await disconnectCalendar(ctx);
+    invalidate.adminScheduling();
     return { ok: true };
   } catch {
     return { ok: false, reason: "Could not disconnect calendar." };

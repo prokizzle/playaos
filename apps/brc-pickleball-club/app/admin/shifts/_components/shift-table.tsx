@@ -11,12 +11,7 @@ import {
   getSortedRowModel,
   useLegacyTable as useReactTable,
 } from "@tanstack/react-table/legacy";
-import {
-  DataTable,
-  DataTableColumnHeader,
-  DataTablePagination,
-  DataTableViewOptions,
-} from "@playaos/ui-default";
+import { DataTable, DataTableColumnHeader, DataTablePagination, DataTableViewOptions } from "@playaos/ui-default";
 import type { Shift } from "@playaos/api-client";
 
 const columnHeaderClass = "text-court/70 text-xs";
@@ -38,18 +33,21 @@ interface ShiftRow {
   dateMs: number;
   time: string;
   filled: number;
-  max: number;
+  max: number | null;
   published: boolean;
   signups: { userId: string; name: string; status: string; role: string }[];
 }
 
 function toShiftRow(shift: Shift, memberById: Record<string, MemberInfo>): ShiftRow {
+  const canceled = (s: Shift["shiftSignups"][number]) =>
+    Boolean(s.canceledAt) || s.status === "canceled" || s.status === "cancelled";
+  const queued = (s: Shift["shiftSignups"][number]) => Boolean(s.waitlistedAt) || s.status === "waitlisted";
   const signups = shift.shiftSignups.map((s) => {
     const m = memberById[s.userId];
     return {
       userId: s.userId,
       name: memberName(m),
-      status: s.status ?? "confirmed",
+      status: canceled(s) ? "canceled" : queued(s) ? "waitlisted" : (s.status ?? "confirmed"),
       role: s.role ?? "—",
     };
   });
@@ -57,7 +55,7 @@ function toShiftRow(shift: Shift, memberById: Record<string, MemberInfo>): Shift
   return {
     id: shift.id,
     typeName: shift.shiftType?.name ?? "Shift",
-    date: new Date(shift.shiftDate).toLocaleDateString("en-US", {
+    date: new Date(`${shift.shiftDate}T12:00:00`).toLocaleDateString("en-US", {
       weekday: "short",
       month: "short",
       day: "numeric",
@@ -69,20 +67,14 @@ function toShiftRow(shift: Shift, memberById: Record<string, MemberInfo>): Shift
         : shift.startTime
           ? shift.startTime
           : "—",
-    filled: shift.shiftSignups.length,
-    max: shift.maxSlots ?? 0,
+    filled: shift.shiftSignups.filter((signup) => !canceled(signup) && !queued(signup)).length,
+    max: shift.maxSlots,
     published: shift.isPublished ?? false,
     signups,
   };
 }
 
-export function ShiftTable({
-  shifts,
-  memberById,
-}: {
-  shifts: Shift[];
-  memberById: Record<string, MemberInfo>;
-}) {
+export function ShiftTable({ shifts, memberById }: { shifts: Shift[]; memberById: Record<string, MemberInfo> }) {
   const data = shifts.map((s) => toShiftRow(s, memberById));
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -99,9 +91,7 @@ export function ShiftTable({
       id: "Shift",
       accessorFn: (r) => r.typeName,
       enableHiding: false,
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Shift" className={columnHeaderClass} />
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Shift" className={columnHeaderClass} />,
       cell: ({ row }) => (
         <button
           type="button"
@@ -116,40 +106,29 @@ export function ShiftTable({
       id: "Date",
       accessorFn: (r) => r.dateMs,
       sortFn: "basic",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Date" className={columnHeaderClass} />
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Date" className={columnHeaderClass} />,
       cell: ({ row }) => <span className="text-court/70">{row.original.date}</span>,
     },
     {
       id: "Time",
       accessorFn: (r) => r.time,
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Time" className={columnHeaderClass} />
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Time" className={columnHeaderClass} />,
       cell: ({ row }) => <span className="text-court/70">{row.original.time}</span>,
     },
     {
       id: "Signups",
       accessorFn: (r) => r.filled,
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Signups" className={columnHeaderClass} />
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Signups" className={columnHeaderClass} />,
       cell: ({ row }) => {
         const { filled, max } = row.original;
         return (
           <div className="flex items-center gap-2 min-w-[120px]">
-            {max > 0 ? (
-              <progress
-                className="progress progress-primary w-16"
-                value={filled}
-                max={max}
-              />
-            ) : (
-              <progress className="progress progress-primary w-16" />
-            )}
+            {max !== null && max > 0 ? (
+              <progress className="progress progress-primary w-16" value={filled} max={max} />
+            ) : null}
             <span className="text-court/70 text-xs">
-              {filled}{max > 0 ? ` / ${max}` : ""}
+              {filled}
+              {max !== null ? ` / ${max}` : " / capacity not specified"}
             </span>
           </div>
         );
@@ -158,9 +137,7 @@ export function ShiftTable({
     {
       id: "Published",
       accessorFn: (r) => (r.published ? 1 : 0),
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Published" className={columnHeaderClass} />
-      ),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Published" className={columnHeaderClass} />,
       cell: ({ row }) =>
         row.original.published ? (
           <span className="badge badge-success badge-sm text-xs">Published</span>
@@ -196,10 +173,9 @@ export function ShiftTable({
 
   // Look up expanded row from filtered/sorted rows (not raw data) so roster
   // stays in sync when rows are hidden by the filter.
-  const expandedRow =
-    expandedId
-      ? table.getFilteredRowModel().rows.find((r) => r.original.id === expandedId)?.original ?? null
-      : null;
+  const expandedRow = expandedId
+    ? (table.getFilteredRowModel().rows.find((r) => r.original.id === expandedId)?.original ?? null)
+    : null;
 
   return (
     <div>
@@ -228,21 +204,17 @@ export function ShiftTable({
       {expandedRow && (
         <div className="mt-6 rounded-lg border border-court/15 bg-white p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-semibold text-court text-lg">
-              Roster — {expandedRow.typeName}
-            </h3>
-            <button
-              type="button"
-              className="text-court/50 hover:text-court text-sm"
-              onClick={handleClose}
-            >
+            <h3 className="font-semibold text-court text-lg">Roster — {expandedRow.typeName}</h3>
+            <button type="button" className="text-court/50 hover:text-court text-sm" onClick={handleClose}>
               Close
             </button>
           </div>
           <p className="mb-3 text-court/60 text-sm">
-            {expandedRow.date}{expandedRow.time !== "—" ? ` · ${expandedRow.time}` : ""}
+            {expandedRow.date}
+            {expandedRow.time !== "—" ? ` · ${expandedRow.time}` : ""}
             {" · "}
-            {expandedRow.filled}{expandedRow.max > 0 ? ` / ${expandedRow.max}` : ""} signed up
+            {expandedRow.filled}
+            {expandedRow.max !== null ? ` / ${expandedRow.max}` : " / capacity not specified"} signed up
           </p>
 
           {expandedRow.signups.length === 0 ? (

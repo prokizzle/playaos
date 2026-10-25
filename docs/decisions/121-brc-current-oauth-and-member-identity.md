@@ -67,3 +67,25 @@ select admin assignment. Every action rechecks membership independently.
 See [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md)
 and [consumer isolation](../../context/knowledge/patterns/camp-consumer-isolation.md).
 This implementation does not provision credentials or certify staged rollout.
+
+## Administrator consumer adoption (playa-j7g.4)
+
+BRC administration independently verifies the current administrator in every
+server action and uses the request-bound public client. Lists and detail reads
+use current enriched admin projections; no authentication subject is substituted
+for a profile or interviewer record ID. Annual operations require the verified
+configured camp year, and stale selections are checked again before mutation.
+
+Scheduling reads expose active, org-scoped booking-link IDs so the host does not
+invent configuration. Org reads include the canonical nullable branding fields
+written by settings operations; missing older-server fields disable editing
+instead of clearing saved values. These additive reads expose no credentials.
+Public application submission and opaque-token booking retain their independent
+contracts. Calendar, email and payment activation are not implied.
+
+See [BRC administration intent](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md).
+
+Manual payment recording uses the existing payments.adminOperation manual_payment
+contract with the verified configured year and eligible payer projection. The
+legacy pending-row create method cannot credit the dues ledger and is not used
+as a local substitute. No charge or new provider integration is introduced.

@@ -1,41 +1,46 @@
 // app/admin/members/[id]/page.tsx
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { MemberProfileSummary } from "@playaos/ui-kit";
+import { notFound, redirect } from "next/navigation";
 
-import { playaos } from "@/lib/playaos/client";
-import { listMembers } from "@/lib/playaos/members";
+import { ApiClientError } from "@playaos/api-client";
+import { getSession } from "@/lib/playaos/session";
+import { readAdminCampYear } from "@/lib/playaos/admin-context";
+
 import { sheetdbRowsByEmail } from "@/lib/sheetdb/read";
-import type { DuesStatus, Member } from "@playaos/api-client";
+
 import { listAll } from "@/lib/playaos/pagination";
 
 export const dynamic = "force-dynamic";
 
-export default async function MemberDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function MemberDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const member = await playaos.members.get(id).catch(() => null as Member | null);
+  const ctx = await getSession();
+  if (!ctx) redirect("/sign-in?return_to=/admin");
+  const year = await readAdminCampYear(ctx);
+  const member = await ctx.client.members.get(id).catch((error: unknown) => {
+    if (error instanceof ApiClientError && error.status === 404) return null;
+    throw error;
+  });
   if (!member) notFound();
+  if (member.id !== id || member.orgId !== ctx.claims.orgId)
+    throw new Error("Member response belongs to another camp.");
 
-  const displayName =
-    member.name ?? [member.firstName, member.lastName].filter(Boolean).join(" ").trim();
+  const displayName = member.name ?? [member.firstName, member.lastName].filter(Boolean).join(" ").trim();
 
-  // Dues (best-effort)
-  let dues: DuesStatus[] = [];
-  try {
-    dues = await listAll((cursor) => playaos.dues.list({ userId: id, year: new Date().getFullYear(), cursor }));
-  } catch { /* best-effort */ }
+  // A failed financial read is unavailable, never an empty record.
+  const dues = await listAll((cursor) => ctx.client.dues.list({ userId: id, year, cursor }));
 
   const owed = dues.reduce((sum, d) => {
-    const bal = Number(d.balance ?? d.amountOwed ?? 0);
+    const bal = d.balance === null ? NaN : Number(d.balance);
     return sum + (Number.isFinite(bal) && bal > 0 ? bal : 0);
   }, 0);
 
   // Camp fields from SheetDB (best-effort)
   const sheet = member.email
-    ? await sheetdbRowsByEmail().catch(() => new Map()).then((m) => m.get(member.email!.toLowerCase()))
+    ? await sheetdbRowsByEmail()
+        .catch(() => new Map())
+        .then((m) => m.get(member.email!.toLowerCase()))
     : null;
 
   return (
@@ -43,14 +48,22 @@ export default async function MemberDetailPage({
       <Link href="/admin/members" className="mb-4 inline-block text-sm text-court/50 hover:text-court">
         ← Back to members
       </Link>
-      <h1 className="mb-6 font-bold text-2xl">
-        {displayName || "—"}
-      </h1>
+      <h1 className="mb-6 font-bold text-2xl">{displayName || "—"}</h1>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Profile */}
         <div className="space-y-4">
-          <Section title="Profile">
+          <MemberProfileSummary
+            profile={{
+              firstName: member.firstName,
+              name: member.name,
+              playaName: member.playaName ?? null,
+              homeCity: member.homeCity ?? null,
+              bio: member.bio ?? null,
+            }}
+            yearsAttended={member.yearsAttended ?? []}
+          />
+          <Section title="Contact and membership">
             <Field label="Name" value={displayName || null} />
             <Field label="Email" value={member.email ?? null} />
             {member.role && <Field label="Role" value={member.role} />}
@@ -73,11 +86,15 @@ export default async function MemberDetailPage({
                     <span className="font-medium text-court">{d.paymentStatus ?? "—"}</span>
                   </div>
                 ))}
-                {owed > 0 && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-court/50">Outstanding</span>
-                    <span className="font-medium text-sunset">${owed}</span>
-                  </div>
+                {dues.some((row) => row.balance === null) ? (
+                  <p className="text-sm">Outstanding amount unavailable.</p>
+                ) : (
+                  owed > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-court/50">Outstanding</span>
+                      <span className="font-medium text-sunset">${owed}</span>
+                    </div>
+                  )
                 )}
               </div>
             )}
@@ -92,9 +109,7 @@ export default async function MemberDetailPage({
               {member.emergencyContactRelationship && (
                 <Field label="Relationship" value={member.emergencyContactRelationship} />
               )}
-              {member.emergencyContactPhone && (
-                <Field label="Phone" value={member.emergencyContactPhone} />
-              )}
+              {member.emergencyContactPhone && <Field label="Phone" value={member.emergencyContactPhone} />}
             </Section>
           )}
 

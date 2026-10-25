@@ -292,3 +292,14 @@ describe("AdminShellLayout", () => {
     });
   });
 });
+
+it("supports a host-owned main landmark without nesting another main", () => {
+  render(
+    <main>
+      <AdminShellLayout orgName="Camp" profileName="Admin" contentAs="div">
+        <p>Content</p>
+      </AdminShellLayout>
+    </main>,
+  );
+  expect(screen.getAllByRole("main")).toHaveLength(1);
+});

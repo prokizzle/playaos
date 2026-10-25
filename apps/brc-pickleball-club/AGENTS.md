@@ -40,3 +40,14 @@ This app preserves the public BRC site and its existing portal/integration found
   the admin assignment route. See context/intent/feature-member-portal.md.
 - Do not equate this source adoption with authenticated release acceptance; the
   deployment/credential/rollback work remains tracked separately.
+
+## Administrator contract boundary
+
+- Independently call getSession in each administrator action; use its bound client
+  and API profile ID. Read the verified configured year through admin-context.
+- Prefer typed admin list/detail/activity contracts; never enrich each list row
+  with a private member read or turn outages into empty settings or zero dues.
+- Use the host invalidate helper from @/lib/cache. Shared record controllers span
+  mutations and accepted canonical reads; retries must not replay writes.
+- Scheduling uses its API-resolved interviewer record and actual active booking
+  link IDs. Provider setup remains a release prerequisite, not an invented default.

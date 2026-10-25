@@ -51,8 +51,8 @@ member identity and the configured camp year; shelter completion uses supported
 atomic API operations. Canonical reads determine advancement, without a second
 rule tree or optimistic completion.
 Historical signed-agreement listing beyond the supported member-page contract
-is not fabricated. Admin integration and the release prerequisites above remain
-pending; no production settings, providers, calendars or real signatures changed.
+is not fabricated. Administrator implementation is recorded below; the release
+prerequisites above remain pending; no production settings, providers, calendars or real signatures changed.
 
 See [member intent](../../context/intent/feature-member-portal.md),
 [ADR-121](../../../../docs/decisions/121-brc-current-oauth-and-member-identity.md)
@@ -72,3 +72,32 @@ The image optimizer and directory projection accept only that hostname's
 rejected. Without valid configuration, remote avatars fall back to initials;
 local relative images remain supported. Provisioning and deployed verification
 remain release gates under `playa-j7g.6`; this change does not write live settings.
+
+## Administrator implementation candidate (playa-j7g.4)
+
+Dashboard, roster/detail/dues, application triage and annotations, activity,
+settings, announcements, shift inspection and existing scheduling/provider
+screens use verified administrator-bound public contracts. Enriched projections
+replace per-row private reads. Current-year checks also apply to manual booking
+tokens, and status/annotation writes share canonical reconciliation locks.
+
+Two read gaps are repaired additively: org configuration returns its canonical
+nullable tagline/description columns, and scheduling settings return active,
+org-scoped booking-link IDs. Missing older-server fields remain unavailable; no
+client invents a booking-link ID or clears branding from missing data. Calendar
+status is verified separately from read failure. No provider is activated.
+
+Known partial and ambiguous announcement results display receipts without blind
+resends. Legacy SheetDB backfill is visibly unavailable pending the separately
+approved reconciliation task, rather than calling anonymous application creation
+for established profiles. Public interest submission and public opaque-token
+booking keep their existing transports. See [admin intent](../../context/intent/feature-admin-portal.md)
+and [application review](../../context/intent/feature-admin-applications.md).
+Source validation does not satisfy staged credential, delivery or rollout gates.
+
+Manual payment entry uses the current year-ledger operation and the canonical
+eligible-payer projection; it does not create an obligation or a pending row that
+never reaches the displayed balance. Rendered actor/year scope is rechecked
+before writing. Interactive application and financial snapshots retain receipts
+and read-only retries locally instead of triggering an unguarded server-page
+refresh during canonical read failure.
