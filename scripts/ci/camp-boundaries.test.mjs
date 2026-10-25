@@ -1,3 +1,6 @@
+import { parse } from "yaml";
+
+import { selectScope } from "./camp-scope.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -37,3 +40,61 @@ for (const [app, directories] of [
     }
   });
 }
+
+// Exercise the actual job conditions: a different job's build cannot supply dist.
+function activeUnitSteps(scope, docsOnly = false) {
+  const workflow = parse(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"));
+  const env = {
+    DOCS_ONLY: String(docsOnly),
+    CORE: String(scope.core),
+    WAFFLECAMP: String(scope.wafflecamp),
+    BRC: String(scope.brc),
+  };
+  return workflow.jobs.test.steps.filter(
+    (step) =>
+      !step.if ||
+      step.if.split(/\s*&&\s*/).every((condition) => {
+        const match = /^env\.(\w+)\s*(==|!=)\s*'([^']+)'$/.exec(condition);
+        assert.ok(match, `Unsupported unit-job condition: ${condition}`);
+        return match[2] === "==" ? env[match[1]] === match[3] : env[match[1]] !== match[3];
+      }),
+  );
+}
+
+for (const app of ["wafflecamp", "brc-pickleball-club"]) {
+  test(`${app} camp-only unit job builds dependencies before resolving package exports`, () => {
+    for (const paths of [
+      [`apps/${app}/app/page.tsx`],
+      ["apps/wafflecamp/package.json", "apps/brc-pickleball-club/package.json"],
+    ]) {
+      const steps = activeUnitSteps(selectScope(paths));
+      const testIndex = steps.findIndex((step) => step.run?.includes(`--filter @playa-os/${app} run test`));
+      assert.ok(testIndex >= 0, `${app} tests must run for ${paths}`);
+      const dependencyIndex = steps.findIndex((step) =>
+        step.run?.includes(`--filter @playa-os/${app} run build:dependencies`),
+      );
+      assert.ok(
+        dependencyIndex >= 0 && dependencyIndex < testIndex,
+        `${app} tests require a prior dependency build in the unit job`,
+      );
+      assert.ok(
+        !steps.some((step) => step.run === "pnpm build:packages"),
+        "camp-only jobs must not rely on a core build",
+      );
+    }
+  });
+}
+
+test("core unit jobs supply compiled packages while docs-only jobs skip builds and tests", () => {
+  const scope = selectScope(["packages/ui/src/index.ts"]);
+  const steps = activeUnitSteps(scope);
+  const buildIndex = steps.findIndex((step) => step.run === "pnpm build:packages");
+  assert.ok(buildIndex >= 0);
+  for (const app of ["wafflecamp", "brc-pickleball-club"]) {
+    const testIndex = steps.findIndex((step) => step.run?.includes(`--filter @playa-os/${app} run test`));
+    assert.ok(testIndex > buildIndex);
+    assert.ok(!steps.some((step) => step.run?.includes(`--filter @playa-os/${app} run build:dependencies`)));
+  }
+  const docsSteps = activeUnitSteps(scope, true);
+  assert.ok(!docsSteps.some((step) => step.run?.includes("pnpm")), "docs-only jobs must not build or test packages");
+});

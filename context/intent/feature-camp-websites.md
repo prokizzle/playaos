@@ -27,7 +27,7 @@ Camp websites need their own character and continuity. Coordinating shared servi
 - Existing public pages, member paths and branding are preserved during consolidation.
 - Each camp retains its own domain, configuration and independently deployable experience.
 - Assistants can find scoped camp context alongside shared capability context.
-- Camp-specific changes can be checked independently; shared changes verify their consumers.
+- Camp-specific changes can be checked independently from a clean checkout; shared changes verify their consumers.
 - A shared repository does not widen members' access to camp data.
 
 Member dues presentation preserves each camp’s configured collection route and

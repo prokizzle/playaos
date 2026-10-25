@@ -16,6 +16,7 @@ Members should not have to manage a separate account per camp, and camp leaders 
 delegate administration without handing over everything.
 
 ## Acceptance Criteria
+- The club sign-in screen remains understandable with assistive navigation and does not introduce duplicate primary-content landmarks.
 - Expiring sign-ins renew without unnecessary reauthentication while usable
   renewal credentials remain available.
 - Temporary camp-service failures leave saved sign-ins intact and offer a retry;

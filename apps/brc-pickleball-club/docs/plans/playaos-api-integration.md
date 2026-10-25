@@ -2,13 +2,31 @@
 
 Plan and dependencies: Beads `playa-j7g` (children `.1`–`.6`). This inventory describes the imported implementation, not verified live functionality.
 
+## Rollout audit update (2026-10-25)
+
+The source candidate is merged through PR #2187 (`87ca6d9`). Current production
+public pages and signed-out redirects are verified at mobile/desktop widths.
+OAuth start has the expected client/callback/PKCE and protected transaction cookie,
+but the actual provider rejects the callback: Supabase registrations still contain
+only the hosted-portal callback, despite the broader local metadata below.
+Reconcile through the supported OAuth admin update without changing client IDs or
+secrets. Do not treat the earlier local-registration audit as IdP validation.
+
+Production and preview now have session-secret entries, but the preview still
+lacks the camp key, org and OAuth client configuration and an exact registered
+callback. The public
+Supabase avatar origin is now configured for production/preview and needs a new
+build. Controlled member/admin account access and authenticated stage checks remain
+pending; provider activation and real application/signature/payment/calendar writes
+are excluded. See the [dated parity verification](../../../../docs/plans/shared-camp-portal-parity.md).
+
 ## Confirmed prerequisites (2026-10-23)
 
-Read-only production checks found the existing `brc-pickleball-club` org, 27 profiles (three active administrators, one approved member, 17 invited members, six pending applicants), public and confidential OAuth registrations with current Supabase mappings and the production `https://brcpickleballclub.com/auth/callback` URI. Local development callbacks currently register port 3000, while this workspace uses 3300; update registration before testing a local callback. No duplicate org/client is needed.
+The initial read-only production audit found the existing `brc-pickleball-club` org, 27 profiles (three active administrators, one approved member, 17 invited members, six pending applicants), public and confidential OAuth registrations with current Supabase mappings. Their local registration metadata lists the production `https://brcpickleballclub.com/auth/callback` URI; this did not verify the authoritative provider registration (see the rollout update above). Local metadata lists port 3000, while this workspace uses 3300; update registration before testing a local callback. No duplicate org/client is needed.
 
-Three non-revoked org keys exist. Two portal keys have member/application/dues/shift read/write, org read and email write scopes; a third integration key also has document read/write. Which key is configured in BRC is not verified. Do not widen unrelated keys. Documents and org-setting mutations need their actual route scopes checked before rollout.
+Three non-revoked org keys exist. Two portal keys have member/application/dues/shift read/write, org read and email write scopes; a third integration key also has document read/write. Which key is configured in BRC is not verified. Do not widen unrelated keys. Document reads/signing require documents:read/write; org-setting mutations require members:write. Verify the configured key through authenticated route checks before rollout.
 
-Vercel lists production entries for org/API/client configuration and secrets, but sensitive values are unavailable through export. This proves entries exist, not that their values are nonempty/current or that the client secret matches its current registration. `PLAYAOS_SESSION_SECRET` and `PLAYAOS_OAUTH_REDIRECT_URI` are not yet provisioned. No production settings or data changed during this audit.
+Vercel lists production entries for org/API/client configuration and secrets, but sensitive values are unavailable through export. This proves entries exist, not that their values are nonempty/current or that the client secret matches its current registration. At the initial audit, `PLAYAOS_SESSION_SECRET` and `PLAYAOS_OAUTH_REDIRECT_URI` were not provisioned. Current session-secret entries exist; the production callback uses its apex default. No production settings or data changed during that initial audit.
 
 ## Route/credential matrix
 

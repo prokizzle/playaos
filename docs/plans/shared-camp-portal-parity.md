@@ -4,6 +4,65 @@ Beads: `playa-3nz.1`, swarm `playa-4jf`. Source baseline: `02196ff7b` on
 `feat/brc-api-integration`, audited 2026-10-23. This is a source reachability audit;
 it does not certify production behavior or activate any provider.
 
+## Rollout verification — 2026-10-25
+
+Implementation baseline: merged `87ca6d900cbbaa3529c7c6a9f4bb64e028f6e853`
+(PRs #2185, #2186 and #2187). This supersedes the initial audit's statements
+that BRC member/admin adoption is still unimplemented. It does **not** certify
+authenticated staging or release acceptance.
+
+| Journey | Shared adoption / supported host boundary | Existing local acceptance evidence | Deployed acceptance |
+| --- | --- | --- | --- |
+| Identity, navigation and access | Current OAuth/PKCE; API-resolved member and administrator guards | Session, refresh, role/org/year negative tests and guarded production-build browser fixtures | Signed-out redirects verified; positive OAuth blocked as described below |
+| Dashboard and preparation | Shared dashboard and all five API-selected onboarding gates | Member tests and synthetic API production-browser coverage in #2185 | Controlled-account check pending |
+| Profile, photo, preferences and directory | Shared profile/photo/preferences presentation; member-safe directory projection | Draft, explicit-clear, canonical-read retry, privacy and avatar-origin regressions | Controlled-account check pending; original-source recrop remains `playa-3714n` |
+| Documents and waivers | Shared member document hub and signing receipts | Published-resource, retained-receipt and unavailable-state regressions | Read-only member/resource check pending; real signature creation is excluded |
+| Shifts | W assigned/coworker presentation and BRC signup/waitlist presentation through shared controls | Configured-year, eligibility, canonical refresh and error regressions | Read-only schedule check pending; no real signup/cancel |
+| Dues | Shared balance/history and configured payment launch presentation; API-owned ledger | Unknown balance, provider-disabled and accepted-write/read-retry regressions | Read-only balance check pending; no checkout or real payment entry |
+| Administration | Shared roster, application queue, annotations/activity and controlled record workflows | #2186 administrator/member/foreign fixtures at 360/1280, including unknown financial outcomes and scheduling precision | Administrator and ordinary-member denial checks pending; no real sends/bookings/saves |
+| Public applications and reconciliation | Durable receipt contract; truthful answers; read-only duplicate-preserving SheetDB report | #2187 draft/replay/consent/unknown delivery/sparse source/telemetry/GA browser and contract tests | Public appearance verified; live submission intentionally excluded |
+
+The existing W production redirects for dues checkout and application detail
+remain valid host configuration. Dormant local wizards are not shared acceptance
+evidence. Optional camp features and provider activation are not parity requirements.
+
+### Observed deployment and access prerequisites
+
+The BRC production domain resolves to ready deployment
+`dpl_<redacted>` at the baseline above. Its preceding ready
+production deployment `dpl_<redacted>` (`42872b5c9`) remains
+available. Current project/settings and prior deployment metadata were captured
+outside git for rollback; no secret values were exported.
+
+Real production browser reads at 360/1280 verified home, privacy, terms and
+sign-in responses, no horizontal overflow or JavaScript errors, and signed-out
+member/admin redirects. The initial sign-in render exposed a nested main landmark;
+the follow-up source correction leaves the root layout as the sole main landmark.
+
+Wafflecamp passive production reads also passed 16 navigations (eight paths at
+both widths), without overflow or page errors. Protected routes reached PlayaOS
+sign-in without an observed redirect error. W login and central auth login had
+no main landmark; these unchanged screens are not evidence of complete keyboard
+or authenticated accessibility acceptance. No login or other form was submitted.
+
+OAuth start produces the expected confidential client, apex callback, S256 PKCE
+and Secure/HttpOnly/SameSite=Lax transaction cookie. Following the real facade to
+Supabase returns `400 validation_failed: invalid redirect_uri`. A read-only
+comparison confirms the local client metadata includes the apex callback while
+**both authoritative Supabase registrations contain only the hosted-portal
+callback**. Local metadata is not proof of provider configuration. Repair requires
+the supported OAuth admin client-update operation, preserving existing client
+IDs, secrets and registered callbacks; direct auth-table writes are excluded.
+
+The preview environment lacks the camp key, org and OAuth client configuration.
+Its exact callback also needs explicit registration before authenticated stage
+checks. The missing public Supabase avatar origin has been added for production
+and preview; it takes effect with a fresh build. No provider activation, secret
+rotation, historical import, real application/signature/payment/calendar mutation
+or authenticated readiness is claimed. Controlled member/admin account access
+and supported OAuth administration are still required. Beads `playa-3nz.8` and
+`playa-j7g.6` remain open until those acceptance checks pass.
+
 ## Scope and evidence
 
 Below, W means `apps/wafflecamp`, B means `apps/brc-pickleball-club`, and shared

@@ -8,7 +8,7 @@ export default async function SignInPage({
   const params = await searchParams;
   const next = safeNext(params.return_to);
   return (
-    <main className="flex min-h-screen items-center justify-center px-6 py-16 text-court">
+    <div className="flex min-h-screen items-center justify-center px-6 py-16 text-court">
       <div className="w-full max-w-md rounded-2xl border border-court/10 bg-white p-8 shadow-xl shadow-court/10 sm:p-10">
         <div className="flex flex-col items-center gap-2 text-center">
           <h1 className="text-2xl font-semibold tracking-tight">BRC sign-in</h1>
@@ -29,6 +29,6 @@ export default async function SignInPage({
           <p className="text-center text-xs text-court/50">You&apos;ll return here after signing in.</p>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
