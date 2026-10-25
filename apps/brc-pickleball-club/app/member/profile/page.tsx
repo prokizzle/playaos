@@ -2,7 +2,8 @@
 import { redirect } from "next/navigation";
 
 import { getMemberSession } from "@/lib/playaos/session";
-import { getMyMember } from "@/lib/playaos/member";
+import { readMemberCampYear } from "@/lib/playaos/member-context";
+import { readMemberProfile } from "@/lib/playaos/member-profile";
 import { ProfileEditForm } from "./_components/ProfileEditForm";
 
 export const dynamic = "force-dynamic";
@@ -11,15 +12,15 @@ export default async function ProfilePage() {
   const ctx = await getMemberSession();
   if (!ctx) redirect("/sign-in?return_to=/member/profile");
 
-  const member = await getMyMember(ctx.claims.profileId);
-  const displayName =
-    member.name ?? [member.firstName, member.lastName].filter(Boolean).join(" ").trim();
+  const year = await readMemberCampYear(ctx);
+  const details = await readMemberProfile(ctx, year);
+  const member = details.profile;
+  const preferences = await ctx.client.members.getPreferences().catch(() => null);
+  const displayName = member.name ?? [member.firstName, member.lastName].filter(Boolean).join(" ").trim();
 
   return (
     <section className="mx-auto max-w-2xl px-2 py-8">
-      <h1 className="font-display text-3xl uppercase tracking-tight text-base-content sm:text-4xl">
-        Profile
-      </h1>
+      <h1 className="font-display text-3xl uppercase tracking-tight text-base-content sm:text-4xl">Profile</h1>
 
       {/* Read-only summary */}
       <div className="mt-6 card border border-base-300 bg-base-100">
@@ -48,17 +49,12 @@ export default async function ProfilePage() {
       <div className="mt-6 card border border-base-300 bg-base-100">
         <div className="card-body">
           <h2 className="card-title text-base">Edit profile</h2>
-          <ProfileEditForm defaults={{
-            bio: member.bio,
-            playaName: member.playaName,
-            phone: member.phone,
-            emergencyContactName: member.emergencyContactName,
-            emergencyContactRelationship: member.emergencyContactRelationship,
-            emergencyContactPhone: member.emergencyContactPhone,
-            profilePhotoPath: member.profilePhotoPath,
-            yearJoined: member.yearJoined,
-            showSocialsInDirectory: member.showSocialsInDirectory,
-          }} />
+          <ProfileEditForm
+            initialProfile={details}
+            year={year}
+            preferences={preferences}
+            subjectKey={`${ctx.claims.orgId}:${ctx.claims.profileId}`}
+          />
         </div>
       </div>
     </section>

@@ -3519,3 +3519,20 @@ table rerenders, keeps failed-rejection Cancel accessible, restores closed-dialo
 focus through a stable fallback, and lets optimistic pending state end with its
 React action scope. Regression coverage includes independently pending rows and
 pointer recovery without Escape.
+
+
+## 2026-10-24 — BRC member API adoption (playa-j7g.3)
+
+BRC member home, dues/history, profile/photo/preferences, documents/waivers and
+directory adopt public shared presentation with verified request-bound APIs.
+Configured-year and actor checks replace unbound private reads; failures remain
+unavailable. Existing year-joined editing, member URLs, branding and shift queues
+are preserved. Legacy application-ID waiver signing is removed; signatures and
+receipts retain canonical identities. `/member/onboarding` makes all five
+API-selected gates actionable through the shared onboarding journey. Bound
+own-year actions and atomic shelter completion preserve API authority; canonical
+rereads govern advancement and failed reads remain retryable.
+Admin adoption and staged deployment/rollback acceptance remain pending. See
+[ADR-121](../../docs/decisions/121-brc-current-oauth-and-member-identity.md),
+[ADR-122](../../docs/decisions/122-shared-camp-portal-components.md), and
+[BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).

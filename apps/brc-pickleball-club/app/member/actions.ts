@@ -1,74 +1,116 @@
 // app/member/actions.ts
 "use server";
 
-import { ApiClientError } from "@playaos/api-client";
-import { revalidatePath } from "next/cache";
+import {
+  ApiClientError,
+  type MemberProfileDetails,
+  type MemberSelfProfilePatch,
+  type MemberPreferences,
+  type SetPhotoPayload,
+} from "@playaos/api-client";
 import * as Sentry from "@sentry/nextjs";
 import { getMemberSession } from "@/lib/playaos/session";
-import { playaos } from "@/lib/playaos/client";
+import { readMemberCampYear } from "@/lib/playaos/member-context";
+import { readMemberProfile, writeMemberProfile, type MemberProfileReply } from "@/lib/playaos/member-profile";
+import { z } from "zod";
+import { signupForMemberShift, cancelMemberShiftSignup } from "./shifts/actions";
 import type { UpdateProfileState } from "./form-state";
 
 // --- Profile self-update ---
 
-export async function updateProfile(
-  _prev: UpdateProfileState,
-  formData: FormData,
-): Promise<UpdateProfileState> {
-  const ctx = await getMemberSession();
-  if (!ctx) return { status: "error", reason: "Unauthorized" };
-
-  // Include all form fields unconditionally. Empty string = user cleared
-  // the field → send "" to clear it server-side. `null` only when the
-  // field wasn't submitted at all (defensive — our form always submits).
-  function field(n: string): string | null {
-    const v = formData.get(n);
-    return v !== null ? String(v).trim() : null;
+export async function updateProfile(_prev: UpdateProfileState, formData: FormData): Promise<UpdateProfileState> {
+  const profile: NonNullable<MemberSelfProfilePatch["profile"]> = {};
+  for (const key of [
+    "bio",
+    "playaName",
+    "phone",
+    "emergencyContactName",
+    "emergencyContactRelationship",
+    "emergencyContactPhone",
+  ] as const) {
+    const value = formData.get(key);
+    if (typeof value === "string") profile[key] = value.trim() || null;
   }
+  if (formData.has("showSocialsInDirectory"))
+    profile.showSocialsInDirectory = formData.get("showSocialsInDirectory") === "true";
+  const result = await saveMemberProfile({ profile });
+  return result.ok ? { status: "success" } : { status: "error", reason: result.reason };
+}
 
-  const payload: Record<string, unknown> = {};
-
-  const b  = field("bio");            if (b  !== null) payload.bio = b;
-  const pn = field("playaName");      if (pn !== null) payload.playaName = pn;
-  const ph = field("phone");          if (ph !== null) payload.phone = ph;
-  const ecn = field("emergencyContactName");          if (ecn !== null) payload.emergencyContactName = ecn;
-  const ecr = field("emergencyContactRelationship");  if (ecr !== null) payload.emergencyContactRelationship = ecr;
-  const ecp = field("emergencyContactPhone");         if (ecp !== null) payload.emergencyContactPhone = ecp;
-  const pp  = field("profilePhotoPath");              if (pp  !== null) payload.profilePhotoPath = pp;
-
-  // Checkbox-before-hidden: checked → "true" first in DOM; unchecked →
-  // hidden's "false" is the only value.
-  payload.showSocialsInDirectory = formData.get("showSocialsInDirectory") === "true";
-
-  const yj = field("yearJoined");
-  if (yj !== null) {
-    const n = Number(yj);
-    if (yj === "" || !Number.isFinite(n) || n < 2000) payload.yearJoined = null;
-    else payload.yearJoined = n;
-  }
-
+async function memberProfileAction<T>(
+  operation: (ctx: NonNullable<Awaited<ReturnType<typeof getMemberSession>>>) => Promise<T>,
+): Promise<MemberProfileReply<T>> {
   try {
-    await playaos.members.selfUpdate(payload, {
-      accessToken: ctx.session.accessToken,
-    });
-  } catch (err) {
-    Sentry.captureException(err, {
-      tags: { kind: "playaos", op: "member-self-update" },
-    });
-    return { status: "error", reason: "Could not save profile. Please try again." };
+    const ctx = await getMemberSession();
+    if (!ctx) return { ok: false, reason: "Your session expired. Please sign in again." };
+    return { ok: true, value: await operation(ctx) };
+  } catch (error) {
+    if (error instanceof z.ZodError) return { ok: false, reason: error.issues[0]?.message ?? "Invalid profile input" };
+    Sentry.captureException(error, { tags: { kind: "playaos", op: "member-profile" } });
+    return {
+      ok: false,
+      reason:
+        error instanceof ApiClientError && error.status >= 400 && error.status < 500
+          ? error.message
+          : "Profile information is temporarily unavailable. Please try again.",
+    };
   }
+}
+export async function loadMemberProfile(): Promise<MemberProfileReply<MemberProfileDetails>> {
+  return memberProfileAction(async (ctx) => readMemberProfile(ctx, await readMemberCampYear(ctx)));
+}
+export async function saveMemberProfile(patch: MemberSelfProfilePatch): Promise<MemberProfileReply<void>> {
+  return memberProfileAction(async (ctx) => {
+    await writeMemberProfile(ctx, await readMemberCampYear(ctx), patch);
+  });
+}
 
-  return { status: "success" };
+export async function saveMemberYearJoined(yearJoined: number | null): Promise<MemberProfileReply<void>> {
+  return memberProfileAction(async (ctx) => {
+    const value = z.number().int().min(2000).max(9999).nullable().parse(yearJoined);
+    await ctx.client.members.selfUpdate({ yearJoined: value }, { accessToken: ctx.session.accessToken });
+  });
+}
+export async function loadMemberPreferences(): Promise<MemberProfileReply<MemberPreferences>> {
+  return memberProfileAction((ctx) => ctx.client.members.getPreferences());
+}
+const preferencesPatch = z.object({ emailMarketingOptIn: z.boolean().optional() }).strict();
+export async function saveMemberPreferences(patch: {
+  emailMarketingOptIn?: boolean;
+}): Promise<MemberProfileReply<void>> {
+  return memberProfileAction(async (ctx) => {
+    await ctx.client.members.updatePreferences(preferencesPatch.parse(patch));
+  });
+}
+export async function createMemberPhotoUpload(input: {
+  contentType: "image/jpeg" | "image/png" | "image/webp";
+  kind: "avatar" | "original";
+}): Promise<MemberProfileReply<{ uploadUrl: string; key: string }>> {
+  return memberProfileAction(async (ctx) => {
+    const parsed = z
+      .object({ contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), kind: z.enum(["avatar", "original"]) })
+      .strict()
+      .parse(input);
+    const target = await ctx.client.members.createPhotoUploadUrl(parsed);
+    return { uploadUrl: target.uploadUrl, key: target.key };
+  });
+}
+export async function saveMemberPhoto(input: SetPhotoPayload): Promise<MemberProfileReply<{ url: string }>> {
+  return memberProfileAction(async (ctx) => {
+    const parsed = z
+      .object({ key: z.string().min(1), originalKey: z.string().min(1).optional() })
+      .strict()
+      .parse(input);
+    const result = await ctx.client.members.setPhoto(parsed);
+    return { url: result.avatarUrl };
+  });
 }
 
 // ActionForm-compatible wrapper — returns a result instead of the
 // useActionState (prev, formData) shape.
-export type ProfileFormResult =
-  | { ok: true }
-  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+export type ProfileFormResult = { ok: true } | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
-export async function updateProfileForm(
-  formData: FormData,
-): Promise<ProfileFormResult> {
+export async function updateProfileForm(formData: FormData): Promise<ProfileFormResult> {
   const result = await updateProfile({ status: "idle" }, formData);
   if (result.status === "error") return { ok: false, error: result.reason };
   return { ok: true };
@@ -78,53 +120,18 @@ import type { ShiftResult } from "./form-state";
 
 // --- Shift signup ---
 
-export async function signupForShift(
-  _prev: ShiftResult,
-  formData: FormData,
-): Promise<ShiftResult> {
-  const ctx = await getMemberSession();
-  if (!ctx) return { ok: false, reason: "Unauthorized" };
-
+export async function signupForShift(_prev: ShiftResult, formData: FormData): Promise<ShiftResult> {
   const shiftId = String(formData.get("shiftId") ?? "");
   if (!shiftId) return { ok: false, reason: "Missing shift." };
-
-  try {
-    const res = await playaos.members.shifts.signup(
-      { shiftId },
-      { accessToken: ctx.session.accessToken },
-    );
-    revalidatePath("/member/shifts");
-    return { ok: true, signupId: res.signupId, waitlisted: res.waitlisted };
-  } catch (err) {
-    Sentry.captureException(err, {
-      tags: { kind: "playaos", op: "shift-signup" },
-    });
-    return { ok: false, reason: "Could not sign up. Please try again." };
-  }
+  const result = await signupForMemberShift(shiftId);
+  return result.ok ? { ok: true, ...result.value } : { ok: false, reason: result.reason };
 }
 
-export async function cancelShiftSignup(
-  _prev: ShiftResult,
-  formData: FormData,
-): Promise<ShiftResult> {
-  const ctx = await getMemberSession();
-  if (!ctx) return { ok: false, reason: "Unauthorized" };
-
+export async function cancelShiftSignup(_prev: ShiftResult, formData: FormData): Promise<ShiftResult> {
   const signupId = String(formData.get("signupId") ?? "");
   if (!signupId) return { ok: false, reason: "Missing signup." };
-
-  try {
-    await playaos.members.shifts.cancel(signupId, {
-      accessToken: ctx.session.accessToken,
-    });
-    revalidatePath("/member/shifts");
-    return { ok: true };
-  } catch (err) {
-    Sentry.captureException(err, {
-      tags: { kind: "playaos", op: "shift-cancel" },
-    });
-    return { ok: false, reason: "Could not cancel. Please try again." };
-  }
+  const result = await cancelMemberShiftSignup(signupId);
+  return result.ok ? { ok: true } : { ok: false, reason: result.reason };
 }
 
 import type { PayDuesResult } from "./form-state";

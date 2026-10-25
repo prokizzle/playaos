@@ -270,3 +270,19 @@ it("does not repeat a completion read just because the initial server snapshot w
   expect(load).toHaveBeenCalledOnce();
   expect(ready).toHaveBeenCalledOnce();
 });
+
+it("keeps the standalone main default and supports an embedded section without changing content styling", () => {
+  const props = { initialSnapshot: snapshot("account"), loadSnapshot: vi.fn(), actions: actions() };
+  const { rerender } = render(<MemberOnboarding {...props} />);
+  expect(screen.getAllByRole("main")).toHaveLength(1);
+  const classes = screen.getByRole("main").className;
+  rerender(
+    <main>
+      <MemberOnboarding {...props} embedded />
+    </main>,
+  );
+  expect(screen.getAllByRole("main")).toHaveLength(1);
+  const content = screen.getByText("1 step remaining").parentElement;
+  expect(content?.tagName).toBe("SECTION");
+  expect(content?.className).toBe(classes);
+});

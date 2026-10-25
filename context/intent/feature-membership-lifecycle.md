@@ -92,18 +92,6 @@ details is the only approach that scales.
 
 - [Decision: Member attendance history](../decisions/046-member-attendance-history.md)
 
-## Status
-- **Updated**: 2026-10-16 (AI waiver editing repaired; document lifecycle gaps explicitly outstanding)
-- **Updated**: 2026-10-13 (original photo uploads and application transition validation)
-- **Created**: 2026-07-29 (Phase: Intent)
-- **Updated**: 2026-09-16 (PLA-1087 applicant socials as clickable buttons)
-- **Updated**: 2026-09-17 (PLA-1220 retire silent-skip member-status pg_net webhook)
-- **Updated**: 2026-09-30 (PLA-1217 admin member-photo export: private bucket + pgmq job)
-- **Updated**: 2026-09-30 (PLA-1272 phone verification: Twilio OTP + server-only RLS)
-- **Updated**: 2026-10-07 (Waffles cutover: invitation delivery-claim release, active-year default for member operations, profile-delete FK guard)
-- **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
-- **Status**: Active (already implemented)
-
 ## Shared admin presentation (playa-3nz.7)
 
 Member rosters and application queues reuse public shared presentation with
@@ -121,3 +109,24 @@ W edit history consumes the shared activity feed. The
 [reconciliation pattern](../knowledge/patterns/camp-consumer-isolation.md#canonical-reconciliation-after-admin-writes)
 defines lock lifetime and accepted canonical-read requirements. Independent
 scheduler defect `playa-chhay` remains separately tracked.
+
+## BRC member preparation
+
+Club profile edits, photos and communication choices preserve explicit clearing
+and saved-state confirmation. Published agreements and receipts retain identity
+and signing completion is recognized by refreshed preparation status, rather
+than by an inferred application record. Other members' private details remain
+inaccessible. See [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md)
+and [BRC identity decision](../decisions/047-brc-api-identity.md).
+
+## Status
+- **Updated**: 2026-10-16 (AI waiver editing repaired; document lifecycle gaps explicitly outstanding)
+- **Updated**: 2026-10-13 (original photo uploads and application transition validation)
+- **Created**: 2026-07-29 (Phase: Intent)
+- **Updated**: 2026-09-16 (PLA-1087 applicant socials as clickable buttons)
+- **Updated**: 2026-09-17 (PLA-1220 retire silent-skip member-status pg_net webhook)
+- **Updated**: 2026-09-30 (PLA-1217 admin member-photo export: private bucket + pgmq job)
+- **Updated**: 2026-09-30 (PLA-1272 phone verification: Twilio OTP + server-only RLS)
+- **Updated**: 2026-10-07 (Waffles cutover: invitation delivery-claim release, active-year default for member operations, profile-delete FK guard)
+- **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
+- **Status**: Active (already implemented)

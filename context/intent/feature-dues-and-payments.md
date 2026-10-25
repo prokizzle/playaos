@@ -63,6 +63,13 @@ Members can review their own dues and payment history from a connected camp webs
 - [Anti-Pattern: Per-row Sentry on a database outage](../knowledge/anti-patterns/per-row-sentry-on-db-outage.md)
 - [Decision: Waffles cutover compatibility](../decisions/042-waffles-cutover-compatibility.md) — base_dues naming, scholarship code links, refund import (2026-10-07)
 
+## Club member obligations
+
+BRC members can review their configured-year obligations together with actual
+payment history. Failed balance or history reads remain unavailable, and payment
+launch uses the acting member's configured destination without activation. See
+[BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).
+
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-08-18 (Givebutter refunds must exist at the provider before the portal records them)

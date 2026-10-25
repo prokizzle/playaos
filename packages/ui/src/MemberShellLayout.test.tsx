@@ -142,3 +142,22 @@ describe("MemberShellLayout", () => {
     expect(main).toContainElement(screen.getByText("Hello member"));
   });
 });
+
+it("preserves a surrounding main landmark when the host selects div content", () => {
+  render(
+    <main>
+      <MemberShellLayout
+        contentAs="div"
+        navbarLogo={NAVBAR_LOGO}
+        sidebarLogo={SIDEBAR_LOGO}
+        userMenuSlot={USER_MENU}
+        nav={NAV}
+      >
+        <p>Embedded member page</p>
+      </MemberShellLayout>
+    </main>,
+  );
+  expect(screen.getAllByRole("main")).toHaveLength(1);
+  expect(screen.getByText("Embedded member page").parentElement?.tagName).toBe("DIV");
+  expect(screen.getByText("Embedded member page").parentElement).toHaveClass("flex-1", "p-4", "md:p-8");
+});

@@ -1,21 +1,27 @@
 // lib/playaos/member.ts
 // Server-only helpers for the member self-serve portal (/member).
 // Identity comes from the API-resolved camp profile; the caller
-// passes it in after gating with getMemberSession(). Reads go through the
-// server-only client (pk_live key never reaches the browser).
+// passes its request-bound context after gating with getMemberSession().
+// Server-only credentials never reach the browser.
 
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
-import { playaos } from "./client";
 import { listAll } from "./pagination";
 import type { DuesStatus, Member, PlayaOSClient } from "@playaos/api-client";
 
 // The logged-in member's own record. Throws if PlayaOS is unreachable — the
 // /member index treats that as a hard error (there's nothing to show without
 // the member), unlike dues which degrade gracefully.
-export async function getMyMember(userId: string): Promise<Member> {
+export async function getMyMember(ctx: {
+  claims: { profileId: string; orgId: string };
+  client: { members: Pick<PlayaOSClient["members"], "get"> };
+}): Promise<Member> {
   try {
-    return await playaos.members.get(userId);
+    const member = await ctx.client.members.get("me");
+    if (member.id !== ctx.claims.profileId || member.orgId !== ctx.claims.orgId) {
+      throw new Error("Member details do not match the signed-in camp profile.");
+    }
+    return member;
   } catch (err) {
     Sentry.captureException(err, {
       tags: { kind: "playaos", op: "member-self-get" },

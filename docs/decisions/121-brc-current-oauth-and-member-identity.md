@@ -48,3 +48,22 @@ server guards retain their strict default expiry check.
 - [Feature: Public API and embeds](../../context/intent/feature-public-api-and-embeds.md)
 - [Feature: Authentication](../../context/intent/feature-authentication.md)
 - Beads: `playa-j7g.1`, `playa-j7g.2`
+
+## Member consumer adoption (playa-j7g.3)
+
+Member pages/actions use the verified request context's client for self profile,
+photo/preferences, dashboard/bootstrap, configured-year dues/history, documents
+and safe directory reads. The shell no longer performs an unbound private read.
+The common camp reader verifies the org before accepting configuredActiveCampYear;
+missing configuration does not fall back to a clock year. Directory reads are
+season-independent and use the server-safe directory projection, never an admin
+roster/dues join or a private campmate GET.
+
+The existing year-joined control uses bound PUT /members/me; profile details and
+edits use the canonical self-profile contract. Existing shift self-service keeps
+its supported embed transport because binding the old SDK signup method would
+select admin assignment. Every action rechecks membership independently.
+
+See [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md)
+and [consumer isolation](../../context/knowledge/patterns/camp-consumer-isolation.md).
+This implementation does not provision credentials or certify staged rollout.

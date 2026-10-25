@@ -37,7 +37,8 @@
     "react-dom": "19.3.0",
     "react-markdown": "^10.1.0",
     "resend": "^6.28.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.5",
+    "react-avatar-editor": "^14.0.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -49,6 +50,7 @@
     "eslint-config-next": "16.3.5",
     "tailwindcss": "^4",
     "typescript": "^6",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.10",
+    "@types/react-avatar-editor": "^13.0.4"
   }
 }

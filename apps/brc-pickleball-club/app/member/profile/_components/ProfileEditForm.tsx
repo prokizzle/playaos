@@ -1,109 +1,149 @@
 "use client";
 
-import { useActionState } from "react";
-import { updateProfile } from "../../actions";
-import type { UpdateProfileState } from "../../form-state";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { MemberProfileDetails, MemberPreferences as Preferences } from "@playaos/api-client";
+import { type AvatarCropperProps, validateMemberPhoto } from "@playaos/ui";
+import { MemberProfileEditor, MemberPhotoUpload, MemberPreferences } from "@playaos/ui-kit/profile";
+import { YearJoinedControl } from "./YearJoinedControl";
+import ReactAvatarEditor from "react-avatar-editor";
+import {
+  loadMemberProfile,
+  saveMemberProfile,
+  loadMemberPreferences,
+  saveMemberPreferences,
+  createMemberPhotoUpload,
+  saveMemberPhoto,
+} from "../../actions";
+import type { MemberProfileReply } from "@/lib/playaos/member-profile";
 
-const INITIAL: UpdateProfileState = { status: "idle" };
-
-export function ProfileEditForm({
-  defaults,
-}: {
-  defaults: {
-    bio?: string | null;
-    playaName?: string | null;
-    phone?: string | null;
-    emergencyContactName?: string | null;
-    emergencyContactRelationship?: string | null;
-    emergencyContactPhone?: string | null;
-    profilePhotoPath?: string | null;
-    yearJoined?: number | null;
-    showSocialsInDirectory?: boolean | null;
-  };
-}) {
-  const [state, action, pending] = useActionState(updateProfile, INITIAL);
-
-  if (state.status === "success") {
-    return (
-      <div className="alert alert-success text-sm">Profile saved.</div>
-    );
-  }
-
-  const d = defaults;
-
+function unwrap<T>(result: MemberProfileReply<T>): T {
+  if (!result.ok) throw new Error(result.reason);
+  return result.value;
+}
+function Cropper({ image, zoom, onReady, onError }: AvatarCropperProps) {
+  const editor = useRef<ReactAvatarEditor>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(240);
+  useEffect(() => {
+    const measure = () => setSize(Math.max(1, Math.min(240, (container.current?.clientWidth || 280) - 40)));
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (container.current) observer?.observe(container.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+  useEffect(() => () => onReady(null), [onReady]);
   return (
-    <form action={action} className="space-y-4">
-      <label className="form-control">
-        <span className="label-text text-sm font-medium">Playa name</span>
-        <input type="text" name="playaName" defaultValue={d.playaName ?? ""}
-          className="input input-bordered input-sm w-full max-w-sm" />
-      </label>
-
-      <label className="form-control">
-        <span className="label-text text-sm font-medium">Bio</span>
-        <textarea name="bio" rows={4} maxLength={500} defaultValue={d.bio ?? ""}
-          className="textarea textarea-bordered textarea-sm w-full max-w-sm"
-          placeholder="A few words about yourself…" />
-      </label>
-
-      <label className="form-control">
-        <span className="label-text text-sm font-medium">Phone</span>
-        <input type="text" name="phone" defaultValue={d.phone ?? ""}
-          className="input input-bordered input-sm w-full max-w-sm" />
-      </label>
-
-      <fieldset className="max-w-sm space-y-3 rounded-box border border-base-300 p-3">
-        <legend className="text-sm font-medium px-1">Emergency contact</legend>
-        <label className="form-control">
-          <span className="label-text text-xs">Name</span>
-          <input type="text" name="emergencyContactName" defaultValue={d.emergencyContactName ?? ""}
-            className="input input-bordered input-sm w-full" />
-        </label>
-        <label className="form-control">
-          <span className="label-text text-xs">Relationship</span>
-          <input type="text" name="emergencyContactRelationship" defaultValue={d.emergencyContactRelationship ?? ""}
-            className="input input-bordered input-sm w-full" />
-        </label>
-        <label className="form-control">
-          <span className="label-text text-xs">Phone</span>
-          <input type="text" name="emergencyContactPhone" defaultValue={d.emergencyContactPhone ?? ""}
-            className="input input-bordered input-sm w-full" />
-        </label>
-      </fieldset>
-
-      <label className="form-control">
-        <span className="label-text text-sm font-medium">Profile photo path</span>
-        <input type="text" name="profilePhotoPath" defaultValue={d.profilePhotoPath ?? ""}
-          className="input input-bordered input-sm w-full max-w-sm"
-          placeholder="/photos/your-name.jpg" />
-      </label>
-
-      <label className="form-control">
-        <span className="label-text text-sm font-medium">Year joined</span>
-        <input type="number" name="yearJoined" defaultValue={d.yearJoined?.toString() ?? ""}
-          className="input input-bordered input-sm w-full max-w-xs"
-          min={2020} max={2099} placeholder="2026" />
-      </label>
-
-      {/* Checkbox-before-hidden pattern: formData.get() returns the first value
-          for duplicate names. When the checkbox is checked it comes first
-          ("true" wins). When unchecked the checkbox is absent → hidden's
-          "false" is the only (and therefore first) value. */}
-      <label className="flex cursor-pointer items-center gap-2 text-sm">
-        <input type="checkbox" name="showSocialsInDirectory"
-          value="true" defaultChecked={d.showSocialsInDirectory === true}
-          className="checkbox checkbox-sm" />
-        <span className="label-text">Show social links in the camp directory</span>
-      </label>
-      <input type="hidden" name="showSocialsInDirectory" value="false" />
-
-      {state.status === "error" && (
-        <p className="text-error text-sm">{state.reason}</p>
+    <div ref={container} className="flex w-full justify-center">
+      <ReactAvatarEditor
+        ref={editor}
+        image={image}
+        width={size}
+        height={size}
+        border={20}
+        borderRadius={size / 2}
+        scale={zoom}
+        color={[0, 0, 0, 0.4]}
+        crossOrigin="anonymous"
+        onLoadFailure={onError}
+        onImageReady={() =>
+          onReady(
+            () =>
+              new Promise<Blob>((resolve, reject) => {
+                try {
+                  const canvas = editor.current?.getImageScaledToCanvas();
+                  if (!canvas) return reject(new Error("Photo editor is not ready. Please reopen it."));
+                  canvas.toBlob(
+                    (blob) => (blob ? resolve(blob) : reject(new Error("The photo could not be processed."))),
+                    "image/jpeg",
+                    0.92,
+                  );
+                } catch (error) {
+                  reject(error);
+                }
+              }),
+          )
+        }
+      />
+    </div>
+  );
+}
+async function uploadPhoto(avatar: Blob, original?: File) {
+  const avatarError = validateMemberPhoto(avatar);
+  const originalError = original ? validateMemberPhoto(original, true) : null;
+  if (avatarError || originalError) throw new Error(avatarError ?? originalError ?? "Invalid photo");
+  async function upload(file: Blob, kind: "avatar" | "original") {
+    const target = unwrap(
+      await createMemberPhotoUpload({ contentType: file.type as "image/jpeg" | "image/png" | "image/webp", kind }),
+    );
+    const response = await fetch(target.uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": file.type },
+      body: file,
+    });
+    if (!response.ok) throw new Error("The photo upload failed. Please try again.");
+    return target.key;
+  }
+  const key = await upload(avatar, "avatar");
+  const originalKey = original ? await upload(original, "original") : undefined;
+  return unwrap(await saveMemberPhoto({ key, ...(originalKey ? { originalKey } : {}) }));
+}
+export function ProfileEditForm({
+  initialProfile,
+  preferences,
+  year,
+  subjectKey,
+}: {
+  initialProfile: MemberProfileDetails;
+  preferences: Preferences | null;
+  year: number;
+  subjectKey: string;
+}) {
+  const router = useRouter();
+  return (
+    <div className="space-y-6">
+      <section className="card border border-base-300 bg-base-100">
+        <div className="card-body">
+          <h2 className="card-title text-base">Profile photo</h2>
+          <MemberPhotoUpload
+            subjectKey={subjectKey}
+            currentPhotoUrl={initialProfile.profile.profilePhotoPath}
+            name={initialProfile.profile.name}
+            actions={{ uploadPhoto }}
+            renderCropper={(props) => <Cropper {...props} />}
+          />
+        </div>
+      </section>
+      <MemberProfileEditor
+        key={`${subjectKey}:${year}`}
+        initialProfile={initialProfile}
+        year={year}
+        campName="BRC Pickleball Club"
+        sections={{ attendance: false, travel: false, shipping: false, bike: false, preferences: false }}
+        loadProfile={async () => unwrap(await loadMemberProfile())}
+        saveProfile={async (patch) => {
+          unwrap(await saveMemberProfile(patch));
+        }}
+        onRefresh={() => router.refresh()}
+      />
+      <YearJoinedControl initialYear={initialProfile.profile.yearJoined} subjectKey={subjectKey} />
+      {preferences ? (
+        <MemberPreferences
+          subjectKey={subjectKey}
+          preferences={preferences}
+          modules={{ adminNotifications: false }}
+          onSave={async (patch) => {
+            unwrap(await saveMemberPreferences({ emailMarketingOptIn: patch.emailMarketingOptIn }));
+          }}
+          loadPreferences={async () => unwrap(await loadMemberPreferences())}
+        />
+      ) : (
+        <p role="status">Communication preferences are temporarily unavailable. Please reload this page.</p>
       )}
-
-      <button type="submit" disabled={pending} className="btn btn-primary btn-sm">
-        {pending ? "Saving…" : "Save profile"}
-      </button>
-    </form>
+    </div>
   );
 }

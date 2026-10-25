@@ -32,3 +32,43 @@ Public machine submissions and token-protected booking use their supported publi
 ## Remaining release evidence
 
 Current credentials/registration matching, configured key scopes, exact registered local/preview callbacks, session-secret provisioning, staged browser flows for member/admin and production smoke remain release prerequisites (`playa-j7g.6`). Email, payment and Google/calendar provider activation are outside this repair. Authenticated behavior is not certified by a successful build or a public-page smoke test.
+
+
+## Member implementation update (playa-j7g.3)
+
+Member shell/self-profile, photos/preferences, dashboard/bootstrap, dues/history,
+documents/waivers and directory now use the verified request context. Annual
+reads require configuredActiveCampYear without clock fallback; safe directory
+reads use the published directory projection and no private roster/dues join.
+Shared forms retain explicit clears and confirmed-save/read-only-retry semantics.
+The old application-ID waiver lookup and embed sign pipeline are removed while
+retaining both local URLs, canonical document IDs, signatures and receipts.
+
+The working waitlist-capable shift transport remains unchanged. `/member/onboarding`
+uses the shared onboarding journey to make all five API-selected gates actionable:
+attendance, account, documents, profile and shelter. Request-bound actions recheck
+member identity and the configured camp year; shelter completion uses supported
+atomic API operations. Canonical reads determine advancement, without a second
+rule tree or optimistic completion.
+Historical signed-agreement listing beyond the supported member-page contract
+is not fabricated. Admin integration and the release prerequisites above remain
+pending; no production settings, providers, calendars or real signatures changed.
+
+See [member intent](../../context/intent/feature-member-portal.md),
+[ADR-121](../../../../docs/decisions/121-brc-current-oauth-and-member-identity.md)
+and [ADR-122](../../../../docs/decisions/122-shared-camp-portal-components.md).
+
+Original photo bytes are retained, but existing-photo editing currently recrops
+the displayed avatar through the public shared control. A member-self original
+retrieval contract and original-source recropping are separately tracked in
+`playa-3714n`; the administrator-only download route is not used as a bypass.
+
+## Directory avatar origin
+
+Set `NEXT_PUBLIC_SUPABASE_URL` to the API camp's exact HTTPS Supabase project URL
+before building and starting BRC. This public URL contains no database credentials.
+The image optimizer and directory projection accept only that hostname's
+`/storage/v1/object/public/` objects; unrelated projects and private objects are
+rejected. Without valid configuration, remote avatars fall back to initials;
+local relative images remain supported. Provisioning and deployed verification
+remain release gates under `playa-j7g.6`; this change does not write live settings.

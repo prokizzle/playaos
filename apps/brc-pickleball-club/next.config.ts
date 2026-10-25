@@ -1,17 +1,20 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
+import { publicStorageHostname } from "./lib/playaos/storage";
 
 // PostHog reverse proxy: browser → /ingest/* → PostHog cloud.
 // First-party hostname defeats ad blockers; assets host is derived so
 // switching clouds (US ↔ EU) only requires changing NEXT_PUBLIC_POSTHOG_HOST.
-const posthogHost =
-  process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://us.i.posthog.com";
-const posthogAssetsHost = posthogHost.replace(
-  ".i.posthog.com",
-  "-assets.i.posthog.com",
-);
+const posthogHost = process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://us.i.posthog.com";
+const posthogAssetsHost = posthogHost.replace(".i.posthog.com", "-assets.i.posthog.com");
 
+const storageHostname = publicStorageHostname();
 const nextConfig: NextConfig = {
+  images: {
+    remotePatterns: storageHostname
+      ? [{ protocol: "https", hostname: storageHostname, port: "", pathname: "/storage/v1/object/public/**" }]
+      : [],
+  },
   transpilePackages: ["@playaos/api-client", "@playaos/react", "@playaos/ui", "@playaos/ui-default", "@playaos/ui-kit"],
   // @playaos/ui@0.1.0 (and its @playaos/ui-default sibling) ship a barrel index
   // that statically re-exports every component (InterviewScheduler,

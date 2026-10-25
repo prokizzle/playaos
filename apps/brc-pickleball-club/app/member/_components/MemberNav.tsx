@@ -2,15 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Backpack,
-  Calendar,
-  FileText,
-  House,
-  ScrollText,
-  UserCircle,
-  Users,
-} from "lucide-react";
+import { Backpack, Calendar, CreditCard, FileText, House, ScrollText, UserCircle, Users } from "lucide-react";
 
 function cn(...classes: (string | false | undefined | null)[]) {
   return classes.filter(Boolean).join(" ");
@@ -24,14 +16,14 @@ interface NavSection {
 const sections: NavSection[] = [
   {
     title: "Portal",
-    items: [
-      { href: "/member", label: "Home", icon: House },
-    ],
+    items: [{ href: "/member", label: "Home", icon: House }],
   },
   {
     title: "My Camp",
     items: [
       { href: "/member/profile", label: "Profile", icon: UserCircle },
+      { href: "/member/onboarding", label: "Camp preparation", icon: FileText },
+      { href: "/member/dues", label: "Dues", icon: CreditCard },
       { href: "/member/shifts", label: "Shifts", icon: Calendar },
       { href: "/member/packing", label: "Packing", icon: Backpack },
       { href: "/member/waivers", label: "Waivers", icon: FileText },
@@ -42,7 +34,9 @@ const sections: NavSection[] = [
 ];
 
 function sectionContainsPath(section: NavSection, pathname: string): boolean {
-  return section.items.some((item) => pathname.startsWith(item.href));
+  return section.items.some((item) =>
+    item.href === "/member" ? pathname === item.href : pathname.startsWith(item.href),
+  );
 }
 
 export function MemberNav() {
@@ -64,10 +58,7 @@ export function MemberNav() {
               <div className="flex flex-col gap-0.5">
                 {section.items.map((item) => {
                   const Icon = item.icon;
-                  const isActive =
-                    item.href === "/member"
-                      ? pathname === "/member"
-                      : pathname.startsWith(item.href);
+                  const isActive = item.href === "/member" ? pathname === "/member" : pathname.startsWith(item.href);
                   return (
                     <Link
                       key={item.href}

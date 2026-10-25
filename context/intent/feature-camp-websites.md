@@ -41,6 +41,15 @@ authenticated staged rollout remain separately controlled. See [dues intent](fea
 - [Decision: Camp sites share the workspace](../decisions/046-camp-sites-workspace.md)
 - [Feature: Public API and Embeds](feature-public-api-and-embeds.md)
 
+## BRC member journeys
+
+Club members retain their branded home, profile, documents, waivers, shifts and
+safe directory. Personal data, annual obligations and saved signatures belong to
+the verified member; unavailable information never confirms completion. Existing
+profile/document preparation steps stay actionable without inventing destinations
+for other server-selected steps. See [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md)
+and [identity decision](../decisions/047-brc-api-identity.md).
+
 ## Status
 - **Created**: 2026-10-22 (Phase: Build)
 - **Status**: Active — workspace rollout complete; BRC integration tracked in `playa-j7g`

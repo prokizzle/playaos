@@ -26,3 +26,17 @@ This app preserves the public BRC site and its existing portal/integration found
 - Preserve safe JSON-LD escaping, inbound webhook signature verification and explicit downstream failure observability.
 - The existing `brcpickleballclub-com` Vercel project retains environments, domains and rollback deployments. Never commit local environment files or send real email as part of a smoke test.
 - Load/add app feature intent before building new portal behavior and update root/app Context Mesh after changes.
+
+
+## Member contract boundary
+
+- Member journeys use the request guard's ctx.client and API-resolved profile ID;
+  self-profile, dashboard/bootstrap, document signatures and directory-safe reads
+  must not fall back to global-key private member calls.
+- Annual adapters use lib/playaos/member-context.ts configured-year checks. Directory
+  reads are season-independent; keep safe API projections and consent semantics.
+- Profile/photo/preferences and document/dues views consume shared public components.
+  Preserve existing shift self-action dispatch; binding the old signup helper selects
+  the admin assignment route. See context/intent/feature-member-portal.md.
+- Do not equate this source adoption with authenticated release acceptance; the
+  deployment/credential/rollback work remains tracked separately.
