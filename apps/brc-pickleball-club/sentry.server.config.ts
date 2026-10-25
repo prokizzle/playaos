@@ -3,8 +3,12 @@
 // local dev runs without a Sentry account.
 
 import * as Sentry from "@sentry/nextjs";
+import { redactSentryRequest } from "./lib/sentry-privacy";
 
 Sentry.init({
+  sendDefaultPii: false,
+  beforeSend: redactSentryRequest,
+  beforeSendTransaction: redactSentryRequest,
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   // Adjust before scaling: 1.0 is fine for low-traffic landing pages,
   // dial down once campers start applying.

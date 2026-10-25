@@ -67,9 +67,10 @@ export const step5Schema = z.object({
 // can submit applications with only first_name + last_name + email + custom_fields.
 // Step schemas (above) remain strict for the PlayaOS wizard UI.
 export const applicationSchema = z.object({
+  submission_id: z.string().uuid().optional(),
   acknowledged_expectations: z.literal(true).optional(),
   first_name: z.string().min(1),
-  last_name: z.string().min(1),
+  last_name: z.string(),
   email: z.string().email(),
   phone: z.string().optional(),
   referral_code: z.string().optional(),

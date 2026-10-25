@@ -15,16 +15,13 @@ export type InterestApplication = {
   notes: string;
 };
 
-export type SendResult =
-  | { ok: true; id?: string }
-  | { ok: false; reason: string };
+export type SendResult = { ok: true; id?: string } | { ok: false; reason: string };
 
 const DEFAULT_FROM = "Ellis from Black Rock City Pickleball Club <info@brcpickleballclub.com>";
 const DEFAULT_ORGANIZER = "info@example.org";
 
 const fromAddress = () => process.env.RESEND_FROM ?? DEFAULT_FROM;
-const organizerAddress = () =>
-  process.env.ORGANIZER_EMAIL ?? DEFAULT_ORGANIZER;
+const organizerAddress = () => process.env.ORGANIZER_EMAIL ?? DEFAULT_ORGANIZER;
 
 let cached: Resend | null | undefined;
 
@@ -63,6 +60,7 @@ function applicationToText(app: InterestApplication): string {
 
 export async function sendOrganizerNotification(
   app: InterestApplication,
+  options?: { idempotencyKey: string },
 ): Promise<SendResult> {
   const r = client();
   if (!r) {
@@ -70,32 +68,28 @@ export async function sendOrganizerNotification(
     return { ok: false, reason: "no-api-key" };
   }
   try {
-    const { data, error } = await r.emails.send({
-      from: fromAddress(),
-      to: [organizerAddress()],
-      replyTo: app.email,
-      subject: `New camp application: ${app.name}${
-        app.playaName ? ` (${app.playaName})` : ""
-      }`,
-      text: applicationToText(app),
-    });
+    const { data, error } = await r.emails.send(
+      {
+        from: fromAddress(),
+        to: [organizerAddress()],
+        replyTo: app.email,
+        subject: `New camp application: ${app.name}${app.playaName ? ` (${app.playaName})` : ""}`,
+        text: applicationToText(app),
+      },
+      options,
+    );
     if (error) {
-      Sentry.captureException(error, {
-        tags: { kind: "email", op: "organizer-notify" },
-      });
-      return { ok: false, reason: error.name ?? "send-error" };
+      return { ok: false, reason: "provider-error" };
     }
-    return { ok: true, id: data?.id };
-  } catch (err) {
-    Sentry.captureException(err, {
-      tags: { kind: "email", op: "organizer-notify" },
-    });
+    return data?.id ? { ok: true, id: data.id } : { ok: false, reason: "unconfirmed" };
+  } catch {
     return { ok: false, reason: "exception" };
   }
 }
 
 export async function sendApplicantConfirmation(
   app: Pick<InterestApplication, "name" | "email">,
+  options?: { idempotencyKey: string },
 ): Promise<SendResult> {
   const r = client();
   if (!r) {
@@ -113,24 +107,21 @@ export async function sendApplicantConfirmation(
     "— Black Rock City Pickleball Club",
   ].join("\n");
   try {
-    const { data, error } = await r.emails.send({
-      from: fromAddress(),
-      to: [app.email],
-      replyTo: organizerAddress(),
-      subject: "Got your Black Rock City Pickleball Club application",
-      text,
-    });
+    const { data, error } = await r.emails.send(
+      {
+        from: fromAddress(),
+        to: [app.email],
+        replyTo: organizerAddress(),
+        subject: "Got your Black Rock City Pickleball Club application",
+        text,
+      },
+      options,
+    );
     if (error) {
-      Sentry.captureException(error, {
-        tags: { kind: "email", op: "applicant-confirm" },
-      });
-      return { ok: false, reason: error.name ?? "send-error" };
+      return { ok: false, reason: "provider-error" };
     }
-    return { ok: true, id: data?.id };
-  } catch (err) {
-    Sentry.captureException(err, {
-      tags: { kind: "email", op: "applicant-confirm" },
-    });
+    return data?.id ? { ok: true, id: data.id } : { ok: false, reason: "unconfirmed" };
+  } catch {
     return { ok: false, reason: "exception" };
   }
 }
@@ -151,9 +142,7 @@ function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
-export async function forwardInboundEmail(
-  email: InboundEmail,
-): Promise<SendResult> {
+export async function forwardInboundEmail(email: InboundEmail): Promise<SendResult> {
   const r = client();
   if (!r) {
     console.warn("[email] RESEND_API_KEY missing — skipping inbound forward");

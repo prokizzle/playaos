@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // ── Mocks ──────────────────────────────────────────────────────────────
 
@@ -98,6 +98,25 @@ import {
   sendPhotoAvatarReminders,
   sendPhotoFullsizeReminders,
 } from "./send-reminders";
+
+// These fixtures use local calendar offsets, so keep their elapsed-day thresholds
+// independent of the wall clock and DST transitions. Only Date is faked; async
+// work retains real timers.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-07-01T12:00:00.000Z"));
+  // clearAllMocks does not discard unconsumed mockResolvedValueOnce entries.
+  mockQueryResult.mockReset().mockResolvedValue({ data: [] });
+  mockSingle.mockReset().mockResolvedValue({ data: null });
+  mockInsert.mockReset().mockResolvedValue({ error: null });
+  mockSendEmail.mockReset().mockResolvedValue({ success: true });
+  mockFetchAllMemberReadiness.mockReset().mockResolvedValue([]);
+  mockSendPush.mockReset().mockResolvedValue(undefined);
+});
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
 
 // ── sendPaymentReminders ───────────────────────────────────────────────
 

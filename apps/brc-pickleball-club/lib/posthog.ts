@@ -29,8 +29,9 @@ export async function capturePostHogServer(args: {
       properties: args.properties,
     });
     await client.shutdown();
-  } catch (err) {
-    Sentry.captureException(err, {
+  } catch {
+    Sentry.captureMessage("PostHog server capture failed", {
+      level: "warning",
       tags: { kind: "posthog", op: "server-capture" },
     });
   }

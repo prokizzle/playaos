@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-25 — Durable BRC applications and read-only reconciliation
+
+- Preserve original application answers and explicit principles consent; uncollected historical consent and birthdays remain unknown. Accepted submissions use private transactional receipts so matching retries recover the original application and camp year without repeating delivery.
+- Add a guarded SheetDB comparison report that preserves duplicate candidates, unknown historical years, field differences and canonical applications missing a mirror. Sparse or null source cells remain explicitly unknown while valid neighboring rows are retained. SheetDB remains in use; no historical import or automatic repair is performed.
+- Distinguish unknown optional-delivery outcomes from unconfigured destinations. Strip request data and known HTTP query, header and body metadata at BRC Sentry's final error and transaction hooks; retain bounded diagnostics without automatic form bodies, credentials or receipt keys. New-lead conversions require an explicitly fresh receipt, so replayed and legacy responses cannot count as another application.
+- Disable unusable persisted Turbopack build cache on Vercel for Wafflecamp, retaining type checks and existing resource limits. [ADR-123](../../docs/decisions/123-brc-application-receipts-and-reconciliation.md) records the receipt and reconciliation contract.
+
 ## 2026-10-23 — BRC current-auth integration foundation
 
 - Replaced BRC’s retired custom-IdP sign-in/exchange with server PKCE through PlayaOS’s current OAuth facade, purpose-separated encrypted/chunked cookies, current-token refresh propagation and same-origin local logout.
@@ -3557,3 +3564,11 @@ the controller. Manual entries use the canonical year ledger and eligible payer
 read model, rather than fabricating a dues row after a pending-payment insert.
 See [canonical retry](../knowledge/anti-patterns/canonical-retry-via-server-page-refresh.md)
 and [manual payment compatibility](../knowledge/anti-patterns/manual-payment-via-pending-record.md).
+
+
+## 2026-10-25 — BRC application receipts and read-only reconciliation (playa-j7g.5)
+
+- Added opt-in immutable public application receipts with private server-only persistence, configured-year fresh writes and transactional race recovery; existing browser grants and strict wizard questions remain intact.
+- BRC preserves typed original answers, omits fabricated identity/consent values, saves before optional mail/mirroring and never replays side effects on receipt recovery. Failure telemetry contains bounded metadata only.
+- Added a guarded duplicate-preserving historical comparison report. Unknown years and ambiguous matches remain visible; SheetDB is retained and no historical import or notification replay is activated.
+- [ADR-123](../../docs/decisions/123-brc-application-receipts-and-reconciliation.md), [decision index](../decisions/059-public-application-receipts.md), [public application intent](../../apps/brc-pickleball-club/context/intent/feature-public-applications.md) and [fabricated-answer anti-pattern](../knowledge/anti-patterns/fabricated-application-answers.md) record the boundary. Authenticated staged delivery/release acceptance remains separate.

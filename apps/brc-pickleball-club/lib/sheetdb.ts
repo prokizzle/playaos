@@ -1,4 +1,3 @@
-import * as Sentry from "@sentry/nextjs";
 import type { InterestApplication } from "./email";
 
 export type SheetDBResult = { ok: true } | { ok: false; reason: string };
@@ -13,9 +12,7 @@ export type SheetDBResult = { ok: true } | { ok: false; reason: string };
 const endpoint = () => process.env.SHEETDB_URL ?? null;
 const token = () => process.env.SHEETDB_TOKEN;
 
-export async function appendInterestRow(
-  app: InterestApplication,
-): Promise<SheetDBResult> {
+export async function appendInterestRow(app: InterestApplication): Promise<SheetDBResult> {
   const url = endpoint();
   if (!url) {
     console.warn("[sheetdb] SHEETDB_URL missing — skipping row write");
@@ -51,21 +48,11 @@ export async function appendInterestRow(
     });
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      const err = new Error(
-        `SheetDB returned ${res.status} ${res.statusText}: ${body.slice(0, 200)}`,
-      );
-      Sentry.captureException(err, {
-        tags: { kind: "sheetdb", op: "append-interest" },
-      });
       return { ok: false, reason: `http-${res.status}` };
     }
 
     return { ok: true };
-  } catch (err) {
-    Sentry.captureException(err, {
-      tags: { kind: "sheetdb", op: "append-interest" },
-    });
+  } catch {
     return { ok: false, reason: "exception" };
   }
 }

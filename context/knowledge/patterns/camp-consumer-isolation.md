@@ -106,6 +106,8 @@ pnpm --filter @playa-os/wafflecamp run test
 - [Boundary guards](../../../scripts/ci/camp-boundaries.test.mjs) — prevent internal package imports.
 
 ## Related
+- [Public application receipts](../../decisions/059-public-application-receipts.md)
+- [BRC public applications](../../../apps/brc-pickleball-club/context/intent/feature-public-applications.md)
 - [BRC member shifts](../../../apps/brc-pickleball-club/context/intent/feature-member-shifts.md)
 - [Decision: Shared portal components](../../decisions/058-shared-camp-portal-components.md)
 - [Decision: BRC identity](../../decisions/047-brc-api-identity.md)
@@ -148,6 +150,34 @@ Show the receipt and require an explicit new composition after delivery review.
 
 See [BRC administration](../../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
 and [ADR-122](../../../docs/decisions/122-shared-camp-portal-components.md).
+
+## Public application receipt boundary
+
+Preserve actual controls as well as state during failed submissions; see
+[native action reset](../anti-patterns/action-reset-discards-retry-answers.md).
+
+The existing public create accepts an optional opaque submission UUID. Keep it
+with the logical draft, not in logs, and retry the exact validated answers after
+an ambiguous response. The API resolves org-scoped immutable receipts before
+current eligibility/year checks, but only fresh submissions can change data.
+Receipt storage is server-only; API projection filtering cannot compensate for
+browser table grants on a shared application table.
+
+Gate optional downstream work on an explicit fresh response:
+
+```ts
+const receipt = await client.applications.create(payload);
+if (receipt.replayed === false) {
+  // Optional delivery starts once, after canonical acceptance.
+}
+```
+
+A replay or missing older-server flag cannot authorize repeating email or a
+spreadsheet append. Unknown delivery needs reconciliation, not blind retry.
+Bounded diagnostic context must also exclude
+[automatically attached form data](../anti-patterns/bounded-message-with-attached-form-data.md).
+See [ADR-123](../../../docs/decisions/123-brc-application-receipts-and-reconciliation.md)
+and [fabricated answers](../anti-patterns/fabricated-application-answers.md).
 
 ## Status
 - **Created**: 2026-10-22

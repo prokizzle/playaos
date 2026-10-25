@@ -18,6 +18,8 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 
 ## Acceptance Criteria
 
+- Application mail and spreadsheet delivery follow saved acceptance. Unknown delivery is reported without claiming a send or replaying all recipients on submission retry.
+
 - Members can change optional community communication preferences and see saved
   values confirmed. Failed status reloads do not repeat consent writes.
 - Administrative notification controls reflect the member’s current permission;
@@ -76,6 +78,9 @@ See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 - [ ] Wafflecamp sender delivery and inbound applicant replies are accepted operationally.
 
 ## Related
+
+- [Decision: Public application receipts](../decisions/059-public-application-receipts.md)
+- [BRC public applications](../../apps/brc-pickleball-club/context/intent/feature-public-applications.md)
 - [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
 
 - [Decision: Shared camp portal components](../decisions/058-shared-camp-portal-components.md)

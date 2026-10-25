@@ -101,3 +101,30 @@ never reaches the displayed balance. Rendered actor/year scope is rechecked
 before writing. Interactive application and financial snapshots retain receipts
 and read-only retries locally instead of triggering an unguarded server-page
 refresh during canonical read failure.
+
+
+## Public application and reconciliation candidate (playa-j7g.5)
+
+Public submissions now use an optional immutable receipt key through the existing
+application create contract. Canonical acceptance precedes optional Resend mail
+and SheetDB mirroring; matching retries recover the original application and
+year without replaying delivery. Unconfirmed saves keep the draft and cannot
+claim acceptance. Missing delivery evidence remains unknown and requires review.
+
+Collected answers are retained in typed versioned custom fields. Birthdays,
+acknowledgements, availability and other unasked questions are not manufactured.
+The API preserves omitted existing profile facts and explicitly unknown consent;
+its configured active year governs fresh submissions. Server-only receipt storage
+keeps browser application-table privileges intact.
+
+The guarded reconciliation report preserves every source row and flags exact-email
+candidates, duplicates, ambiguity, unmatched records and field differences. It
+compares the configured year and member identities; source timestamps do not
+establish historical camp years. It is not a historical import or full historical
+parity certification. SheetDB reads and mirroring remain retained, and the legacy
+backfill remains unavailable. No real notifications or historical records are
+replayed during validation. Reviewed historical import and retirement need their
+own supported provenance-aware contract and acceptance evidence.
+
+See [public application intent](../../context/intent/feature-public-applications.md)
+and [ADR-123](../../../../docs/decisions/123-brc-application-receipts-and-reconciliation.md).

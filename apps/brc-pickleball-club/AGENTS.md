@@ -51,3 +51,16 @@ This app preserves the public BRC site and its existing portal/integration found
   mutations and accepted canonical reads; retries must not replay writes.
 - Scheduling uses its API-resolved interviewer record and actual active booking
   link IDs. Provider setup remains a release prerequisite, not an invented default.
+
+## Public applications and historical records
+
+- Read [ADR-123](../../docs/decisions/123-brc-application-receipts-and-reconciliation.md)
+  and [public application intent](context/intent/feature-public-applications.md).
+- Preserve the typed versioned `custom_fields.brc` answers. Never fabricate
+  birthdays, consent, availability or a surname the form did not collect.
+- Save through the public application receipt contract before optional delivery.
+  Only explicit fresh receipts may start mail or SheetDB writes; replays and
+  unknown outcomes must not repeat them.
+- The administrator reconciliation report is read-only. Preserve duplicate rows,
+  candidate-match ambiguity and unknown historical years. SheetDB remains retained;
+  never replay live submission notifications to migrate old records.

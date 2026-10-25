@@ -7,6 +7,8 @@ const nextConfig = {
   transpilePackages: ["@playaos/api-client", "@playaos/ui", "@playaos/ui-default", "@playaos/ui-kit"],
   experimental: {
     ...(process.env.CI ? { cpus: 2 } : {}),
+    // Vercel discards this oversized cache; skip persisting data that cannot be reused.
+    ...(process.env.VERCEL ? { turbopackFileSystemCacheForBuild: false } : {}),
     authInterrupts: true,
     serverActions: {
       bodySizeLimit: "4mb",

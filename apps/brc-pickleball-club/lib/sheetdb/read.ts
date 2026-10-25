@@ -1,6 +1,6 @@
 // lib/sheetdb/read.ts
 // Server-only GET of SheetDB rows. Two readers:
-//   - listSheetdbRows() → all rows (append order, later wins on dupe email)
+//   - listSheetdbRows() → every validated source row, including duplicates
 //   - sheetdbRowsByEmail() → Map<email, row> for the triage enrichment join
 //
 // Camp-specific applicant fields (playa_name, burns, pickleball_level,
@@ -12,6 +12,7 @@
 //   - Optional Bearer token from SHEETDB_TOKEN
 
 import "server-only";
+import { z } from "zod";
 
 export type SheetdbRow = {
   submitted_at: string;
@@ -26,30 +27,68 @@ export type SheetdbRow = {
   bike_interest: string;
   contribution: string;
   notes: string;
+  /** Missing/null source cells are unknown, not evidence an answer was collected. */
+  missingFields?: string[];
 };
 
-type RawRow = Partial<Record<keyof SheetdbRow, string | number | null | undefined>>;
+const cell = z.union([z.string(), z.number().finite(), z.boolean(), z.null()]);
+const rowSchema = z
+  .object({
+    submitted_at: cell.optional(),
+    name: cell.optional(),
+    playa_name: cell.optional(),
+    email: cell.optional(),
+    phone: cell.optional(),
+    city: cell.optional(),
+    burns: cell.optional(),
+    pickleball_level: cell.optional(),
+    housing: cell.optional(),
+    bike_interest: cell.optional(),
+    contribution: cell.optional(),
+    notes: cell.optional(),
+  })
+  .refine((row) => Object.values(row).some((value) => value !== undefined), "No recognized source columns");
+const responseSchema = z.union([z.array(rowSchema), z.object({ data: z.array(rowSchema) })]);
+const sourceFields = [
+  "submitted_at",
+  "name",
+  "playa_name",
+  "email",
+  "phone",
+  "city",
+  "burns",
+  "pickleball_level",
+  "housing",
+  "bike_interest",
+  "contribution",
+  "notes",
+] as const;
 
-function toSheetdbRow(raw: RawRow): SheetdbRow {
-  return {
-    submitted_at: String(raw.submitted_at ?? ""),
-    name: String(raw.name ?? ""),
-    playa_name: String(raw.playa_name ?? ""),
-    email: String(raw.email ?? "").toLowerCase(),
-    phone: String(raw.phone ?? ""),
-    city: String(raw.city ?? ""),
-    burns: String(raw.burns ?? ""),
-    pickleball_level: String(raw.pickleball_level ?? ""),
-    housing: String(raw.housing ?? ""),
-    bike_interest: String(raw.bike_interest ?? ""),
-    contribution: String(raw.contribution ?? ""),
-    notes: String(raw.notes ?? ""),
-  };
+export function parseSheetdbRows(body: unknown): SheetdbRow[] {
+  const parsed = responseSchema.safeParse(body);
+  if (!parsed.success) throw new Error("SheetDB response is unavailable or malformed.");
+  const rows = Array.isArray(parsed.data) ? parsed.data : parsed.data.data;
+  return rows.map((row) => {
+    const missingFields = sourceFields.filter((field) => row[field] === undefined || row[field] === null);
+    return {
+      submitted_at: String(row.submitted_at ?? ""),
+      name: String(row.name ?? ""),
+      playa_name: String(row.playa_name ?? ""),
+      email: String(row.email ?? ""),
+      phone: String(row.phone ?? ""),
+      city: String(row.city ?? ""),
+      burns: String(row.burns ?? ""),
+      pickleball_level: String(row.pickleball_level ?? ""),
+      housing: String(row.housing ?? ""),
+      bike_interest: String(row.bike_interest ?? ""),
+      contribution: String(row.contribution ?? ""),
+      notes: String(row.notes ?? ""),
+      ...(missingFields.length ? { missingFields } : {}),
+    };
+  });
 }
 
-export async function listSheetdbRows(opts?: {
-  signal?: AbortSignal;
-}): Promise<SheetdbRow[]> {
+export async function listSheetdbRows(opts?: { signal?: AbortSignal }): Promise<SheetdbRow[]> {
   const url = process.env.SHEETDB_URL;
   const token = process.env.SHEETDB_TOKEN;
   if (!url) throw new Error("listSheetdbRows: SHEETDB_URL not set");
@@ -68,24 +107,21 @@ export async function listSheetdbRows(opts?: {
   if (!res.ok) {
     throw new Error(`listSheetdbRows: ${res.status} ${res.statusText}`);
   }
-  const body = (await res.json()) as RawRow[] | { data?: RawRow[] };
-  const arr = Array.isArray(body)
-    ? body
-    : Array.isArray(body?.data)
-      ? body.data
-      : [];
-  return arr.map(toSheetdbRow);
+  return parseSheetdbRows(await res.json());
 }
 
-export async function sheetdbRowsByEmail(opts?: {
-  signal?: AbortSignal;
-}): Promise<Map<string, SheetdbRow>> {
+export async function sheetdbRowsByEmail(opts?: { signal?: AbortSignal }): Promise<Map<string, SheetdbRow>> {
   const rows = await listSheetdbRows(opts);
   const map = new Map<string, SheetdbRow>();
-  // If the same email appears twice (re-submission), keep the most recent —
-  // SheetDB returns rows in append order; later wins.
+  // Ambiguous source identities are unavailable to legacy enrichment, never last-row-wins.
+  const ambiguous = new Set<string>();
   for (const row of rows) {
-    if (row.email) map.set(row.email, row);
+    const email = row.email.trim().toLowerCase();
+    if (!email || ambiguous.has(email)) continue;
+    if (map.has(email)) {
+      map.delete(email);
+      ambiguous.add(email);
+    } else map.set(email, row);
   }
   return map;
 }

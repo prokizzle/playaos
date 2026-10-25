@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { PageHeader } from "@playaos/ui";
 import type { ApplicationStatus } from "@playaos/api-client";
 import { getSession } from "@/lib/playaos/session";
@@ -49,8 +50,11 @@ export default async function ApplicationsPage({
         <p role="alert">{result.error}</p>
       )}
       <p className="mt-6 text-sm text-base-content/60">
-        Legacy SheetDB import is unavailable while the supported application submission migration is prepared. Existing
-        records remain in their source systems.
+        Historical SheetDB import remains unavailable. Existing records remain in their source systems. Review the{" "}
+        <Link href="/admin/applications/reconciliation" className="link">
+          read-only reconciliation report
+        </Link>{" "}
+        before planning any migration.
       </p>
     </div>
   );

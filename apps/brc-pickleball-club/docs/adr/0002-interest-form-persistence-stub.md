@@ -1,6 +1,6 @@
 # ADR-0002: Interest form persists via server-action stub, not a backend
 
-- Status: Accepted (interim — revisit before public launch)
+- Status: Superseded by [ADR-123](../../../../docs/decisions/123-brc-application-receipts-and-reconciliation.md) for canonical application acceptance; retained as imported history.
 - Date: 2026-05-14
 - Tags: forms, persistence, backend
 
