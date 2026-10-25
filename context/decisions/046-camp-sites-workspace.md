@@ -3,6 +3,10 @@
 ## Decision
 Import Wafflecamp and BRC as independently deployed workspace apps that consume supported API/UI contracts. Scope validation through changed paths and dependency consumers. Canonical choice, alternatives and rollback: [ADR-120](../../docs/decisions/120-camp-sites-in-the-workspace.md).
 
+
+Camp-only unit jobs build their consumer dependencies before tests; core jobs already
+build all workspace packages. See ADR-120's camp-only dependency outcome.
+
 ## Related
 - [Pattern: Camp consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)
 - [Anti-pattern: Unbounded local validation](../knowledge/anti-patterns/unbounded-local-validation.md)

@@ -395,6 +395,10 @@ jobs:
         if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true'
         run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run test
 
+      - name: Build brc-pickleball-club dependencies
+        if: env.DOCS_ONLY != 'true' && env.BRC == 'true' && env.CORE != 'true'
+        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run build:dependencies
+
       - name: Test brc-pickleball-club
         if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
         run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run test
