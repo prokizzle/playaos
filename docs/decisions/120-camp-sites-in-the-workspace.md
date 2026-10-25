@@ -41,6 +41,14 @@ BRC’s existing browser Sentry initialization moves to Next.js’s `instrumenta
 - Combining the import with portal redesign or destructive legacy cleanup would make preservation and rollback harder to verify.
 - Copying independent root workflows/hooks/lockfiles would create competing workspace owners and repeated checks.
 
+## Outcomes — camp-only test dependencies
+
+BRC unit tests now consume shared public UI entry points. A BRC-only CI job
+must build the app's workspace dependencies before testing, matching the existing
+Wafflecamp-only path. Core runs already build all workspace packages. Do not rely
+on a prior runner's ignored dist output or another job's build; clean jobs must
+resolve the same published entry points as production consumers.
+
 ## Related
 
 - [ADR-085](085-waffles-consumes-the-public-api.md)

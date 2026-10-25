@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-25 — BRC rollout verification in progress
+
+- Recorded the shared-workflow acceptance matrix and current deployment/rollback baseline. Public production pages and signed-out redirects are verified at mobile and desktop widths.
+- Corrected the sign-in screen's nested primary-content landmark.
+- A BRC-only CI run exposed missing shared-package build output before unit tests; build the selected camp's dependencies explicitly instead of relying on a core job or warm runner.
+- Actual OAuth provider navigation exposed callback-registration drift: local metadata includes the club callback, but the authoritative provider does not. Authenticated stage and rollout remain open pending supported callback reconciliation and controlled account access.
+- Added the missing public Supabase avatar-origin configuration for the existing project; a fresh deployment is required. No provider activation or domain-data writes were used for verification.
+
 ## 2026-10-25 — Durable BRC applications and read-only reconciliation
 
 - Preserve original application answers and explicit principles consent; uncollected historical consent and birthdays remain unknown. Accepted submissions use private transactional receipts so matching retries recover the original application and camp year without repeating delivery.
