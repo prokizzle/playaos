@@ -130,6 +130,25 @@ Dues combine current member collection rows with real payment history, and any
 missing read stays unavailable. See [BRC member intent](../../../apps/brc-pickleball-club/context/intent/feature-member-portal.md)
 and [ADR-121](../../../docs/decisions/121-brc-current-oauth-and-member-identity.md).
 
+## Administrator adapters
+
+Keep interactive canonical updates local; see [server-page refresh failures](../anti-patterns/canonical-retry-via-server-page-refresh.md).
+
+BRC admin actions resolve the administrator on each request, then use current
+bound v1 methods rather than passing a token to a legacy embed method. Keep
+profile and interviewer IDs distinct, read configured-year selections before
+writes, and retain typed enriched list projections without per-row private reads.
+
+When multiple panels change one application, inject the same public record
+controller into shared actions and annotation handlers. Independent internal
+controllers cannot protect sibling panels. Keep the mutex through an accepted
+canonical read, including after an ambiguous response. Email delivery is special:
+a partial or unknown result cannot be safely replayed for the whole recipient set.
+Show the receipt and require an explicit new composition after delivery review.
+
+See [BRC administration](../../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
+and [ADR-122](../../../docs/decisions/122-shared-camp-portal-components.md).
+
 ## Status
 - **Created**: 2026-10-22
 - **Status**: Active

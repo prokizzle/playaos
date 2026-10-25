@@ -49,6 +49,8 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
       features: { packing: true },
       plan: "pro",
       logoUrl: null,
+      tagline: "Canonical tagline",
+      description: "Canonical description",
     });
     const res = await orgRouter.request("/org", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
@@ -58,6 +60,7 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
       activeCampYear: number;
       configuredActiveCampYear: number | null;
     };
+    expect(body).toMatchObject({ tagline: "Canonical tagline", description: "Canonical description" });
     expect(body.settings.timezone).toBe("America/Los_Angeles");
     expect(body.features.packing).toBe(true);
     expect(body.activeCampYear).toBe(2027);
@@ -87,6 +90,25 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
       configuredActiveCampYear: null,
     });
     expect(getActiveYearMock).toHaveBeenCalledExactlyOnceWith(ORG);
+  });
+
+  it("preserves explicit branding clears instead of falling back to old settings", async () => {
+    getOrgConfigMock.mockResolvedValueOnce({
+      id: ORG,
+      name: "Camp",
+      slug: "camp",
+      preset: null,
+      customDomain: null,
+      settings: { tagline: "Old tagline", description: "Old description" },
+      features: null,
+      plan: "free",
+      logoUrl: null,
+      tagline: null,
+      description: null,
+    });
+    const res = await orgRouter.request("/org", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ tagline: null, description: null });
   });
 
   it("returns 403 when the key lacks org:read", async () => {

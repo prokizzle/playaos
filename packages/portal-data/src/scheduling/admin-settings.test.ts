@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
+  links: vi.fn(),
   profile: vi.fn(),
   feedToken: vi.fn(),
   interviewer: vi.fn(),
@@ -14,6 +15,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
+    query: { interviewers: { findFirst: m.interviewer }, bookingLinks: { findMany: m.links } },
     transaction: async (fn: (tx: unknown) => unknown) =>
       fn({
         query: {
@@ -29,7 +31,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 vi.mock("../google/tokens", () => ({ hasGoogleTokens: vi.fn() }));
-const { runSchedulingOperation, schedulingOperationSchema } = await import("./admin-settings");
+const { getSchedulingSettings, runSchedulingOperation, schedulingOperationSchema } = await import("./admin-settings");
 beforeEach(() => {
   vi.resetAllMocks();
   m.profile.mockResolvedValue({ id: "self" });
@@ -118,4 +120,26 @@ it("rejects invalid timezone, backwards windows and executable URLs", () => {
       externalUrl: "javascript:alert(1)",
     }).success,
   ).toBe(false);
+});
+
+it("reads active camp booking configuration even before interviewer setup", async () => {
+  m.interviewer.mockResolvedValue(null);
+  m.links.mockResolvedValue([{ id: "link", title: "Camp interview" }]);
+  const snapshot = await getSchedulingSettings("camp", "actor-profile");
+  expect(snapshot.bookingLinks).toEqual([{ id: "link", title: "Camp interview" }]);
+  expect(snapshot.interviewer).toBeNull();
+  const query = m.links.mock.calls[0][0];
+  expect(query.columns).toEqual({ id: true, title: true });
+  const { PgDialect } = await import("drizzle-orm/pg-core");
+  const sql = new PgDialect().sqlToQuery(query.where);
+  expect(sql.params).toEqual(["camp", true]);
+  expect(sql.sql).toContain('"booking_links"."org_id"');
+  expect(sql.sql).toContain('"booking_links"."is_active"');
+});
+it("keeps unavailable booking configuration distinct from no active links", async () => {
+  m.interviewer.mockResolvedValue(null);
+  m.links.mockResolvedValue([]);
+  expect((await getSchedulingSettings("camp", "actor")).bookingLinks).toEqual([]);
+  m.links.mockRejectedValue(new Error("unavailable"));
+  await expect(getSchedulingSettings("camp", "actor")).rejects.toThrow("unavailable");
 });

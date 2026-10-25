@@ -21,6 +21,8 @@ const OrgSchema = z
     features: z.record(z.string(), z.unknown()).nullable(),
     plan: z.string().nullable(),
     logoUrl: z.string().nullable(),
+    tagline: z.string().nullable(),
+    description: z.string().nullable(),
     activeCampYear: z.number().int(),
     configuredActiveCampYear: z.number().int().nullable(),
   })
@@ -99,6 +101,8 @@ orgRouter.openapi(getRoute, async (c) => {
       features: org.features as Record<string, unknown> | null,
       plan: org.plan,
       logoUrl: org.logoUrl,
+      tagline: org.tagline,
+      description: org.description,
       activeCampYear: activeYear?.year ?? new Date().getFullYear(),
       configuredActiveCampYear: activeYear?.year ?? null,
     },

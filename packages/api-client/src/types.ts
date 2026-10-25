@@ -613,6 +613,9 @@ export interface AdminShelter {
 }
 
 export interface OrgConfig {
+  /** Canonical branding fields; absent on older API deployments. */
+  tagline?: string | null;
+  description?: string | null;
   activeCampYear: number;
   /** Actual configured active camp year; absent on older API deployments. Never a calendar fallback. */
   configuredActiveCampYear?: number | null;
@@ -2208,6 +2211,8 @@ export interface SchedulingAdminResult {
   success?: boolean;
 }
 export interface SchedulingAdminSettings {
+  /** Missing on older servers; an empty array means no active camp booking links. */
+  bookingLinks?: { id: string; title: string }[];
   googleConnected: boolean;
   interviewer: { id: string; schedulingType: string | null; externalSchedulingUrl: string | null } | null;
   availability: SchedulingAvailability[];

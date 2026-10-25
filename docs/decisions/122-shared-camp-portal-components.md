@@ -264,3 +264,22 @@ Dues use the club's actual collection rows plus canonical payment history;
 unavailable reads do not become zero or empty history. No provider is activated.
 See [BRC member intent](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md).
 BRC administration, cross-consumer acceptance and deployment remain separate.
+
+## BRC administrator adoption (playa-j7g.4)
+
+BRC roster and application review consume shared controlled roster/queue,
+application actions, annotation and activity primitives. Detail triage and
+annotations share one injected record controller, including the write/read mutex
+and read-only reconciliation state. The optional controller preserves existing
+consumer behavior when omitted. Administrator shell content can render as a div
+when the host already owns the main landmark, with the default unchanged.
+
+Dashboard failures remain unavailable per section; configured-year shift totals
+exclude canceled and queued signups and preserve unknown capacity. Partial or
+ambiguous announcement delivery returns a terminal receipt rather than enabling
+a blind resend. Host cache invalidation stays in a local helper without importing
+internal portal packages.
+
+See [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
+and [application review](../../apps/brc-pickleball-club/context/intent/feature-admin-applications.md).
+Staged acceptance, legacy data reconciliation and deployment remain separate.

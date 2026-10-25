@@ -1,3 +1,4 @@
+import { useAdminRecordAction } from "@playaos/ui";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
@@ -175,4 +176,43 @@ it("focuses read-only retry when a saved note cannot refresh", async () => {
   } finally {
     restoreDialogs();
   }
+});
+
+it("shares one injected coordinator with adjacent record controls through canonical refresh", async () => {
+  let complete: ((value: { ok: true }) => void) | undefined;
+  const adjacent = vi.fn().mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  );
+  const callbacks = actions();
+  function Record() {
+    const controller = useAdminRecordAction({ ownerKey: application.id, reload: callbacks.reload });
+    return (
+      <>
+        <button
+          type="button"
+          disabled={controller.busy || controller.needsReload}
+          onClick={() => void controller.execute(adjacent)}
+        >
+          Save annotation
+        </button>
+        <AdminApplicationActions application={application} actions={callbacks} controller={controller} />
+      </>
+    );
+  }
+  render(<Record />);
+  fireEvent.click(screen.getByRole("button", { name: "Save annotation" }));
+  await vi.waitFor(() => expect(adjacent).toHaveBeenCalledOnce());
+  expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  expect(callbacks.transition).not.toHaveBeenCalled();
+  await act(async () => {
+    complete?.({ ok: true });
+  });
+  await vi.waitFor(() => expect(callbacks.reload).toHaveBeenCalledOnce());
+  await vi.waitFor(() =>
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false),
+  );
 });

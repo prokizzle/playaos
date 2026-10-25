@@ -25,7 +25,9 @@ describe("getOrgConfig", () => {
     mockFindFirst.mockResolvedValue({ id: "o1", name: "Camp", slug: "camp" });
     const row = await getOrgConfig("o1");
     expect(row).toMatchObject({ id: "o1", name: "Camp" });
-    expect(mockFindFirst).toHaveBeenCalled();
+    expect(mockFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ columns: expect.objectContaining({ tagline: true, description: true }) }),
+    );
   });
 
   it("returns undefined when not found", async () => {

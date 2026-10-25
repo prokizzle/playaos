@@ -13,6 +13,8 @@ export interface NavItem {
 }
 
 export interface AdminShellLayoutProps {
+  /** Use div when the host already provides the page main landmark. */
+  contentAs?: "main" | "div";
   /**
    * Items rendered as the default sidebar nav. Ignored when `navSlot`
    * is provided (and truthy). Both `navItems` and `navSlot` are
@@ -86,6 +88,7 @@ export interface AdminShellLayoutProps {
  * naturally outside the layout.
  */
 export function AdminShellLayout({
+  contentAs: Content = "main",
   navItems,
   navSlot,
   orgName,
@@ -124,7 +127,7 @@ export function AdminShellLayout({
         </div>
 
         {/* Page content */}
-        <main className="flex-1 p-4 md:p-8">{children}</main>
+        <Content className="flex-1 p-4 md:p-8">{children}</Content>
       </div>
 
       {/* Sidebar drawer */}

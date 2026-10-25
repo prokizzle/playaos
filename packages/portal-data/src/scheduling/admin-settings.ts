@@ -1,6 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
 import {
   availabilityOverrides,
+  bookingLinks,
   interviewBookings,
   interviewerAvailability,
   interviewers,
@@ -105,7 +106,13 @@ export async function getSchedulingSettings(orgId: string, profileId: string) {
           .orderBy(asc(interviewBookings.startsAt)),
       ])
     : [[], [], []];
+  const links = await dbAdmin.query.bookingLinks.findMany({
+    where: and(eq(bookingLinks.orgId, orgId), eq(bookingLinks.isActive, true)),
+    columns: { id: true, title: true },
+    orderBy: [asc(bookingLinks.title), asc(bookingLinks.id)],
+  });
   return {
+    bookingLinks: links,
     googleConnected: await hasGoogleTokens(profileId),
     interviewer: interviewer
       ? {

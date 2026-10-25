@@ -7,6 +7,7 @@ choice lives in [ADR-122](../../docs/decisions/122-shared-camp-portal-components
 the [audit](../../docs/plans/shared-camp-portal-parity.md) records scope and evidence.
 
 ## Related
+- [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md) — guarded camp operations and current saved state.
 - [BRC member portal adoption](../../apps/brc-pickleball-club/context/intent/feature-member-portal.md) — verified self-service and safe directory boundaries; staged acceptance remains separate.
 - [BRC member dues](../../apps/brc-pickleball-club/context/intent/feature-member-dues.md)
 - [Unavailable payments are not zero](../knowledge/anti-patterns/payment-unavailability-as-zero.md)

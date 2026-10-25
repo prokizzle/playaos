@@ -69,6 +69,8 @@ details is the only approach that scales.
 - [ ] Organizers can save unfinished drafts and reopen published content for revision
 
 ## Related
+- [BRC application review](../../apps/brc-pickleball-club/context/intent/feature-admin-applications.md)
+- [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
 
 - [Decision: Inbound application replies](../decisions/053-inbound-application-replies.md)
 
