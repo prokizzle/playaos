@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dbMock = vi.hoisted(() => {
@@ -8,6 +9,11 @@ const dbMock = vi.hoisted(() => {
       status: "applications.status",
       userId: "applications.user_id",
       year: "applications.year",
+    },
+    publicApplicationSubmissionReceipts: {
+      orgId: "receipts.org_id",
+      submissionKey: "receipts.submission_key",
+      applicationId: "receipts.application_id",
     },
     profiles: {
       birthday: "profiles.birthday",
@@ -29,6 +35,7 @@ const dbMock = vi.hoisted(() => {
   const applicationUpdateWhere = vi.fn().mockReturnValue({ returning: applicationUpdateReturning });
   const profileUpdateSet = vi.fn().mockReturnValue({ where: profileUpdateWhere });
   const applicationUpdateSet = vi.fn().mockReturnValue({ where: applicationUpdateWhere });
+  const receiptInsertValues = vi.fn().mockResolvedValue(undefined);
   const applicationInsertReturning = vi.fn().mockResolvedValue([{ id: "app-new" }]);
   const applicationInsertValues = vi.fn().mockReturnValue({ returning: applicationInsertReturning });
   const profileInsertReturning = vi.fn().mockResolvedValue([{ id: "profile-new" }]);
@@ -42,12 +49,19 @@ const dbMock = vi.hoisted(() => {
     set: table === schema.applications ? applicationUpdateSet : profileUpdateSet,
   }));
   const insert = vi.fn((table: unknown) => ({
-    values: table === schema.applications ? applicationInsertValues : profileInsertValues,
+    values:
+      table === schema.applications
+        ? applicationInsertValues
+        : table === schema.publicApplicationSubmissionReceipts
+          ? receiptInsertValues
+          : profileInsertValues,
   }));
-  const tx = { insert, update };
+  const tx = { insert, update, select };
 
   return {
     applicationInsertValues,
+    receiptInsertValues,
+    tx,
     applicationUpdateSet,
     insert,
     applicationUpdateReturning,
@@ -57,6 +71,7 @@ const dbMock = vi.hoisted(() => {
     profileUpdateReturning,
     query: {
       applications: { findFirst: vi.fn() },
+      publicApplicationSubmissionReceipts: { findFirst: vi.fn() },
       profiles: { findFirst: vi.fn() },
     },
     schema,
@@ -65,6 +80,10 @@ const dbMock = vi.hoisted(() => {
     update,
   };
 });
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: vi.fn().mockResolvedValue({ year: 2030 }),
+}));
 
 vi.mock("@playa-os/db", () => ({
   findEligibleReferrerByCode: vi.fn().mockResolvedValue(null),
@@ -78,9 +97,14 @@ vi.mock("drizzle-orm", () => ({
   and: (...args: unknown[]) => ({ and: args }),
   eq: (...args: unknown[]) => ({ eq: args }),
   inArray: (...args: unknown[]) => ({ inArray: args }),
+  isNull: (...args: unknown[]) => ({ isNull: args }),
   sql: (...args: unknown[]) => ({ sql: args }),
 }));
 
+import { canApprove } from "@playa-os/portal-data/contracts/application-status";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+
+import { presentApplicationAdmin } from "../../v1/application-presenter";
 import { embedApplications } from "../applications";
 
 const validBody = {
@@ -101,8 +125,10 @@ function submit(body: unknown = validBody) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getActiveYear).mockResolvedValue({ year: 2030 } as Awaited<ReturnType<typeof getActiveYear>>);
   dbMock.query.profiles.findFirst.mockResolvedValue(undefined);
   dbMock.query.applications.findFirst.mockResolvedValue(undefined);
+  dbMock.query.publicApplicationSubmissionReceipts.findFirst.mockResolvedValue(undefined);
   dbMock.profileInsertReturning.mockResolvedValue([{ id: "profile-new" }]);
   dbMock.profileSelectWhere.mockResolvedValue([]);
   dbMock.profileUpdateReturning.mockResolvedValue([{ id: "profile-1" }]);
@@ -189,7 +215,7 @@ describe("POST /", () => {
 
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: "profile_not_applicant" });
-    expect(dbMock.transaction).not.toHaveBeenCalled();
+    expect(dbMock.transaction).toHaveBeenCalledOnce();
     expect(dbMock.update).not.toHaveBeenCalled();
   });
 
@@ -200,7 +226,7 @@ describe("POST /", () => {
     const res = await submit();
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ applicationId: "app-draft", status: "pending" });
+    expect(await res.json()).toEqual({ applicationId: "app-draft", status: "pending", year: 2030 });
     expect(dbMock.applicationUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ status: "pending" }));
     expect(dbMock.applicationInsertValues).not.toHaveBeenCalled();
   });
@@ -238,5 +264,329 @@ describe("POST /", () => {
 
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: "application_conflict" });
+  });
+});
+
+describe("opt-in public submission receipts", () => {
+  const submissionId = "e64fc29c-b2f2-4a71-a290-ef0761ebc409";
+  const body = {
+    ...validBody,
+    submission_id: submissionId,
+    custom_fields: { brc: { name: "Jane Applicant", notes: "Original" } },
+  };
+
+  async function accept() {
+    const response = await submit(body);
+    expect(response.status).toBe(201);
+    const inserted = dbMock.receiptInsertValues.mock.calls.at(-1)?.[0] as {
+      applicationId: string;
+      acceptedYear: number;
+      payloadHash: string;
+    };
+    return inserted;
+  }
+
+  it("stores a receipt atomically with profile and application writes and preserves custom answers", async () => {
+    const response = await submit(body);
+    expect(await response.json()).toMatchObject({ year: 2030, replayed: false });
+    expect(dbMock.transaction).toHaveBeenCalledOnce();
+    expect(dbMock.receiptInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        submissionKey: submissionId,
+        payloadHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        acceptedYear: 2030,
+      }),
+    );
+    expect(dbMock.applicationInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ customFields: body.custom_fields, year: 2030 }),
+    );
+    // Both operations use the transaction object, not a separate pre-transaction insert.
+    expect(dbMock.tx.insert).toHaveBeenCalledWith(dbMock.schema.profiles);
+  });
+
+  it("recovers the original receipt before year or current member eligibility reads", async () => {
+    const receipt = await accept();
+    vi.clearAllMocks();
+    dbMock.query.publicApplicationSubmissionReceipts.findFirst.mockResolvedValue(receipt);
+    vi.mocked(getActiveYear).mockRejectedValueOnce(new Error("configuration outage"));
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "now-member", role: "member", status: "active" });
+    const response = await submit(body);
+    expect(await response.json()).toEqual({
+      applicationId: receipt.applicationId,
+      status: "pending",
+      year: 2030,
+      replayed: true,
+    });
+    expect(getActiveYear).not.toHaveBeenCalled();
+    // Remove an intentionally unconsumed Once override; it must not leak across tests.
+    vi.mocked(getActiveYear).mockReset();
+    expect(dbMock.query.profiles.findFirst).not.toHaveBeenCalled();
+    expect(dbMock.transaction).not.toHaveBeenCalled();
+    expect(dbMock.query.publicApplicationSubmissionReceipts.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { and: [{ eq: ["receipts.org_id", "org-1"] }, { eq: ["receipts.submission_key", submissionId] }] },
+      }),
+    );
+  });
+
+  it("canonicalizes nested object keys while preserving array order and answer values", async () => {
+    const receipt = await accept();
+    dbMock.query.publicApplicationSubmissionReceipts.findFirst.mockResolvedValue(receipt);
+    expect(
+      (
+        await submit({
+          custom_fields: { brc: { notes: "Original", name: "Jane Applicant" } },
+          ...validBody,
+          submission_id: submissionId,
+        })
+      ).status,
+    ).toBe(200);
+    const conflict = await submit({ ...body, custom_fields: { brc: { name: "Jane Applicant", notes: "Changed" } } });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({
+      error: "Submission key was already used for different answers",
+      code: "submission_conflict",
+    });
+  });
+
+  it("recovers a concurrent unique loser only after its transaction has rejected", async () => {
+    const receipt = await accept();
+    vi.clearAllMocks();
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
+    dbMock.query.applications.findFirst.mockResolvedValue(null);
+    dbMock.query.publicApplicationSubmissionReceipts.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(receipt);
+    dbMock.applicationInsertValues.mockImplementationOnce(() => Promise.reject({ code: "23505" }));
+    const response = await submit(body);
+    expect(await response.json()).toEqual({
+      applicationId: receipt.applicationId,
+      status: "pending",
+      year: 2030,
+      replayed: true,
+    });
+    expect(dbMock.transaction).toHaveBeenCalledOnce();
+    expect(dbMock.query.publicApplicationSubmissionReceipts.findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it("recovers a real Drizzle-wrapped unique violation after rollback", async () => {
+    const receipt = await accept();
+    vi.clearAllMocks();
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
+    dbMock.query.applications.findFirst.mockResolvedValue(null);
+    dbMock.query.publicApplicationSubmissionReceipts.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(receipt);
+    dbMock.applicationInsertValues.mockImplementationOnce(() =>
+      Promise.reject(
+        new DrizzleQueryError("insert into applications", [], Object.assign(new Error("duplicate"), { code: "23505" })),
+      ),
+    );
+    const response = await submit(body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      applicationId: receipt.applicationId,
+      status: "pending",
+      year: 2030,
+      replayed: true,
+    });
+  });
+
+  it("recovers an accepted receipt when a concurrent request already sees a duplicate", async () => {
+    const receipt = await accept();
+    vi.clearAllMocks();
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
+    dbMock.query.applications.findFirst.mockResolvedValue({ id: receipt.applicationId, status: "pending" });
+    dbMock.query.publicApplicationSubmissionReceipts.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(receipt);
+    const response = await submit(body);
+    expect(await response.json()).toMatchObject({ applicationId: receipt.applicationId, replayed: true });
+    expect(dbMock.transaction).not.toHaveBeenCalled();
+  });
+
+  it("recovers a concurrent receipt-key conflict after application insertion rolls back", async () => {
+    const receipt = await accept();
+    vi.clearAllMocks();
+    dbMock.query.publicApplicationSubmissionReceipts.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(receipt);
+    dbMock.receiptInsertValues.mockRejectedValueOnce(
+      new DrizzleQueryError(
+        "insert into public_application_submission_receipts",
+        [],
+        Object.assign(new Error("duplicate"), { code: "23505" }),
+      ),
+    );
+    const response = await submit(body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ applicationId: receipt.applicationId, replayed: true });
+    expect(dbMock.transaction).toHaveBeenCalledOnce();
+  });
+
+  it("does not acknowledge acceptance when the receipt cannot be persisted", async () => {
+    dbMock.receiptInsertValues.mockRejectedValueOnce(new Error("receipt storage unavailable"));
+    const response = await submit(body);
+    expect(response.status).toBe(500);
+    expect(await response.json()).not.toHaveProperty("applicationId");
+  });
+
+  it("does not acknowledge failed persistence", async () => {
+    dbMock.applicationInsertValues.mockImplementationOnce(() => Promise.reject(new Error("storage unavailable")));
+    const response = await submit(body);
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "Internal error", code: "internal" });
+  });
+
+  it("fails closed without an active configured year before creating any profile", async () => {
+    vi.mocked(getActiveYear).mockResolvedValueOnce(null);
+    const response = await submit(body);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: "camp_year_unavailable" });
+    expect(dbMock.query.profiles.findFirst).not.toHaveBeenCalled();
+    expect(dbMock.transaction).not.toHaveBeenCalled();
+  });
+
+  it("persists uncollected consent as null and an honest empty surname", async () => {
+    const response = await submit({ first_name: "Cher", last_name: "", email: "cher@example.com" });
+    expect(response.status).toBe(201);
+    expect(dbMock.applicationInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agreesToPrinciples: null,
+        acknowledgedExpectations: null,
+      }),
+    );
+    expect(dbMock.profileUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ lastName: "" }));
+    expect(dbMock.profileUpdateSet.mock.calls[0]?.[0]).not.toHaveProperty("birthday");
+    const stored = dbMock.applicationInsertValues.mock.calls[0]?.[0] as Parameters<typeof presentApplicationAdmin>[0];
+    expect(canApprove("pending", stored.agreesToPrinciples ?? null).allowed).toBe(false);
+    const projected = presentApplicationAdmin({ ...stored, createdAt: null, updatedAt: null }, true);
+    expect(projected.workflowCapabilities.transitions.find((transition) => transition.to === "approved")?.enabled).toBe(
+      false,
+    );
+  });
+
+  it("preserves existing draft profile facts when optional answers were not collected", async () => {
+    dbMock.query.profiles.findFirst.mockResolvedValue({ id: "profile-1", role: "applicant", status: "pending" });
+    dbMock.query.applications.findFirst.mockResolvedValue({ id: "draft-1", status: "draft" });
+    const response = await submit({ first_name: "Cher", last_name: "", email: "cher@example.com" });
+    expect(response.status).toBe(200);
+    const patch = dbMock.profileUpdateSet.mock.calls[0]?.[0];
+    for (const field of ["birthday", "phone", "homeCity"]) expect(patch).not.toHaveProperty(field);
+  });
+
+  it("retains explicit optional clearing semantics", async () => {
+    await submit({ ...validBody, phone: "", birthday: "", hometown: "" });
+    expect(dbMock.profileUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ phone: "", birthday: null, homeCity: null }),
+    );
+  });
+
+  it("round trips every collected BRC answer through create validation, transaction persistence, and the real admin presenter", async () => {
+    const answers = {
+      schemaVersion: 1,
+      name: "  Cher  ",
+      playaName: "Dust & Dinks",
+      email: "Cher@Example.com",
+      phone: "+1 555 123 4567",
+      city: "San José, CA",
+      burnYears: "6-10",
+      pickleballLevel: "4.5+",
+      housing: "shared-rv",
+      bikeInterest: false,
+      contribution: "Build court lines & cook",
+      notes: "First line\nSecond line — keep the original answer",
+    };
+    const response = await submit({
+      submission_id: submissionId,
+      first_name: "Cher",
+      last_name: "",
+      email: "cher@example.com",
+      phone: answers.phone,
+      hometown: answers.city,
+      burning_man_before: "yes",
+      burning_man_years: answers.burnYears,
+      shelter_type: "joining_rv",
+      custom_fields: { brc: answers },
+    });
+    expect(response.status).toBe(201);
+    const persisted = dbMock.applicationInsertValues.mock.calls[0]?.[0] as Parameters<
+      typeof presentApplicationAdmin
+    >[0];
+    const profile = dbMock.profileUpdateSet.mock.calls[0]?.[0] as {
+      firstName: string;
+      lastName: string;
+      phone: string;
+    };
+    const projected = presentApplicationAdmin({
+      ...persisted,
+      createdAt: null,
+      updatedAt: null,
+      profile_userId: {
+        id: persisted.userId,
+        name: `${profile.firstName} ${profile.lastName}`.trim(),
+        email: "cher@example.com",
+        phone: profile.phone,
+      },
+    });
+    expect(projected.customFields).toEqual({ brc: answers });
+    expect(projected).toMatchObject({
+      birthday: null,
+      agreesToPrinciples: null,
+      burningManExperience: "6-10",
+      shelterType: "joining_rv",
+      firstName: "Cher",
+      lastName: null,
+    });
+    expect(persisted).toMatchObject({ acknowledgedExpectations: null, agreesToPrinciples: null });
+    expect(profile).not.toHaveProperty("birthday");
+    expect(projected).not.toHaveProperty("submissionKey");
+    expect(projected).not.toHaveProperty("payloadHash");
+  });
+
+  it("makes explicitly collected principles consent eligible for the real approval guards without inventing other answers", async () => {
+    const response = await submit({
+      submission_id: submissionId,
+      first_name: "Cher",
+      last_name: "",
+      email: "cher@example.com",
+      agrees_to_principles: true,
+      custom_fields: { brc: { schemaVersion: 1, name: "Cher", principlesConsent: true } },
+    });
+    expect(response.status).toBe(201);
+    const stored = dbMock.applicationInsertValues.mock.calls[0]?.[0] as Parameters<typeof presentApplicationAdmin>[0];
+    expect(stored).toMatchObject({
+      status: "pending",
+      agreesToPrinciples: true,
+      acknowledgedExpectations: null,
+      customFields: { brc: { principlesConsent: true } },
+    });
+    const profile = dbMock.profileUpdateSet.mock.calls[0]?.[0] as { firstName: string; lastName: string };
+    expect(profile).toMatchObject({ firstName: "Cher", lastName: "" });
+    expect(profile).not.toHaveProperty("birthday");
+    expect(canApprove("pending", stored.agreesToPrinciples ?? null)).toEqual({ allowed: true });
+    const projected = presentApplicationAdmin(
+      {
+        ...stored,
+        createdAt: null,
+        updatedAt: null,
+        profile_userId: { id: stored.userId, name: profile.firstName, email: "cher@example.com", phone: null },
+      },
+      true,
+    );
+    expect(projected.birthday).toBeNull();
+    expect(projected.workflowCapabilities.transitions.find((transition) => transition.to === "approved")?.enabled).toBe(
+      true,
+    );
+  });
+
+  it("preserves explicitly collected consent", async () => {
+    await submit({ ...validBody, acknowledged_expectations: true });
+    expect(dbMock.applicationInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agreesToPrinciples: true,
+        acknowledgedExpectations: true,
+      }),
+    );
   });
 });

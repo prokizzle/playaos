@@ -1,12 +1,14 @@
 import { findEligibleReferrerByCode } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { applications, profiles } from "@playa-os/db/schema";
+import { applications, profiles, publicApplicationSubmissionReceipts } from "@playa-os/db/schema";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { resolveCampKey } from "@playa-os/portal-infra/embed/camp-key";
 import { applicationSchema } from "@playaos/api-client/schemas";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
 import { parseEmbedJsonBody } from "./parse-body";
+import { createHash } from "node:crypto";
 
 const embedApplications = new Hono();
 
@@ -29,10 +31,36 @@ function isSubmittableApplicant(profile: { role: string | null; status: string |
   return profile.role === "applicant" && SUBMITTABLE_PROFILE_STATUS_SET.has(profile.status ?? "");
 }
 
-class EmbedApplicationConflict extends Error {}
+class EmbedApplicationConflict extends Error {
+  constructor(
+    readonly code = "application_conflict",
+    message = "Application state changed; please refresh and try again",
+  ) {
+    super(message);
+  }
+}
+
+// JSON object key order is not meaningful; array order and omitted answers are.
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    return `{${Object.entries(value)
+      .filter(([, entry]) => entry !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
 
 function isUniqueViolation(e: unknown): boolean {
-  return typeof e === "object" && e !== null && "code" in e && (e as { code?: string }).code === "23505";
+  let current = e;
+  // Drizzle wraps the PostgreSQL error in cause; inspect only a bounded chain.
+  for (let depth = 0; depth < 5 && typeof current === "object" && current !== null; depth++) {
+    if ("code" in current && current.code === "23505") return true;
+    current = "cause" in current ? current.cause : null;
+  }
+  return false;
 }
 
 /**
@@ -54,21 +82,55 @@ embedApplications.post("/", async (c) => {
   if (!parsed.ok) return parsed.response;
 
   const data = parsed.data;
-  const year = new Date().getFullYear();
   const email = data.email.toLowerCase();
+  const { submission_id: submissionKey, ...answers } = data;
+  const submissionHash = submissionKey ? createHash("sha256").update(canonicalJson(answers)).digest("hex") : null;
+
+  // A receipt is opaque proof of this exact accepted payload, not a profile lookup.
+  const findReceipt = async () => {
+    if (!submissionKey) return null;
+    const receipt = await dbAdmin.query.publicApplicationSubmissionReceipts.findFirst({
+      columns: { applicationId: true, acceptedYear: true, payloadHash: true },
+      where: and(
+        eq(publicApplicationSubmissionReceipts.orgId, orgId),
+        eq(publicApplicationSubmissionReceipts.submissionKey, submissionKey),
+      ),
+    });
+    if (!receipt) return null;
+    if (receipt.payloadHash !== submissionHash) {
+      return c.json(
+        { error: "Submission key was already used for different answers", code: "submission_conflict" },
+        409,
+      );
+    }
+    return c.json(
+      { applicationId: receipt.applicationId, status: "pending", year: receipt.acceptedYear, replayed: true },
+      200,
+    );
+  };
 
   try {
+    const receipt = await findReceipt();
+    if (receipt) return receipt;
+    const activeYear = await getActiveYear(orgId);
+    if (!activeYear) {
+      return c.json(
+        { error: "Applications are unavailable until a camp year is configured", code: "camp_year_unavailable" },
+        503,
+      );
+    }
+    const year = activeYear.year;
     const existingProfile = await dbAdmin.query.profiles.findFirst({
       columns: { id: true, role: true, status: true },
       where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
     });
 
-    let userId: string;
+    let userId = existingProfile?.id ?? "";
     let draftApplicationId: string | null = null;
 
     if (existingProfile) {
       if (!isSubmittableApplicant(existingProfile)) {
-        return c.json(PROFILE_NOT_APPLICANT, 409);
+        throw new EmbedApplicationConflict(PROFILE_NOT_APPLICANT.code, PROFILE_NOT_APPLICANT.error);
       }
 
       userId = existingProfile.id;
@@ -79,50 +141,15 @@ embedApplications.post("/", async (c) => {
       });
 
       if (existingApp && existingApp.status !== "draft") {
-        return c.json({ error: "An application already exists for this email", code: "duplicate" }, 409);
+        throw new EmbedApplicationConflict("duplicate", "An application already exists for this email");
       }
       draftApplicationId = existingApp?.id ?? null;
-    } else {
-      const newId = crypto.randomUUID();
-      const referralCode = crypto.randomUUID().slice(0, 8);
-      const [inserted] = await dbAdmin
-        .insert(profiles)
-        .values({
-          id: newId,
-          email,
-          firstName: data.first_name,
-          lastName: data.last_name,
-          phone: data.phone,
-          referralCode,
-          orgId,
-          role: "applicant",
-          status: "pending",
-        })
-        .onConflictDoNothing()
-        .returning({ id: profiles.id });
-
-      if (inserted) {
-        userId = inserted.id;
-      } else {
-        // Concurrent insert won. Re-check role/status before any write — do not
-        // trust id alone (a member row can win the unique race after our miss).
-        const [fallback] = await dbAdmin
-          .select({ id: profiles.id, role: profiles.role, status: profiles.status })
-          .from(profiles)
-          .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)));
-        if (!fallback) throw new Error("Failed to create profile");
-        if (!isSubmittableApplicant(fallback)) {
-          return c.json(PROFILE_NOT_APPLICANT, 409);
-        }
-        userId = fallback.id;
-      }
     }
 
     const referrer = data.referral_code ? await findEligibleReferrerByCode(orgId, data.referral_code) : null;
 
     const submittedAt = new Date().toISOString();
     const applicationData = {
-      userId,
       orgId,
       year,
       status: "pending",
@@ -139,7 +166,8 @@ embedApplications.post("/", async (c) => {
       strikeHelp: data.strike_help || null,
       whyJoin: data.about_yourself || null,
       socials: data.socials || null,
-      agreesToPrinciples: data.agrees_to_principles ?? true,
+      agreesToPrinciples: data.agrees_to_principles ?? null,
+      acknowledgedExpectations: data.acknowledged_expectations ?? null,
       customFields: data.custom_fields ?? {},
       commitmentValues: data.commitments ?? {},
       draftStep: null,
@@ -147,15 +175,62 @@ embedApplications.post("/", async (c) => {
     };
 
     const appId = await dbAdmin.transaction(async (tx) => {
+      const storeReceipt = async (applicationId: string) => {
+        if (submissionKey && submissionHash) {
+          await tx.insert(publicApplicationSubmissionReceipts).values({
+            orgId,
+            submissionKey,
+            applicationId,
+            acceptedYear: year,
+            payloadHash: submissionHash,
+          });
+        }
+        return applicationId;
+      };
+      if (!existingProfile) {
+        const newId = crypto.randomUUID();
+        const referralCode = crypto.randomUUID().slice(0, 8);
+        const [inserted] = await tx
+          .insert(profiles)
+          .values({
+            id: newId,
+            email,
+            firstName: data.first_name,
+            lastName: data.last_name,
+            phone: data.phone,
+            referralCode,
+            orgId,
+            role: "applicant",
+            status: "pending",
+          })
+          .onConflictDoNothing()
+          .returning({ id: profiles.id });
+
+        if (inserted) {
+          userId = inserted.id;
+        } else {
+          // Concurrent insert won. Re-check role/status before any write — do not
+          // trust id alone (a member row can win the unique race after our miss).
+          const [fallback] = await tx
+            .select({ id: profiles.id, role: profiles.role, status: profiles.status })
+            .from(profiles)
+            .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)));
+          if (!fallback) throw new Error("Failed to create profile");
+          if (!isSubmittableApplicant(fallback)) {
+            throw new EmbedApplicationConflict(PROFILE_NOT_APPLICANT.code, PROFILE_NOT_APPLICANT.error);
+          }
+          userId = fallback.id;
+        }
+      }
       const [updatedProfile] = await tx
         .update(profiles)
         .set({
           firstName: data.first_name,
           lastName: data.last_name,
-          phone: data.phone ?? null,
           status: "pending",
-          birthday: data.birthday || null,
-          homeCity: data.hometown || null,
+          ...(data.phone !== undefined ? { phone: data.phone } : {}),
+          ...(data.birthday !== undefined ? { birthday: data.birthday || null } : {}),
+          ...(data.hometown !== undefined ? { homeCity: data.hometown || null } : {}),
         })
         .where(
           and(
@@ -171,37 +246,55 @@ embedApplications.post("/", async (c) => {
       if (draftApplicationId) {
         const [updated] = await tx
           .update(applications)
-          .set(applicationData)
+          .set({ ...applicationData, userId })
           .where(
             and(
               eq(applications.id, draftApplicationId),
               eq(applications.userId, userId),
               eq(applications.orgId, orgId),
               eq(applications.status, "draft"),
+              sql`NOT EXISTS (
+                SELECT 1 FROM ${publicApplicationSubmissionReceipts}
+                WHERE ${publicApplicationSubmissionReceipts.applicationId} = ${applications.id}
+                  AND ${publicApplicationSubmissionReceipts.orgId} = ${orgId}
+              )`,
             ),
           )
           .returning({ id: applications.id });
         if (!updated) throw new EmbedApplicationConflict();
-        return updated.id;
+        return storeReceipt(updated.id);
       }
 
       const newAppId = crypto.randomUUID();
       try {
-        await tx.insert(applications).values({ id: newAppId, ...applicationData });
+        await tx.insert(applications).values({ id: newAppId, ...applicationData, userId });
       } catch (insertErr) {
         // A concurrent submit can win the applications_user_id_year_key unique index — surface a
         // recoverable 409 rather than a generic 500.
         if (isUniqueViolation(insertErr)) throw new EmbedApplicationConflict();
         throw insertErr;
       }
-      return newAppId;
+      return storeReceipt(newAppId);
     });
 
-    return c.json({ applicationId: appId, status: "pending" }, draftApplicationId ? 200 : 201);
+    return c.json(
+      { applicationId: appId, status: "pending", year, ...(submissionKey ? { replayed: false } : {}) },
+      draftApplicationId ? 200 : 201,
+    );
   } catch (err) {
-    if (err instanceof EmbedApplicationConflict) {
+    // The failed transaction has rolled back before receipt recovery. Never query
+    // inside a PostgreSQL transaction aborted by a concurrent unique violation.
+    if (err instanceof EmbedApplicationConflict || isUniqueViolation(err)) {
+      const receipt = await findReceipt();
+      if (receipt) return receipt;
       return c.json(
-        { error: "Application state changed; please refresh and try again", code: "application_conflict" },
+        {
+          error:
+            err instanceof EmbedApplicationConflict
+              ? err.message
+              : "Application state changed; please refresh and try again",
+          code: err instanceof EmbedApplicationConflict ? err.code : "application_conflict",
+        },
         409,
       );
     }

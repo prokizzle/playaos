@@ -12,6 +12,7 @@ export {
   applicationScores,
   applications,
   applicationWorkflowDeliveries,
+  publicApplicationSubmissionReceipts,
 } from "./applications";
 export { authSchema, authUsers } from "./auth";
 export { bikeInventory, bikeRentalConsents, bikeRentals, bikeTypes } from "./bikes";

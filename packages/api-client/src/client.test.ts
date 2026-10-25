@@ -299,6 +299,23 @@ describe("PlayaOSClient", () => {
   });
 
   describe("applications.create (embed)", () => {
+    it("round trips opt-in submission receipts without changing dispatch or exposing a lookup by email", async () => {
+      const receipt = { applicationId: "app-accepted", status: "pending", year: 2030, replayed: true };
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(receipt), { status: 200 }));
+      const client = createClient({ baseUrl: "https://x", apiKey: "pk_live_test" });
+      const payload = {
+        first_name: "Cher",
+        last_name: "",
+        email: "cher@example.com",
+        submission_id: "e64fc29c-b2f2-4a71-a290-ef0761ebc409",
+        custom_fields: { brc: { version: 1, name: "Cher" } },
+      };
+      expect(await client.applications.create(payload)).toEqual(receipt);
+      const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("https://x/api/embed/v1/applications?camp_key=pk_live_test");
+      expect(JSON.parse(init.body as string)).toEqual(payload);
+    });
+
     const samplePayload = {
       acknowledged_expectations: true as const,
       first_name: "Alice",

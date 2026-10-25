@@ -61,6 +61,44 @@ const created = await client.applications.create({
 
 If your deployment serves both route families from the same host, omit `embedBaseUrl` and the client will reuse `baseUrl`.
 
+### External application receipts
+
+External forms can submit only the fields they collect, plus structured
+`custom_fields`. Omit uncollected birthdays and acknowledgements; never invent
+affirmative consent to satisfy the multi-step wizard's separate requirements.
+The camp must have an active year configured.
+
+The approval workflow requires actual principles agreement. An intake without
+that answer can be stored, but cannot be approved. Collect explicit consent in
+forms intended to complete that workflow and pass `agrees_to_principles: true`
+only after the applicant acknowledges it. Missing consent is never an implied
+agreement, and administrators cannot manufacture it during reconciliation.
+
+For retryable submissions, create one UUID per logical application and retain it
+with the draft. Send it as `submission_id` on every identical retry:
+
+```ts
+const receipt = await client.applications.create({
+  submission_id: submissionId,
+  first_name: "Rain",
+  last_name: "",
+  email: "rain@example.com",
+  custom_fields: { interests: ["pickleball"] },
+});
+```
+
+A fresh opted-in acceptance returns `replayed: false`. An identical retry returns
+the same `applicationId` and original `year` with `replayed: true`, without
+changing the saved application. Different answers under an accepted key conflict;
+an email duplicate under another key is not an owned receipt. Retries remain
+scoped to the issuing camp. Keep this operation on the server when its camp
+credential is server-only.
+
+Start optional mail or spreadsheet side effects only for an explicit
+`replayed === false` result. A replay or older server's missing flag does not
+prove those side effects are safe to repeat. Saved acceptance and notification
+delivery are separate outcomes; reconcile unknown delivery before resending.
+
 ## Route hosts
 
 - `baseUrl` is used for authenticated `/api/v1/*` routes.

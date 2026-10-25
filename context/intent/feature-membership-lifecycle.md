@@ -25,6 +25,8 @@ details is the only approach that scales.
 
 ## Acceptance Criteria
 
+- Uncollected application consent and personal details remain unknown; matching submission retries recover the original accepted result without overwriting answers or notifying twice.
+
 - [x] Applicants can reply to manual interview invitations and organizers can read those replies in the application conversation.
 
 
@@ -69,6 +71,9 @@ details is the only approach that scales.
 - [ ] Organizers can save unfinished drafts and reopen published content for revision
 
 ## Related
+
+- [Decision: Public application receipts](../decisions/059-public-application-receipts.md)
+- [BRC public applications](../../apps/brc-pickleball-club/context/intent/feature-public-applications.md)
 - [BRC application review](../../apps/brc-pickleball-club/context/intent/feature-admin-applications.md)
 - [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)
 

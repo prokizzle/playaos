@@ -111,6 +111,21 @@ describe("apply schemas", () => {
   });
 
   describe("applicationSchema", () => {
+    it("accepts a mononym without fabricated surname or uncollected consent", () => {
+      const result = applicationSchema.parse({ first_name: "Cher", last_name: "", email: "cher@example.com" });
+      expect(result.last_name).toBe("");
+      expect(result).not.toHaveProperty("agrees_to_principles");
+      expect(result).not.toHaveProperty("acknowledged_expectations");
+    });
+
+    it("validates an optional opaque submission UUID", () => {
+      const payload = { first_name: "Cher", last_name: "", email: "cher@example.com" };
+      expect(applicationSchema.safeParse({ ...payload, submission_id: "not-a-uuid" }).success).toBe(false);
+      expect(
+        applicationSchema.parse({ ...payload, submission_id: "e64fc29c-b2f2-4a71-a290-ef0761ebc409" }),
+      ).toHaveProperty("submission_id", "e64fc29c-b2f2-4a71-a290-ef0761ebc409");
+    });
+
     it("accepts valid full application shape", () => {
       const result = applicationSchema.safeParse({
         acknowledged_expectations: true,
