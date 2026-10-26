@@ -293,6 +293,7 @@ it("loads the original before cropping, retries reads without fallback, and omit
   fireEvent.click(screen.getByRole("button", { name: "Retry loading photo" }));
   await waitFor(() => expect(screen.getByLabelText("Photo crop preview")).toBeDefined());
   expect(cropper.mock.calls.at(-1)?.[0].image).toBe("/signed-original.jpg");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save Photo" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Save Photo" }));
   await waitFor(() => expect(uploadPhoto).toHaveBeenCalledOnce());
   expect(uploadPhoto.mock.calls[0]?.[1]).toBeUndefined();
@@ -367,6 +368,7 @@ it("retries a failed signed image download with a fresh URL before permitting an
   expect(screen.getByRole("alert")).toHaveTextContent("Could not load the original photo");
   fireEvent.click(screen.getByRole("button", { name: "Retry loading photo" }));
   await waitFor(() => expect(cropper.mock.calls.at(-1)?.[0].image).toBe("/fresh-original.jpg"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save Photo" })).toBeEnabled());
   act(() =>
     stale?.onReady(async () => {
       throw new Error("stale crop must not run");

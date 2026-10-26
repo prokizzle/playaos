@@ -25,6 +25,8 @@ details is the only approach that scales.
 
 ## Acceptance Criteria
 
+- Full camp administrators can replace a member’s directory photo from that member’s detail page. The target stays within their camp, failed saves remain retryable, and the retained original photograph is preserved.
+
 - Members can retrieve their own original photo for recropping without administrator access. Missing originals remain visible failures, and recropping the avatar preserves the original photograph.
 
 - Manual interviews use the selected timezone even when an organizer's device
@@ -79,6 +81,8 @@ details is the only approach that scales.
 
 ## Related
 
+- [Pattern: Server Action authorization](../knowledge/patterns/server-action-authorization.md)
+- [Decision: Administrator member photos](../decisions/062-portal-admin-member-photo-uploads.md)
 - [Pattern: Three-tier UI](../knowledge/patterns/ui-kit-three-tier.md)
 - [Decision: Member-self original photo recropping](../decisions/061-member-self-original-photo-recropping.md)
 - [Decision: Manual interview times](../decisions/060-manual-interview-time-resolution.md)
