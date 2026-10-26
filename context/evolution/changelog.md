@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-26 — Portal administrator member photos
+
+Added a directory-photo replacement control to the live administrator member
+detail page. Bound actions independently require full-admin access and scope the
+target to the current camp. Signed storage transfer avoids the Server Action
+body limit; saving preserves retained originals and supports save-only retry.
+See [ADR-126](../../docs/decisions/126-portal-admin-member-photo-uploads.md). No original replacement, new cropper or provider activation.
+
 ## 2026-10-26 — Member-self original photo recropping
 
 Added a strict actor/org-bound original-photo read and an injected shared editor
