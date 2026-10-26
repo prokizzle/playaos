@@ -1764,3 +1764,33 @@ describe("original-only photo client payloads", () => {
       expect(JSON.parse(init.body)).toEqual({ originalKey: "member/original.jpg" });
   });
 });
+
+describe("member self original photo download", () => {
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("dispatches a no-store self read with both credentials and AbortSignal", async () => {
+    const receipt = { url: "https://storage.example/signed-original", fileName: "Member.jpg" };
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(receipt)));
+    const signal = new AbortController().signal;
+    const client = createClient({ baseUrl: "https://api.example", apiKey: "org-key" }).withMember("actor-token");
+    expect(await client.members.selfPhotoDownloadUrl({ signal })).toEqual(receipt);
+    expect(fetch).toHaveBeenCalledWith("https://api.example/api/v1/members/me/photo/download-url", {
+      headers: { Authorization: "Bearer org-key", "X-PlayaOS-Member-Token": "actor-token" },
+      signal,
+      cache: "no-store",
+    });
+  });
+
+  it.each([401, 403, 404, 500])(
+    "propagates HTTP %i without falling back to an admin or avatar read",
+    async (status) => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Unavailable", code: "UNAVAILABLE" }), { status }),
+      );
+      const client = createClient({ baseUrl: "https://api.example", apiKey: "org-key" }).withMember("actor-token");
+      await expect(client.members.selfPhotoDownloadUrl()).rejects.toMatchObject({ name: "ApiClientError", status });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+});

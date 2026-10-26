@@ -17,6 +17,8 @@ automate the parts specific to them.
 
 ## Acceptance Criteria
 
+- Members can retrieve their own original photo for recropping without administrator access. Missing originals remain visible failures, and recropping the avatar preserves the original photograph.
+
 - External applications can recover an exact accepted submission using a camp-scoped receipt; changed answers conflict, and fresh submissions use the configured camp year.
 
 - Administrators can select actual active interview booking links and read back saved camp branding through camp-scoped contracts; missing configuration remains distinguishable from a read failure.
@@ -151,6 +153,9 @@ separate from passing adapter tests.
 
 ## Related
 
+- [Pattern: Three-tier UI](../knowledge/patterns/ui-kit-three-tier.md)
+- [Anti-pattern: Downloaded original as replacement](../knowledge/anti-patterns/downloaded-original-as-replacement-file.md)
+- [Decision: Member-self original photo recropping](../decisions/061-member-self-original-photo-recropping.md)
 - [Decision: Public application receipts](../decisions/059-public-application-receipts.md)
 - [BRC public applications](../../apps/brc-pickleball-club/context/intent/feature-public-applications.md)
 - [BRC administration](../../apps/brc-pickleball-club/context/intent/feature-admin-portal.md)

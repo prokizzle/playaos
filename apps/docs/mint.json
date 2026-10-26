@@ -261,6 +261,7 @@
         "api-reference/members/put-members-me",
         "api-reference/members/get-members-me-preferences",
         "api-reference/members/patch-members-me-preferences",
+        "api-reference/members/get-members-me-photo-download-url",
         "api-reference/members/post-members-me-photo-upload-url",
         "api-reference/members/post-members-me-photo",
         "api-reference/members/delete-members-me-photo",

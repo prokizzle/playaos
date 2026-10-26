@@ -12,7 +12,15 @@ import {
 export interface MemberAvatarEditorProps extends AvatarEditorOptions {
   renderCropper: AvatarCropperRenderer;
   focusFallback?: () => HTMLElement | null;
-  copy?: Partial<{ title: string; zoom: string; cancel: string; save: string; saving: string }>;
+  copy?: Partial<{
+    title: string;
+    zoom: string;
+    cancel: string;
+    save: string;
+    saving: string;
+    loading: string;
+    retry: string;
+  }>;
 }
 
 export function MemberAvatarEditor(props: MemberAvatarEditorProps) {
@@ -24,13 +32,15 @@ export function MemberAvatarEditor(props: MemberAvatarEditorProps) {
   latestDismiss.current = state.dismiss;
   const fallback = useRef(props.focusFallback);
   fallback.current = props.focusFallback;
-  const active = props.open && !!props.image;
+  const active = props.open && (!!props.image || !!props.loadImage);
   const copy = {
     title: "Edit Photo",
     zoom: "Zoom",
     cancel: "Cancel",
     save: "Save Photo",
     saving: "Saving…",
+    loading: "Loading original photo…",
+    retry: "Retry loading photo",
     ...props.copy,
   };
 
@@ -82,8 +92,8 @@ export function MemberAvatarEditor(props: MemberAvatarEditorProps) {
     };
   }, [active]);
 
-  if (!active || !props.image) return null;
-  const sourceError = props.image instanceof File ? validateMemberPhoto(props.image, true) : null;
+  if (!active) return null;
+  const sourceError = state.image instanceof File ? validateMemberPhoto(state.image, true) : null;
   const error = sourceError || state.error;
 
   return (
@@ -104,9 +114,11 @@ export function MemberAvatarEditor(props: MemberAvatarEditorProps) {
           {copy.title}
         </h3>
         <div className="flex w-full justify-center">
+          {state.loading && <p role="status">{copy.loading}</p>}
           {!sourceError &&
+            state.image &&
             props.renderCropper({
-              image: props.image,
+              image: state.image,
               zoom: state.zoom,
               onReady: state.onReady,
               onError: state.onError,
@@ -123,7 +135,7 @@ export function MemberAvatarEditor(props: MemberAvatarEditorProps) {
             max={3}
             step={0.01}
             value={state.zoom}
-            disabled={state.saving}
+            disabled={state.saving || !state.cropReady}
             onChange={(event) => state.setZoom(Number(event.target.value))}
             className="range range-sm w-full"
           />
@@ -133,6 +145,11 @@ export function MemberAvatarEditor(props: MemberAvatarEditorProps) {
             {error}
           </p>
         )}
+        {state.loadFailed && (
+          <button type="button" className="btn btn-outline" onClick={state.retryLoad} disabled={state.saving}>
+            {copy.retry}
+          </button>
+        )}
         <div className="modal-action w-full justify-center gap-2">
           <button type="button" className="btn btn-ghost" onClick={state.dismiss} disabled={state.saving}>
             {copy.cancel}
@@ -141,7 +158,7 @@ export function MemberAvatarEditor(props: MemberAvatarEditorProps) {
             type="button"
             className="btn btn-primary"
             onClick={() => void state.save()}
-            disabled={state.saving || !!sourceError}
+            disabled={state.saving || !!sourceError || !state.cropReady}
           >
             {state.saving ? <span role="status">{copy.saving}</span> : copy.save}
           </button>

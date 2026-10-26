@@ -11,7 +11,12 @@ const storage = vi.hoisted(() => ({
 vi.mock("@playa-os/portal-infra/storage/client", () => storage);
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
-import { createProfilePhotoUploadUrl, deleteProfilePhoto, setProfilePhoto } from "./profile-photo";
+import {
+  createProfilePhotoUploadUrl,
+  deleteProfilePhoto,
+  getProfilePhotoDownloadUrl,
+  setProfilePhoto,
+} from "./profile-photo";
 
 const PROFILE_ID = "550e8400-e29b-41d4-a716-446655440000";
 
@@ -264,3 +269,78 @@ it.each(["avatar", "original"])(
     expect(storage.deleteFile).not.toHaveBeenCalled();
   },
 );
+
+describe("original photo download ownership and fallback", () => {
+  const orgId = "11111111-1111-4111-8111-111111111111";
+  function photoDb(
+    profile: { profilePhotoPath?: string | null; profilePhotoOriginalPath?: string | null; name?: string } | null,
+  ) {
+    const findFirst = vi.fn().mockResolvedValue(profile);
+    return { db: { query: { profiles: { findFirst } } } as never, findFirst };
+  }
+  beforeEach(() => storage.extractStorageKey.mockReturnValue(null));
+
+  it("signs only the owned original for five minutes and scopes its profile lookup to org and actor", async () => {
+    const { db, findFirst } = photoDb({
+      profilePhotoPath: `${PROFILE_ID}/avatar.jpg`,
+      profilePhotoOriginalPath: `${PROFILE_ID}/original.jpg`,
+      name: "Jane / Doe!",
+    });
+    const result = await getProfilePhotoDownloadUrl({
+      db,
+      orgId,
+      profileId: PROFILE_ID,
+      original: true,
+      fallbackToAvatar: false,
+    });
+    expect(result).toEqual({ ok: true, value: { url: "https://signed-photo", fileName: "Jane  Doe.jpg" } });
+    expect(storage.getSignedDownloadUrl).toHaveBeenCalledWith("photos", `${PROFILE_ID}/original.jpg`, 300);
+    const { PgDialect } = await import("drizzle-orm/pg-core");
+    const query = new PgDialect().sqlToQuery(findFirst.mock.calls[0][0].where);
+    expect(query.sql).toContain('"profiles"."id"');
+    expect(query.sql).toContain('"profiles"."org_id"');
+    expect(query.params).toEqual([PROFILE_ID, orgId]);
+  });
+
+  it.each([
+    null,
+    { profilePhotoPath: `${PROFILE_ID}/avatar.jpg` },
+    { profilePhotoOriginalPath: "other-member/original.jpg" },
+    { profilePhotoOriginalPath: "https://foreign.example/photo.jpg" },
+    { profilePhotoOriginalPath: `${PROFILE_ID}/../other/photo.jpg` },
+  ])("does not sign a missing or non-owned original: %j", async (profile) => {
+    const { db } = photoDb(profile);
+    const result = await getProfilePhotoDownloadUrl({
+      db,
+      orgId,
+      profileId: PROFILE_ID,
+      original: true,
+      fallbackToAvatar: false,
+    });
+    expect(result).toMatchObject({ ok: false, code: "not_found" });
+    expect(storage.getSignedDownloadUrl).not.toHaveBeenCalled();
+  });
+
+  it("extracts an owned stored public URL then signs the configured storage bucket, not the stored URL", async () => {
+    const { db } = photoDb({
+      profilePhotoOriginalPath: `https://storage.example/storage/v1/object/public/photos/${PROFILE_ID}/original.png`,
+    });
+    storage.extractStorageKey.mockReturnValue(`${PROFILE_ID}/original.png`);
+    await getProfilePhotoDownloadUrl({ db, orgId, profileId: PROFILE_ID, original: true, fallbackToAvatar: false });
+    expect(storage.getSignedDownloadUrl).toHaveBeenCalledWith("photos", `${PROFILE_ID}/original.png`, 300);
+  });
+
+  it("preserves administrator avatar fallback and legacy owned photo keys", async () => {
+    const { db } = photoDb({ profilePhotoPath: `${PROFILE_ID}.jpg` });
+    expect(await getProfilePhotoDownloadUrl({ db, orgId, profileId: PROFILE_ID })).toMatchObject({ ok: true });
+    expect(storage.getSignedDownloadUrl).toHaveBeenCalledWith("photos", `${PROFILE_ID}.jpg`, 300);
+  });
+
+  it("preserves upstream signing errors instead of claiming the original is absent", async () => {
+    const { db } = photoDb({ profilePhotoOriginalPath: `${PROFILE_ID}/original.jpg` });
+    storage.getSignedDownloadUrl.mockRejectedValueOnce(new Error("Storage unavailable"));
+    await expect(
+      getProfilePhotoDownloadUrl({ db, orgId, profileId: PROFILE_ID, fallbackToAvatar: false }),
+    ).rejects.toThrow("Storage unavailable");
+  });
+});

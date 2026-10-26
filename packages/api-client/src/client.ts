@@ -656,6 +656,10 @@ export class PlayaOSClient {
     paymentOverview: (opts?: { signal?: AbortSignal }): Promise<MemberPaymentsOverview> =>
       request(buildUrl(this.baseUrl, "/members/me/payment-overview"), this.auth, opts?.signal, "no-store"),
 
+    /** Acting member's original photo only; missing originals return 404, never an avatar fallback. */
+    selfPhotoDownloadUrl: (opts?: { signal?: AbortSignal }): Promise<{ url: string; fileName: string }> =>
+      request(buildUrl(this.baseUrl, "/members/me/photo/download-url"), this.auth, opts?.signal, "no-store"),
+
     /** Presigned profile-photo upload (PLA-1263). PUT the bytes, then setPhoto. */
     createPhotoUploadUrl: (
       payload: { contentType: "image/jpeg" | "image/png" | "image/webp"; kind?: "avatar" | "original" },
